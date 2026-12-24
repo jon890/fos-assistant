@@ -693,25 +693,19 @@ test("CI 는 최초 이벤트의 라벨 대신 각 시도에서 조회한 라벨
 
 const prRequest = readFileSync(".github/workflows/ci-pr-requests.yml", "utf8");
 
-test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포크는 기준 브랜치의 워크플로를 쓴다", () => {
+test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포크 PR 과 막힌 pull_request_target 은 쓰지 않는다", () => {
   const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/m.exec(prRequest)?.[1];
   assert.ok(condition);
   const canRequest = new Function("github", `return (${condition});`);
-  for (const [event, fork, label, expected] of [
-    ["pull_request", false, FULL_LABEL, true],
-    ["pull_request_target", true, FULL_LABEL, true],
-    ["pull_request", true, FULL_LABEL, false],
-    ["pull_request_target", false, FULL_LABEL, false],
-    ["pull_request", false, "다른 라벨", false],
-    ["pull_request_target", true, "다른 라벨", false],
-    ["pull_request", false, undefined, true],
-    ["pull_request_target", true, undefined, true],
-    ["pull_request", true, undefined, false],
-    ["pull_request_target", false, undefined, false],
+  for (const [fork, label, expected] of [
+    [false, FULL_LABEL, true],
+    [false, "다른 라벨", false],
+    [false, undefined, true],
+    [true, FULL_LABEL, false],
+    [true, undefined, false],
   ] as const)
     assert.equal(
       canRequest({
-        event_name: event,
         event: {
           action: label ? "labeled" : "synchronize",
           label: label && { name: label },
@@ -722,8 +716,10 @@ test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포�
         },
       }),
       expected,
-      `${event}, ${fork}, ${label}`,
+      `${fork}, ${label}`,
     );
+  // GitHub 이 공개 저장소에서 이 이벤트를 막아, 두면 실행마다 startup_failure 가 남는다.
+  assert.doesNotMatch(prRequest, /^ {2}pull_request_target:/m);
   assert.doesNotMatch(
     prRequest,
     /actions\/checkout|(?:contents|checks|pull-requests): write/,
@@ -732,7 +728,13 @@ test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포�
 
 async function simulatePrRequest({
   full = false,
-  stale = false,
+  status = "in_progress",
+  conclusion = null as string | null,
+  // 라벨을 떼거나 새 커밋이 오는 때. 취소 요청 앞이거나 뒤다.
+  unlabeled = "" as "" | "before" | "after",
+  pushed = "" as "" | "before" | "after",
+  rerunFailures = 0,
+  rerunByOther = false,
   synchronize = false,
   returnedToPrevious = false,
 } = {}) {
@@ -750,24 +752,34 @@ async function simulatePrRequest({
   const run = {
     id: 42,
     run_attempt: 1,
-    status: "in_progress",
+    status,
+    conclusion,
     display_title: "PR #7: 변경",
     head_repository: head.repo,
     head_sha: synchronize ? before : head.sha,
   };
   const reruns: unknown[] = [];
   const cancellations: unknown[] = [];
+  const failures: string[] = [];
   let waits = 0;
+  const reached = (when: string) =>
+    when === "before" || (when === "after" && cancellations.length > 0);
   const github = {
     async request(route: string, input: Record<string, unknown>) {
-      if (route.includes("/pulls/"))
+      if (route.includes("/pulls/")) {
+        const sha = returnedToPrevious
+          ? before
+          : reached(pushed)
+            ? "newer"
+            : head.sha;
         return {
           data: {
             state: "open",
-            head: returnedToPrevious ? { ...head, sha: before } : head,
-            labels: stale && waits ? [] : [{ name: FULL_LABEL }],
+            head: { ...head, sha },
+            labels: reached(unlabeled) ? [] : [{ name: FULL_LABEL }],
           },
         };
+      }
       if (route.includes("/workflows/")) {
         assert.deepEqual(input, {
           ...repo,
@@ -781,7 +793,7 @@ async function simulatePrRequest({
               { ...run, id: 99, display_title: "PR #70: 다른 변경" },
               { ...run, id: 98, head_sha: "다른 커밋" },
               { ...run, id: 97, head_repository: { id: 4 } },
-              run,
+              { ...run },
               ...(synchronize ? [{ ...run, id: 96, status: "completed" }] : []),
             ],
           },
@@ -803,9 +815,18 @@ async function simulatePrRequest({
             ],
           },
         };
+      if (route === "GET /repos/{owner}/{repo}/actions/runs/{run_id}") {
+        assert.equal(input.run_id, run.id);
+        return { data: { ...run } };
+      }
       if (route.endsWith("/cancel")) cancellations.push(input);
       else {
         assert.match(route, /^POST .*\/rerun$/);
+        assert.equal(run.status, "completed", "끝나지 않은 실행을 다시 돌렸다");
+        if (rerunFailures > 0) {
+          rerunFailures -= 1;
+          throw new Error("아직 다시 돌릴 수 없다");
+        }
         reruns.push(input);
       }
     },
@@ -820,34 +841,88 @@ async function simulatePrRequest({
         pull_request: { head, number: 7 },
       },
     },
-    { notice() {}, setFailed: assert.fail },
+    {
+      notice() {},
+      setFailed(message: string) {
+        failures.push(message);
+      },
+    },
     (resume: () => void) => {
       waits += 1;
-      run.status = "completed";
+      // 취소를 요청해야만 끝난다. 요청하지 않고 기다리면 한도까지 가서 실패한다.
+      if (cancellations.length > 0) {
+        run.status = "completed";
+        run.conclusion = "cancelled";
+        if (rerunByOther) run.run_attempt = 2;
+      }
       resume();
     },
   );
-  return { waits, reruns, cancellations };
+  return { waits, reruns, cancellations, failures };
 }
 
-test("빠른 CI 가 끝나면 다른 PR 의 실행을 건드리지 않고 현재 실행을 다시 시도한다", async () => {
-  const { waits, reruns } = await simulatePrRequest();
-  assert.equal(waits, 1);
-  assert.deepEqual(reruns, [{ owner: "owner", repo: "repo", run_id: 42 }]);
+const target = { owner: "owner", repo: "repo", run_id: 42 };
+
+test("라벨을 붙이면 끝나기를 기다리지 않고 같은 커밋의 CI 만 취소한 뒤 바로 다시 돌린다", async () => {
+  assert.deepEqual(await simulatePrRequest(), {
+    waits: 1,
+    reruns: [target],
+    cancellations: [target],
+    failures: [],
+  });
 });
 
-test("전체 검사를 이미 선택했거나 기다리는 사이 라벨을 떼면 재실행하지 않는다", async () => {
-  assert.deepEqual((await simulatePrRequest({ full: true })).reruns, []);
-  assert.deepEqual((await simulatePrRequest({ stale: true })).reruns, []);
+test("이미 끝난 CI 는 취소 없이 다시 돌리고, 재시도를 잠깐 거절당하면 다시 요청한다", async () => {
+  const done = { status: "completed", conclusion: "success" };
+  assert.deepEqual(await simulatePrRequest(done), {
+    waits: 0,
+    reruns: [target],
+    cancellations: [],
+    failures: [],
+  });
+  const retried = await simulatePrRequest({ ...done, rerunFailures: 2 });
+  assert.deepEqual(retried.reruns, [target]);
+  const refused = await simulatePrRequest({ ...done, rerunFailures: 1000 });
+  assert.deepEqual(refused.reruns, []);
+  assert.match(refused.failures[0], /다시 돌리지 못했다/);
+});
+
+test("전체 검사를 이미 선택했거나 라벨을 뗐거나 새 커밋이 왔으면 CI 를 취소하지도 다시 돌리지도 않는다", async () => {
+  for (const options of [
+    { full: true },
+    { unlabeled: "before" },
+    { pushed: "before" },
+  ] as const) {
+    const { cancellations, reruns } = await simulatePrRequest(options);
+    assert.deepEqual([cancellations, reruns], [[], []], String(options));
+  }
+  // 전체 검사를 골랐어도 취소된 실행이면 결과가 없으므로 다시 돌린다.
+  const cancelled = await simulatePrRequest({
+    full: true,
+    status: "completed",
+    conclusion: "cancelled",
+  });
+  assert.deepEqual(cancelled.reruns, [target]);
+});
+
+test("취소한 뒤 라벨을 떼도 현재 커밋의 CI 는 다시 돌리고, 새 커밋이 왔거나 다른 요청이 먼저 돌렸으면 두 번 돌리지 않는다", async () => {
+  const unlabeled = await simulatePrRequest({ unlabeled: "after" });
+  assert.deepEqual(unlabeled.reruns, [target]);
+  for (const options of [
+    { pushed: "after" },
+    { rerunByOther: true },
+  ] as const) {
+    const { cancellations, reruns, failures } =
+      await simulatePrRequest(options);
+    assert.deepEqual([cancellations, reruns, failures], [[target], [], []]);
+  }
 });
 
 test("새 커밋은 같은 PR 의 직전 커밋에서 진행 중인 CI 만 취소한다", async () => {
   const { cancellations, reruns } = await simulatePrRequest({
     synchronize: true,
   });
-  assert.deepEqual(cancellations, [
-    { owner: "owner", repo: "repo", run_id: 42 },
-  ]);
+  assert.deepEqual(cancellations, [target]);
   assert.deepEqual(reruns, []);
   assert.deepEqual(
     (await simulatePrRequest({ synchronize: true, returnedToPrevious: true }))
