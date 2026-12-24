@@ -349,6 +349,27 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("포인트로 20,000원 전액을 내려는데 카드의 줄만 읽었으면 빠진 조합으로 보고, 카드 없는 줄을 읽으면 카드를 비워 맡길 수 있다")
+    void wholePointsNeedCardlessRow() {
+        var preferred = new LastChoice.Preferred(CARD.id(), 20000L, null, false);
+        for (long discount : List.of(0L, 2000L)) {
+            var onlyCard = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+                List.of(new Combination(CARD.id(), null, discount, 20000 - discount, null))));
+            assertThat(onlyCard.quoted()).isFalse();
+        }
+        var whole = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), null, 2000L, 18000L, null), new Combination(null, 20000L, 0L, 20000L, null))));
+        assertThat(whole.quoted()).isTrue();
+        assertThat(whole.selection()).isEqualTo(paying(20000, null));
+        assertThat(whole.choose(GIFT, paying(20000, null), "BUY", NOW).price()).isEqualTo(new Price(20000, 0));
+        var refused = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), null, 2000L, 18000L, null), new Combination(null, 20000L, null, null, "전액은 쓸 수 없어요"))));
+        assertThat(refused.quoted()).isTrue();
+        assertThatThrownBy(() -> refused.choose(GIFT, paying(20000, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
     @DisplayName("18,000원 조합을 맡긴 뒤 주문서가 18,001원이면 기준 합계나 다른 조합이 아니라 맡긴 조합의 합계에서 오른 것으로 본다")
     void comparesWithChosenCombination() {
         var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),

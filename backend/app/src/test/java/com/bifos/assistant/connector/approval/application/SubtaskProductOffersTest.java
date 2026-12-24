@@ -717,6 +717,24 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("포인트 전액을 고르려는데 카드의 줄만 보고하면 카드를 비운 줄을 요구하고, 그 줄을 보고하면 카드 없이 청구액 0원으로 맡긴다")
+    void asksCardlessRowForWholePoints() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1).put("balanceKrw", 30000).put("usableKrw", 30000);
+        report.putArray("combinations").addObject().put("discountKrw", 0).put("orderTotalKrw", 20000).set("card", familyCard("1234"));
+        report.putObject("preferred").put("pointsKrw", 20000).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("빠진 조합: 카드 없이, 포인트 20000원");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+        report.withArray("combinations").addObject().put("pointsKrw", 20000).put("discountKrw", 0).put("orderTotalKrw", 20000);
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.cardId()).isNull();
+        assertThat(offers.commitChoice(user, id, choice.revision(), paying(20000, null), ChoiceIntent.BUY).lastChoice().chargeKrw()).isZero();
+    }
+
+
+    @Test
     @DisplayName("비서가 고른 카드와 포인트의 줄이 없으면 그 카드와 포인트를, 카드를 정하지 않았으면 포인트만 짚어 다시 보고하게 한다")
     void namesMissingCombination() {
         var caller = withChoice("BUY");
