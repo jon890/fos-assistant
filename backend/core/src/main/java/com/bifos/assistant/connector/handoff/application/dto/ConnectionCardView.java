@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import java.util.List;
 
 /**

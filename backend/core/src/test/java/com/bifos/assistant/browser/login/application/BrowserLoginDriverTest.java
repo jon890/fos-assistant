@@ -158,6 +158,10 @@ class BrowserLoginDriverTest {
 
     /** 비서가 탭마다 일하던 주소의 기억이다. 로그인 탭을 열 때 작업 주소로 옮겨 둔다. */
     private final BrowserWorkPages workPages = new BrowserWorkPages();
+    /** 브라우저 이미지가 서버보다 늦게 배포된 때다. */
+    private boolean historyOnly;
+    /** 다음 복귀 요청은 탭을 옮긴 뒤에 거절한다. */
+    private boolean refuseAfterMove;
 
 
     @BeforeEach
@@ -185,7 +189,7 @@ class BrowserLoginDriverTest {
 
     /**
      * 브라우저 서비스가 받는 로그인 동작을 화면 표로 흉내 낸다. 서비스처럼 http 와 공개 웹이 아닌 화면은 읽지 않고, 전용 창인지와 용도가 다르면 거절하며, 다시
-     * 열기와 닫기는 전용 창에만, 작업 주소로 돌아가기는 탐색 기록에 있는 같은 사이트 주소로만 한다. 탭 목록의 답은 서비스와 같은 모양이다.
+     * 열기와 닫기는 전용 창에만, 작업 주소로 돌아가기는 같은 사이트 주소로만 한다. {@code historyOnly} 면 탐색 기록에 있는 주소로만 돌아가던 앞 이미지다. 탭 목록의 답은 서비스와 같은 모양이다.
      */
     private Object serve(Action action, Map<String, Object> request) {
         String tab = String.valueOf(request.get("tabId"));
@@ -218,10 +222,14 @@ class BrowserLoginDriverTest {
                     yield refuse();
                 }
                 if (now != null && now.url.equals(request.get("url"))) {
-                    if (!history.getOrDefault(tab, List.of()).contains(original)) {
+                    if (historyOnly && !history.getOrDefault(tab, List.of()).contains(original)) {
                         yield refuse();
                     }
                     navigate(tab, original);
+                }
+                if (refuseAfterMove) {
+                    refuseAfterMove = false;
+                    yield refuse();
                 }
                 yield served(tab);
             }
@@ -437,13 +445,73 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("기억한 작업 주소가 로그인과 다른 등록 도메인이면 서비스가 돌아가지 않아 작업 복귀는 실패이고 멈춘 탭은 그대로다")
+    @DisplayName("기억한 작업 주소가 로그인과 다른 등록 도메인이면 서비스가 돌아가지 않아 작업 복귀는 실패이고, 멈춘 탭은 지금 주소만 새로 고친다")
     void otherSiteWorkUrlIsNotResumed() {
         worked("https://shopping.example.com/item/1");
         LoginTab loginTab = open();
 
         assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
-        assertThat(navigations).noneMatch(each -> each.startsWith("STUCK "));
+        assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + LOGIN);
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 기록을 바꿔치기하며 로그인 화면으로 옮겨 작업 주소가 탐색 기록에 없어도 비서가 연 작업 주소로 돌아간다")
+    void returnsToWorkUrlMissingFromHistory() {
+        String workUrl = "https://shopping.naver.com/orders";
+        workPages.visit(OWNER, "STUCK", workUrl);
+        onNavigate = url -> workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
+
+        assertThat(driver.resumeWork(OWNER, open())).isTrue();
+
+        assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + workUrl);
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("새로 고침이 로그인 화면을 다른 주소로 옮기면 도착한 주소에 돌아가지 못했다고 적는다")
+    void remembersWhereRefreshLanded() {
+        String firstStep = "https://nid.naver.com/nidlogin.login?step=1";
+        worked("https://shopping.example.com/item/1");
+        LoginTab loginTab = open();
+        onNavigate = url -> page(firstStep, "username", "password");
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", firstStep)).isTrue();
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("작업 주소로 옮긴 뒤에 거절됐어도 탭이 작업 주소에 있으면 돌아간 것으로 보고 로그인 알림을 남기지 않는다")
+    void movedThenRefusedCountsAsReturned() {
+        String workUrl = "https://shopping.naver.com/orders";
+        worked(workUrl);
+        LoginTab loginTab = open();
+        onNavigate = url -> workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
+        refuseAfterMove = true;
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
+
+        assertThat(refuseAfterMove).isFalse();
+        assertThat(pages.get("STUCK").url).isEqualTo(workUrl);
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", workUrl)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("앞 브라우저 이미지가 기록에 없는 작업 주소를 거절하면 로그인 화면을 새로 고치고 돌아가지 못했다고 적는다")
+    void refreshesLoginPageWhenOlderServiceRefuses() {
+        historyOnly = true;
+        workPages.visit(OWNER, "STUCK", "https://shopping.naver.com/orders");
+
+        assertThat(driver.resumeWork(OWNER, open())).isFalse();
+
+        assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + LOGIN);
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isTrue();
     }
 
 

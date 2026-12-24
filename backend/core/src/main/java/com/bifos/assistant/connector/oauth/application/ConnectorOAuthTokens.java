@@ -10,7 +10,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthApp;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthRefresh;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthToken;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;

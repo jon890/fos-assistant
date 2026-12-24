@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;

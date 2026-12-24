@@ -9,7 +9,7 @@ import com.bifos.assistant.connector.approval.application.dto.WaitingApproval;
 import com.bifos.assistant.connector.approval.infra.WaitingApprovalRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
