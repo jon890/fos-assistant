@@ -71,16 +71,6 @@ public class ResultDeliveryReads {
     }
 
 
-    /**
-     * 그 실행이 결과 전달 묶음의 마지막 시도인가. 그 실행의 답은 사용자 질문 없이 연 결과 답이다. 먼저 알리기 실패 카드가 알림 줄
-     * 대신 이것으로 결과 답을 알아본다.
-     */
-    @Transactional(readOnly = true)
-    public boolean isDeliveryTurn(Long executionId) {
-        return executionId != null && deliveries.existsByLastAttemptExecutionId(executionId);
-    }
-
-
     /** 그 실행이 마지막으로 전하려 한 일의 번호다. 일반 결과 답과 일반 대화에는 일 번호가 없다. */
     @Transactional(readOnly = true)
     public Optional<Long> workOfAttempt(Long executionId) {

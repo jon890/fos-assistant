@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.admin.model.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
 import com.bifos.assistant.admin.model.presentation.ModelAdminController;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
@@ -49,6 +51,7 @@ class ModelAdminResponseContractTest {
     private static final CurrentUser ADMIN = new CurrentUser(2L, "dad@example.com", "아빠", 10L, UserRole.ADMIN);
     private static final String CATALOG = "/api/v1/admin/model-catalog";
     private static final String HIDDEN = "/api/v1/admin/model-hidden";
+    private static final String ADDED_MODELS = "/api/v1/admin/model-tiers/personal/personal/added-models";
 
     private final GroupModelCatalogService groupCatalog = mock(GroupModelCatalogService.class);
     private final ModelVisibilityService visibility = mock(ModelVisibilityService.class);
@@ -189,5 +192,41 @@ class ModelAdminResponseContractTest {
             .andExpect(jsonPath("$.personal[0].models[0].source").value("LISTED"))
             .andExpect(jsonPath("$.personal[0].tiers[0].modelLabel").value("Model A"))
             .andExpect(jsonPath("$.personal[0].runtimeVersion").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("이름 하나를 추가하고 지우는 요청은 204 로 답하고 그 이름만 넘긴다")
+    void changesOneAddedModel() throws Exception {
+        signIn(ADMIN);
+
+        for (AddedModelChange change : AddedModelChange.values()) {
+            mvc.perform(patch(ADDED_MODELS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"change\":\"" + change + "\",\"model\":\"model-b\"}"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+            verify(groupSettings).changeAddedModel(ADMIN, "personal", change, "model-b");
+        }
+    }
+
+
+    @Test
+    @DisplayName("바꾸는 방법이나 이름이 없는 요청은 400, 관리자가 아닌 요청은 403 이고 설정을 바꾸지 않는다")
+    void rejectsInvalidAddedModelChange() throws Exception {
+        signIn(ADMIN);
+        for (String body : List.of("{}", "{\"change\":\"ADD\",\"model\":\" \"}", "{\"model\":\"model-b\"}", "{\"change\":\"SET\",\"model\":\"model-b\"}")) {
+            mvc.perform(patch(ADDED_MODELS).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+
+        signIn(MEMBER);
+        mvc.perform(patch(ADDED_MODELS)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"change\":\"ADD\",\"model\":\"model-b\"}"))
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(groupSettings);
     }
 }

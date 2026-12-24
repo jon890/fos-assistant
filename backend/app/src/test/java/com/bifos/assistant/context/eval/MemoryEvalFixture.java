@@ -16,7 +16,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.application.MemoryTextMigration;
+import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.TestClock;
@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 사례 묶음의 사용자, 에이전트, Memory 를 데이터베이스에 넣고 지운다. 조립 측정({@link MemoryRecallEvalTest})과 답 판정
@@ -52,7 +54,8 @@ final class MemoryEvalFixture {
     private final JdbcTemplate jdbc;
     private final TestClock clock;
     private final List<Long> createdAgentIds = new ArrayList<>();
-    private final MemoryTextMigration migration;
+    private final MemoryTexts texts;
+    private final TransactionTemplate transactions;
 
 
     MemoryEvalFixture(
@@ -62,8 +65,10 @@ final class MemoryEvalFixture {
         AgentMemoryCollectionRepository grants,
         JdbcTemplate jdbc,
         TestClock clock,
-        MemoryTextMigration migration) {
-        this.migration = migration;
+        MemoryTexts texts,
+        PlatformTransactionManager transactionManager) {
+        this.texts = texts;
+        this.transactions = new TransactionTemplate(transactionManager);
         this.dataset = dataset;
         this.memories = memories;
         this.agents = agents;
@@ -98,11 +103,11 @@ final class MemoryEvalFixture {
         memories.deleteAll();
         Instant now = clock.instant();
         if (each.filler() != null) {
-            memories.saveAll(fillerOf(each.filler(), now));
+            transactions.executeWithoutResult(status -> fillerOf(each.filler(), now).forEach(texts::insert));
         }
         Map<String, Long> ids = new HashMap<>();
         for (MemorySeed seed : each.memories()) {
-            ids.put(seed.key(), memories.save(memoryOf(seed, now)).id());
+            ids.put(seed.key(), transactions.execute(status -> texts.insert(memoryOf(seed, now)).id()));
         }
         if (supersedes) {
             for (MemorySeed seed : each.memories()) {
@@ -111,8 +116,7 @@ final class MemoryEvalFixture {
                 }
             }
         }
-        // 측정이 운영과 같이 암호문을 푸는 길을 지나게 넣은 줄을 데이터 key 로 옮긴다(ADR-20261103 / memory-encryption)
-        migration.migrate();
+        // 측정은 운영과 같이 암호문을 푸는 길을 지나야 한다(ADR-20261103 / memory-encryption)
         if (jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE data_key_id IS NULL", Long.class) != 0L) {
             throw new IllegalStateException("측정할 기억이 모두 데이터 key 로 암호화되지 않았다");
         }
@@ -175,17 +179,17 @@ final class MemoryEvalFixture {
 
 
     /**
-     * 사례가 적은 요약을 적는다. 적지 않았으면 배포 때 이관(설계 「이관(PR1)」)과 같은 규칙으로, 꺼내는 방식이 {@code SEARCH} 인 개인 사실의
-     * 본문이 200자 이하일 때 요약 = 본문으로 둔다. 평문으로 적고 뒤의 암호화 이관이 함께 옮긴다.
+     * 사례가 적은 요약을 적는다. 적지 않았으면 운영의 요약 규칙(설계 「요약 규칙」)과 같이, 꺼내는 방식이 {@code SEARCH} 인 개인 사실의
+     * 본문이 200자 이하일 때 요약 = 본문으로 둔다. 넣을 때 본문과 함께 암호화한다.
      */
     private static Memory withSummary(Memory memory, String summary) {
         if (summary != null) {
-            memory.fillSummary(summary, null);
+            memory.fillSummary(summary);
         } else if (memory.scope() == MemoryScope.USER
             && memory.entryType() == MemoryEntryType.MEMORY
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.content().length() <= Memory.SUMMARY_MAX) {
-            memory.fillSummary(memory.content(), null);
+            memory.fillSummary(memory.content());
         }
         return memory;
     }

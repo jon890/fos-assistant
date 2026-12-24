@@ -965,8 +965,8 @@ class ConnectorHandoffEndpointTest {
             .isEqualTo(HandoffCloseResult.STOPPED);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(hermes.received()).extracting(HermesRunCommand::input).satisfiesExactly(
-            input -> assertThat(input).contains("[" + LoginSites.name("timetreeapp.com") + "] 로그인을 마쳤어요."),
-            input -> assertThat(input).contains("[" + LoginSites.name("naver.com") + "] 사용자가 카드에서 이 일을 그만뒀어요."));
+            input -> assertThat(input).contains("[timetreeapp.com] 로그인을 마쳤어요."),
+            input -> assertThat(input).contains("[naver.com] 사용자가 카드에서 이 일을 그만뒀어요."));
     }
 
 
@@ -1010,7 +1010,7 @@ class ConnectorHandoffEndpointTest {
             .extracting(ChatEvent::continuesMessageId).isEqualTo(before.id());
 
         assertThat(hermes.received()).singleElement().satisfies(command -> {
-            assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 로그인을 마쳤어요.");
+            assertThat(command.input()).contains("[naver.com] 로그인을 마쳤어요.");
             assertThat(command.sessionId()).as("카드를 띄운 turn 과 같은 session").isEqualTo("session-before-login");
         });
         List<ChatMessage> lines = messages.findByConversationIdOrderByIdAsc(conversation.id());

@@ -31,8 +31,8 @@ export function SkillFilesEditor({
       {files.map((entry) => {
         const filePath = `${entry.directory}/${entry.fileName}`;
         return (
-          <li key={entry.key} className="p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <li key={entry.key} className="px-3 pt-3 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
               <span className="text-sm break-all">{filePath}</span>
               <div className="flex items-center gap-2">
                 <NativeSelect
@@ -59,8 +59,8 @@ export function SkillFilesEditor({
                 </Button>
               </div>
             </div>
-            <details className="mt-2">
-              <summary className="cursor-pointer text-sm underline underline-offset-4">
+            <details className="mt-3">
+              <summary className="touch-area cursor-pointer text-sm underline underline-offset-4">
                 {filePath} 내용 고치기
               </summary>
               <Textarea

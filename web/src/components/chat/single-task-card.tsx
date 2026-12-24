@@ -31,7 +31,6 @@ import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu } from "./task-card-menu";
 import type { TaskCardActions, TaskCardProps } from "./task-card";
 import { useMinuteClock } from "./use-minute-clock";
-import { touchTarget } from "./touch-target";
 import { WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
@@ -162,7 +161,7 @@ export function SingleTaskCardView({
             type="button"
             variant="link"
             size="xs"
-            className={touchTarget}
+            className="relative z-1"
             onClick={() => actions.onResult(card)}
           >
             결과 보기
@@ -173,13 +172,13 @@ export function SingleTaskCardView({
             type="button"
             variant="link"
             size="xs"
-            className={touchTarget}
             onClick={() => actions.onRetry(card)}
           >
             다시 맡기기
           </Button>
         ) : null}
-        <div className="ml-auto flex items-center">
+        {/* 아래 접히는 묶음이 메뉴 단추의 넓힌 자리 위에 그려지지 않게 한 겹 올린다. */}
+        <div className="relative z-1 ml-auto flex items-center">
           <TaskCardMenu
             card={card}
             onHistory={actions.onHistory}
@@ -295,7 +294,8 @@ function SingleWorkReport({
           variant="link"
           size="xs"
           aria-expanded={open}
-          className={cn(touchTarget, "mt-1 px-0")}
+          // 아래 접히는 묶음이 넓힌 자리 위에 그려지지 않게 한 겹 올린다.
+          className="relative z-1 mt-1 px-0"
           onClick={() => setOpen((value) => !value)}
         >
           {open ? "접기" : "바뀐 내용 보기"}
