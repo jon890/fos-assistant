@@ -166,7 +166,7 @@ public class SuggestionCards {
             log.info("기본 비서가 없거나 판정 plugin 이 없어 비서 제안을 열지 않았다 userId={}", user.id());
             return false;
         }
-        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user));
+        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user, picked.get().services()));
         log.info("비서 제안을 열었다 userId={} delegates={}", user.id(), picked.get().delegates().size());
         return true;
     }
@@ -277,7 +277,7 @@ public class SuggestionCards {
 
 
     /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 뺀다. */
-    private SuggestContext context(CurrentUser user) {
+    private SuggestContext context(CurrentUser user, List<String> services) {
         Instant now = clock.instant();
         List<String> openWorks = quietly(() -> resumeCards.names(user), "이어서 하기", user.id());
         List<String> finished = quietly(() -> finishedWork.list(user, null).items().stream()
@@ -296,7 +296,7 @@ public class SuggestionCards {
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
         return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories,
-            repeatAsks.of(user, now, controls));
+            repeatAsks.of(user, now, controls), services);
     }
 
 
