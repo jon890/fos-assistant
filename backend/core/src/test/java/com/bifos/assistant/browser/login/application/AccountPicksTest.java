@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -38,7 +39,7 @@ class AccountPicksTest {
 
     @BeforeEach
     void setUp() {
-        entry = new LoginEntry(OWNER, Instant.parse("2026-12-08T00:00:00Z"));
+        entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-08T00:00:00Z"));
         entry.site = SITE;
         entry.tab = new LoginTab("T1", "www." + SITE, null);
         ProviderStage stage = new ProviderStage(new LoginMethod.Option("IdP", "IdP 로 계속", PROVIDER), List.of(), 1, false);
@@ -137,10 +138,10 @@ class AccountPicksTest {
     @Test
     @DisplayName("판단이 도는 사이 같은 문서의 계정 글이 숫자만 바뀌어도 바뀐 것으로 보고, 다시 읽은 글이 같으면 그대로다")
     void digitChangeIsNoticed() {
-        when(elements.digest(OWNER, ACCOUNT_TAB)).thenReturn(Optional.of(screen("https://accounts." + PROVIDER + "/choose", "b2@example.com")));
+        when(elements.digest(browser(OWNER), ACCOUNT_TAB)).thenReturn(Optional.of(screen("https://accounts." + PROVIDER + "/choose", "b2@example.com")));
         assertThat(picks.unchanged(entry, ACCOUNT_TAB, accountScreen(), 2)).isFalse();
 
-        when(elements.digest(OWNER, ACCOUNT_TAB)).thenReturn(Optional.of(accountScreen()));
+        when(elements.digest(browser(OWNER), ACCOUNT_TAB)).thenReturn(Optional.of(accountScreen()));
         assertThat(picks.unchanged(entry, ACCOUNT_TAB, accountScreen(), 2)).isTrue();
     }
 }

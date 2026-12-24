@@ -1,10 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -75,13 +75,13 @@ class LoginFillTest {
 
     @BeforeEach
     void setUp() {
-        when(driver.onService(anyLong(), any())).thenAnswer(call -> {
+        when(driver.onService(any(), any())).thenAnswer(call -> {
             Function<Target, Object> work = call.getArgument(1);
             return Optional.ofNullable(work.apply(TARGET));
         });
-        when(driver.progress(anyLong(), anyString(), any(), anyDouble(), anySet())).thenAnswer(call -> new LoginForm.Progress(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), false));
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
-        when(reads.purpose(anyLong(), anyString(), anyString())).thenReturn("login");
+        when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenAnswer(call -> new LoginForm.Progress(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), false));
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
+        when(reads.purpose(any(), anyString(), anyString())).thenReturn("login");
         when(reads.read(any(), anyString(), anyString(), any(), anyString())).thenAnswer(ignored -> screen());
         service.handler = (action, request) -> Map.of("submitted", true);
     }
@@ -122,7 +122,7 @@ class LoginFillTest {
             inners.get(i).elements().forEach(element -> all.add(element.in(index)));
         }
         LoginScreenDigest digest = new LoginScreenDigest(url, "", ORIGIN, texts, all, List.of(), innerDocs);
-        LoginEntry entry = new LoginEntry(OWNER, Instant.now());
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.now());
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());
@@ -370,7 +370,7 @@ class LoginFillTest {
 
     /** 제출하면 창으로 거절하고, 서버가 비밀번호 칸을 비우면 그 창을 빈 칸 안내로 바꾸는 사이트다. */
     private void siteReplacesDialogWhenCleared() {
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
             texts = List.of(text("아이디 또는 비밀번호가 맞지 않아요", true));
             return new Judged(LoginStep.UNKNOWN, screen().form(), call.getArgument(3));
         });
@@ -401,7 +401,7 @@ class LoginFillTest {
     @Test
     @DisplayName("서버가 비밀번호 칸을 비우는 사이에 사이트의 거절 안내가 뜨면 그 안내를 판단에 보인다")
     void keepsReasonThatArrivesWhileClearing() {
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
             texts = List.of(text("로그인하고 있어요", true));
             return new Judged(LoginStep.UNKNOWN, screen().form(), call.getArgument(3));
         });
@@ -446,7 +446,7 @@ class LoginFillTest {
         ArgumentCaptor<BooleanSupplier> answered = ArgumentCaptor.captor();
         texts = List.of(text("이벤트 안내", true));
         fill.fill(shown(CREDENTIALS), values());
-        verify(driver).awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), answered.capture());
+        verify(driver).awaitOn(any(), any(), anyString(), any(), anyDouble(), answered.capture());
 
         assertThat(answered.getValue().getAsBoolean()).as("제출 전부터 있던 창").isFalse();
         texts = List.of(text("이벤트 안내", true), text("확인하고 있어요", false));
