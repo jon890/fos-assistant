@@ -1,5 +1,175 @@
 # 송금과 결제 화면 흐름
 
+비서가 화면의 단추를 누르려 할 때부터 돈이 나가거나 다음 화면으로 넘어갈 때까지의 흐름이다.
+
+대조: 2026-12-24 (main f2ea2d76)
+
+요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤의 두 그림은 **아직 구현하지 않았다.**
+구매에서 상품과 결제 조건을 고르는 앞부분은 [구매 흐름](../purchase-flow/flow.md)이, 인증을 넘긴 뒤의 시간 제한과 다시 알림은 [결제 넘기기](../payment-handoff/spec.md)가 갖는다.
+
+색은 이렇다. 마름모는 판단하는 쪽이다. 파랑 마름모는 서버 규칙, 주황 마름모는 모델, 회색 마름모는 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서다. 점선 네모는 새로 만들 자리다. 빨간 선은 서버 규칙이 모델 판단을 덮어쓰는 자리다.
+
 ## 지금 흐름
 
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  want{비서가 무엇을 누를지 고른다}:::llm
+  keypad{숫자 단추가 10개 이상 모였거나 인증 안내가 보이는가}:::rule
+  names{결제나 송금으로 보이는 이름과 화면인가}:::rule
+  blocked[화면의 조작을 모두 거절한다]:::cp
+  give[탭을 사람에게 넘긴다]:::web
+  self{사람이 직접 결제하거나 송금한다}:::human
+  entrusted{마지막 선택으로 맡긴 주문의 결제인가}:::rule
+  press[비서가 고른 단추를 누른다]:::hermes
+  raise{인증 없이 바로 결제되고 금액이 올랐다고 비서가 알렸는가}:::llm
+  ask{사람이 오른 금액을 확인한다}:::human
+  pay[비서가 결제 단추를 누른다]:::hermes
+  stop[결제하지 않는다]:::web
+
+  want -- "{단추 번호, 목적}" --> keypad
+  keypad -- 예 --> blocked
+  keypad -- 아니오 --> entrusted
+  entrusted -- 예 --> raise
+  entrusted -- 아니오 --> names
+  names -- 예 --> blocked
+  names -- 아니오 --> press
+  blocked --> give --> self
+  raise -- "{주문 합계, 청구액, 사람이 확정하는지 false}" --> ask
+  raise -- "인증이 있거나 모름, 금액이 같거나 내림" --> pay
+  ask -- 확인 --> pay
+  ask -- 거절 --> stop
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+  linkStyle 1,5 stroke:#dc2626,stroke-width:3px
+```
+
+| 단계 | 맡는 층 | 지금 코드 |
+| --- | --- | --- |
+| 숫자 단추와 인증 안내 찾기 | 브라우저 서비스 | `browser-image/service/page-read.ts` 의 `keypad`, `authenticationSignal`. 결과는 `authentication_required` 다 |
+| 결제와 송금 화면 찾기 | 브라우저 서비스 | 같은 파일의 `submitLike`, `confirmsTransfer`, `paymentRule`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
+| 조작 거절과 넘기기 | Control Plane | `McpBrowserTabTools.actPage`, `McpBrowserClicks.click` |
+| 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 비서가 `humanConfirms=false` 를 보냈을 때만 사람에게 묻는다 |
+
 ## 바꿀 흐름
+
+### 단추를 누르기 전의 판단
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  look[비서가 지금 화면을 읽는다]:::hermes
+  person{비밀번호, 인증번호, 앱 승인이 필요한 화면인가}:::llm
+  want{누르면 돈이 나가는가}:::llm
+  second{빠른 모델도 돈이 나가지 않는다고 보는가}:::llm
+  press[비서가 고른 단추를 누른다]:::hermes
+  back[누르지 않고 까닭을 비서에게 돌려준다]:::future
+  again{같은 단추가 두 번째로 막혔는가}:::rule
+  kind{무엇에 쓰는 돈인가}:::llm
+  transfer[송금 승인으로 간다]:::future
+  compare{승인한 금액과 포인트 그대로인가}:::rule
+  ask{사람이 바뀐 금액과 포인트를 확인한다}:::human
+  pay[비서가 결제 단추를 한 번 누른다]:::hermes
+  give[그 탭을 사람에게 넘긴다]:::web
+  stop[결제하지 않는다]:::web
+
+  look --> person
+  person -- "사람이 할 화면 {종류, 안내}" --> give
+  person -- "비서가 이어 갈 화면" --> want
+  want -- "{결제 아님, 누르면 생길 일}" --> second
+  want -- "{돈이 나감}" --> kind
+  second -- "{결제 아님}" --> press
+  second -- "{돈이 나갈 수 있음 또는 모름, 까닭}" --> back --> again
+  again -- "아니오, 다시 읽는다" --> look
+  again -- 예 --> give
+  kind -- "{송금}" --> transfer
+  kind -- "{맡긴 구매, 제출할 금액, 포인트}" --> compare
+  kind -- "{그 밖의 결제}" --> give
+  compare -- 예 --> pay
+  compare -- "1원이라도 오름, 포인트가 다름" --> ask
+  ask -- 확인 --> pay
+  ask -- 거절 --> stop
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
+```
+
+서버 규칙은 두 곳만 남는다. 승인한 값과 제출할 값의 대조, 같은 단추가 막힌 횟수다. 화면을 보고 막는 서버 규칙은 없다.
+
+### 송금
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  ask[사람이 대화에서 송금을 부탁한다]:::web
+  who{받는 사람과 금액이 분명한가}:::llm
+  answer{받는 사람이나 금액을 고른다}:::human
+  fill[비서가 송금 화면을 채우고 예금주와 수수료를 읽는다]:::hermes
+  card[승인 카드에 받는 사람, 금액, 출금 계좌, 수수료를 보인다]:::future
+  approve{이대로 보내는가}:::human
+  same{승인한 값과 보내기 직전의 값이 같은가}:::rule
+  send[비서가 보내기 단추를 한 번 누른다]:::future
+  auth{사람의 인증이 필요한 화면인가}:::llm
+  human{비밀번호, 인증번호, 앱 승인을 한다}:::human
+  history{이체 내역에 이번 송금이 있는가}:::llm
+  done[보냈다고 알린다]:::web
+  unknown[결과를 모른다고 알리고 확인할 곳을 안내한다]:::web
+  stop[보내지 않는다]:::web
+
+  ask --> who
+  who -- "모름 {질문, 후보}" --> answer --> fill
+  who -- "분명함 {받는 사람, 금액}" --> fill
+  fill -- "{은행, 계좌, 예금주, 금액, 출금 계좌, 수수료}" --> card --> approve
+  approve -- 보내기 --> same
+  approve -- 그만두기 --> stop
+  same -- "다름, 새 값으로 다시 묻는다" --> card
+  same -- 같음 --> send --> auth
+  auth -- "필요 {종류, 안내}" --> human --> history
+  auth -- 필요 없음 --> history
+  history -- "있음 {시각, 받는 사람, 금액}" --> done
+  history -- "없거나 구별 못 함" --> unknown
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
+```
+
+인증을 보내기 단추보다 먼저 요구하는 은행도 있다. 그때는 카드를 승인받은 뒤 인증 화면을 넘기고, 사람이 마치면 비서가 화면을 다시 읽는다. 아직 보내지 않았으면 값을 대조하고 누르고, 사람이 보내기까지 눌렀으면 이체 내역을 확인한다.
+
+| 단계 | 맡는 층 | 요구 |
+| --- | --- | --- |
+| 돈이 나가는지 판단과 다시 보기 | 비서, Control Plane 이 부르는 빠른 모델 | [REQ5, REQ6](spec.md#요구사항과-인수-조건) |
+| 사람이 할 화면 판단 | 비서 | [REQ7](spec.md#요구사항과-인수-조건) |
+| 송금 승인과 보내기 | 화면, Control Plane, 비서 | [REQ1~REQ4](spec.md#요구사항과-인수-조건) |
+| 금액과 포인트 대조 | Control Plane, 화면 | [REQ8](spec.md#요구사항과-인수-조건) |
+| 약관 동의 | 비서 | [REQ9](spec.md#요구사항과-인수-조건) |
+
+## 멈춤, 이어 가기, 실패
+
+- 빠른 모델이 답하지 못하거나 시간이 넘으면 "모름" 으로 본다. 누르지 않는다.
+- 보내기나 결제 단추를 누른 뒤 응답을 잃으면 다시 누르지 않고 내역부터 본다.
+- 승인을 기다리는 동안 은행이 로그아웃시키면 다시 로그인해 같은 값으로 채운다. 승인한 값과 같으면 다시 묻지 않는다.
+- 사람이 없는 실행에서는 송금 승인 카드를 만들지 않고, 송금이 남았다고 결과에 적는다.
