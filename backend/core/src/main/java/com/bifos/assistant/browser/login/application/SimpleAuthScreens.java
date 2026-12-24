@@ -234,10 +234,11 @@ public class SimpleAuthScreens {
     /**
      * 인증 창에서 앱을 누르고 칸에 넣은 뒤 요청 단추를 누른다({@code login.auth}). 서비스가 앱을 누른 뒤 새로 그린 화면에서 칸, 선택지와 단추를 서명으로 다시
      * 찾고 넣기 경계를 지날 때만 넣는다. 하나라도 어긋나면 넣은 칸을 비우고 빈 값을 돌려준다. 넣고 누르는 동안 원격 화면의 사람 입력을 버린다. 응답을 잃으면
-     * 요청했는지 모르므로 다시 보내지 않는다.
+     * 요청했는지 모르므로 다시 보내지 않고 {@code unsure} 로 돌려준다.
      *
      * @param app 누를 인증 앱의 화면 이름
      * @param values 화면이 묻는 칸의 값. 여기서 지우지 않는다
+     * @return 요청했거나 요청했는지 모르는 문서. 요청하지 못했으면 빈 값이다
      */
     public Optional<SimpleAuthRequested> request(Long userId, LoginTab tab, SimpleAuthPlan plan, String app, SimpleAuthValues values) {
         Optional<SimpleAuthPlan.Target> chosen = plan.app(app);
@@ -290,16 +291,26 @@ public class SimpleAuthScreens {
         try {
             JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, request);
             if (!answer.path("submitted").asBoolean(false) || !answer.path("timeOrigin").isNumber() || !answer.path("url").isString()) {
-                return Optional.empty();
+                return Optional.of(unsure(screen, anchor.get().frameId()));
             }
             return Optional.of(new SimpleAuthRequested(answer.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(answer.path("url").asString()),
-                anchor.get().frameId()));
+                anchor.get().frameId(), false));
         } catch (BrowserLoginLink.Refused refused) {
             log.info("simple auth request refused code={}", refused.code());
             return Optional.empty();
+        } catch (RuntimeException ex) {
+            log.warn("simple auth reply lost cause={}", FailureCause.trace(ex));
+            return Optional.of(unsure(screen, anchor.get().frameId()));
         } finally {
             sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
         }
+    }
+
+
+    /** 요청이 갔는지 모르는 문서다. 보내기 직전에 읽은 문서를 기준으로 삼아, 그 뒤 화면이 넘어갔는지 본다. */
+    private static SimpleAuthRequested unsure(LoginServiceScreen screen, String frameId) {
+        JsonNode document = screen.documents().valueStream().filter(doc -> frameId.equals(doc.path("id").asString(""))).findFirst().orElseThrow();
+        return new SimpleAuthRequested(document.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(document.path("url").asString("")), frameId, true);
     }
 
 
@@ -325,7 +336,7 @@ public class SimpleAuthScreens {
                 .noneMatch(doc -> doc.path("timeOrigin").asDouble() == requested.origin()
                     && LoginScreenDigest.pathOnly(doc.path("url").asString("")).equals(requested.url()));
             return !left && moved && digest.https() ? SimpleAuthWatch.DONE : SimpleAuthWatch.WAITING;
-        }).orElse(SimpleAuthWatch.GONE);
+        }).orElse(SimpleAuthWatch.UNREAD);
     }
 
 

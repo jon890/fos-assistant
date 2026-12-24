@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
@@ -46,6 +47,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -74,6 +76,7 @@ public class HandoffLogins implements LoginCardSignals {
     private final HandoffLoginTurns turns;
     /** 다른 카드의 로그인을 따라가는 넘기기의 카드 알림 값이다. 웹이 칸 없이 "로그인하는 중이에요" 를 보인다. */
     static final String ELSEWHERE = "elsewhere";
+    static final String SIMPLE_AUTH_UNCONFIRMED = "간편인증 요청이 갔는지 확인하지 못했어요. 다시 부탁하기 전에 휴대폰에 온 인증 요청이 있는지 확인해 주세요";
 
     private final SimpleAuths simpleAuths;
     private final LoginWaits waits;
@@ -418,6 +421,14 @@ public class HandoffLogins implements LoginCardSignals {
         } finally {
             gate.leaveCard(user.id());
         }
+    }
+
+
+    /** 응답을 잃은 간편인증 요청이 갔는지 끝까지 몰랐다. 요청이 두 번 가지 않게, 다시 부탁하기 전에 휴대폰을 확인하라고 그 대화에 알린다. */
+    @EventListener
+    public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
+        actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
+            .ifPresent(found -> notices.post(found.conversationId(), SIMPLE_AUTH_UNCONFIRMED));
     }
 
 

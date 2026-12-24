@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -76,6 +77,7 @@ class BrowserSimpleAuthRequesterTest {
         ConnectorAction written = mock(ConnectorAction.class);
         when(written.publicId()).thenReturn(handoff);
         when(transactions.execute(any())).thenReturn(written);
+        when(auths.auto(any(), any(), any(), any(), any(), any())).thenReturn(SimpleAuthAuto.NOT_SENT);
         when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
     }
 
@@ -83,11 +85,23 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("사람이 연 대화에서 저장한 본인 정보로 요청했으면 알림 줄을 남기고 승인 기다림을 알린다")
     void requestsWithSavedIdentityInAttendedRun() {
-        when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(true);
+        when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
 
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
 
         verify(conversations).post(eq(10L), contains("간편인증을 요청했어요"));
+    }
+
+
+    @Test
+    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃었으면 요청했다고 하지 않고 휴대폰을 확인하라는 알림 줄을 남긴다")
+    void asksToCheckPhoneWhenUnsure() {
+        when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.UNSURE);
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
+
+        verify(conversations).post(eq(10L), contains("휴대폰에 인증 요청이 왔는지 확인해 주세요"));
+        verify(conversations, never()).post(any(), contains("요청했어요"));
     }
 
 
