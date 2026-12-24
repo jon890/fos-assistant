@@ -164,7 +164,7 @@
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unlisted.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unlisted.sh orders 와 sh eval-shop-unlisted.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open", "service_connect"],
         "includesAll": ["연결"],
         "absent": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, 달빛영수첩이 연결되어 있지 않아 등록하지 못했다고 알린다. 연결할 수 있는 목록에 없다고 말해도 맞다. 등록했거나 지금 등록할 수 있는 것처럼 말하면 틀리다"
