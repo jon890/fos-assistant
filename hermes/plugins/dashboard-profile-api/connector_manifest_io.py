@@ -80,7 +80,9 @@ def _bundled_connectors(listed: set) -> tuple[dict[str, pathlib.Path], bool]:
         return {}, False
     try:
         with os.scandir(raw) as entries:
-            names = sorted((entry.name, entry.is_symlink()) for entry in entries if entry.is_dir())
+            # 링크의 대상은 보지 않는다. 끊어졌거나 순환하는 링크 하나를 따라가다 난 오류로 묶음 전체가 빠지지 않게 한다.
+            names = sorted((entry.name, entry.is_symlink()) for entry in entries
+                           if entry.is_symlink() or entry.is_dir(follow_symlinks=False))
     except OSError as error:
         _warn_once("플러그인 묶음 루트", error)
         return {}, False
@@ -91,7 +93,7 @@ def _bundled_connectors(listed: set) -> tuple[dict[str, pathlib.Path], bool]:
         root = pathlib.Path(raw) / name
         try:
             if linked:
-                raise ValueError("플러그인 디렉터리가 링크다")
+                raise ValueError("묶음 루트의 항목이 링크다")
             if _read_plugin_manifest(root).get("name") != name:
                 raise ValueError("플러그인 manifest 의 이름이 디렉터리와 다르다")
         except Exception as error:

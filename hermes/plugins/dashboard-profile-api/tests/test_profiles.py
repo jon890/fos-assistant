@@ -245,12 +245,15 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
                 self.assertEqual(set(self.plugin._connector_roots()), {support.DEMO})
 
     def test_create_refuses_shared_env_when_bundled_directory_is_linked(self):
-        """묶음의 플러그인 디렉터리가 링크라 목록에서 빠지면 만들기를 거절한다."""
+        """묶음의 플러그인 디렉터리가 링크라 목록에서 빠지면, 그 링크가 끊어졌어도 만들기를 거절한다."""
         directory = self.bundled_connector().parents[1]
         outside = self.root.parent / "outside"
         directory.rename(outside)
-        directory.symlink_to(outside, target_is_directory=True)
-        self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
+        for label, target in (("linked", outside), ("dangling", self.root.parent / "gone")):
+            with self.subTest(label):
+                directory.unlink(missing_ok=True)
+                directory.symlink_to(target, target_is_directory=True)
+                self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
 
     def test_create_refuses_shared_env_when_connector_list_is_unreadable(self):
         """플러그인 목록 전체가 JSON 이 아니거나, 항목 하나의 모양이 틀리거나, 묶음 루트를 열지 못하면 거절한다."""
@@ -272,6 +275,19 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
             with self.subTest(label), mock.patch.dict(
                     os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps({"standard-notes": str(root)})}):
                 self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
+
+    def test_create_reads_fields_of_a_working_standard_connector(self):
+        """선언 파일이 없어도 카탈로그에 오른 플러그인이면 만들기에 성공하고, 그 플러그인의 칸 이름은 거절한다."""
+        standard = self.root.parent / "standard-notes"
+        (standard / ".claude-plugin").mkdir(parents=True)
+        (standard / "skills").mkdir()
+        (standard / ".claude-plugin/plugin.json").write_text('{"name": "standard-notes"}', encoding="utf-8")
+        (standard / ".mcp.json").write_text(json.dumps({"mcpServers": {"notes": {
+            "command": "node", "args": [], "env": {"NOTES_TOKEN": "${NOTES_TOKEN}"}}}}), encoding="utf-8")
+        self.connector_environment({"standard-notes": str(standard)})
+        self.assertIn("넣을 수 없는 이름이 있다", self.refused_shared_env("NOTES_TOKEN"))
+        with mock.patch.dict(os.environ, {SHARED_ENV: "TAVILY_API_KEY"}):
+            self.assertEqual(self.create(), 200)
 
     def test_create_refuses_shared_env_when_provider_declaration_is_unreadable(self):
         """provider.json 이 깨졌거나 모양이 틀리거나 선언 디렉터리가 없으면 토큰 이름을 알 수 없어 거절한다."""
