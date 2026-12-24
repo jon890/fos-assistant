@@ -3,8 +3,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Tossinvest } from "../src/client.ts";
 import { registerOrderReadTools } from "../src/order-read-tools.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
+import type { Order } from "../src/api-contract.ts";
+import { successExamples } from "./official-document.ts";
 import { official as fixture } from "./official-fixture.ts";
-import { FakeToss, credentials, sampleOrder, withMcp } from "./support.ts";
+import {
+  FakeToss,
+  credentials,
+  record,
+  resultText,
+  sampleOrder,
+  withMcp,
+} from "./support.ts";
 
 const sentinel = "synthetic-sensitive-extension";
 const accountSeq = "7";
@@ -44,7 +53,7 @@ async function run(
 }
 
 /** 모든 객체와 배열에 합성 확장키를 넣고 공식 scalar는 유지한다. */
-function contaminated(value: any): any {
+function contaminated(value: unknown): unknown {
   if (Array.isArray(value))
     return Object.assign(value.map(contaminated), {
       token: sentinel,
@@ -62,10 +71,10 @@ function contaminated(value: any): any {
   return value;
 }
 
-function success(result: any, expected: unknown) {
+function success(result: Record<string, unknown>, expected: unknown) {
   expect(result.isError).not.toBe(true);
   expect(result.structuredContent).toEqual({ result: expected, metadata: {} });
-  expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+  expect(JSON.parse(resultText(result))).toEqual(result.structuredContent);
   for (const forbidden of [sentinel, "accountNo", '"token"'])
     expect(JSON.stringify(result)).not.toContain(forbidden);
 }
@@ -82,13 +91,9 @@ function request(fake: FakeToss, path: string) {
   expect(fake.seen("POST", "/oauth2/token")).toHaveLength(1);
 }
 
-const examples = (path: string): Record<string, { value: any }> =>
-  (fixture.paths as any)[path].get.responses["200"].content["application/json"]
-    .examples;
-
 describe("주문 상세와 수수료 독립 조회", () => {
   for (const [name, example] of Object.entries(
-    examples("/api/v1/orders/{orderId}"),
+    successExamples<Order>(fixture, "/api/v1/orders/{orderId}"),
   )) {
     test(`공식 주문 ${name}와 확장키 제거`, async () =>
       run(async (fake, client) => {
@@ -106,7 +111,7 @@ describe("주문 상세와 수수료 독립 조회", () => {
       }));
   }
   for (const [name, example] of Object.entries(
-    examples("/api/v1/commissions"),
+    successExamples(fixture, "/api/v1/commissions"),
   )) {
     test(`공식 수수료 ${name}의 전체 시장·비율·KST 날짜`, async () =>
       run(async (fake, client) => {
@@ -131,11 +136,11 @@ describe("주문 상세와 수수료 독립 조회", () => {
         orderAmount: "12345678901234567890.123456789",
       };
       expect(Object.keys(order).sort()).toEqual(
-        Object.keys(fixture.components.schemas.Order.properties).sort(),
+        Object.keys(fixture.components.schemas.Order!.properties!).sort(),
       );
       expect(Object.keys(order.execution).sort()).toEqual(
         Object.keys(
-          fixture.components.schemas.OrderExecution.properties,
+          fixture.components.schemas.OrderExecution!.properties!,
         ).sort(),
       );
       const path = `/api/v1/orders/${order.orderId}`;
@@ -146,12 +151,12 @@ describe("주문 상세와 수수료 독립 조회", () => {
       });
       success(projected, order);
       request(fake, path);
-      const body = projected.structuredContent as any;
-      expect(Object.keys(body.result)).toEqual(
-        Object.keys(fixture.components.schemas.Order.properties),
+      const result = record(record(projected.structuredContent).result);
+      expect(Object.keys(result)).toEqual(
+        Object.keys(fixture.components.schemas.Order!.properties!),
       );
-      expect(Object.keys(body.result.execution)).toEqual(
-        Object.keys(fixture.components.schemas.OrderExecution.properties),
+      expect(Object.keys(record(result.execution))).toEqual(
+        Object.keys(fixture.components.schemas.OrderExecution!.properties!),
       );
     }));
 
@@ -172,16 +177,18 @@ describe("주문 상세와 수수료 독립 조회", () => {
         },
       ];
       expect(Object.keys(rows[1]!).sort()).toEqual(
-        Object.keys(fixture.components.schemas.Commission.properties).sort(),
+        Object.keys(fixture.components.schemas.Commission!.properties!).sort(),
       );
       fake.on("GET", "/api/v1/commissions", contaminated({ result: rows }));
       success(
         await client.callTool({ name: "get_commissions", arguments: {} }),
         rows,
       );
-      const order: any = sampleOrder();
-      delete order.price;
-      delete order.canceledAt;
+      const {
+        price: _price,
+        canceledAt: _canceledAt,
+        ...order
+      } = sampleOrder();
       fake.on("GET", `/api/v1/orders/${order.orderId}`, { result: order });
       success(
         await client.callTool({
@@ -249,7 +256,7 @@ describe("주문 상세와 수수료 독립 조회", () => {
           arguments: { orderId },
         });
         expect(result.isError).toBe(true);
-        expect(JSON.parse((result.content as any)[0].text)).toEqual({
+        expect(JSON.parse(resultText(result))).toEqual({
           error: { code: "TOSSINVEST_INVALID_INPUT" },
         });
       }
@@ -307,7 +314,7 @@ describe("주문 상세와 수수료 독립 조회", () => {
         arguments: {},
       });
       expect(result.isError).toBe(true);
-      expect(JSON.parse((result.content as any)[0].text)).toEqual({
+      expect(JSON.parse(resultText(result))).toEqual({
         error: { code: "TOSSINVEST_UNAVAILABLE" },
       });
     }));

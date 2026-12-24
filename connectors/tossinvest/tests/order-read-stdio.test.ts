@@ -7,6 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import { CURRENT_OPERATIONS } from "../src/api-contract.ts";
 import manifest from "../assistant.json";
+import { successExamples } from "./official-document.ts";
 import { official as fixture } from "./official-fixture.ts";
 import { FakeToss, credentials, sampleOrder, tool } from "./support.ts";
 
@@ -17,7 +18,7 @@ const buildBundle = (outdir: string) =>
 const sentinel = "synthetic-sensitive-stdio-extension";
 
 /** 공식 scalar는 그대로 두고 모든 객체에 확장키를 넣는다. */
-function contaminated(value: any): any {
+function contaminated(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(contaminated);
   if (value && typeof value === "object")
     return {
@@ -155,11 +156,8 @@ for (const mode of ["source", "bundle"]) {
         orderedAt: "2026-10-11T09:01:02+09:00",
       };
       const orderPath = `/api/v1/orders/${encodeURIComponent(orderId)}`;
-      const commissions = (
-        fixture.paths["/api/v1/commissions"].get.responses["200"].content[
-          "application/json"
-        ].examples as any
-      ).standard.value.result;
+      const commissions = successExamples(fixture, "/api/v1/commissions")
+        .standard!.value.result;
       fake.on("GET", orderPath, contaminated({ result: order }));
       fake.on(
         "GET",

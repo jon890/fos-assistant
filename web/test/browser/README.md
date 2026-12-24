@@ -68,9 +68,9 @@
 
 `page.setContent` 나 `about:blank` 위에서만 도는 spec 은 서버가 필요 없다. `pnpm test:browser:pure` 가 웹 빌드와 Control Plane 없이 몇 초에 돌리고, PR CI 의 `browser-pure` job 이 라벨 없이 돌린다. 실패하면 필수 체크 `required` 가 실패한다.
 
-- 목록은 [`playwright.pure.config.ts`](playwright.pure.config.ts) 의 `PURE_SPECS` 가 갖는다. 새 spec 이 기준에 맞으면 그 배열에 파일 이름을 더한다.
+- 목록은 [`shard-files.ts`](shard-files.ts) 의 `PURE_SPECS` 가 갖는다. 새 spec 이 기준에 맞으면 그 배열에 파일 이름을 더한다.
 - 기준: `fixtures.ts` 와 `helpers.ts` 가 아니라 `@playwright/test` 를 직접 가져오고, 상대 주소 이동, `page.request`, 웹이나 Control Plane 으로 가는 요청이 없다. 그 설정에는 baseURL 이 없어 상대 주소로 이동하면 실패한다.
-- 목록의 spec 은 전체 설정의 shard 에서도 함께 돈다.
+- 전체 실행의 shard 는 목록의 spec 을 빼고 나눈다. 정기 실행에서도 `browser-pure` 만 돌리고, 실패하면 shard 와 같은 이슈로 남긴다.
 
 ## 반복 실행
 

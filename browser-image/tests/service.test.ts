@@ -374,7 +374,10 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
   assert.deepEqual(answer.body, responses.ready.body);
   assert.equal(answer.verified, true);
   assert.deepEqual(
-    service.entries.map(({ ms, ...rest }) => rest),
+    service.entries.map(({ ms, ...rest }) => {
+      assert.equal(typeof ms, "number");
+      return rest;
+    }),
     [
       {
         op: "ready",
