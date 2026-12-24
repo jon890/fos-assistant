@@ -203,7 +203,7 @@ class BrowserLoginsLoopTest {
             logins.applied(entry, moved(entry, LoginStep.LEFT));
             assertThat(entry.step).isIn(LoginStep.NOT_LOGIN, LoginStep.UNKNOWN);
 
-            assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+            assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null, () -> false));
 
             assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
         }
@@ -211,7 +211,7 @@ class BrowserLoginsLoopTest {
 
         screen(origin);
         answer.set("{\"login\": false, \"done\": true}");
-        finish.confirmApproval(browser(OWNER), key, null, null);
+        finish.confirmApproval(browser(OWNER), key, null, null, () -> false);
 
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
         verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
@@ -235,7 +235,7 @@ class BrowserLoginsLoopTest {
         screen(2);
         answer.set("{\"login\": false, \"done\": false}");
 
-        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, "STUCK", 11L));
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, "STUCK", 11L, () -> false));
 
         assertThat(entry.step).as("판단이 아직 없어 판정 식의 단계만 남은 카드다").isEqualTo(LoginStep.LEFT);
         assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
@@ -243,7 +243,7 @@ class BrowserLoginsLoopTest {
 
         screen(3);
         answer.set("{\"login\": false, \"done\": true}");
-        finish.confirmApproval(browser(OWNER), key, "STUCK", 11L);
+        finish.confirmApproval(browser(OWNER), key, "STUCK", 11L, () -> false);
 
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
         verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
@@ -259,11 +259,11 @@ class BrowserLoginsLoopTest {
         logins.applied(entry, moved(entry, LoginStep.LEFT));
         int before = runs.get();
 
-        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null, () -> false));
         assertThat(runs).as("누를 때마다 한 번이다").hasValue(before + 1);
 
         answer.set("{\"login\": false, \"done\": true}");
-        finish.confirmApproval(browser(OWNER), key, null, null);
+        finish.confirmApproval(browser(OWNER), key, null, null, () -> false);
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
     }
 
@@ -277,11 +277,11 @@ class BrowserLoginsLoopTest {
         logins.applied(entry, moved(entry, LoginStep.LEFT));
 
         answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 로그인이 됐는지 확인해 주세요\"}");
-        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null, () -> false));
         assertThat(entry.finished).isFalse();
 
         answer.set("{\"login\": true, \"stage\": \"human\", \"service\": \"provider\", \"message\": \"퍼즐을 풀어 주세요\"}");
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
     }
 
@@ -341,7 +341,7 @@ class BrowserLoginsLoopTest {
         LoginEntry entry = adopted(key);
         answer.set("{\"login\": true, \"stage\": \"approval\", \"message\": \"앱에서 승인해 주세요\"}");
 
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(entry.finished).isFalse();
         verify(driver, never()).resumeWork(any(), any());
@@ -349,7 +349,7 @@ class BrowserLoginsLoopTest {
         // 휴대폰에서 승인해 로그인 탭이 서비스 화면으로 넘어갔다
         screen(2);
         answer.set("{\"login\": false, \"done\": true}");
-        finish.confirmApproval(browser(OWNER), key, null, null);
+        finish.confirmApproval(browser(OWNER), key, null, null, () -> false);
 
         assertThat(entry.finished).isTrue();
         verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);

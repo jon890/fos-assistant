@@ -643,7 +643,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("하위 작업의 만료된 카드를 두 기기에서 함께 다시 열어도 같은 줄이 한 번만 다시 진행된다")
     void reopensSubtaskOnce() throws Exception {
-        enableLoginLoop();
         var rows = work(2, List.of(List.of(), List.of(0)));
         var card = loginCard(rows.getFirst());
         expireLogins();
@@ -682,7 +681,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("다시 열면 만료 때문에 못 하게 된 뒤 작업만 다시 기다리고, 다른 까닭으로 끝난 줄은 그대로다")
     void reopenRestoresOnlyExpiredDependents() {
-        enableLoginLoop();
         var rows = work(5, List.of(List.of(), List.of(0), List.of(1), List.of(), List.of(3)));
         jdbc.update("UPDATE delegated_subtask SET status = 'FAILED' WHERE id = ?", rows.get(3).id());
         var card = loginCard(rows.getFirst());
@@ -709,7 +707,6 @@ class WorkTaskCardsTest {
         for (boolean firstFirst : List.of(true, false)) {
             cleanup();
             setUp();
-            enableLoginLoop();
             var rows = work(3, List.of(List.of(), List.of(), List.of(0, 1)));
             var one = loginCard(rows.get(0));
             var two = loginCard(rows.get(1));
@@ -729,7 +726,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("결과 답이 이미 나간 일도 다시 연 줄이 끝나면 결과 답을 새로 한 번 보낼 일이 된다")
     void reopenedWorkAnswersAgain() {
-        enableLoginLoop();
         var rows = work(2, List.of(List.of(), List.of()));
         var done = execution(answer, rows.getLast(), NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         var card = loginCard(rows.getFirst());
@@ -754,7 +750,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("다시 맡긴 실행이 띄운 카드도 만료 뒤 다시 열면 같은 줄이 이어 가는 글을 받는다")
     void reopensDescendantLogin() {
-        enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         var card = loginCard(row, current);
@@ -773,7 +768,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("같은 사이트의 새 카드로 기다림이 옮겨진 줄도 그 카드를 다시 열면 이어 가는 글을 받는다")
     void reopensMovedLoginWait() {
-        enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
         assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
@@ -807,7 +801,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("만료 뒤 일을 그만뒀거나 그 줄이 다른 길로 다시 진행됐으면 단추가 없고 요청도 거절한다")
     void refusesReopenWithoutWork() {
-        enableLoginLoop();
         var stopped = work(1, List.of(List.of())).getFirst();
         var stoppedCard = loginCard(stopped);
         var restarted = work(1, List.of(List.of())).getFirst();
@@ -828,7 +821,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트가 막은 카드는 만료되지만 다시 열 수 없고, 서버가 다시 떠도 같다. 배포 전에 만료된 카드도 열 수 없다")
     void blockedCardStaysClosed() {
-        enableLoginLoop();
         var rows = work(2, List.of(List.of(), List.of()));
         var blocked = loginCard(rows.getFirst());
         var legacy = loginCard(rows.getLast());
@@ -850,7 +842,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트가 막은 카드를 같은 사이트의 새 카드가 대신해도 막힘이 남아, 새 카드가 만료된 뒤 다시 열 수 없다")
     void replacementKeepsBlocked() {
-        enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
         assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?",
@@ -874,7 +865,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("다시 열 수 있던 카드도 뒤에 뜬 같은 사이트의 카드가 막히면 다시 열 수 없고, 다른 사이트의 카드는 그대로다. 그 뒤 로그인에 성공하면 다시 열 수 있다")
     void newerBlockedCardClosesOlder() {
-        enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var older = loginCard(row);
         var elsewhere = loginCard(work(1, List.of(List.of())).getFirst());
@@ -906,7 +896,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트 없이 뜬 뒤 카드가 막히면 로그인 기록이 아는 사이트를 카드에 남겨, 같은 사이트의 앞 카드를 다시 열 수 없다")
     void blockedCardWithoutSiteClosesOlder() {
-        enableLoginLoop();
         var older = loginCard(work(1, List.of(List.of())).getFirst());
         expireLogins();
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
@@ -928,7 +917,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("카드에 판매처의 사이트가 먼저 적혔어도 막힐 때 실제 로그인 사이트로 바꿔, 같은 로그인 사이트의 앞 카드를 다시 열 수 없다")
     void blockedCardTakesActualLoginSite() {
-        enableLoginLoop();
         var older = loginCard(work(1, List.of(List.of())).getFirst());
         expireLogins();
         var newer = withoutSite(loginCard(null));
@@ -955,7 +943,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("막힌 뒤 로그인됐는지 확인하지 못한 채 마침으로 닫은 카드는 앞 카드의 막힘을 풀지 않고, 서버가 성공을 확인한 카드는 푼다")
     void onlyConfirmedLoginLiftsBlock() {
-        enableLoginLoop();
         var older = loginCard(work(1, List.of(List.of())).getFirst());
         expireLogins();
         var blocked = loginCard(null);
@@ -982,7 +969,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트가 적히지 않은 카드는 시간이 지나 닫혀도 다시 열기가 없고 요청도 거절한다")
     void cardWithoutSiteIsNotReopenable() {
-        enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var unknown = withoutSite(loginCard(row));
         expireLogins();
@@ -998,7 +984,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("만료보다 늦게 끝난 판단이 막힘이어도 카드가 막힘으로 바뀌고, 이미 다시 연 카드는 그대로다")
     void lateBlockClosesReopenableCard() {
-        enableLoginLoop();
         var late = loginCard(work(1, List.of(List.of())).getFirst());
         var reopened = loginCard(work(1, List.of(List.of())).getFirst());
         expireLogins();
@@ -1016,7 +1001,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("닫힌 로그인 카드가 여럿이어도 다시 열기 상태는 카드 수와 상관없이 함께 읽고, 카드마다 읽은 상태와 같다")
     void readsReopenStatesTogether() {
-        enableLoginLoop();
         loginCard(work(1, List.of(List.of())).getFirst());
         var stopped = work(1, List.of(List.of())).getFirst();
         loginCard(work(1, List.of(List.of())).getFirst());
@@ -1047,7 +1031,6 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트가 막았던 카드도 사람이 원격 화면에서 로그인을 마치면 보통 카드처럼 닫힌다")
     void blockedCardClosesAfterLogin() {
-        enableLoginLoop();
         var card = loginCard(null);
         jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?", loginCards.findByPublicId(card).orElseThrow().id());
         loginRequests.loggedIn(user(), "example.org");
