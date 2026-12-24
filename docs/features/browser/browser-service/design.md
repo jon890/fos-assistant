@@ -501,7 +501,7 @@ texts    결과 글. 글 번호(id)마다 글 하나이고, 바뀌는 자리는 
   - 모델이 앞의 안내를 갖고 있다고 확인할 수 있을 때만 줄인다. 실행이나 session 이 바뀌었거나, 대화가 요약됐거나, 같은 호출이 다시 왔거나, 앞 결과가 길어 Hermes 가 미리보기로 바꿨을 수 있으면 온전히 보낸다.
   - 요약은 fos-ctx 가 보내는 `_fos_ctx` 의 `compactions` 로 안다([`_fos_ctx` 계약](../../../../hermes/plugins/fos-ctx/README.md#_fos_ctx-계약)). 이 값을 보내지 않는 옛 plugin 이면 매번 온전히 보낸다.
   - 준 기록은 Control Plane 의 메모리에만 둔다. 기록을 잃으면 온전히 보내므로 저장하지 않는다.
-  - `browser_page_read` 와 `browser_page_act` 의 설명은 이 안내와 겹치는 문장을 갖지 않는다. 누를 요소의 번호는 읽기 결과에서만 나오므로 조작하기 전에 안내를 받는다.
+  - `browser_page_read` 와 `browser_page_act` 의 설명에서는 이 안내와 겹치는 문장을 뺀다. 누를 요소의 번호는 읽기 결과에서만 나오므로 조작하기 전에 안내를 받는다. 돈이 나가는 단추를 넘기고 결과를 확인한다는 문장은 안내를 받기 전에도 알아야 해서 설명에 남긴다.
 - `operations` 는 스펙 REQ4 의 요청 수와 같다. 읽기는 `screen.read`, 사진은 `screen.screenshot`, 주소로 가기는 `screen.navigate`, 누르기와 묶음 조작은 `screen.read` 와 `screen.act` 다. 실패한 뒤에만 보내는 동작(죽은 창 정리, 멈춤, 빈 화면 확인)은 적지 않는다.
 - 원본에 사이트 이름과 사이트별 분기를 넣지 않는다. 지금 글에도 없다.
 
