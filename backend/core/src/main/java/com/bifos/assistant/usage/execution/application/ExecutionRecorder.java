@@ -3,6 +3,7 @@ package com.bifos.assistant.usage.execution.application;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -29,8 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 에이전트 turn 하나를 한 줄로 남긴다. 그래야 사용량을 사용자, 모델, provider 로 되짚을 수 있다.
  *
- * <p>완료 기록 서비스는 실행이 끝날 때 비용을 환산하고 쓴 가격표와 함께 저장한다. 조회할 때 다시 계산하면
- * 가격이 바뀔 때 지난달 합계가 따라 움직인다.
+ * <p>완료 기록 서비스는 실행이 끝날 때 비용을 정산하고 쓴 가격표와 함께 저장한다. 끝난 뒤에 온 모델 왕복은 {@link ModelTraceWriter} 가
+ * 다시 정산한다. 조회할 때 다시 계산하면 가격이 바뀔 때 지난달 합계가 따라 움직인다.
  */
 @Service
 @Slf4j
@@ -513,6 +514,33 @@ public class ExecutionRecorder {
     public AgentExecution cancel(
         AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String outputText) {
         return completion.cancel(execution, agent, result, requested, outputText);
+    }
+
+
+    /**
+     * 끝난 결과에 기록할 provider 와 모델을 고른다. Hermes 세션을 조회할 수 있어 실행 줄을 잠그기 전에 부른다. 고른 값은 아래 세 메서드에 넘긴다.
+     */
+    public SessionRuntime served(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
+        return completion.served(execution, agent, result, requested);
+    }
+
+
+    /** {@link #served} 로 먼저 고른 모델로 끝낸다. 실행 줄을 잠근 트랜잭션에서 쓴다. */
+    public AgentExecution completeServed(AgentExecution execution, RunResult result, SessionRuntime served, String outputText) {
+        return completion.completeServed(execution, result, served, outputText);
+    }
+
+
+    /** {@link #served} 로 먼저 고른 모델로 실패를 남긴다. 실행 줄을 잠근 트랜잭션에서 쓴다. */
+    public AgentExecution failServed(
+        AgentExecution execution, RunResult result, SessionRuntime served, String errorCode, String outputText) {
+        return completion.failServed(execution, result, served, errorCode, outputText);
+    }
+
+
+    /** {@link #served} 로 먼저 고른 모델로 취소를 남긴다. 실행 줄을 잠근 트랜잭션에서 쓴다. */
+    public AgentExecution cancelServed(AgentExecution execution, RunResult result, SessionRuntime served, String outputText) {
+        return completion.cancelServed(execution, result, served, outputText);
     }
 
 

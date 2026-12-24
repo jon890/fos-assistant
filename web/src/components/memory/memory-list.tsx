@@ -7,6 +7,7 @@ import type { MemoryCollectionOption } from "@/lib/memory-document";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
 import type { ForgetProvenanceKind } from "@/lib/memory-list-api";
 import type { components } from "@/lib/contracts/generated/control-plane";
+import { Notice } from "@/components/ui/notice";
 import { DocumentForm } from "./document-form";
 import { matchesFilter, type MemoryFilter } from "./memory-filter";
 import { MemoryForm } from "./memory-form";
@@ -18,6 +19,8 @@ import { topicLinks } from "./topic-links";
 import { useMemoryFocus } from "./use-memory-focus";
 
 export type Memory = components["schemas"]["MemoryView"];
+
+const RELOAD_FAILED = "목록을 다시 읽지 못했어요. 화면을 새로 고쳐 주세요.";
 
 /** 문서 줄이다. 사람이 쓴 문서, 가져온 문서, 개인 지식 문서처럼 Markdown 문서인 항목이 여기 든다. 고치기에 문서 편집기를 쓴다. */
 function isDocument(memory: Memory): boolean {
@@ -65,6 +68,7 @@ export function MemoryList({
   initialForgotten?: Forgotten | null;
 }) {
   const [memories, setMemories] = useState(initialMemories);
+  const [reloadFailed, setReloadFailed] = useState(false);
   const [filter, setFilter] = useState<MemoryFilter>("ALL");
   const [query, setQuery] = useState("");
   const params = useSearchParams();
@@ -88,10 +92,15 @@ export function MemoryList({
     },
   });
 
+  /** 목록을 다시 읽는다. 던지지 않는다. 읽지 못하면 옛 목록을 두고 그 사실을 화면에 알린다. */
   async function reload() {
-    const response = await fetchMemories();
-    if (response.ok) {
-      setMemories((await response.json()) as readonly Memory[]);
+    try {
+      const response = await fetchMemories();
+      if (response.ok)
+        setMemories((await response.json()) as readonly Memory[]);
+      setReloadFailed(!response.ok);
+    } catch {
+      setReloadFailed(true);
     }
   }
 
@@ -133,6 +142,9 @@ export function MemoryList({
           text?.toLocaleLowerCase().includes(needle),
         )),
   );
+
+  // 펼친 줄에서 한 일의 결과이므로 그 줄에 보인다. 펼친 줄이 없으면 목록 위에 보인다.
+  const openShown = results.some((memory) => memory.id === openId);
 
   function selectArea(key: string) {
     if (key === area) return;
@@ -184,6 +196,9 @@ export function MemoryList({
         open={openId === memory.id}
         readAt={readAt}
         entering={!initialIds.has(memory.id)}
+        notice={
+          reloadFailed && openId === memory.id ? RELOAD_FAILED : undefined
+        }
         onToggle={() => toggle(memory.id)}
         onChanged={reload}
       />
@@ -192,6 +207,11 @@ export function MemoryList({
 
   return (
     <>
+      {reloadFailed && !openShown ? (
+        <Notice variant="error" role="alert" className="mb-3">
+          {RELOAD_FAILED}
+        </Notice>
+      ) : null}
       {missingFocus ? (
         <p role="status" className="mb-3 text-sm text-muted-foreground">
           찾을 수 없는 문서
