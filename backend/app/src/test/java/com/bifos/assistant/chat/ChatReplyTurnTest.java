@@ -272,6 +272,24 @@ class ChatReplyTurnTest {
     }
 
 
+    @ParameterizedTest(name = "집은 사진 {0}장, 새 사진 {1}장")
+    @CsvSource({"30, 0, true", "15, 0, false", "16, 0, true", "30, 10, true", "3, 13, true", "2, 13, false"})
+    @DisplayName("넣지 못한 집은 사진과 새 사진을 합쳐 다섯 장을 넘을 때만 몇 장씩 나눠 열라는 안내를 한 번 붙인다")
+    void manyPickedPhotosAreOpenedInSteps(int picked, int fresh, boolean guided) throws IOException {
+        byte[] red = png(Color.RED);
+        chat.stream(dad, conversationId, "먼저 보낸 사진", null, uploadMany(picked, red), null, null, event -> {
+        });
+        ChatMessage mine = lastUser();
+
+        chat.stream(dad, conversationId, "모두 읽어 줘", null, uploadMany(fresh, red), null, new ReplyPick(mine.id(), null, null), event -> {
+        });
+
+        HermesRunCommand command = stub().received().getLast();
+        assertThat(command.images()).hasSize(10);
+        assertThat(command.input().split("한 번에 5장까지만 열고", -1)).hasSize(guided ? 2 : 1);
+    }
+
+
     @Test
     @DisplayName("새 사진 열한 장과 함께 만든 그림을 집으면 그림 자리를 먼저 남기고, 밀린 새 사진 두 장은 도구로 열게 한다")
     void pickedPictureKeepsItsSlot() throws IOException {

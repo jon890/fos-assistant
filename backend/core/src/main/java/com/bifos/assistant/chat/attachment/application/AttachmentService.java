@@ -382,7 +382,7 @@ public class AttachmentService {
             + directory + "\n"
             + files + "\n"
             + "\n"
-            + PhotoInputGuidance.of(photos, pastIds.size())
+            + PhotoInputGuidance.of(photos, pastIds.size(), embedded.missingInspectable(extras))
             + "작은 글자·가격·품번을 묻거나 지난 사진을 다시 물으면 attachment_inspect로 원본을 자동 조회한다.\n"
             + "GIF/WebP는 첫 표시 프레임만 본다. 움직임과 뒤 프레임을 확인했다고 답하지 않는다.\n"
             + "attachment_id는 위 참조를 쓰며 한 번에 한 장씩 본다. 큰 원본은 EXIF 표시 원본 좌표"

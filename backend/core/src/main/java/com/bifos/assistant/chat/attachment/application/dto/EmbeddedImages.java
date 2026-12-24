@@ -12,6 +12,14 @@ import java.util.stream.IntStream;
  */
 public record EmbeddedImages(List<AgentPhoto> photos, List<String> extraDataUrls) {
 
+    /** 넣지 못했지만 원본 조회 도구로 열 수 있는 함께 넣을 이미지 수다. {@code extras} 는 고를 때 준 목록이다. */
+    public int missingInspectable(List<ExtraImage> extras) {
+        return (int)IntStream.range(0, extraDataUrls.size())
+            .filter(i -> extraDataUrls.get(i) == null && extras.get(i).inspectable())
+            .count();
+    }
+
+
     /** 넣은 함께 넣을 이미지만 이름표를 붙여 낸다. 이름표는 {@code labels} 의 같은 자리다. */
     public List<RunImage> extraImages(List<String> labels) {
         return IntStream.range(0, extraDataUrls.size())
