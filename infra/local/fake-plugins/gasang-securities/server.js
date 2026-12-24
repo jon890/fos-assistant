@@ -1,5 +1,6 @@
 // 로컬 확인용 가짜 시세다. 증권 계좌에 연결하지 않고 data.json 의 지어낸 기업과 섹터만 답한다. 계좌 도구는 없다.
 // 주문 준비 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패하고 주문을 만들지 않는다.
+// past 가 있는 종목과 지수는 그 날까지 옛 값이고, 뒤에는 지금 값이다. 가설의 시작일과 확인일의 등락률이 정해진다.
 // 섹터의 종목은 기준일이 asOf 로 고정돼 있고, listed 의 종목과 지수는 부른 때의 마지막 거래일까지 답한다.
 // 도구 이름과 설명은 토스증권 플러그인의 시세 도구와 같다. 모델이 실제 연결에서와 같은 설명을 보게 하려는 것이다.
 import { readFileSync } from "node:fs";
@@ -8,7 +9,8 @@ import { marketDays } from "./calendar.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { asOf, closed, indicators, listed, sectors } = read("./data.json");
+const { asOf, closed, indicators, listed, sectors, since } =
+  read("./data.json");
 const days = marketDays(closed);
 
 const text = (description) => ({ type: "string", description });
@@ -32,6 +34,7 @@ const INPUTS = {
       interval: text("1m 또는 1d"),
       count: { type: "integer" },
       before: text("ISO 8601 시각"),
+      adjusted: { type: "boolean" },
     },
     required: ["symbol", "interval"],
   },
@@ -127,25 +130,42 @@ const bar = (timestamp, price) => ({
   volume: "100000",
 });
 
-/** 부른 때의 마지막 거래일까지 같은 값으로 이어진 일봉이다. 장중이면 맨 앞에 값이 다른 오늘 봉이 온다. */
-function rolling(country, close, { interval, count = 100, before }) {
+/** 그날의 종가다. 수정주가를 끄면 액면분할 앞의 값을 나누기 전으로 돌려준다. */
+function closeOn(day, { close, past }, adjusted) {
+  if (!past || day > past.until) return close;
+  return adjusted ? past.close : past.close * (past.splitRatio ?? 1);
+}
+
+/** since 부터 부른 때의 마지막 거래일까지의 일봉이다. 장중이면 맨 앞에 값이 다른 오늘 봉이 온다. */
+function rolling(
+  country,
+  priced,
+  { interval, count = 100, before, adjusted = true },
+) {
   if (interval !== "1d")
     throw { code: "INVALID_INPUT", message: "일봉만 있습니다." };
   const bars = days
-    .back(days.lastClosed(country), TRADING_DAYS)
-    .map((day) => bar(days.startOf(country, day), String(close)));
+    .between(since, days.lastClosed(country))
+    .map((day) =>
+      bar(days.startOf(country, day), String(closeOn(day, priced, adjusted))),
+    );
   const open = days.openDay(country);
   if (open)
     bars.unshift(
       bar(
         days.startOf(country, open),
-        String(Number((close * 1.03).toFixed(2))),
+        String(Number((priced.close * 1.03).toFixed(2))),
       ),
     );
   const wanted = before
     ? bars.filter((item) => Date.parse(item.timestamp) <= Date.parse(before))
     : bars;
-  return { result: { candles: wanted.slice(0, count), nextBefore: null } };
+  return {
+    result: {
+      candles: wanted.slice(0, count),
+      nextBefore: wanted[count]?.timestamp ?? null,
+    },
+  };
 }
 
 serve(
@@ -178,7 +198,7 @@ serve(
     get_candles: ({ symbol, count = 100, ...rest }) => {
       const stock = readable(symbol);
       if (stock.market)
-        return rolling(countryOf(stock), stock.close, { ...rest, count });
+        return rolling(countryOf(stock), stock, { ...rest, count });
       return {
         result: { candles: candles(stock).slice(0, count), nextBefore: null },
       };

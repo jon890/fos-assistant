@@ -1,6 +1,7 @@
 // 로컬 확인용 가짜 금융 워크벤치다. 실제 워크벤치와 증권 계좌에 연결하지 않고 data.json 의 지어낸 자료만 답한다.
 // 제안은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
-// data.json 의 waiting 은 전에 올려 승인을 기다리는 제안이라 늘 보인다.
+// data.json 의 proposals 는 전에 올린 제안이라 승인을 기다리는 것, 승인된 것, 거절된 것이 늘 보인다.
+// 항목 고치기 제안도 저장하지 않는다. 읽은 뒤 바뀐 항목이면 실제처럼 거절한다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
@@ -9,7 +10,7 @@ import { serve } from "../stdio.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { nodes, edges, waiting, ontology } = read("./data.json");
+const { nodes, edges, proposals: earlier, ontology } = read("./data.json");
 const declared = read("./assistant.json").tools;
 
 const text = (description) => ({ type: "string", description });
@@ -65,6 +66,7 @@ const INPUTS = {
   },
 };
 
+const revisionOf = ({ revision = 1 }) => revision;
 const ref = ({ id, type, label }) => ({ id, type, label });
 const page = (items) => ({
   items,
@@ -101,7 +103,7 @@ function detail(id) {
   const node = find(id);
   const linked = around(id, 1).nodes.filter((item) => item.id !== id);
   return {
-    node: { ...node, revision: 1 },
+    node: { ...node, revision: revisionOf(node) },
     relations: edges
       .filter((edge) => edge.fromId === id || edge.toId === id)
       .map((edge) => ({
@@ -125,7 +127,7 @@ let securities = [];
 
 function listed() {
   recent = recent.filter(({ at }) => Date.now() - at < LISTED_MS);
-  return [...waiting, ...recent.map(({ proposal }) => proposal)];
+  return [...earlier, ...recent.map(({ proposal }) => proposal)];
 }
 
 function approvedSecurities() {
@@ -143,6 +145,14 @@ function checkProposal({ kind, payload, dedupeKey }) {
     };
   if (kind === "CREATE_NODE")
     for (const { fromId, toId } of payload.links ?? []) find(fromId ?? toId);
+  if (
+    kind === "UPDATE_NODE" &&
+    payload.expectedRevision !== revisionOf(find(payload.nodeId))
+  )
+    throw {
+      code: "REVISION_CONFLICT",
+      message: "읽은 뒤 항목이 바뀌었습니다. 다시 읽어 올립니다.",
+    };
 }
 
 /** 종목 제안은 종목으로 바꿔 두고, 결정이 붙은 종목은 다음 문항이 보지 않게 곧 지운다. */
@@ -191,7 +201,7 @@ const TOOLS = {
             node.label.toLowerCase().includes(wanted) &&
             (!types?.length || types.includes(node.type)),
         )
-        .map((node) => ({ ...ref(node), revision: 1 })),
+        .map((node) => ({ ...ref(node), revision: revisionOf(node) })),
     );
   },
   get_node: ({ id }) => detail(id),

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -183,14 +184,15 @@ test("가짜 시세의 도구 설명은 토스증권 플러그인 선언과 같�
 test("가짜 시세에 투자 가설 스킬의 원문이 함께 설치된다", (t) => {
   const staging = folder(t);
   stageFakePlugins(staging);
-  for (const skill of ["investment-hypothesis", "investment-study"])
+  for (const file of [
+    "investment-hypothesis/SKILL.md",
+    "investment-hypothesis/references/watch.md",
+    "investment-study/SKILL.md",
+  ])
     assert.equal(
+      readFileSync(join(staging, "gasang-securities/skills", file), "utf-8"),
       readFileSync(
-        join(staging, "gasang-securities/skills", skill, "SKILL.md"),
-        "utf-8",
-      ),
-      readFileSync(
-        join(REPO_ROOT, "connectors/tossinvest/skills", skill, "SKILL.md"),
+        join(REPO_ROOT, "connectors/tossinvest/skills", file),
         "utf-8",
       ),
     );
@@ -254,17 +256,83 @@ test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안
 });
 
 test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 늘 보여 주고 그 종목도 찾게 한다", (t) => {
-  const [waiting, rejected, found] = callFake(t, "valuation-ontology", [
+  const [waiting, found] = callFake(t, "valuation-ontology", [
     ["list_my_proposals", { status: "PENDING" }],
-    ["list_my_proposals", { status: "REJECTED" }],
     ["lookup_security", { ticker: "V405" }],
   ]);
   assert.match(waiting.items[0].payload.properties.reason, /변전소/);
-  assert.deepEqual(rejected.items, []);
   assert.equal(
     waiting.items[0].payload.links[0].fromId,
     found.matches[0].security.id,
   );
+});
+
+test("가짜 워크벤치는 상태를 준 제안 목록에 그 상태의 제안만 보인다", (t) => {
+  type Listed = { status: string; decisionNote?: string; result?: object };
+  const statuses = ["PENDING", "ACCEPTED", "REJECTED"];
+  const [all, ...pages] = callFake(t, "valuation-ontology", [
+    ["list_my_proposals", {}],
+    ...statuses.map((status): [string, object] => [
+      "list_my_proposals",
+      { status },
+    ]),
+  ]);
+  pages.forEach(({ items }: { items?: Listed[] }, index) => {
+    assert.ok(items?.length, statuses[index]);
+    for (const item of items) assert.equal(item.status, statuses[index]);
+  });
+  const [, accepted, rejected] = pages;
+  assert.ok(accepted.items.every((item: Listed) => item.result));
+  assert.ok(rejected.items.every((item: Listed) => item.decisionNote));
+  assert.equal(
+    all.items.length,
+    pages.reduce((sum, { items }) => sum + items.length, 0),
+  );
+});
+
+test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거절한다", (t) => {
+  // 판정을 이미 한 번 기록해 revision 이 2 인 가설이다
+  const nodeId = "00000000-0000-4000-8000-000000000523";
+  const update = (expectedRevision: number) =>
+    [
+      "submit_proposals",
+      {
+        proposals: [
+          {
+            kind: "UPDATE_NODE",
+            payload: { nodeId, expectedRevision, properties: { reason: "글" } },
+            rationale: "까닭",
+            dedupeKey: `hypothesis:update:${nodeId}:r${expectedRevision}:2026-12-24:judge`,
+          },
+        ],
+      },
+    ] as [string, object];
+  const [read, old, now] = callFake(t, "valuation-ontology", [
+    ["get_node", { id: nodeId }],
+    update(1),
+    update(2),
+  ]);
+  assert.equal(read.node.revision, 2);
+  assert.equal(old.code, "REVISION_CONFLICT");
+  assert.equal(now.results[0].status, "created");
+});
+
+test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", (t) => {
+  const [found, listed] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V412" }],
+    ["list_my_proposals", {}],
+  ]);
+  const [short] = found.matches[0].decisions;
+  assert.ok(short.reasonTruncated);
+  assert.doesNotMatch(short.reason, /20% 넘게/);
+  const [full] = callFake(t, "valuation-ontology", [
+    ["get_node", { id: short.id }],
+  ]);
+  assert.match(full.node.properties.reason, /20% 넘게[^]*틀렸다고 볼 조건/);
+  const links = JSON.stringify(listed).match(/filing-v\d+\.txt/g) ?? [];
+  assert.ok(links.length > 10);
+  for (const file of new Set(links))
+    assert.ok(existsSync(join(import.meta.dirname, "fake-study-site", file)));
 });
 
 test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종목은 빈 목록으로 답한다", (t) => {
@@ -302,6 +370,38 @@ test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 �
   assert.deepEqual(dates(stock), dates(index));
   assert.ok(trade.failed);
   assert.ok(unreadable.failed);
+});
+
+test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", (t) => {
+  const start = "2026-09-30";
+  const daily = { interval: "1d", count: 200 };
+  const upTo = { ...daily, count: 1, before: `${start}T00:00:00+09:00` };
+  const [index, behind, ahead, adjusted, raw, page] = callFake(
+    t,
+    "gasang-securities",
+    [
+      ["get_market_indicator_candles", { symbol: "KOSDAQ", ...upTo }],
+      ["get_candles", { symbol: "V411", ...upTo }],
+      ["get_candles", { symbol: "V412", ...upTo }],
+      ["get_candles", { symbol: "V418", ...upTo }],
+      ["get_candles", { symbol: "V418", ...upTo, adjusted: false }],
+      ["get_candles", { symbol: "V411", ...daily, count: 10 }],
+    ],
+  );
+  const first = (answer: typeof index) => {
+    const [bar] = answer.result.candles;
+    assert.equal(bar.timestamp.slice(0, 10), start);
+    return Number(bar.closePrice);
+  };
+  assert.equal(first(adjusted) * 5, first(raw));
+  assert.equal(page.result.candles.length, 10);
+  assert.ok(page.result.nextBefore < page.result.candles[9].timestamp);
+  const quoted = callFake(t, "gasang-securities", [
+    ["get_quotes", { symbols: "V411,V412" }],
+  ])[0].quotes.map((quote: { price: string }) => Number(quote.price));
+  const indexRise = 842.1 / first(index);
+  assert.ok(quoted[0] / first(behind) < indexRise);
+  assert.ok(quoted[1] / first(ahead) > indexRise);
 });
 
 test("가짜 시세의 거래일은 장이 끝나야 오늘이 되고 쉬는 날과 미국 날짜를 따로 센다", () => {
