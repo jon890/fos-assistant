@@ -43,7 +43,7 @@ function TabsTrigger({
       className={cn(
         "inline-flex min-h-9 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-foreground-soft transition-colors",
         "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+        "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-card",
         className,
       )}
       {...props}

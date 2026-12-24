@@ -293,6 +293,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
 | CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
+| v0.23.6 이상에서 gateway 가 provider 를 모름(profile 에 플러그인 없음) | `Unknown provider 'claude-subscription-directsdk-experimental'. ...`. 연결 실패(`CONNECT_FAILED`)로 나눈다. 다른 provider 이름은 나누지 않는다 |
 | 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
 
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
@@ -425,7 +426,7 @@ Filter 전에 본문을 저장하는 record factory, logging 자체의 실패를
 v0.23.2 소스로 확인했다. gateway 는 `-v` 수만큼 root 에 표준 오류 `StreamHandler` 하나를 단다(없으면 WARNING, `-v` 는 INFO, `-q` 는 handler 없음). 형식은 `%(asctime)s %(levelname)s %(name)s: %(message)s` 의 가리기 formatter 다.
 profile 의 `logs/` 파일은 대기열 뒤의 파일 handler 가 쓰고 root 에 직접 붙은 StreamHandler 와 따로다.
 record factory 가 모든 record 에 `hermes_home` 을 담는다. multiplex gateway 가 파일을 profile 마다 나누는 근거와 같다.
-INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`)가 그 예다.
+INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`), MCP 서버가 사용자에게 입력을 요청하는 글 앞 200자(`tools.mcp_tool`, v0.23.6 부터 `tools.mcp.client`)가 그 예다.
 fos-ctx 가 이 지점에 기대는 방식은 [fos-ctx README](../../plugins/fos-ctx/README.md) 의 "표준 출력 로그", Hermes 를 올릴 때 다시 볼 지점은 `hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
 ### 플러그인 정책이 기대는 계약

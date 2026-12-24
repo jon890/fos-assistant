@@ -45,6 +45,33 @@ class LoginValuesTest {
 
 
     @Test
+    @DisplayName("카드 본문의 사이트는 사이트에 넣는 칸과 따로 꺼내고, 없으면 빈 값이다")
+    void readsShownSiteApartFromFields() {
+        LoginValues sent = LoginValues.readCard(("{\"site\":\"example.com\",\"password\":\"" + SECRET + "\"}").getBytes(StandardCharsets.UTF_8));
+        LoginValues before = LoginValues.readCard("{\"code\":\"123456\"}".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(sent.shownSite()).contains("example.com");
+        assertThat(sent.fields()).containsExactly("password");
+        assertThat(before.shownSite()).isEmpty();
+        assertThat(before.fields()).containsExactly("code");
+    }
+
+
+    @Test
+    @DisplayName("카드 본문의 사이트가 비었거나 도메인보다 길면 거절하고, 제출 감지가 받은 값에는 사이트를 받지 않는다")
+    void rejectsMalformedShownSite() {
+        for (String site : new String[] {"", "a".repeat(254)}) {
+            byte[] body = ("{\"site\":\"" + site + "\",\"password\":\"" + SECRET + "\"}").getBytes(StandardCharsets.UTF_8);
+            assertThatThrownBy(() -> LoginValues.readCard(body)).isInstanceOfSatisfying(ApiException.class, ex -> {
+                assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                assertThat(ex.getMessage()).doesNotContain(SECRET);
+            });
+        }
+        assertThatThrownBy(() -> read("{\"site\":\"example.com\",\"password\":\"" + SECRET + "\"}")).isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
     @DisplayName("모르는 칸, 글이 아닌 값, 같은 칸 두 번, 배열, 상한을 넘는 값은 거절하고 메시지에 본문 조각이 없다")
     void rejectsMalformedBodies() {
         for (String body : new String[] {

@@ -30,6 +30,12 @@ public interface CheckTurn {
     }
 
 
+    /** 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 살펴보기인가. 사용자가 단추를 눌러 연 살펴보기는 거짓이다. */
+    default boolean viewOnly() {
+        return true;
+    }
+
+
     /** 이번 살펴보기를 새 session 으로 시작할지다. */
     boolean renewSession();
 

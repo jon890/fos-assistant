@@ -78,6 +78,18 @@ test("지원하는 연결이 없으면 안내 한 줄을 보이고, 붙지 않�
   expect(await malformed.json()).toMatchObject({ code: "VALIDATION_FAILED" });
 });
 
+test("밤 시각을 고정해 말하지 않고 조용한 시간이 끝난 뒤 한 번에 알린다고 안내한다 @both", async ({
+  page,
+}) => {
+  await stubWatches(page, [watch()]);
+  await page.goto(`/agents/${AGENT_CODE}`);
+
+  await expect(subsection(page)).toContainText(
+    "조용한 시간에 생긴 것은 그 시간이 끝난 뒤 한 번에 알려요.",
+  );
+  await expect(subsection(page)).not.toContainText(/밤 10시|아침 7시/);
+});
+
 test("꺼진 연결을 켜고 저장하면 사용 여부를 보내고 켜짐을 보인다", async ({
   page,
 }) => {

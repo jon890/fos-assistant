@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { appName } from "@/lib/app-name";
 import { readMe } from "@/lib/me";
 import { auth } from "@/auth";
+import { DEFAULT_THEME_PACK } from "@/themes/default-theme-pack";
 import "./globals.css";
 
 const pretendard = localFont({
@@ -45,7 +46,12 @@ export default async function RootLayout({
   const session = await auth();
 
   return (
-    <html lang="ko" className={pretendard.variable} suppressHydrationWarning>
+    <html
+      lang="ko"
+      className={pretendard.variable}
+      data-theme-pack={DEFAULT_THEME_PACK}
+      suppressHydrationWarning
+    >
       <body className="flex h-dvh overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
         <ThemeProvider>
           <AppShell

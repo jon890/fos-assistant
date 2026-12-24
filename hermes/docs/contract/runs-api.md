@@ -26,7 +26,8 @@ Control Plane 이 Memory 를 주입하는 자리가 여기다.
 ### 도는 실행에 지시를 더하는 `steer`
 
 v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다.
-2026-12-07 에 고정 버전 v0.23.5 소스(`_handle_steer_run`, `terminal_run_status`, `gateway/session_authority.py` 의 `steer_agent`, `adopt_agent`)로 받는 때, 거절 코드, 응답 모양, `pending_steer` 를 다시 읽었고 아래 표와 같다. 달라진 것은 "agent 를 붙이기 전" 행 하나다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 "중단" 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../../docs/features/chat/chat/spec.md) 의 "운영 확인 항목" 이 갖는다.
+2026-12-07 에 고정 버전 v0.23.5 소스(`_handle_steer_run`, `terminal_run_status`, `gateway/session_authority.py` 의 `steer_agent`, `adopt_agent`)로 받는 때, 거절 코드, 응답 모양, `pending_steer` 를 다시 읽었고 아래 표와 같다. 달라진 것은 "agent 를 붙이기 전" 행 하나다.
+2026-12-24 에 같은 v0.23.5 를 로컬 스택의 실제 모델(`claude-sonnet-5-6`)로 다시 쟀더니, 답을 쓰는 중에 받은 글은 `pending_steer` 로 돌아오지 않았다. 결과는 아래 "넣지 못한 글의 실측" 이 갖는다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 "중단" 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../../docs/features/chat/chat/spec.md) 의 "운영 확인 항목" 이 갖는다.
 
 | 항목 | 계약 |
 | --- | --- |
@@ -42,8 +43,10 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 | 슬롯 | agent 의 슬롯 하나에 받은 순서대로 줄바꿈으로 이어 붙인다 |
 | 모델에 들어가는 때 | 둘이다. 도구 한 묶음이 끝난 직후, 그리고 다음 API 호출 직전(가장 최근 `tool` 행 바로 뒤). 도구를 부르는 중이면 그 도구가 끝날 때까지 기다린다 |
 | 모양 | 별도 `role: user` 행, `display_kind: "steer"`, 본문은 `[OUT-OF-BAND USER MESSAGE …]` 표식이다. 시스템 프롬프트가 이 표식을 원래 요청과 같은 사용자 권한으로 따르라고 지시한다. session 에 저장된다 |
-| 넣지 못하고 끝났다 | 마지막 답을 쓰는 중에 받은 글처럼 슬롯에 남은 글은 종료 사건의 `pending_steer` 로 이어진 하나로 돌아온다. 조회에는 이 칸이 없다. 끝 사건을 얻지 못하면 "전달됐는지 확인 못 함" 으로 둔다 |
+| 넣지 못하고 끝났다 | 마지막 답을 쓰는 중에 받은 글은 `pending_steer` 로 돌아오지 않는다. gateway 가 `pending_steer` 를 꺼내 같은 run 안에서 다음 사용자 차례로 이어 돌린다(`gateway/run_busy.py` 의 `_merge_leftover_steer`). 종료 사건에 이 칸이 있으면 이어진 글 하나로 읽는다. 조회에는 이 칸이 없다. 끝 사건을 얻지 못하면 "전달됐는지 확인 못 함" 으로 둔다 |
+| 마지막으로 슬롯을 비운 뒤 받았다 | agent 가 끝 처리를 하는 동안에도 run 은 `running` 이라 200 을 준다. 그 글은 그 run 에서 쓰이지 않고, 돌아오지도 않고, 슬롯에 남아 같은 session 의 다음 run 에 들어간다 |
 | 중단 | 운영 확인(2026-11-17): steer 직후 중지한 실행의 `GET /v1/runs/{run_id}` 가 `status: cancelled` 와 함께 넣지 못한 그 글을 `pending_steer` 로 돌려줬다. 소스만 읽었을 때는 hard interrupt 가 슬롯을 비워 버린다고 봤다. 넣은 글은 알리지 않는다. 중지의 종료 사건(`run.cancelled`)에 실리는지는 확인하지 못했다. Control Plane 은 실행 조회로 읽는다 |
+| 중단(v0.23.5 실측) | steer 직후 중지하면 원래 답은 멈추지만 gateway 가 끼운 글을 이어 돌려 답까지 만든다. run 은 `cancelled` 로 끝나고 Control Plane 은 `pending_steer` 를 받지 못했다 |
 | 위임 자식 | 부모의 `steer` 는 자식에게 가지 않는다. 자식이 도는 동안 받은 글은 자식이 끝난 뒤 부모에 들어간다. 자식에 넣는 경로는 Hermes 자체 화면 전용이다 |
 
 **Control Plane 은 기능이 켜진 사용자의 답이 도는 중 대화 주인이 입력창에 쓴 글을 판단한 뒤 그 대화의 루트 run 에 `steer` 로 보낸다.**
@@ -51,7 +54,21 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 200 이면 받음, 4xx, 5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/mid-turn-message/design.md`](../../../docs/features/chat/mid-turn-message/design.md), 결정은 [ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md) 와 그 운영 결정을 대체한 [ADR-20261207 / mid-turn-intent](../../../docs/adr/ADR-20261207-mid-turn-intent.md) 가 갖는다.
 Control Plane 의 테스트 대역(`StubHermesRunsClient`)은 `steer` 결과와 `pending_steer` 를 낸다. E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)도 steer 경로, `run.steered`, 완료·중지 종료 사건의 `pending_steer` 를 낸다. 실행 조회에는 이 칸이 없다. 중지 때도 슬롯에 남은 글을 종료 사건으로 돌려준다. 지금 대기열 검사가 흔들리지 않게 steer 검사 입력으로 연 실행만 받고 나머지는 409 `run_not_accepting_steer` 로 거절한다. 실제 Hermes 는 도는 실행이면 모두 받는다.
 
-표의 "중단" 은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).
+#### 넣지 못한 글의 실측
+
+2026-12-24, v0.23.5, 로컬 스택, `claude-sonnet-5-6`. 도구 없이 긴 답을 쓰는 실행에 "이 낱말만 답해 줘" 를 끼웠다. 모두 200 을 받았고 Control Plane 이 `pending_steer` 를 받은 경우는 없었다.
+
+| 끼운 때 | 횟수 | 결과 |
+| --- | --- | --- |
+| 답을 쓰는 중 | 4회 모두 같음 | 같은 run 이 끼운 글에 이어서 답했다. run 의 최종 `output` 은 뒤 답뿐이라 원래의 긴 답이 대화에 남지 않았다 |
+| 모델 응답이 끝난 직후, 슬롯을 비우기 전 | 3회 모두 같음 | 위와 같다 |
+| 슬롯을 비운 뒤, run 이 끝나기 전 | 3회 모두 같음 | 그 run 은 원래 답으로 끝났다. 끼운 글은 같은 session 의 다음 run 이 받았고, 그 run 의 최종 `output` 이 다음 질문의 답 대신 끼운 글의 답이 됐다 |
+| 답을 쓰는 중 끼우고 바로 중지 | 4회 모두 같음 | `cancelled` 로 끝났지만 끼운 글의 답이 생겼다. 같은 글은 멈춘 대기 줄에도 돌아왔다 |
+
+가운데 두 시점은 틈이 짧아 `post_api_request` 와 `on_session_end` hook 에 측정용 지연 4초를 넣어 맞췄다. Hermes core 는 고치지 않았다.
+Control Plane 은 아직 `pending_steer` 가 돌아온다는 전제로 정리한다. 테스트 대역과 가짜 Hermes 도 그 전제로 만들었다.
+
+표의 첫 "중단" 행은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).
 
 ### 실행 조회가 답하는 기간
 

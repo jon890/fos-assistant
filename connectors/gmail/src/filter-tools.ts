@@ -4,7 +4,18 @@ import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
 import { ID } from "./constants.ts";
 
-function filterCriteria(input: any) {
+/** `create_filter` 의 입력 가운데 검색 조건이 되는 칸이다. */
+type CriteriaField =
+  | "from"
+  | "to"
+  | "subject"
+  | "query"
+  | "negated_query"
+  | "has_attachment"
+  | "size"
+  | "size_comparison";
+
+function filterCriteria(input: Record<CriteriaField | "forward", string>) {
   if (input.forward) throw new GmailError("GMAIL_INVALID_INPUT");
   if (input.has_attachment && !["true", "false"].includes(input.has_attachment))
     throw new GmailError("GMAIL_INVALID_INPUT");
@@ -23,7 +34,7 @@ function filterCriteria(input: any) {
       throw new GmailError("GMAIL_INVALID_INPUT");
   }
   const criteria: Record<string, unknown> = {};
-  const map: Record<string, string> = {
+  const map: Record<CriteriaField, string> = {
     from: "from",
     to: "to",
     subject: "subject",
@@ -33,7 +44,10 @@ function filterCriteria(input: any) {
     size: "size",
     size_comparison: "sizeComparison",
   };
-  for (const [key, target] of Object.entries(map)) {
+  for (const [key, target] of Object.entries(map) as [
+    CriteriaField,
+    string,
+  ][]) {
     if (!input[key]) continue;
     if (key === "has_attachment") {
       criteria[target] = input[key] === "true";
