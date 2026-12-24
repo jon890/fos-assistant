@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -319,13 +320,14 @@ public class SimpleAuthScreens {
      * @param document 부른 쪽이 결제 문서로 확인한 문서가 열린 시각. 지금 문서와 다르면 값을 꺼내지 않는다. 그 뒤 문서가 바뀌면 서비스가 누르기 직전까지 거절한다
      * @param request 앱과 여는 항목 없이 칸과 요청 단추만 적은 요소
      * @param agree 값을 넣기 전에 켤 필수 약관의 체크 칸. 어느 약관이 필수인지는 비서가 화면을 보고 정하고 여기서는 켜고 끄는 칸인지만 본다
+     * @param agreeing 약관을 켜기 전에 그 이름을 받아 기록한다. 던지면 켜지 않고 값도 꺼내지 않는다
      * @param opening 확인을 지난 뒤 넣을 값을 꺼낸다. 여기서 받은 값은 지운다
      */
     public PaymentIdentityOutcome requestPayment(Long userId, String tab, String document, SimpleAuthRequest request, List<String> agree,
-        Supplier<Optional<SimpleAuthValues>> opening) {
+        Consumer<List<String>> agreeing, Supplier<Optional<SimpleAuthValues>> opening) {
         AtomicBoolean sent = new AtomicBoolean();
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab)) {
-            return driver.onService(userId, target -> requestPayment(target, tab, document, request, agree, opening, sent))
+            return driver.onService(userId, target -> requestPayment(target, tab, document, request, agree, agreeing, opening, sent))
                 .orElseGet(() -> sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE);
         } catch (RuntimeException ex) {
             log.info("payment identity request failed sent={} kind={}", sent.get(), ex.getClass().getSimpleName());
@@ -334,7 +336,7 @@ public class SimpleAuthScreens {
     }
 
 
-    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, SimpleAuthRequest request, List<String> agree,
+    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, SimpleAuthRequest request, List<String> agree, Consumer<List<String>> agreeing,
         Supplier<Optional<SimpleAuthValues>> opening, AtomicBoolean sent) {
         List<String> refs = new ArrayList<>(request.fields().stream().map(SimpleAuthRequest.Field::ref).toList());
         refs.addAll(agree);
@@ -370,6 +372,9 @@ public class SimpleAuthScreens {
         Optional<SimpleAuthVerdict> refused = refusedFields(request, digest, found, screen.authFields(), site, submit.frame());
         if (refused.isPresent()) {
             return refused.get().kind() == SimpleAuthVerdict.Kind.INVALID ? PaymentIdentityOutcome.INVALID : PaymentIdentityOutcome.UNFIT;
+        }
+        if (!agree.isEmpty()) {
+            agreeing.accept(agree.stream().map(found::get).map(LoginScreenDigest.Element::label).toList());
         }
         Optional<SimpleAuthValues> values = opening.get();
         if (values.isEmpty()) {

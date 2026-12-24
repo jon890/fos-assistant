@@ -437,7 +437,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         when(tabs.screenSince(user.id())).thenReturn(Optional.of(now));
         when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
         gate.remember(actor, gate.assignedRead(actor, screen, List.of()));
-        when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             assertThat(flow().phase()).isEqualTo(PaymentPhase.RESUBMITTING);
             if (result == PageActStatus.SCREEN_CHANGED) {
                 return new PageActResult(result, 0, "tab");

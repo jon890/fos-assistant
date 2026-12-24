@@ -130,8 +130,13 @@ public class BrowserPageActs {
     }
 
 
-    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since) {
-        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of()), view.seen().documentUrl(), null, since);
+    /**
+     * 마지막 선택으로 맡긴 구매의 조작이다.
+     *
+     * @param moment 결제를 제출하는 누르기면 {@link BrowserScreenLink#SUBMIT}, 제출한 뒤 새로 뜬 창의 확인이면 {@link BrowserScreenLink#FOLLOW} 다. 다른 조작에서는 null 이다
+     */
+    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since, String moment) {
+        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of(), moment), view.seen().documentUrl(), null, since);
     }
 
 
@@ -228,7 +233,7 @@ public class BrowserPageActs {
         }
         Predicate<String> checkout = approved.authority() == Authority.SHOPPING ? url -> false : checkoutGuard();
         List<ActStep> sendable = sendable(read, approved, ordinary).stream()
-            .map(step -> checked(seen, step, approved.authority(), checkout)).takeWhile(Objects::nonNull).toList();
+            .map(step -> checked(seen, step, approved.authority(), approved.moment(), checkout)).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
@@ -270,7 +275,7 @@ public class BrowserPageActs {
 
 
     /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
-    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
+    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, String moment, Predicate<String> checkout) {
         var row = seen.read().element(step.target().ref()).orElseThrow();
         if (authority == Authority.PAYMENT_CONFIRM || authority == Authority.PAYMENT_DISMISS) {
             boolean confirm = authority == Authority.PAYMENT_CONFIRM;
@@ -285,7 +290,7 @@ public class BrowserPageActs {
             if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
                 return null;
             }
-            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, false, "delegated");
+            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, false, "delegated", moment);
         }
         if (checkout.test(seen.documentUrl()) || !(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
@@ -592,7 +597,7 @@ public class BrowserPageActs {
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
-            step = checked(seen, step, Authority.TOOL, checkoutGuard());
+            step = checked(seen, step, Authority.TOOL, null, checkoutGuard());
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
@@ -622,7 +627,10 @@ public class BrowserPageActs {
     }
 
     private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,
-        List<String> checkoutPages) {
+        List<String> checkoutPages, String moment) {
+        private Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog, List<String> checkoutPages) {
+            this(screen, steps, stop, authority, actLog, checkoutPages, null);
+        }
     }
 
 

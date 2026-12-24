@@ -539,6 +539,10 @@ class SimpleAuthScreensTest {
     }
 
 
+    /** 켜기 전에 기록하라고 받은 약관 이름이다. */
+    private final List<String> agreed = new ArrayList<>();
+
+
     @Test
     @DisplayName("승인한 결제 창에서는 새 로그인 창을 열지 않고 그 탭의 휴대폰 번호와 생년월일 칸에 넣어 요청한다")
     void fillsPaymentWindow() {
@@ -553,7 +557,7 @@ class SimpleAuthScreensTest {
             return Map.of("submitted", true);
         };
 
-        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
 
         assertThat(typed).containsExactlyInAnyOrder(PHONE, "900101");
         assertThat(sent).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "payment").containsEntry("tabId", TAB)
@@ -575,14 +579,22 @@ class SimpleAuthScreensTest {
             return Map.of("submitted", true);
         };
 
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), List.of("e6"), () -> {
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of("e6"), agreed::addAll, () -> {
             throw new AssertionError("값을 꺼내지 않는다");
         })).isEqualTo(PaymentIdentityOutcome.INVALID);
         assertThat(sent).isEmpty();
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), List.of("e4"), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+        assertThat(agreed).as("켜지 않을 약관은 기록하지 않는다").isEmpty();
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of("e4"), names -> {
+            throw new IllegalStateException("기록하지 못했다");
+        }, () -> {
+            throw new AssertionError("값을 꺼내지 않는다");
+        })).isEqualTo(PaymentIdentityOutcome.UNREADABLE);
+        assertThat(sent).as("기록하지 못하면 켜지 않는다").isEmpty();
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of("e4"), agreed::addAll, SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
 
         assertThat(sent).singleElement().satisfies(request -> assertThat((List<?>)request.get("agree")).singleElement()
             .satisfies(term -> assertThat(((Map<?, ?>)term).get("n")).isEqualTo(3)));
+        assertThat(agreed).containsExactly("[필수] 결제 이용약관");
     }
 
 
@@ -595,18 +607,18 @@ class SimpleAuthScreensTest {
             return paymentValues();
         };
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "password", "생년월일", 0), button(2, "결제 요청"));
-        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "text", "인증번호", 0));
-        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), input(2, "text", "이름", 0));
-        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
         String judged = String.valueOf(origin);
         origin = origin + 1;
-        assertThat(screens.requestPayment(OWNER, TAB, judged, paymentRequest(), List.of(), opening)).as("결제 문서로 확인한 뒤 다른 문서로 바뀌었다")
+        assertThat(screens.requestPayment(OWNER, TAB, judged, paymentRequest(), List.of(), agreed::addAll, opening)).as("결제 문서로 확인한 뒤 다른 문서로 바뀌었다")
             .isEqualTo(PaymentIdentityOutcome.UNREADABLE);
         url = "http://auth.example.com/simple";
-        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
 
         assertThat(opened).isEmpty();
     }
@@ -626,12 +638,12 @@ class SimpleAuthScreensTest {
             throw new BrowserLoginLink.Refused(code.get());
         };
 
-        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         assertThat(sends).isEmpty();
         for (String refused : List.of("timeout", "page_changed", "invalid_login_request")) {
             sends.clear();
             code.set(refused);
-            assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), SimpleAuthScreensTest::paymentValues)).as(refused)
+            assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), List.of(), agreed::addAll, SimpleAuthScreensTest::paymentValues)).as(refused)
                 .isEqualTo(PaymentIdentityOutcome.UNSURE);
             assertThat(sends).as(refused).hasSize(1);
         }

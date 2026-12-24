@@ -32,6 +32,8 @@ export const STEP_TIMEOUT_MS = 10_000;
 /** 남은 마감이 이보다 짧으면 단계를 시작하지 않는다. 응답을 서명해 돌려줄 시간을 남긴다. */
 export const STEP_MARGIN_MS = 300;
 const ACTIONS = ["click", "type", "select", "goto"] as const;
+/** 맡긴 구매에서 결제를 제출하는 누르기(submit)와, 제출한 뒤 새로 뜬 창의 확인을 누르기(follow)다. */
+const MOMENTS = ["submit", "follow"] as const;
 
 /**
  * 요소를 다루지 못한 까닭의 종류다. Playwright 오류 글에는 화면의 HTML 이 들어 있어서 글은 남기지 않고 이 가운데 하나만 남긴다.
@@ -74,6 +76,7 @@ export interface ActStep {
    */
   wide: boolean;
   allowHuman: boolean;
+  moment?: (typeof MOMENTS)[number];
 }
 
 export interface ActRequest {
@@ -134,7 +137,7 @@ export interface ActDriver {
   /** 읽기 식의 명령 분기(고르기, 문단 나눔)를 격리된 실행 공간에서 돌린다. */
   command(
     command: ElementCommand & {
-      op: "select" | "paragraph" | "safe";
+      op: "select" | "paragraph" | "safe" | "submitted";
       text?: string;
       option?: string;
       after?: string;
@@ -192,6 +195,15 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     const target = parseTarget(step.target);
     const action = ACTIONS.find((each) => each === step.action);
     if (!target || !action) return null;
+    const moment = MOMENTS.find((each) => each === step.moment);
+    if (
+      step.moment !== undefined &&
+      (!moment ||
+        body.steps.length !== 1 ||
+        action !== "click" ||
+        step.effect !== "delegated")
+    )
+      return null;
     for (const name of ["text", "option", "href", "effect"])
       if (step[name] !== undefined && !isString(step[name])) return null;
     for (const name of ["free", "wide", "allowHuman"])
@@ -225,6 +237,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       free: step.free === true,
       wide: step.wide === true,
       allowHuman: step.allowHuman === true,
+      ...(moment ? { moment } : {}),
     });
   }
   return { documentUrl: body.documentUrl, document: body.document, steps };
@@ -450,12 +463,6 @@ export async function runAct(
       if (match) changedClick("human_only,free_click");
       return stop("changed", row ? "human_only,free_click" : "target");
     }
-    result.steps.push({
-      beforeUrl: url,
-      document: request.document,
-      target: targetRow(row),
-    });
-    let outcome: Outcome;
     // 읽기 식이 요소를 세는 것과 같은 원값에서 센다. 요소 수 상한 밖의 요소도 넣어야 엔진이 센 수와 같다
     const raw = (
       Array.isArray((value as { elements?: unknown }).elements)
@@ -467,8 +474,36 @@ export async function runAct(
       label?: unknown;
       effect?: unknown;
       delegatable?: boolean;
+      follows_submit?: boolean;
     }[];
     const self = raw.find((each) => each?.ref === row.ref);
+    const same = raw.filter(
+      (each) => each?.kind === self?.kind && each?.label === self?.label,
+    ).length;
+    const seen = { document: request.document, state: row.state, same };
+    if (step.moment === "follow" && self?.follows_submit !== true)
+      refusedChanged("follows_submit");
+    if (step.moment === "submit") {
+      // 누르기 전에 화면을 기억하지 못하면 뒤의 확인을 가릴 수 없다. 아직 누르지 않았으므로 화면이 바뀐 것으로 끝낸다
+      const { ref, kind, label } = row;
+      const kept = await driver
+        .command({
+          ref,
+          kind,
+          label,
+          effect: step.effect,
+          seen,
+          op: "submitted",
+        })
+        .catch(() => ({ ok: false }));
+      if (!kept.ok) refusedChanged("submitted");
+    }
+    result.steps.push({
+      beforeUrl: url,
+      document: request.document,
+      target: targetRow(row),
+    });
+    let outcome: Outcome;
     if (payment) {
       if (
         request.steps.length !== 1 ||
@@ -501,15 +536,12 @@ export async function runAct(
         return stop("changed", "effect");
       }
     }
-    const same = raw.filter(
-      (each) => each?.kind === self?.kind && each?.label === self?.label,
-    ).length;
     try {
       outcome = await perform(
         driver,
         step,
         row,
-        { document: request.document, state: row.state, same },
+        seen,
         rules,
         timeout,
         payment ? { url, human: row.human } : undefined,

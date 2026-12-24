@@ -451,6 +451,11 @@ class McpBrowserPageReadTest {
 
         assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
             .doesNotContain("다음 구매 단계", "browser_handoff");
+        when(purchase.submittedTab(caller, "A1")).thenReturn(true);
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.of("example.com"));
+        assertThat(message(tools.read(caller))).as("낼 금액과 단추가 함께 보여도 결제 창의 안내가 먼저다").contains("browser_payment_identity", "승인한 금액");
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.empty());
+        assertThat(message(tools.read(caller))).contains("handoff=true", "주문 내역으로 결과를 확인한다");
     }
 
 
@@ -471,14 +476,18 @@ class McpBrowserPageReadTest {
     @DisplayName("승인한 제출이 연 결제 창을 읽으면 결제 화면이나 인증 화면으로 보여도 바로 넘기라고 하지 않고 본인 정보를 넣는 도구를 알린다")
     void paymentWindowReadPointsToIdentityTool() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.com/")));
-        when(purchase.paymentWindowSite(caller, "A1")).thenReturn(Optional.of("shop.example.com"));
+        when(purchase.submittedTab(caller, "A1")).thenReturn(true);
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.of("shop.example.com"));
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
         for (boolean payment : List.of(true, false)) {
             screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.com", "결제", "", false,
                 List.of(Map.of("ref", "e1", "kind", "input", "label", "휴대폰 번호")), false, "S1", true, "", payment, true));
             assertThat(text(tools.read(caller))).contains("browser_payment_identity", "휴대폰 번호").doesNotContain("payment_handoff_required", "stage 는 VERIFY");
         }
-        when(purchase.paymentWindowSite(caller, "A1")).thenReturn(Optional.empty());
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.empty());
+        assertThat(text(tools.read(caller))).as("새로 생긴 결제 문서인지 모르면 값을 넣으라고 하지 않고 넘길 길을 알린다")
+            .contains("handoff=true", "본인 정보를 넣을 수 없다", "결제 단추를 다시 누르지 않는다").doesNotContain("승인한 제출 뒤에 새로 열린 창이다");
+        when(purchase.submittedTab(caller, "A1")).thenReturn(false);
         assertThat(text(tools.read(caller))).contains("payment_handoff_required", "VERIFY");
     }
 

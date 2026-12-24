@@ -98,6 +98,24 @@ class McpPurchaseDialogToolTest {
 
 
     @Test
+    @DisplayName("제출한 뒤에는 확정 창이 아니라고 적은 수락도 한 번으로 세고, 답하지 못한 것이 확실할 때만 그 한 번을 돌려준다")
+    void countsEveryAcceptAfterSubmission() {
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        assertThat(call(EXTEND, true, false)).as("한 번을 이미 썼다").contains("refused");
+        neverAnswered();
+        assertThat(call(EXTEND, false, false)).as("취소는 세지 않는다").contains("dismissed");
+
+        when(purchase.claimConfirmation(caller)).thenReturn(true);
+        when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.UNSURE);
+        assertThat(call(EXTEND, true, false)).contains("refused");
+        verify(purchase, never()).allowConfirmation(any());
+        when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.NOT_ANSWERED);
+        assertThat(call(EXTEND, true, false)).contains("refused");
+        verify(purchase).allowConfirmation(caller);
+    }
+
+
+    @Test
     @DisplayName("맡긴 탭이 아니거나 글이 달라졌거나 확인과 취소를 고르는 창이 아니면 답하지 않고 넘길 길을 알린다")
     void refusesOtherDialogs() {
         assertThat(call("멤버십에 가입하시겠습니까?", true, false)).contains("refused", "글과 다르다");

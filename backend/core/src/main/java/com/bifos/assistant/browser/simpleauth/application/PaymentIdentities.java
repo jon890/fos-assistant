@@ -80,12 +80,16 @@ public class PaymentIdentities {
             return PaymentIdentityOutcome.INVALID;
         }
         AtomicReference<Long> workLog = new AtomicReference<>();
+        List<Long> terms = new ArrayList<>();
         PaymentIdentityOutcome outcome = PaymentIdentityOutcome.UNSURE;
         try {
             outcome = screens.requestPayment(userId, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null), agree,
-                () -> opened(userId, executionId, site, kinds, workLog));
+                names -> terms.addAll(workLogs.agreeing(userId, executionId, site, names)), () -> opened(userId, executionId, site, kinds, workLog));
             return outcome;
         } finally {
+            WorkLogResult agreed = outcome == PaymentIdentityOutcome.REQUESTED ? WorkLogResult.DONE
+                : outcome == PaymentIdentityOutcome.UNSURE ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED;
+            terms.forEach(line -> agreedTo(line, agreed));
             if (workLog.get() != null) {
                 finished(userId, site, workLog.get(), outcome == PaymentIdentityOutcome.REQUESTED);
             }
@@ -108,6 +112,16 @@ public class PaymentIdentities {
             return Optional.empty();
         }
         return values;
+    }
+
+
+    /** 기록이 실패해도 결제 요청의 결과를 바꾸지 않는다. */
+    private void agreedTo(Long workLogId, WorkLogResult result) {
+        try {
+            workLogs.finished(workLogId, result);
+        } catch (RuntimeException ex) {
+            log.warn("payment terms record failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 

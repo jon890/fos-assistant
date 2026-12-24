@@ -127,6 +127,20 @@ class McpPaymentIdentityToolTest {
 
 
     @Test
+    @DisplayName("새 창을 두고 주문서를 보며 값을 넣으라고 하면 그 화면을 넘기지 않고 옮겨 읽게 하고, 넘기라고 하면 넘긴다")
+    void keepsPaymentTabWhenLookingElsewhere() {
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("ORDER", null));
+        when(purchase.besidePaymentTab(caller, "ORDER")).thenReturn(true);
+        assertThat(call(FILL)).contains("refused", "그 창으로 옮겨");
+        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any(), any());
+
+        assertThat(call("{\"handoff\":true}")).contains("handed_off");
+        verify(purchase).handPaymentWindow(caller, "ORDER", false);
+    }
+
+
+    @Test
     @DisplayName("요청했으면 앱 승인을 기다리는 넘기기로, 모르거나 사람이 할 칸이 있거나 결제 창인지 확실하지 않으면 화면 넘기기로 넘긴다")
     void handsOverByOutcome() {
         when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
@@ -136,7 +150,7 @@ class McpPaymentIdentityToolTest {
         for (var outcome : List.of(PaymentIdentityOutcome.UNSURE, PaymentIdentityOutcome.UNFIT, PaymentIdentityOutcome.NO_IDENTITY)) {
             purchase.releasePaymentWindow(caller);
             clearInvocations(purchase);
-            doReturn(outcome).when(identities).request(any(), any(), any(), any(), any(), any());
+            doReturn(outcome).when(identities).request(any(), any(), any(), any(), any(), any(), any());
             assertThat(call(FILL)).as(outcome.name()).contains("handed_off",
                 outcome == PaymentIdentityOutcome.UNSURE ? "다시 요청하지 않는다" : "아무 값도 넣지 않았다");
             verify(purchase).handPaymentWindow(caller, "PAY", false);
@@ -144,14 +158,14 @@ class McpPaymentIdentityToolTest {
         }
 
         purchase.releasePaymentWindow(caller);
-        doThrow(new IllegalStateException("lost")).when(identities).request(any(), any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("lost")).when(identities).request(any(), any(), any(), any(), any(), any(), any());
         assertThat(call(FILL)).as("결과를 모르면 다시 보내지 않고 넘긴다").contains("handed_off", "다시 요청하지 않는다");
 
         purchase.releasePaymentWindow(caller);
         clearInvocations(purchase, identities);
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, null));
         assertThat(call(FILL)).as("결제 창인지 확실하지 않다").contains("handed_off", "확실하지 않아 아무 값도 넣지 않았다");
-        verify(identities, never()).request(any(), any(), any(), any(), any(), any());
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any(), any());
 
         purchase.releasePaymentWindow(caller);
         assertThat(call("{\"handoff\":true}")).contains("handed_off");
@@ -161,7 +175,7 @@ class McpPaymentIdentityToolTest {
     @Test
     @DisplayName("아무 값도 보내지 않은 것이 확실할 때만 다시 부를 수 있고, 보냈는지 모르면 넘기지 못했어도 다시 보내지 않는다")
     void allowsAnotherCallOnlyWhenNothingWasSent() {
-        when(identities.request(any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.INVALID, PaymentIdentityOutcome.UNREADABLE,
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.INVALID, PaymentIdentityOutcome.UNREADABLE,
             PaymentIdentityOutcome.UNSURE);
         when(purchase.handPaymentWindow(eq(caller), anyString(), anyBoolean())).thenReturn(false);
 
@@ -169,7 +183,7 @@ class McpPaymentIdentityToolTest {
         assertThat(call(FILL)).contains("refused", "한 번만 다시");
         assertThat(call(FILL)).contains("다시 요청하지 않는다");
         assertThat(call(FILL)).contains("refused", "다시 부르지 않고");
-        verify(identities, times(3)).request(any(), any(), any(), any(), any(), any());
+        verify(identities, times(3)).request(any(), any(), any(), any(), any(), any(), any());
     }
 
 
@@ -219,7 +233,7 @@ class McpPaymentIdentityToolTest {
     void sendsOnceWhenCalledTwiceAtOnce() throws Exception {
         var sending = new CountDownLatch(1);
         var second = new CountDownLatch(1);
-        when(identities.request(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             sending.countDown();
             second.await(3, TimeUnit.SECONDS);
             return PaymentIdentityOutcome.REQUESTED;
@@ -232,6 +246,6 @@ class McpPaymentIdentityToolTest {
             assertThat(first.get(3, TimeUnit.SECONDS)).contains("approval_requested");
             assertThat(again).contains("refused");
         }
-        verify(identities, times(1)).request(any(), any(), any(), any(), any(), any());
+        verify(identities, times(1)).request(any(), any(), any(), any(), any(), any(), any());
     }
 }

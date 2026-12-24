@@ -49,6 +49,8 @@ public record PageRead(
         "value_present");
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
+    /** 결제를 제출한 뒤 새로 뜬 창의 요소다. 구매용 읽기에만 있고 모델에는 주지 않는다. */
+    public static final String FOLLOWS_SUBMIT = "follows_submit";
     /** 읽은 때 팝업 같은 넓은 요소가 덮고 있던 단추의 칸이다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
     public static final String COVERED = "covered";
 
@@ -113,6 +115,7 @@ public record PageRead(
                 copy.remove("free_click");
             }
             copy.remove("delegatable");
+            copy.remove(FOLLOWS_SUBMIT);
             copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);

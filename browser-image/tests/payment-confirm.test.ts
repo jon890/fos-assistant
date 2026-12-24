@@ -1,0 +1,291 @@
+// 결제를 제출한 뒤 페이지 안에서 한 번 더 묻는 확인을 누를 때, 제출한 단추를 다시 누르지 않는지 실제 Chromium 으로 확인한다.
+// TEST_CHROMIUM 이 없으면 건너뛴다.
+
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { chromium, selectors } from "playwright-core";
+import { parseAct, playwrightDriver, runAct } from "../service/acts.ts";
+import { pageExpression, selectorEngine } from "../service/page-read.ts";
+import { screenRows, targetRow } from "../service/targets.ts";
+
+const executablePath = process.env.TEST_CHROMIUM;
+const DIM = "position:fixed;inset:0;background:#0008;z-index:7";
+const BOX =
+  "position:fixed;left:250px;top:150px;width:500px;height:300px;background:#fff;z-index:8";
+const PAY = "12,000원 결제하기";
+/** 제출한 뒤 뜨는 창이다. 배경과 상자가 형제로 나뉜 흔한 모양이다. */
+const layer = (label: string) =>
+  `<div style="${DIM}"></div><div style="${BOX}"><p>12,000원을 결제할까요?</p><button onclick="window.confirmed=(window.confirmed??0)+1">${label}</button></div>`;
+/** 주문서다. submitted 는 결제 단추를 누르면 도는 페이지의 코드다. */
+const sheet = (submitted: string, extra = "") =>
+  `<h1>주문서</h1><p>컵 1개</p><div id="pay"><button onclick="submitted()">${PAY}</button></div>${extra}
+  <script>
+    const draw = (label) => { document.querySelector("#pay").innerHTML = '<button onclick="window.again=(window.again??0)+1">' + label + "</button>"; };
+    const add = (html) => document.body.insertAdjacentHTML("beforeend", html);
+    window.submitted = () => { window.paid = (window.paid ?? 0) + 1; ${submitted} };
+  </script>`;
+
+async function shop(t: TestContext) {
+  const browser = await chromium.launch({ executablePath });
+  t.after(() => browser.close());
+  const engine = "fosconfirm" + Math.random().toString(36).slice(2);
+  await selectors.register(
+    engine,
+    { content: selectorEngine() },
+    { contentScript: true },
+  );
+  const page = await (
+    await browser.newContext({ viewport: { width: 1000, height: 700 } })
+  ).newPage();
+  let body = "";
+  await page.route("**/*", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><meta charset="utf-8">${body}`,
+    }),
+  );
+  const session = await page.context().newCDPSession(page);
+  const driver = playwrightDriver(page, session, engine, true, () => 1_500);
+  /** 서버처럼 지금 화면을 읽고 그 이름의 단추 하나를 누른다. */
+  const press = async (label: string, moment: string, which = 0) => {
+    const value = await driver.read();
+    const rows = screenRows(value, () => true);
+    const named = rows.filter((row) => row.label === label);
+    assert.ok(named[which], `${label} 단추가 화면에 있다`);
+    const request = parseAct({
+      documentUrl: value.url,
+      document: value.document,
+      steps: [
+        {
+          action: "click",
+          target: {
+            ...targetRow(named[which]),
+            ...(named.length > 1
+              ? {
+                  rows: rows.map((row) => [
+                    row.ref,
+                    row.kind,
+                    row.label,
+                    row.human,
+                  ]),
+                }
+              : {}),
+          },
+          effect: "delegated",
+          moment,
+        },
+      ],
+    });
+    assert.ok(request);
+    return runAct(
+      driver,
+      request,
+      { ownedSites: [] },
+      () => false,
+      () => 1_500,
+    );
+  };
+  const counts = () =>
+    page.evaluate(() => {
+      const seen = window as unknown as Record<string, number | undefined>;
+      return [seen.paid ?? 0, seen.again ?? 0, seen.confirmed ?? 0];
+    });
+  return {
+    page,
+    press,
+    counts,
+    open: async (html: string) => {
+      body = html;
+      await page.goto("https://shop.example.org/");
+    },
+    /** 확인 단추로 받을 수 있다고 표시한 요소의 이름이다. */
+    confirmable: async () =>
+      (
+        (await driver.read()) as {
+          elements: { label: string; follows_submit?: boolean }[];
+        }
+      ).elements
+        .filter((row) => row.follows_submit)
+        .map((row) => row.label),
+  };
+}
+
+test(
+  "제출한 뒤 새로 뜬 창의 확인만 누르고, 이름이 제출한 단추와 같아도 새 창의 것이면 누른다",
+  { skip: !executablePath },
+  async (t) => {
+    const { open, press, counts, confirmable } = await shop(t);
+    for (const [label, which] of [
+      ["확인", 0],
+      [PAY, 1],
+    ] as const) {
+      await open(sheet(`add(${JSON.stringify(layer(label))})`));
+      assert.deepEqual(await confirmable(), [], "제출 전에는 확인이 없다");
+      assert.equal((await press(PAY, "submit")).done, 1);
+      assert.deepEqual(await confirmable(), [label]);
+      assert.equal((await press(label, "follow", which)).done, 1, label);
+      assert.deepEqual(await counts(), [1, 0, 1], label);
+    }
+  },
+);
+
+test(
+  "제출할 때 숨어 있던 창이 열려도 그 확인을 누른다",
+  { skip: !executablePath },
+  async (t) => {
+    const { open, press, counts } = await shop(t);
+    await open(
+      sheet(
+        `document.querySelector("#ask").hidden = false`,
+        `<div id="ask" hidden>${layer("확인")}</div>`,
+      ),
+    );
+    assert.equal((await press(PAY, "submit")).done, 1);
+    assert.equal((await press("확인", "follow")).done, 1);
+    assert.deepEqual(await counts(), [1, 0, 1]);
+  },
+);
+
+const again: [string, string, string, string?][] = [
+  ["화면이 그대로 남았다", "", PAY],
+  ["같은 단추를 새 노드로 다시 그렸다", `draw("${PAY}")`, PAY],
+  [
+    "실패를 알리고 이름을 바꿔 다시 그렸다",
+    `add("<p role=alert>결제하지 못했어요</p>"); draw("다시 결제하기")`,
+    "다시 결제하기",
+  ],
+  [
+    "같은 단추의 이름만 바꿨다",
+    `document.querySelector("#pay button").textContent = "다시 결제하기"`,
+    "다시 결제하기",
+  ],
+  [
+    "앞에 단추가 생겨 번호가 밀렸다",
+    `document.body.insertAdjacentHTML("afterbegin", "<button>도움말</button>")`,
+    PAY,
+  ],
+  [
+    "단추를 숨기고 숨어 있던 다른 결제 단추를 보였다",
+    `document.querySelector("#pay").hidden = true; document.querySelector("#retry").hidden = false`,
+    "결제 다시 시도",
+    `<div id="retry" hidden><button onclick="window.again=1">결제 다시 시도</button></div>`,
+  ],
+  [
+    "창 없이 주문서에 새 단추가 더 생겼다",
+    `add('<button onclick="window.again=1">바로 결제</button>')`,
+    "바로 결제",
+  ],
+  [
+    "늘 떠 있던 막대가 결제 단추를 덮고 그 안에 단추가 생겼다",
+    `document.querySelector("#pay").style.cssText = "position:fixed;left:20px;bottom:20px"; document.querySelector("#bar").insertAdjacentHTML("beforeend", '<button onclick="window.again=1">다시 결제</button>')`,
+    "다시 결제",
+    `<div id="bar" style="position:fixed;left:0;right:0;bottom:0;height:80px;background:#eee;z-index:5">합계</div>`,
+  ],
+  [
+    "창이 떴지만 뒤의 주문서도 다시 그렸다",
+    `draw("${PAY}"); add(${JSON.stringify(layer("확인"))})`,
+    "확인",
+  ],
+];
+for (const [name, submitted, label, extra] of again)
+  test(
+    `제출한 뒤 ${name}. 새로 뜬 창의 확인인지 확실하지 않아 누르지 않는다`,
+    { skip: !executablePath },
+    async (t) => {
+      const { open, press, counts, confirmable } = await shop(t);
+      await open(sheet(submitted, extra));
+      assert.equal((await press(PAY, "submit")).done, 1);
+      assert.deepEqual(await confirmable(), []);
+      await assert.rejects(press(label, "follow"), { code: "page_changed" });
+      assert.deepEqual(await counts(), [1, 0, 0]);
+    },
+  );
+
+test(
+  "제출한 뒤 같은 주소를 새로 고치거나 창 위에 떠 있던 옛 단추면 누르지 않는다",
+  { skip: !executablePath },
+  async (t) => {
+    const { page, open, press, counts } = await shop(t);
+    await open(sheet(""));
+    assert.equal((await press(PAY, "submit")).done, 1);
+    await page.reload();
+    await assert.rejects(press(PAY, "follow"), { code: "page_changed" });
+    assert.deepEqual(await counts(), [0, 0, 0], "새로 고친 화면에서 누른 것");
+
+    await open(
+      sheet(
+        `add(${JSON.stringify(layer("확인"))})`,
+        `<button style="position:fixed;left:300px;top:380px;z-index:9" onclick="window.again=1">빠른 결제</button>`,
+      ),
+    );
+    assert.equal((await press(PAY, "submit")).done, 1);
+    await assert.rejects(press("빠른 결제", "follow"), {
+      code: "page_changed",
+    });
+    assert.deepEqual(await counts(), [1, 0, 0]);
+  },
+);
+
+test(
+  "누르기를 기다리는 사이 나타난 단추도 제출할 때 있던 것으로 본다",
+  { skip: !executablePath },
+  async (t) => {
+    const { page, open, press, counts } = await shop(t);
+    // 결제 단추가 잠시 움직여 누르기가 기다리는 동안, 나중에 창 위로 올라오는 다른 단추가 생긴다
+    await open(
+      sheet(
+        `add(${JSON.stringify(layer("확인"))}); document.querySelector("#late").style.cssText = "position:fixed;left:300px;top:380px;z-index:9"`,
+        `<style>@keyframes slide{from{margin-left:0}to{margin-left:300px}}#pay.go{animation:slide .5s linear}</style>`,
+      ),
+    );
+    await page.evaluate(() => {
+      new MutationObserver(() => {}).observe(document, { childList: true });
+      document.querySelector("#pay")!.classList.add("go");
+      setTimeout(
+        () =>
+          document.body.insertAdjacentHTML(
+            "beforeend",
+            '<button id="late" onclick="window.again=1">늦은 결제</button>',
+          ),
+        250,
+      );
+    });
+    assert.equal((await press(PAY, "submit")).done, 1);
+    await assert.rejects(press("늦은 결제", "follow"), {
+      code: "page_changed",
+    });
+    assert.deepEqual(await counts(), [1, 0, 0]);
+  },
+);
+
+test("제출과 확인의 표시는 맡긴 구매의 클릭 하나에만 받는다", () => {
+  const step = (extra: object) => ({
+    documentUrl: "https://shop.example.org/",
+    document: "1",
+    steps: [
+      {
+        action: "click",
+        target: {
+          ref: "e1",
+          kind: "button",
+          label: "확인",
+          human: false,
+          state: "",
+        },
+        effect: "delegated",
+        moment: "follow",
+        ...extra,
+      },
+    ],
+  });
+  const valid = step({});
+  assert.equal(parseAct(valid)?.steps[0].moment, "follow");
+  assert.equal(parseAct(step({ moment: "later" })), null);
+  assert.equal(parseAct(step({ effect: "write" })), null);
+  assert.equal(parseAct(step({ action: "type", text: "1" })), null);
+  assert.equal(
+    parseAct({ ...valid, steps: [valid.steps[0], valid.steps[0]] }),
+    null,
+  );
+  assert.ok(pageExpression({ op: "read" }).includes("follows_submit"));
+});

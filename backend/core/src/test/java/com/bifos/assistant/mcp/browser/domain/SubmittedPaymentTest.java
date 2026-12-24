@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,17 +17,17 @@ class SubmittedPaymentTest {
 
 
     private static SubmittedPayment submitted(String openedTab, Set<String> before) {
-        return new SubmittedPayment("shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, SINCE);
+        return new SubmittedPayment("shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, true, SINCE);
     }
 
 
     @Test
     @DisplayName("제출이 연 새 탭과 같은 탭에서 옮겨 간 결제 문서는 받고, 그 창이 다음 단계의 사이트로 옮겨 가도 받는다")
     void acceptsNewPaymentDocuments() {
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "2", PAY, SINCE)).isTrue();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "3", "www.app-example.com", SINCE)).isTrue();
-        assertThat(submitted(null, Set.of("SHEET")).paymentDocument("SHEET", false, "2", PAY, SINCE)).isTrue();
-        assertThat(submitted(null, Set.of("SHEET")).paymentDocument("LATE", true, "2", PAY, SINCE)).as("늦게 열린 창").isTrue();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "2", PAY, SINCE)).isTrue();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "3", "www.app-example.com", SINCE)).isTrue();
+        assertThat(submitted(null, Set.of("SHEET")).paymentDocument("SHEET", false, Set.of("POPUP"), "2", PAY, SINCE)).isTrue();
+        assertThat(submitted(null, Set.of("SHEET")).paymentDocument("LATE", true, Set.of("LATE"), "2", PAY, SINCE)).as("늦게 열린 창").isTrue();
     }
 
 
@@ -34,24 +35,40 @@ class SubmittedPaymentTest {
     @DisplayName("주문서 문서는 화면만 다시 그렸거나 결제 iframe 을 띄웠어도, 새로 고치거나 결제에 실패해 돌아온 문서여도 받지 않는다")
     void refusesOrderSheet() {
         var same = submitted(null, Set.of("SHEET"));
-        assertThat(same.paymentDocument("SHEET", false, "1", SHOP, SINCE)).as("다시 그렸거나 iframe 을 띄운 주문서").isFalse();
-        assertThat(same.paymentDocument("SHEET", false, "1", PAY, SINCE)).as("제출 때의 문서").isFalse();
-        assertThat(same.paymentDocument("SHEET", false, "2", SHOP, SINCE)).as("새로 고친 주문서").isFalse();
-        assertThat(same.paymentDocument("SHEET", false, "3", "m.shop-example.com", SINCE)).as("돌아온 주문서").isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "2", SHOP, SINCE)).as("새 탭에 뜬 주문서").isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("SHEET", false, "2", PAY, SINCE)).as("결제 창을 따로 연 주문서의 탭").isFalse();
+        assertThat(same.paymentDocument("SHEET", false, Set.of("POPUP"), "1", SHOP, SINCE)).as("다시 그렸거나 iframe 을 띄운 주문서").isFalse();
+        assertThat(same.paymentDocument("SHEET", false, Set.of("POPUP"), "1", PAY, SINCE)).as("제출 때의 문서").isFalse();
+        assertThat(same.paymentDocument("SHEET", false, Set.of("POPUP"), "2", SHOP, SINCE)).as("새로 고친 주문서").isFalse();
+        assertThat(same.paymentDocument("SHEET", false, Set.of("POPUP"), "3", "m.shop-example.com", SINCE)).as("돌아온 주문서").isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "2", SHOP, SINCE)).as("새 탭에 뜬 주문서").isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("SHEET", false, Set.of("POPUP"), "2", PAY, SINCE)).as("결제 창을 따로 연 주문서의 탭").isFalse();
     }
 
 
     @Test
     @DisplayName("제출 전부터 있던 탭, 관계없는 탭, 사람이 화면을 가져갔다 돌려준 뒤와 사이트나 문서를 모르는 화면은 받지 않는다")
     void refusesUncertainScreens() {
-        assertThat(submitted(null, Set.of("SHEET", "HELP")).paymentDocument("HELP", true, "2", PAY, SINCE)).as("제출 전에 주문서가 연 탭").isFalse();
-        assertThat(submitted(null, null).paymentDocument("LATE", true, "2", PAY, SINCE)).as("제출 전 탭을 읽지 못했다").isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("OTHER", false, "2", PAY, SINCE)).isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "2", PAY, SINCE.plusSeconds(1))).isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "2", PAY, null)).isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "", PAY, SINCE)).isFalse();
-        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "2", "", SINCE)).isFalse();
+        assertThat(submitted(null, Set.of("SHEET", "HELP")).paymentDocument("HELP", true, Set.of("HELP"), "2", PAY, SINCE)).as("제출 전에 주문서가 연 탭").isFalse();
+        assertThat(submitted(null, null).paymentDocument("LATE", true, Set.of("LATE"), "2", PAY, SINCE)).as("제출 전 탭을 읽지 못했다").isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("OTHER", false, Set.of("OTHER"), "2", PAY, SINCE)).isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "2", PAY, SINCE.plusSeconds(1))).isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "2", PAY, null)).isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "", PAY, SINCE)).isFalse();
+        assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, Set.of("POPUP"), "2", "", SINCE)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("제출과 함께 새 탭이 둘 이상 열렸거나 세지 못했으면 어느 탭도 결제 창으로 받지 않는다")
+    void refusesWhenSeveralTabsOpened() {
+        var before = Set.of("SHEET", "HELP");
+        assertThat(SubmittedPayment.alone(before, Set.of("HELP", "POPUP"))).as("전부터 있던 탭은 세지 않는다").isTrue();
+        assertThat(SubmittedPayment.alone(before, Set.of("AD", "POPUP"))).isFalse();
+        assertThat(SubmittedPayment.alone(null, Set.of("POPUP"))).isFalse();
+        assertThat(SubmittedPayment.alone(before, null)).isFalse();
+        for (String tab : List.of("AD", "POPUP")) {
+            assertThat(submitted(tab, before).paymentDocument(tab, false, Set.of("AD", "POPUP"), "2", PAY, SINCE)).as(tab).isFalse();
+        }
+        var several = new SubmittedPayment("shop-example.com", "SHEET", "1", SHOP, "AD", before, false, SINCE);
+        assertThat(several.paymentDocument("AD", false, Set.of("AD"), "2", PAY, SINCE)).as("결제 창이 닫히고 광고만 남았다").isFalse();
     }
 }

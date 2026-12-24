@@ -128,6 +128,9 @@ async function withSelectionNavigation<T>(
   }
 }
 
+/** 결제를 제출할 때 한꺼번에 열려도 남기는 새 창의 수다. */
+const SUBMIT_TABS = 4;
+
 export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
@@ -643,6 +646,9 @@ export class ScreenService {
             signal.throwIfAborted();
             const actId = body.actId as string;
             let openedTabId: string | undefined;
+            let opened = 0;
+            // 결제를 제출할 때는 함께 열린 창을 닫지 않는다. 어느 것이 결제 창인지 알 수 없어, 서버가 여럿임을 보고 사람에게 넘긴다
+            const submitting = act?.steps[0].moment === "submit";
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -705,8 +711,9 @@ export class ScreenService {
                 session,
                 () =>
                   windows.closeOpened(id, (child) => {
-                    if (!delegated || openedTabId || signal.aborted)
-                      return false;
+                    if (!delegated || signal.aborted) return false;
+                    opened += 1;
+                    if (openedTabId) return submitting && opened <= SUBMIT_TABS;
                     openedTabId = child;
                     return true;
                   }),

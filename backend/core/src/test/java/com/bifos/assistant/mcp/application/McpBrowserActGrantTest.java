@@ -381,7 +381,7 @@ class McpBrowserActGrantTest {
         when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
 
         assertThat(tools.purchase(caller, steps, true).toString()).as("제출이 연 화면이 아니다").contains("checking_orders");
-        when(purchase.paymentWindowSite(caller, "T1")).thenReturn(Optional.of("example.test"));
+        when(purchase.submittedTab(caller, "T1")).thenReturn(true);
         assertThat(tools.purchase(caller, steps, false).toString()).contains("checking_orders");
         assertThat(tools.purchase(caller, steps, null).toString()).contains("checking_orders");
         assertThat(tools.submit(caller, steps, ORDER, true).toString()).contains("checking_orders");

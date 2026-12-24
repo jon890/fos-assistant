@@ -77,13 +77,14 @@ class BrowserServiceScreensTest {
     void sendsPurchaseAssignmentToSelectedTab() {
         var target = new ActTarget("e1", "button", "결제", true, "", null);
         var act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
-            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, false, "delegated")));
+            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, false, "delegated", BrowserScreenLink.SUBMIT)));
         screens.read(TARGET, RULES);
         screens.act(TARGET, act, RULES);
         screens.read(TARGET, RULES.assigned("A"));
         screens.act(TARGET, act, RULES.assigned("A"));
         assertThat(service.bodies()).extracting(body -> body.path("purchaseAssigned").asBoolean(false)).containsExactly(false, false, true, true);
         assertThat(service.bodies().get(2).path("tabId").asString()).isEqualTo("A");
+        assertThat(service.bodies().get(3).path("steps").get(0).path("moment").asString()).as("제출하는 누르기를 알린다").isEqualTo("submit");
     }
 
 

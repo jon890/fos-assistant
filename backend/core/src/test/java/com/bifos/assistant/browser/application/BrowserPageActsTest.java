@@ -1085,9 +1085,9 @@ class BrowserPageActsTest {
         var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
         var steps = List.of(PageStep.click("e1"));
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
-        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW, null).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
-        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.STOPPED);
+        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW, null).status()).isEqualTo(PageActStatus.STOPPED);
         verify(workLogResults).settle(102L, WorkLogResult.UNKNOWN);
     }
 

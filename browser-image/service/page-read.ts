@@ -1980,6 +1980,31 @@ const readPage = (
       }
     });
   }
+  if (reading && purchaseAssigned && globalThis.__fosSubmitted) {
+    // 제출한 뒤 새로 뜬 창의 요소에만 표시한다. 제출한 단추의 노드가 남아 있고 그때 없던 층이 그 단추를 덮었을 때, 그 층 위에 있고 그때
+    // 보이지 않던 요소다. 화면을 다시 그렸으면 단추의 노드가 바뀌고 새로 고치면 기억이 사라져, 이름을 보지 않고도 제출한 단추를 새 요소로 보지 않는다
+    const { button, shown } = globalThis.__fosSubmitted;
+    const hit = button.isConnected && visible(button) ? topAt(button) : null;
+    const root = coverOf(button, hit);
+    const area = root && !shown.has(hit) ? areaOf(hit, root) : null;
+    elements.forEach((row, index) => {
+      const el = nodes[index];
+      if (!area || shown.has(el) || el.getRootNode() !== document) return;
+      const box = el.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      // 어두운 배경과 상자가 형제로 나뉜 창이 있어, 덮은 자리 위에 떠 있는 요소도 받는다
+      if (
+        root.contains(el) ||
+        (el.contains(topAt(el)) &&
+          x >= area.left &&
+          x <= area.right &&
+          y >= area.top &&
+          y <= area.bottom)
+      )
+        row.follows_submit = true;
+    });
+  }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
     const sameName = (row) =>
@@ -2114,6 +2139,19 @@ const readPage = (
       return { ok: false };
     }
     if (command.op === "locate") return { ok: true, el, url: location.href };
+    if (command.op === "submitted") {
+      // 제출하는 순간 보이던 것을 노드로 기억한다. 격리된 공간의 값이라 사이트가 보거나 바꾸지 못하고 문서가 바뀌면 사라진다
+      const shown = new WeakSet();
+      const keep = () => {
+        for (const node of document.querySelectorAll("*"))
+          if (visible(node)) shown.add(node);
+      };
+      keep();
+      // 단추가 누를 수 있게 되기를 기다리는 사이 나타난 것도 더한다. 사이트의 처리보다 먼저 돈다
+      addEventListener("pointerdown", keep, { capture: true, once: true });
+      globalThis.__fosSubmitted = { button: el, shown };
+      return { ok: true };
+    }
     if (command.op === "cover") {
       // 가려져 누르지 못한 뒤에만 묻는다. 무엇이 덮었는지와 그 위에서 지금 누를 수 있는 단추를 돌려준다. 어느 것이 닫기인지는 정하지 않는다
       el.scrollIntoView({

@@ -123,6 +123,9 @@ public class McpPaymentIdentityTool {
             return refused(window.refusal());
         }
         String tab = window.tabId();
+        if (!call.handoff() && window.document() == null && purchase.besidePaymentTab(caller, tab)) {
+            return refused("제출할 때 새 창이 열렸는데 지금은 다른 화면이라 아무 값도 넣지 않았다. 그 창으로 옮겨 다시 읽는다. 결제가 이 화면에서 이어지면 handoff=true 로 넘긴다.");
+        }
         Optional<String> site = purchase.claimPaymentWindow(caller);
         if (site.isEmpty()) {
             return refused("이 결제 창은 다른 호출이 이미 요청을 보내거나 사람에게 넘기고 있다. 다시 부르지 않고 그 결과를 기다린다.");
@@ -197,9 +200,9 @@ public class McpPaymentIdentityTool {
         Map<String, Object> ref = Map.of("type", "string", "pattern", REF.pattern());
         return Map.of("name", NAME, "description",
             "마지막 선택 카드에서 승인받은 구매를 간편결제 앱으로 결제할 때 쓴다. 결제를 제출하기 전에 인자 없이 불러 넣을 본인 정보가 있는지 확인한다. ready 면 제출하고, identity_requested 면 "
-                + "카드의 답을 기다린다. 제출로 열린 결제 창이 휴대폰 번호나 생년월일을 물으면 browser_page_read 로 읽은 요소 번호로 fields 와 submit 을 적는다. 서버가 저장한 값을 넣고 요청 단추를 "
+                + "카드의 답을 기다린다. 제출로 열린 창에 결제할 곳의 이름과 승인한 금액이 보이고 휴대폰 번호나 생년월일을 물으면 browser_page_read 로 읽은 요소 번호로 fields 와 submit 을 적는다. 서버가 저장한 값을 넣고 요청 단추를 "
                 + "한 번 누르며, 결제 앱의 승인은 사람이 한다. 같은 창에 이 결제에 꼭 필요한 필수 약관이 있으면 그 체크 칸을 agree 에 적고, 켠 약관 이름을 사용자에게 알린다. 선택 동의, 가입, 구독, 자동 결제 등록, 금액이 늘어나는 동의는 "
-                + "적지 않는다. 비밀번호, 인증번호, 카드 번호를 묻거나 그런 동의 없이는 진행할 수 없으면 값을 넣지 말고 handoff=true 만 적어 사람에게 넘긴다. "
+                + "적지 않는다. 광고나 이벤트 응모처럼 결제 창이 아닌 화면에는 쓰지 않는다. 비밀번호, 인증번호, 카드 번호를 묻거나 결제 창인지 분명하지 않거나 그런 동의 없이는 진행할 수 없으면 값을 넣지 말고 handoff=true 만 적어 사람에게 넘긴다. "
                 + "본인 정보 값을 사용자에게 묻거나 인자에 적지 않는다.",
             "inputSchema", Map.of("type", "object", "additionalProperties", false, "properties", Map.of(
                 "fields", Map.of("type", "array", "minItems", 1, "maxItems", MAX_FIELDS, "description",

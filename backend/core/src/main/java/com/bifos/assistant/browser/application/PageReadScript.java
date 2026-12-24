@@ -175,6 +175,9 @@ final class PageReadScript {
             }
             if (row.path("delegatable").asBoolean(false) && (href.isEmpty() || allowed.test(href))) {
                 element.put("delegatable", true);
+                if (row.path(PageRead.FOLLOWS_SUBMIT).asBoolean(false)) {
+                    element.put(PageRead.FOLLOWS_SUBMIT, true);
+                }
             }
             if (row.path(PageRead.COVERED).asBoolean(false)) {
                 element.put(PageRead.COVERED, true);

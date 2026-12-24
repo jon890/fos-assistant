@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.IntStream;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -48,6 +49,7 @@ import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -84,15 +86,24 @@ public class BrowserPurchaseGrant {
     /** 제출이 새 탭을 열었거나 본인 정보를 준비해 두어, 아직 결제 창을 마쳐야 하는 실행이다. */
     private final Set<Long> windowsToFinish = new LinkedHashSet<>();
     /** 제출 뒤 페이지 안에서 결제를 한 번 더 물을 때의 안내다. */
-    private static final String PAGE_CONFIRM = " 페이지 안의 창이 이 결제를 한 번 더 확인하면 그 확인 단추를 submission 없이 browser_page_act 의 purchase=true, confirms_payment=true 로 한 번만 누른다.";
+    private static final String PAGE_CONFIRM = " 제출한 뒤 페이지 안에 새로 뜬 창이 이 결제를 한 번 더 확인하면 그 창의 확인 단추를 submission 없이 browser_page_act 의 purchase=true, confirms_payment=true 로 한 번만 누른다. "
+        + "제출한 단추는 화면에 남아 있거나 이름이 바뀌었어도 다시 누르지 않는다.";
+    /** 새로 뜬 확인인지 확인하지 못해 누르지 않았을 때 덧붙이는 까닭이다. */
+    private static final String NOT_NEW = " 제출한 뒤 새로 뜬 확인 창의 단추인지 확인하지 못해 누르지 않았다. 화면이 다시 그려졌으면 제출한 단추일 수 있다. 같은 단추를 다시 부르지 않는다.";
     /** 준비한 본인 정보를 넣을 수 있는 제출을 보낸 뒤의 안내다. */
-    public static final String WINDOW_OPENED = "결제 단추를 눌렀다. 다시 누르지 않는다. browser_page_read 로 지금 화면을 읽는다. 휴대폰 번호나 생년월일을 묻는 결제 창이면 browser_payment_identity 에 "
-        + "칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부르고, 다른 인증이 있는 결제 창이면 handoff=true 로 부른다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다." + PAGE_CONFIRM;
+    public static final String WINDOW_OPENED = "결제 단추를 눌렀다. 다시 누르지 않는다. browser_page_read 로 지금 화면을 읽는다. 결제할 곳의 이름과 승인한 금액이 보이고 휴대폰 번호나 생년월일을 묻는 결제 창이면 browser_payment_identity 에 "
+        + "칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부르고, 다른 인증이 있거나 결제 창인지 분명하지 않으면 handoff=true 로 부른다. 광고나 이벤트 응모 화면에는 넣지 않는다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다." + PAGE_CONFIRM;
     /** 승인한 제출이 연 결제 창을 읽었을 때의 안내다. */
-    public static final String WINDOW_READ = "승인한 제출이 연 결제 창이다. 휴대폰 번호나 생년월일을 물으면 browser_payment_identity 에 칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부른다. "
-        + "비밀번호나 인증번호 같은 다른 인증이면 값을 넣지 말고 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘긴다. 결제 단추를 다시 누르지 않는다." + PAGE_CONFIRM;
+    public static final String WINDOW_READ = "승인한 제출 뒤에 새로 열린 창이다. 결제할 곳의 이름과 승인한 금액이 보이고 휴대폰 번호나 생년월일을 물으면 browser_payment_identity 에 칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부른다. "
+        + "광고나 이벤트 응모 화면이거나, 비밀번호나 인증번호 같은 다른 인증이면 값을 넣지 말고 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘긴다. 결제 단추를 다시 누르지 않는다." + PAGE_CONFIRM;
+    /** 제출한 화면이지만 그 제출로 새로 열린 결제 문서가 아닐 때의 안내다. 주문한 사이트가 스스로 연 결제 창과 주문서 안의 결제 창이 여기에 든다. */
+    public static final String WINDOW_UNSURE = "승인한 제출을 보낸 화면이다. 그 제출로 새로 열린 결제 창인지 확실하지 않아 본인 정보를 넣을 수 없다. 결제 단추를 다시 누르지 않는다. "
+        + "결제를 마치려면 사람이 할 일이 남은 화면이면 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘기고, 아니면 주문 내역으로 결과를 확인한다." + PAGE_CONFIRM;
     /** 결제를 확정하는 확인 창을 아직 수락할 수 있는 실행이다. 승인한 제출 한 번이 수락 한 번을 준다. */
     private final Set<Long> confirmable = new LinkedHashSet<>();
+    /** 누르기를 보내지 않았거나 다른 요소에 가려 대상이 눌리지 않은 것이 확실한 결과다. */
+    private static final Set<PageActStatus> UNTOUCHED = Set.of(PageActStatus.PAGE_CHANGED, PageActStatus.COVERED, PageActStatus.NOT_LOGGED,
+        PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB, PageActStatus.NON_PUBLIC_ADDRESS);
 
 
     /**
@@ -135,7 +146,13 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private synchronized boolean paymentOpened(McpCaller caller, ScreenRead sheet, Bound grant, String openedTab, Set<String> tabsBefore) {
+    private boolean paymentOpened(McpCaller caller, ScreenRead sheet, Bound grant, String openedTab, Set<String> tabsBefore) {
+        boolean alone = SubmittedPayment.alone(tabsBefore, tabs.openedBy(caller.user().id(), grant.tab()).orElse(null));
+        return paymentOpened(caller, sheet, grant, openedTab, tabsBefore, alone);
+    }
+
+
+    private synchronized boolean paymentOpened(McpCaller caller, ScreenRead sheet, Bound grant, String openedTab, Set<String> tabsBefore, boolean alone) {
         Long execution = caller.executionId();
         String prepared = identitySites.get(execution);
         if (openedTab != null || prepared != null) {
@@ -147,7 +164,7 @@ public class BrowserPurchaseGrant {
         ledAway.remove(execution);
         windowsClaimed.remove(execution);
         payments.put(execution, new SubmittedPayment(prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
-            sheet.documentOpened(), sheet.read().site(), openedTab == null ? grant.tab() : openedTab, tabsBefore, grant.since()));
+            sheet.documentOpened(), sheet.read().site(), openedTab == null ? grant.tab() : openedTab, tabsBefore, alone, grant.since()));
         if (payments.size() > 1024) {
             Long oldest = payments.keySet().iterator().next();
             payments.remove(oldest);
@@ -170,7 +187,15 @@ public class BrowserPurchaseGrant {
 
     /** 결과를 기다리는 제출의 주문서 탭이거나 그 제출이 연 탭, 그 탭이 직접 연 탭인가. 사람에게 넘길 수 있는 화면이고, 본인 정보를 넣어도 된다는 뜻은 아니다. */
     public boolean submittedTab(McpCaller caller, String tab) {
-        return waitingPayment(caller).filter(payment -> payment.tab().equals(tab) || tabs.directlyOpenedBy(caller.user().id(), tab, payment.tab())).isPresent();
+        // 광고나 알림 탭이 따로 열리고 결제는 주문서의 탭에서 이어지기도 한다
+        return waitingPayment(caller).filter(payment -> Stream.of(payment.tab(), payment.sheetTab()).distinct()
+            .anyMatch(each -> each.equals(tab) || tabs.directlyOpenedBy(caller.user().id(), tab, each))).isPresent();
+    }
+
+
+    /** 제출이 새 탭을 열었는데 지금은 그 밖의 화면을 보고 있는가. 넘기라고 하지 않았으면 결제 창을 두고 다른 화면을 넘기지 않게 한다. */
+    public boolean besidePaymentTab(McpCaller caller, String tab) {
+        return waitingPayment(caller).filter(payment -> !payment.tab().equals(payment.sheetTab()) && !payment.tab().equals(tab)).isPresent();
     }
 
 
@@ -184,7 +209,7 @@ public class BrowserPurchaseGrant {
         }
         boolean child = !screen.tabId().equals(payment.tab()) && tabs.directlyOpenedBy(caller.user().id(), screen.tabId(), payment.tab());
         Instant now = tabs.screenSince(caller.user().id()).orElse(null);
-        return payment.paymentDocument(screen.tabId(), child, screen.documentOpened(), screen.read().site(), now)
+        return payment.paymentDocument(screen.tabId(), child, tabs.openedBy(caller.user().id(), payment.sheetTab()).orElse(null), screen.documentOpened(), screen.read().site(), now)
             ? Optional.of(payment.identitySite()) : Optional.empty();
     }
 
@@ -197,6 +222,12 @@ public class BrowserPurchaseGrant {
     public synchronized Optional<String> claimPaymentWindow(McpCaller caller) {
         SubmittedPayment payment = payments.get(caller.executionId());
         return payment != null && windowsClaimed.add(caller.executionId()) ? Optional.of(payment.identitySite()) : Optional.empty();
+    }
+
+
+    /** 본인 정보를 넣거나 넘기는 호출이 차례를 잡았는가. 그 사이 같은 창의 요청 단추를 확인으로 누르지 않게 본다. */
+    private synchronized boolean windowClaimed(McpCaller caller) {
+        return windowsClaimed.contains(caller.executionId());
     }
 
 
@@ -224,6 +255,15 @@ public class BrowserPurchaseGrant {
     }
 
 
+    private synchronized void forgetSubmission(McpCaller caller) {
+        payments.remove(caller.executionId());
+        ledAway.remove(caller.executionId());
+        windowsClaimed.remove(caller.executionId());
+        windowsToFinish.remove(caller.executionId());
+        confirmable.remove(caller.executionId());
+    }
+
+
     /** 이 실행은 그 결제 창에 본인 정보를 다시 넣지 못하고, 결과는 주문 내역으로 확인한다. */
     public synchronized void leavePaymentWindow(McpCaller caller) {
         identitySites.remove(caller.executionId());
@@ -236,12 +276,12 @@ public class BrowserPurchaseGrant {
 
     /** 확인 창에 막힌 지금 탭이 사람이 승인해 맡긴 주문서이거나 그 승인한 제출이 연 결제 창인가. 이런 탭의 창에만 비서가 답한다. */
     public boolean answersDialog(McpCaller caller, String tab) {
-        return usesChoice(caller) && attended(caller) && (paymentWindowSite(caller, tab).isPresent()
+        return usesChoice(caller) && attended(caller) && (submittedTab(caller, tab)
             || tabs.screenSince(caller.user().id()).filter(since -> preparation.assigned(caller.originExecution(), tab, since)).isPresent());
     }
 
 
-    /** 결제를 확정하는 확인 창을 수락해도 되는가. 승인한 제출 뒤 결과를 기다리는 동안 한 번만 참이다. */
+    /** 확인 창을 수락해도 되는가. 승인한 제출 뒤 결과를 기다리는 동안 한 번만 참이다. */
     public boolean claimConfirmation(McpCaller caller) {
         boolean waiting = awaitingPayment(caller);
         synchronized (this) {
@@ -259,7 +299,7 @@ public class BrowserPurchaseGrant {
      */
     public ScreenRead confirmationRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, List<String> refs) {
         var since = tabs.screenSince(caller.user().id());
-        if (since.isEmpty() || paymentWindowSite(caller, screen.tabId()).isEmpty() || stale(caller, screen, refs)) {
+        if (since.isEmpty() || !submittedTab(caller, screen.tabId()) || stale(caller, screen, refs)) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs());
         }
         var next = tabs.readAssigned(caller.user().id(), caller.browserTabScope(), sites, screen.tabId(), since.get());
@@ -284,13 +324,20 @@ public class BrowserPurchaseGrant {
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
         }
+        // 새로 생긴 결제 문서에는 제출한 단추가 없다. 그 밖의 화면에서는 브라우저가 제출한 뒤 새로 뜬 창의 것이라고 표시한 요소만 누른다
+        boolean window = paymentDocument(caller, screen).isPresent() && !windowClaimed(caller);
+        if (!window && screen.read().element(refs.getFirst()).filter(row -> Boolean.TRUE.equals(row.get(PageRead.FOLLOWS_SUBMIT))).isEmpty()) {
+            // 제출한 단추를 확인으로 알고 다시 누르면 두 번 결제된다. 새 창이 뜬 것이 확실하지 않으면 누르지 않고, 확인할 한 번도 쓰지 않는다
+            refused(caller, "confirmation", "not_new");
+            return checkingOrders(caller).map(told -> notNew(resources, Boolean.TRUE.equals(told.body().get(McpBrowserActPlan.PAYMENT_WINDOW)))).orElseGet(this::pageChanged);
+        }
         if (!claimConfirmation(caller)) {
             // 확인은 승인한 제출 한 번에 한 번이다. 이미 썼으면 다시 제출한 것과 같은 답을 준다
             return checkingOrders(caller).orElseGet(this::pageChanged);
         }
-        var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, since.get());
-        if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
-            // 누르기 전에 멈췄으므로 한 번을 쓰지 않은 것으로 돌린다
+        var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, since.get(), window ? null : BrowserScreenLink.FOLLOW);
+        if (result.done() == 0 && (result.status() == PageActStatus.SCREEN_CHANGED || UNTOUCHED.contains(result.status()) && result.dialogs().open() == null)) {
+            // 눌리지 않은 것이 확실할 때만 한 번을 쓰지 않은 것으로 돌린다. 눌렀는지 모르면 쓴 것으로 본다
             allowConfirmation(caller);
         }
         return outcome(caller, result).orElseThrow();
@@ -303,7 +350,8 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private synchronized void allowConfirmation(McpCaller caller) {
+    /** 승인한 제출이나, 답하지 못한 것이 확실한 확인이 한 번을 준다. */
+    public synchronized void allowConfirmation(McpCaller caller) {
         confirmable.add(caller.executionId());
         if (confirmable.size() > 1024) {
             confirmable.remove(confirmable.iterator().next());
@@ -565,7 +613,7 @@ public class BrowserPurchaseGrant {
             return pageChanged();
         }
         preparation.moving(caller.originExecution(), grant);
-        var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since());
+        var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since(), null);
         String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
         preparation.moved(caller.originExecution(), grant, next);
         var outcome = outcome(caller, result).orElseThrow();
@@ -597,7 +645,7 @@ public class BrowserPurchaseGrant {
             return Optional.empty();
         }
         synchronized (this) {
-            boolean confirm = confirmable.contains(caller.executionId()) && paymentWindows.containsKey(caller.executionId());
+            boolean confirm = confirmable.contains(caller.executionId()) && payments.containsKey(caller.executionId());
             return Optional.of(checking(resources, windowsToFinish.contains(caller.executionId()), confirm));
         }
     }
@@ -612,6 +660,15 @@ public class BrowserPurchaseGrant {
         return new PurchaseActOutcome(true, window
             ? Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.PAYMENT_WINDOW, true, "message", message)
             : Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message", message));
+    }
+
+
+    /** 제출한 뒤 새로 뜬 확인인지 확인하지 못해 누르지 않은 결과다. */
+    public static PurchaseActOutcome notNew(McpBrowserTabDefinitions resources, boolean window) {
+        var told = checking(resources, window, false);
+        Map<String, Object> body = new LinkedHashMap<>(told.body());
+        body.put("message", body.get("message") + NOT_NEW);
+        return told.with(body);
     }
 
 
@@ -646,8 +703,10 @@ public class BrowserPurchaseGrant {
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
         Set<String> tabsBefore = tabs.tabIds(caller.user().id()).orElse(null);
+        // 이번 응답을 잃으면 앞 제출의 기록으로 판단하지 않게 먼저 지운다
+        forgetSubmission(caller);
         try {
-            var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since(), BrowserScreenLink.SUBMIT);
             dialogs = result.toldDialogs();
             if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
                 notSent = true;
@@ -660,8 +719,7 @@ public class BrowserPurchaseGrant {
             allowConfirmation(caller);
             if (result.done() != 1 && dialogs.open() != null) {
                 // 누르는 도중 확인 창이 막았다. 제출은 됐을 수 있고, 비서가 그 창에 답할 수 있게 탭을 기억한다
-                paymentOpened(caller, screen.read().site(), result.openedTabId() == null ? grant.tab() : result.openedTabId(),
-                    result.openedTabId() != null);
+                paymentOpened(caller, screen, grant, result.openedTabId(), tabsBefore);
             }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();

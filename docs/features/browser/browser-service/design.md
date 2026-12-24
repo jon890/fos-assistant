@@ -352,7 +352,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
-- **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.
+- **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman?, moment? }` 다.
   - `action` 은 `click`, `type`, `select`, `goto` 가운데 하나다. `goto` 는 링크를 누르지 않고 그 목적지로 가는 것이다. 승인 없는 누르기의 링크와 주문서 준비(`prepareCheckout`)의 링크가 지금 그렇게 한다.
   - `target` 은 `{ ref, kind, label, human, state, rows?, expanded? }` 다. `state` 는 켜고 끄는 요소의 켜짐 상태다. `rows` 는 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄이다. 지금 `PageRead.identity` 가 쓰는 값과 같다. `rows` 는 대상마다 넣으므로 이름이 겹치는 요소가 많은 화면의 긴 묶음은 본문이 서비스의 요청 본문 상한(1MiB)을 넘을 수 있다. Control Plane 은 보내기 전에 본문 크기를 계산해 상한 안에 드는 앞 단계까지만 보내고, 남은 단계는 사람 몫 단계 앞에서 멈출 때와 같이 멈춘 것으로 알린다.
   - `href` 는 `goto` 의 목적지다. Control Plane 이 읽은 값이고 공개 웹 주소와 플러그인이 맡는 사이트 판정을 이미 지났다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다.
@@ -365,6 +365,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
     - 보이는 글, `alt`, `aria-label`, `title`, svg `title`, `aria-labelledby` 의 글에 결제, 구매, 삭제, 취소, 제출 같은 낱말이 없다. 띄어 쓴 낱말도 본다.
     - 화면이 결제, 주문서, 이체, 추가 인증 화면이 아니다. 구매를 맡긴 탭인지와 상관없이 본다. 한계: 이름이 "주문하기" 로 끝나는 단추나 링크가 하나라도 있으면 상품 화면도 주문서로 보고 완화하지 않는다.
   - `allowHuman` 은 구매 허락이 연 마지막 사람 몫 단추다. 지금처럼 까닭이 결제인 단추의 누르기에만 통하고 비밀 칸에는 통하지 않는다.
+  - `moment` 는 맡긴 구매의 누르기 하나에만 붙는다. `submit` 이면 누르기 직전에 단추와 보이던 요소를 기억하고, `follow` 면 그 뒤 새로 뜬 창의 요소일 때만 누른다. 아니면 누르지 않고 `page_changed` 로 거절한다. 기준은 [구매 설계](../../connectors/purchase-flow/design.md)가 갖는다.
 - **`tabId`, `documentUrl`, `document`**: Control Plane 이 읽은 창의 번호, 그 문서의 주소, 문서가 열린 시각(`performance.timeOrigin`)이다. 서비스는 지금 화면이 그 창이고 그 문서일 때만 첫 단계를 시작한다.
 - **응답**: `done` 은 실제로 한 단계 수다. `stopped` 는 끝까지 하지 못한 까닭이고 `changed`(대상이 없거나 달라졌다), `cleared`(문단을 나누는 사이 편집기 글이 비었다), `taken`(멈춤을 받았다), `failed`(동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다) 가운데 하나다. `steps` 는 시작한 단계마다 그 직전에 본 주소, 문서, 대상 줄이다. 넣은 글은 응답에 넣지 않고, 화면 글은 `cover` 의 이름만 넣는다.
   - `cover` 는 다른 요소가 대상을 덮어 누르지 않은 것이 확실할 때만 `stopped: failed` 와 함께 온다. `{ role, name, elements: [{ ref, kind, label }] }` 이고 덮은 요소의 역할(20자)과 이름(80자), 그 위에서 바로 누를 수 있는 단추와 링크(20개)다. 사람 몫과 꺼진 요소는 뺀다. 결제 확정 누르기에는 넣지 않는다. 대상의 자리를 대상을 품은 조상이 받으면 넣지 않는다. 대상이 누르기를 받지 않을 뿐(`pointer-events: none`, `inert`) 닫을 팝업이 없어, 그 영역의 관계없는 단추를 닫기 후보로 주게 되기 때문이다.

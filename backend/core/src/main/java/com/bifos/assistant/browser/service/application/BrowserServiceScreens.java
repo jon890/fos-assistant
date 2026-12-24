@@ -492,6 +492,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (step.wide()) {
             row.put("wide", true);
         }
+        if (step.moment() != null) {
+            row.put("moment", step.moment());
+        }
         return row;
     }
 

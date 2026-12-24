@@ -435,9 +435,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("status", "ok");
         body.put("site", read.site());
         // 승인한 제출이 연 결제 창은 비서가 본인 정보를 넣고 앱으로 요청한다. 바로 넘기라는 안내를 주면 그 단계를 건너뛴다
-        boolean window = purchase.paymentWindowSite(caller, screen.tabId()).isPresent();
+        boolean window = purchase.submittedTab(caller, screen.tabId());
         if (window && (read.paymentScreen() || read.authenticationRequired())) {
-            body.put("message", BrowserPurchaseGrant.WINDOW_READ);
+            body.put("message", purchase.paymentDocument(caller, screen).isPresent() ? BrowserPurchaseGrant.WINDOW_READ : BrowserPurchaseGrant.WINDOW_UNSURE);
         } else if (DUE_ONLY.equals(read.paymentRule())) {
             body.put("message", dueScreenMessage(caller));
         } else if (read.paymentScreen()) {
@@ -669,7 +669,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean paying = delegated && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen);
         // 승인한 제출 뒤 페이지 안에서 결제를 한 번 더 묻는 확인이다. 제출하면 맡긴 주문서가 닫히므로 그 제출이 연 화면에서만 따로 받는다
         boolean confirming = paying && order == null && Boolean.TRUE.equals(confirms) && purchase.awaitingPayment(caller)
-            && purchase.paymentWindowSite(caller, screen.tabId()).isPresent();
+            && purchase.submittedTab(caller, screen.tabId());
         if (delegated && !confirming && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
             // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다. 인증 화면은 아래에서 사람에게 넘긴다
             var checking = purchase.checkingOrders(caller);

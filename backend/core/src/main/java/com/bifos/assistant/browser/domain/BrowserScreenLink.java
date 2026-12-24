@@ -27,6 +27,11 @@ public interface BrowserScreenLink {
     String SELECT = "select";
     String GOTO = "goto";
 
+    /** 맡긴 구매에서 결제를 제출하는 누르기다. 서비스가 누르기 직전의 화면을 요소로 기억한다. */
+    String SUBMIT = "submit";
+    /** 제출한 뒤 새로 뜬 창의 확인을 누르기다. 서비스는 제출할 때 없던 창의 요소일 때만 누른다. */
+    String FOLLOW = "follow";
+
     /** 조작이 끝까지 가지 못한 까닭이다. 대상이 없거나 달라졌다, 문단을 나누는 사이 편집기 글이 비었다, 멈춤을 받았다, 동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다. */
     String CHANGED = "changed";
     String CLEARED = "cleared";
@@ -171,8 +176,15 @@ public interface BrowserScreenLink {
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
      * @param wide 읽기만 하는 범위의 넓힌 누르기인가. {@code free} 와 함께 보낸다. 서비스는 그 요소가 승인 없이 눌러도 되는 요소가 아니어도 넓힌 누르기 종류가
      * 그대로면 누른다. 이 칸을 모르는 옛 서비스는 받지 않는다
+     * @param moment 맡긴 구매의 제출({@link #SUBMIT})이나 그 뒤의 확인({@link #FOLLOW})이다. 다른 누르기에는 없다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide, String effect) {
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide, String effect,
+        String moment) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide, String effect) {
+            this(action, target, text, option, href, free, allowHuman, wide, effect, null);
+        }
+
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide) {
             this(action, target, text, option, href, free, allowHuman, wide, null);

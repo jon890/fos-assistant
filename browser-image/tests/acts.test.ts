@@ -2965,7 +2965,11 @@ test(
         }),
       );
       const driver = playwrightDriver(page, session, engine);
-      const action = async (label: string, effect?: string) => {
+      const action = async (
+        label: string,
+        effect?: string,
+        moment?: string,
+      ) => {
         const raw = (await driver.read()) as {
           url: string;
           document: string;
@@ -2982,6 +2986,7 @@ test(
               target: targetRow(row),
               effect:
                 effect ?? raw.elements.find((el) => el.ref === row.ref)?.effect,
+              ...(moment ? { moment } : {}),
             },
           ],
         });
@@ -3056,6 +3061,23 @@ test(
         assert.equal(next.url(), destination);
         assert.equal(page.url(), product);
         await next.close();
+      }
+      // 광고와 결제 창이 함께 열리면 제출할 때만 둘 다 남긴다. 어느 것이 결제 창인지는 정하지 않는다
+      const pay = "https://pay.example.org/custom/session?step=checkout";
+      for (const [moment, left] of [
+        ["submit", 2],
+        [undefined, 1],
+      ] as const) {
+        await page.goto(product);
+        await page.setContent(
+          `<button onclick="window.open('${product}?ad');window.open('${pay}')">구매하기</button>`,
+        );
+        const result = await (await action("구매하기", "delegated", moment))();
+        assert.ok(result.openedTabId);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const others = context.pages().filter((each) => each !== page);
+        assert.equal(others.length, left, String(moment));
+        for (const each of others) await each.close();
       }
     } finally {
       await browser.close();

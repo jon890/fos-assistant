@@ -15,20 +15,33 @@ import java.util.Set;
  * @param sheetSite 그 주문서의 호스트
  * @param tab 제출이 연 새 탭. 열지 않았으면 주문서의 탭이다
  * @param tabsBefore 누르기 전에 있던 탭. 읽지 못했으면 null 이다
+ * @param alone 제출한 직후 새로 열린 탭이 하나 이하였는가. 여럿이거나 세지 못했으면 거짓이다
  * @param since 브라우저가 그 화면으로 켜진 시각. 사람이 화면을 가져갔다 돌려주면 달라진다
  */
 public record SubmittedPayment(String identitySite, String sheetTab, String sheetDocument, String sheetSite, String tab, Set<String> tabsBefore,
-    Instant since) {
+    boolean alone, Instant since) {
+
+    /**
+     * 제출하기 전에 없던 탭을 주문서가 하나 이하로 열었는가. 광고와 결제 창이 함께 열리면 어느 것이 결제 창인지 알 수 없다.
+     *
+     * @param before 누르기 전에 있던 탭. 읽지 못했으면 null 이다
+     * @param opened 주문서가 직접 연, 지금 열린 탭. 읽지 못했으면 null 이다
+     */
+    public static boolean alone(Set<String> before, Set<String> opened) {
+        return before != null && opened != null && opened.stream().filter(tab -> !before.contains(tab)).count() <= 1;
+    }
+
 
     /**
      * 지금 문서가 이 제출로 새로 생긴 결제 문서인가. 결제 대행사에서 간편결제 회사로 넘어가듯 결제 창이 스스로 다른 사이트로 옮겨 가는 것은 따른다. 주문한 사이트의
      * 문서는 새로 열렸어도 받지 않는다. 결제가 실패하고 돌아온 주문서와 구분할 수 없다.
      *
      * @param child 이 제출의 탭이 직접 연 탭인가
+     * @param openedNow 주문서가 직접 연, 지금 열린 탭. 읽지 못했으면 null 이다
      * @param document 지금 문서가 열린 시각
      * @param host 지금 문서의 호스트
      */
-    public boolean paymentDocument(String current, boolean child, String document, String host, Instant now) {
+    public boolean paymentDocument(String current, boolean child, Set<String> openedNow, String document, String host, Instant now) {
         List<String> ordered = LoginSites.site(sheetSite).map(LoginSites::serviceDomains).orElse(List.of());
         String site = LoginSites.site(host).orElse("");
         if (ordered.isEmpty() || site.isEmpty() || ordered.contains(site) || document == null || document.isEmpty() || !since.equals(now)) {
@@ -36,6 +49,10 @@ public record SubmittedPayment(String identitySite, String sheetTab, String shee
         }
         if (current.equals(sheetTab)) {
             return tab.equals(sheetTab) && !document.equals(sheetDocument);
+        }
+        // 늦게 열린 창까지 다시 센다
+        if (!alone || !alone(tabsBefore, openedNow)) {
+            return false;
         }
         // 제출 전부터 열려 있던 탭은 주문서가 연 것이어도 이 결제의 창이 아니다
         return current.equals(tab) || child && tabsBefore != null && !tabsBefore.contains(current);

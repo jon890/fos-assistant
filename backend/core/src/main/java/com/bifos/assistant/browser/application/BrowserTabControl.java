@@ -400,6 +400,20 @@ public class BrowserTabControl {
     }
 
 
+    /** 그 탭이 직접 연, 지금 열린 탭의 번호다. 읽지 못하면 빈 값이다. */
+    public Optional<Set<String>> openedBy(Long userId, String parentTabId) {
+        return running(userId).flatMap(browser -> {
+            try {
+                return Optional.of(targets.windows(browser.target()).stream().filter(tab -> parentTabId.equals(tab.openerTabId())).map(CdpTarget::id)
+                    .collect(Collectors.toUnmodifiableSet()));
+            } catch (RuntimeException ex) {
+                log.debug("browser opened tabs lookup failed kind={}", ex.getClass().getSimpleName());
+                return Optional.empty();
+            }
+        });
+    }
+
+
     /** 지금 열린 모든 탭의 번호다. 읽지 못하면 빈 값이다. */
     public Optional<Set<String>> tabIds(Long userId) {
         return running(userId).flatMap(browser -> {
