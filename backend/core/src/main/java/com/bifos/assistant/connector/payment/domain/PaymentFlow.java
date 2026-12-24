@@ -3,8 +3,11 @@ package com.bifos.assistant.connector.payment.domain;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param followUpId 할 일로 내렸으면 그 할 일 번호. 할 일이 열린 동안 남는다
  * @param choice 마지막 선택으로 구매할 때 제출한 시도와 금액. 이전 결제 방식이면 null
  * @param deferredOnce 한 번이라도 할 일로 내렸는가. 맡긴 일 카드가 묶음의 끝 상태를 따를지 정한다
- * @param stoppedAt 그만둔 시각. 상태 JSON 에 기록하며 구매 일치는 질문 번호로 확인한다. 이전 데이터에는 없을 수 있다
+ * @param stoppedAt 그만두거나 할 일을 끝냄으로 닫아 사람이 묶음을 끝낸 시각. 상태 JSON 에 기록하며 구매 일치는 질문 번호로 확인한다. 이전 데이터에는 없을 수 있다
  */
 public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
     boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup, int wrapClicks, boolean resumed,
@@ -41,6 +44,8 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    private static final int MAX_PRODUCT_NAME = 60;
+    private static final Pattern NOT_IN_NAME = Pattern.compile("[\\s\\p{Cntrl}\\p{Cf}\\p{Zl}\\p{Zp}\"'`“”‘’「」『』<>\\[\\]]+");
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
 
@@ -130,6 +135,17 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /**
+     * 안내에 넣을 상품 이름이다. 비서가 화면에서 읽은 바깥 글이라, 서버 문장이나 지시로 읽히지 않게 따옴표와 괄호, 줄바꿈을 빼고 길이를 자른다. 읽지 못했으면 비어 있다.
+     */
+    public Optional<String> productName() {
+        return Stream.of(sheet, orderSheet).filter(Objects::nonNull).filter(PaymentSheet::hasProduct)
+            .map(found -> NOT_IN_NAME.matcher(found.product()).replaceAll(" ").strip()).filter(name -> !name.isEmpty()).findFirst()
+            .map(name -> name.codePointCount(0, name.length()) > MAX_PRODUCT_NAME
+                ? name.substring(0, name.offsetByCodePoints(0, MAX_PRODUCT_NAME)).strip() + "…" : name);
+    }
+
+
     /** 다른 상태로 옮긴다. 판단 길과 내역 요청은 비운다. */
     public PaymentFlow withPhase(PaymentPhase next) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, reapprovalCard && next == PaymentPhase.REAPPROVING,
@@ -140,6 +156,13 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     /** 중단 시각을 보존해 이미 시작한 이어하기가 주문서를 다시 넘기지 못하게 한다. */
     public PaymentFlow stopped(Instant at) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.STOPPED, null, false, null, 0,
+            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at));
+    }
+
+
+    /** 사람이 결제 할 일을 끝냄으로 닫았다. 그 전에 돌던 답의 늦은 주문서를 가리려고 시각을 남긴다. */
+    public PaymentFlow todoDone(Instant at) {
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.TODO_DONE, null, false, null, 0,
             resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at));
     }
 
