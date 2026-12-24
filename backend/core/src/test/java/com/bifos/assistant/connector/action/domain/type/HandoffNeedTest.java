@@ -54,4 +54,31 @@ class HandoffNeedTest {
         assertThat(HandoffNeed.DEVICE_CHECK.title()).startsWith(HandoffNeed.DEVICE_CHECK.label());
         assertThat(HandoffNeed.HUMAN_STEP.title()).startsWith(HandoffNeed.HUMAN_STEP.label());
     }
+
+
+    @Test
+    @DisplayName("비서가 스스로 넘길 수 있는 화면은 보안문자, 본인 인증, 사람 확인, 예상 밖 화면뿐이다")
+    void agentHandsOnlyBlockedScreens() {
+        assertThat(Arrays.stream(HandoffNeed.values()).filter(HandoffNeed::agentMayHand)).containsExactlyInAnyOrder(
+            HandoffNeed.CAPTCHA, HandoffNeed.DEVICE_CHECK, HandoffNeed.BOT_CHECK, HandoffNeed.UNEXPECTED_PAGE);
+    }
+
+
+    @Test
+    @DisplayName("플러그인 알림은 사람이 쓰는 중과 서비스 연결만 탭 없이 오고, 서비스 연결만 탭을 담지 못한다")
+    void noticeTabRules() {
+        assertThat(Arrays.stream(HandoffNeed.values()).filter(HandoffNeed::noticeMayOmitTab))
+            .containsExactlyInAnyOrder(HandoffNeed.HUMAN_BROWSER, HandoffNeed.CONNECTION);
+        assertThat(Arrays.stream(HandoffNeed.values()).filter(need -> !need.noticeMayCarryTab())).containsExactly(HandoffNeed.CONNECTION);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HandoffNeed.class)
+    @DisplayName("그만둔 글은 결제 카드만 결제하지 않았다고 적고 나머지는 일을 그만뒀다고만 적는다")
+    void onlyPaymentSaysItWasNotPaid(HandoffNeed need) {
+        boolean payment = need == HandoffNeed.PAYMENT;
+        assertThat(need.stoppedNotice()).isEqualTo(payment ? "결제는 하지 않고 그만뒀어요." : "일은 그만뒀어요.");
+        assertThat(need.stoppedReply()).isEqualTo(payment ? "사용자가 카드에서 결제하지 않고 이 일을 그만뒀어요." : "사용자가 카드에서 이 일을 그만뒀어요.");
+    }
 }

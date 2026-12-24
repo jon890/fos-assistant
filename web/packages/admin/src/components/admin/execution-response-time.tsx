@@ -29,6 +29,7 @@ type LoadState =
 /** 준비 시간 칸을 화면에서 부르는 말이다. 순서는 응답 시간 추이 설계의 「준비 시간」 표를 따른다. */
 const PREP_PARTS: ReadonlyArray<[keyof PrepTimes, string]> = [
   ["waitMs", "앞 turn 대기"],
+  ["summaryMs", "대화 요약"],
   ["saveMs", "질문 저장"],
   ["contextMs", "문맥 조립"],
   ["memoryMs", "기억 검색"],

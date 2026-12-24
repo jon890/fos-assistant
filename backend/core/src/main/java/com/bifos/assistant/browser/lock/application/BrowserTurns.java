@@ -392,6 +392,9 @@ public class BrowserTurns {
                     screens.trim(userId, true);
                 }
                 completed = true;
+            } catch (RuntimeException ex) {
+                // 던지면 아래에서 준 차례의 사건이 사라져 받은 일이 시작하지 않는다. 남은 창은 다음 차례가 시작할 때 다시 상한에 맞춘다
+                log.warn("browser turn cleanup failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             } finally {
                 Optional<HumanCharge> current = readCharge(userId);
                 synchronized (line) {

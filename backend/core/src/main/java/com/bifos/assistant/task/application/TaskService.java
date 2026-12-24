@@ -36,6 +36,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -184,6 +185,13 @@ public class TaskService {
         return found.stream()
             .map(task -> new TaskDetail(task, byAgent.get(task.agentId())))
             .toList();
+    }
+
+
+    /** 내 켜진 아침 브리핑이다. 껐거나 아직 줄이 없으면 비어 있고, 없는 줄을 만들지 않는다. 만들기와 바꾸기는 {@link BriefingSchedules} 가 맡는다. */
+    @Transactional(readOnly = true)
+    public Optional<Task> activeBriefing(CurrentUser user) {
+        return tasks.findFirstByOwnerUserIdAndKind(user.id(), TaskKind.BRIEFING).filter(task -> task.state() == TaskState.ACTIVE);
     }
 
 
