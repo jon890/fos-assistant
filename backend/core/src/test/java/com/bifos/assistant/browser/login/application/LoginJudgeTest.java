@@ -124,6 +124,30 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("저장한 자체 로그인이 있으면 로그인 단추만 있는 공개 화면에서도 그 단추를 고르라는 규칙이 첫 물음 기준보다 먼저라고 알린다")
+    void savedSiteLoginComesBeforeFirstQuestionRule() {
+        String rule = "`savedSiteLogin` 이 true 이면 이 지침이 위의 `first` 물음 기준보다 먼저다";
+
+        assertThat(LoginJudge.instructions(first(null).withSavedSiteLogin(true))).contains(rule);
+        assertThat(LoginJudge.instructions(first(null))).doesNotContain(rule);
+    }
+
+
+    @Test
+    @DisplayName("전에 고른 계정이 없어도 계정이 하나뿐인 화면을 대신 누르지 말라는 규칙이 지시문에 남는다")
+    void singleAccountRuleStaysWithoutRememberedAccount() {
+        assertThat(LoginJudge.instructions(first(null))).contains("`rememberedAccount` 가 없으면 계정이 하나뿐이어도");
+    }
+
+
+    @Test
+    @DisplayName("인증 방법을 고르거나 휴대폰 승인을 기다리는 화면은 넣을 칸이 없어도 로그인 화면이라고 알린다")
+    void methodChoiceAndApprovalAreLoginScreens() {
+        assertThat(LoginJudge.instructions(first(null))).contains("본인 인증의 방법을 고르게 하는 화면", "승인을 기다리는 화면도 넣을 칸이 없어도");
+    }
+
+
+    @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, "카카오로 로그인", List.of());
