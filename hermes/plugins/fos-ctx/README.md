@@ -94,7 +94,7 @@ hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 �
 
 Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서명이 없거나 틀리면 거절한다.
 키와 서명 규칙은 [`hermes/plugins/fos-ctx/README.md`](README.md) 의 「`_fos_ctx` 계약」 이 소유한다.
-`hermes/tests/test_fos_ctx.py` 가 그 절의 기대 서명으로 plugin 을 검사한다.
+`hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 그 절의 기대 서명으로 plugin 을 검사한다.
 
 | 도구 | 서명하지 못할 때 |
 | --- | --- |
@@ -201,7 +201,7 @@ hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 �
 | 로그 | 상태 코드나 예외 종류만 남긴다. 토큰, 서명, 인자, 응답 본문은 남기지 않는다 |
 
 막을 때는 늘 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 을 통과로 읽는다. 예외의 본문을 글에 넣지 않는다.
-`hermes/tests/test_fos_ctx.py` 가 서버 쪽 검사와 같은 서명 확인 값으로 plugin 을 검사한다.
+`hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 서버 쪽 검사와 같은 서명 확인 값으로 plugin 을 검사한다.
 
 Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버 이름의 `-` 가 `_` 로 바뀐다.
 서명에는 앞부분을 뗀 서버 쪽 이름을 넣는다. 서버 이름을 바꾸면 plugin 의 `TOOL_PREFIX` 도 함께 바꾼다.
@@ -328,7 +328,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 204 | 없다 |
 | 그 밖의 응답과 연결 실패 | 경고 로그에 상태 코드나 예외 종류만 남기고 넘어간다. 알릴 주소나 토큰, 맥락이 없을 때도 경고로 남긴다. 이 경로를 모르는 옛 Control Plane 은 인증 거절로 답한다 |
 
-두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
+두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/contract/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
 
 ### 승인 관문으로 가는 동작을 막는다
 
@@ -357,7 +357,7 @@ Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르�
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
-**코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
+**코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/contract/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
 | hook 이 받는 것 | fos-ctx |
 | --- | --- |
@@ -594,7 +594,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 
 서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/platform/mcp/flow.md`](../../../docs/features/platform/mcp/flow.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
 도구 인자 검사에 넘기기 전에 `_fos_ctx` 는 떼어 낸다. 도구 규격이 그 키를 모르기 때문이다.
-플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
+플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
 
 ##### 호출은 profile 마다 하나씩 나간다
 
@@ -782,7 +782,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 | 7 | 자식이 도는 동안 사용자가 부모 turn 을 중지하고, 그 뒤 자식이 `memory_read` 를 부른다 | origin 실행이 `CANCELLED` 이고 「호출 맥락을 확인할 수 없습니다」 로 끝난다 |
 | 8 | 자식이 끝날 때 플러그인 로그를 본다 | `subagent_stop` 이 불리고 「하위 에이전트 끝 소식을 보냈다」 가 남는다. 결과 줄보다 먼저다 |
 
-Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사라지거나 인자 이름이 바뀌면 하위 에이전트의 MCP 호출이 모두 거절되고, `subagent_stop` 이 바뀌면 결과로 답이 열리지 않는다. 소스로 보는 검사는 `hermes/tests/test_hermes_contract.py` 의 `test_subagent_hooks` 다.
+Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사라지거나 인자 이름이 바뀌면 하위 에이전트의 MCP 호출이 모두 거절되고, `subagent_stop` 이 바뀌면 결과로 답이 열리지 않는다. 소스로 보는 검사는 `hermes/tests/contract/test_hermes_contract.py` 의 `test_subagent_hooks` 다.
 
 ### 바인딩 profile 의 판정
 

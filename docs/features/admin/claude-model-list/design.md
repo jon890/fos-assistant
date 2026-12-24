@@ -138,7 +138,7 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 | 실제 CLI | CI 가 고정 버전을 로그인 없이 실행한다(REQ9) |
 | 저장과 되돌리기 | `ModelSettingStore`, `GroupModelSettingService` 테스트. 직접 추가, 쓰는 이름의 삭제 거절, 강도 없음, 목록에 없는 값 유지, 마이그레이션 전후를 본다. 꺼진 빈 범주에 이름만 추가하고 다시 읽어 남는지도 본다 |
 | 토큰 요청의 `models` | 선언에 `modelsRead` 가 없으면 네 칸만, 있으면 단계의 모델도 보내는지 Control Plane 테스트로 본다. PR2 는 `models` 가 있는 요청과 없는 요청을 모두 받는지 본다 |
-| 모델 거절 | `hermes/tests/claude_subscription_live/run.py` 의 가짜 CLI 에 404 와 400 을 추가해 안내 종류를 본다 |
+| 모델 거절 | `hermes/tests/live/claude_subscription/run.py` 의 가짜 CLI 에 404 와 400 을 추가해 안내 종류를 본다 |
 | 화면 | 관리자 모델 화면과 모델 단추의 브라우저 테스트를 데스크톱과 모바일에서 돌린다 |
 | 로컬 실제 검증 | 바꿀 흐름의 칸마다 로컬 스택에서 돌린다. Claude Code 2.1.352 와 2.1.355 를 바꿔 끼워 REQ1 과 REQ7 을, 없는 모델 이름으로 REQ3 을 본다. LLM 이 판단하는 칸이 없어 세 번 반복하는 조건은 해당하지 않는다 |
 
