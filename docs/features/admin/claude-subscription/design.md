@@ -9,7 +9,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 개인 구독 범주는 모델 설정 JSON 의 `personal` 칸에 켜짐과 단계표가 있을 때만 생긴다. 칸이 없는 설정(지금 모든 그룹)은 공용 범주 하나라 응답과 실행이 지금과 같다. 켜기 저장은 대시보드 plugin 의 provider 선언 조회가 그 선언을 「설치할 수 있음」 으로 답할 때만 받는다. 아래 「provider 선언」 과 「모델 설정 JSON」 |
-| REQ16 | `ModelSettingStore` 가 v1 JSON 을 읽으면 공용 범주 하나로 옮긴 v2 로 본다. 공용 범주 이름은 저장 전에는 비어 있고, 화면이 채운 첫 칸의 provider 표시 이름이나 「기본 모델」 을 보인다. 개인 구독 범주의 모델 검증은 Hermes 그룹 목록이 아니라 선언의 모델 목록으로 한다. 관리자 검사는 지금 `saveGroup` 과 같다 |
+| REQ16 | `ModelSettingStore` 가 v1 JSON 을 읽으면 공용 범주 하나로 옮긴 v2 로 본다. 공용 범주 이름은 저장 전에는 비어 있고, 화면이 채운 첫 칸의 provider 표시 이름이나 「기본 모델」 을 보인다. 개인 구독 범주의 모델 검증은 Hermes 그룹 목록이 아니라 설치된 Claude Code 에서 읽은 목록과 관리자가 이름으로 추가한 모델로 한다. 관리자 검사는 지금 `saveGroup` 과 같다 |
 | REQ14 | 단계 목록 응답(`GET /api/v1/chat/model-tiers`)에 그 대화에서 쓸 수 있는 범주 목록과 범주마다의 단계를 더한다. 고르기 경로(`PUT /conversations/{id}/model-tier`)가 범주를 받고, 범주를 바꾸면 그 자리에서 이어 쓸 단계를 정해 대화와 사용자 기본에 한 트랜잭션으로 저장한다. 「아래 범주 고르기」 |
 | REQ5 | `ModelTierService` 의 해석이 단계 대신 (범주, 단계) 짝을 정하고 그 범주의 단계표로 provider 와 모델을 만든다. 공용 범주는 지금 코드 경로 그대로이고, 개인 구독 범주만 빈 단계를 그 범주의 기본 단계로 바꾼다 |
 | REQ17 | 범주를 쓸 수 있는지는 「범주를 쓸 수 있는 조건」 표 하나로 정하고, 목록과 실행이 같은 판정을 부른다. 토큰을 지운 대화는 Hermes 를 부르기 전에 실행 줄을 실패로 남긴다. 관리자가 끈 범주는 해석에서 그룹 기본 범주로 바꾸고 저장된 값은 건드리지 않는다 |
@@ -109,7 +109,7 @@ flowchart LR
 | 경로 | 하는 일 |
 | --- | --- |
 | `GET /api/model-providers` | 선언 목록과 선언마다 `installable`(고정 원본에 그 플러그인 폴더가 있는가)을 낸다. Control Plane 은 30초마다 다시 읽고, 읽지 못하면 마지막으로 읽은 목록을 쓴다 |
-| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "등록 확인"). 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
+| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision, models?}`. `models` 는 단계가 쓰는 모델 id 다. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "등록 확인"). 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
 | `POST /api/model-provider-credentials/image-check` | 본문 `{profile, provider, model}`. 그 profile 의 지금 설정으로 Hermes 의 두 사진 판정을 불러 `{mode, supportsVision}` 을 답한다. `mode` 는 `native` 나 `text`, `supportsVision` 은 참, 거짓, 모름이다. 아래 「사진 입력」 의 실행 전 확인이 쓴다 |
 | `DELETE /api/model-provider-credentials` | 본문 `{profile, provider}`. 토큰 줄, provider 플러그인 설정과 폴더를 지운다. 없으면 성공으로 답한다 |
 

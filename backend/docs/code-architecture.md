@@ -72,7 +72,9 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `APPLICATION_ROOT_HOLDS_ONLY_BEANS` | `application` 직하의 인터페이스, record, enum, 빈이 아닌 public 클래스 | 얼림 |
 | `APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT` | `application` 아래 `dto`, `port` 가 아닌 하위 패키지 | 얼림 |
 | `PORT_PACKAGE_HOLDS_ONLY_INTERFACES`, `DTO_PACKAGE_HOLDS_ONLY_VALUES` | `port` 는 인터페이스와 그 예외, `dto` 는 값 | 없음 |
-| `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 얼림 |
+| `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 없음 |
+| `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
+| `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
 | `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-75](../../docs/code-rules/rule-75.md)의 상한을 넘는다 | 얼림 |
 | `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
 | `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
@@ -80,6 +82,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `ADMIN_PACKAGE_SHAPE` | `admin` 의 패키지 모양 | 없음 |
 | `ADMIN_USES_ONLY_FEATURE_APPLICATION` | `admin` 이 기능의 `application`, `application.dto`, `domain.type` 밖을 쓴다 | 없음 |
 | `ADMIN_ENDPOINTS_REQUIRE_ADMIN` | `admin` 의 엔드포인트가 `requireAdmin` 을 부르지 않는다 | 없음 |
+| `ADMIN_PATHS_ONLY_IN_ADMIN` | 관리자 경로를 `admin` 의 `presentation` 밖에서 선언한다 | 없음 |
 | `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
 
 판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-70](../../docs/code-rules/rule-70.md) 부터 [rule-83](../../docs/code-rules/rule-83.md) 에 있다.
@@ -149,19 +152,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 `AgentLifecycleService`, `AgentPurger`, `FirstAgentCreator`는 이 설정을 타입으로 주입받는다.
 기본값과 검증, Duration 단위, 도구 정책과 루트 설정 스캔은 유지한다.
 
-`FEATURE_CONFIG_PLACEMENT`는 전체 운영 타입에서 두 top-level 이름과 prefix를 확인해
-정확한 config 소유, 선언 수 1, public record, `@Validated` 계약을 검사한다.
-옛 위치 복귀, 누락과 중복, 정확히 같은 prefix를 다른 이름이나 package에서 선언하는 경우도 실패한다.
-`ConfigurationProperties`의 `prefix`와 `value` 별칭을 함께 읽고, 두 값이 다르면 거절한다.
-새 `agent.config`에는 `ConfigurationProperties`와 `Configuration` 선언,
-두 소유 설정 record 안의 중첩 값 record만 허용한다.
-서비스, 저장소, 컨트롤러, 영속 타입, 일반 값과 enum은 중첩 타입에서도 거절한다.
-`Configuration`의 정상 Component 메타 주석은 허용한다.
-이 검사는 `AgentPropertiesPlacementTest`에서 기준 파일 없이 실행하며 `test`와 `archTest`,
-CI backend 검사에 함께 포함된다. 다른 관심사의 배치는 아직 검사하지 않는다.
-공개 서비스 값과 HTTP DTO, 저장 enum의 배치 원칙은 기존 규칙을 따른다.
-검사는 타입과 클래스에 직접 붙은 주석을 대상으로 한다.
-하위 prefix와 `@Bean` 메서드의 `ConfigurationProperties` 선언은 이 규칙의 검사 범위 밖이다.
+설정을 두는 곳과 prefix 의 중복은 [rule-74](../../docs/code-rules/rule-74.md) 가 본다.
 
 ### 에이전트 관리자 등록
 
@@ -177,12 +168,7 @@ CI backend 검사에 함께 포함된다. 다른 관심사의 배치는 아직 �
 기본 모델을 맡는 `AgentService`는 기존 `agent.application`에 남는다. 영속 타입은 admin에 두지 않고,
 domain과 infra는 admin을 import하지 않는다.
 각 mapped 메서드는 `CurrentUserProvider.requireAdmin`을 호출하며 HTTP 권한 거절 회귀도 함께 검사한다.
-검사: `ArchitectureRules.AGENT_ADMIN_APPLICATION_PLACEMENT`, `ArchitectureRules.AGENT_ADMIN_HTTP_CONTRACT`
-
-위 검사는 전체 운영 루트에서 소유 타입 8개를 패키지와 독립적인 이름으로 선택한다.
-기대 FQN과 각 대상 수 1을 강제해 원래 위치로 되돌림, 누락·중복·빈 선택도 실패시킨다.
-현재 admin 범위의 Service·공개 application record·HTTP record·설정 선언의 역할과 의존도 검사하며,
-기존 위반 기준 파일로 얼리지 않는다. 목적별 하위 패키지도 기존 층·웹 의존 방향 검사의 대상이다.
+관리자 경로를 두는 곳과 확인 호출은 [rule-82](../../docs/code-rules/rule-82.md) 가 본다.
 
 ### 에이전트 지연 정리
 
@@ -195,11 +181,6 @@ domain과 infra는 admin을 import하지 않는다.
 쓰기 트랜잭션에서 에이전트 행을 잠그고 다시 확인한다.
 참여 표와 FK 참조를 해제한 뒤 에이전트 행을 지운다.
 `WAITING`, `GONE`, `PURGED`와 실패 시 행 보존·backoff, 주기와 설정 키는 기존 계약을 유지한다.
-
-검사: `ArchitectureRules.AGENT_PURGE_CONTRACT_PLACEMENT`
-전체 운영 루트의 top-level 이름으로 네 타입을 선택하고 기대 FQN과 각 대상 수 1을 강제한다.
-누락·중복·빈 선택과 옛 위치 복귀, purge 하위 기능의 잘못된 역할과 역방향 의존도 raw 검사로 실패한다.
-기존 층·웹 의존 규칙과 공용 fixture를 함께 쓰며 기존 위반 기준 파일을 추가하지 않는다.
 
 ### 최상위 패키지의 층 순서
 
@@ -264,7 +245,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
 OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
-연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현), 배포 때 옮기기는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
+연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현)는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
 
 `agent` 가 바인딩을 알아야 하는 자리는 `agent.application` 에 둔 아래 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
 

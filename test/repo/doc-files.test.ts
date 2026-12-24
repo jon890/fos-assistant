@@ -108,6 +108,8 @@ const OUTSIDE_DOCS = [
   /^\.claude\/verify-overlay\.md$/,
   // docs-audit 스킬은 저장소의 감사 범위와 흐름 문서의 대조 규칙을 이 파일에서 읽는다.
   /^\.claude\/docs-audit-overlay\.md$/,
+  // Claude 를 부르는 workflow 가 그대로 넘기는 지시문이다.
+  /^\.github\/prompts\/[a-z0-9-]+\.md$/,
 ];
 
 /** 한 파일이 둘 수 있는 자리인지 판정한다. ADR 은 `adr-index.test.ts` 가 따로 본다. */

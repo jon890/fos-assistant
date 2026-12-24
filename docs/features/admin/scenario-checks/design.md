@@ -44,7 +44,7 @@
 
 ### 모델 호출 집계
 
-고정 Hermes v0.23.5의 `agent/turn_response_intake.py`에서 `normalize_model_response`가 공급자 응답을 받을 때마다 `post_api_request`를 부른다. `agent/turn_finalizer.py`의 `_apply_output_hooks`가 부르는 `post_llm_call`은 도구 반복이 끝난 턴당 한 번이다. fos-ctx는 응답마다 불리는 hook으로 호출을 모으고 같은 파일의 `finalize_turn`이 부르는 `on_session_end`로 그 턴의 완료 호출 수를 보낸다. [Hermes 확장 계약](../../../../hermes/docs/contract/extension-points.md#평가의-모델-호출)
+고정 Hermes v1.0.8의 `agent/turn_response_intake.py`에서 `normalize_model_response`가 공급자 응답을 받을 때마다 `post_api_request`를 부른다. `agent/turn_finalizer.py`의 `_apply_output_hooks`가 부르는 `post_llm_call`은 도구 반복이 끝난 턴당 한 번이다. fos-ctx는 응답마다 불리는 hook으로 호출을 모으고 같은 파일의 `finalize_turn`이 부르는 `on_session_end`로 그 턴의 완료 호출 수를 보낸다. [Hermes 확장 계약](../../../../hermes/docs/contract/extension-points.md#평가의-모델-호출)
 
 Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 판정, 위임 세션에 품질 실행 번호를 붙인다. 대화의 후속 턴은 같은 루트를 재사용하고 Hermes 내장 자식은 등록한 부모 실행을 따라간다. 플러그인은 표시가 있는 실행에서만 호출 순번과 종료 수를 보낸다. Control Plane은 profile 토큰과 서명을 확인하고 그 profile의 평가 전용 실행과 등록된 자식만 받는다. 세션, 턴, 순번이 같은 재전송은 한 번 센다. 배포 뒤 자동 확인의 실행 줄 수는 기존 [관측기](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)가 갖는다.
 
