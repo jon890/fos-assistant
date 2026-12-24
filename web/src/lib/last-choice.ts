@@ -284,7 +284,10 @@ export function pointsBlocked(
   return readPoints(choice, cardId).length > 0 ? null : every.unavailableReason;
 }
 
-/** 이 카드로 쓸 수 있다고 읽은 포인트다. 많은 것부터 준다 */
+/**
+ * 이 카드로 쓸 수 있다고 읽은 포인트다. 많은 것부터 준다. 모든 포인트의 줄은 카드로 낼 돈이 1원이라도 남는 가장 많은 금액과, 카드 없이 낼 수 있는
+ * 합계 전부를 후보로 본다.
+ */
 export function readPoints(
   choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
   cardId: string | null,
@@ -293,6 +296,9 @@ export function readPoints(
   const amounts = (choice.conditions?.combinations ?? []).flatMap((row) => [
     row.pointsKrw ?? limit,
     row.orderTotalKrw ?? 0,
+    row.pointsKrw === undefined && row.orderTotalKrw !== undefined
+      ? Math.min(limit, row.orderTotalKrw - 1)
+      : 0,
   ]);
   return [...new Set(amounts)]
     .filter((pointsKrw) => pointsKrw > 0 && pointsKrw <= limit)
@@ -325,12 +331,7 @@ export function commitBlocked(
   const row = combinationOf(choice, pick);
   const total = row?.orderTotalKrw;
   if (total !== pick.pointsKrw) {
-    if (terms.cards.length === 0)
-      return readPoints(choice, null).some(
-        (pointsKrw) => chargeOf(choice, { pointsKrw, cardId: null }) === 0,
-      )
-        ? "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요."
-        : "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
+    if (terms.cards.length === 0) return cardlessReason(choice, pick);
     if (!terms.cards.some((card) => card.id === pick.cardId))
       return "결제할 카드를 골라 주세요.";
   }
@@ -338,6 +339,22 @@ export function commitBlocked(
   if (total === undefined)
     return row.unavailableReason ?? "함께 쓸 수 없는 조합이에요.";
   return overBudgetReason(choice, total);
+}
+
+/** 확인한 카드가 없는 주문은 포인트로 전액을 내야만 진행한다. 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 읽게 한다 */
+function cardlessReason(choice: LastChoice, pick: ChoicePick): string {
+  if (
+    readPoints(choice, null).some(
+      (pointsKrw) => chargeOf(choice, { pointsKrw, cardId: null }) === 0,
+    )
+  )
+    return "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요.";
+  const whole = { pointsKrw: pointsLimit(choice), cardId: null };
+  if (whole.pointsKrw === choice.orderTotalKrw && unread(choice, whole))
+    return pick.pointsKrw === whole.pointsKrw
+      ? UNREAD
+      : "카드를 고를 수 없어요. 포인트 전액을 고른 뒤 합계를 읽으면 진행할 수 있어요.";
+  return "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
 }
 
 function overBudgetReason(

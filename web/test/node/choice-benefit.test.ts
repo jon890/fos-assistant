@@ -684,6 +684,86 @@ test("카드의 줄만 읽었으면 포인트 전액은 카드 없는 다른 조
   assert.equal(conflictReason(refused, whole), WHY);
 });
 
+test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 전액을 골라 합계를 읽으라고 안내한다", () => {
+  const cardless = (
+    whole: Record<string, unknown>[],
+    terms: Record<string, unknown> = {},
+  ) =>
+    gift({
+      conditions: {
+        ...conditions,
+        cards: [],
+        balanceKrw: 30000,
+        usableKrw: 30000,
+        ...terms,
+        combinations: [
+          { pointsKrw: 0, discountKrw: 0, orderTotalKrw: 20000 },
+          ...whole,
+        ],
+      },
+    });
+  const none = { pointsKrw: 0, cardId: null };
+  const all = { pointsKrw: 20000, cardId: null };
+  const stop =
+    "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
+  const notRead = cardless([]);
+  assert.equal(
+    commitBlocked(notRead, none),
+    "카드를 고를 수 없어요. 포인트 전액을 고른 뒤 합계를 읽으면 진행할 수 있어요.",
+  );
+  assert.equal(unread(notRead, all), true);
+  assert.match(commitBlocked(notRead, all) ?? "", /합계를 아직 읽지 않았어요/);
+  const read = cardless([
+    { pointsKrw: 20000, discountKrw: 0, orderTotalKrw: 20000 },
+  ]);
+  assert.equal(
+    commitBlocked(read, none),
+    "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요.",
+  );
+  assert.equal(commitBlocked(read, all), null);
+  // 전액이 안 된다고 읽었거나 잔액이 모자라면 진행할 길이 없다.
+  assert.equal(
+    commitBlocked(
+      cardless([{ pointsKrw: 20000, unavailableReason: WHY }]),
+      none,
+    ),
+    stop,
+  );
+  assert.equal(
+    commitBlocked(cardless([], { balanceKrw: 3000, usableKrw: 3000 }), none),
+    stop,
+  );
+});
+
+test("보유 포인트가 주문 합계보다 많아도 다른 카드로 쓸 수 있는 가장 많은 포인트의 조합을 보인다", () => {
+  const choice = gift({
+    cardId: CARD,
+    conditions: {
+      ...conditions,
+      balanceKrw: 30000,
+      usableKrw: 30000,
+      combinations: [
+        {
+          cardId: CARD,
+          pointsKrw: 0,
+          discountKrw: 0,
+          orderTotalKrw: 20000,
+        },
+        { cardId: CARD, unavailableReason: WHY },
+        { cardId: CARD2, discountKrw: 0, orderTotalKrw: 20000 },
+      ],
+    },
+  });
+  assert.deepEqual(
+    otherCombinations(choice, { pointsKrw: 0, cardId: CARD }).map((row) => [
+      row.label,
+      row.pointsKrw,
+      row.chargeKrw,
+    ]),
+    [["다른카드 •••• 5678", 19999, 1]],
+  );
+});
+
 test("함께 쓸 수 있거나 아직 읽지 않은 포인트에는 안 되는 까닭을 보이지 않는다", () => {
   const choice = partial();
   for (const pick of [
