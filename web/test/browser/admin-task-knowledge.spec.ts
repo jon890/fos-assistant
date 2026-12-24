@@ -264,6 +264,8 @@ test("관리자는 대상 절이 바뀐 제안을 표시로 알아보고 지금 
       .getByRole("button", { name: /access.*1명/ });
     await expect(listed).toBeVisible();
     await expect(listed).not.toContainText("대상 절이 바뀜");
+    // 준비한 제안은 사용자가 말로 알려 준 사실이다.
+    await expect(listed).toContainText("들은 사실");
 
     // 제안한 뒤 다른 관리자가 같은 절을 고친다.
     const changed = original.content.replace(
@@ -280,6 +282,7 @@ test("관리자는 대상 절이 바뀐 제안을 표시로 알아보고 지금 
     await listed.click();
     const review = page.getByRole("region", { name: "공용 제안 검토" });
     await expect(review).toContainText("제안한 뒤 대상 절이 바뀌었어요.");
+    await expect(review).toContainText("사용자가 말로 알려 준 내용");
     await expect(review.getByText(content, { exact: true })).toBeVisible();
     const editor = review.getByRole("textbox", { name: "Markdown 원문" });
     await expect(editor).toHaveValue(changed);
@@ -333,6 +336,7 @@ test("새 사이트의 원문은 저장 충돌에도 남고 편집을 취소해�
     rejectedBefore: false,
     rejectedReason: null,
     sectionChanged: false,
+    includesHeard: false,
   });
   await page.route("**/api/admin/task-knowledge/proposals", (route) =>
     route.fulfill({
