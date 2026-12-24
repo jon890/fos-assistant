@@ -2,8 +2,10 @@ package com.bifos.assistant.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.user.application.SiteNotices;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -107,6 +109,45 @@ class SiteNoticesTest {
 
         assertThat(first.get(10, TimeUnit.SECONDS)).containsExactly("coupang.com");
         assertThat(second.get(10, TimeUnit.SECONDS)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("새로 적은 사이트만 커밋된 뒤 사이트와 종류만 담은 INFO 로그를 한 줄씩 남기고, 이미 적힌 사이트는 남기지 않는다")
+    void logsNewSitesOnceWithoutUserValues() {
+        try (LogCapture logs = LogCapture.of(SiteNotices.class)) {
+            transactions.executeWithoutResult(status -> {
+                notices.addKeep(userId, List.of("coupang.com", "naver.com"));
+                assertThat(logs.messages(Level.INFO)).isEmpty();
+            });
+            transactions.executeWithoutResult(status -> notices.addTerms(userId, List.of("coupang.com")));
+            // 이미 적힌 사이트와 없는 사용자는 새로 적지 않으므로 줄이 늘지 않는다
+            add(List.of("coupang.com"));
+            transactions.executeWithoutResult(status -> notices.addTerms(userId, List.of("coupang.com")));
+            transactions.executeWithoutResult(status -> notices.addKeep(Long.MAX_VALUE, List.of("kakao.com")));
+
+            // 줄 전체를 비교해 사용자 번호 같은 다른 값이 들어가지 않는 것까지 본다
+            assertThat(logs.messages(Level.INFO)).containsExactly(
+                "사이트 안내를 기록했다 site=coupang.com kind=keep",
+                "사이트 안내를 기록했다 site=naver.com kind=keep",
+                "사이트 안내를 기록했다 site=coupang.com kind=terms");
+        }
+    }
+
+
+    @Test
+    @DisplayName("답 저장이 되돌아가면 기록 로그를 남기지 않고, 다음에 적을 때 한 번 남긴다")
+    void doesNotLogRolledBackSites() {
+        try (LogCapture logs = LogCapture.of(SiteNotices.class)) {
+            transactions.executeWithoutResult(status -> {
+                notices.addKeep(userId, List.of("coupang.com"));
+                status.setRollbackOnly();
+            });
+            assertThat(logs.messages(Level.INFO)).isEmpty();
+
+            add(List.of("coupang.com"));
+            assertThat(logs.messages(Level.INFO)).containsExactly("사이트 안내를 기록했다 site=coupang.com kind=keep");
+        }
     }
 
 

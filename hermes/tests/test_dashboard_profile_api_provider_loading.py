@@ -115,6 +115,29 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         self.assertEqual(json.loads(answer.read_text())["id"], "new")
         self.loading._finish_asking(self.home, "new")
 
+    def test_answer_written_while_cleaning_up_is_not_left(self):
+        """그만둔 물음은 요청 파일을 먼저 지워, 두 파일을 지우는 사이에 gateway 가 쓴 답이 남지 않는다"""
+        unlink, stopped = self.loading._unlink, threading.Event()
+
+        def unlink_then_answer(path):
+            unlink(path)
+            # fos-ctx 는 답을 쓰기 직전에 요청 파일이 남아 있는지 본다
+            if stopped.is_set() and (self.home / self.loading.REQUEST_FILE).exists():
+                (self.home / self.loading.ANSWER_FILE).write_text("{}")
+
+        def stop_when_asked():
+            deadline = time.monotonic() + 5
+            while not (self.home / self.loading.REQUEST_FILE).exists() and time.monotonic() < deadline:
+                time.sleep(0.002)
+            stopped.set()
+
+        thread = threading.Thread(target=stop_when_asked)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.patch(_unlink=unlink_then_answer, ACCEPT_SECONDS=5)
+        self.assertIsNone(self.loading.registered(self.home, PROVIDER, True, stopped))
+        self.assertEqual(self.files(), [])
+
     def test_stop_ends_the_waiting_thread(self):
         """토큰을 지우면 저장 뒤의 확인이든 gateway 가 다시 떠서 하는 확인이든 기다리던 스레드가 바로 끝난다"""
         self.patch(ACCEPT_SECONDS=3, _CHECKS={}, _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))

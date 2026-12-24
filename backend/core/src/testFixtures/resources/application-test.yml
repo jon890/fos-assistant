@@ -95,6 +95,9 @@ assistant:
   native-delegation:
     # 훑기가 검사 도중 스스로 돌아 다른 검사의 대화에 알림 줄을 남기지 않게 한다. 검사는 sweepOnce 를 직접 부른다
     sweep-delay: 1h
+  browser-turn:
+    # 차례 줄 훑기가 검사 도중 스스로 돌아, 실행 줄 없이 세운 열쇠의 자리를 끝난 일로 보고 빼지 않게 한다. 검사는 refresh 나 sweep 을 직접 부른다
+    sweep-delay: 1h
   deploy-intake:
     # 운영 값이 아니다. 받지 않기 운영 요청 검사 전용 토큰이다
     token: test-deploy-token

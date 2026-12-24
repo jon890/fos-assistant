@@ -7,7 +7,7 @@
 기존 위반 기준과 설계상 예외를 구별하고 기준 갱신 절차는 모듈 아키텍처 문서에서 찾는다.
 
 소유권은 [ADR-20261016 / code-rules](../adr/ADR-20261016-code-rules.md)가 정한다.
-새 규칙은 문서와 검사를 같은 PR에 넣고, 리뷰 전용 조건이면 그 한계를 밝힌다.
+새 규칙은 문서와 검사를 같은 PR에 넣는다.
 목록 자체는 `test/repo/rule-index.test.ts`가 파일, 번호, 문장, 검사 연결과 코드의 역참조를 확인한다.
 
 ## 채택 기준
@@ -15,6 +15,7 @@
 - 규칙은 코드가 갖출 상태로 쓴다. 하지 말아야 할 행동의 나열로 쓰지 않는다.
 - 겪은 것만 올린다. 일어날 법한 일을 미리 규칙으로 만들지 않는다.
 - 검사 방법을 적을 수 없으면 규칙으로 만들지 않는다.
+- 새 조건은 먼저 있는 규칙에 합친다. 정적 검사로 지킬 수 없는 것은 규칙이 아니라 그 모듈 문서에 둔다. 검사 칸이 `리뷰`뿐인 규칙은 `test/repo/rule-index.test.ts`가 정한 번호만 둔다.
 - 검사를 고치면 일부러 위반을 만들어 잡히는지 본다.
 
 검사 칸에 도구와 `리뷰`가 함께 있는 규칙 파일은 `## 리뷰가 보는 것` 절에 도구가 보지 못하는 부분만 적는다.
@@ -26,9 +27,6 @@
 | [rule-4](rule-4.md) | shared는 다른 기능에 의존하지 않는다. | [SHARED_DOES_NOT_DEPEND_ON_DOMAINS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-5](rule-5.md) | 기능 안의 층은 허용된 방향으로만 의존한다. | [LAYER_DIRECTION](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-6](rule-6.md) | domain은 웹 타입에 의존하지 않는다. | [DOMAIN_DOES_NOT_DEPEND_ON_WEB](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-7](rule-7.md) | 관리자 서비스와 명령은 지정된 소유 경계에 둔다. | [AGENT_ADMIN_APPLICATION_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-8](rule-8.md) | 관리자 HTTP 타입의 위치와 mapped 메서드 구성을 지킨다. | [AGENT_ADMIN_HTTP_CONTRACT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-9](rule-9.md) | 에이전트 정리 실행과 port와 결과는 소유 경계를 지킨다. | [AGENT_PURGE_CONTRACT_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-11](rule-11.md) | mcp는 Hermes 호출 타입과 런타임 실행 port를 직접 쓰지 않는다. | [MCP_DOES_NOT_CALL_HERMES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-12](rule-12.md) | orchestration은 ChatService에 의존하지 않는다. | [ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-14](rule-14.md) | Jackson 2 core와 databind를 쓰지 않는다. | [NO_JACKSON_2_DATABIND](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -40,7 +38,6 @@
 | [rule-20](rule-20.md) | MessageDigest 생성은 Sha256만 맡는다. | [MESSAGE_DIGEST_ONLY_IN_SHA256](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-21](rule-21.md) | 요청 밖 가상 스레드는 BackgroundTasks로 시작한다. | [VIRTUAL_THREADS_ONLY_THROUGH_BACKGROUND_TASKS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-22](rule-22.md) | 관리되지 않는 가상 스레드 실행기를 직접 만들지 않는다. | [NO_UNMANAGED_VIRTUAL_THREAD_EXECUTORS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-23](rule-23.md) | 에이전트 설정 두 타입은 지정한 config 역할을 지킨다. | [FEATURE_CONFIG_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-24](rule-24.md) | ConfigurationProperties에는 Validated를 단다. | [CONFIGURATION_PROPERTIES_ARE_VALIDATED](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-25](rule-25.md) | 서비스와 infra의 중첩 구현 타입은 private으로 둔다. | [SERVICES_DO_NOT_EXPOSE_NESTED_TYPES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-26](rule-26.md) | 저장 enum은 domain.type에 둔다. | [ENUMERATED_FIELDS_USE_DOMAIN_TYPE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -64,19 +61,18 @@
 | [rule-51](rule-51.md) | 저장소 쿼리는 실제 MySQL에서도 실행한다. | [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [리뷰](../../docs/code-review.md) |
 | [rule-52](rule-52.md) | 주석·문서·도메인 용어는 저장소 언어 규칙을 따른다. | [문서 참조](../../test/repo/doc-code-references.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-53](rule-53.md) | 기능·ADR·구현 계획은 지정한 자리에 두고 끝난 계획은 지운다. | [문서 배치](../../test/repo/doc-files.test.ts), [ADR 목록](../../test/repo/adr-index.test.ts), [리뷰](../../docs/code-review.md) |
-| [rule-54](rule-54.md) | 서버 HTTP 클라이언트는 timeout을 정하고, 테스트는 설정 파일 이름을 분리하며 HTTP 클라이언트를 요청마다 닫지 않는다. | [테스트 HttpClient 닫기](../../test/repo/test-http-client.test.ts), [리뷰](../../docs/code-review.md) |
+| [rule-54](rule-54.md) | 서버 HTTP 클라이언트는 timeout을 정하고, 테스트는 설정 파일 이름을 분리하며 HTTP 클라이언트를 요청마다 닫지 않는다. | [테스트 HttpClient 닫기](../../test/repo/test-http-client.test.ts), [테스트 설정 이름](../../test/repo/test-config-name.test.ts), [HTTP_CLIENTS_SET_TIMEOUTS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [리뷰](../../docs/code-review.md) |
 | [rule-55](rule-55.md) | 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다. | [no-restricted-globals](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../docs/code-review.md) |
-| [rule-56](rule-56.md) | 색·간격·움직임은 테마 토큰을 쓰고 예외 inline에는 이유를 단다. | [테마 토큰](../../web/test/unit/design-tokens.test.ts), [테마 팩](../../web/test/unit/theme-packs.test.ts), [리뷰](../../docs/code-review.md) |
-| [rule-57](rule-57.md) | 외부 글은 신뢰하지 않는 Markdown으로 그린다. | [리뷰](../../docs/code-review.md) |
-| [rule-58](rule-58.md) | 사용자 문구는 해요체와 제품 용어를 쓰고 내부 값은 관리자 영역에서만 보인다. | [리뷰](../../docs/code-review.md) |
+| [rule-56](rule-56.md) | 색·간격·움직임은 테마 토큰을 쓰고 예외 inline에는 이유를 단다. | [fos/theme-colors](../../oxlint.config.ts), [테마 토큰](../../web/test/unit/design-tokens.test.ts), [테마 팩](../../web/test/unit/theme-packs.test.ts), [리뷰](../../docs/code-review.md) |
+| [rule-57](rule-57.md) | 외부 글은 신뢰하지 않는 Markdown으로 그린다. | [외부 글 렌더러](../../web/test/unit/external-markdown.test.ts) |
 | [rule-59](rule-59.md) | web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다. | [no-restricted-imports](../../oxlint.config.ts), [리뷰](../../docs/code-review.md) |
-| [rule-60](rule-60.md) | 브라우저 테스트는 빌드·실행 환경을 분리하고 타이밍 가정을 두지 않는다. | [리뷰](../../docs/code-review.md) |
+| [rule-60](rule-60.md) | 브라우저 테스트는 빌드·실행 환경을 분리하고 타이밍 가정을 두지 않는다. | [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../docs/code-review.md) |
 | [rule-61](rule-61.md) | 수가 정해지지 않은 목록과 비용 큰 탭은 자동 prefetch를 끈다. | [사용량 탭](../../web/test/browser/usage.spec.ts), [리뷰](../../docs/code-review.md) |
-| [rule-62](rule-62.md) | 운영 코드에 테스트 전용 인증·상태 우회를 만들지 않는다. | [리뷰](../../docs/code-review.md) |
+| [rule-62](rule-62.md) | 운영 코드에 테스트 전용 인증·상태 우회를 만들지 않는다. | [테스트 환경 분기](../../test/repo/test-only-branches.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-63](rule-63.md) | Hermes core를 고치기 전에 plugin·profile·API 경계를 쓴다. | [리뷰](../../docs/code-review.md) |
 | [rule-64](rule-64.md) | 새 Hermes 내부 의존은 같은 변경에 계약 테스트로 선언한다. | [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../docs/code-review.md) |
 | [rule-65](rule-65.md) | plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖는다. | [서비스 중립](../../test/repo/connector-neutral.test.ts) |
-| [rule-66](rule-66.md) | plugin은 전환 배포 동안 이전 Control Plane 호출을 받는다. | [리뷰](../../docs/code-review.md) |
+| [rule-66](rule-66.md) | plugin과 Control Plane은 짝을 맞춰 배포하고 이전 호출을 위한 길을 남기지 않는다. | [리뷰](../../docs/code-review.md) |
 | [rule-67](rule-67.md) | 운영값은 설치 묶음과 환경에서 받고 코드에 고정하지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../docs/code-review.md) |
 | [rule-68](rule-68.md) | 동시 변경은 조건부 갱신으로 보호하고 오래된 엔티티를 통째로 덮어쓰지 않는다. | [위임 경합 회귀](../../backend/core/src/test/java/com/bifos/assistant/orchestration/AgentDelegationServiceRaceTest.java), [리뷰](../../docs/code-review.md) |
 | [rule-69](rule-69.md) | 화면 갱신은 입력 상태와 레이아웃을 불필요하게 다시 만들지 않는다. | [입력 상태 회귀](../../web/test/browser/composer-send-flow.spec.ts), [리뷰](../../docs/code-review.md) |
@@ -84,14 +80,14 @@
 | [rule-71](rule-71.md) | application 아래 하위 패키지는 dto와 port뿐이다. | [APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-72](rule-72.md) | port 패키지에는 인터페이스와 그 예외만 둔다. | [PORT_PACKAGE_HOLDS_ONLY_INTERFACES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-73](rule-73.md) | dto 패키지에는 값만 둔다. | [DTO_PACKAGE_HOLDS_ONLY_VALUES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-74](rule-74.md) | ConfigurationProperties는 config 패키지에 둔다. | [CONFIGURATION_PROPERTIES_IN_CONFIG](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
+| [rule-74](rule-74.md) | 설정은 prefix마다 한 타입으로 config 패키지에 두고, config에는 설정과 Configuration만 둔다. | [CONFIGURATION_PROPERTIES_IN_CONFIG](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [CONFIG_HOLDS_ONLY_CONFIGURATION](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [CONFIGURATION_PREFIXES_ARE_UNIQUE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-75](rule-75.md) | application 직하의 클래스는 상한을 넘지 않는다. | [APPLICATION_PACKAGE_SIZE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-76](rule-76.md) | 하위 기능은 같은 기능의 아래 하위 기능만 쓴다. | [SUB_FEATURES_FOLLOW_ORDER](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-77](rule-77.md) | 하위 기능으로 나눈 기능은 루트에 역할 패키지를 두지 않는다. | [SPLIT_FEATURES_HAVE_NO_ROOT_ROLES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-78](rule-78.md) | 운영 클래스의 단순 이름은 겹치지 않는다. | [SIMPLE_CLASS_NAMES_ARE_UNIQUE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-79](rule-79.md) | admin은 하위 기능 아래에 application, application.dto, presentation만 둔다. | [ADMIN_PACKAGE_SHAPE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-81](rule-81.md) | admin은 기능의 application과 application.dto만 쓴다. | [ADMIN_USES_ONLY_FEATURE_APPLICATION](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-82](rule-82.md) | admin의 엔드포인트는 requireAdmin을 부른다. | [ADMIN_ENDPOINTS_REQUIRE_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
+| [rule-82](rule-82.md) | 관리자 경로는 admin에서만 선언하고 admin의 엔드포인트는 requireAdmin을 부른다. | [ADMIN_ENDPOINTS_REQUIRE_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [ADMIN_PATHS_ONLY_IN_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-83](rule-83.md) | requireAdmin은 admin 안에서만 부른다. | [REQUIRE_ADMIN_ONLY_IN_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-84](rule-84.md) | 하위 기능과 admin의 경계, dto와 도우미의 소속은 리뷰가 판단한다. | [리뷰](../../docs/code-review.md) |
 | [rule-85](rule-85.md) | DB 테이블과 컬럼 이름은 lower_snake_case로 쓴다. | [스키마 이름 검사](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java) |
@@ -110,8 +106,12 @@
 | 번호 | 넘긴 곳 |
 | --- | --- |
 | [rule-2](rule-2.md) | 폐지했다. rule-3 의 순서표가 한 방향이라 순환이 생길 수 없다. |
+| [rule-7](rule-7.md) | 폐지했다. 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. admin 의 모양과 의존 방향은 rule-79 와 rule-3 이 모든 기능에 같은 기준으로 본다. |
+| [rule-8](rule-8.md) | 폐지했다. 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. 관리자 경로를 두는 곳과 관리자 확인은 rule-82 가 모든 기능에 같은 기준으로 본다. |
+| [rule-9](rule-9.md) | 폐지했다. 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. 정리 실행이 참여 기능을 모르는 것은 rule-3 이, port 와 dto 의 역할은 rule-70 부터 rule-73 까지가 본다. |
 | [rule-10](rule-10.md) | 폐지했다. rule-3 의 순서표에서 mcp 가 orchestration 위에 있다. |
 | [rule-13](rule-13.md) | 폐지했다. rule-3 의 순서표에서 people 이 hermes 위에 있다. |
+| [rule-23](rule-23.md) | 폐지했다. 에이전트 설정 두 타입의 이름만 지켰다. 설정을 두는 곳과 config 의 역할, prefix 의 중복은 rule-74 가 모든 기능에 같은 기준으로 본다. |
 | [rule-27](rule-27.md) | 폐지했다. rule-5 의 층 방향이 domain 에서 위 층으로 가는 의존을 막는다. |
 | [rule-37](rule-37.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-38](rule-38.md) | [rule-35](rule-35.md)로 합쳤다. |
@@ -119,6 +119,7 @@
 | [rule-40](rule-40.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-41](rule-41.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-44](rule-44.md) | 폐지했다. 상한 바로 아래로 맞추려고 파일을 떼면 같은 가변 상태를 나눠 쓰는 얕은 모듈이 생겨, 파일 크기는 모듈 구조로 다루고 함수 길이만 rule-42 가 본다. |
+| [rule-58](rule-58.md) | 폐지했다. 화면 문구 지침이라 web/docs/code-architecture.md 의 "화면 문구와 제품 용어" 절로 옮겼다. |
 | [rule-80](rule-80.md) | 폐지했다. rule-3 의 순서표에서 admin 이 맨 위다. |
 | [rule-88](rule-88.md) | 폐지했다. rule-3 의 순서표에서 runtime 이 hermes 아래에 있다. |
 
@@ -166,36 +167,12 @@
 - rule-4 는 rule-3 이 막지 않는다. `shared` 가 층 순서표에 없어 따로 검사하므로 폐지하지 않고 rule-3 에 합친다.
 - rule-87 은 엔티티 묶음이 아니라 Lombok 묶음에 둔다. 검사가 Lombok annotation 을 소스에서 읽는 같은 도구이기 때문이다.
 
-### 폐지
-
-| 번호 | 까닭 | 코드 참조 수 |
-| --- | --- | --- |
-| rule-7, rule-8, rule-9, rule-23 | 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. 위치는 rule-70, rule-72, rule-74, rule-79 가, 관리자 확인은 rule-82 가 모든 기능에 같은 규칙으로 지킨다 | 각 2 |
-| rule-58 | 패키지 구조와 상관없는 화면 문구 지침이다. web 문서로 옮긴다 | 3 |
-
-코드 참조 수는 `docs/code-rules/` 밖에서 번호를 쓴 줄 수다.
-
-### 자동화
-
-| 번호 | 지금 | 옮길 도구 |
-| --- | --- | --- |
-| rule-54 | 리뷰 | 저장소 테스트로 테스트 자원의 `application.yml` 을 막고, ArchUnit 으로 `RestClient.Builder` 를 만드는 곳에 timeout 설정을 요구한다 |
-| rule-56 | 토큰 검사와 리뷰 | oxlint 로 화면 코드의 `#` 색과 `bg-white`, `bg-black` 을 막는다 |
-| rule-57 | 리뷰 | 저장소 테스트로 Markdown 렌더러의 HTML 허용 설정을 막는다 |
-| rule-60 | 리뷰 | oxlint 로 브라우저 테스트의 고정 대기(`waitForTimeout`)를 막는다. 지금 8곳이 있다 |
-| rule-62 | 리뷰 | 저장소 테스트로 운영 코드의 테스트 환경 인증 분기를 막는다 |
-
-rule-61 과 rule-63 은 자동화 방법을 찾지 못해 리뷰로 둔다.
-
 ### PR 단계
 
 1. 번호 넘김 장치와 이 계획, Checkstyle 묶음(rule-35). 이 PR 이다.
-3. 클래스 이름을 고정한 폐지(rule-7, 8, 9, 23). 관련 테스트 코드 약 1,600줄을 지운다.
-4. rule-58 을 web 문서로 옮기고 폐지한다.
 5. backend 구조 묶음(rule-3, 5, 11, 26, 70, 76, 79). ArchRule 의 `/** rule-N: */` 주석을 남길 번호로 바꾼다.
 6. backend 코드 모양 묶음(rule-1, 14, 15, 16, 21, 24, 32, 45, 50).
 7. 리뷰가 함께 보는 묶음(rule-46, 47, 52, 55, 59, 61, 63). `docs/code-review.md` 의 리뷰 규칙 표를 남길 번호로 바꾼다.
-8. 자동화(rule-54, 56, 57, 60, 62). 도구를 더하면 검사 칸에서 `리뷰` 를 줄인다.
 9. 엔티티 이동이 끝난 뒤 rule-26 묶음의 검사 범위를 모든 기능으로 넓힌다.
 
 합치는 PR 은 묶음의 검사 링크를 남길 번호의 행으로 모으고, 그 검사 소스가 남길 번호를 참조하게 고친다. 모듈 `AGENTS.md` 의 규칙 표는 넘긴 파일로 이어지므로 그 묶음 PR 에서 함께 맞춘다.

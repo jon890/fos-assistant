@@ -56,7 +56,5 @@ hermes/
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
 설치 묶음의 모양, 운영 값의 목록, 검사 방법은 [`hermes/README.md`](../README.md) 가 갖는다.
 
-**plugin 은 한 배포 동안 옛 Control Plane 의 호출도 받는다.** 운영은 plugin 을 먼저 올리고 Control Plane 을 올린다.
-경로나 요청 모양을 바꿀 때는 새 것을 더하고, 옛 것은 그다음 배포에서 뺀다.
-예외로, 플러그인 선언(`assistant.json`)에 옛 Control Plane 이 모르는 보호 선언 칸을 더하는 배포는 대시보드 plugin, Control Plane, 플러그인 묶음 차례로 올린다. 옛 Control Plane 은 모르는 칸의 선언을 거절해 그 플러그인의 구매와 금융 준비가 닫히기 때문이다(구매 흐름 PR1 의 `execution_guard.navigation`, [구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "실패와 일관성").
-옛 경로를 지우기만 하는 배포에서 옛 Control Plane 이 그 경로를 부르면 Control Plane 을 먼저 올린다. 새 Control Plane 은 지금 plugin 이 받는 요청만 보내므로 호출이 끊기지 않는다(사용자 비밀값 보관 PR3c 의 보관 파일 경로, [사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) "PR3c 구현 개정").
+**plugin 과 Control Plane 은 짝을 맞춰 배포한다.** 운영은 plugin 을 먼저 올리고 바로 Control Plane 을 올린다.
+경로나 요청 모양을 바꾸면 양쪽을 함께 바꾸고 옛 것은 남기지 않는다. 두 배포 사이의 짧은 끊김은 받아들인다([rule-66](../../docs/code-rules/rule-66.md)).

@@ -1,23 +1,21 @@
 # rule-66
 
-plugin은 전환 배포 동안 이전 Control Plane 호출을 받는다.
+plugin과 Control Plane은 짝을 맞춰 배포하고 이전 호출을 위한 길을 남기지 않는다.
 
 검사: [리뷰](../../docs/code-review.md)
 
 ## 까닭
 
-Control Plane과 plugin을 서로 다른 시점에 배포해도 호출이 끊기지 않게 한다.
+아직 운영 단계가 아니라 배포하는 동안 잠깐 끊겨도 된다. 옛 호출을 받는 코드를 남기면 고칠 곳과 확인할 경우가 늘어 개발이 느려진다(사용자 결정 2026-12-24).
 
 ## 예외와 검토 범위
 
-새 경로를 먼저 더하고 이전 경로 제거는 다음 배포로 미룬다.
-배포 순서는 Hermes 아키텍처 문서가 갖는다.
-현재 전환 배포의 호환성을 전담하는 자동 검사는 없다.
-리뷰에서 이전 호출을 받는지와 제거 시점이 맞는지 확인한다.
+경로나 요청 모양을 바꾸면 부르는 쪽과 받는 쪽을 같은 PR에서 바꾸고 옛 경로를 지운다.
+한쪽만 배포되면 실패가 드러나야 한다. 옛 모양으로 조용히 넘어가지 않는다.
+층별로 나눈 PR은 뒤 PR이 머지될 때까지 옛 길을 둘 수 있다. PR 본문에 지울 PR을 적는다.
+이 규칙이 바뀌기 전에 남긴 옛 길은 그 코드를 고칠 때 지운다.
 
 ## 이 저장소의 사례
 
 [code-architecture.md](../../hermes/docs/code-architecture.md)에서 확인한다.
-Hermes 아키텍처 문서는 plugin과 Control Plane의 전환 배포 순서를 정한다.
-
-책임과 실행 절차는 [code-architecture.md](../../hermes/docs/code-architecture.md)에서 이어 읽는다.
+Hermes 아키텍처 문서는 plugin과 Control Plane의 배포 순서를 정한다.
