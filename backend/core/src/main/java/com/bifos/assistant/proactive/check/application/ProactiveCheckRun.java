@@ -348,6 +348,12 @@ class ProactiveCheckRun implements CheckTurn {
 
 
     @Override
+    public boolean evaluation() {
+        return briefingContext != null && briefingContext.evaluation();
+    }
+
+
+    @Override
     public boolean renewSession() {
         return renewSession;
     }

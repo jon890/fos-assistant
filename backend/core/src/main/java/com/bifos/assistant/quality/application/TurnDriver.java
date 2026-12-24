@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -100,7 +101,7 @@ class TurnDriver {
         // 실제 사용과 같은 흐르는 경로로 보내야 답 글이 흐른 시각이 남는다(응답 시간 추이 스펙 DECISION30)
         ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
         return drive(evaluation, conversationId, deadline,
-            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)), during);
+            () -> chat.streamEvaluation(evaluation, conversationId, text, attachmentIds, reply, started(conversationId)), during);
     }
 
 
@@ -111,7 +112,7 @@ class TurnDriver {
     BooleanSupplier whileRunning(CurrentUser evaluation, Long conversationId, MidTurnSend midTurn) {
         return () -> {
             if (!midTurn.sent() && steer.runningRoot(conversationId).isPresent()) {
-                midTurn.markSent(pending.enqueue(evaluation, conversationId, midTurn.text(), true).added().judgment() != null);
+                midTurn.markSent(pending.enqueueEvaluation(evaluation, conversationId, midTurn.text()).added().judgment() != null);
             }
             return midTurn.sent();
         };
@@ -146,7 +147,8 @@ class TurnDriver {
         return drive(evaluation, conversationId, deadline, () -> {
             TurnHandle handle = turns.open(evaluation.id(), conversationId);
             try {
-                chat.runScheduledTurn(evaluation, conversationId, handle, "예약 작업을 시작했어요", text, null, started(conversationId));
+                chat.runScheduledTurn(evaluation, conversationId, handle, text,
+                    new TurnIntent.Scheduled("예약 작업을 시작했어요", null, null, false, true), started(conversationId));
             } finally {
                 turns.close(handle);
             }

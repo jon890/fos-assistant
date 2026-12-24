@@ -158,7 +158,7 @@ public class ChildExecutionRunner {
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
         return runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onStarted, onSubmitted,
-            cancelled, false, null, new RunOrigin(unattended, unattended)).result();
+            cancelled, false, null, new RunOrigin(unattended, unattended, false)).result();
     }
 
 

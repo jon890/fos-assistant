@@ -90,6 +90,7 @@ import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -303,6 +304,22 @@ class TaskRunStarterTest {
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
         });
+    }
+
+
+    @Test
+    @DisplayName("사람의 예약 작업은 공용으로, 품질 평가로 표시한 예약 작업은 평가로 실행을 적어 하루 한도에서 뺀다")
+    void recordsQuotaScopeOfScheduledTurn() {
+        Fixture own = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        TaskRun ownRun = queued(own, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+        assertThat(executions.findById(awaitFinished(ownRun).executionId()).orElseThrow().quotaScope()).isEqualTo(QuotaScope.SHARED);
+
+        Fixture evaluation = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        newUserTransaction().executeWithoutResult(status -> tasks.markEvaluation(evaluation.task().id()));
+        TaskRun evaluationRun = queued(evaluation, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+        assertThat(executions.findById(awaitFinished(evaluationRun).executionId()).orElseThrow().quotaScope()).isEqualTo(QuotaScope.EVALUATION);
     }
 
 

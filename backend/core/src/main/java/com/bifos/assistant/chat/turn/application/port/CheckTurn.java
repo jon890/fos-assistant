@@ -36,6 +36,12 @@ public interface CheckTurn {
     }
 
 
+    /** 품질 평가가 연 살펴보기인가. 평가 실행기가 발화한 아침 브리핑만 참이다. */
+    default boolean evaluation() {
+        return false;
+    }
+
+
     /** 이번 살펴보기를 새 session 으로 시작할지다. */
     boolean renewSession();
 
