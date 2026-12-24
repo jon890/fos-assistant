@@ -330,7 +330,7 @@ test("후보를 고르는 단계의 카드는 살 수 있는 후보만 고르게
           }),
         ),
       ],
-      check: async (card) => {
+      check: async () => {
         const rows = page.getByTestId("purchase-choice-comparison");
         await expect(rows).toHaveCount(3);
         await expect(rows.first()).toContainText("플레인 20병 + 레몬 20병");
@@ -1110,7 +1110,7 @@ test("후보마다 비교한 값을 보이고 읽지 못한 값은 지어내지 
           }),
         ),
       ],
-      check: async (card) => {
+      check: async () => {
         const row = page.getByTestId("purchase-choice-candidate").nth(2);
         await expect(
           row.getByTestId("purchase-choice-compared-name"),
