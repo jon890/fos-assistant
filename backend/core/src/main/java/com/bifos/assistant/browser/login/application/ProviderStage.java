@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -57,6 +58,11 @@ final class ProviderStage {
     String returnedSite;
     /** 카드 읽기와 고리가 마지막으로 고른 판단할 탭이다(로그인 탭이 연 살아 있는 가장 새 탭, 없으면 로그인 탭). 고르기 전에는 null 이다. */
     LoginTab current;
+    /**
+     * 카드 읽기의 판단이 제공자 화면이라고 답했지만 아직 계정 로그인 탭으로 두지 못한 탭과 그 화면의 호스트다. 단추를 누른 직후의 판단이 실패하면 생긴다. 다음
+     * 카드 읽기가 계정 로그인 탭으로 두면({@link ProviderSteps#settle}) null 이 되고, 그전에는 카드가 이 호스트의 사이트만 보이고 값을 받지 않는다.
+     */
+    LoginTab found;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
@@ -107,8 +113,25 @@ final class ProviderStage {
      * ({@link LoginSites#serviceDomains})이 아니면 참이다. 카드가 실제 도메인을 보이는 데만 쓰고 판단의 답은 바꾸지 않는다.
      */
     boolean siteUnconfirmed() {
+        return siteUnconfirmed(accountSite);
+    }
+
+
+    /** 그 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 뜻은 {@link #siteUnconfirmed()} 와 같다. */
+    private boolean siteUnconfirmed(String opened) {
         String expected = pressedSite();
-        return expected == null || !LoginSites.serviceDomains(LoginSites.key(expected)).contains(LoginSites.key(accountSite));
+        return expected == null || !LoginSites.serviceDomains(LoginSites.key(expected)).contains(LoginSites.key(opened));
+    }
+
+
+    /**
+     * 카드에 보일 계정 사이트다. 아직 계정 로그인 탭으로 두지 못한 제공자 화면이 있으면 그 화면에 실제로 열린 주소의 사이트다. 계정 화면을 찾지 못했거나 원래
+     * 사이트로 돌아왔으면 null 이다.
+     */
+    LoginCardState.Provider shown(String entrySite) {
+        String opened = found != null ? LoginSites.site(found.loginHost()).orElse(found.loginHost()) : account != null ? accountSite : null;
+        return opened == null || opened.isEmpty() || returned != null || opened.equals(entrySite) ? null
+            : new LoginCardState.Provider(opened, LoginSites.name(opened), name).withConfirmSite(siteUnconfirmed(opened));
     }
 
 

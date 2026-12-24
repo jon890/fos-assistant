@@ -728,9 +728,7 @@ public class LoginCards {
     /** 카드에 보일 간편 로그인의 계정 사이트다. 원래 사이트로 돌아온 뒤의 카드는 원래 사이트의 남은 단계라 계정 사이트 머리줄을 달지 않는다. 없으면 null 이다. */
     private static LoginCardState.Provider provider(LoginEntry entry) {
         ProviderStage stage = entry.provider;
-        return stage == null || stage.account == null || stage.returned != null || entry.finished || stage.accountSite.equals(entry.site) ? null
-            : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name)
-                .withConfirmSite(stage.siteUnconfirmed());
+        return stage == null || entry.finished ? null : stage.shown(entry.site);
     }
 
 

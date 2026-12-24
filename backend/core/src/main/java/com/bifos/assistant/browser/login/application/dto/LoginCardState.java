@@ -113,6 +113,13 @@ public record LoginCardState(
     }
 
 
+    /** 계정 사이트만 바꾼 카드다. */
+    public LoginCardState withProvider(Provider opened) {
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, opened, method, screen, codeRequests, question,
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason);
+    }
+
+
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public LoginCardState withoutTab() {
         return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,

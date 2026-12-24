@@ -207,10 +207,53 @@ public class ProviderSteps {
         if (entry.provider == null) {
             return given;
         }
-        if (tabs.running(entry.browserKey).isPresent()) {
+        tabs.running(entry.browserKey).ifPresent(running -> {
             entry.provider.current = pick(entry);
-        }
+            place(entry, running.browser().id());
+        });
         return notEnded(given);
+    }
+
+
+    /**
+     * 카드 읽기의 판단이 제공자 화면이라고 답한 탭({@link #found})을 첫 판단과 같은 방법으로 계정 로그인 탭으로 둔다. 사이트는 판단 답이 아니라 지금 열린
+     * 주소로 정한다. 사람이 원격 화면을 쥐고 있으면 새로 열어 입력을 지우지 않게 화면을 돌려줄 때까지 두지 않는다. 그사이 다른 사이트로 옮겨 갔으면 바뀐
+     * 화면의 판단을 기다린다.
+     */
+    private void place(LoginEntry entry, Long browserId) {
+        ProviderStage stage = entry.provider;
+        LoginTab seen = stage.found;
+        if (seen == null || entry.screenHeld) {
+            return;
+        }
+        String url = urlOf(entry, seen);
+        if (!seen.tab().equals(stage.current.tab()) || (!url.isEmpty() && !site(url).equals(site(seen.startUrl())))) {
+            stage.found = null;
+            return;
+        }
+        account(entry, stage.current, browserId);
+    }
+
+
+    /**
+     * 카드 읽기의 판단이 아직 계정 로그인 탭으로 두지 않은 탭을 제공자 화면이라고 답했으면 적어 두고 참이다. 단추를 누른 직후의 판단이 실패하면 고리가 그 탭을
+     * 정하지 못한 채 끝나므로, 카드 읽기의 판단({@link LoginJudging})이 부르고 다음 카드 읽기가 {@link #settle} 에서 둔다.
+     */
+    static boolean found(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        ProviderStage stage = entry.provider;
+        if (stage == null || stage.sameSite || result.judgment() == null) {
+            return false;
+        }
+        if (result.judgment().flow().service() != LoginJudgment.Service.PROVIDER || (stage.account != null && stage.account.tab().equals(tab))) {
+            stage.found = null;
+            return false;
+        }
+        stage.found = new LoginTab(tab, result.digest().host(), () -> {
+        }, result.digest().url());
+        stage.returned = null;
+        stage.returnedSite = null;
+        entry.refreshWatch.run();
+        return true;
     }
 
 
@@ -496,8 +539,7 @@ public class ProviderSteps {
     private boolean account(LoginEntry entry, LoginTab found, Long browserId) {
         ProviderStage stage = entry.provider;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
-        String url = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(found.tab())).map(CdpTarget::url)
-            .findFirst().orElse("");
+        String url = urlOf(entry, found);
         String host = WebHosts.host(url);
         if (host.isEmpty()) {
             return false;
@@ -511,11 +553,19 @@ public class ProviderSteps {
         stage.account = new LoginTab(found.tab(), host, hold, url);
         stage.accountSite = site(url);
         stage.accountStep = true;
+        stage.found = null;
         stage.returned = null;
         stage.returnedSite = null;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
         log.info("provider login account tab site={}", stage.accountSite);
         return driver.reopen(entry.browserKey, stage.account);
+    }
+
+
+    /** 그 탭에 지금 열린 주소다. 읽지 못하면 빈 글이다. */
+    private String urlOf(LoginEntry entry, LoginTab tab) {
+        return driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(tab.tab())).map(CdpTarget::url)
+            .findFirst().orElse("");
     }
 
 

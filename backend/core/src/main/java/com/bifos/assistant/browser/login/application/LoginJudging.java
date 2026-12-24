@@ -694,6 +694,13 @@ public class LoginJudging {
             entry.actions.clear();
             return judgingState(formState);
         }
+        boolean waited = entry.provider != null && entry.provider.found != null;
+        if (status != JudgeStatus.MOVING && ProviderSteps.found(entry, tab, result)) {
+            // 아직 계정 로그인 탭으로 두지 않은 제공자 화면이다. 다음 카드 읽기가 지금 열린 주소로 탭을 정한 뒤 다시 판단한다. 한 번 더 읽어도 정하지 못했으면
+            // 어느 사이트의 값인지 모르므로 값 칸 없이 실제 도메인과 화면 열기만 보인다
+            entry.actions.clear();
+            return (waited ? unknown(entry, formState) : judgingState(formState)).withProvider(entry.provider.shown(entry.site));
+        }
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result, driver)) {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
             return judgingState(formState);

@@ -107,6 +107,10 @@ class ProviderLoginsTest {
     private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
     /** 판단 대역이 사이트 거부로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
+    /** 누른 서비스도 원래 사이트도 아닌 주소다. 판단 대역이 주소 확인을 부탁하는 사람 할 일로 답한다. */
+    private static final String WRONG_CHECK = "https://login.wrong-id.org/check";
+    /** 같은 주소에서 판단 대역이 값 칸이라고 잘못 답하는 화면이다. */
+    private static final String WRONG_LOGIN = "https://login.wrong-id.org/login";
     /** 새로 연 로그인 탭이 옮겨 가는 다른 등록 도메인의 로그인 화면이다. */
     private static final String MOVED_LOGIN = "https://sso.other-login.com/login";
     /** 로그인 탭이 옮겨 간 다른 사이트의 칸 없는 사람 할 일 화면이다. */
@@ -160,6 +164,8 @@ class ProviderLoginsTest {
     private volatile boolean noTabs;
     /** 판단 자리의 시계다. 처음 본 화면은 1초 그대로여야 판단하므로 검사가 옮긴다. */
     private final TestClock judgeClock = new TestClock();
+    /** 원래 사이트 밖 화면의 판단을 이 횟수만큼 실패시킨다. */
+    private final AtomicInteger failedJudges = new AtomicInteger();
     /** 판단 실행이 받은 입력이다. */
     private final List<String> judgeInputs = new ArrayList<>();
     /** 계정 사이트 승인 화면의 안내 글이다. */
@@ -224,6 +230,9 @@ class ProviderLoginsTest {
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
+            if (judged != null && !judged.url.contains("shop.example.com") && failedJudges.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+                return Optional.empty();
+            }
             return Optional.ofNullable(judged != null && judged.tab != null ? foldedAnswer(judged, run.input()) : judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
@@ -317,7 +326,7 @@ class ProviderLoginsTest {
             return null;
         }
         // 화면이 어느 서비스의 것인지는 판단이 답한다. 계정 사이트의 화면은 제공자, 그 밖은 원래 사이트다
-        String service = page.url.contains("momo-id.net") ? "provider" : "site";
+        String service = page.url.contains("momo-id.net") || page.url.contains("wrong-id.org") ? "provider" : "site";
         return answer.substring(0, answer.length() - 1) + ", \"service\": \"" + service + "\"}";
     }
 
@@ -342,6 +351,9 @@ class ProviderLoginsTest {
         }
         if (page.url.equals(MOVED_CHECK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"사람 확인\", \"message\": \"사람인지 확인해 주세요\"}";
+        }
+        if (page.url.equals(WRONG_CHECK)) {
+            return "{\"login\": true, \"stage\": \"human\", \"method\": \"주소 확인\", \"message\": \"login.wrong-id.org 가 맞는지 확인해 주세요\"}";
         }
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
@@ -641,6 +653,103 @@ class ProviderLoginsTest {
         assertThat(loginHold.guarded(OWNER)).isEmpty();
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    /** 단추를 누른 직후의 판단을 한 번 실패시키고 그 화면의 팝업을 연 뒤, 다시 판단이 끝난 카드를 읽는다. */
+    private LoginCardState rejudged(Page popup) {
+        failedJudges.set(1);
+        onProviderPress = () -> openPopup(POPUP, popup);
+        choose(LABEL);
+        card();
+        LoginCardState state = card();
+        assertThat(failedJudges).as("첫 판단이 실패했다").hasValue(0);
+        return state;
+    }
+
+
+    @Test
+    @DisplayName("단추를 누른 직후의 판단이 실패해도 다시 판단이 제공자 화면이라고 답하면 그 탭을 새로 열어 계정 로그인 탭으로 두고 제공자를 카드에 보인다")
+    void rejudgedProviderScreenBecomesAccountTab() {
+        LoginCardState state = rejudged(page("https://accounts.momo-id.net/approve", List.of(), List.of()));
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
+        assertThat(state.tab()).isEqualTo(POPUP);
+        assertThat(loginHold.held(OWNER, "momo-id.net")).isTrue();
+        assertThat(service.requests(Action.REOPEN)).extracting(request -> request.get("tabId")).contains(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("첫 판단이 실패한 뒤 다시 판단이 누른 서비스와 다른 주소라고 답하면 카드가 실제 도메인을 보이고 값을 받지 않는다")
+    void rejudgedWrongAddressShowsOpenedSite() {
+        LoginCardState state = rejudged(page(WRONG_CHECK, List.of("username", "password"), List.of()));
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.siteMessage()).contains("login.wrong-id.org");
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(state.provider().confirmSite()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("첫 판단이 실패한 뒤 다시 판단이 값 칸이라고 답하면 원래 사이트가 아니라 제공자의 값으로 묻고, 받은 값을 제공자 사이트에만 저장한다")
+    void rejudgedFieldsAskForProviderValues() {
+        LoginCardState state = rejudged(page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.fields()).containsExactly("username", "password");
+        assertThat(state.provider().site()).isEqualTo("momo-id.net");
+        assertThat(state.provider().confirmSite()).isNull();
+
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("첫 판단이 실패한 뒤 다른 주소의 화면을 값 칸이라고 답해도 원래 사이트나 누른 서비스의 저장값을 넣지 않고 실제 도메인을 보인다")
+    void rejudgedFieldsOnWrongAddressNeverUseSavedValues() {
+        rows.put("example.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+        rows.put("momo-id.net", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+
+        LoginCardState state = rejudged(page(WRONG_LOGIN, List.of("username", "password"), List.of()));
+
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(state.provider().confirmSite()).isTrue();
+        assertThat(typed).as("저장값을 넣지 않았다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 쥔 동안에는 제공자 화면을 새로 열지 않고, 카드는 값 칸 없이 실제 도메인과 큰 화면 열기만 보인다")
+    void heldScreenIsNotReopenedAndAsksNoValues() {
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(WRONG_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        failedJudges.set(0);
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(WRONG_LOGIN, List.of("username", "password", "code"), List.of()));
+        int reopened = service.requests(Action.REOPEN).size();
+
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN)).as("사람이 넣던 값을 지우지 않는다").hasSize(reopened);
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(state.provider().confirmSite()).isTrue();
     }
 
 
