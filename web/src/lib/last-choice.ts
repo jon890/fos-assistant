@@ -170,14 +170,21 @@ const UNREAD =
 
 /**
  * 고른 카드와 포인트에 맞는 줄이다. 서버의 `Terms.combinationOf` 와 같은 차례로 찾는다. 카드의 줄이 카드 없는 줄보다, 포인트가 같은 줄이
- * 모든 포인트의 줄보다 먼저다. 포인트로 전액을 내면 카드가 없는 줄만 쓴다. 없으면 합계를 읽지 않은 조합이다.
+ * 모든 포인트의 줄보다 먼저다. 포인트로 전액을 내면 카드가 없는 줄만 쓴다. 없으면 합계를 읽지 않은 조합이다. 서버와 달리 전액이 안 된다는
+ * 카드 없는 줄도 주어, 화면이 그 까닭을 보이게 한다. 서버는 이 조합을 어느 쪽이든 맡기지 않는다.
  */
 export function combinationOf(
-  choice: Pick<LastChoice, "conditions">,
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
   pick: ChoicePick,
 ): ChoiceCombination | null {
   const any = nearestRow(choice, { ...pick, cardId: null });
   if (any?.orderTotalKrw === pick.pointsKrw) return any;
+  if (
+    any?.unavailableReason !== undefined &&
+    pick.pointsKrw > 0 &&
+    pick.pointsKrw === choice.orderTotalKrw
+  )
+    return any;
   const found = nearestRow(choice, pick);
   return found &&
     (found.orderTotalKrw === undefined || pick.pointsKrw < found.orderTotalKrw)

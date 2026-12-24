@@ -680,10 +680,8 @@ test("카드의 줄만 읽었으면 포인트 전액은 카드 없는 다른 조
   assert.equal(commitBlocked(paid, whole), null);
   const refused = reads(card, { pointsKrw: 20000, unavailableReason: WHY });
   assert.equal(unread(refused, whole), false);
-  assert.equal(
-    commitBlocked(refused, whole),
-    "이 카드로는 포인트를 18,000원보다 적게 쓸 수 있어요.",
-  );
+  assert.equal(commitBlocked(refused, whole), WHY);
+  assert.equal(conflictReason(refused, whole), WHY);
 });
 
 test("함께 쓸 수 있거나 아직 읽지 않은 포인트에는 안 되는 까닭을 보이지 않는다", () => {
