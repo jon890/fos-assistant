@@ -51,6 +51,8 @@ export function NotificationList({
   const [page, setPage] = useState<NotificationPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
+  /** 처음부터 다시 읽는 중이다. 그동안 「더 보기」 가 새 응답을 버리고 옛 줄에 잇지 않게 막는다 */
+  const [reloading, setReloading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
@@ -69,12 +71,14 @@ export function NotificationList({
   /** 처음부터 다시 읽는다. 보이던 목록은 새 응답이 올 때까지 둔다. */
   const load = useCallback(async () => {
     const mine = ++ticket.current;
+    setReloading(true);
     setLoadingMore(false);
     const result = await readPage(
       null,
       Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown.current)),
     );
     if (mine !== ticket.current) return;
+    setReloading(false);
     if (typeof result === "string") setError(result);
     else show(result);
   }, [show]);
@@ -96,7 +100,7 @@ export function NotificationList({
   }
 
   async function loadMore() {
-    if (!page?.nextCursor || loadingMore) return;
+    if (!page?.nextCursor || reloading || loadingMore) return;
     const mine = ++ticket.current;
     setLoadingMore(true);
     setMoreError(null);
@@ -176,7 +180,7 @@ export function NotificationList({
               variant="outline"
               size="sm"
               className="self-center"
-              disabled={loadingMore}
+              disabled={reloading || loadingMore}
               onClick={() => void loadMore()}
             >
               더 보기
