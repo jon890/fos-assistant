@@ -44,7 +44,7 @@ class BriefingUserGuidesTest {
             .isGreaterThan(rules.indexOf("멈춘 일」은")).isGreaterThan(rules.indexOf("[SILENT] 만 답한다"));
         assertThat(rules.substring(section)).contains(
             "사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
-            "바깥 서비스를 보기만 하는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다",
+            "바깥 서비스를 보기만 하는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 안내를 넣는 것은 지침이 바꾸지 못한다. 그 줄을 어디에 둘지는 지침을 따른다",
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
             "[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저",
             "[메모]\n업무 메모만 말해 줘");
@@ -80,15 +80,15 @@ class BriefingUserGuidesTest {
 
 
     @Test
-    @DisplayName("지침이 멈춘 일을 빼라고 해 모델이 멈춘 일 줄을 뺀 답도 서버가 첫 결과 블록 맨 앞에 멈춘 일 줄을 채운다")
-    void stopLineStaysFirstDespiteGuide() {
+    @DisplayName("지침이 멈춘 일을 빼라고 해 모델이 멈춘 일 줄을 뺀 답도 서버가 줄 목록 끝에 멈춘 일 줄을 채운다")
+    void fillsStopLineDespiteGuide() {
         BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of(), List.of(STOP))
             .withUserGuides("멈춘 일은 빼", List.of());
         String answer = String.join("\n", "좋은 아침이에요.", "<result title=\"오늘\">", "<item note=\"새 메모 2건\">메모</item>", "</result>");
 
         CheckAnswer fixed = results().briefingAnswer(answer, context);
 
-        assertThat(firstLines(fixed.text()).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "메모");
+        assertThat(firstLines(fixed.text()).items()).extracting(ResultItem::label).containsExactly("메모", "장보기 주문");
     }
 
 

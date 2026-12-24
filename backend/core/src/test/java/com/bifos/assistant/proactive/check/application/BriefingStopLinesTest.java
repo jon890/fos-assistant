@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -78,104 +77,125 @@ class BriefingStopLinesTest {
 
 
     @Test
-    @DisplayName("뒤에 쓴 멈춘 일 줄은 맨 앞으로 옮기고 빠뜨린 일은 정해 둔 줄로 채운다")
-    void movesAndFillsStopLines() {
-        String answer = String.join("\n",
-            "좋은 아침이에요.",
-            "<result title=\"오늘\">",
-            "<item note=\"오후 3시\">치과</item>",
-            "<item emoji=\"⏸\" note=\"날짜를 골라 주세요\" resume=\"r2\" value=\"1\">여행</item>",
-            "</result>");
+    @DisplayName("소식과 섞어 쓴 멈춘 일 줄은 번호 순서와 달라도 쓴 자리에 그대로 있고 값 칸만 뺀다")
+    void keepsMixedOrder() {
+        String answer = block("오늘", "<item note=\"오후 3시\">치과</item>", "<item note=\"날짜를 골라 주세요\" resume=\"r2\" value=\"1\">여행</item>",
+            "<item>맑음</item>", "<item note=\"로그인을 기다려요\" resume=\"r1\">장보기</item>");
 
-        List<ResultItem> items = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
-
-        assertThat(items).extracting(ResultItem::label).containsExactly("장보기 주문", "여행", "치과");
-        assertThat(items.getFirst().note()).isEqualTo("장보기 사이트 로그인에서 멈췄어요");
-        assertThat(items.getFirst().attributes()).containsEntry("resume", "r1");
-        assertThat(items.get(1).value()).as("모델 줄의 값 칸은 뺀다").isNull();
+        assertThat(BriefingStopLines.apply(answer, STOPS, "")).isEqualTo(answer.replace(" value=\"1\"", ""));
     }
 
 
     @Test
-    @DisplayName("블록이 없거나 코드 블록 안에만 있으면 첫 글 줄 뒤에 새 블록을 둔다")
+    @DisplayName("누락: 빠뜨린 멈춘 일만 줄 목록의 끝에 정해 둔 줄로 보탠다")
+    void appendsMissingStop() {
+        String answer = block("오늘", "<item note=\"날짜를 골라 주세요\" resume=\"r2\">여행</item>", "<item>치과</item>");
+
+        List<ResultItem> items = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
+
+        assertThat(items).extracting(ResultItem::label).containsExactly("여행", "치과", "장보기 주문");
+        assertThat(items.getLast().note()).isEqualTo("장보기 사이트 로그인에서 멈췄어요");
+        assertThat(items.getLast().attributes()).containsEntry("resume", "r1");
+    }
+
+
+    @Test
+    @DisplayName("중복: 같은 번호는 첫 유효한 줄만 남기고, 영수증 모양 블록의 줄은 첫 줄로 세지 않는다")
+    void keepsFirstValidDuplicate() {
+        String answer = block("지출", "<item value=\"3,000원\">교통</item>", "<item resume=\"r1\">영수증 속 장보기</item>") + "\n"
+            + block("오늘", "<item resume=\"r1\">장보기 하나</item>", "<item>치과</item>", "<item resume=\"r1\">장보기 둘</item>",
+                "<item resume=\"r2\">여행</item>");
+
+        assertThat(labels(BriefingStopLines.apply(answer, STOPS, ""))).containsExactly(
+            List.of("교통"), List.of("장보기 하나", "치과", "여행"));
+    }
+
+
+    @Test
+    @DisplayName("틀린 번호: 모르는 번호는 이어 하기 속성만 지우고 줄은 제자리에 둔다")
+    void stripsUnknownNumber() {
+        String answer = block("오늘", "<item resume=\"r2\">여행</item>", "<item note=\"3시\" resume=\"r9\">치과</item>", "<item resume=\"r1\">장보기</item>");
+
+        assertThat(BriefingStopLines.apply(answer, STOPS, "")).isEqualTo(answer.replace(" resume=\"r9\"", ""));
+    }
+
+
+    @Test
+    @DisplayName("여러 목록 블록: 쓴 줄은 각 블록에 그대로 있고 빠진 일은 마지막 줄 목록의 끝에 보태며 뒤의 영수증에는 넣지 않는다")
+    void appendsToLastLineList() {
+        String answer = String.join("\n", block("일정", "<item>치과</item>"), block("소식", "<item resume=\"r2\">여행</item>", "<item>맑음</item>"),
+            block("지출", "<item value=\"3,000원\">교통</item>"));
+
+        assertThat(labels(BriefingStopLines.apply(answer, STOPS, ""))).containsExactly(
+            List.of("치과"), List.of("여행", "맑음", "장보기 주문"), List.of("교통"));
+    }
+
+
+    @Test
+    @DisplayName("가득 찬 블록: 기존 줄을 지우지 않고, 남은 자리를 채운 뒤 나머지는 답 뒤의 새 블록에 둔다")
+    void keepsFullBlock() {
+        String full = block("소식", news(50));
+        String almost = block("소식", news(49));
+
+        List<List<String>> afterFull = labels(BriefingStopLines.apply(full + "\n끝 인사", STOPS, ""));
+        List<List<String>> afterAlmost = labels(BriefingStopLines.apply(almost, STOPS, ""));
+
+        assertThat(afterFull).hasSize(2);
+        assertThat(afterFull.getFirst()).hasSize(50).endsWith("소식 50");
+        assertThat(afterFull.getLast()).containsExactly("장보기 주문", "여행 날짜 정하기");
+        assertThat(afterAlmost).hasSize(2);
+        assertThat(afterAlmost.getFirst()).hasSize(50).endsWith("소식 49", "장보기 주문");
+        assertThat(afterAlmost.getLast()).containsExactly("여행 날짜 정하기");
+    }
+
+
+    @Test
+    @DisplayName("줄 목록이 없거나 코드 블록 안에만 있으면 답 뒤에 새 블록을 둔다")
     void addsBlockWhenMissing() {
         String plain = "좋은 아침이에요.\n오늘은 일정이 없어요.";
-        String coded = "좋은 아침이에요.\n```\n<result title=\"예시\">\n<item>예시</item>\n</result>\n```";
-
-        for (String answer : List.of(plain, coded)) {
-            String fixed = BriefingStopLines.apply(answer, STOPS, "");
-            assertThat(fixed).startsWith("좋은 아침이에요.\n\n<result title=\"멈춘 일\">");
-            assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
-        }
-    }
-
-
-    @Test
-    @DisplayName("첫 글 줄이 모양이 틀린 결과 블록, 선택 카드, 코드 펜스를 열면 새 블록을 맨 앞에 두어 그 안에 끼지 않는다")
-    void addsBlockBeforeBrokenOpener() {
+        String coded = "좋은 아침이에요.\n```\n" + block("예시", "<item resume=\"r1\">예시</item>") + "\n```";
         String untitled = "<result>\n<item>치과</item>\n</result>";
-        String ask = "<ask>\n<question>언제 갈까요?</question>\n</ask>";
-        String fence = "```\n예시\n```\n좋은 아침이에요.";
 
-        for (String answer : List.of(untitled, ask, fence)) {
+        for (String answer : List.of(plain, coded, untitled)) {
             String fixed = BriefingStopLines.apply(answer, STOPS, "");
-            assertThat(fixed).startsWith("<result title=\"멈춘 일\">");
-            assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
+            assertThat(fixed).startsWith(answer + "\n\n<result title=\"멈춘 일\">");
+            assertThat(labels(fixed)).containsExactly(List.of("장보기 주문", "여행 날짜 정하기"));
         }
     }
 
 
     @Test
-    @DisplayName("모르는 번호는 속성만 지우고 같은 번호의 둘째 줄은 버린다")
-    void dropsUnknownAndDuplicateNumbers() {
-        String answer = String.join("\n",
-            "<result title=\"오늘\">",
-            "<item resume=\"r9\">치과</item>",
-            "<item resume=\"r1\">장보기 하나</item>",
-            "<item resume=\"r1\">장보기 둘</item>",
-            "</result>");
+    @DisplayName("닫히지 않은 코드 펜스나 블록이 있으면 새 블록이 그 안의 글로 읽히지 않게 맨 앞에 둔다")
+    void addsBlockBeforeUnclosedOpener() {
+        for (String answer : List.of("좋은 아침이에요.\n```\n예시", "좋은 아침이에요.\n<result title=\"오늘\">\n<item>치과</item>")) {
+            String fixed = BriefingStopLines.apply(answer, STOPS, "");
+            assertThat(fixed).startsWith("<result title=\"멈춘 일\">").endsWith(answer);
+            assertThat(labels(fixed)).containsExactly(List.of("장보기 주문", "여행 날짜 정하기"));
+        }
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일만 있는 블록은 값 칸을 빼 줄 목록으로 살리고, 영수증 모양 블록은 그대로 둔다")
+    void keepsStopOnlyBlock() {
+        String answer = block("지출", "<item value=\"3,000원\">교통</item>") + "\n" + block("멈춘 일", "<item resume=\"r1\" value=\"1\">장보기</item>");
+
+        List<Block> blocks = AnswerBlocks.blocks(BriefingStopLines.apply(answer, STOPS, ""));
+
+        assertThat(blocks).extracting(block -> block.result().lines()).containsExactly(false, true);
+        assertThat(blocks.getLast().result().items()).extracting(ResultItem::label).containsExactly("장보기", "여행 날짜 정하기");
+    }
+
+
+    @Test
+    @DisplayName("이름이 빈 멈춘 일 줄은 정해 둔 이름과 설명을 채워 제자리에 둔다")
+    void namesUnnamedStopLine() {
+        String answer = block("오늘", "<item resume=\"r2\"></item>", "<item>치과</item>", "<item resume=\"r1\">장보기</item>");
 
         List<ResultItem> items = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
 
-        assertThat(items).extracting(ResultItem::label).containsExactly("장보기 하나", "여행 날짜 정하기", "치과");
-        assertThat(items.get(2).attributes()).doesNotContainKey("resume");
-    }
-
-
-    @Test
-    @DisplayName("멈춘 일 줄만 있던 값 블록은 비어 지우고 영수증 모양 블록에는 넣지 않는다")
-    void skipsReceiptAndRemovesEmptiedBlock() {
-        String answer = String.join("\n",
-            "이번 달 지출이에요.",
-            "<result title=\"지출\" total=\"3,000원\">",
-            "<item value=\"3,000원\">교통</item>",
-            "</result>",
-            "<result title=\"멈춘 일\">",
-            "<item resume=\"r1\" value=\"1\">장보기</item>",
-            "</result>");
-
-        String fixed = BriefingStopLines.apply(answer, STOPS, "");
-        List<Block> blocks = AnswerBlocks.blocks(fixed);
-
-        assertThat(blocks).hasSize(2);
-        assertThat(blocks.getFirst().result().title()).isEqualTo("멈춘 일");
-        assertThat(blocks.getFirst().result().items()).extracting(ResultItem::label).containsExactly("장보기", "여행 날짜 정하기");
-        assertThat(blocks.get(1).result().lines()).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("항목이 50개를 넘으면 멈춘 일이 아닌 뒤 항목을 뺀다")
-    void capsItems() {
-        String items = IntStream.rangeClosed(1, 50).mapToObj(index -> "<item>소식 " + index + "</item>")
-            .collect(Collectors.joining("\n"));
-        String answer = "<result title=\"소식\">\n" + items + "\n</result>";
-
-        List<ResultItem> fixed = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
-
-        assertThat(fixed).hasSize(50);
-        assertThat(fixed.subList(0, 2)).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
-        assertThat(fixed.getLast().label()).isEqualTo("소식 48");
+        assertThat(items).extracting(ResultItem::label).containsExactly("여행 날짜 정하기", "치과", "장보기");
+        assertThat(items.getFirst().note()).isEqualTo("날짜에서 멈췄어요");
     }
 
 
@@ -218,7 +238,7 @@ class BriefingStopLinesTest {
         String fixed = BriefingStopLines.apply(answer, List.of(LOGIN, ASK, third), "");
 
         assertThat(fixed).doesNotContain("resume-done").doesNotContain("장보기");
-        assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("여행 날짜 정하기", "택배 반품", "치과");
+        assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("치과", "여행 날짜 정하기", "택배 반품");
         assertThat(BriefingStopLines.doneIds(answer, List.of(LOGIN, ASK, third))).as("모르는 번호는 버린다").containsExactly("r1");
     }
 
@@ -269,12 +289,12 @@ class BriefingStopLinesTest {
 
 
     @Test
-    @DisplayName("저장한 멈춘 일 줄을 이어 하기 기록으로 읽으면 브리핑 메모에 이름표와 주소만 있다")
+    @DisplayName("이어 하기: 소식 뒤에 보탠 멈춘 일 줄도 번호로 찾아 이어 하기 기록에 이름표와 주소만 넣는다")
     void resumeRecordKeepsLabelAndAddress() {
         UUID actionId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         Stop stop = new Stop("r1", "장보기", "네이버 (naver.com) 로그인", STOPPED, true, List.of("action:" + actionId),
             "action:" + actionId, 4L, null);
-        String content = "<result title=\"오늘\">\n" + BriefingStopLines.defaultLine(stop) + "\n</result>";
+        String content = BriefingStopLines.apply(block("일정", "<item note=\"오후 3시\">치과</item>"), List.of(stop), "");
         ChatMessage message = ChatMessage.fromAssistant(4L, content, 10L, STOPPED);
         ReflectionTestUtils.setField(message, "id", 8L);
         ResumeItems.Item item = new ResumeItems.Item("r1", List.of("action:" + actionId), "action:" + actionId, 4L, null, STOPPED, null, List.of());
@@ -303,6 +323,22 @@ class BriefingStopLinesTest {
 
     private static Stop stop(String id, String name, String place) {
         return new Stop(id, name, place, STOPPED, true, List.of("action:" + id), "action:" + id, 1L, "answer:" + id);
+    }
+
+
+    private static String block(String title, String... items) {
+        return "<result title=\"" + title + "\">\n" + String.join("\n", items) + "\n</result>";
+    }
+
+
+    private static String[] news(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(index -> "<item>소식 " + index + "</item>").toArray(String[]::new);
+    }
+
+
+    /** 고친 답을 다시 읽어 결과 블록마다 항목 이름을 낸다. */
+    private static List<List<String>> labels(String answer) {
+        return AnswerBlocks.blocks(answer).stream().map(block -> block.result().items().stream().map(ResultItem::label).toList()).toList();
     }
 
 

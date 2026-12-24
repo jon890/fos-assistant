@@ -217,6 +217,28 @@ class BriefingWebRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("모델이 소식 사이에 쓴 로그인 안내는 저장한 답에서도 그 자리에 있고 이어 하기 번호가 붙는다")
+    void modelPlacedLoginLineKeepsItsPlace() throws InterruptedException {
+        webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
+        String webId = webId(0);
+        stub().willAnswer(command -> {
+            asModel(access -> {
+                assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
+                scope.loginRequired(access.root());
+            });
+            return answer("<result title=\"오늘\">\n<item>맑음</item>\n<item note=\"로그인해 주세요\" login=\"" + webId
+                + "\">달력</item>\n<item>택배 도착</item>\n</result>");
+        });
+
+        fire(SEVEN);
+
+        assertThat(briefingAnswer().content()).isEqualTo("<result title=\"오늘\">\n<item>맑음</item>\n"
+            + "<item note=\"로그인해 주세요\" resume=\"r1\">example.com</item>\n<item>택배 도착</item>\n</result>");
+        assertThat(lastCheck().resumeItems().item("r1").orElseThrow().web()).isEqualTo(webId);
+    }
+
+
+    @Test
     @DisplayName("로그인 줄의 이어 하기를 누르면 정해 둔 글이 대기 줄로 가고, 그 turn 의 입력에 웹 서비스 구역이 들며, 그 turn 의 브라우저 범위는 그 서비스 하나다")
     void resumeOfLoginLineOpensScopedReadTurn() throws InterruptedException {
         webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");

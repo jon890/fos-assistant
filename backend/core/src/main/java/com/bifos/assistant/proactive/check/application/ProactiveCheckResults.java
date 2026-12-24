@@ -185,7 +185,7 @@ class ProactiveCheckResults {
 
     /**
      * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
-     * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 그 줄을 첫 줄 목록 결과 블록 맨 앞에 두고 늘 남긴다. 모델이 모든 멈춘
+     * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 모델이 쓴 줄의 자리를 지키고 빠진 줄만 보태 늘 남긴다. 모델이 모든 멈춘
      * 일을 끝났다고 표시했으면 멈춘 일이 없는 브리핑과 같게 정한다.
      */
     CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context) {

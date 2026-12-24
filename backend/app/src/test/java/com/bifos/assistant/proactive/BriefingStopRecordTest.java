@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 멈춘 일을 받은 브리핑이 답 맨 앞에 그 일을 두고, 답을 남겼을 때만 브리핑 줄에 짚은 일을 적는다(resume-yesterday 스펙 REQ1, REQ3).
+ * 멈춘 일을 받은 브리핑이 답에 그 일을 두고, 답을 남겼을 때만 브리핑 줄에 짚은 일을 적는다(resume-yesterday 스펙 REQ1, REQ3).
  * 멈춘 일을 모으는 쪽은 따로 보고, 여기서는 정해 둔 목록을 넘긴다. 대역 Hermes 가 답한다.
  */
 @BackendIntegrationTest

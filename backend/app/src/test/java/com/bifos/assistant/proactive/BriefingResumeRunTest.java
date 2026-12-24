@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 아침 브리핑이 어제 멈춘 일을 입력에 넣고 답 맨 앞에 두며, 짚은 일은 다음 날 다시 넣지 않는다(resume-yesterday 스펙 REQ1, REQ3, REQ4, REQ5).
+ * 아침 브리핑이 어제 멈춘 일을 입력에 넣고 답에서 짚으며, 짚은 일은 다음 날 다시 넣지 않는다(resume-yesterday 스펙 REQ1, REQ3, REQ4, REQ5).
  */
 @BackendIntegrationTest
 @LongProactiveCheckTimeouts

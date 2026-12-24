@@ -57,11 +57,12 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
-    @DisplayName("멈춘 일이 있으면 브리핑 지시는 자리의 주소를 사용자에게 보이는 줄에 그대로 옮기라고 한다")
+    @DisplayName("멈춘 일이 있으면 브리핑 지시는 순서를 모델에 맡기고, 자리의 주소를 사용자에게 보이는 줄에 그대로 옮기라고 한다")
     void briefingCopiesAddressIntoTheNote() {
         Stop stop = new Stop("r1", "장보기", "네이버 (naver.com) 로그인", Instant.EPOCH, true, List.of("action:r1"), "action:r1", 1L, null);
         String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY.withStops(List.of(stop)));
 
+        assertThat(rules).contains("다른 소식과 함께 사용자 지침과 맥락에 맞는 순서로 놓고").doesNotContain("맨 앞 항목", "받은 순서대로");
         assertThat(rules).contains("멈춘 자리에 이름과 주소가 함께 있으면 그 괄호 안의 주소도 note 에 그대로 옮겨 적고, 주소만 있으면 주소만 적는다.");
     }
 
