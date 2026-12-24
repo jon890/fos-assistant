@@ -58,12 +58,13 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `ReportedProblemInstructions.SECTION` | `CONVERSATION` | | |
 | `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
 | `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
+| `LINKED_RECORDS` | 딸린 기록 맞추기 | `MemoryInstructions.LINKED_RECORDS` | `CONVERSATION`. 이어서 할 일과 같은 판정을 쓴다 | | `linked-change` |
 | `NEXT_STEP_HABIT` | 이어서 할 일 | `MemoryInstructions.NEXT_STEP_HABIT` | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
 | `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
 | `TASK_KNOWLEDGE` | 작업 지식 | `TaskKnowledgeInstructions.SECTION` | 모두 | | `task-knowledge`, `browser-playbook` |
 
 경고 글은 스펙 "범위" 표의 "고칠 때 보이는 경고" 를 그대로 쓰고, 절 목록이 갖는다. "넣는 실행" 의 "모두" 는 `InstructionScope` 셋 모두다.
-"이어서 할 일" 절은 범위만으로 정하지 않는다. 대화 답을 여는 쪽이 사람이 시작한 일인지 판정해 넣거나 빼고, 맡긴 하위 실행에는 넣지 않는다. 관리자 미리보기는 대화 실행에서 이 절을 보인다. 판정은 [이어서 할 일 설계](../../proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기" 가 갖는다.
+"딸린 기록 맞추기" 와 "이어서 할 일" 절은 범위만으로 정하지 않는다. 대화 답을 여는 쪽이 사람이 시작한 일인지 판정해 넣거나 빼고, 맡긴 하위 실행에는 넣지 않는다. 관리자 미리보기는 대화 실행에서 두 절을 보인다. 판정은 [이어서 할 일 설계](../../proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기" 가 갖는다.
 상수는 지금 파일에 그대로 둔다. `test/repo/service-concepts.test.ts` 와 `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다. 승인 카드 상수를 나누면 뒤 테스트의 (파일, 상수) 목록에 둘을 더한다.
 
 ### 조립
