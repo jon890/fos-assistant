@@ -11,7 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;

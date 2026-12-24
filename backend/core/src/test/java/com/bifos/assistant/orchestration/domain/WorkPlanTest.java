@@ -23,7 +23,7 @@ class WorkPlanTest {
         List<Question> questions = IntStream.range(0, 3)
             .mapToObj(index -> new Question("q" + index, "질문" + index, List.of("1", "2", "3", "4", "5", "상관없음")))
             .toList();
-        WorkPlan plan = WorkPlan.of(questions, List.of("가족 넷"), List.of(new Step("숙소를 찾아 비교한다"), new Step("예약 직전까지 한다")), false);
+        WorkPlan plan = WorkPlan.of(questions, List.of("가족 넷"), List.of(new Step("숙소를 찾아 비교한다"), new Step("예약 직전까지 한다")));
 
         assertThat(plan.problems(2)).isEmpty();
     }
@@ -37,7 +37,7 @@ class WorkPlanTest {
         Question sameKey = new Question("room", "방 다시", List.of("한 방"));
         Question fourth = new Question("date", "날짜", List.of("토요일"));
 
-        List<String> problems = WorkPlan.of(List.of(tooManyChips, longChip, sameKey, fourth), List.of(), List.of(new Step(" ")), false)
+        List<String> problems = WorkPlan.of(List.of(tooManyChips, longChip, sameKey, fourth), List.of(), List.of(new Step(" ")))
             .problems(2);
 
         assertThat(problems).anyMatch(text -> text.startsWith("questions: 0~3"))
@@ -50,14 +50,10 @@ class WorkPlanTest {
 
 
     @Test
-    @DisplayName("기한은 시작을 누르지 않았으면 만든 때부터, 「시작 중」 이면 누른 때부터 24시간이고 그 순간부터 지난 것으로 본다")
-    void expiresTwentyFourHoursAfterPlanOrStartRequest() {
-        Instant requested = PLANNED.plus(Duration.ofHours(20));
-
-        assertThat(WorkPlan.expiresAt(PLANNED, null)).isEqualTo(PLANNED.plus(Duration.ofHours(24)));
-        assertThat(WorkPlan.expiresAt(PLANNED, requested)).isEqualTo(requested.plus(Duration.ofHours(24)));
-        assertThat(WorkPlan.expired(PLANNED, null, PLANNED.plus(Duration.ofHours(24)).minusNanos(1000))).isFalse();
-        assertThat(WorkPlan.expired(PLANNED, null, PLANNED.plus(Duration.ofHours(24)))).isTrue();
-        assertThat(WorkPlan.expired(PLANNED, requested, PLANNED.plus(Duration.ofHours(30)))).as("누른 뒤 10시간이다").isFalse();
+    @DisplayName("기한은 마지막으로 만들거나 고친 때부터 24시간이고 그 순간부터 지난 것으로 본다")
+    void expiresTwentyFourHoursAfterPlanned() {
+        assertThat(WorkPlan.expiresAt(PLANNED)).isEqualTo(PLANNED.plus(Duration.ofHours(24)));
+        assertThat(WorkPlan.expired(PLANNED, PLANNED.plus(Duration.ofHours(24)).minusNanos(1000))).isFalse();
+        assertThat(WorkPlan.expired(PLANNED, PLANNED.plus(Duration.ofHours(24)))).isTrue();
     }
 }

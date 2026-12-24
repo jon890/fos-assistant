@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
+import com.bifos.assistant.browser.login.application.dto.WorkLoginAttempt;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
@@ -293,7 +294,7 @@ public class BrowserRelogin {
             }
             return Relogin.skipped(site);
         }
-        Optional<WorkLogins.Attempt> attempt = works.begin(browserKey, site);
+        Optional<WorkLoginAttempt> attempt = works.begin(browserKey, site);
         if (attempt.isEmpty()) {
             // 이 일이 자동으로 로그인할 기회를 다 썼거나 앞 시도의 결과를 모른다. 카드로 넘긴다
             savedLogins.record(browserKey.userId(), site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);

@@ -63,7 +63,6 @@ public class McpToolCatalog {
         Map.entry("agent_report", "Report whether delegated work achieved its goal, the summary and changed fields."),
         Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
         Map.entry("agent_ask_answer", "Pass the user chat answer to a question a delegated agent is waiting on."),
-        Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
         Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),

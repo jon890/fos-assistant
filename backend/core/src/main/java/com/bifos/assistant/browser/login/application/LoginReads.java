@@ -41,7 +41,7 @@ import tools.jackson.databind.JsonNode;
  */
 @Component
 @RequiredArgsConstructor
-class LoginReads {
+public class LoginReads {
 
     /** 읽기 식의 요소 번호를 함께 보낼 수 있는 상한이다. 서비스가 받는 상한과 같다. */
     static final int MAX_REFS = 32;
@@ -74,7 +74,7 @@ class LoginReads {
      *
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
      */
-    <T> Optional<T> with(BrowserKey browserKey, Function<Target, T> work) {
+    public <T> Optional<T> with(BrowserKey browserKey, Function<Target, T> work) {
         Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return Optional.empty();
@@ -95,7 +95,7 @@ class LoginReads {
 
 
     /** 최상위 판정만 읽는다. http 이거나 공개 웹 주소가 아닌 화면은 서비스가 거절해 던진다. */
-    LoginTopRead top(Target target, String tab, String purpose, String caller) {
+    public LoginTopRead top(Target target, String tab, String purpose, String caller) {
         return top(service.call(target, Action.READ, caller, Map.of("tabId", tab, "purpose", purpose)));
     }
 
@@ -116,7 +116,7 @@ class LoginReads {
      * 최상위 호스트를 아는 화면을 읽는다. 간편인증 창({@code auth})은 판정만 먼저 읽을 수 없어 이 길로 읽는다. {@code authRefs} 를 주면 서비스가 간편인증
      * 범위를 함께 정하고, 최상위와 출처가 같은 문서만 읽는다.
      */
-    LoginServiceScreen readAt(Target target, String tab, String purpose, String host, List<String> refs, List<String> authRefs, String caller) {
+    public LoginServiceScreen readAt(Target target, String tab, String purpose, String host, List<String> refs, List<String> authRefs, String caller) {
         Map<String, Object> request = new HashMap<>(Map.of("tabId", tab, "purpose", purpose, "site", site(host), "host", host));
         if (!refs.isEmpty()) {
             request.put("refs", refs.stream().distinct().limit(MAX_REFS).toList());

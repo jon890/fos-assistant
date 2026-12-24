@@ -1376,16 +1376,14 @@ class McpBrowserTabToolsTest {
         jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", conversation.id());
         var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "발목 밴드 주문서까지 준비해 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET question_message_id = ?, last_choice = FALSE WHERE id = ?", question.id(), run.id());
-        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비")), true).withPurchasePreparation();
+        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비"))).withPurchasePreparation();
         var task = store.locked(dad.id(), now -> store.insertRows(null, 0, dad.id(), conversation.id(), run.id(), null,
             UUID.randomUUID().toString(), List.of(new NewSubtask("주문서 준비", run.agentId(), "주문서를 열고 넘긴다", List.of())),
             "발목 밴드 구매", now, json.writeValueAsString(plan)).getFirst());
-        var start = starts.request(current(dad), conversation.id(), task.id(), task.plannedAt(), Map.of(), () -> {
-        }).orElseThrow();
-        // 로그인 확인 뒤의 대기와 실행 연결을 직접 진행해 비서 대역이 답을 끝내기 전에 도구를 호출한다.
+        // 대기와 실행 연결을 직접 진행해 비서 대역이 답을 끝내기 전에 도구를 호출한다.
         root = task.correlationSessionId();
         store.locked(dad.id(), now -> {
-            assertThat(tasks.queuePlan(task.id(), start.requestedAt(), now.minus(WorkPlan.TTL), now)).isOne();
+            assertThat(tasks.startPlan(task.id(), task.plannedAt(), now.minus(WorkPlan.TTL), now)).isOne();
             assertThat(tasks.start(task.id(), now)).isOne();
             var child = executions.save(AgentExecution.builder().userId(dad.id()).agentId(run.agentId()).conversationId(conversation.id())
                 .parentExecutionId(run.id()).rootExecutionId(run.id()).profileName(PROFILE).hermesSessionId(root)

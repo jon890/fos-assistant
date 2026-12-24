@@ -36,7 +36,7 @@ class McpPlanCalls {
     private static final int STEPS_PARSE_MAX = 50;
     /** 받는 질문과 칩 수의 겉 상한이다. 상한을 넘는 목록은 도구가 고칠 칸을 담아 거절한다. */
     private static final int LIST_PARSE_MAX = 20;
-    private static final Set<String> FIELDS = Set.of("preview", "plan_only", "steps", "work_id", "title", "questions", "known", "login_check", "with_user_message");
+    private static final Set<String> FIELDS = Set.of("preview", "plan_only", "steps", "work_id", "title", "questions", "known", "with_user_message");
     private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "summary", "agent_code", "task", "after");
     private static final Set<String> QUESTION_FIELDS = Set.of("key", "label", "chips");
     private static final String WORK_ID = "work_id";
@@ -57,11 +57,10 @@ class McpPlanCalls {
         JsonNode title = present(arguments.get("title"));
         JsonNode original = present(arguments.get("with_user_message"));
         JsonNode planOnly = present(arguments.get("plan_only"));
-        JsonNode loginCheck = present(arguments.get("login_check"));
         if (!enabled() || !FIELDS.containsAll(arguments.propertyNames()) || !arguments.path("preview").isBoolean()
             || !arguments.path("preview").asBoolean() || steps == null || !steps.isArray() || steps.isEmpty() || steps.size() > STEPS_PARSE_MAX
             || original != null && !original.isBoolean() || planOnly != null && !planOnly.isBoolean()
-            || workId != null && !isLong(workId) || title != null && !title.isString() || loginCheck != null && !loginCheck.isBoolean()) {
+            || workId != null && !isLong(workId) || title != null && !title.isString()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         List<PlanStep> parsed = new ArrayList<>();
@@ -78,19 +77,9 @@ class McpPlanCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String workTitle = title == null || title.asString().isBlank() ? null : WorkStep.nameOf(title.asString(), WorkDelegations.NAME_MAX_CHARS);
-        PlanDraft draft = new PlanDraft(parsed, questions.get(), known.get(), loginCheck != null && loginCheck.asBoolean(),
+        PlanDraft draft = new PlanDraft(parsed, questions.get(), known.get(),
             workId == null ? null : workId.longValue(), workTitle, original != null && original.asBoolean());
         return response(id, tools.delegateSteps(caller, draft, planOnly != null && planOnly.asBoolean()));
-    }
-
-
-    /** 로그인 확인을 마친 계획을 시작한다. */
-    Map<String, Object> start(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode workId = arguments.get(WORK_ID);
-        if (!enabled() || arguments.size() != 1 || workId == null || !isLong(workId)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.start(caller, workId.longValue()));
     }
 
 

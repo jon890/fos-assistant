@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.WorkLoginAttempt;
 import com.bifos.assistant.browser.login.application.port.WorkLoginRecords;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.WorkLoginLog;
@@ -24,41 +25,36 @@ public class WorkLogins {
     private static final String SIMPLE_AUTH = "simple-auth:";
     private final WorkLoginRecords records;
 
-    /** 시작한 시도 하나다. 끝나면 {@link #finish} 나 {@link #undo} 를 부른다. */
-    public record Attempt(BrowserKey browserKey, String site, String id) {
-    }
-
-
     /** 자동 로그인을 시작한다. 기회를 이미 썼으면 비어 있다. */
-    public Optional<Attempt> begin(BrowserKey browserKey, String site) {
+    public Optional<WorkLoginAttempt> begin(BrowserKey browserKey, String site) {
         return start(browserKey, LoginSites.key(site));
     }
 
 
     /** 저장한 본인 정보로 간편인증을 자동으로 청하기 시작한다. */
-    public Optional<Attempt> beginSimpleAuth(BrowserKey browserKey, String site) {
+    public Optional<WorkLoginAttempt> beginSimpleAuth(BrowserKey browserKey, String site) {
         return start(browserKey, SIMPLE_AUTH + LoginSites.key(site));
     }
 
 
-    public void finish(Attempt attempt, boolean done) {
+    public void finish(WorkLoginAttempt attempt, boolean done) {
         write(attempt, "finish", log -> log.finish(attempt.site(), attempt.id(), done));
     }
 
 
     /** 값을 넣기 전에 그만뒀다. 기회를 쓰지 않은 것으로 되돌린다. */
-    public void undo(Attempt attempt) {
+    public void undo(WorkLoginAttempt attempt) {
         write(attempt, "undo", log -> log.undo(attempt.site(), attempt.id()));
     }
 
 
-    private Optional<Attempt> start(BrowserKey browserKey, String site) {
-        Attempt attempt = new Attempt(browserKey, site, UUID.randomUUID().toString());
+    private Optional<WorkLoginAttempt> start(BrowserKey browserKey, String site) {
+        WorkLoginAttempt attempt = new WorkLoginAttempt(browserKey, site, UUID.randomUUID().toString());
         return write(attempt, "begin", log -> log.begin(site, attempt.id())) ? Optional.of(attempt) : Optional.empty();
     }
 
 
-    private boolean write(Attempt attempt, String what, Function<WorkLoginLog, Optional<WorkLoginLog>> change) {
+    private boolean write(WorkLoginAttempt attempt, String what, Function<WorkLoginLog, Optional<WorkLoginLog>> change) {
         try {
             return records.change(attempt.browserKey(), json -> change.apply(WorkLoginLog.parse(json)).map(WorkLoginLog::toJson));
         } catch (RuntimeException ex) {

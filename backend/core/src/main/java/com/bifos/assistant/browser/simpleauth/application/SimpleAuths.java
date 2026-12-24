@@ -3,8 +3,8 @@ package com.bifos.assistant.browser.simpleauth.application;
 import com.bifos.assistant.browser.login.application.WorkLogins;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
-import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
+import com.bifos.assistant.browser.login.application.dto.WorkLoginAttempt;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -99,7 +99,7 @@ public class SimpleAuths {
         private boolean usedSaved;
         private Long workLogId;
         /** 이 일이 쓴 자동 요청 기회다. 사람이 누른 요청이면 null 이다. */
-        private WorkLogins.Attempt attempt;
+        private WorkLoginAttempt attempt;
         private String notice;
 
 
@@ -166,7 +166,7 @@ public class SimpleAuths {
 
 
     private SimpleAuthCardState submit(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId,
-        WorkLogins.Attempt attempt) {
+        WorkLoginAttempt attempt) {
         try {
             if (closed.containsKey(key)) {
                 throw closedCard();
@@ -216,7 +216,7 @@ public class SimpleAuths {
         if (!saved(browserKey.userId(), site, plan)) {
             return false;
         }
-        Optional<WorkLogins.Attempt> attempt = works.beginSimpleAuth(browserKey, site);
+        Optional<WorkLoginAttempt> attempt = works.beginSimpleAuth(browserKey, site);
         if (attempt.isEmpty()) {
             return false;
         }

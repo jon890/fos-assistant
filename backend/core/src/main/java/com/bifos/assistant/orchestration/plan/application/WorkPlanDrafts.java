@@ -87,7 +87,7 @@ public class WorkPlanDrafts {
         }
         List<PlanStep> ordered = checked.order().stream().map(written::get).toList();
         WorkPlan plan = WorkPlan.of(draft.questions(), draft.known(),
-            ordered.stream().map(step -> new WorkPlan.Step(step.summary() == null ? null : step.summary().strip())).toList(), draft.loginCheck());
+            ordered.stream().map(step -> new WorkPlan.Step(step.summary() == null ? null : step.summary().strip())).toList());
         List<String> problems = plan.problems(ordered.size());
         if (!problems.isEmpty()) {
             return WorkCreated.refused(Refusal.INVALID_STEPS, "계획의 칸을 고쳐 다시 부른다: " + String.join(", ", problems));

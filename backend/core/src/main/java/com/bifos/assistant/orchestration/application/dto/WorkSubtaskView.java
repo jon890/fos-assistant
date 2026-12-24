@@ -37,7 +37,6 @@ public record WorkSubtaskView(
     Instant createdAt,
     String workTitle,
     SubtaskReport report,
-    Instant startRequestedAt,
     Instant movedAt, boolean startFailurePending) {
 
     public WorkSubtaskView {

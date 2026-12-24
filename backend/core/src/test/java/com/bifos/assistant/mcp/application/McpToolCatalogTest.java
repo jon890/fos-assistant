@@ -276,8 +276,8 @@ class McpToolCatalogTest {
         List<Map<String, Object>> plain = catalog.tools();
         List<Map<String, Object>> planned = catalog.tools();
 
-        assertThat(plain).extracting(tool -> tool.get("name")).doesNotContain("agent_plan_start");
-        assertThat(schema(planned, "agent_plan_start").get("required")).isEqualTo(List.of("work_id"));
+        assertThat(planned).extracting(tool -> tool.get("name")).as("시작은 서버가 하므로 켜도 도구가 늘지 않는다")
+            .containsExactlyElementsOf(plain.stream().map(tool -> tool.get("name")).toList());
         Map<String, Object> plainSteps = schema(plain, "agent_delegate_steps");
         assertThat((Map<String, Object>)plainSteps.get("properties")).doesNotContainKey("preview").doesNotContainKey("questions");
         assertThat((List<String>)stepItems(plainSteps).get("required")).contains("agent_code");
@@ -285,7 +285,7 @@ class McpToolCatalogTest {
         assertThat(description(plain, "agent_delegate_steps")).doesNotContain("계획 카드");
 
         Map<String, Object> plannedSteps = schema(planned, "agent_delegate_steps");
-        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known", "login_check");
+        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known").doesNotContainKey("login_check");
         assertThat((List<String>)stepItems(plannedSteps).get("required")).doesNotContain("agent_code");
         var plannedStepFields = (Map<String, Object>)stepItems(plannedSteps).get("properties");
         assertThat(plannedStepFields).containsKeys("summary", "purchase_scope");

@@ -206,7 +206,7 @@ class DeployCheckObserver {
 
     boolean hasUnstartedPlan(Long conversationId) {
         return works.ofConversation(conversationId).stream()
-            .anyMatch(line -> line.status() == SubtaskStatus.PLANNED && line.startRequestedAt() == null);
+            .anyMatch(line -> line.status() == SubtaskStatus.PLANNED);
     }
 
 
@@ -229,7 +229,7 @@ class DeployCheckObserver {
         }
         // 줄만 서고 실행이 아직 없는 하위 작업도 있으므로 마무리하지 않은 일이 있으면 끝나지 않았다
         if (lines.stream().anyMatch(line -> line.workFinishedAt() == null && line.workStoppedAt() == null
-            && (line.status() != SubtaskStatus.PLANNED || line.startRequestedAt() != null))) {
+            && line.status() != SubtaskStatus.PLANNED)) {
             return false;
         }
         // 실행을 만들기 전에 실패한 일은 실행 줄이 없어 아래 조건에 보이지 않는다. 그 까닭을 전하는 자동 turn 이 아직 남았다

@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.application.dto.WorkLoginAttempt;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -119,9 +120,9 @@ public class SavedLoginFill {
             || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             return Optional.empty();
         }
-        WorkLogins.Attempt attempt = null;
+        WorkLoginAttempt attempt = null;
         if (count) {
-            Optional<WorkLogins.Attempt> begun = works.begin(entry.browserKey, accountSite);
+            Optional<WorkLoginAttempt> begun = works.begin(entry.browserKey, accountSite);
             if (begun.isEmpty()) {
                 return Optional.empty();
             }
@@ -157,14 +158,14 @@ public class SavedLoginFill {
     }
 
 
-    private void finish(WorkLogins.Attempt attempt, boolean done) {
+    private void finish(WorkLoginAttempt attempt, boolean done) {
         if (attempt != null) {
             works.finish(attempt, done);
         }
     }
 
 
-    private void undo(WorkLogins.Attempt attempt) {
+    private void undo(WorkLoginAttempt attempt) {
         if (attempt != null) {
             works.undo(attempt);
         }

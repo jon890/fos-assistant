@@ -118,7 +118,7 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
 
     private DelegatedSubtask plan(AgentExecution origin, Long workId, PurchaseScope scope) {
         var step = new PlanStep("shop", "쇼핑", "상품을 찾는다", WORKER, "컵을 찾는다", List.of(), scope);
-        var saved = drafts.save(dad, origin, "plan-" + UUID.randomUUID(), new PlanDraft(List.of(step), List.of(), List.of(), false, workId, null));
+        var saved = drafts.save(dad, origin, "plan-" + UUID.randomUUID(), new PlanDraft(List.of(step), List.of(), List.of(), workId, null));
         assertThat(saved.accepted()).as("%s", saved).isTrue();
         return row(saved.workId(), 0);
     }
