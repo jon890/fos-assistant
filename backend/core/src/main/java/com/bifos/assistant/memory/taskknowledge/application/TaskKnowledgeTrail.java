@@ -1,11 +1,17 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import java.util.stream.Collectors;
+import java.util.List;
+import java.time.Instant;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,14 +20,66 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TaskKnowledgeTrail {
+    /** Hermes 가 도구 시작 사건에 적는 읽기 도구의 이름이다. */
+    public static final String READ_TOOL = "mcp__fos_assistant__task_knowledge_read";
+    private static final String READ = "TASK_KNOWLEDGE_READ";
+    private static final String INTERNAL = "internal";
+    private static final String EXTERNAL = "external";
+
     private final ServicePlaybooks playbooks;
     private final ExecutionContextSourceWriter sources;
     private final ExecutionToolOutcomes trees;
     private final ExecutionContextSourceRepository recorded;
+    private final ExecutionEventRepository events;
 
 
     public Set<String> readsOf(Long rootExecutionId) {
         return new HashSet<>(recorded.taskKnowledgeRefs(trees.treeIds(rootExecutionId)));
+    }
+
+
+    /** 그 대화가 읽은 참조다. 앞 답에서 읽은 제안대로 이어서 일하다 막힌 것도 적을 때 쓴다. 중지되거나 실패한 실행이 읽은 것은 뺀다. */
+    public Set<String> readsInConversation(Long conversationId) {
+        return new HashSet<>(recorded.refsInConversation(conversationId, READ));
+    }
+
+
+    /**
+     * 그 대화가 읽은 참조를 중지되거나 실패한 실행의 것까지 낸다. 다음 답이 그 맥락을 이어받아 새 제안에 옮겨 적었을 수 있는지 볼 때 쓴다.
+     *
+     * @param since 이 시각부터 본다. null 이면 대화 전체다
+     */
+    public Set<String> allReadsInConversation(Long conversationId, Instant since) {
+        return new HashSet<>(recorded.refsInConversationOfAnyStatus(conversationId, READ, since == null ? Instant.EPOCH : since));
+    }
+
+
+    /**
+     * 그 대화의 작업 지식 읽기가 모두 바깥 글 없이 끝났는가. 읽을 때 남긴 값으로 정하므로 그 뒤 주인이 고치거나 제안이 닫혀도 바뀌지 않는다
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지 세는 법").
+     *
+     * <p>호출 id 는 실행 사이에서 겹칠 수 있어 실행 번호와 함께 짝짓는다. 시작한 호출보다 남긴 줄이 적으면 기록이 실패한 것이라 바깥 글로 본다.
+     *
+     * @param since 이 시각부터 본다. null 이면 대화 전체다
+     */
+    public boolean readOnlyInternal(Long conversationId, Instant since) {
+        Instant from = since == null ? Instant.EPOCH : since;
+        List<ExecutionContextSource> origins = recorded.taskKnowledgeOriginsInConversation(conversationId, from);
+        if (origins.stream().anyMatch(row -> !INTERNAL.equals(row.sourceRef()))) {
+            return false;
+        }
+        Map<ReadCall, Long> internal = origins.stream()
+            .collect(Collectors.groupingBy(row -> new ReadCall(row.executionId(), row.toolCallId()), Collectors.counting()));
+        return events.toolStartsInConversation(conversationId, from, READ_TOOL).stream()
+            .collect(Collectors.groupingBy(event -> new ReadCall(event.executionId(), event.toolCallId()), Collectors.counting()))
+            .entrySet().stream()
+            .allMatch(started -> started.getKey().callId() != null && internal.getOrDefault(started.getKey(), 0L) >= started.getValue());
+    }
+
+
+    /** 읽기 호출 하나가 돌려준 글에 바깥 글이 섞였을 수 있는지를 남긴다. 호출마다 한 줄이다. */
+    public void origin(Long executionId, boolean external, String callId) {
+        sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_ORIGIN", external ? EXTERNAL : INTERNAL, "NONE", "UNKNOWN"), callId);
     }
 
 
@@ -31,7 +89,7 @@ public class TaskKnowledgeTrail {
 
 
     public void read(Long executionId, String ref, String version, String mode, String callId) {
-        sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_READ", ref + "@" + version, mode, "UNKNOWN"), callId);
+        sources.append(executionId, new ContextSourceRef(READ, ref + "@" + version, mode, "UNKNOWN"), callId);
     }
 
 
@@ -57,5 +115,9 @@ public class TaskKnowledgeTrail {
 
     private void visit(Long executionId, String site) {
         sources.appendOnce(executionId, new ContextSourceRef("TASK_SITE_VISIT", site, "NONE", "UNKNOWN"));
+    }
+
+
+    private record ReadCall(Long executionId, String callId) {
     }
 }

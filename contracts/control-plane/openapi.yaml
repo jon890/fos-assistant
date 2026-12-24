@@ -1,8 +1,14 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 43.1.0
+  version: 44.4.0
   description: |
+    44.4.0 은 연결 상태 응답(`ConnectionView`)에 `lastUsedAt` 을 더한다. 비서가 그 연결의 도구를 마지막으로 성공해 쓴 시각이고, 쓴 적이 없으면 `null` 이다.
+    44.3.0 은 `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 이 화면을 넘긴 카드의 번호 `handoffId` 를 받는다. 주면 그 카드가 가리키는 브라우저만 열고 입력한다. 남의 카드, 닫힌 카드, 다른 카드로 연 화면은 `BROWSER_SCREEN_CLOSED` 다.
+    44.2.0 은 로그인 카드 응답에 낸 값을 사이트에 넣지 않은 까닭(refusedReason)을 선택 항목으로 추가한다.
+    44.1.1 은 첨부 원본 조회(`/internal/hermes/attachment-inspect`)의 200 응답 설명에, 바이트 한도를 넘는 JPEG 와 PNG 결과는 화소를 그대로 둔 JPEG 로 압축해 돌려준다고 적는다.
+    44.1.0 은 내 정보 응답에 고른 테마 팩 이름 `themePack` 을 더하고, 요청자의 팩을 저장하는 `PUT /api/v1/me/theme-pack` 을 더한다.
+    44.0.0 은 작업 지식 목록이 사이트별 overlay 줄과 내 검토 전 제안, 주제 요령을 나눠 내고 overlay 수정은 `lines` 를 받으며, 공용으로 제안하는 경로와 합치기를 없애고 제안을 거두는 `DELETE /api/v1/task-knowledge/proposals/{id}` 와 관리자 제안의 `sectionChanged` 를 더하며, 공용 정리 까닭에서 더 내지 않는 `OVERLAP` 을 뺀다.
     43.1.0 은 일 카드 응답에 `orderExecutionId` 를 더한다. `/` 스킬로 맡겨 답이 없는 카드를 다른 답의 카드와 만든 순서로 놓는 값이다.
     43.0.0 은 오래 열어 둔 화면이 새 값을 덮지 않게, 예약 작업 고치기는 `baseHash`, 기억 고치기는 `expectedRevision` 을 필수로 받고, 대화의 기억 기록 응답에 돌려보낼 버전 번호 `revision` 을 싣고, 도구 하나만 켜고 끄는 `PUT …/tools/{name}/enabled` 두 경로를 더한다.
     42.3.0 은 보내기와 대기 메시지 요청에 사용자가 「고칠게요」 를 누른 계획을 가리키는 선택 칸 `planWorkId` 를 더합니다.
@@ -451,8 +457,8 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1review'
   /api/v1/task-knowledge/{id}/revisions:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
-  /api/v1/task-knowledge/{id}/propose:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1propose'
+  /api/v1/task-knowledge/proposals/{id}:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1proposals~1{id}'
   /api/v1/memory-documents:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents'
   /api/v1/memory-documents/{id}:
@@ -677,6 +683,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+  /api/v1/me/theme-pack:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:
     $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:

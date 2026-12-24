@@ -10,6 +10,7 @@ import {
 import {
   FakeToss,
   credentials,
+  record,
   stockInfo,
   sampleOrder,
   tool,
@@ -147,7 +148,7 @@ for (const [amount, target] of [
             currency: "USD",
             expected_order: expectedOrder(original),
           }
-        : (prepared.body.executionArgs as any);
+        : record(prepared.body.executionArgs);
       if (unsupported) {
         expect(prepared.body).toEqual(invalid);
         expect(() => tradingBody("modify_order", args)).toThrow(
@@ -212,7 +213,7 @@ for (const name of ["modify_order", "cancel_order"] as const) {
         args: model,
       });
       expect(prepared.result.isError).toBeUndefined();
-      const args = prepared.body.executionArgs as any;
+      const args = record(prepared.body.executionArgs);
       const destination = `/api/v1/orders/old/${name === "modify_order" ? "modify" : "cancel"}`;
       fake.on("POST", destination, { result: { orderId: "old" } });
       execute = await connect(root, fake.url, claims.authority(name, args));
@@ -285,12 +286,13 @@ test("지정가 원주문에 orderAmount 가 채워져 와도 취소 준비→Py
       args: model,
     });
     expect(prepared.result.isError).toBeUndefined();
-    const args = prepared.body.executionArgs as any;
-    const summary = prepared.body.summary as any;
-    expect(args.expected_order.orderAmount).toBeNull();
-    expect(args.expected_order.price).toBe("12");
+    const args = record(prepared.body.executionArgs);
+    const summary = record(prepared.body.summary);
+    const expectedArgs = record(args.expected_order);
+    expect(expectedArgs.orderAmount).toBeNull();
+    expect(expectedArgs.price).toBe("12");
     expect(summary.orderAmount).toBeNull();
-    expect(summary.original.orderAmount).toBeNull();
+    expect(record(summary.original).orderAmount).toBeNull();
     await consume(root, prepared.body, model, "cancel_order");
     fake.on("POST", "/api/v1/orders/old/cancel", {
       result: { orderId: "old-cancel" },
