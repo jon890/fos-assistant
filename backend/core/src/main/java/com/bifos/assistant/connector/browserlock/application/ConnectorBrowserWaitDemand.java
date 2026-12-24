@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.action.application;
+package com.bifos.assistant.connector.browserlock.application;
 
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;

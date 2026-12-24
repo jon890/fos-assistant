@@ -10,7 +10,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.port.PaymentWrappingTabs;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
-import com.bifos.assistant.connector.action.application.ConnectorBrowserWaitDemand;
+import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserWaitDemand;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
