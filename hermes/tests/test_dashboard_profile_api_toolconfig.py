@@ -1,6 +1,8 @@
 """dashboard-profile-api 의 toolconfig 분기를 검사한다."""
 
 import os
+import sys
+import types
 import yaml
 from unittest.mock import patch
 from dashboard_profile_api_support import fake_platform_tools
@@ -58,6 +60,13 @@ class ProfileApiToolconfigTest(support.ProfileApiRouteTest):
         self.assertEqual(self.request("/api/tools/toolsets", "POST", token="valid"), 401)
         self.assertEqual(self.request("/api/config", "GET", token="valid"), 401)
         self.assertEqual(self.request("/api/config", "PUT", cookie=True, body=body), 200)
+
+    def test_old_toolsets_module_is_read_when_the_new_one_is_absent(self):
+        """새 이름이 없는 버전에서는 도구 저장이 옛 이름의 toolset 표를 읽는다."""
+        old = types.ModuleType("toolsets")
+        old.TOOLSETS = sys.modules["tools.toolsets"].TOOLSETS
+        with patch.dict(sys.modules, {"tools.toolsets": None, "toolsets": old}):
+            self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.toolset_body()), 200)
 
     def test_toolset_update_without_sandbox_keeps_approval_policy(self):
         """실행 공간 도구를 켜지 않은 profile 은 Hermes 의 기존 승인 설정을 유지한다."""

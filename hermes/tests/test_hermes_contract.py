@@ -69,6 +69,13 @@ def _absolute_imports(tree):
                 yield node.module, alias.name, alias.asname or alias.name
 
 
+def _fallback_imports(tree):
+    """옮긴 모듈의 새 이름과 함께 둔 옛 이름 import 를 `(옛 모듈, 이름)` 으로 돌려준다."""
+    imports = {(module, name) for module, name, _ in _absolute_imports(tree)}
+    old = {(contract.DASHBOARD_MOVED[module], name) for module, name in imports if module in contract.DASHBOARD_MOVED}
+    return old & imports
+
+
 def _plugin_uses(tree):
     """plugin 이 쓰는 Hermes 이름과, 그 이름을 부른 모양의 목록을 돌려준다.
 
@@ -81,8 +88,10 @@ def _plugin_uses(tree):
             attrs.setdefault(node.value.id, set()).add(node.attr)
 
     bound = {}
+    # 옛 이름 import 는 새 이름의 대신이다. 같은 지역 이름에 묶여 새 이름을 덮지 않게 뺀다
+    fallbacks = _fallback_imports(tree)
     for module, name, local in _absolute_imports(tree):
-        if not _is_hermes(module):
+        if not _is_hermes(module) or (module, name) in fallbacks:
             continue
         if name is None:
             for attr in attrs.get(local, ()) or ("*",):
@@ -211,13 +220,21 @@ class PluginDeclarationTest(unittest.TestCase):
         cls.used = set()
         cls.calls = {}
         cls.attrs = {}
+        cls.fallbacks = set()
         for tree in cls.trees.values():
             used, calls, attrs = _plugin_uses(tree)
+            cls.fallbacks |= _fallback_imports(tree)
             cls.used |= used
             for key, shapes in calls.items():
                 cls.calls.setdefault(key, set()).update(shapes)
             for name, values in attrs.items():
                 cls.attrs.setdefault(name, set()).update(values)
+
+    def test_moved_modules_keep_their_old_name_as_fallback(self):
+        """옮긴 모듈은 새 이름 옆에 옛 이름을 함께 두는지 본다. 선언만 남고 코드에서 사라진 짝도 잡는다."""
+        expected = {(old, name) for new, old in contract.DASHBOARD_MOVED.items()
+                    for module, name in contract.SYMBOLS if module == new}
+        self.assertEqual(expected, self.fallbacks, "hermes_contract.DASHBOARD_MOVED 를 코드에 맞춘다")
 
     def test_imports_are_known(self):
         known = set(sys.stdlib_module_names) | contract.HERMES_PACKAGES | contract.THIRD_PARTY_PACKAGES
@@ -633,8 +650,8 @@ class HermesSourceTest(unittest.TestCase):
             return methods[0]
         return node
 
-    def test_fos_ctx_imports_reach_definitions(self):
-        """fos-ctx 가 import 하는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다."""
+    def moved_modules(self):
+        """업스트림이 옮긴 모듈의 {옛 이름: 새 이름} 표다. 연결 장치가 없어진 버전에는 없다."""
         table = self.root / "hermes_agent" / "compat" / "moves.py"
         moves = {}
         if table.is_file():
@@ -642,13 +659,30 @@ class HermesSourceTest(unittest.TestCase):
                 if isinstance(node, ast.Dict):
                     moves.update({key.value: value.value for key, value in zip(node.keys, node.values)
                                   if isinstance(key, ast.Constant) and isinstance(value, ast.Constant)})
+        return moves
+
+    def assert_current_name(self, module, moves):
+        parts = module.split(".")
+        old = [".".join(parts[:size]) for size in range(1, len(parts) + 1) if ".".join(parts[:size]) in moves]
+        self.assertEqual([], old, "옮긴 모듈의 옛 이름이다. 새 이름을 쓴다")
+
+    def test_dashboard_imports_are_current_names(self):
+        """dashboard plugin 의 선언이 옮긴 모듈의 옛 이름이 아니고, 옛 이름 짝이 이동표와 같은지 본다."""
+        moves = self.moved_modules()
+        for module in sorted({module for module, _ in contract.SYMBOLS}):
+            with self.subTest(module=module):
+                self.assert_current_name(module, moves)
+        for new, old in contract.DASHBOARD_MOVED.items():
+            with self.subTest(old=old):
+                self.assertEqual(new, moves.get(old), "업스트림의 이동표가 %s 를 %s 로 넘기지 않는다" % (old, new))
+
+    def test_fos_ctx_imports_reach_definitions(self):
+        """fos-ctx 가 import 하는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다."""
+        moves = self.moved_modules()
         for module, names in contract.FOS_CTX_IMPORTS.items():
             with self.subTest(module=module):
-                parts = module.split(".")
-                old = [".".join(parts[:size]) for size in range(1, len(parts) + 1)
-                       if ".".join(parts[:size]) in moves]
-                self.assertEqual([], old, "옮긴 모듈의 옛 이름이다. 새 이름을 쓴다")
-                base = self.root.joinpath(*parts)
+                self.assert_current_name(module, moves)
+                base = self.root.joinpath(*module.split("."))
                 direct = next((path for path in (base.with_suffix(".py"), base / "__init__.py") if path.is_file()), None)
                 self.assertIsNotNone(direct, "%s 의 파일이 없다" % module)
                 self.assertEqual(direct, self.module_path(module), "%s 는 연결 파일이다. 옮긴 이름을 쓴다" % module)

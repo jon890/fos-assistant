@@ -87,7 +87,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 | 대상 | 달라진 것과 적용 |
 | --- | --- |
-| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. fos-ctx 의 import 는 새 이름을 먼저 부르고(`moved_modules.py`), `FOS_CTX_IMPORTS` 의 계약 테스트는 연결 파일을 실패로 본다. `dashboard-profile-api` 의 `toolsets` import 는 옛 이름으로 남아 있어 v0.27.0 전에 바꾼다. 다른 계약 선언은 새 위치를 가리킨다 |
+| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 새 이름을 먼저 부르고, 계약 테스트는 옛 이름의 선언을 실패로 본다. 계약 선언은 새 위치를 가리킨다 |
 | MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
 | 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
 | 내장 도구 | `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |

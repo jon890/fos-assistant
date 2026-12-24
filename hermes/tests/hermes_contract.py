@@ -26,7 +26,8 @@ PROVIDER_PLUGIN_REPOSITORY = "https://github.com/NousResearch/hermes-official-pl
 PROVIDER_PLUGIN_COMMIT = "f8af18119e300bcc4bc6afaa49058ece21fc52d2"
 
 # plugin 이 import 하는 최상위 이름 중 Hermes 의 것이다. 이 이름으로 시작하는 import 는 모두 아래 표에 있어야 한다.
-HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "plugins", "agent"})
+HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "tools", "plugins",
+                             "agent"})
 # plugin 이 import 해도 되는 제3자 패키지다. 표준 라이브러리와 이것과 Hermes 밖의 import 가 생기면 시험이 실패한다.
 # Hermes 의 다른 최상위 패키지(`agent`, `tools` 등)를 쓰기 시작하면 HERMES_PACKAGES 에 더하고 지점을 선언한다.
 # GIF/WebP helper는 Hermes core가 이미 고정한 Pillow를 쓴다. 새 의존성을 추가하지 않는다.
@@ -114,7 +115,7 @@ SYMBOLS = {
     ("hermes_cli.tools_config", "_coerce_platform_toolsets_value"): Call(positional=2),
     ("hermes_cli.tools_config", "PLATFORMS"): Value(),
     ("hermes_cli.web_server_profiles", "_config_profile_scope"): Call(positional=1),
-    ("toolsets", "TOOLSETS"): Value(),
+    ("tools.toolsets", "TOOLSETS"): Value(),
     # 개인 구독 토큰을 쓰기 전에 쓸 설정으로 사진 두 판정을 부른다(Claude 구독 설계 「보조 호출과 하위 에이전트」 의 사진 입력).
     # 둘 가운데 하나라도 원본 전달이 아니면 Hermes 가 사진을 보조 vision 호출로 다른 provider 에 보낸다.
     ("agent.image_routing", "decide_image_input_mode"): Call(positional=3, returns="str"),
@@ -488,6 +489,10 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 # 위 두 곳이 부르는 함수다. 받은 식별 칸을 그대로 `handle_function_call` 에 넘긴다.
 TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
+
+# Hermes 가 옮긴 모듈 가운데 dashboard plugin 이 부르는 것의 {새 이름: 옛 이름} 이다. `SYMBOLS` 는 새 이름만 선언한다.
+# plugin 은 새 이름이 없는 버전에서만 옛 이름을 import 한다. 옛 이름의 연결은 v0.27.0 에서 없어진다.
+DASHBOARD_MOVED = {"tools.toolsets": "toolsets"}
 
 # fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
 # 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
