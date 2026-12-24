@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.payment.application.port;
+package com.bifos.assistant.connector.payment.application.dto;
 
 /** 확정 단추를 누르려 한 결과다. */
 public enum ConfirmPress {

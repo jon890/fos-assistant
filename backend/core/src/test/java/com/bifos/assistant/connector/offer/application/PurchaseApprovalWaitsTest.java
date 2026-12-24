@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
-import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;

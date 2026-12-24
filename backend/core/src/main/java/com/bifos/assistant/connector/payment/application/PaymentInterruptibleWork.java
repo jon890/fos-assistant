@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
+import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

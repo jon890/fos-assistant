@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.payment.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
+import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Instant;

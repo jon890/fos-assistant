@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.offer.application;
 
-import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Clock;

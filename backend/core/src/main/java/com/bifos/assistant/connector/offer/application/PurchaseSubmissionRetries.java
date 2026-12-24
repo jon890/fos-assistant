@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.approval.application;
+package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import java.time.Clock;
