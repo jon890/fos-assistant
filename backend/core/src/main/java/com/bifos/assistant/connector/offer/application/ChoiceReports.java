@@ -88,8 +88,9 @@ final class ChoiceReports {
      * 읽은 조건과 읽다가 버린 값이다. 조회는 한 번만 받으므로 비서가 버린 값을 다시 보낼 수 없다. 모두 표시한 것으로 알지 않게 답에 적는다.
      *
      * @param rewardLines {@code terms} 의 적립마다 보고에서 몇 번째 줄인지
+     * @param orderSheet 비서가 주문서를 실제로 열어 읽었다고 했는가. 구매 단계 기록에만 쓴다
      */
-    record ReadTerms(Terms terms, List<Integer> rewardLines, List<String> dropped) {
+    record ReadTerms(Terms terms, List<Integer> rewardLines, List<String> dropped, boolean orderSheet) {
         /** 저장한 카드와 비교해 버린 값을 모두 적은 문장이다. 버린 것이 없으면 빈 문자열이다. */
         String unsaved(LastChoice saved, boolean buying) {
             List<String> parts = new ArrayList<>(dropped);
@@ -137,7 +138,7 @@ final class ChoiceReports {
 
     static ReadTerms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent");
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent", "orderSheet");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
@@ -154,7 +155,8 @@ final class ChoiceReports {
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
             report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason,
             rewards, preferred(report, cards, dropped));
-        return new ReadTerms(terms, lines, dropped);
+        // 기록에만 쓰는 값이라 빠지거나 모양이 틀려도 조건 보고를 거절하지 않고 주문서를 열지 않은 것으로 본다.
+        return new ReadTerms(terms, lines, dropped, report.path("orderSheet").asBoolean(false));
     }
 
 

@@ -1075,6 +1075,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             closed = closed.withFollowUp(null);
         }
         seal(first, closed, now);
+        if (done && flow.kind() == PaymentKind.LAST_CHOICE) {
+            // 마지막 선택으로 낸 결제는 내역에서 찾았을 때만 완료로 닫힌다. 구매 단계 기록의 실제 결제다
+            choices.paid(userId, flow.choice().current().offerId());
+        }
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {

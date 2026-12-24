@@ -701,6 +701,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void completesWithOneOrder() {
         choose(2000);
         click(order("컵", 2000, 18900, false), false);
+        assertThat(reached("example.com")).as("결제를 낸 것만으로는 실제 결제가 아니다").isEqualTo("PAY_CARD");
         var lookup = flow().lookup().lookupId();
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
             "one", List.of(), "CHARGE");
@@ -708,6 +709,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reached("example.com")).isEqualTo("PAID");
         assertThat(clicks).hasValue(1);
     }
 
@@ -724,6 +726,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(line), false, true));
         assertThat(reply).contains("결제는 완료됐고 주문 상세만 확인하지 못했다", "agent_report");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
+        assertThat(reached("example.com")).isEqualTo("PAID");
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("결제완료 내역을 확인했다").doesNotContain("agent_report"));
         empty(lookup);
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
@@ -792,6 +795,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
             new PaymentOrderReport(true, List.of(ordered("컵", 18901L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(reached("example.com")).as("결과 모름은 실제 결제가 아니다").isEqualTo("PAY_CARD");
         assertThat(reply).contains("승인한 금액을 넘거나");
         assertThat(clicks).hasValue(1);
     }
@@ -1091,10 +1095,18 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
             .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
             .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
-            .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
+            .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true)
+            .put("orderSheet", true);
         report.putArray("options");
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         return report;
+    }
+
+
+    /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
+    private String reached(String site) {
+        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
+        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
     }
 
 

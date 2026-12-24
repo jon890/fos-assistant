@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
@@ -365,6 +366,9 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
             }
             relogin.reload(user.id(), tabId);
+            if (!result.site().isBlank()) {
+                events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), result.site()));
+            }
             return new LoginCardResult(RELOGGED, null);
         }
         if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {

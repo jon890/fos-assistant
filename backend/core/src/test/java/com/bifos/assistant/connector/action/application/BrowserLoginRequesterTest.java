@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -146,6 +147,7 @@ class BrowserLoginRequesterTest {
 
         verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(events).publishEvent(new SiteLoggedIn(OWNER.id(), ORIGIN, "linkedin.com"));
         verify(actions, never()).saveAndFlush(any());
         verify(logins, never()).adopt(any(), anyLong(), any());
     }

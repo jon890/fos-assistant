@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
@@ -406,6 +407,10 @@ public class ConnectorHandoffs {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
+            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
+                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(action.userId(), action.publicId()))
+                    .ifPresent(site -> events.publishEvent(new SiteLoggedIn(action.userId(), action.originExecutionId(), site)));
+            }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
             runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
         }
