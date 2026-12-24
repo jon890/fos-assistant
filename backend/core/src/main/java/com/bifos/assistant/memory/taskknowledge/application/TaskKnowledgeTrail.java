@@ -44,6 +44,12 @@ public class TaskKnowledgeTrail {
     }
 
 
+    /** 그 대화가 읽은 참조를 중지되거나 실패한 실행의 것까지 낸다. 다음 답이 그 맥락을 이어받아 새 제안에 옮겨 적었을 수 있는지 볼 때 쓴다. */
+    public Set<String> allReadsInConversation(Long conversationId) {
+        return new HashSet<>(recorded.refsInConversationOfAnyStatus(conversationId, READ));
+    }
+
+
     /**
      * 그 대화의 작업 지식 읽기가 모두 바깥 글 없이 끝났는가. 읽을 때 남긴 값으로 정하므로 그 뒤 주인이 고치거나 제안이 닫혀도 바뀌지 않는다
      * ({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지 세는 법").

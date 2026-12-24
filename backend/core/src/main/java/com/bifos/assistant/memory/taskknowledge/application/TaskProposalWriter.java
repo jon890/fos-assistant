@@ -81,7 +81,7 @@ public class TaskProposalWriter {
         Set<String> reads = trail.readsOf(request.root());
         Set<String> seen = new HashSet<>(reads);
         if (request.conversationId() != null) {
-            seen.addAll(trail.readsInConversation(request.conversationId()));
+            seen.addAll(trail.allReadsInConversation(request.conversationId()));
         }
         return store(user, proposal, content.strip(), null, new Reads(reads, OwnTaskProposals.ids(seen)));
     }

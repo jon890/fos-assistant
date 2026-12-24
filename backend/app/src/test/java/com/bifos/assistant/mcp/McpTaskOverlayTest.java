@@ -461,9 +461,9 @@ class McpTaskOverlayTest {
 
 
     @Test
-    @DisplayName("들은 제안대로 하다 막혔다고 먼저 적고 새 제안을 내도 같은 답과 다음 답 모두 표시가 남고, 다른 절이나 다른 대화의 새 제안에는 붙지 않는다")
+    @DisplayName("들은 제안대로 하다 막혔다고 먼저 적고 새 제안을 내도 같은 답과 다음 답, 중지되거나 실패한 답의 다음 답 모두 표시가 남고, 다른 절이나 다른 대화의 새 제안에는 붙지 않는다")
     void keepsHeardMarkAfterFailure() throws Exception {
-        for (boolean sameAnswer : List.of(true, false)) {
+        for (String before : List.of("같은 답", "RUNNING", "CANCELLED", "FAILED")) {
             submit(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."), true);
             Long id = open().getFirst().id();
             nextRun();
@@ -471,13 +471,14 @@ class McpTaskOverlayTest {
             read(site(SECTION));
             assertThat(result("failed", null, "proposal:" + id + "@r" + memories.findById(id).orElseThrow().revision())).contains("1개");
             assertThat(open()).isEmpty();
-            if (!sameAnswer) {
+            if (!"같은 답".equals(before)) {
+                jdbc.update("UPDATE agent_execution SET status = ? WHERE id = ?", before, run.id());
                 nextRun();
                 trail.visitHost(run.id(), "https://www.coupang.com");
             }
 
             assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
-            assertThat(open()).singleElement().satisfies(row -> assertThat(row.includesHeard()).as("같은 답 " + sameAnswer).isTrue());
+            assertThat(open()).singleElement().satisfies(row -> assertThat(row.includesHeard()).as("막힘을 적은 답: " + before).isTrue());
             assertThat(write(proposal("returns", "아래쪽에서 반품을 연다."))).contains("공용 제안을 저장했다");
             assertThat(open()).filteredOn(row -> "returns".equals(row.section())).singleElement()
                 .satisfies(row -> assertThat(row.includesHeard()).isFalse());
