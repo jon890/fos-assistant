@@ -505,6 +505,37 @@ test("장치를 끄기 직전에 시작해 끈 뒤에 멈췄다고 알려 온 �
   assert.ok(!sent.includes("Fetch.disable"));
 });
 
+test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까지만 다시 멈춰 세워 켤 때의 규칙으로 보고, 그 사이 다른 요청은 그대로 보낸다", async () => {
+  const { session, sent, paused } = fakeSession();
+  const hop = { url: "https://www.gov.example.org/hop" };
+  const guard = await fetchGuard(session, noWindows, sameSite);
+  paused({ requestId: "1", request: hop });
+  await guard.stop();
+  sent.length = 0;
+  paused({ requestId: "1", request: hop, responseStatusCode: 302 });
+  // 사람이 연 화면이다
+  paused({ requestId: "9", request: { url: AUTHORIZE } });
+  paused({ requestId: "2", redirectedRequestId: "1", request: hop });
+  assert.deepEqual(sent, [
+    "Fetch.enable *",
+    "Fetch.continueRequest 1",
+    "Fetch.continueRequest 9",
+    "Fetch.enable fos-none:",
+    "Fetch.continueRequest 2",
+  ]);
+  // 다음 장치가 켜져 있어도 앞 이동은 앞 규칙으로 보고 다음 장치의 셈에 넣지 않는다
+  const next = await fetchGuard(session, noWindows, () => true);
+  paused({ requestId: "2", request: hop, responseStatusCode: 302 });
+  paused({
+    requestId: "3",
+    redirectedRequestId: "2",
+    request: { url: AUTHORIZE },
+  });
+  assert.equal(sent.at(-1), "Fetch.failRequest 3");
+  assert.equal(next.idle(), true);
+  assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
+});
+
 test("같은 사이트로 시작한 이동이 리다이렉트로 승인 주소에 가면 그 단계에서 끊고, 리다이렉트 사이에는 이동 중으로 본다", async () => {
   const { session, sent, paused } = fakeSession();
   const guard = await fetchGuard(session, noWindows, sameSite);

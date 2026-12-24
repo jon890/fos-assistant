@@ -97,6 +97,10 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 경로마다 다른 주소로 넘길 응답이다. */
+  readonly redirects = new Map<string, { status: number; location: string }>();
+  /** 합성 사이트에 닿은 요청을 `POST /save` 모양으로 순서대로 적는다. */
+  readonly requests: string[] = [];
   /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
   private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
@@ -105,9 +109,16 @@ export class LiveBrowser {
   private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
+    this.requests.push(`${request.method} ${path}`);
     this.awaited.get(path)?.();
     setTimeout(
       () => {
+        const redirect = this.redirects.get(path);
+        if (redirect) {
+          response.writeHead(redirect.status, { location: redirect.location });
+          response.end();
+          return;
+        }
         response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
       },
