@@ -8,6 +8,7 @@ import {
 } from "./login-card-fixture.ts";
 import { advanceClockUntil, routeHandoffEvents } from "./helpers.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
+import { touchProblems } from "./touch-targets.ts";
 
 // 원격 화면, 추가 인증, 간편 로그인은 각각 login-card-screen, login-card-verification, login-card-provider 에서 확인한다.
 
@@ -255,6 +256,10 @@ test("저장한 값으로 다시 로그인하는 동안은 칸 없이 한 줄과
   );
   await expect(card.getByRole("textbox")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
+  // 답 아래의 작은 단추와 카드 맨 아래의 글 단추까지 넓힌 자리가 잘리지 않는다.
+  expect(
+    await touchProblems(page, '[data-testid="assistant-message"]'),
+  ).toEqual([]);
 });
 
 test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로그인하는 중이에요」 를 보이고 누를 수 없는 단추는 막아 둔다 @both", async ({

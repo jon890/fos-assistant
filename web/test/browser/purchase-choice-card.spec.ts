@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
+import { touchProblems } from "./touch-targets.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -374,6 +375,9 @@ test("추가 금액을 모르는 유일 옵션의 후보와 미확인 옵션은 
   await expect(tiles.nth(1)).toBeDisabled();
   await tiles.nth(0).click();
   await expect(card.getByTestId("purchase-choice-options-done")).toBeEnabled();
+  expect(
+    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+  ).toEqual([]);
 });
 
 test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보이고 고른 옵션과 수량으로 조건 읽기를 청한다", async ({
