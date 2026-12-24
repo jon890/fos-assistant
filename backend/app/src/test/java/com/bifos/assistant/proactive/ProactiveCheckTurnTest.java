@@ -257,8 +257,8 @@ class ProactiveCheckTurnTest {
         assertThat(check.rootExecutionId()).isEqualTo(answer.executionId());
         assertThat(check.finishedAt()).isNotNull();
         assertThat(check.report().announced())
-            .as("다음 살펴보기의 되풀이 판정 재료")
-            .containsExactly(new ReportedFinding(TOPIC_KEY, SOURCE_URL, "Kafka 정확히 한 번 처리"));
+            .as("다음 살펴보기의 입력에 실을 것")
+            .containsExactly(new ReportedFinding(TOPIC_KEY, SOURCE_URL, "Kafka 정확히 한 번 처리", "트랜잭션 프로듀서를 쓴다"));
     }
 
 
@@ -522,8 +522,8 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("두 번째 살펴보기는 앞의 발견과 변화 신호를 싣고 같은 근거의 발견을 이미 알린 참고로 그린다")
-    void secondCheckCarriesPreviousFindingsAndMarksRepeat() {
+    @DisplayName("두 번째 살펴보기는 앞의 발견과 변화 신호를 싣고 모델이 다시 고른 발견을 거르지 않고 그린다")
+    void secondCheckCarriesPreviousFindingsAndShowsChosen() {
         primaries.make(owner, agent);
         stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
         runCheck();
@@ -539,13 +539,13 @@ class ProactiveCheckTurnTest {
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + TOPIC_KEY + " · Kafka 정확히 한 번 처리 · " + SOURCE_URL + " · 알린 날 ")
-            .contains("그 뒤 사용자 메시지 1개");
+            .contains("그 뒤 사용자 메시지 1개 · 알린 사실: 트랜잭션 프로듀서를 쓴다");
         ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
         assertThat(answer.role()).isEqualTo(MessageRole.ASSISTANT);
-        assertThat(answer.content()).contains("새로 알릴 것은 없어요").contains("이미 알린 것이에요");
+        assertThat(answer.content()).contains("**새로 알릴 것**").contains("Kafka 정확히 한 번 처리");
         ProactiveCheck second = ownChecks().getLast();
-        assertThat(second.report()).as("단추로 연 살펴보기는 되풀이만 있어도 보고를 남긴다").isNotNull();
-        assertThat(second.report().announced()).as("되풀이로 내린 발견은 알린 것으로 다시 담지 않는다").isEmpty();
+        assertThat(second.report().announced()).as("다시 알린 발견도 알린 것으로 담는다")
+            .extracting(ReportedFinding::topicKey).containsExactly(TOPIC_KEY);
     }
 
 
@@ -613,14 +613,14 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("입력의 최근 보고 절은 알린 발견과 받아들인 문제 키를 합쳐 digest-max-items 줄까지 싣는다")
-    void capsRecentReportedAtDigestMaxItems() {
+    @DisplayName("입력의 최근 보고 절은 알린 발견과 받아들인 문제 키를 digest-max-items 와 상관없이 모두 싣는다")
+    void carriesAllRecentReported() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
         Conversation conversation = runCheck();
         List<ReportedFinding> announced = new ArrayList<>();
         List<String> problemKeys = new ArrayList<>();
         for (int i = 1; i <= 15; i++) {
-            announced.add(new ReportedFinding("study:topic-" + i, "https://example.test/" + i, "알린 소식 " + i));
+            announced.add(new ReportedFinding("study:topic-" + i, "https://example.test/" + i, "알린 소식 " + i, null));
             problemKeys.add("study:problem-" + i);
         }
         ProactiveCheck reported = ProactiveCheck.started(
@@ -636,10 +636,9 @@ class ProactiveCheckTurnTest {
         runCheck();
 
         String input = stub().received().getLast().input();
-        String section = input.substring(input.indexOf("최근 보고에서 알린 것"));
-        assertThat(section.lines().filter(line -> line.startsWith("- "))).hasSize(20);
-        assertThat(section).contains("- study:topic-15 · ").contains("- 받아들인 문제 키 · study:problem-5 · ")
-            .doesNotContain("study:problem-6 ");
+        String section = input.substring(input.indexOf("최근 보고에서 알린 것"), input.indexOf("열린 할 일\n"));
+        assertThat(section.lines().filter(line -> line.startsWith("- "))).hasSize(30);
+        assertThat(section).contains("- study:topic-15 · ").contains("- 받아들인 문제 키 · study:problem-15 · ");
     }
 
 
@@ -684,7 +683,7 @@ class ProactiveCheckTurnTest {
         reported.succeed(
             CheckOutcome.FINDINGS,
             new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고")), List.of()),
+                List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", null)), List.of()),
             0,
             0,
             Instant.now().minusSeconds(30));
@@ -693,7 +692,7 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("버전 3의 문제 후보는 검사해 받아들인 문제 키만 보고에 담고 답에 그리지 않으며 문제 후보 줄은 생기지 않는다")
+    @DisplayName("버전 3의 문제 후보는 목표가 비어도 모델이 고른 대로 문제 키를 보고에 담고 답에 그리지 않으며 문제 후보 줄은 생기지 않는다")
     void keepsAcceptedProblemKeysInReportWithoutRenderingThem() {
         stub().willAnswer(command -> answer(problemBlock(PROBLEM_KEY, null, true)));
 
@@ -706,13 +705,13 @@ class ProactiveCheckTurnTest {
             .doesNotContain(PROBLEM_KEY)
             .doesNotContain("목표 없는 관찰");
         ProactiveCheck check = onlyCheck();
-        assertThat(check.report().acceptedProblemKeys()).as("목표 없는 관찰 후보는 버린다").containsExactly(PROBLEM_KEY);
+        assertThat(check.report().acceptedProblemKeys()).as("서버는 목표가 빈 후보도 버리지 않는다").containsExactly(PROBLEM_KEY, "study:observation");
     }
 
 
     @Test
-    @DisplayName("다음 살펴보기는 보고의 받아들인 문제 키를 감싸 싣고, 같은 문제 키를 다시 내면 중복으로 버린다")
-    void secondCheckCarriesAcceptedProblemsAndDropsDuplicate() {
+    @DisplayName("다음 살펴보기는 보고의 받아들인 문제 키를 감싸 싣고, 모델이 같은 문제 키를 다시 고르면 버리지 않는다")
+    void secondCheckCarriesAcceptedProblemsAndKeepsChosen() {
         stub().willAnswer(command -> answer(problemBlock(PROBLEM_KEY, null, false)));
         Conversation conversation = runCheck();
 
@@ -722,19 +721,19 @@ class ProactiveCheckTurnTest {
         String wrapped = input.substring(input.indexOf("최근 보고에서 알린 것"));
         assertThat(wrapped).contains("<external-data>").contains("- 받아들인 문제 키 · " + PROBLEM_KEY + " · 알린 날 ");
         ProactiveCheck second = ownChecks().getLast();
-        assertThat(second.report().acceptedProblemKeys()).as("같은 문제 키는 중복으로 버린다").isEmpty();
+        assertThat(second.report().acceptedProblemKeys()).as("다시 고른 문제 키").containsExactly(PROBLEM_KEY);
     }
 
 
     @Test
-    @DisplayName("예약 살펴보기가 이미 알린 발견만 다시 내면 답과 보고 없이 끝나고 다음 예약 살펴보기는 읽지 않은 보고로 건너뛰지 않는다")
-    void scheduledRepeatEndsQuietlyAndDoesNotBlockNextWake() {
+    @DisplayName("예약 살펴보기에서 모델이 새로 알릴 것을 고르지 않으면 답과 보고 없이 끝나고 다음 예약 살펴보기는 읽지 않은 보고로 건너뛰지 않는다")
+    void scheduledWithNothingChosenEndsQuietlyAndDoesNotBlockNextWake() {
         stub().willAnswer(command -> answer(problemBlock(PROBLEM_KEY, null, false)));
         runCheck();
         ProactiveCheck first = onlyCheck();
         first.openReport(Instant.now());
         checks.save(first);
-        stub().willAnswer(command -> answer(problemBlock("study:another-gap", null, false)));
+        stub().willAnswer(command -> answer(block("{\"version\":3,\"outcome\":\"NOTHING_NEW\"}")));
 
         Conversation secondSpot = runCheck(CheckTrigger.SCHEDULED);
 
@@ -916,7 +915,7 @@ class ProactiveCheckTurnTest {
 
 
     /**
-     * 발견 하나와 문제 후보를 담은 버전 3 블록이다. 첫 후보는 그 발견을 근거로 하고 검사를 모두 통과한다.
+     * 발견 하나와 문제 후보를 담은 버전 3 블록이다. 첫 후보는 그 발견을 근거로 한다.
      *
      * @param withObservation 목표 없는 관찰 후보를 하나 더 넣는다
      */
@@ -931,7 +930,7 @@ class ProactiveCheckTurnTest {
         return block("{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[{"
             + "\"area\":\"study\",\"topicKey\":\"" + TOPIC_KEY + "\",\"title\":\"Kafka 정확히 한 번 처리\","
             + "\"sourceUrl\":\"" + SOURCE_URL + "\",\"checkedAt\":\"" + Instant.now() + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"지금 하는 일과 닿아 있어요\","
+            + "\"whyItMatters\":\"지금 하는 일과 닿아 있어요\","
             + "\"facts\":[\"트랜잭션 프로듀서를 쓴다\"],\"next\":{\"type\":\"ACTION\",\"text\":\"문서를 읽는다\"}}],"
             + "\"problemCandidates\":[{\"problemKey\":\"" + problemKey + "\",\"problem\":\"" + PROBLEM_TEXT + "\","
             + "\"relatedGoal\":\"다음 분기 면접 준비\",\"evidence\":[\"" + TOPIC_KEY + "\"],"
@@ -966,7 +965,7 @@ class ProactiveCheckTurnTest {
         return block("{\"version\":1,\"outcome\":\"FINDINGS\",\"summary\":\"공부할 자료를 찾았어요\",\"findings\":[{"
             + "\"area\":\"study\",\"topicKey\":\"" + topicKey + "\",\"title\":\"Kafka 정확히 한 번 처리\","
             + "\"sourceUrl\":\"" + sourceUrl + "\",\"checkedAt\":\"" + Instant.now() + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"지금 하는 일과 닿아 있어요\","
+            + "\"whyItMatters\":\"지금 하는 일과 닿아 있어요\","
             + "\"facts\":[\"트랜잭션 프로듀서를 쓴다\"],\"next\":{\"type\":\"ACTION\",\"text\":\"문서를 읽는다\"}"
             + change + "}]}");
     }

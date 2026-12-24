@@ -5,6 +5,7 @@ package com.bifos.assistant.proactive.check.domain;
  * 모델이 보고 정하게 한다.
  *
  * @param title 모델이 쓴 제목이다. 입력에 실을 때 {@code <external-data>} 로 감싼다
+ * @param fact 모델이 적은 첫 사실이다. 마감일처럼 다음에 달라졌는지 견줄 값이라 함께 싣는다. 적지 않았거나 이 칸이 없던 옛 보고면 null 이다
  */
-public record ReportedFinding(String topicKey, String sourceUrl, String title) {
+public record ReportedFinding(String topicKey, String sourceUrl, String title, String fact) {
 }

@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ReportedFinding;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -20,6 +24,7 @@ import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -77,21 +82,86 @@ class ProactiveCheckReportHistoryTest {
     }
 
 
+    @Test
+    @DisplayName("이미 알린 발견은 20개를 넘어도 모두 싣고, 주제와 주소가 같은 발견과 같은 문제 키는 마지막에 알린 사실로 한 줄만 남긴다")
+    void carriesAllAnnouncedAndMergesSameTopic() {
+        List<ReportedFinding> old = IntStream.rangeClosed(1, 25).mapToObj(i -> finding(i, "마감 12월 1일")).toList();
+
+        String section = reportedSection(List.of(
+            report(2L, List.of(finding(1, "마감 12월 31일")), List.of("problem:a")),
+            report(1L, old, List.of("problem:a", "problem:b"))));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:"))).hasSize(25);
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:1 "))).singleElement()
+            .satisfies(line -> assertThat(line).endsWith("알린 사실: 마감 12월 31일"));
+        assertThat(section.lines().filter(line -> line.startsWith("- 받아들인 문제 키"))).hasSize(2);
+        assertThat(section).endsWith("</external-data>");
+    }
+
+
+    @Test
+    @DisplayName("알린 발견과 문제 키의 상한은 따로 세고 넘친 수를 각각 적는다")
+    void countsOmittedSeparately() {
+        int findings = ProactiveCheckInput.REPORTED_FINDINGS_MAX + 3;
+        int problems = ProactiveCheckInput.REPORTED_PROBLEMS_MAX + 2;
+
+        String section = reportedSection(List.of(report(1L,
+            IntStream.rangeClosed(1, findings).mapToObj(i -> finding(i, null)).toList(),
+            IntStream.rangeClosed(1, problems).mapToObj(i -> "problem:" + i).toList())));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:"))).hasSize(ProactiveCheckInput.REPORTED_FINDINGS_MAX);
+        assertThat(section.lines().filter(line -> line.startsWith("- 받아들인"))).hasSize(ProactiveCheckInput.REPORTED_PROBLEMS_MAX);
+        assertThat(section).endsWith("이 밖에 알린 발견 3개는 싣지 않았다.\n이 밖에 받아들인 문제 키 2개는 싣지 않았다.");
+    }
+
+
+    private static ReportedFinding finding(int number, String fact) {
+        return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, fact);
+    }
+
+
+    private static ProactiveCheck report(long id, List<ReportedFinding> announced, List<String> problemKeys) {
+        ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.MANUAL, false, NOW.minusSeconds(60));
+        ReflectionTestUtils.setField(check, "id", id);
+        check.succeed(CheckOutcome.FINDINGS,
+            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys), 0, 0, NOW);
+        return check;
+    }
+
+
+    private static String reportedSection(List<ProactiveCheck> reported) {
+        String input = inputWith(List.of(), reported);
+        String heading = "\n\n최근 보고에서 알린 것\n";
+        return input.substring(input.indexOf(heading) + heading.length(), input.indexOf("\n\n열린 할 일\n"));
+    }
+
+
     private static String openSection(List<FollowUpSnapshot> open) {
+        String input = inputWith(open, List.of());
+        String heading = "\n\n열린 할 일\n";
+        return input.substring(input.indexOf(heading) + heading.length());
+    }
+
+
+    private static String inputWith(List<FollowUpSnapshot> open, List<ProactiveCheck> reported) {
         ProactiveCheckRun.Deps deps = mock(ProactiveCheckRun.Deps.class);
         FollowUpService followUps = mock(FollowUpService.class);
         when(followUps.openAndProposedOf(1L)).thenReturn(open);
         when(deps.followUps()).thenReturn(followUps);
-        when(deps.checks()).thenReturn(mock(ProactiveCheckRepository.class));
+        ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
+        when(checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+            1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(reported);
+        when(deps.checks()).thenReturn(checks);
+        RoomConversations rooms = mock(RoomConversations.class);
+        when(rooms.find(1L)).thenReturn(Optional.empty());
+        when(deps.rooms()).thenReturn(rooms);
         when(deps.properties()).thenReturn(LiveProperties.fixed(ProactiveCheckProperties.class,
             new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);
         ProactiveCheck current = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.MANUAL, false, NOW);
-        String input = new ProactiveCheckInput(owner, 2L, current, null, deps).buildInput(NOW);
-        String heading = "\n\n열린 할 일\n";
-        return input.substring(input.indexOf(heading) + heading.length());
+        return new ProactiveCheckInput(owner, 2L, current, null, deps).buildInput(NOW);
     }
 
 

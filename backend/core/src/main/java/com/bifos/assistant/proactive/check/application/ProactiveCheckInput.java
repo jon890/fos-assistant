@@ -18,6 +18,7 @@ import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ReportedFinding;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -28,6 +29,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,6 +42,10 @@ class ProactiveCheckInput {
     private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
     /** 입력에 싣는 열린 할 일의 최대 수다. 최근 것부터 싣고, 넘으면 싣지 못한 수를 적는다. */
     static final int OPEN_FOLLOW_UPS_MAX = 50;
+    /** 입력에 싣는 이미 알린 발견의 최대 수다. 기간 안의 것을 모두 싣기 위한 값이고, 입력이 끝없이 길어지는 것만 막는다. */
+    static final int REPORTED_FINDINGS_MAX = 200;
+    /** 입력에 싣는 받아들인 문제 키의 최대 수다. 발견과 따로 센다. */
+    static final int REPORTED_PROBLEMS_MAX = 100;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
 
     /** 입력에 싣는 제안 줄의 상태 낱말이다. */
@@ -188,37 +194,59 @@ class ProactiveCheckInput {
 
 
     /**
-     * 같은 사용자와 에이전트의 최근 보고가 알린 발견과 받아들인 문제 키를 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목과 문제 키가 모델이 쓴
-     * 글이기 때문이다. 둘을 합쳐 {@code digest-max-items} 줄까지 최근 보고부터 싣는다.
+     * 같은 사용자와 에이전트의 {@code digest-window} 안의 보고가 알린 발견과 받아들인 문제 키를 최근 것부터 한 줄씩 적고
+     * {@code <external-data>} 로 감싼다. 제목과 사실, 문제 키가 모델이 쓴 글이기 때문이다.
+     *
+     * <p>이미 알렸는지는 모델이 이 목록만 보고 정하므로 기간 안의 것을 모두 싣는다. 주제 키와 원문 주소가 같은 발견과 같은 문제 키는 마지막에
+     * 알린 한 줄로 합친다. 발견과 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
      *
      * <p>메시지 수는 그 보고를 남긴 살펴보기가 끝난 뒤부터 센다. 같은 살펴보기의 발견은 한 번만 센다.
      */
     private String recentReported(Instant now) {
-        ProactiveCheckProperties limits = deps.properties().current();
         List<ProactiveCheck> reported = deps.checks()
             .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
-                owner.id(), agentId, now.minus(limits.digestWindow()), CheckTrigger.SPOT_TRIGGERS);
+                owner.id(), agentId, now.minus(deps.properties().current().digestWindow()), CheckTrigger.SPOT_TRIGGERS);
+        Map<AnnouncedTopic, Announced> findings = new LinkedHashMap<>();
+        Map<String, ProactiveCheck> problems = new LinkedHashMap<>();
+        for (ProactiveCheck previous : reported) {
+            CheckReport report = previous.report();
+            if (report == null) {
+                continue;
+            }
+            report.announced().forEach(finding -> findings.putIfAbsent(
+                new AnnouncedTopic(finding.topicKey(), finding.sourceUrl()), new Announced(finding, previous)));
+            report.acceptedProblemKeys().forEach(key -> problems.putIfAbsent(key, previous));
+        }
+        if (findings.isEmpty() && problems.isEmpty()) {
+            return NO_RECENT_REPORTED;
+        }
         Map<Long, String> countsByCheck = new HashMap<>();
-        String lines = reported.stream()
-            .flatMap(previous -> {
-                CheckReport report = previous.report();
-                if (report == null) {
-                    return Stream.empty();
-                }
-                return Stream.concat(
-                    report.announced().stream()
-                        .map(finding -> "- " + orDash(finding.topicKey())
-                            + " · " + orDash(finding.title())
-                            + " · " + orDash(finding.sourceUrl())
-                            + " · 알린 날 " + DATE.format(previous.startedAt())
-                            + " · 그 뒤 사용자 메시지 "
-                            + countsByCheck.computeIfAbsent(previous.id(), id -> userMessagesAfter(previous.finishedAt()))),
-                    report.acceptedProblemKeys().stream()
-                        .map(key -> "- 받아들인 문제 키 · " + key + " · 알린 날 " + DATE.format(previous.startedAt())));
-            })
-            .limit(limits.digestMaxItems())
+        String lines = Stream.concat(
+            findings.values().stream().limit(REPORTED_FINDINGS_MAX).map(each -> announcedLine(each, countsByCheck)),
+            problems.entrySet().stream().limit(REPORTED_PROBLEMS_MAX)
+                .map(each -> "- 받아들인 문제 키 · " + each.getKey() + " · 알린 날 " + DATE.format(each.getValue().startedAt())))
             .collect(Collectors.joining("\n"));
-        return lines.isEmpty() ? NO_RECENT_REPORTED : ExternalData.wrap(lines);
+        return ExternalData.wrap(lines)
+            + omitted("알린 발견 ", findings.size() - REPORTED_FINDINGS_MAX)
+            + omitted("받아들인 문제 키 ", problems.size() - REPORTED_PROBLEMS_MAX);
+    }
+
+
+    private String announcedLine(Announced announced, Map<Long, String> countsByCheck) {
+        ReportedFinding finding = announced.finding();
+        ProactiveCheck check = announced.check();
+        String line = "- " + orDash(finding.topicKey())
+            + " · " + orDash(finding.title())
+            + " · " + orDash(finding.sourceUrl())
+            + " · 알린 날 " + DATE.format(check.startedAt())
+            + " · 그 뒤 사용자 메시지 " + countsByCheck.computeIfAbsent(check.id(), id -> userMessagesAfter(check.finishedAt()));
+        return finding.fact() == null || finding.fact().isBlank() ? line : line + " · 알린 사실: " + finding.fact();
+    }
+
+
+    /** 상한을 넘어 싣지 못한 수의 줄이다. 넘지 않았으면 빈 글이다. */
+    private static String omitted(String label, int count) {
+        return count > 0 ? "\n이 밖에 " + label + count + "개는 싣지 않았다." : "";
     }
 
 
@@ -235,8 +263,7 @@ class ProactiveCheckInput {
             .limit(OPEN_FOLLOW_UPS_MAX)
             .map(row -> "- " + orDash(row.title()) + " · " + STATUS_LABELS.get(row.status()))
             .collect(Collectors.joining("\n"));
-        int omitted = open.size() - OPEN_FOLLOW_UPS_MAX;
-        return ExternalData.wrap(lines) + (omitted > 0 ? "\n이 밖에 " + omitted + "개는 싣지 않았다." : "");
+        return ExternalData.wrap(lines) + omitted("", open.size() - OPEN_FOLLOW_UPS_MAX);
     }
 
 
@@ -256,5 +283,14 @@ class ProactiveCheckInput {
 
     private static String orDash(String value) {
         return value == null || value.isBlank() ? "-" : value;
+    }
+
+
+    /** 같은 소식을 한 줄로 합치는 열쇠다. */
+    private record AnnouncedTopic(String topicKey, String sourceUrl) {
+    }
+
+    /** 알린 발견과 그것을 마지막으로 알린 살펴보기다. */
+    private record Announced(ReportedFinding finding, ProactiveCheck check) {
     }
 }
