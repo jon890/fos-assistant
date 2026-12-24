@@ -91,6 +91,7 @@ class McpBrowserPageReadTest {
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final EarlierLoginCards earlierLogins = mock(EarlierLoginCards.class);
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
+    private final BrowserWorkPages workPages = new BrowserWorkPages();
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
@@ -133,6 +134,48 @@ class McpBrowserPageReadTest {
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(), false, "S1"));
         assertThat(text(tools.read(caller, "A1"))).doesNotContain("site_terms");
+    }
+
+
+    @Test
+    @DisplayName("로그인을 마쳤지만 로그인 화면에 남은 탭을 읽으면 화면을 다시 열고 판단하라고 알리고, 다른 화면이거나 다시 연 뒤에는 알리지 않는다")
+    void tellsLeftOnLoginUntilReopened() {
+        String login = "https://shop.example.com/login";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "로그인", "", false, List.of(), false, "S1");
+        workPages.notReturned(7L, "A1", login);
+
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+        assertThat(text(tools.read(caller, "A1"))).contains("login_notice", "browser_page_open");
+        when(tabs.screenshot(eq(7L), any(), any())).thenReturn(new ScreenRead("A1", read, null, login, "1"));
+        assertThat(tools.screenshot(caller, "A1").toString()).contains("login_notice");
+
+        screenOn(new ScreenRead("A1", read, null, "https://shop.example.com/orders", "1"));
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+
+        // 다시 연 화면이 또 로그인 화면이면 그때는 비서가 로그인이 필요하다고 판단할 수 있다
+        when(tabs.open(eq(7L), any(), eq("https://shop.example.com/orders"), anyBoolean(), any()))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", login), PageDialogs.NONE)));
+        tools.open(caller, "https://shop.example.com/orders");
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+    }
+
+
+    @Test
+    @DisplayName("http 주소로 다시 연 화면이 같은 로그인 화면이어도 로그인을 마쳤다고 알리지 않고, 작업 주소는 https 주소로 남는다")
+    void clearsLeftOnLoginWhenReopenedOverHttp() {
+        String login = "https://shop.example.com/login";
+        String http = "http://shop.example.com/my";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "로그인", "", false, List.of(), false, "S1");
+        workPages.visit(7L, "A1", "https://shop.example.com/orders");
+        workPages.notReturned(7L, "A1", login);
+
+        when(tabs.open(eq(7L), any(), eq(http), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", login), PageDialogs.NONE)));
+        tools.open(caller, http);
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+        assertThat(workPages.last(7L, "A1")).contains("https://shop.example.com/orders");
     }
 
 
@@ -866,7 +909,7 @@ class McpBrowserPageReadTest {
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, new BrowserWorkPages());
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages);
     }
 
 

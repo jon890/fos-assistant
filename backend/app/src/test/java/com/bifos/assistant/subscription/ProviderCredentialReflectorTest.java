@@ -2,6 +2,7 @@ package com.bifos.assistant.subscription;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -23,8 +24,11 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -76,8 +80,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 개인 구독 토큰을 에이전트 profile 에 쓰고 지우는 반영과 맞추기 주기를 본다(Claude 구독 설계 「토큰 반영」, 스펙 REQ4, REQ11, REQ12, REQ13).
@@ -92,6 +96,9 @@ class ProviderCredentialReflectorTest {
     private static final String TOKEN = "sk-ant-oat01-" + "ReflectorSyntheticTokenOnly_abc";
     private static final Instant NOW = Instant.parse("2026-12-03T01:00:00Z");
     private static final ModelProviderCredentialWrite WRITTEN = new ModelProviderCredentialWrite(true, false, null);
+
+    @Autowired
+    ModelSettingStore modelSettings;
 
     @Autowired
     ProviderCredentialStore store;
@@ -158,7 +165,7 @@ class ProviderCredentialReflectorTest {
         when(profiles.putCredential(anyString(), anyString(), anyString(), anyString())).thenReturn(WRITTEN);
         declare(true);
         reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profiles, agents, executions,
-            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false));
+            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false), users, modelSettings);
         owner = user();
         Long other = user();
         first = agent(owner, AgentVisibility.PRIVATE);
@@ -191,6 +198,36 @@ class ProviderCredentialReflectorTest {
         verify(profiles).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
         verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
         assertThat(output.getAll()).doesNotContain(TOKEN.substring(13));
+    }
+
+
+    @Test
+    @DisplayName("새 plugin 의 선언이면 관리자가 단계를 저장한 뒤 토큰과 함께 단계의 모델을 다시 보내고, 토큰이 없는 사용자의 profile 은 건드리지 않는다")
+    void sendsTierModelsAfterAdminSaves() throws Exception {
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
+            PROVIDER, "개인 구독", "개인 구독 이름", "personal-sub-provider", List.of(), List.of(), true, null, null, List.of(),
+            new ModelProviderDeclaration.ModelCatalog(true, "1.0.0", null, null));
+        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
+        when(profiles.putCredential(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn(WRITTEN);
+        saveToken(owner);
+        String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "model-a", null));
+        tiers.set(1, new ModelSetting.Stop(ModelTier.MEDIUM, null, "model-b", "low"));
+        tiers.set(2, new ModelSetting.Stop(ModelTier.HIGH, null, "model-a", "high"));
+        ModelSetting before = modelSettings.read(1L);
+        try {
+            modelSettings.update(1L, current -> current.withPersonal(PROVIDER, new ModelSetting.PersonalCategory(true, tiers)));
+
+            reflector.onPersonalModelsChanged(new PersonalModelsChanged(1L));
+            ((TrackingBackgroundTasks)backgroundTasks).awaitIdle(Duration.ofSeconds(10));
+
+            verify(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision, List.of("model-a", "model-b"));
+            verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
+            verify(profiles, never()).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
+        } finally {
+            modelSettings.update(1L, current -> before);
+        }
     }
 
 

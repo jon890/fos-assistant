@@ -2,8 +2,8 @@ package com.bifos.assistant.connector.connection.application.port;
 
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.Optional;
 import java.util.function.Supplier;
 

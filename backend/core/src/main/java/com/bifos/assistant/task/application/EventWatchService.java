@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorEventWatche
 import com.bifos.assistant.connector.connection.application.dto.EventWatchBinding;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.connector.connection.domain.type.EventWatchResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlockerCode;

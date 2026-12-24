@@ -5,6 +5,7 @@ import com.bifos.assistant.hermes.application.port.HermesModelProviderCredential
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
@@ -41,13 +42,25 @@ public class HttpHermesModelProviderCredentialClient implements HermesModelProvi
 
     @Override
     public ModelProviderCredentialWrite putCredential(String profile, String provider, String value, String revision) {
+        return put(Map.of("profile", profile, "provider", provider, "value", value, "revision", revision));
+    }
+
+
+    @Override
+    public ModelProviderCredentialWrite putCredential(
+        String profile, String provider, String value, String revision, List<String> models) {
+        return put(Map.of("profile", profile, "provider", provider, "value", value, "revision", revision, "models", models));
+    }
+
+
+    private ModelProviderCredentialWrite put(Map<String, Object> request) {
         JsonNode body;
         try {
             body = client.put()
                 .uri(baseUrl + PATH)
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("profile", profile, "provider", provider, "value", value, "revision", revision))
+                .body(request)
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RuntimeException ex) {
