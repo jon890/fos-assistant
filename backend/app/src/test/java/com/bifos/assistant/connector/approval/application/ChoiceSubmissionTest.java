@@ -10,6 +10,8 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -106,6 +108,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentFlowCodec codec;
     @Autowired
     PaymentFlows flows;
+    @Autowired
+    HandoffButtons handoffButtons;
     @Autowired
     ConnectorHandoffs handoffCards;
     @Autowired
@@ -1117,6 +1121,28 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         assertThat(click(order("컵", 0, 18900, true), true)).as("새 선택의 한 번뿐인 재시도").isTrue();
         assertThat(clicks).hasValue(3);
+    }
+
+
+    @ParameterizedTest(name = "다시 여는 중: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("마지막 선택으로 산 결제의 인증 카드가 열린 동안이나 만료돼 다시 여는 중에 돌려주기를 누르면, 내역만 읽고 같은 선택으로 다시 제출하지 않는다")
+    void giveBackOnlyLooksUp(boolean reopening) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        if (reopening) {
+            empty(expired());
+            assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        }
+
+        assertThat(handoffButtons.closeForGiveBack(user, handoff()).result()).isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+        empty(flow().lookup().lookupId());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
     }
 
 
