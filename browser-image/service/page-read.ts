@@ -722,18 +722,66 @@ const readPage = (
       name,
     ),
   );
-  const authenticationSignal = Array.from(
-    document.querySelectorAll(
-      "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
-    ),
-  ).some((element) => {
-    if (!visible(element)) return false;
-    if (element.autocomplete === "one-time-code") return true;
-    const name = labelOf(element, kindOf(element));
-    return /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i.test(
-      name,
+  const AUTHENTICATION =
+    /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i;
+  const TITLES = "h1,h2,h3,[role=heading]";
+  // 제목 전체가 다른 화면으로 가는 링크인가. 공지나 자주 묻는 질문의 목록에서 글 제목이 이렇게 놓인다. 지금 화면이 아니라 갈 화면의 제목이다
+  const entryTitle = (el) => {
+    if (!el.matches(TITLES)) return false;
+    // 창 안의 제목은 링크여도 그 창이 하는 일을 말할 수 있다
+    for (let node = el; node; node = node.parentElement)
+      if (
+        node.matches("form,dialog,[role=dialog],[role=alertdialog]") ||
+        node.matches("[aria-modal=true]") ||
+        getComputedStyle(node).position === "fixed"
+      )
+        return false;
+    const inside = el.querySelectorAll("a");
+    const link =
+      el.closest("a[href]") ??
+      (inside.length === 1 && inside[0].innerText.trim() === el.innerText.trim()
+        ? inside[0]
+        : null);
+    return (
+      !!link &&
+      /^https?:$/.test(link.protocol) &&
+      withoutHash(link.href) !== withoutHash(location.href) &&
+      !link.matches("[onclick],[role=button],[role=tab]")
     );
-  });
+  };
+  // 인증 방법을 고르는 화면도 방법마다 제목 링크를 둔다. 비밀 칸이 있거나, 문서 제목이나 링크가 아닌 제목이 인증이나 로그인을 말하거나,
+  // 그런 말을 하는 제목 링크가 절반 이상이면 글 목록으로 보지 않는다
+  const verifying = () => {
+    const asks = (name) =>
+      /인증|본인|신원|승인|로그인|\bOTP\b|log\s*-?in|sign\s*-?in|verif|authenti|identity/i.test(
+        name,
+      );
+    const entries = headingRows.filter(({ el }) => entryTitle(el));
+    const others = headingRows.filter((row) => !entries.includes(row));
+    return (
+      hasSecret ||
+      [document.title, ...others.map(({ name }) => name)].some(asks) ||
+      entries.filter(({ name }) => asks(name)).length * 2 >= entries.length
+    );
+  };
+  // 인증 화면으로 본 규칙의 이름이다. 막은 까닭을 알릴 때도 쓴다
+  const authenticationRules = new Set();
+  for (const element of document.querySelectorAll(
+    `input,textarea,legend,[role=dialog],${TITLES}`,
+  )) {
+    if (!visible(element)) continue;
+    if (element.autocomplete === "one-time-code") {
+      authenticationRules.add("one_time_code");
+      continue;
+    }
+    if (!AUTHENTICATION.test(labelOf(element, kindOf(element)))) continue;
+    if (element.matches("input,textarea")) authenticationRules.add("field");
+    else if (element.matches("[role=dialog]"))
+      authenticationRules.add("dialog");
+    else if (!entryTitle(element) || verifying())
+      authenticationRules.add("heading");
+  }
+  const authenticationSignal = authenticationRules.size > 0;
   const submitSelector = keySelector + ",a";
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
@@ -812,11 +860,53 @@ const readPage = (
       });
       return stacked ? null : { main, area };
     };
+    // 슬라이드의 쪽 번호와 그 옆의 화살표, 멈춤 단추다. 번호가 1부터 빠짐없이 한 줄로 이어지고, 탭으로 밝혔거나 10 이상까지 있어야 한다.
+    // 키패드의 키는 탭이 아니고 두 자리 수가 없다. 0 이 있거나 1~9 뿐이면 키패드일 수 있어 빼지 않는다
+    const pagerOf = (node, group) => {
+      const nameOf = (el) =>
+        (
+          el.innerText ||
+          el.value ||
+          el.getAttribute("aria-label") ||
+          ""
+        ).trim();
+      const unnamed = group.filter((key) => !nameOf(key));
+      if (unnamed.length > 3 || unnamed.some(numbered)) return null;
+      const pages = Array.from(
+        node.querySelectorAll("button,[role=button],input[type=button]"),
+      ).filter((el) => visible(el) && /^\d+$/.test(nameOf(el)));
+      if (
+        !pages.length ||
+        pages.some((el, index) => nameOf(el) !== String(index + 1))
+      )
+        return null;
+      const tabs = pages.every(
+        (el) => roleOf(el) === "tab" && el.closest("[role=tablist]"),
+      );
+      if (!tabs && pages.length < 10) return null;
+      const line = pages.map((el) => el.getBoundingClientRect());
+      const centers = line.map(middle);
+      if (
+        Math.max(...centers) - Math.min(...centers) >=
+          Math.min(...line.map((box) => box.height)) / 2 ||
+        line.some((box, i) => i > 0 && box.left < line[i - 1].right - 1)
+      )
+        return null;
+      return {
+        main: pages,
+        area: {
+          left: line[0].left,
+          right: line[line.length - 1].right,
+          top: Math.min(...line.map((box) => box.top)),
+          bottom: Math.max(...line.map((box) => box.bottom)),
+        },
+      };
+    };
     const lines = [];
-    for (const group of keyGroups.values()) {
+    for (const [node, group] of keyGroups) {
       // 자리 비교는 묶음 크기의 제곱으로 늘어난다. 큰 묶음은 보지 않고 막는다
       if (group.length > MAX_LINE_KEYS) continue;
-      const line = lineOf(group);
+      const line = lineOf(group) ?? pagerOf(node, group);
       if (line) lines.push({ group, ...line });
     }
     if (!lines.length) return;
@@ -1258,7 +1348,8 @@ const readPage = (
       : null;
   };
   // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 입력과 추가 인증은 매 단계에서 다시 확인한다.
-  const authentication = keypad.size > 0 || authenticationSignal;
+  if (keypad.size > 0) authenticationRules.add("keypad");
+  const authentication = authenticationRules.size > 0;
   // 기존 결제 확정과 금융 거래는 일반 주문 준비로 열지 않는다.
   const reserved =
     /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
@@ -2191,6 +2282,10 @@ const readPage = (
     // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다
     mergeable: !purchaseAssigned && !authentication && !orderScreen(),
     authentication_required: authentication,
+    // 어느 규칙이 막았는지 정해 둔 코드로만 알린다. 화면 글은 넣지 않는다
+    ...(authentication
+      ? { authentication_rule: [...authenticationRules].join(",") }
+      : {}),
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
