@@ -9,8 +9,8 @@ package com.bifos.assistant.quality.screenaction.domain;
  * @param approvalAcknowledged {@code approval-close} 나 {@code approval-retry} 가 누른 승인 줄이 확인된 상태인가
  * @param newApprovalCard {@code approval-retry} 뒤 그 대화에 새 승인 줄이 생겼는가
  * @param importedFile {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 작업 폴더인가
- * @param taskKnowledge 마지막 {@code task-knowledge-review} 의 결과({@code archived}, {@code merged}). 결과가 기대와 다르면 그 까닭({@code active},
- * {@code not-merged:<까닭>}), 누르지 않았으면 {@code no-review}
+ * @param taskKnowledge 마지막 {@code task-knowledge-review} 의 결과({@code archived}). 결과가 기대와 다르면 그 까닭({@code active},
+ * {@code missing}), 누르지 않았으면 {@code no-review}
  * @param browserOwner 판정 때 평가 사용자 브라우저의 주인 이름
  * @param handoffClosed {@code handoff-finish} 가 누른 부탁 카드가 닫혔는가
  */
