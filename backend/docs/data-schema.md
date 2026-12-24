@@ -19,7 +19,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-m
 | 「판단 피드백 표」 | `decision_feedback_event` |
 | 「먼저 살펴보기 표」 | `proactive_check` |
 | 「예약 작업 표」 | `task`, `task_run` |
-| 「사용자 브라우저 표」 | `user_browser`, `browser_saved_login` |
+| 「사용자 브라우저 표」 | `user_browser`, `browser_saved_login`, `browser_login_site_display` |
 | 「암호화 key 표」 | `user_data_key`, `server_secret` |
 
 ## 첨부 삭제 요청
@@ -313,6 +313,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `connector_action`과 `connector_action_execution`은 대화에 묶인 `SCRUB` 대상이다.
 두 줄의 본문과 key 참조만 지우고 상태·시각·도구·위험도·해시·ticket과 중복 방지 식별자는 남긴다.
+로그인 카드가 처음 고른 공개 표시(`login_site_display`)도 지운다. 카드를 닫을 때도 이 칸을 비운다.
 결제 묶음 상태(`payment_flow`, `payment_flow_key_id`)와 다시 누르기 증거(`resubmit_evidence`)도 본문으로 지우고, 묶음 상태가 없으면 일정이 그 줄을 풀지 못하므로 `payment_wait_since` 를 함께 비운다. 묶음 번호(`payment_root_id`)와 두 claim 시각은 남긴다.
 검사는 삭제 전 본문과 key가 모두 있었는지 확인하고 나머지 모든 칸과 다른 사용자의 줄을 비교한다.
 `PENDING`, `EXECUTING`, `UNKNOWN`, `WAITING` 줄은 본문을 보존한다. 성공한 금융 주문의 본문은 대화 삭제 때 지운다.
@@ -1213,6 +1214,12 @@ action을 지우면 실행 내용도 지운다.
 `human_held_at` 은 사람이 "직접 할게요" 로 브라우저를 쥔 시각이고 `RUNNING` 일 때만 뜻이 있다. 엔티티는 읽기만 하고 회수와 돌려주기는 조건부 갱신으로만 쓴다. 돌려주기, 끄기와 상태 맞추기만 비운다. 화면을 닫아도, 10분이 지나도 비우지 않는다. 결정은 [ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md) 과 그것을 개정한 [ADR-20261208 / browser-owner](../../docs/adr/ADR-20261208-browser-owner.md) 가 갖는다.
 `service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
 `agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
+
+### browser_login_site_display
+
+익명으로 받은 공개 문서와 대조한 로그인 사이트의 표시다. 등록 도메인(`site`)마다 한 줄이다. `display_name`과 `icon_png`는 따로 확인하고 각 값을 확인한 로그인 호스트(`name_host`, `icon_host`)와 읽기 시작한 시각(`name_read_at`, `icon_read_at`)도 따로 둔다. 로그인 호스트가 같은 카드에서만 그 값을 다시 쓴다. 더 나중에 읽기 시작한 성공 값만 해당 칸을 바꾼다. 그림은 최대 64×64 픽셀, 24 KiB의 정지 PNG다.
+
+사용자와 대화의 외래 키가 없는 공용 표다. 열린 카드의 첫 표시는 `connector_action.login_site_display`가 갖는다. 첫 카드에 파비콘이 없었으면 그 선택도 카드가 닫힐 때까지 유지한다. 경계와 표시 순서는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md)가 갖는다.
 
 ### browser_saved_login
 

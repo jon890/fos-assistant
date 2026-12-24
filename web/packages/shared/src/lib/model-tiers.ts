@@ -110,19 +110,13 @@ export async function getModelTiers(
 }
 
 export type PersonalCategory = components["schemas"]["PersonalCategoryView"];
+export type AddedModelChange = components["schemas"]["AddedModelChange"];
 export type GroupModelTiers = components["schemas"]["GroupModelTiers"];
 
-/** 저장 본문의 공용 이름과 개인 구독 범주다. 빈 이름은 이름을 지우고, 보내지 않은 칸은 저장된 값을 그대로 둔다 */
+/** 저장 본문의 공용 이름과 개인 구독 범주다. 빈 이름은 이름을 지운다 */
 export type GroupCategoryChanges = {
-  sharedName?: string;
-  personal: Record<
-    string,
-    {
-      enabled: boolean;
-      tiers: readonly ModelTier[];
-      addedModels?: readonly string[];
-    }
-  >;
+  sharedName: string;
+  personal: Record<string, { enabled: boolean; tiers: readonly ModelTier[] }>;
 };
 
 /** 관리자가 고칠 그룹의 단계 정의다. 에이전트 없이 읽고, provider 를 비운 단계는 비운 채 온다. */
@@ -180,5 +174,21 @@ export function saveConversationTier<T>(
           ok: false,
           message: result.ok ? "단계를 저장하지 못했어요." : result.message,
         },
+  );
+}
+
+/** 관리자가 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 단계표와 다른 이름은 그대로 남는다. */
+export function changeAddedModel(
+  categoryId: string,
+  change: AddedModelChange,
+  model: string,
+): Promise<RequestResult<null>> {
+  return request(
+    `/api/admin/model-tiers/personal/${encodeURIComponent(categoryId)}/added-models`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ change, model }),
+    },
   );
 }
