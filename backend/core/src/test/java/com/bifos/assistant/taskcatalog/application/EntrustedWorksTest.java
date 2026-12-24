@@ -10,12 +10,15 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Entrusted;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.worktree.application.WorkTreeService;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,8 +32,10 @@ class EntrustedWorksTest {
     private final FollowUpService followUps = mock(FollowUpService.class);
     private final TaskService tasks = mock(TaskService.class);
     private final FinishedWorkService finishedWork = mock(FinishedWorkService.class);
+    private final DelegatedWorkNames names = mock(DelegatedWorkNames.class);
     private final CurrentUser user = new CurrentUser(7L, "work@example.com", "사용자A", 1L, UserRole.MEMBER);
-    private final EntrustedWorks works = new EntrustedWorks(workTree, resumeCards, followUps, tasks, finishedWork);
+    private final EntrustedWorks works = new EntrustedWorks(workTree, resumeCards, followUps, tasks, finishedWork, names,
+        new ServiceTimeProperties("Asia/Seoul"));
 
 
     @BeforeEach
@@ -69,10 +74,19 @@ class EntrustedWorksTest {
 
 
     @Test
+    @DisplayName("켜진 아침 브리핑을 읽지 못하면 예약 작업 갈래는 없는 것이 아니라 읽지 못한 것이다")
+    void treatsUnreadBriefingAsUnread() {
+        when(tasks.activeBriefing(user)).thenThrow(new IllegalStateException("briefing"));
+
+        assertThat(works.of(user).schedules()).isEqualTo(Facts.unread());
+    }
+
+
+    @Test
     @DisplayName("끝난 일을 읽지 못하면 없는 것과 나눠 알린다")
     void marksUnreadFinishedWorks() {
-        when(finishedWork.list(user, null)).thenThrow(new IllegalStateException("finished"));
+        when(finishedWork.between(user, LocalDate.of(2026, 10, 3), LocalDate.of(2026, 11, 2))).thenThrow(new IllegalStateException("finished"));
 
-        assertThat(works.finished(user)).isEqualTo(Facts.unread());
+        assertThat(works.finished(user, Instant.parse("2026-11-02T00:00:00Z"))).isEqualTo(Facts.unread());
     }
 }

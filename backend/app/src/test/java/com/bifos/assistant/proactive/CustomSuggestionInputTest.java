@@ -13,6 +13,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskInput;
@@ -27,6 +28,7 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -72,6 +74,9 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
 
     @Autowired
     TaskService tasks;
+
+    @Autowired
+    BriefingSchedules briefings;
 
     private FinishedWorkFixture fixture;
     private CurrentUser user;
@@ -139,11 +144,63 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
 
         String input = open();
 
-        assertThat(section(input, "이미 맡긴 일: 진행 중인 일")).startsWith("- ");
+        assertThat(section(input, "이미 맡긴 일: 진행 중인 일")).as("제목 없이 맡긴 일은 그 일을 연 질문이다").isEqualTo("- 제주 숙소 찾아 줘");
         assertThat(section(input, "이미 맡긴 일: 사람을 기다리는 일")).isEqualTo("- 두유 주문해 줘");
         assertThat(section(input, "이미 맡긴 일: 열린 할 일")).isEqualTo("- 세탁소 들르기");
         assertThat(section(input, "이미 맡긴 일: 예약 작업")).isEqualTo("- 주간 날씨 (멈춤)");
         assertThat(section(input, "지난 제안")).isEqualTo("- 이사 견적 비교해 드릴게요 (근거 public:moving-season@2026-11, 사용자가 시작함)");
+    }
+
+
+    @Test
+    @DisplayName("부탁이 하나뿐이고 만든 예약 작업이 없어도, 켜진 아침 브리핑이 하는 일과 함께 예약 작업에 있다")
+    void listsActiveBriefingWithSingleAsk() throws Exception {
+        briefings.ensure(user.id());
+        ask(user, primary, room, BIKE, clock.instant().minus(Duration.ofDays(2)));
+
+        String input = open();
+
+        assertThat(section(input, "지난 부탁")).isEqualTo("a1 2026-10-31 토 09:00 " + BIKE);
+        assertThat(section(input, "이미 맡긴 일: 예약 작업"))
+            .isEqualTo("- 아침 브리핑: 아침마다 연결한 서비스(일정, 할 일, 메일 등)에서 오늘 볼 것을 모아 알린다");
+    }
+
+
+    @Test
+    @DisplayName("끝난 일은 지난 부탁과 같은 30일치가 끝난 날과 함께 있다. 맡겨서 끝난 일은 그 일을 연 질문이 제목이고, 실패와 그만둠은 그렇게 적는다")
+    void listsFinishedWorksOfSameWindowAsAsks() throws Exception {
+        Instant now = clock.instant();
+        Instant old = now.minus(Duration.ofDays(20));
+        AgentExecution done = ask(user, primary, room, "부산 숙소 비교해 줘\n조건은 바다 근처야", old);
+        fixture.delegation(done, primary, old.plusSeconds(1), old.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        AgentExecution failed = ask(user, primary, room, "이불 세탁 맡길 곳 찾아 줘", old.plus(Duration.ofDays(1)));
+        fixture.delegation(failed, primary, old.plus(Duration.ofDays(1)).plusSeconds(1), old.plus(Duration.ofDays(1)).plusSeconds(100),
+            ExecutionStatus.FAILED);
+        fixture.followUp(user, room, null, "치과 예약하기", "DROPPED", now.minus(Duration.ofDays(25)));
+        fixture.followUp(user, room, null, "40일 전에 끝난 일", "DONE", now.minus(Duration.ofDays(40)));
+
+        String input = open();
+
+        assertThat(section(input, "최근 끝난 일")).isEqualTo("""
+                - 이불 세탁 맡길 곳 찾아 줘 (2026-10-14, 실패)
+                - 부산 숙소 비교해 줘 (2026-10-13)
+                - 치과 예약하기 (2026-10-08, 그만둠)""");
+        assertThat(section(input, "지난 부탁")).contains("부산 숙소 비교해 줘", "이불 세탁 맡길 곳 찾아 줘");
+    }
+
+
+    @Test
+    @DisplayName("지운 대화에서 맡겨 끝난 일은 그 질문의 글을 입력에 넣지 않는다")
+    void hidesQuestionOfDeletedConversation() throws Exception {
+        Instant old = clock.instant().minus(Duration.ofDays(3));
+        AgentExecution done = ask(user, primary, room, "지운 대화의 부탁", old);
+        fixture.delegation(done, primary, old.plusSeconds(1), old.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(clock.instant()), room.id());
+
+        String input = open();
+
+        assertThat(section(input, "최근 끝난 일")).as("일은 남고 글은 없다").endsWith("맡긴 일 (2026-10-30)");
+        assertThat(input).doesNotContain("지운 대화의 부탁");
     }
 
 

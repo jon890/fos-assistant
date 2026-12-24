@@ -7,22 +7,27 @@ import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Entrusted;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.worktree.application.WorkTreeService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 비서 제안이 다시 내지 않을 이미 맡긴 일과 최근 끝난 일의 제목을 모은다(docs/features/proactive/custom-suggestion/design.md 의 「입력」).
+ * 비서 제안이 다시 내지 않을 이미 맡긴 일과 최근 끝난 일을 모은다(docs/features/proactive/custom-suggestion/design.md 의 「입력」).
  *
  * <p>갈래마다 따로 읽어 하나를 읽지 못해도 나머지는 준다. 읽지 못한 갈래는 없는 것과 나눠 알린다. 같은 일인지는 모델이 정하고 여기서는 제목을 견주지 않는다. 모두 요청자
  * 본인의 기록만 읽는다.
@@ -32,41 +37,68 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class EntrustedWorks {
 
+    /** 켜진 아침 브리핑이 하는 일이다. 제목만으로는 무엇을 하는 예약인지 알 수 없어 함께 준다. */
+    static final String BRIEFING_WORK = "아침마다 연결한 서비스(일정, 할 일, 메일 등)에서 오늘 볼 것을 모아 알린다";
+
     private final WorkTreeService workTree;
     private final ResumeCards resumeCards;
     private final FollowUpService followUps;
     private final TaskService tasks;
     private final FinishedWorkService finishedWork;
+    private final DelegatedWorkNames names;
+    private final ServiceTimeProperties serviceTime;
 
 
-    /** 진행 중인 일, 사람을 기다리는 일, 열린 할 일, 예약 작업의 제목이다. */
+    /** 진행 중인 일, 사람을 기다리는 일, 열린 할 일, 예약 작업의 제목이다. 켜진 아침 브리핑도 예약 작업에 든다. */
     Entrusted of(CurrentUser user) {
         return new Entrusted(
-            read("진행 중인 일", user, () -> workTree.of(user).running().stream().map(EntrustedWorks::title).toList()),
+            read("진행 중인 일", user, () -> workTree.of(user).running().stream().map(item -> title(user, item)).toList()),
             read("사람을 기다리는 일", user, () -> resumeCards.names(user)),
             read("열린 할 일", user, () -> followUps.openAndProposedOf(user.id()).stream()
                 .filter(followUp -> followUp.status() == FollowUpStatus.OPEN)
                 .map(FollowUpSnapshot::title)
                 .toList()),
-            read("예약 작업", user, () -> tasks.list(user).stream().map(TaskDetail::task).map(EntrustedWorks::title).toList()));
+            read("예약 작업", user, () -> Stream.concat(
+                tasks.list(user).stream().map(TaskDetail::task).map(EntrustedWorks::title),
+                tasks.activeBriefing(user).stream().map(briefing -> title(briefing) + ": " + BRIEFING_WORK)).toList()));
     }
 
 
-    /** 지난 7일에 끝난 일의 제목이다. */
-    Facts<String> finished(CurrentUser user) {
-        return read("끝난 일", user, () -> finishedWork.list(user, null).items().stream()
-            .map(FinishedItem::title)
-            .filter(Objects::nonNull)
+    /** 지난 부탁과 같은 기간에 끝난 일이다. 최근 것부터이고 끝난 날과, 이루지 못했으면 그 결과를 붙인다. */
+    Facts<String> finished(CurrentUser user, Instant now) {
+        ZoneId zone = serviceTime.zone();
+        LocalDate firstDay = LocalDate.ofInstant(now.minus(RepeatAskFacts.WINDOW), zone);
+        return read("끝난 일", user, () -> finishedWork.between(user, firstDay, LocalDate.ofInstant(now, zone)).view().items().stream()
+            .map(item -> title(user, item) + " (" + item.day() + outcome(item) + ")")
             .toList());
     }
 
 
-    /** 진행 중인 일의 제목이다. 맡긴 일 카드에 제목이 없으면 화면처럼 맡은 에이전트 이름으로 만든다. */
-    private static String title(WorkTreeItem item) {
-        if (item.title() != null) {
-            return item.title();
-        }
-        return item.agent() != null && item.agent().name() != null ? item.agent().name() + "에게 맡긴 일" : "맡긴 일";
+    /** 끝난 일의 제목이다. 맡긴 일의 줄에는 제목이 없어 일의 이름을 찾는다. */
+    private String title(CurrentUser user, FinishedItem item) {
+        return item.title() != null ? item.title() : names.of(user.id(), item.key()).orElseGet(() -> agentTitle(item.agent()));
+    }
+
+
+    private static String outcome(FinishedItem item) {
+        return switch (item.state()) {
+            case DONE -> "";
+            case FAILED -> ", 실패";
+            case DROPPED -> ", 그만둠";
+            case UNKNOWN -> ", 결과 모름";
+        };
+    }
+
+
+    /** 진행 중인 일의 제목이다. 맡긴 일 카드에 제목이 없으면 그 일을 연 질문의 첫 줄을 쓴다. */
+    private String title(CurrentUser user, WorkTreeItem item) {
+        return item.title() != null ? item.title() : names.of(user.id(), item.key()).orElseGet(() -> agentTitle(item.agent()));
+    }
+
+
+    /** 이름도 질문도 찾지 못한 맡긴 일이다. 화면처럼 맡은 에이전트 이름으로 만든다. */
+    private static String agentTitle(AgentLabelView agent) {
+        return agent != null && agent.name() != null ? agent.name() + "에게 맡긴 일" : "맡긴 일";
     }
 
 
