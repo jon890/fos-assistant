@@ -114,10 +114,11 @@ public sealed interface TurnIntent {
      * 넘어감」 으로 바꾼다(ADR-20261116 / run-steer)
      * @param questionText 새 사용자 메시지로 남길 글. null 이면 Hermes 에 보내는 글 그대로다. 빈 글이면 새 메시지를 만들지 않는다
      * @param parts {@code questionText} 의 글마다 경계. 새 사용자 메시지에 적는다. 대기 줄에서 연 turn 이 아니면 null 이다
+     * @param planEdit Hermes 입력 끝에만 붙일, 고칠 계획과 고르던 조건 구역. 없으면 빈 글이다
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
-        String planChoices, Instant firstSentAt)
+        String planEdit, Instant firstSentAt)
         implements
             TurnIntent {
         public Fresh {
@@ -138,11 +139,11 @@ public sealed interface TurnIntent {
 
 
         public Fresh withParts(SentParts value) {
-            return new Fresh(pendingIds, carriedMessageIds, questionText, value, savedQuestionId, cardInstruction, planChoices, firstSentAt);
+            return new Fresh(pendingIds, carriedMessageIds, questionText, value, savedQuestionId, cardInstruction, planEdit, firstSentAt);
         }
 
 
-        public Fresh withPlanChoices(String section) {
+        public Fresh withPlanEdit(String section) {
             return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt);
         }
 

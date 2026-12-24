@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserGivenBack;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
@@ -189,7 +190,7 @@ public class BrowserGiveBackResumer {
         }
         try {
             // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다
-            pending.enqueue(user, conversation.id(), text, false, null, List.of(), true);
+            pending.enqueue(user, conversation.id(), text, false, null, PlanEdit.NONE, true);
         } catch (RuntimeException ex) {
             log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             buttons.continueAfterGiveBack(user, card, text);
