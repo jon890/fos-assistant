@@ -197,6 +197,14 @@ export function automerge(cwd: string, run: CiRun, gh: Gh): Outcome {
   if (pull.draft) return skip("Draft 라 머지하지 않는다.");
 
   const refuse = (reasons: string[]): Outcome => {
+    // 같은 커밋의 다른 실행이 먼저 머지했으면 틀린 댓글을 남기지 않는다.
+    const state = gh([
+      "api",
+      `repos/${run.repository}/pulls/${pull.number}`,
+      "--jq",
+      ".state",
+    ]).trim();
+    if (state === "closed") return skip("그사이 PR 이 닫혔거나 머지됐다.");
     comment(
       gh,
       run,

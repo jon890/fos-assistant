@@ -109,6 +109,8 @@ type Options = {
   /** 이미 남긴 댓글의 번호. */
   commentId?: string;
   mergeFails?: boolean;
+  /** 확인하는 사이 다른 실행이 머지했다. */
+  closed?: boolean;
 };
 
 function judge(repo: Repo, options: Options = {}) {
@@ -145,11 +147,15 @@ function judge(repo: Repo, options: Options = {}) {
             },
           },
         ]);
-      if (args[1]?.includes("/commits/"))
+      if (args[1]?.endsWith("/pulls/7"))
+        return options.closed ? "closed\n" : "open\n";
+      if (args[1]?.includes("/commits/")) {
+        assert.equal(args.at(-1), "[.author.login, .committer.login]");
         return JSON.stringify([
           options.author ?? BOT,
           options.committer ?? BOT,
         ]);
+      }
       if (args.includes("--paginate")) return options.commentId ?? "";
       if (args[1] === "merge" && options.mergeFails) throw new Error("405");
       return "";
@@ -313,6 +319,18 @@ test("브랜치 보호 때문에 머지가 거절되면 다른 방법을 쓰지 
   assert.equal(outcome.action, "refused");
   assert.equal(writes.length, 2);
   assert.match(writes[1].join(" "), /GitHub 이 머지를 거절했다/);
+});
+
+test("겹친 다른 실행이 먼저 머지했으면 머지하지 않았다는 댓글을 남기지 않는다", (context) => {
+  const repo = repository(context);
+  apply(repo, "contract-version");
+  repo.commit("버전");
+  const { outcome, writes } = judge(repo, { mergeFails: true, closed: true });
+  assert.equal(outcome.action, "skipped");
+  assert.deepEqual(
+    writes.map((args) => args[1]),
+    ["merge"],
+  );
 });
 
 test("workflow 는 PR 코드를 받지 않고 기본 브랜치의 스크립트로만 돈다", () => {
