@@ -53,6 +53,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
+    /** 승인한 뒤 주문서를 사람에게 넘겨 그 승인으로 제출하지 않았을 때의 안내다. */
+    private static final String HANDED_OVER = "승인한 뒤 주문서를 사람에게 넘겼다. 사람이 거기서 이미 결제했을 수 있어 결제 단추를 누르지 않았다. 다시 제출하지 않는다. "
+        + "사람이 아직 화면을 돌려주지 않았으면 기다린다. 돌려줬으면 주문 내역을 확인해 사용자에게 알리고, 주문이 없으면 구매를 새로 요청해 다시 승인해 달라고 안내한다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
@@ -388,6 +391,8 @@ public class BrowserPurchaseGrant {
         } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
+        } catch (PurchaseSubmissions.HandedAfterApproval ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_handed_over", "message", HANDED_OVER));
         }
         if (claim.isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));

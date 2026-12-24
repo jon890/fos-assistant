@@ -53,7 +53,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
-        var offer = offers.submitting(caller, bound, order);
+        var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
+        var offer = offers.submitting(caller, bound, order, approvedAt -> flows.sheetHandedSince(caller.userId(), scope, approvedAt));
         if (offer.isEmpty()) {
             return Optional.empty();
         }
@@ -66,14 +67,14 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
             if (offer.get().actionId() == null) {
                 offer.get().attach(rootId);
             }
-            flows.sendAgain(caller.userId(), new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), rootId, attempt, now);
+            flows.sendAgain(caller.userId(), scope, rootId, attempt, now);
             return Optional.of(new Claim(rootId, attempt.id()));
         }
         String key = "last-choice:" + bound.offerId() + ":" + bound.revision();
         var first = actions.saveAndFlush(action(caller, key, bound.tab(), now));
         first.joinPayment(null);
         offer.get().attach(first.id());
-        flows.seal(first, PaymentFlow.submitting(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), attempt), now);
+        flows.seal(first, PaymentFlow.submitting(scope, attempt), now);
         return Optional.of(new Claim(first.id(), attempt.id()));
     }
 

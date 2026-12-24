@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,6 +43,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant.Decision;
@@ -121,6 +124,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentHandoffs paymentHandoffs;
     @Autowired
     PaymentPopupGrant popups;
+    @Autowired
+    PaymentHandoffGuard heldPayments;
+    @Autowired
+    ControlPlaneApprovals screenApprovals;
     private Long subtaskId;
     private AgentExecution caller;
     private UUID id;
@@ -660,6 +667,90 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         wrapped();
 
         assertThat(popup("tab")).isEqualTo(Decision.REFUSE);
+    }
+
+
+    private void approvedOnTab() {
+        choose(0);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    private boolean pay() {
+        return click(order("컵", 0, 18900, false), false);
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 넘긴 주문서에서 사람이 직접 결제하고 다 했다고 하면 같은 승인으로 두 번째 결제를 보내지 않는다")
+    void doesNotPayAgainAfterHandedSheetFinished() {
+        approvedOnTab();
+        wrapped();
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 넘긴 주문서의 내역을 확인하는 동안과 결제 결과를 모르는 채 닫힌 뒤에는 같은 승인으로 결제를 보내지 않는다")
+    void doesNotPayWhileResultUnknown() {
+        approvedOnTab();
+        handSheet(PaymentJudgement.Screen.UNREADABLE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(pay()).as("내역 확인 중").isFalse();
+
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(pay()).as("결과 모름").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 넘긴 주문서를 사람이 아직 돌려주지 않았으면 다른 실행 트리에서 이어 가도 결제를 보내지 않는다")
+    void doesNotPayBeforeSheetReturned() {
+        approvedOnTab();
+        paymentHandoffs.open(user.id(), caller.id(), "tab", PaymentHandoffs.Stage.ORDER_SHEET, null);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+        assertThat(heldPayments.open(caller.treeRootId() == null ? caller.id() : caller.treeRootId())).as("같은 실행 트리의 누르기는 도구가 막는다").isTrue();
+
+        assertThat(pay()).as("도구의 트리 확인을 지나온 제출").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("주문서를 돌려받은 뒤 사람이 새로 승인한 구매는 옛 넘기기에 막히지 않고 한 번 결제한다")
+    void paysOnceWithApprovalAfterSheetReturned() {
+        wrapped();
+        clock.advance(Duration.ofMinutes(1));
+        approvedOnTab();
+
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 로그인 화면만 넘겼다가 돌려받은 구매는 다시 승인받지 않고 한 번 결제한다")
+    void paysOnceAfterLoginScreenReturned() {
+        approvedOnTab();
+        screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab())).findFirst().orElseThrow();
+        handoffCards.close(card, false, HandoffOutcome.DONE);
+
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 주문서를 넘기고 사람이 마쳤다고 한다. */
+    private void handSheet(PaymentJudgement.Screen seen) {
+        doReturn(PaymentJudgement.of(seen)).when(screens).judge(any(), any(), any(), any(), any());
+        paymentHandoffs.open(user.id(), caller.id(), "tab", PaymentHandoffs.Stage.ORDER_SHEET, null);
+        flows.finished(handoff(), true);
     }
 
 

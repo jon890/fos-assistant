@@ -546,7 +546,7 @@ public class McpBrowserActPlan {
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-                case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case CHECKING_ORDERS, "purchase_handed_over" -> BrowserToolText.PURCHASE_CHECKING_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

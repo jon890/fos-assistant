@@ -27,6 +27,10 @@ public interface PurchaseSubmissions {
     final class ConfigurationMismatch extends RuntimeException {
     }
 
+    /** 승인한 뒤 주문서를 사람에게 넘겼다. 사람이 거기서 이미 결제했을 수 있어 그 승인으로는 보내지 않는다. */
+    final class HandedAfterApproval extends RuntimeException {
+    }
+
 
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
 

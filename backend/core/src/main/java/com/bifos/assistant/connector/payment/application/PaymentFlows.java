@@ -185,6 +185,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 그 범위에서 주문서를 사람에게 넘겼고, 아직 돌려받지 않았거나 {@code approvedAt} 뒤에 돌려받았는가. 사람이 거기서 결제했을 수 있어 내역 확인 중이든 결과를 모르고 닫혔든
+     * 그 승인으로 결제를 보내지 않는다. 돌려받은 뒤 사람이 새로 승인한 구매는 막지 않는다. 승인 시각을 모르면 앞선 승인으로 본다.
+     */
+    boolean sheetHandedSince(Long userId, PaymentFlow.Scope scope, Instant approvedAt) {
+        return roots(userId, scope.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().scope().equals(scope))
+            .anyMatch(root -> handedRow(root.first().id(), root.flow()).map(row -> row.handoff().closedAt())
+                .map(returned -> approvedAt == null || approvedAt.isBefore(returned)).orElse(true));
+    }
+
+
     /** 결제 뒤 정리를 이어 간 turn 이 끝나면 화면을 다시 판단한다. turn 을 닫는 스레드를 붙잡지 않게 판단 실행기에서 돈다. */
     @PostConstruct
     void listenToTurnClose() {

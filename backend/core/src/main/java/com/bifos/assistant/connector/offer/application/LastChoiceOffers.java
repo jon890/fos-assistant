@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandedAfterApproval;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
@@ -35,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -398,9 +400,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다. */
+    /**
+     * 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다.
+     *
+     * @param handedSince 사람이 승인한 시각(모르면 null)을 받아, 그 승인 뒤 주문서를 사람에게 넘겼는지 답한다. 사용자 줄을 잠근 뒤에 부른다
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order) {
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, Predicate<Instant> handedSince) {
         require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
         var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
@@ -408,6 +414,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
+        if (handedSince.test(choice.resumeAt())) {
+            throw new HandedAfterApproval();
+        }
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
