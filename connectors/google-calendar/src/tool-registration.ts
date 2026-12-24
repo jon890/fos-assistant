@@ -71,7 +71,7 @@ export function createToolRegistration(
               error: {
                 code,
                 ...(error instanceof GoogleCalendarError
-                  ? error.retry
+                  ? { ...error.detail, ...error.retry }
                   : undefined),
               },
             }),
