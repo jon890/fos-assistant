@@ -82,6 +82,12 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     Optional<Task> findByOwnerUserIdAndKindForUpdate(@Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
 
 
+    /** 품질 평가의 작업으로 표시한다. 엔티티 저장이 이 칸을 덮지 않으므로 이 쿼리로만 바꾼다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Task t set t.evaluation = true where t.id = :id")
+    int markEvaluation(@Param("id") Long id);
+
+
     /** 아침 브리핑 줄의 서비스 지침 칸만 적는다. 엔티티 저장이 이 칸을 덮지 않는다. 부르는 쪽이 그 줄을 잠갔다. */
     @Modifying(flushAutomatically = true)
     @Query("update Task t set t.briefingItems = :items, t.briefingItemsKeyId = :keyId where t.id = :id")

@@ -95,7 +95,10 @@ export function LoginSheet({
         }}
       >
         {notice ? (
-          <p role="alert" className="text-sm font-semibold text-destructive">
+          <p
+            role="alert"
+            className="text-sm font-semibold break-words text-destructive"
+          >
             {notice}
           </p>
         ) : null}

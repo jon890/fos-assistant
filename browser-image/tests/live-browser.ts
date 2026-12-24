@@ -92,6 +92,16 @@ async function within<T>(work: Promise<T>, what: () => string): Promise<T> {
   }
 }
 
+/** 종료 까닭에 붙일 마지막 오류 출력이다. 주소의 계정과 쿼리, 조각은 지운다. */
+export const lastWords = (stderr: string) =>
+  stderr
+    .replace(/\b([a-z]+:\/\/)[^\s/@"']*@/gi, "$1")
+    .replace(/\b([a-z]+:\/\/[^\s?#"']*)[?#][^\s"']*/gi, "$1")
+    .trim()
+    .split("\n")
+    .slice(-30)
+    .join("\n");
+
 export class LiveBrowser {
   /** 경로마다 돌려줄 합성 화면이다. */
   readonly pages = new Map<string, string>();
@@ -101,6 +111,8 @@ export class LiveBrowser {
   private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
   output = "";
+  /** 이 테스트가 끄지 않았는데 끝난 프로세스의 종료 코드, 신호, 마지막 오류 출력이다. */
+  ended = "";
   private readonly key = randomBytes(32).toString("base64");
   private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
   private readonly site = createHttp((request, response) => {
@@ -116,6 +128,8 @@ export class LiveBrowser {
   });
   private chromium!: ChildProcess;
   private service!: ChildProcess;
+  /** 사람의 답을 시작 프로세스가 전했다고 알려 오면 부른다. */
+  private answered = () => {};
   private dialogs?: Dialogs;
   cdpPort = 0;
   private port = 0;
@@ -156,8 +170,13 @@ export class LiveBrowser {
         `--host-resolver-rules=MAP *.example.org 127.0.0.1:${sitePort},MAP *.example.net 127.0.0.1:${sitePort}`,
         "about:blank",
       ],
-      { stdio: "ignore" },
+      { stdio: ["ignore", "ignore", "pipe"] },
     );
+    let stderr = "";
+    this.chromium.stderr!.on("data", (chunk) => {
+      stderr = (stderr + chunk).slice(-20_000);
+    });
+    this.watchEnd("Chromium", this.chromium, () => stderr);
     await this.started("Chromium", this.chromium, () =>
       fetch(`http://127.0.0.1:${this.cdpPort}/json/version`).then(
         (r) => r.ok,
@@ -177,6 +196,7 @@ export class LiveBrowser {
       },
       () => ` 마지막 준비 답: ${last}, 오류 출력: ${this.output}`,
     );
+    this.up = true;
   }
 
   /**
@@ -191,8 +211,12 @@ export class LiveBrowser {
   ) {
     return until(
       async () => {
-        if (child.exitCode !== null || child.signalCode !== null)
-          throw new Error(`${name}가 준비 전에 끝났다.${detail()}`);
+        if (child.exitCode !== null || child.signalCode !== null) {
+          await until(async () => this.ended, 1000).catch(() => {});
+          throw new Error(
+            `${name} 프로세스가 준비 전에 끝났다.${detail()}\n${this.ended}`,
+          );
+        }
         return ready();
       },
       30_000,
@@ -220,6 +244,8 @@ export class LiveBrowser {
         stdio: ["ignore", "ignore", "pipe", "pipe", "ipc"],
       },
     );
+    const before = this.output.length;
+    this.watchEnd("서비스", this.service, () => this.output.slice(before));
     this.dialogs!.bind(this.service);
     this.service.stderr!.on("data", (chunk) => (this.output += chunk));
     const key = this.service.stdio[3] as NodeJS.WritableStream;
@@ -230,6 +256,7 @@ export class LiveBrowser {
 
   /** 서비스 프로세스만 죽이고 다시 띄운다. 시작 프로세스와 Chromium 은 그대로다. */
   async restart(): Promise<void> {
+    this.up = false;
     await this.kill(this.service);
     this.serve();
     await until(() =>
@@ -238,10 +265,36 @@ export class LiveBrowser {
         () => false,
       ),
     );
+    this.up = true;
+  }
+
+  /** 이 테스트가 끈 프로세스다. */
+  private readonly killed = new WeakSet<ChildProcess>();
+  /** 서비스가 준비됐는가. 뜨는 동안의 연결 거절은 끝난 것이 아니다. */
+  private up = false;
+
+  private watchEnd(name: string, child: ChildProcess, stderr: () => string) {
+    child.once("exit", async (code, signal) => {
+      if (this.killed.has(child)) return;
+      // 오류 출력을 다 받으면 close 가 온다. 렌더러가 pipe 를 잡고 있으면 늦어 그때까지만 기다린다
+      await Promise.race([once(child, "close"), pause(300)]);
+      this.ended += `${name} 프로세스가 테스트 도중 끝났다. 종료 코드 ${code}, 신호 ${signal}, 마지막 오류 출력:\n${lastWords(stderr())}\n`;
+    });
+  }
+
+  /** 끊긴 연결은 프로세스가 끝났다는 사건보다 먼저 온다. 잠깐 기다려 끝난 까닭을 실패 글에 담는다. */
+  private async request(url: string, init?: RequestInit): Promise<Response> {
+    try {
+      return await fetch(url, init);
+    } catch (cause) {
+      if (this.up) await until(async () => this.ended, 1000).catch(() => {});
+      throw this.ended ? new Error(this.ended, { cause }) : cause;
+    }
   }
 
   private async kill(child?: ChildProcess) {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    this.killed.add(child);
     const exited = once(child, "exit");
     child.kill("SIGKILL");
     await exited;
@@ -256,11 +309,14 @@ export class LiveBrowser {
     const method = data === undefined ? "GET" : "POST";
     const body = data === undefined ? "" : JSON.stringify(data);
     const path = "/v1/" + operation;
-    const response = await fetch(`http://127.0.0.1:${this.port}${path}`, {
-      method,
-      body: data === undefined ? undefined : body,
-      headers: this.sign({ method, path, caller, deadline, body }).headers,
-    });
+    const response = await this.request(
+      `http://127.0.0.1:${this.port}${path}`,
+      {
+        method,
+        body: data === undefined ? undefined : body,
+        headers: this.sign({ method, path, caller, deadline, body }).headers,
+      },
+    );
     return (await response.json()) as Answer;
   }
 
@@ -381,7 +437,8 @@ export class LiveBrowser {
     const ws = new WebSocket(
       `ws://127.0.0.1:${this.cdpPort}/devtools/page/${tabId}`,
     );
-    const what = () => `탭에서 식 실행(${tabId}, ${expression.slice(0, 80)})`;
+    const what = () =>
+      `${this.ended}탭에서 식 실행(${tabId}, ${expression.slice(0, 80)})`;
     await within(once(ws, "open"), what);
     const answered = once(ws, "message");
     ws.send(
@@ -397,7 +454,9 @@ export class LiveBrowser {
   }
 
   async tabs(): Promise<{ id: string; url: string }[]> {
-    const response = await fetch(`http://127.0.0.1:${this.cdpPort}/json/list`);
+    const response = await this.request(
+      `http://127.0.0.1:${this.cdpPort}/json/list`,
+    );
     const targets = (await response.json()) as {
       id: string;
       url: string;
@@ -407,7 +466,7 @@ export class LiveBrowser {
   }
 
   async create(url: string): Promise<string> {
-    const response = await fetch(
+    const response = await this.request(
       `http://127.0.0.1:${this.cdpPort}/json/new?${encodeURIComponent(url)}`,
       { method: "PUT" },
     );
@@ -417,7 +476,7 @@ export class LiveBrowser {
   /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. 서비스는 그런 탭을 닫지 않고 남긴다. */
   async close(tabId: string): Promise<void> {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, false), false);
-    await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
+    await this.request(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
   }
 
   /** 그 탭에 창이 뜰 때까지 기다린다. */
@@ -430,10 +489,13 @@ export class LiveBrowser {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, accept));
   }
 
+  /** 창이 닫힌 뒤에 끝난다. 닫히기 전에 탭을 닫으면 이미지의 Chromium 이 죽는다. */
   private async reply(tabId: string, id: number, accept: boolean) {
+    const answered = Promise.withResolvers<void>();
+    this.answered = answered.resolve;
     const answer = { type: "answer", tabId, watch: "person", id, accept };
     this.service.emit("message", answer);
-    await pause(50);
+    await within(answered.promise, () => `${this.ended}창의 답(${tabId})`);
   }
 
   /** @param wait 창이 없으면 뜰 때까지 기다린다. 아니면 하지 않고 끝낸다 */
@@ -456,6 +518,7 @@ export class LiveBrowser {
       if (message.watch !== "person") return send(message, ...rest);
       if (message.type === "dialog" && (message.dialog || !wait))
         told.resolve(message.dialog?.id);
+      else if (message.type === "answered") this.answered();
       return true;
     }) as typeof service.send;
     try {
@@ -463,7 +526,7 @@ export class LiveBrowser {
       const id = await within(
         told.promise,
         () =>
-          `창 구독(${tabId}). 창이 뜨지 않았거나 원격 화면이 하나뿐인 구독을 가져갔다`,
+          `${this.ended}창 구독(${tabId}). 창이 뜨지 않았거나 원격 화면이 하나뿐인 구독을 가져갔다`,
       );
       if (id !== undefined) await work(id);
       this.person(tabId, "forget");

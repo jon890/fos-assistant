@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { ID, STATE, cardWithLogin } from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
-import { openSheet } from "./login-input.ts";
+import { enterLogin, openSheet } from "./login-input.ts";
 
 /** 간편 로그인 선택지 「모모」 의 번호다. */
 const MOMO = "0123456789abcdef";
@@ -597,4 +597,174 @@ test("사이트를 모르는 카드면 값을 보내지 않고, 사이트를 알
     await password.press("Enter");
     await expect.poll(() => posts).toEqual([sent("fos-test-secret-Wb2")]);
   });
+});
+
+/** 휴대폰 폭이면 가장 좁은 360px 로 맞춰 긴 안내가 넘치지 않는지 본다. */
+async function narrowest(page: Page) {
+  if ((page.viewportSize()?.width ?? 1280) < 1024)
+    await page.setViewportSize({ width: 360, height: 740 });
+}
+
+/** 값을 낸 뒤 로그인 화면이 다른 도메인으로 바뀌어 서버가 값을 넣지 않은 카드다. */
+const REFUSED = {
+  ...STATE,
+  site: "example.net",
+  siteName: "example.net",
+  refusedReason: "site_changed",
+  refusedSite: "example.net",
+};
+const REFUSED_TEXT =
+  "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 다시 넣어 주세요.";
+
+test("다른 사이트로 바뀌어 값을 넣지 않으면 새 도메인과 까닭을 보이고 비밀번호를 비우며, 새로 고쳐도 남고 서버가 까닭을 빼면 사라진다 @both", async ({
+  page,
+}) => {
+  await narrowest(page);
+  const { card, posts } = await cardWithLogin(page, STATE, [
+    REFUSED,
+    { ...REFUSED, refusedReason: undefined, refusedSite: undefined },
+  ]);
+  const enter = (button: string) =>
+    enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "fos-test-secret-Rf1"],
+      ],
+      button,
+    );
+  const text = card.getByTestId("login-card-text");
+  const password = card.getByLabel("비밀번호", { exact: true });
+
+  await enter("네이버로 로그인");
+  await expect(card.getByRole("alert")).toHaveText([REFUSED_TEXT]);
+  await expect(card.getByTestId("login-card-band")).toContainText(
+    "example.net 로그인",
+  );
+  await expect(password).toHaveValue("");
+  await expect(text).toBeInViewport();
+  expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+
+  // 다시 읽은 카드에도 서버가 까닭을 주므로 그대로 남는다
+  await page.reload();
+  await card.getByRole("button", { name: "example.net 로그인하기" }).click();
+  await expect(text).toHaveText(REFUSED_TEXT);
+  // 좁은 화면은 비밀번호를 넣는 입력창에서도 같은 까닭을 보인다
+  if ((page.viewportSize()?.width ?? 1280) < 1024) {
+    const sheet = await openSheet(page, card, "비밀번호");
+    await expect(sheet.getByRole("alert")).toHaveText(REFUSED_TEXT);
+    await expect(sheet.getByLabel("비밀번호", { exact: true })).toHaveValue("");
+    await sheet.getByRole("button", { name: "닫기" }).click();
+  }
+
+  // 맞는 사이트라고 본 사람은 막지 않고 새 사이트로 다시 낼 수 있다
+  await enter("example.net로 로그인");
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]).toMatchObject({ site: "example.net" });
+  await expect(password).toBeVisible();
+  await expect(text).toHaveCount(0);
+});
+
+test("열어 둔 로그인 화면이 스스로 다른 사이트로 옮겨 간 카드는 칸 없이 까닭과 큰 「화면 열기」 를 보인다 @both", async ({
+  page,
+}) => {
+  await narrowest(page);
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...REFUSED,
+      step: "UNKNOWN",
+      fields: [],
+      notice: "unfilled",
+      screen: "primary",
+    },
+    [],
+  );
+  await expect(card.getByRole("alert")).toHaveText([
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞는지 화면을 열어 확인해 주세요.",
+  ]);
+  await expect(card.getByLabel("비밀번호", { exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+});
+
+test("옮겨 갔던 로그인 화면이 원래 사이트로 돌아오면 원래 사이트를 다른 사이트라고 하지 않고, 제3의 사이트면 맞는 곳인지 확인하게 하며, 확인 창 때문에 지금 사이트를 모르면 화면을 열어 확인하게 한다 @both", async ({
+  page,
+}) => {
+  await narrowest(page);
+  const back = { ...REFUSED, site: STATE.site, siteName: STATE.siteName };
+  await page.clock.install();
+  const { card } = await cardWithLogin(page, back, []);
+  const alert = card.getByRole("alert");
+  await expect(alert).toHaveText([
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 다시 넣어 주세요.",
+  ]);
+  await expect(card.getByTestId("login-card-band")).toContainText(
+    "네이버 로그인",
+  );
+  await expect(card.getByLabel("비밀번호", { exact: true })).toBeVisible();
+
+  const show = await serveState(page, back);
+  // 로그인 탭이 연 제3의 창을 계정 화면으로 고른 카드다. 원래 사이트로 돌아온 것처럼 권하지 않는다
+  await show({ ...back, provider: MOMO_ACCOUNT.provider });
+  await expect(alert).toHaveText([
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 momo-id.net 화면이에요. 로그인하려던 곳이 momo-id.net 일 때만 다시 넣어 주세요.",
+  ]);
+  await show({ ...back, step: "UNKNOWN", fields: [], screen: "primary" });
+  await expect(alert).toHaveText([
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금 어느 사이트인지 화면을 열어 확인해 주세요.",
+  ]);
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+});
+
+test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으면 저절로 고르지 않고, 까닭을 본 사람이 단추를 눌러야 고른다 @both", async ({
+  page,
+}) => {
+  await narrowest(page);
+  const method = { id: MOMO, name: "모모", label: "모모로 로그인" };
+  const methods: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    methods.push(route.request().postDataJSON());
+    return route.fulfill({ json: MOMO_ACCOUNT });
+  });
+  const { card } = await cardWithLogin(page, STATE, [{ ...REFUSED, method }]);
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Rf2"],
+    ],
+    "네이버로 로그인",
+  );
+
+  // 카드를 한 번 더 읽은 뒤에도, 새로 고쳐 펼친 뒤에도 고르지 않는다
+  await page.waitForResponse(`**/handoffs/${ID}/login`);
+  expect.soft(methods, "값을 낸 뒤").toEqual([]);
+  await page.reload();
+  await card.getByRole("button", { name: "example.net 로그인하기" }).click();
+  await page.waitForResponse(`**/handoffs/${ID}/login`);
+  expect(methods, "새로 고쳐 펼친 뒤").toEqual([]);
+  await expect(card.getByRole("alert")).toHaveText([
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 아래 단추로 로그인해 주세요.",
+  ]);
+  await expect(card.getByLabel("비밀번호", { exact: true })).toHaveCount(0);
+  const press = card.getByRole("button", { name: "모모로 계속" });
+  await expect(press).toBeVisible();
+
+  // 화면을 열면 서버가 까닭을 지운다. 그 뒤에 다시 읽은 카드도 저절로 고르지 않는다
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: { ...REFUSED, method, refusedReason: undefined } }),
+  );
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(press).toBeVisible();
+  expect(methods, "까닭이 지워진 뒤").toEqual([]);
+
+  await press.click();
+  await expect(card.getByTestId("login-card-provider")).toHaveText(
+    "모모 계정으로 로그인",
+  );
+  expect(methods).toEqual([{ id: MOMO }]);
 });

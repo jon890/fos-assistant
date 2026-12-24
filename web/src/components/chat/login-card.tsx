@@ -24,6 +24,7 @@ import {
 import {
   hintText,
   loginCardText,
+  refusedText,
   rejectedText,
   unpressedText,
   type LoginCardState,
@@ -230,26 +231,6 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
-  // 다른 카드에서 같은 사이트에 로그인하는 중이다. 이 카드로는 로그인하지 않으므로 누를 수 없는 단추는 막아 두고 그만두기만 받는다
-  if (state?.notice === "elsewhere")
-    return (
-      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
-        {shown ? <Notice variant="error">{shown}</Notice> : null}
-        <LoginLine
-          mark={mark}
-          tone="busy"
-          title={`${name} 로그인하는 중이에요`}
-          sub={loginCardText(state)}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <FootLink disabled className={DISABLED_LINK}>
-            화면 열기
-          </FootLink>
-          <FootLink onClick={stopCard}>{stop.label}</FootLink>
-        </div>
-      </ChatCardFrame>
-    );
-
   if (!expanded && !screenOpen)
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
@@ -389,10 +370,6 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "REJECTED",
 ];
 
-/** 누를 수 없는 작은 글 단추의 모양이다. */
-const DISABLED_LINK =
-  "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
-
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
 const BARE = "mt-3 space-y-2 border-0 bg-transparent p-0";
 
@@ -437,9 +414,11 @@ function bandText(
   };
 }
 
-/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+/** 칸 위에 둘 안내다. 다른 사이트라 넣지 않은 값, 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
+  const refused = refusedText(state);
+  if (refused) return { text: refused, tone: "error" };
   const unpressed = unpressedText(state);
   if (unpressed) return { text: unpressed, tone: "error" };
   // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
@@ -592,7 +571,7 @@ function doneTitle(siteName: string, failed: boolean): string {
   return siteName ? `${siteName}에 로그인했어요` : "로그인했어요";
 }
 
-/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. 틀린 값과 사이트 거부 문구만 둔다. */
+/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. `formText` 의 오류만 둔다. */
 function sheetNotice(
   state: LoginCardState | null,
   reenter: boolean,

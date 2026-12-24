@@ -37,6 +37,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
@@ -86,6 +87,8 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
+    private static final ToolFailureText CONVERSATION_RESTART = ToolFailureText.alternative(
+        "이어 볼 자리가 이 질문이나 기간의 것이 아닙니다.", "cursor 없이 다시 찾는다");
     private static final String MEMORY_READ = "memory_read";
     private static final String MEMORY_SEARCH = "memory_search";
     private static final String ARTIFACT_WRITE = "artifact_write";
@@ -101,7 +104,7 @@ public class McpController {
     private static final Set<String> RETRYABLE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
         McpFileSpaceCalls.READ, McpFileSpaceCalls.SEARCH, McpFollowUpTools.LIST, McpConnectorListTool.NAME,
-        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
+        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpConversationTools.SEARCH, McpConversationTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
         McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
 
     /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
@@ -142,6 +145,7 @@ public class McpController {
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
+    private final McpConversationTools pastConversations;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
@@ -207,6 +211,8 @@ public class McpController {
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpConversationTools.SEARCH, this::searchConversations),
+            Map.entry(McpConversationTools.READ, (caller, id, args) -> McpConversationTools.acceptsRead(args) ? response(id, pastConversations.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
@@ -353,7 +359,7 @@ public class McpController {
             }
             boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
         }
@@ -457,6 +463,22 @@ public class McpController {
                 throw ex;
             }
             return invalidParams(id, SEARCH_RESTART, "search_restart");
+        }
+    }
+
+
+    /** 누구의 대화인지는 origin 실행에서만 정한다. 앞 질문의 이어 볼 자리면 처음부터 다시 찾게 한다. */
+    private Map<String, Object> searchConversations(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (!McpConversationTools.acceptsSearch(arguments)) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        try {
+            return response(id, pastConversations.search(caller, arguments));
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.VALIDATION_FAILED) {
+                throw ex;
+            }
+            return invalidParams(id, CONVERSATION_RESTART, "search_restart");
         }
     }
 
