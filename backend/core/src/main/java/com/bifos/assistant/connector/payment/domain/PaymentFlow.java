@@ -3,8 +3,11 @@ package com.bifos.assistant.connector.payment.domain;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +44,8 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    private static final int MAX_PRODUCT_NAME = 60;
+    private static final Pattern NOT_IN_NAME = Pattern.compile("[\\s\\p{Cntrl}\\p{Cf}\\p{Zl}\\p{Zp}\"'`“”‘’「」『』<>\\[\\]]+");
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
 
@@ -127,6 +132,16 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
         public Lookup entered(PaymentEntry next) {
             return new Lookup(lookupId, sources, next, startedAt, withinResubmit);
         }
+    }
+
+
+    /**
+     * 안내에 넣을 상품 이름이다. 비서가 화면에서 읽은 바깥 글이라, 서버 문장이나 지시로 읽히지 않게 따옴표와 괄호, 줄바꿈을 빼고 길이를 자른다. 읽지 못했으면 비어 있다.
+     */
+    public Optional<String> productName() {
+        return Stream.of(sheet, orderSheet).filter(Objects::nonNull).filter(PaymentSheet::hasProduct)
+            .map(found -> NOT_IN_NAME.matcher(found.product()).replaceAll(" ").strip()).filter(name -> !name.isEmpty()).findFirst()
+            .map(name -> name.length() > MAX_PRODUCT_NAME ? name.substring(0, MAX_PRODUCT_NAME).strip() + "…" : name);
     }
 
 
