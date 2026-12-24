@@ -468,8 +468,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("사용자가 새로 요청한 일이 같은 탭을 다시 쓰면 옛 주문서 정리 기록이 막지 않고, 같은 요청에서는 그대로 거절 단추만 받는다")
-    void newRequestIsNotHeldByOldOrderSheet() throws Exception {
+    @DisplayName("주문서를 직접 결제한 뒤 팝업을 닫아 달라고 새 말로 부탁해도, 넘긴 화면을 떠나지 않았으면 거절 단추만 받는다")
+    void nextMessageOnHandedScreenStaysGuarded() throws Exception {
         linkPurchaseQuestion(session, true);
         orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
         doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
@@ -477,7 +477,24 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(popups.decide(origin(), "TAB7", popupPage(), steps)).as("같은 요청").isEqualTo(Decision.REFUSE);
 
         assertThat(popups.decide(asking(null), "TAB7", popupPage(), steps)).as("어느 요청인지 모르면 지킨다").isEqualTo(Decision.REFUSE);
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("다음 말").isEqualTo(Decision.REFUSE);
+    }
+
+
+    @Test
+    @DisplayName("비서가 그 탭에 다른 주소를 열어 넘긴 화면을 떠났으면 새 요청의 조작을 옛 주문서 정리 기록이 막지 않고, 같은 요청에서는 그대로 거절 단추만 받는다")
+    void newRequestAfterLeavingHandedScreenIsNotHeld() throws Exception {
+        linkPurchaseQuestion(session, true);
+        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
+        var steps = List.of(PageStep.click("e2"));
+        popups.opened(asking(-1L), "TAB8");
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("다른 탭을 열었다").isEqualTo(Decision.REFUSE);
+
+        popups.opened(asking(-1L), "TAB7");
+
         assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("새 요청").isEqualTo(Decision.NONE);
+        assertThat(popups.decide(origin(), "TAB7", popupPage(), steps)).as("같은 요청").isEqualTo(Decision.REFUSE);
     }
 
 

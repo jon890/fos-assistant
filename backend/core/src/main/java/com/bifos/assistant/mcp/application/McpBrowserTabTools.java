@@ -884,6 +884,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.user().id(), opened.get().id(), url.strip());
+            actPlan.paymentTabOpened(caller, opened.get().id());
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);

@@ -15,16 +15,21 @@ public interface PaymentPopupGrant {
     /**
      * 그 탭의 조작을 판정한다.
      *
-     * @param caller 조작을 부른 실행. 그 대화의 묶음만 보고, 정리를 시작한 뒤 승인한 구매나 다른 요청이면 정리 기록을 적용하지 않는다
+     * @param caller 조작을 부른 실행. 그 대화의 묶음만 보고, 화면을 돌려받은 뒤 승인한 구매이거나 다른 요청이 넘긴 화면을 떠나 쓰는 탭이면 정리 기록을 적용하지 않는다
      * @param read 비서가 조작하려는 탭을 방금 읽은 결과
      * @param steps 비서가 고른 조작 단계
      */
     Decision decide(AgentExecution caller, String tabId, PageRead read, List<PageStep> steps);
 
 
+    /** 비서가 그 탭에 주소를 열어 앞 화면을 떠났다. 돌려받은 화면이면 다른 요청이 그 탭을 다시 쓸 수 있게 적어 둔다. */
+    default void opened(AgentExecution caller, String tabId) {
+    }
+
+
     /** 판정이다. */
     enum Decision {
-        /** 정리 중인 묶음의 넘긴 탭이 아니거나, 그 뒤 승인한 구매나 새 요청이 다시 쓰는 탭이다. 지금 순서대로 구매 탭 허락으로 간다 */
+        /** 정리 중인 묶음의 넘긴 탭이 아니거나, 그 뒤 승인한 구매나, 넘긴 화면을 떠난 새 요청이 다시 쓰는 탭이다. 지금 순서대로 구매 탭 허락으로 간다 */
         NONE,
         /** 판단이 고른 거절 단추와 같다. 카드 없이 한 번 누른다 */
         ALLOW,

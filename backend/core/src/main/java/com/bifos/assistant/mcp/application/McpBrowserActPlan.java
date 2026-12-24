@@ -123,6 +123,15 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 비서가 그 탭에 주소를 열었다고 결제 뒤 정리에 알린다. */
+    void paymentTabOpened(McpCaller caller, String tabId) {
+        PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
+        if (grant != null) {
+            grant.opened(caller.originExecution(), tabId);
+        }
+    }
+
+
     /**
      * 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추 하나만 카드 없이 누르고, 아니면 빈 값이다(결제 넘기기 설계 「확정 단추(REQ5)와 팝업(REQ6)」). 로그인 화면
      * 거절 다음, 구매 탭 허락 앞에서 부른다. 넘긴 탭이면 누르거나 거절하고 구매 탭 허락으로 내려가지 않는다.
