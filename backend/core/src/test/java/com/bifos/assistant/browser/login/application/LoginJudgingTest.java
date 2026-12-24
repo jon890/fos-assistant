@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -1303,8 +1302,8 @@ class LoginJudgingTest {
         AdScreen() {
             clock.set(Instant.parse("2026-12-23T00:00:00Z"));
             LoginCards cards = mock(LoginCards.class);
-            when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
-            when(elements.digest(7L, "T1")).thenAnswer(call -> Optional.of(digest()));
+            when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+            when(elements.digest(browser(7L), "T1")).thenAnswer(call -> Optional.of(digest()));
             BackgroundTasks later = new BackgroundTasks() {
                 @Override
                 public Thread start(String name, Runnable task) {
