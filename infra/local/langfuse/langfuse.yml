@@ -1,4 +1,4 @@
-# 로컬 실제 검증 스택에 붙이는 자체 호스팅 Langfuse 다. 켜고 끄는 법은 같은 폴더의 README.md 「Langfuse」 절이 갖는다.
+# 로컬 실제 검증 스택에 붙이는 자체 호스팅 Langfuse 다. 켜고 끄는 법은 infra/local/README.md 「Langfuse」 절이 갖는다.
 # Langfuse 공식 docker compose(github.com/langfuse/langfuse 의 docker-compose.yml)를 줄였다.
 # - 화면(langfuse-web)만 맥의 127.0.0.1 에 연다. 나머지는 이 compose 의 내부 망에만 둔다
 # - Hermes 가 화면 컨테이너로 기록을 보내도록 화면만 로컬 스택 망에도 붙인다

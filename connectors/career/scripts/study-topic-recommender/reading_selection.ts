@@ -3,7 +3,6 @@ import {
   readingSelectionSchema,
   type ReadingCandidatePool,
   type ReadingSelection,
-  type ReadingSelectionItem,
   type ReadingStudyTopic,
 } from "./reading_contracts.js";
 

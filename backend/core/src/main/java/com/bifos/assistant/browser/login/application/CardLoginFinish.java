@@ -117,4 +117,10 @@ public class CardLoginFinish {
     public boolean loggedIn(BrowserKey browserKey, UUID key) {
         return logins.entry(browserKey, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
     }
+
+
+    /** 사람이 카드에서 값을 내 카드가 접혔고, 서버가 그 결과를 따라가는 중인가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
+    public boolean inProgress(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.pressedKind != null).isPresent();
+    }
 }

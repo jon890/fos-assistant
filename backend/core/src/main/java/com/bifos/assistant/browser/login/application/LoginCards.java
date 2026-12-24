@@ -584,7 +584,7 @@ public class LoginCards {
 
     /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
     static LoginCardState reenter(LoginEntry entry) {
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), LoginCardMarks.REENTER, null);
     }
 
 
@@ -599,8 +599,10 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
-        if (!entry.finished && !entry.submitting && entry.unpressed != null && seen != null && entry.unpressed.equals(seen.unpressed())) {
-            // 고른 단추를 누르지 못한 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
+        boolean noticed = seen != null && (entry.unpressed != null || entry.refusedReason != null)
+            && Objects.equals(seen.unpressed(), entry.unpressed);
+        if (!entry.finished && !entry.submitting && noticed) {
+            // 고른 단추를 누르지 못했거나 낸 값을 넣지 않은 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
             return seen;
         }
         if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
@@ -616,8 +618,41 @@ public class LoginCards {
         }
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
-        // 다시 누르거나 화면을 열어 지운 누르지 못한 안내는 앞 카드로 다시 보이지 않는다
+        // 다시 누르거나 화면을 열어 지운 안내는 앞 카드로 다시 보이지 않는다
         return viewed != null && viewed.step() == entry.step && Objects.equals(viewed.unpressed(), entry.unpressed) ? viewed : null;
+    }
+
+
+    /** 화면의 호스트가 {@code site} 밖의 다른 등록 도메인이면 그 도메인이다. 화면을 읽지 못했거나({@code null}) 도메인을 정할 수 없으면 빈 값이다. */
+    static Optional<String> movedTo(String host, String site) {
+        return host == null || LoginSites.belongs(host, site) ? Optional.empty() : LoginSites.site(host);
+    }
+
+
+    /**
+     * 로그인 탭이 스스로 다른 사이트로 옮겨 가 낸 값을 넣지 않은 뒤의 카드면, 옮겨 간 사이트만 보이고 칸과 단추 없이 "화면 열기" 를 큰 단추로 둔다. 비서가
+     * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 사람이
+     * 단추나 화면을 눌러 까닭을 지운 뒤에도 탭이 그 사이트에 있으면 칸은 보이지 않고, 칸 없는 단계면 그 단계의 카드를 보인다. 탭이 원래 사이트로 돌아오면
+     * 받은 카드 그대로다. 칸을 정하는 {@link LoginJudging} 한 곳에서만 부른다.
+     *
+     * @param host 카드의 칸을 정한 화면의 호스트. 읽지 못했으면 null 이다
+     */
+    static LoginCardState movedAway(LoginEntry entry, String host, LoginCardState state) {
+        if (entry.finished || entry.tab == null || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
+            return state;
+        }
+        Optional<String> moved = movedTo(host, entry.workingSite());
+        if (host != null && LoginSites.belongs(host, entry.workingSite())) {
+            entry.strayed = false;
+        }
+        entry.strayed |= entry.refusedReason != null && moved.isPresent();
+        if (!entry.strayed || entry.refusedReason == null && state.fields().isEmpty()) {
+            return state;
+        }
+        return moved
+            .map(site -> new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), state.notice(), state.tab())
+                .withScreen(LoginCardState.PRIMARY).withUnpressed(state.unpressed()))
+            .orElse(state);
     }
 
 
