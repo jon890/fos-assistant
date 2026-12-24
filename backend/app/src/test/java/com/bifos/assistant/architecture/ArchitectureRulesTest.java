@@ -731,46 +731,6 @@ class ArchitectureRulesTest {
     }
 
 
-    @Test
-    @DisplayName("운영 루트 전체에서 정리 소유 타입 네 개를 각각 하나 선택하고 raw 규칙을 통과한다")
-    void checksAgentPurgerOwnership() {
-        JavaClasses production = mainClasses;
-        for (String name : AgentPurgerPlacementTest.NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getEnclosingClass().isEmpty() && type.getSimpleName().equals(name))
-                .toList()).as("운영 소유 타입 %s", name).hasSize(1);
-        }
-        ArchitectureRules.AGENT_PURGE_CONTRACT_PLACEMENT.check(production);
-    }
-
-
-    @Test
-    @DisplayName("실제 운영 소스의 관리자 타입 8개가 각각 하나이고 raw 배치 검사를 통과한다")
-    void checksAgentAdminOwnership() {
-        JavaClasses production = mainClasses;
-        assertThat(production.stream()
-            .filter(type -> AgentAdminServicePlacementTest.OWNED_NAMES.contains(type.getSimpleName()))
-            .toList())
-                .hasSize(8);
-        for (String name : AgentAdminServicePlacementTest.OWNED_NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getSimpleName().equals(name))
-                .toList())
-                    .as("운영 타입 %s 의 선택 수", name)
-                    .hasSize(1);
-        }
-        ArchitectureRules.AGENT_ADMIN_APPLICATION_PLACEMENT.check(production);
-        ArchitectureRules.AGENT_ADMIN_HTTP_CONTRACT.check(production);
-    }
-
-
-    @Test
-    @DisplayName("운영 설정 두 타입과 config 역할을 기준 파일 없이 검사한다")
-    void checksAgentPropertiesOwnership() {
-        ArchitectureRules.FEATURE_CONFIG_PLACEMENT.check(mainClasses);
-    }
-
-
     /**
      * 켜진 브라우저를 쓰려는 자리가 버전 맞추기 진입점을 지나는지 본다. 새 호출 자리가 브라우저를 직접 켜 두면 열쇠를 받지 못한 브라우저를 그대로
      * 쓰게 된다(docs/features/browser/browser-service/design.md 의 「버전 맞추기」).
