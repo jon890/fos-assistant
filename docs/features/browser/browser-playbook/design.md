@@ -135,7 +135,7 @@
 - **브라우저 공통의 overlay.** `task_knowledge_write` 에 `site: browser` 와 `section`, `overlay` 를 주면 문서 key `browser--<절 key>` 로 남는다. 사이트의 overlay 저장과 같다. 찾은 화면 요령은 `proposal` 로만 낸다. 사이트 없는 주제(`topic`)는 따로 두고 공통 요령과 함께 읽히지 않는다(스펙 DECISION21)
 - **제안 조건.** 공용 제안은 지금 "그 트리가 그 사이트에서 일했다"(`TASK_SITE_VISIT`)일 때만 저장된다. 브라우저 화면 도구(`McpBrowserTabTools` 의 탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)가 처음 성공할 때 같은 실행에 `TASK_SITE_VISIT` 줄을 `browser` 로 한 번 더 남긴다. 그래서 `site: browser` 의 제안은 화면 도구를 쓴 트리에서만 저장된다.
 - **제안 종류.** 공통 항목이 있으므로 `FIX` 이고 대상 파일은 `PLAYBOOK.md` 다(스펙 DECISION10)
-- **막힘 제안.** `task_knowledge_result` 의 `failed` 가 공통 항목 참조를 받으면 파일의 실패 표시만 바꾼다. 위 방문 줄이 있으면 지금 규칙대로 막힘 제안(`BLOCKED`)도 남는다
+- **막힘 제안.** `task_knowledge_result` 의 `failed` 가 공통 항목 참조를 받으면 파일의 실패 표시만 바꾼다. 위 방문 줄이 있으면 지금 규칙대로 막힘 제안(`BLOCKED`)도 남는다. 막힌 화면과 까닭을 적은 `reason` 이 있어야 둘 다 적는다
 - **받아들인 뒤의 개인 사본.** 개인 사본을 두지 않으므로 정리할 것이 없다(스펙 DECISION18)
 
 ### 읽은 비율

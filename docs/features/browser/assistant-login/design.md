@@ -170,9 +170,14 @@ flowchart TB
 
 - 칸에 값이 있는지는 `jon890/page-read-text-values` 가 더하는 `value_present` 로 알린다. 일반 글 칸의 값(`value`)도 그 브랜치의 규칙을 그대로 쓴다. 새 칸을 따로 만들지 않는다.
 - 비밀번호나 인증번호 칸이 보이는 화면에서는 일반 글 칸의 값도 주지 않고 `value_withheld` 를 준다. 비밀값 가리기라 칸의 종류만 보고 모델을 부르지 않는다. 그 밖의 화면에서 글이 든 일반 글 칸이 있을 때만 그 브랜치의 판정이 "읽어도 되는 칸" 을 고른다. 이 판정은 값을 가리는 데만 쓰고 로그인의 다음 단계를 정하지 않는다.
-- 굴리면 보이는 요소는 `pressable` 이 참이다. 누르기가 지금도 굴려서 보이게 한다. 접힌 상자는 자르는 조상을 굴릴 수 없을 때다. `page-read.ts:272` 의 `clipped` 가 두 경우를 나누지 않으므로 여기서 나눈다.
+- 굴리면 보이는 요소는 `pressable` 이 참이다. 누르기가 지금도 굴려서 보이게 한다. 접힌 상자는 자르는 조상을 굴릴 수 없을 때다. `page-read.ts:272` 의 `clipped` 가 두 경우를 나누지 않으므로 여기서 나눈다. `html` 과 `body` 의 `overflow` 가 모두 `visible` 이 아니면 `body` 도 스스로 구르는 상자로 본다.
 - 이름이 빈 링크와 단추는 `login-screen.ts` 의 `caption` 규칙(이웃한 글 하나)으로 채운다. 하나로 정하지 못하면 비워 둔다.
-- 같은 등록 도메인의 끼워진 화면도 읽는다. 지금 로그인 읽기만 하던 일이다. 요소 번호가 화면마다 겹치지 않게 화면 순번을 앞에 붙인다.
+- 같은 등록 도메인의 끼워진 화면도 읽는다. 지금 로그인 읽기만 하던 일이다. 요소 번호가 화면마다 겹치지 않게 화면 번호를 앞에 붙인다(`f<화면>e<요소>`). 화면 번호는 순번이 아니라 그 문서의 식별값에서 만든다. 광고처럼 끼워진 화면이 하나 늘거나 새로 열려도 앞 번호가 다른 화면의 요소를 가리키지 않게 하려는 것이다.
+  - 보이는 화면을 5개, 요소를 합해 50개까지 더한다. 최상위 요소의 상한과 따로 센다. 끼워진 화면의 칸은 값을 주지 않고 값이 있는지만 알린다.
+  - 고르기 칸의 고른 이름(`selected`)과 라디오의 `checked` 도 값이다. 통신사나 성별처럼 본인 정보를 드러내므로 빼고, 골랐으면 `value_present` 만 준다. 라디오는 묶음에서 하나라도 골랐으면 참이다. 선택지 이름은 화면에 있는 글이라 그대로 준다.
+  - 체크 칸과 스위치의 `checked` 는 준다. 켜졌는지만 뜻해 "값이 있는지" 와 같은 정보이고, 모르면 이미 켠 동의를 다시 눌러 끈다.
+  - 플러그인이 맡는 사이트처럼 최상위로 열어도 거절되는 화면은 그 안까지 읽지 않고, 그래서 누르지도 못한다. 나머지 끼워진 화면은 그대로 더한다.
+  - 구매를 맡긴 탭이거나, 합칠 화면 가운데 하나라도 결제, 이체, 본인 인증 화면이거나 읽지 못했으면 아무것도 더하지 않는다. 바깥 화면의 "이체 확인" 글과 끼워진 화면의 "확인" 단추가 나뉘면 어느 쪽도 결제 화면으로 보이지 않는다.
 - 화면 단위로 `login` 칸을 준다. 지금 사이트에 저장한 비밀번호가 있는지, 기억한 방식의 이름, 남은 시도 횟수, 지난번에 사람이 필요했는지, 전에 사용자가 동의한 제공자와 항목이다. 값과 아이디는 담지 않는다.
 - 서비스는 마지막 읽기의 요소를 문서와 노드까지 기억한다. 누르기와 넣기는 번호로 받고 그 노드가 그대로인지 다시 본다. 문서나 노드가 바뀌었으면 `page_changed` 다.
 
@@ -187,13 +192,13 @@ flowchart TB
 
 입력 칸에 글이 있다는 것만으로 막지 않는다. 아래 하나라도 맞으면 `secret_visible` 로 찍지 않는다. 찍기 전과 찍은 뒤에 같은 검사를 한다.
 
-- 비밀번호, 인증번호, 주민등록번호, 카드 번호 칸에 값이 있고 글자로 보인다. 가려진 것은 `type=password` 이거나 계산된 스타일이 글자를 가리는 칸이다.
+- 비밀번호, 인증번호, 주민등록번호, 카드 번호 칸에 값이 있고 글자로 보인다. 가려진 것은 `type=password` 이거나 계산된 스타일이 글자를 가리는 칸이다. 번호를 여러 칸에 나눠 넣으면 가까운 글로 알아보고, 이름을 알 수 없는 칸은 값이 주민등록번호나 카드 번호 모양인지 본다.
 - 이 문서에서 `type=password` 였던 칸이 지금은 아니고 값이 있다("비밀번호 보기").
 - 간편인증을 하는 동안 그 사이트의 입력 칸이나 고르기 칸에 값이 보인다.
 - 서버가 넣은 비밀번호, 인증번호, 보안문자 답, 주민등록번호 뒷자리가 화면 글이나 가려지지 않은 칸에 있다. 간편인증을 마치기 전에는 생년월일과 휴대폰 번호도 본다.
 - 끼워진 화면이 있는데 위의 것을 확인하지 못했다.
 
-대화 카드의 작은 그림도 같은 함수를 쓴다. 카드 번호와 주민등록번호 칸은 지금 `page-read.ts` 가 비밀 칸을 가리는 판정을 그대로 쓴다.
+대화 카드의 작은 그림도 같은 함수(`photo-check.ts`)를 쓴다. 비밀 칸의 이름은 `page-read.ts` 와 같은 판정(`screen-parts.ts`)으로 본다. "비밀번호 보기" 는 화면을 처음 읽거나 찍을 때부터 비밀번호 칸을 기억해 알아낸다. 다른 출처의 끼워진 화면도 안에서 같은 검사를 하고, 보이는 화면이 답하지 않으면 확인하지 못한 것으로 본다.
 
 ### 넣은 값 가리기
 
@@ -389,16 +394,16 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 - **같은 화면에서 되풀이**: 화면 지문과 거절 까닭이 두 번 같으면 서버가 그 누르기를 더 받지 않는다.
 - **사이트가 막음**: 응답 코드로 아는 거절(`site_refused`)과 화면 글을 비서에게 준다. 막은 것인지는 비서가 읽고 멈춘다. 서버에는 세 번 상한만 있다.
 - **동시 로그인**: 한 일의 브라우저에서 넣기는 하나씩 한다. 만료와 제출의 경합은 줄의 "제출 중" 이 맡고, `ReloginGate` 는 "비서가 넣는 중" 의 잠금으로 줄인다.
-- **배포 순서**: 이미지와 Control Plane 은 같은 commit 으로 배포한다. 이미지가 새 칸을 먼저 주고 Control Plane 이 읽는다. 옛 이미지가 떠 있으면 지금의 동작 목록 확인이 브라우저를 다시 켠다.
+- **배포 순서**: 이미지와 Control Plane 은 같은 commit 으로 배포한다. 이미지가 새 칸을 먼저 주고 Control Plane 이 읽는다. 답의 칸만 늘면 동작 목록은 그대로라 동작 목록 확인으로는 옛 이미지를 알아내지 못한다. 옛 이미지로 떠 있는 브라우저는 이미지 태그나 기대 commit(`assistant.browser.image-commit`)이 다를 때 `UserBrowserRevival` 이 껐다 켠다. 켤 때부터 commit 이 달랐으면 태그의 이미지 자체가 옛것이라 그대로 쓰고 경고만 남긴다. 그래서 이미지를 먼저 새로 만든다.
 - **되돌리기**: 두 길을 함께 두지 않으므로 되돌릴 때는 그 PR 을 되돌린다. 저장한 로그인의 모양은 PR 6 전까지 그대로라 데이터를 되돌릴 것이 없다. PR9 의 본인 정보 옮기기는 되돌리지 못한다. 되돌린 때의 동작은 서비스 연결 설계의 "PR9 의 나눔과 순서" 가 갖는다.
 
 ## 지우는 것과 남기는 것
 
-`browser.login` 패키지의 파일을 2026-12-23 main `9a84cc5efd` 의 줄 수로 나눈다. 전체는 95개 파일 14,429줄이다.
+`browser.login` 패키지의 파일을 2026-12-23 main `9a84cc5efd` 의 줄 수로 나눈다. 그 뒤 먼저 지운 파일은 뺐다. 전체는 93개 파일 14,280줄이다.
 
 | 나눔 | 파일 수 | 줄 수 |
 | --- | --- | --- |
-| 지운다 | 65 | 11,735 |
+| 지운다 | 63 | 11,586 |
 | 비밀값 넣기로 남긴다 | 24 | 2,270 |
 | 안전 경계로 남긴다 | 4 | 388 |
 | 결제 판단이 쓰므로 결제 쪽으로 옮긴다 | 2 | 36 |
@@ -407,7 +412,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | --- | --- | --- | --- |
 | 지운다 | 2 | `ProviderSteps` 516, `ProviderRelogin` 155, `AccountPicks` 119, `ProviderWatch` 108, `AccountItems` 103, `ProviderStage` 105, `ProviderLogins` 96, `ProviderFill` 10 | 간편 로그인의 단계와 제공자 창을 서버가 이끌던 코드다 |
 | 지운다 | 4 | `BrowserRelogin` 516, `ReloginOrder` 99, `Relogin` 79, `ReloginTry` 28, `ReloginOutcome` 20 | 서버가 비서 없이 다시 로그인하던 코드다 |
-| 지운다 | 5 | `LoginJudging` 932, `BrowserLogins` 894, `LoginEntry` 816, `LoginCards` 706, `LoginFill` 530, `SavedLoginFill` 505, `LoginApprovals` 298, `LoginCardState` 228, `LoginCardFollow` 144, `LoginWaits` 137, `CardLoginFinish` 106, `LoginTabCleanup` 64, `LoginApproval` 28, `LoginCardSignals` 25, `LoginCardMarks` 23, `LoginCardTick` 22, `OfferedProvider` 18, `Judged` 16, `KeepPress` 16, `LoginFollowing` 12 | 로그인 카드의 단계, 휴대폰 승인 기다림, 카드가 뜬 동안의 판단이다 |
+| 지운다 | 5 | `LoginJudging` 932, `BrowserLogins` 894, `LoginEntry` 816, `LoginCards` 706, `LoginFill` 530, `SavedLoginFill` 505, `LoginApprovals` 298, `LoginCardState` 228, `LoginCardFollow` 144, `CardLoginFinish` 106, `LoginTabCleanup` 64, `LoginApproval` 28, `LoginCardSignals` 25, `LoginCardMarks` 23, `LoginCardTick` 22, `OfferedProvider` 18, `Judged` 16, `KeepPress` 16 | 로그인 카드의 단계, 휴대폰 승인 기다림, 카드가 뜬 동안의 판단이다 |
 | 지운다 | 6 | `BrowserLoginDriver` 723, `LoginJudgmentReader` 428, `LoginScreenDigest` 414, `SimpleAuthScreens` 380, `LoginReads` 363, `LoginJudge` 356, `LoginPages` 240, `LoginScreens` 201, `JudgeSlot` 190, `LoginJudgment` 166, `LoginForm` 128, `SimpleAuthPlan` 92, `LoginJudgeAsk` 103, `ConsentWords` 50, `LoginStep` 43, `LoginServiceScreen` 40, `JudgeStage` 38, `JudgeKeys` 36, `ButtonUse` 32, `SimpleAuthVerdict` 31, `LoginTab` 29, `SimpleAuthRequest` 24, `ScreenVerdict` 22, `JudgeStatus` 21, `LoginScreenCheck` 17, `SimpleAuthEntry` 17, `SimpleAuthOpeners` 17, `JudgeQuestion` 14, `LoginTopRead` 14, `SimpleAuthRequested` 11, `SimpleAuthWatch` 11, `LoginPage` 10 | 간편인증 화면의 판정, 로그인 전용 탭과 읽기, 로그인 판단이다 |
 | 결제로 옮긴다 | 6 | `LoginJudgeRun` 18, `LoginJudgeRuns` 18 | 결제 판단의 실행 포트다 |
 | 값 넣기로 남긴다 | - | `SavedLogins` 572, `BrowserSavedLogin` 239, `SavedLoginHistory` 218, `LoginMethod` 198, `LoginValues` 148, `SavedLoginList` 130, `LoginSubmitWatch` 128, `SimpleAuthValues` 120, `SavedLoginController` 86, `SavedLoginWorkLogs` 73, `SavedAccountMatcher` 46, `SavedLoginReason` 40, `BrowserSavedLoginRepository` 38, `SaveOutcome` 35, `LoginCredentials` 33, `BrowserSiteCookies` 28, `SavedLoginProperties` 20, `SavedLoginStatus` 20, `SavedLoginTarget` 19, `LoginKeepRecords` 18, `LoginWorkLogContexts` 17, `SavedLoginEvent` 17, `LoginElementPick` 15, `SavedLoginKind` 12 | 저장, 암호화, 기록, 기억한 방식이다. `LoginSubmitWatch` 는 원격 화면에서 사람이 로그인한 값을 저장한다 |

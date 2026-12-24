@@ -425,11 +425,9 @@ function fakeSession(fail: string[] = []) {
       if (fail.includes(method)) throw new Error(method);
       if (method === "Page.getFrameTree")
         return { frameTree: { frame: { id: "TOP" } } };
-      sent.push(
-        method.startsWith("Fetch.") && params?.requestId
-          ? `${method} ${params.requestId}`
-          : method,
-      );
+      const [pattern] = (params?.patterns ?? []) as { urlPattern: string }[];
+      const detail = params?.requestId ?? pattern?.urlPattern;
+      sent.push(detail ? `${method} ${detail}` : method);
       return {};
     },
     on: (name: string, listener: (event: unknown) => void) =>
@@ -448,7 +446,7 @@ const noWindows = async () => async () => 0;
 test("문서 요청을 멈춰 세워 승인 주소와 다른 사이트로 가는 이동은 끊고 같은 사이트는 보낸다", async () => {
   const { session, sent, paused } = fakeSession();
   const guard = await fetchGuard(session, noWindows, sameSite);
-  assert.deepEqual(sent, ["Fetch.enable"]);
+  assert.deepEqual(sent, ["Fetch.enable *"]);
   paused({ requestId: "1", request: { url: AUTHORIZE } });
   paused({
     requestId: "2",
@@ -482,10 +480,29 @@ test("문서 요청을 멈춰 세워 승인 주소와 다른 사이트로 가는
     "Fetch.failRequest 6",
   ]);
   assert.deepEqual(await guard.stop(), { cut: 4, closed: 0 });
-  assert.equal(sent.at(-1), "Fetch.disable");
-  // 끈 뒤에 온 사건에는 답하지 않는다
-  paused({ requestId: "7", request: { url: AUTHORIZE } });
-  assert.equal(sent.at(-1), "Fetch.disable");
+  assert.equal(sent.at(-1), "Fetch.enable fos-none:");
+});
+
+test("장치를 끄기 직전에 시작해 끈 뒤에 멈췄다고 알려 온 요청에도 한 번만 답해 끼운 화면이 멈춘 채 남지 않는다", async () => {
+  const { session, sent, paused, emitter } = fakeSession();
+  await (await fetchGuard(session, noWindows, sameSite)).stop();
+  const frame = { url: "https://cdn.other.example.com/frame" };
+  paused({ requestId: "1", frameId: "CHILD", request: frame });
+  paused({ requestId: "2", frameId: "CHILD", request: { url: AUTHORIZE } });
+  assert.deepEqual(sent.slice(-2), [
+    "Fetch.continueRequest 1",
+    "Fetch.failRequest 2",
+  ]);
+  // 같은 세션의 다음 장치가 이어받아 앞 장치와 함께 답하지 않는다
+  const next = await fetchGuard(session, noWindows, () => true);
+  paused({ requestId: "3", frameId: "CHILD", request: { url: AUTHORIZE } });
+  assert.deepEqual(
+    sent.filter((each) => each.endsWith(" 3")),
+    ["Fetch.continueRequest 3"],
+  );
+  await next.stop();
+  assert.equal(emitter.listenerCount("Fetch.requestPaused"), 1);
+  assert.ok(!sent.includes("Fetch.disable"));
 });
 
 test("같은 사이트로 시작한 이동이 리다이렉트로 승인 주소에 가면 그 단계에서 끊고, 리다이렉트 사이에는 이동 중으로 본다", async () => {
@@ -552,10 +569,9 @@ test("판정이 던지면 그 이동을 끊는다", async () => {
   assert.deepEqual(await guard.stop(), { cut: 1, closed: 0 });
 });
 
-test("문서 요청을 멈춰 세우지 못하거나 새 창 감시를 켜지 못하면 장치를 켜지 않고 남긴 것을 치운다", async () => {
+test("문서 요청을 멈춰 세우지 못하거나 새 창 감시를 켜지 못하면 장치를 켜지 않고 더는 멈춰 세우지 않는다", async () => {
   const broken = fakeSession(["Fetch.enable"]);
   await assert.rejects(fetchGuard(broken.session, noWindows, sameSite));
-  assert.equal(broken.emitter.listenerCount("Fetch.requestPaused"), 0);
   const blind = fakeSession();
   await assert.rejects(
     fetchGuard(
@@ -566,8 +582,7 @@ test("문서 요청을 멈춰 세우지 못하거나 새 창 감시를 켜지 �
       sameSite,
     ),
   );
-  assert.deepEqual(blind.sent, ["Fetch.enable", "Fetch.disable"]);
-  assert.equal(blind.emitter.listenerCount("Fetch.requestPaused"), 0);
+  assert.deepEqual(blind.sent, ["Fetch.enable *", "Fetch.enable fos-none:"]);
   await assert.rejects(
     fetchGuard(fakeSession(["Page.getFrameTree"]).session, noWindows, sameSite),
   );

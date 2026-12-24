@@ -10,8 +10,6 @@ import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
-import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -52,7 +50,6 @@ public class LoginCardExpirySweep {
     private final BrowserTurns turns;
     private final BrowserHumanCharge humanCharge;
     private final ReloginGate gate;
-    private final LiveProperties<WorkLoopSettings> settings;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ConnectorHandoffs closer;
@@ -85,7 +82,7 @@ public class LoginCardExpirySweep {
         while (true) {
             List<ConnectorAction> candidates;
             try {
-                candidates = handoffs.findOpenLoginsAfter(afterId, settings.current().enabled(), PageRequest.of(0, PAGE_SIZE));
+                candidates = handoffs.findOpenLoginsAfter(afterId, PageRequest.of(0, PAGE_SIZE));
             } catch (RuntimeException ex) {
                 log.warn("login card expiry candidate read failed kind={}", ex.getClass().getSimpleName());
                 return;

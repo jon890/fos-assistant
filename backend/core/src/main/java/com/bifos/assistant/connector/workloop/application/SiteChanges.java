@@ -17,8 +17,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
-import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
@@ -71,7 +69,6 @@ public class SiteChanges {
     private final ConversationEntry entry;
     private final ObjectProvider<WorkLoopLoginRequests> requests;
     private final TransactionTemplate transactions;
-    private final LiveProperties<WorkLoopSettings> settings;
     private final Clock clock;
     private final UserBrowserRepository browsers;
     private final ReloginGate gate;
@@ -81,7 +78,7 @@ public class SiteChanges {
     @Transactional
     public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets, ServiceConnectArgs connect,
         boolean siteBlocked) {
-        if (!settings.current().enabled() || targets.isEmpty() || origin.conversationId() == null) {
+        if (targets.isEmpty() || origin.conversationId() == null) {
             throw changed();
         }
         users.findByIdForUpdate(origin.userId()).orElseThrow(SiteChanges::changed);
@@ -133,9 +130,6 @@ public class SiteChanges {
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "no such card"));
         if (card.decidedAt() != null || !clock.instant().isBefore(card.expiresAt())) {
             return card;
-        }
-        if (!settings.current().enabled()) {
-            throw changed();
         }
         var plan = plan(card);
         boolean switching = "SWITCH".equals(choice);

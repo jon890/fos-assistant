@@ -229,6 +229,7 @@ public class McpTaskKnowledgeRead {
     /**
      * 브라우저 공통 요령은 절 목록과 한 절을 나누지 않고 본문 전체를 한 번에 준다. 절 목록만 보고 넘어가도 읽은 것으로 남지 않게 하려는 것이다
      * ({@code docs/features/browser/browser-playbook/spec.md} 의 DECISION12). 실행 기록에는 절 key {@code all} 의 참조를 남긴다.
+     * 쓰기 도구가 절 key 를 받으므로 절 제목마다 원문처럼 {@code {#key}} 를 붙인다.
      */
     private Map<String, Object> commonItem(ReadCall call, PlaybookSite site, PersonalLayer layer) {
         var playbook = site.playbook();
@@ -239,7 +240,7 @@ public class McpTaskKnowledgeRead {
         view.put("site", playbook.site());
         view.put("section", PlaybookFormat.ALL);
         view.put("title", playbook.title());
-        view.put("body", playbook.sections().stream().map(section -> "## " + section.title() + "\n\n" + section.body())
+        view.put("body", playbook.sections().stream().map(section -> "## " + section.title() + " {#" + section.key() + "}\n\n" + section.body())
             .collect(Collectors.joining("\n\n")));
         List<PersonalOverlay> placed = layer.overlays().stream().filter(PersonalOverlay::placed).toList();
         if (!placed.isEmpty()) {
