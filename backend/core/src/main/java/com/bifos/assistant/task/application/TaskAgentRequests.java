@@ -20,6 +20,7 @@ import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -194,10 +195,22 @@ public class TaskAgentRequests implements TaskRequests {
      */
     private TaskToolResult existingWatch(CurrentUser user, UUID taskId) {
         Map<String, Object> body = new LinkedHashMap<>(done("exists", user, taskId).body());
-        body.put("instruction", ExternalData.wrap(tasks.get(user, taskId).task().instruction()));
-        body.put("message", "이름과 시각이 같은 지켜보기가 이미 있어 새로 만들지 않았다. instruction 의 볼 곳이나 조건이 이번 부탁과 다르면 이 지켜보기는 이번 부탁을 보지 않는다. "
+        TaskDetail found = tasks.get(user, taskId);
+        body.put("instruction", ExternalData.wrap(found.task().instruction()));
+        body.put("message", stoppedNote(found) + "이름과 시각이 같은 지켜보기가 이미 있어 새로 만들지 않았다. instruction 의 볼 곳이나 조건이 이번 부탁과 다르면 이 지켜보기는 이번 부탁을 보지 않는다. "
             + "그때는 걸려 있다고 답하지 않고, title 에 볼 곳이나 날짜처럼 다른 점을 넣어 다시 만든다.");
         return TaskToolResult.ok(body);
+    }
+
+
+    /** 멈춘 지켜보기는 있어도 확인이 돌지 않는다. 사이트가 막아 멈춘 일은 사용자가 그 일을 짚을 때만 켠다(condition-watch 스펙 DECISION7). */
+    private static String stoppedNote(TaskDetail found) {
+        if (found.task().state() != TaskState.PAUSED) {
+            return "";
+        }
+        return "이 지켜보기는 멈춰 있어 확인이 돌지 않는다. 지켜보고 있다거나 걸려 있다고 답하지 않는다. " + (found.lastSeen() != null && found.lastSeen().blocked()
+            ? "사이트가 막아 멈췄으므로 스스로 켜지 않는다. 막혀서 멈춰 있다고 알리고, 사용자가 이 지켜보기를 짚어 다시 켜 달라고 할 때만 task_set_state 로 켠다. "
+            : "볼 곳과 조건이 이번 부탁과 같으면 task_set_state 의 active 로 다시 켜고, 멈춰 있던 것을 다시 켰다고 알린다. 켜지 못하면 돌고 있지 않다는 것과 까닭을 알린다. ");
     }
 
 

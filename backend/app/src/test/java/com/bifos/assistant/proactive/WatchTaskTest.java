@@ -264,6 +264,24 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("멈춘 지켜보기를 다시 부탁하면 돌고 있지 않다고 알리고 다시 켜게 한다. 사이트가 막아 멈춘 일은 사용자가 짚을 때만 켜게 한다")
+    void existingWatchTellsItIsStopped() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).as("켜져 있으면 멈췄다고 하지 않는다").doesNotContain("멈춰 있어");
+
+        service.pause(user, task.publicId());
+        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다", "task_set_state 의 active 로 다시 켜고").doesNotContain("사이트가 막아");
+        assertThat(state(task)).as("서버가 스스로 켜지 않는다").isEqualTo(TaskState.PAUSED);
+
+        service.resume(user, task.publicId());
+        fire(task, 0, result("보지 못했다", false, null, "비정상 접근이라고 안내했다"));
+        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다", "사이트가 막아 멈췄으므로 스스로 켜지 않는다", "짚어")
+            .doesNotContain("다시 켰다고 알린다");
+        assertThat(service.overview(user).tasks()).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("시각이 되면 발화기가 지켜보기의 회차를 기다리는 줄로 만들고 알리지 않는다")
     void dueWatchIsQueuedByFiring() {
         Task task = watch(TITLE, HOURLY);
