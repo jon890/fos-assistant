@@ -18,20 +18,27 @@ const MOMO_ACCOUNT = {
   tab: "POP1",
 };
 
-/** 서버가 답할 카드 상태를 테스트가 바꾸게 한다. `show` 는 상태를 바꾸고 다시 읽기를 앞당긴다. 값 넣기 요청은 앞의 대역이 받는다. */
+/**
+ * 서버가 답할 카드 상태를 테스트가 바꾸게 한다. `show` 는 상태를 바꾸고 다시 읽기를 앞당긴다. 새 상태를 돌려준 뒤 한 번 더 읽을 때까지
+ * 기다려, 돌아왔을 때는 앞 응답이 카드에 반영돼 있다. 값 넣기 요청은 앞의 대역이 받는다.
+ */
 async function serveState(page: Page, first: object) {
   let current = first;
-  let reads = 0;
-  await page.route(`**/handoffs/${ID}/login`, (route) => {
+  // 지금 상태를 다 돌려준 횟수다. 상태를 바꾸기 전에 시작한 읽기는 세지 않는다.
+  let served = 0;
+  await page.route(`**/handoffs/${ID}/login`, async (route) => {
     if (route.request().method() === "POST") return route.fallback();
-    reads += 1;
-    return route.fulfill({ json: current });
+    const answer = current;
+    await route.fulfill({ json: answer });
+    if (answer === current) served += 1;
   });
   return async (next: object) => {
-    current = next;
-    const before = reads;
-    await page.clock.runFor(POLL_MS);
-    await expect.poll(() => reads).toBeGreaterThan(before);
+    current = { ...next };
+    served = 0;
+    for (const expected of [1, 2]) {
+      await page.clock.runFor(POLL_MS);
+      await expect.poll(() => served).toBeGreaterThanOrEqual(expected);
+    }
   };
 }
 
@@ -393,10 +400,19 @@ test("제공자의 동의와 계정 고르기 단계는 접힌 카드를 펼쳐 
   });
 });
 
-/** 카드에 아이디와 비밀번호를 넣는다. 좁은 화면은 전체 화면 입력창에서 넣는다. */
+/**
+ * 카드에 아이디와 비밀번호를 넣는다. 좁은 화면은 전체 화면 입력창에서 넣는다. 입력창은 제출하거나 칸이 없어질 때까지 열려 있으므로, 앞에서
+ * 열어 둔 입력창이 있으면 가려진 카드 칸을 누르지 않고 그 입력창에 넣는다.
+ */
 async function typeLogin(page: Page, card: Locator, secret: string) {
   const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
-  const inputs = narrow ? await openSheet(page, card, "아이디") : card;
+  const sheet = page.getByTestId("login-sheet");
+  const opened = narrow && (await sheet.isVisible());
+  const inputs = opened
+    ? sheet
+    : narrow
+      ? await openSheet(page, card, "아이디")
+      : card;
   await inputs.getByLabel("아이디").fill("fos-test-user");
   const password = inputs.getByLabel("비밀번호", { exact: true });
   await password.fill(secret);
