@@ -203,6 +203,24 @@ class ExecutionCostSettlementTest {
 
 
     @Test
+    @DisplayName("답과 함께 적는 완료와 중지도 같은 정산을 거치고, 함께 적는 일은 정산한 금액을 본다")
+    void settlesWhenFinishedTogetherWithAnswer() {
+        AgentExecution done = start();
+        bothCalls(done);
+        Long seen = recorder.completeWith(
+            done, agent(), result("completed", TOTAL), choice(), AgentExecution::estimatedCostMicros);
+        assertThat(seen).isEqualTo(FIRST_MICROS + SECOND_MICROS);
+        assertSettled(done, CostBasis.COMPLETE_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
+
+        AgentExecution stopped = start();
+        call(stopped, TURN, 1, FIRST);
+        recorder.cancelWith(stopped, agent(), null, choice(), AgentExecution::id);
+        assertSettled(stopped, CostBasis.PARTIAL_CALLS, FIRST_MICROS, 1_000L, 0L, 100L);
+        assertThat(stored(stopped).status()).isEqualTo(ExecutionStatus.CANCELLED);
+    }
+
+
+    @Test
     @DisplayName("왕복이 모두 종료 뒤에 도착한 중지 실행도 금액이 채워진다")
     void fillsAmountOfCancelledRunFromLateCalls() {
         AgentExecution run = start();
