@@ -7,11 +7,11 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 네 길이 모두 `ConnectionAttachments.attachReady` 를 부른다. 값 입력과 다시 확인은 `ConnectorConnectionController`, 단추 연결과 대화 카드는 `ConnectionReadyFollowUps` 다 |
-| REQ2 | `needsShell` 이면 `SpecialistAgentCreator.createIfUnbound` 로 간다. 연결이 떨어질 때 `connector_connection.fields` 의 `formerAgents` 에 에이전트 번호를 남기고, 새로 만들기 전에 그 에이전트를 먼저 쓴다 |
-| REQ3 | `ConnectionAttachments.retryMissing` 이 정의 어긋남 점검과 같은 예약으로 돈다. 실패 횟수와 까닭은 JVM 메모리에 두고 연결 읽기 응답의 `autoSpecialist` 로 낸다 |
+| REQ2 | `needsShell` 이면 `SpecialistAgentCreator.createIfUnbound` 로 간다. 연결을 끊을 때 `connector_connection.fields` 의 `formerAgents` 에 에이전트 번호를, 만들 때 `madeAgent` 에 만든 에이전트 번호를 남긴다. 새로 만들기 전에 만든 에이전트, 함께 쓰던 에이전트 순으로 다시 붙인다. 사용자가 직접 뗀 에이전트는 뺀다 |
+| REQ3 | `ConnectionAttachments.retryMissing` 이 정의 어긋남 점검과 같은 예약으로 돈다. 실패 횟수와 까닭은 JVM 메모리에 두고 연결 읽기 응답의 `autoSpecialist` 로 낸다. 지금 붙어 있으면 실패 기록을 지우고, 다시 확인은 확인 결과와 상관없이 먼저 지운다 |
 | REQ4, REQ5 | `AgentConnectionController` 가 기본 비서의 붙이기와 떼기를 `PRIMARY_AGENT_NO_CONNECTIONS` 로 거절한다. 독립 기능 플러그인이나 카탈로그에서 빠진 플러그인의 옛 바인딩만 뗄 수 있다 |
 | REQ6 | 「맡길 수 있는 에이전트」 구역의 규칙이 이미 자기 도구가 있으면 맡기지 말라고 한다. 고칠 것이 없다 |
-| REQ7 | `ServiceConceptsInstructions` 와 `connector_list` 의 설명 |
+| REQ7 | `connector_list` 의 `thisAgent` 가 기다리는 중(`pending`)과 멈춤(`stopped`, 까닭은 `reason`)을 나눈다. `ServiceConceptsInstructions` 와 도구 설명이 기다리는 중일 때만 몇 분을 말하게 한다 |
 | REQ8 | 대화 도구는 PR1, 화면은 PR2, API 는 PR3 |
 
 ## 책임과 경계
@@ -80,7 +80,7 @@ PR1 만 배포된 동안에는 비서에 붙은 연결에도 옛 화면의 만�
 | --- | --- |
 | REQ1-REQ3 | `ConnectionAttachmentsTest`, `ConnectorConnectionControllerTest`, `ConnectorOAuthCompleteAutoSpecialistTest` |
 | REQ4, REQ5 | `AgentConnectionControllerTest` |
-| REQ7 | `ServiceConceptsInstructionsTest` 와 실제 모델 확인 |
+| REQ7 | `ConnectorListingsTest`, `ServiceConceptsInstructionsTest` 와 실제 모델 확인 |
 | REQ6 | 실제 모델 확인. Control Plane, GitHub, Gmail, 토스증권을 비서에 모두 붙인 상태에서 칸마다 3번 돌린다 |
 
 ## 결정 기록 연결

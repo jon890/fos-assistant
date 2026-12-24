@@ -34,7 +34,7 @@
 | `admin.browser` | 관리자 전체 스위치와 그룹이 더한 막는 사이트(`blocked-sites`)의 읽기와 쓰기 API |
 | 웹 | 「내 브라우저」 의 사용자 스위치, 「브라우저」 관리자 화면의 전체 스위치와 「에이전트가 보지 않는 사이트」 칸, 도구 줄의 사이트 이름. 카드는 지금 Control Plane 카드 그대로 그린다 |
 
-의존 방향은 층 순서(`TopLevelPackageOrder`)를 따른다. `mcp` 와 `connector` 는 `browser` 보다 위라 직접 부르고, `mcp` 는 `connector` 를 포트로만 부른다(`ConnectorAttachRequests` 와 같은 방식).
+의존 방향은 층 순서(`TopLevelPackageOrder`)를 따른다. `mcp` 와 `connector` 는 `browser` 보다 위라 직접 부르고, `mcp` 는 `connector` 를 포트로만 부른다(`ConnectorListing` 과 같은 방식).
 **도구는 플러그인이 아니라 Control Plane 내장 도구다**(spec DECISION6). 바인딩 중계 주소와 접근 표식을 쓰지 않고 Control Plane 이 그 사용자 브라우저의 CDP 에 직접 닿는다.
 
 ### 사용자별 실행 경계

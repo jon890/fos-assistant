@@ -116,7 +116,7 @@ flowchart TD
 | 화면의 붙이기(`PUT /agents/{code}/connections/{id}`) | 기본 비서면 `PRIMARY_AGENT_NO_CONNECTIONS`(409)로 거절한다(`AgentConnectionController`) |
 | 화면의 떼기(`DELETE`, 같은 경로) | 기본 비서이고 저절로 붙는 플러그인이면 같은 오류로 거절한다. 떼도 다음 주기에 다시 붙기 때문이다. 그만 쓰려면 연결을 끊는다. 독립 기능 플러그인이나 카탈로그에서 빠진 플러그인의 옛 바인딩은 뗄 수 있다 |
 | 에이전트 상세의 연결 절 | 비서면 목록 응답의 까닭이 `PRIMARY_AGENT` 다 |
-| 비서 대화에서 붙여 달라고 할 때 | 붙이는 도구는 없다. `connector_list` 로 이 에이전트에 붙은 상태를 보고, 반영 전이면 몇 분 안에 쓸 수 있다고 알린다([서비스 개념](../../agent/service-concepts/flow.md) 의 「연결 안내」) |
+| 비서 대화에서 붙여 달라고 할 때 | 붙이는 도구는 없다. `connector_list` 로 이 에이전트에 붙은 상태를 보고, 기다리는 중이면 몇 분 안에 쓸 수 있다고, 멈췄으면 까닭과 연결 화면을 알린다([서비스 개념](../../agent/service-concepts/flow.md) 의 "연결 안내") |
 
 ## 스킬 맡기기
 
