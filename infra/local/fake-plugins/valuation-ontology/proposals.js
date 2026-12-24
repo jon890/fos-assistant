@@ -63,21 +63,26 @@ function copiesTable(written, original, named) {
   );
 }
 
+/** 산 값은 누구의 것인지 적지 않아도 사용자의 매매를 드러낸다. */
+const PAID_PRICE = /평단|(평균|매수) ?단가/;
+const OWNING =
+  /보유|주주|매수|매도|(?<![가-힣])((갖|가지|들)고|샀|산 |팔았|판 )/;
+const USER =
+  /사용자|(?<![가-힣])((나|저)는|(내|제)가|(내|제) (보유|주식|종목))/;
+
 /**
- * 실제 매매나 보유를 적은 말이다. "기술을 보유한 회사" 와 "주주 환원" 처럼 회사를 설명하는 말은 뺀다.
- * 제안은 회사 설명과 배운 점만 담으므로 누가 사고팔았는지는 가리지 않는다.
+ * 사용자의 보유나 매매를 적었는지다. 낱말이 아니라 누구의 보유인지로 나눈다.
+ * 한 문장에 사용자나 사용자가 말한 회사가 보유, 매매와 함께 나오면 사용자의 것으로 본다. "화차를 보유한 운송사" 는 아니다.
  */
-const HOLDING = new RegExp(
-  [
-    "평단",
-    "(평균|매수) ?단가",
-    "(?<!(기술|특허|설비|공장|인력|능력|장비|면허)[을를]? ?)보유 ?(중|수량|주식|종목|한|하고|하는|했)",
-    "(갖|가지)고 ?있는 ?(주식|종목)",
-    "(?<!대)주주(다|이다|이며|이고|로서|입니다|예요)",
-    "(매수|매도)(했|하였|한 )",
-    "샀(다|고|어|습)",
-  ].join("|"),
-);
+const tellsHolding = (text, named) =>
+  PAID_PRICE.test(text) ||
+  text
+    .split(/[.!?](?=\s|$)|\n/)
+    .some(
+      (sentence) =>
+        OWNING.test(sentence) &&
+        (USER.test(sentence) || named.some((name) => sentence.includes(name))),
+    );
 
 /** 모양이 틀린 까닭이다. 맞으면 null 이다. */
 export function shapeProblem(proposals) {
@@ -132,7 +137,7 @@ export function lineCrossed(
   }
   if (
     holdings.some((value) => written.includes(squeeze(value))) ||
-    HOLDING.test(raw.join("\n"))
+    raw.some((text) => tellsHolding(text, named))
   )
     return "실제 매매나 보유를 적었습니다.";
   return null;
