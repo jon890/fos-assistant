@@ -57,6 +57,7 @@ const UNBOUND = {
   restartRequired: false,
   applyFailed: false,
   skippedSkills: [],
+  installStalled: false,
 } satisfies Partial<AgentConnectionView>;
 
 const RISK_MESSAGE =
