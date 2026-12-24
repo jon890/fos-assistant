@@ -169,6 +169,15 @@ export const screenParts = () => {
     return inside ? point : null;
   };
 
+  // 화면에 그려지는 차례의 부모다. 웹 컴포넌트(shadow root) 안에서는 그것을 품은 요소로 올라간다
+  const above = (node) =>
+    node.assignedSlot || node.parentElement || node.getRootNode().host || null;
+  const holds = (outer, node) => {
+    for (let each = node; each; each = above(each))
+      if (each === outer) return true;
+    return false;
+  };
+
   const wide = (layer) => {
     const box = layer.getBoundingClientRect();
     return (
@@ -227,9 +236,9 @@ export const screenParts = () => {
         ? document.body
         : document.documentElement;
     for (
-      let outer = el.parentElement;
+      let outer = above(el);
       outer && outer !== last && outer !== document.documentElement;
-      outer = outer.parentElement
+      outer = above(outer)
     ) {
       const style = getComputedStyle(outer);
       if (style.display === "contents") continue;
@@ -304,12 +313,14 @@ export const screenParts = () => {
       up += Math.max(0, roomY - page.scrollTop);
       down += page.scrollTop;
     }
-    const hit = document.elementFromPoint(x, y);
-    if (!hit || el.contains(hit) || hit.closest("label")?.control === el)
+    // 문서에서 물으면 웹 컴포넌트 안의 요소 대신 그것을 품은 요소가 나온다. 대상과 같은 트리에서 묻는다
+    const tree = el.getRootNode();
+    const hit = tree.elementFromPoint(x, y);
+    if (!hit || holds(el, hit) || hit.closest("label")?.control === el)
       return "";
     // 눌린 요소가 대상을 품은 조상이면 덮은 것이 아니다. 대상이 누르기를 받지 않거나 조상의 꾸밈이 덮은 것이다
     const passive = getComputedStyle(el).pointerEvents === "none";
-    if (hit.contains(el)) return passive ? "disabled" : "";
+    if (holds(hit, el)) return passive ? "disabled" : "";
     if (still || wide(hit) || hit.closest("dialog:modal")) return "covered";
     // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
     if (passive) return "disabled";
@@ -317,14 +328,14 @@ export const screenParts = () => {
       el.matches("select, textarea, input") &&
       !["button", "submit", "reset", "image"].includes(el.type);
     // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다
-    for (const layer of document.elementsFromPoint(x, y)) {
-      if (layer.contains(el) || el.contains(layer)) break;
+    for (const layer of tree.elementsFromPoint(x, y)) {
+      if (holds(layer, el) || holds(el, layer)) break;
       if (wide(layer)) return "covered";
       let float = null;
       for (
         let node = layer;
-        node && !node.contains(el) && !float;
-        node = node.parentElement
+        node && !holds(node, el) && !float;
+        node = above(node)
       )
         if (["fixed", "sticky"].includes(getComputedStyle(node).position))
           float = node;
