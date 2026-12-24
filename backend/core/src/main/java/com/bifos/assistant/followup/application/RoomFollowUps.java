@@ -1,12 +1,12 @@
 package com.bifos.assistant.followup.application;
 
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.RoomFollowUp;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoomFollowUps {
     private final FollowUpService followUps;
     private final ConversationAccess conversations;
-    private final ExecutionAgentQuery executions;
+    private final CardPlaceMessages places;
 
 
     /** 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
@@ -36,10 +36,8 @@ public class RoomFollowUps {
             return List.of();
         }
         List<FollowUpSnapshot> rows = followUps.openAndProposedOf(user.id());
-        Map<Long, Long> roots = executions.treeRootIdsOf(rows.stream()
-            .filter(row -> conversation.id().equals(row.conversationId()))
-            .map(FollowUpSnapshot::proposedByExecutionId)
-            .toList());
+        Map<Long, Long> roots = places.answersOf(
+            rows.stream().filter(row -> conversation.id().equals(row.conversationId())).toList(), FollowUpSnapshot::proposedByExecutionId);
         return rows.stream()
             .map(row -> new RoomFollowUp(row,
                 conversation.id().equals(row.conversationId()) && row.proposedByExecutionId() != null

@@ -38,7 +38,7 @@ class Capture(logging.Handler):
 class DiagnosticsTransportTest(snapshot_base.ConnectorSnapshotTest):
     def setUp(self):
         super().setUp()
-        self.diagnostics = sys.modules[self.plugin.__name__ + ".connector_diagnostics"]
+        self.diagnostics = sys.modules[self.plugin.__name__ + ".connector.transport.diagnostics"]
         self.previous_disable = logging.root.manager.disable
         self.previous_level = logging.getLogger().level
         logging.disable(logging.NOTSET)
@@ -98,7 +98,7 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
     def test_snapshot_works_after_a_remote_connector_call(self):
         """원격 플러그인을 먼저 부른 대시보드에서도 원고 호출이 200 이고 본문 표식이 로그에 남지 않는다."""
         from mcp import ClientSession
-        remote = sys.modules[self.plugin.__name__ + ".connector_remote"]
+        remote = sys.modules[self.plugin.__name__ + ".connector.transport.remote"]
 
         async def remote_call(base_url):
             server = {"url": base_url + "/mcp", "headers": {}}

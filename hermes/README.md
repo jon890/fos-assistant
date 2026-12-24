@@ -14,7 +14,7 @@ hermes/bundle.sh --out <디렉터리> --keep-placeholder
 
 `--out` 은 없거나 비어 있는 디렉터리여야 하고, `--mcp-url` 은 `http://` 나 `https://` 로 시작해야 한다.
 묶음은 Hermes 의 `plugins/dashboard-profile-api/` 자리에 그대로 들어갈 모양이다.
-plugin 디렉터리 바로 아래의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/` 를 담는다. plugin 의 `tests/` 는 넣지 않는다.
+plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/` 를 담는다. plugin 의 `tests/` 는 넣지 않는다.
 틀의 MCP 주소 자리는 `__FOS_ASSISTANT_MCP_URL__` 이다. 주소를 주지 않거나 자리가 남으면 묶음을 만들지 않고 실패한다.
 `--keep-placeholder` 는 그 자리를 그대로 남긴 묶음을 만든다. 운영 값을 공개 CI 에 넘기지 않으려는 것이고, 설치하는 쪽이 주소를 채운 뒤 설치한다. `--mcp-url` 과 함께 쓰면 실패한다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
@@ -165,7 +165,7 @@ node scripts/checks/run-hermes-python-tests.ts test_fos_ctx.py
 python3 -m unittest discover -s hermes/plugins/fos-ctx/tests
 ```
 
-plugin 의 테스트는 그 plugin 의 `tests/` 에 있다. 나머지 자리는 [`hermes/docs/code-architecture.md`](docs/code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가 갖는다.
+테스트의 자리는 [`hermes/docs/code-architecture.md`](docs/code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가 갖는다.
 Hermes 모듈은 가짜로 끼우므로 Hermes 를 설치하지 않아도 돈다. 실제 Hermes 와 맞는지는 운영 저장소의 live 검사가 본다.
 
 저장소 root [`.tool-versions`](../.tool-versions) 의 Python 과 Bun, 그리고 PyYAML 과 `mcp` SDK 가 있어야 한다. Python 은 Hermes 이미지와 같은 버전이다.
