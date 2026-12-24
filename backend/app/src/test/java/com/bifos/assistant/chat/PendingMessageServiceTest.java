@@ -3,6 +3,9 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -50,7 +53,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -58,6 +63,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -447,6 +454,73 @@ class PendingMessageServiceTest {
         awaitIdle(conversation.id());
 
         assertThat(submittedAtFailure.get()).as("중지에 실패한 때 Hermes 에 보낸 것").isEqualTo(1);
+        assertSentOnceAfterStop("기다린 글");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("질문", "첫 답", "기다린 글", "다음 답");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("겹친 중지 두 개 가운데 앞의 것이 실패하고 나중 것이 성공하든 둘 다 실패하든 대기하던 글은 빠지지 않고 한 번만 간다")
+    void sendsQueuedMessageOnceWhenOverlappingStopFails(boolean laterSucceeds) {
+        stub().willReturnInOrder(laterSucceeds ? cancelled("run-first") : result("run-first", "첫 답"), result("run-next", "다음 답"));
+        CountDownLatch bothRequested = new CountDownLatch(2);
+        // 두 요청 모두 취소 표시를 세운 뒤 run 이 있는지 본다
+        doAnswer(invocation -> {
+            bothRequested.countDown();
+            return invocation.callRealMethod();
+        }).when(turns).hasRuns(any());
+        AtomicReference<CompletableFuture<Void>> later = new AtomicReference<>();
+        AtomicInteger attempts = new AtomicInteger();
+        stub().onStop(runId -> {
+            if (attempts.getAndIncrement() == 0) {
+                Long executionId = latestExecutionId();
+                later.set(CompletableFuture.runAsync(() -> chat.stop(dad, executionId), Thread::startVirtualThread));
+                awaitUntil("나중 중지의 취소 표시", () -> bothRequested.getCount() == 0);
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+            if (!laterSucceeds) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        AtomicReference<Integer> submittedAfterStops = new AtomicReference<>();
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            try {
+                chat.stop(dad, latestExecutionId());
+            } catch (ApiException ex) {
+                assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+            }
+            later.get().handle((done, ex) -> null).join();
+            assertThat(later.get().isCompletedExceptionally()).as("나중 중지의 실패").isEqualTo(!laterSucceeds);
+            submittedAfterStops.set(stub().received().size());
+        });
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
+        assertThat(submittedAfterStops.get()).as("답이 닫히기 전에 Hermes 에 보낸 것").isEqualTo(1);
+        assertSentOnceAfterStop("기다린 글");
+    }
+
+
+    @Test
+    @DisplayName("중지가 Hermes 연결 실패가 아닌 예외로 끝나도 답을 끝까지 받고 대기하던 글은 그 뒤에 한 번만 보낸다")
+    void sendsQueuedMessageOnceAfterAnswerWhenStopThrows() {
+        stub().willReturnInOrder(result("run-first", "첫 답"), result("run-next", "다음 답"));
+        doThrow(new IllegalStateException("temporary database failure")).when(turns).hasRuns(any());
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            assertThatThrownBy(() -> chat.stop(dad, latestExecutionId())).isInstanceOf(IllegalStateException.class);
+        });
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
         assertSentOnceAfterStop("기다린 글");
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)

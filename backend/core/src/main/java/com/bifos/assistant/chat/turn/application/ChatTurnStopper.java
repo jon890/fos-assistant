@@ -58,11 +58,11 @@ class ChatTurnStopper {
      */
     private void markStopped(TurnHandle handle, Long conversationId) {
         turns.markStopped(handle);
-        if (turns.isStoppedByButton(handle)) {
+        if (!turns.holdsPendingOnStop(handle)) {
             return;
         }
         try {
-            pendingMessages.change(conversationId, queue -> queue.stopping() ? queue.withHeld(true) : queue);
+            pendingMessages.hold(conversationId, true);
         } catch (RuntimeException ex) {
             log.warn("중지한 turn 의 대기 줄을 멈춰 두지 못했다 conversationId={}", conversationId, ex);
         }
@@ -109,7 +109,9 @@ class ChatTurnStopper {
      */
     void stopByMessage(CurrentUser user, Long executionId, boolean waitForSubmission) {
         TurnHandle handle = requireRunning(user, executionId);
-        CompletableFuture<Boolean> submission = turns.cancelUntilSubmission(handle);
+        // 단추가 먼저 눌려 보통 글로 둔 후속 요청의 중지는 「멈추는 중」 글이 없어 줄을 멈추지 않는다
+        boolean holdPending = pendingMessages.read(handle.getConversationId()).stopping();
+        CompletableFuture<Boolean> submission = turns.cancelByMessage(handle, holdPending);
         stop(handle, executionId, waitForSubmission ? submission : null);
     }
 

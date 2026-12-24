@@ -45,6 +45,7 @@ import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.testsupport.SwitchableOpenWorks;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -824,6 +825,63 @@ class MidTurnJudgeFlowIntegrationTest {
         awaitUntil("중지", () -> !stub().stopped().isEmpty());
         finish();
         awaitJudged();
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        assertThat(pendingRows.read(conversation.id()).held()).isTrue();
+        assertThat(onlyPending().content()).isEqualTo("카드 답");
+        assertThat(stub().received()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("그만해 글로 지금 답은 멈췄지만 맡긴 하위 실행은 멈추지 못해도 먼저 기다리던 다른 글은 보내지 않고 멈춰 둔다")
+    void partlyFailedStopTextHoldsOtherMessages() throws InterruptedException {
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        stub().willSteer(SteerOutcome.REJECTED);
+        stub().onStop(runId -> {
+            if ("run-child".equals(runId)) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        startRunningTurn();
+        AgentExecution root = executions.findById(turns.findByConversation(conversation.id()).orElseThrow().getExecutionId()).orElseThrow();
+        executions.save(AgentExecution.builder().userId(dad.id()).agentId(root.agentId()).parentExecutionId(root.id()).rootExecutionId(root.id())
+            .profileName("dad").hermesRunId("run-child").costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(Instant.now())
+            .build());
+
+        pending.enqueue(dad, conversation.id(), "카드 답", false);
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        assertThat(stub().stopped()).as("중지를 보낸 실행").containsExactly("cancelled", "run-child");
+        finish();
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        assertThat(pendingRows.read(conversation.id()).held()).isTrue();
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).contains("카드 답");
+        assertThat(stub().received()).as("새 차례를 열지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("중지 단추가 실패한 뒤 그만해 글로만 멈추면 먼저 기다리던 다른 글은 멈춰 둔다")
+    void stopTextAfterFailedButtonHoldsOtherMessages() throws InterruptedException {
+        AtomicInteger stops = new AtomicInteger();
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        stub().onStop(runId -> {
+            if (stops.getAndIncrement() == 0) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        startRunningTurn();
+        Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+        assertThatThrownBy(() -> chat.stop(dad, root)).isInstanceOf(ApiException.class);
+
+        pending.enqueue(dad, conversation.id(), "카드 답", false);
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        finish();
         awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
 
         assertThat(pendingRows.read(conversation.id()).held()).isTrue();

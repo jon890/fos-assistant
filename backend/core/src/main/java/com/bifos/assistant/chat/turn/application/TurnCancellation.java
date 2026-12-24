@@ -312,10 +312,23 @@ public class TurnCancellation {
     }
 
 
-    /** 되돌리지 않은 중지 가운데 단추로 누른 것이 있다. */
-    boolean isStoppedByButton(TurnHandle handle) {
+    /**
+     * 「그만해」 글의 중지 요청을 시작한다. {@link #cancelUntilSubmission} 과 같고 기다리던 다른 글을 멈춰 둘지 함께 적는다.
+     *
+     * <p>요청할 때 적는다. 일부 실행만 멈추면 요청은 실패로 끝나 그 글의 표시가 「끼우는 중」 으로 바뀌므로, turn 이 끝날 때 표시를 보면 알 수 없다.
+     */
+    CompletableFuture<Boolean> cancelByMessage(TurnHandle handle, boolean holdPending) {
         synchronized (handle) {
-            return handle.stoppedByButton;
+            handle.holdPendingOnStop |= holdPending;
+            return cancelUntilSubmission(handle);
+        }
+    }
+
+
+    /** 「그만해」 글로만 멈춰 기다리던 다른 글을 멈춰 둬야 한다. 되돌리지 않은 단추가 있으면 단추를 따른다. */
+    boolean holdsPendingOnStop(TurnHandle handle) {
+        synchronized (handle) {
+            return handle.holdPendingOnStop && !handle.stoppedByButton;
         }
     }
 
@@ -360,6 +373,7 @@ public class TurnCancellation {
             }
             handle.cancelled.set(false);
             handle.stoppedByButton = false;
+            handle.holdPendingOnStop = false;
             handle.firstStop = new CompletableFuture<>();
         }
     }
