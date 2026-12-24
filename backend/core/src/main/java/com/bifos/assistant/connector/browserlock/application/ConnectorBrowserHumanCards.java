@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
@@ -52,6 +53,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private final ObjectProvider<BrowserQueuedApprovals> approvals;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final CardBrowserKeys keys;
 
 
     @Override
@@ -116,9 +118,9 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private Optional<Instant> humanActivityAt(ConnectorAction card) {
         if (card.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             SimpleAuths auths = simpleAuths.getIfAvailable();
-            return auths == null ? Optional.empty() : auths.humanActivityAt(card.userId(), card.publicId());
+            return auths == null ? Optional.empty() : auths.humanActivityAt(keys.of(card), card.publicId());
         }
         BrowserLogins found = logins.getIfAvailable();
-        return found == null ? Optional.empty() : found.humanActivityAt(card.userId(), card.publicId());
+        return found == null ? Optional.empty() : found.humanActivityAt(keys.of(card), card.publicId());
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -122,7 +123,8 @@ public class SyntheticOrders implements SyntheticBrowser {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
         revival.ensureUsable(userId, BrowserUse.AUTOMATION);
-        RunningBrowser target = tabs.running(userId).orElseThrow();
+        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
+        RunningBrowser target = tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow();
         Duration remaining = Duration.between(clock.instant(), deadline);
         if (remaining.toMillis() <= 0) {
             throw new IllegalStateException("문항 시간이 끝났습니다.");
