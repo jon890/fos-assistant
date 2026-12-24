@@ -15,6 +15,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import org.hibernate.annotations.ColumnDefault;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -237,7 +238,7 @@ public class ConnectorConnection extends CreatedAtEntity {
         if (!fields.values().equals(this.fields.values()) || !fields.secretPrefixes().equals(this.fields.secretPrefixes())) {
             this.settingsChangedAt = now;
         }
-        this.fields = fields;
+        this.fields = fields.withAgentsOf(this.fields);
         this.vaultStored = vaultWritten || this.vaultStored;
         this.undeclaredTools = 0;
         this.listedTools = null;
@@ -282,8 +283,7 @@ public class ConnectorConnection extends CreatedAtEntity {
      */
     public void reconnectRequired(Instant now) {
         now = nextRevision(now);
-        this.fields = new ConnectionFields(
-            fields.values(), fields.secretPrefixes(), new ConnectionAuth(fields.auth().provider(), true));
+        this.fields = fields.withAuth(new ConnectionAuth(fields.auth().provider(), true));
         this.status = ConnectionStatus.PENDING;
         this.updatedAt = now;
     }
@@ -294,8 +294,58 @@ public class ConnectorConnection extends CreatedAtEntity {
      * 그대로 둔다.
      */
     public void reconnectResolved() {
-        this.fields = new ConnectionFields(
-            fields.values(), fields.secretPrefixes(), new ConnectionAuth(fields.auth().provider(), false));
+        this.fields = fields.withAuth(new ConnectionAuth(fields.auth().provider(), false));
+    }
+
+
+    /**
+     * 연결을 끊어 에이전트에서 떨어졌다. 원래 에이전트가 없으면 이 에이전트를 원래 에이전트로 적는다. 독립 기능 플러그인을 다시 연결하면 새 에이전트를
+     * 만들지 않고 원래 에이전트에 붙이려고 쓴다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). 값이 바뀐 것이 아니라
+     * revision 은 그대로 둔다.
+     */
+    public void leftByDisconnect(Long agentId) {
+        if (fields.homeAgent() == null) {
+            this.fields = fields.withHomeAgent(agentId);
+        }
+    }
+
+
+    /** 사용자가 마지막으로 붙어 있던 에이전트에서 직접 뗐다. 연결을 끊거나 사용자가 다시 붙일 때까지 저절로 붙이지 않는다. */
+    public void detachedByOwner(Long agentId) {
+        leftByDisconnect(agentId);
+        this.fields = fields.withDetachedAgent(agentId);
+    }
+
+
+    /** 에이전트에 붙었다. 직접 뗀 기록을 지운다. */
+    public void attached() {
+        this.fields = fields.withDetachedAgent(null);
+    }
+
+
+    /** 이 연결을 맡기려고 서버가 만든 에이전트를 원래 에이전트로 적는다. */
+    public void agentMade(Long agentId) {
+        this.fields = fields.withHomeAgent(agentId);
+    }
+
+
+    /** 붙어 있던 에이전트를 지운다. 원래 에이전트였으면 기록을 비워, 다음에 끊을 때 붙어 있는 에이전트가 그 자리를 잇게 한다. */
+    public void agentDeleted(Long agentId) {
+        if (agentId.equals(fields.homeAgent())) {
+            this.fields = fields.withHomeAgent(null);
+        }
+    }
+
+
+    /** 다시 연결할 때 붙일 원래 에이전트의 번호다. 그사이 지웠을 수 있다. */
+    public Optional<Long> homeAgent() {
+        return Optional.ofNullable(fields.homeAgent());
+    }
+
+
+    /** 사용자가 직접 떼어 붙은 곳이 없으면 마지막으로 뗀 에이전트의 번호다. 그사이 지웠을 수 있다. */
+    public Optional<Long> detachedAgent() {
+        return Optional.ofNullable(fields.detachedAgent());
     }
 
 
@@ -331,14 +381,15 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 바인딩을 모두 떼고 보관 파일을 지웠다. 행은 이력을 위해 남기고 칸 값과 비밀 앞부분을 비운다.
+     * 바인딩을 모두 떼고 보관 파일을 지웠다. 행은 이력을 위해 남기고 칸 값과 비밀 앞부분, 사용자가 직접 뗀 기록을 비운다. 다시
+     * 연결하는 것은 쓰겠다는 뜻이라 원래 에이전트의 번호만 남긴다.
      *
      * <p>재시작 대기는 바인딩이 갖고, 뗀 바인딩은 행이 지워지므로 여기 남길 대기가 없다.
      */
     public void disconnected(Instant now) {
         now = nextRevision(now);
         this.status = ConnectionStatus.DISCONNECTED;
-        this.fields = ConnectionFields.empty();
+        this.fields = ConnectionFields.empty().withAgentsOf(this.fields).withDetachedAgent(null);
         this.vaultStored = false;
         this.undeclaredTools = 0;
         this.listedTools = null;

@@ -65,7 +65,6 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__knowledge_archive",
         "mcp__fos_assistant__agent_list",
         "mcp__fos_assistant__connector_list",
-        "mcp__fos_assistant__connector_attach",
         "mcp__fos_assistant__task_list",
         "mcp__fos_assistant__task_create",
         "mcp__fos_assistant__task_update",

@@ -192,6 +192,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md) | 공용 playbook은 관리자 기능으로만 만들고 고친다 | 공통 | Accepted |
 | [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) | 구매의 마지막 선택을 한 주문의 결제 권한으로 쓴다 | backend, frontend, hermes | Accepted. [ADR-20261208 / purchase-approval-boundary](archive/ADR-20261208-purchase-approval-boundary.md)를 대체한다. 마지막 선택과 금액 안내, 인증 만료 때 한 번만 다시 누르는 조건을 두 경로에 적용한다. [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md)의 구매 탭 조작 카드, [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md)의 구매 승인과 금액 대조, [ADR-20261213 / api-plugins-browser-playbooks](ADR-20261213-api-plugins-browser-playbooks.md)의 로그인과 결제 규칙을 부분 대체한다 |
 | [ADR-20261223 / assistant-login-loop](ADR-20261223-assistant-login-loop.md) | 로그인 화면도 대화하던 비서가 다루고 서버는 비밀값 넣기와 안전 경계만 갖는다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. [ADR-20261204 / login-model-judgment](archive/ADR-20261204-login-model-judgment.md)를 대체한다 |
+| [ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md) | 연결한 서비스는 기본 비서가 직접 쓰고, 독립 기능만 에이전트를 둔다 | backend, frontend | Accepted. 서버를 구현했다. 담당을 만드는 화면과 API 를 없애는 일이 남았다 |
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류 여섯은 Control Plane 이 고정 목록으로 갖고 기억 줄에 평문으로 적는다 | 공통 | Accepted. 아직 구현하지 않음 |
 
 ## 보관

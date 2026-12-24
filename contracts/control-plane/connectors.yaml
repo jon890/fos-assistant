@@ -879,7 +879,7 @@ components:
           type: boolean
     AutoSpecialistView:
       type: object
-      description: 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있다
+      description: 연결 뒤 기본 비서나 독립 기능의 에이전트에 저절로 붙인 결과다
       required: [status, agentCode, agentName, reason]
       properties:
         status:
@@ -895,7 +895,7 @@ components:
         reason:
           type: string
           nullable: true
-          description: 건너뛰면 NOT_READY 나 ALREADY_BOUND, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
+          description: 건너뛰면 NOT_READY, ALREADY_BOUND, DETACHED_BY_OWNER(사용자가 직접 떼어 저절로 붙이지 않음) 가운데 하나, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
     BoundAgentView:
       type: object
       required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills]
@@ -968,7 +968,7 @@ components:
             enum:
             - null
         autoSpecialist:
-          description: 등록과 확인 응답에만 있다. 그 밖에는 null 이다
+          description: 등록과 확인 응답에 있다. 읽기 응답에는 다시 붙이기를 멈춘 연결에만 FAILED 와 까닭으로 있고 그 밖에는 null 이다
           oneOf:
           - $ref: '#/components/schemas/AutoSpecialistView'
           - type: string

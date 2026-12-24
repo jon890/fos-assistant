@@ -124,6 +124,47 @@ class ConnectorConnectionTest {
 
 
     @Test
+    @DisplayName("원래 에이전트와 사용자가 직접 뗀 기록은 JSON 왕복 뒤에도 남고, 연결을 끊으면 직접 뗀 기록만 지워진다")
+    void remembersAgentsAcrossReconnect() {
+        ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
+        ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);
+        connection.connected(FIELDS, LATER);
+
+        connection.agentMade(12L);
+        connection.detachedByOwner(11L);
+        assertThat(connection.homeAgent()).as("만든 에이전트가 원래 에이전트다").contains(12L);
+        assertThat(connection.detachedAgent()).contains(11L);
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(connection.fields()))).isEqualTo(connection.fields());
+        connection.connected(FIELDS, LATER);
+        assertThat(connection.detachedAgent()).as("끊지 않고 값만 다시 넣으면 남는다").contains(11L);
+
+        connection.disconnected(LATER);
+        connection.connected(FIELDS, LATER);
+        assertThat(connection.homeAgent()).contains(12L);
+        assertThat(connection.detachedAgent()).isEmpty();
+
+        connection.agentDeleted(12L);
+        connection.leftByDisconnect(13L);
+        connection.leftByDisconnect(14L);
+        assertThat(connection.homeAgent()).as("원래 에이전트를 지우면 끊을 때 처음 떨어진 에이전트가 잇는다").contains(13L);
+    }
+
+
+    @Test
+    @DisplayName("붙었던 에이전트를 더해 열 길이를 넘으면 그 기록만 빼고 연결 값을 저장한다")
+    void dropsDetachedAgentsWhenColumnIsFull() {
+        ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
+        String empty = converter.convertToDatabaseColumn(new ConnectionFields(Map.of("scope", ""), Map.of()));
+        ConnectionFields full = new ConnectionFields(
+            Map.of("scope", "x".repeat(ConnectorConnection.FIELDS_LENGTH - empty.length())), Map.of(), ConnectionAuth.MANUAL, 11L, 11L);
+
+        String stored = converter.convertToDatabaseColumn(full);
+
+        assertThat(stored).hasSize(ConnectorConnection.FIELDS_LENGTH).doesNotContain("homeAgent", "detachedAgent");
+    }
+
+
+    @Test
     @DisplayName("연결의 메서드는 바인딩으로 붙은 에이전트를 켜거나 끄지 않고 사진 받기도 바꾸지 않는다")
     void connectionMethodsLeaveAgentUntouched() {
         Agent enabled = agent();

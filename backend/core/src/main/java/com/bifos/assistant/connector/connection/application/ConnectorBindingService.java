@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorBinding
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
+import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -196,6 +197,26 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
+    /**
+     * 첫 설치 호출이 실패해 남은 바인딩에 설치를 다시 보낸다({@link ConnectorBinding#installStalled}). 자동 시도라 실패하면 실패 표시를 남긴다.
+     *
+     * @return 적용한 결과. 그사이 떼어졌거나 다른 길이 이어 보냈으면 빈 값
+     */
+    Optional<ResyncOutcome> resumeInstall(CurrentUser user, String agentCode, ConnectorManifest manifest) {
+        ConnectorBindingAttempt attempt = attempts.start(() -> {
+            attempts.lockOwner(user.id());
+            Agent agent = requireOwned(user, agentCode, true);
+            return connections.findByUserIdAndConnectorId(user.id(), manifest.id())
+                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
+                .flatMap(found -> bindings.findByAgentIdAndConnectionId(agent.id(), found.id()))
+                .filter(binding -> binding.installStalled(now()))
+                .map(binding -> attempts.begin(binding, Optional.of(manifest), true, false, false, now(), true, CycleStep.NONE))
+                .orElse(null);
+        });
+        return attempt == null ? Optional.empty() : attempts.execute(attempt);
+    }
+
+
     /** 소유자와 에이전트를 잠근 뒤 새 바인딩과 설치 입력을 함께 커밋한다. */
     private Bound bindLocked(CurrentUser user, String agentCode, String connectorId,
         Optional<ConnectorManifest> manifest, String profile, Set<String> taken) {
@@ -226,6 +247,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         }
         Instant now = now();
         ConnectorBinding binding = bindings.save(ConnectorBinding.pending(agent, connection, declared.mcpServer(), now));
+        connection.attached();
         return new Bound(null, attempts.begin(binding, manifest, false, false, false, now));
     }
 
@@ -234,7 +256,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
      * 내 에이전트에서 연결을 뗀다. 붙어 있지 않으면 아무것도 하지 않는다.
      *
      * <p>그 에이전트가 판정한 승인 줄만 끝낸다. 상시 허락은 사용자와 커넥터에 묶여 다른 에이전트의 바인딩에도 걸리므로 두고,
-     * 떼기는 도구 목록에서 이름을 빼므로 재시작을 기다리지 않는다.
+     * 떼기는 도구 목록에서 이름을 빼므로 재시작을 기다리지 않는다. 일부러 뗀 것이라, 이렇게 떼어 붙은 곳이 없어지면 연결을 끊거나 다시 붙일 때까지
+     * 저절로 붙이지 않는다.
      */
     @Transactional
     public void unbind(CurrentUser user, String agentCode, String connectorId) {
@@ -251,6 +274,9 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         } catch (RuntimeException ex) {
             ConnectorBindingInstalls.warn(STEP_DETACH, connectorId, ex);
             throw new ConnectorOperationFailure();
+        }
+        if (bindings.findByConnectionId(connection.get().id()).isEmpty()) {
+            connection.get().detachedByOwner(agent.id());
         }
     }
 
@@ -352,6 +378,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
                 ConnectorBindingInstalls.warn(STEP_DETACH, connectorId, ex);
                 throw new ConnectorOperationFailure();
             }
+            connection.agentDeleted(agent.id());
         }
     }
 
@@ -371,7 +398,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     List<BoundAgentSummary> boundAgents(ConnectorConnection connection) {
         return bindings.findByConnectionId(connection.id()).stream()
-            .map(BoundAgentSummary::from)
+            .map(binding -> BoundAgentSummary.from(binding, now()))
             .toList();
     }
 
@@ -425,6 +452,17 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     /** 연결과 설치 시작에서 소유자 잠금과 접근 철회 검사를 공유한다. */
     public AppUser lockOwner(Long ownerId) {
         return attempts.lockOwner(ownerId);
+    }
+
+
+    /** 이 연결을 맡기려고 만든 에이전트를 적는다. 끊었다 다시 연결하면 이 에이전트에 붙인다. */
+    void recordMadeAgent(CurrentUser user, String agentCode, String connectorId) {
+        attempts.start(() -> {
+            attempts.lockOwner(user.id());
+            Agent agent = requireOwned(user, agentCode, false);
+            connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connection -> connection.agentMade(agent.id()));
+            return null;
+        });
     }
 
 
