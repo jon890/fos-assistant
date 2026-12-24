@@ -233,8 +233,7 @@ public class HandoffLogins implements LoginCardSignals {
     @Override
     public void reopened(UUID handoffId, Long userId, LoginCardState state) {
         LoginCardState shown = displays.decorate(userId, handoffId, state);
-        String providerName = shown.provider() == null ? null : shown.provider().siteName();
-        String siteName = providerName == null || providerName.isBlank() ? shown.siteName() : providerName;
+        String siteName = spokenSite(shown);
         transactions.executeWithoutResult(status -> actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null)
             .ifPresent(found -> {
@@ -283,6 +282,17 @@ public class HandoffLogins implements LoginCardSignals {
                 turns.releaseConfirmed(handoffId, userId);
             }
         }
+    }
+
+
+    /** 다시 펼친 알림에 쓸 사이트 글이다. 공개 이름이나 이름표가 있으면 주소와 함께 적는다. */
+    static String spokenSite(LoginCardState shown) {
+        var provider = shown.provider();
+        String published = provider == null ? shown.publicSiteName() : provider.publicSiteName();
+        String name = provider == null ? shown.siteName() : provider.siteName();
+        String preferred = published == null || published.isBlank() ? name : published;
+        String address = provider == null || provider.site() == null ? shown.site() : provider.site();
+        return LoginSites.withAddress(preferred, address);
     }
 
 

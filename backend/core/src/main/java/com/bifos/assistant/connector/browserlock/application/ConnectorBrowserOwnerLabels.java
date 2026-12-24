@@ -90,7 +90,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
             return Optional.empty();
         }
         ConnectorAction latest = cards.getFirst();
-        String label = siteNames.label(latest) + " " + latest.handoff().need().label();
+        String label = siteNames.shown(latest) + " " + latest.handoff().need().label();
         UUID conversationId = openable(userId, latest.conversationId()).orElse(null);
         return Optional.of(new BrowserHandedWork(new BrowserWork(label, conversationId, latest.publicId()), cards.size() - 1));
     }
@@ -115,7 +115,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
         String tool = action.hermesTool();
         ConnectorToolName name = tool == null ? null : toolNames.namesOf(List.of(tool)).get(tool);
         if (name == null) {
-            return siteNames.label(action);
+            return siteNames.shown(action);
         }
         return name.title() == null || name.title().isBlank() ? name.service() : name.title();
     }

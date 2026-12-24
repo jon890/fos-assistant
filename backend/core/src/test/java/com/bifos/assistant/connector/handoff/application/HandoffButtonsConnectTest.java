@@ -87,8 +87,7 @@ class HandoffButtonsConnectTest {
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
         when(action.argsJson()).thenReturn(args.json());
         when(action.handoff()).thenReturn(ActionHandoff.open(need, tab, Instant.parse("2026-12-03T00:00:00Z")));
-        when(siteNames.of(action)).thenReturn(args.forPlugin() ? "Gmail" : "공개 일정 이름");
-        when(siteNames.label(action)).thenReturn(args.forPlugin() ? "Gmail" : LoginSites.name("timetreeapp.com"));
+        when(siteNames.shown(action)).thenReturn(args.forPlugin() ? "Gmail" : LoginSites.name("timetreeapp.com"));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(handoffs.closeConnectOnly(action)).thenReturn(true);
         return id;

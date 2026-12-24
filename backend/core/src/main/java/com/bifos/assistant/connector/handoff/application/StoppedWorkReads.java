@@ -72,11 +72,19 @@ public class StoppedWorkReads {
 
 
     /**
-     * 그 판정 줄의 멈춘 자리 글이다. 브리핑 화면, 모델 입력, 이어 하기 기록이 쓴다. 로그인과 연결 넘기기는 이름표나 등록 도메인을 붙이고, 그 밖의 넘기기는
-     * 단계 이름, 승인은 플러그인 이름을 붙인다. 넘기기가 닫힌 승인 줄은 승인 자리다. 줄이 없으면 비어 있다.
+     * 그 판정 줄의 멈춘 자리 글이다. 모델 입력과 이어 하기 기록이 쓴다. 로그인과 연결 넘기기는 이름표나 등록 도메인을 붙이고, 그 밖의 넘기기는 단계 이름,
+     * 승인은 플러그인 이름을 붙인다. 넘기기가 닫힌 승인 줄은 승인 자리다. 줄이 없으면 비어 있다.
      */
     public Optional<String> place(UUID publicId) {
         return actions.findByPublicId(publicId).map(action -> place(action, false));
+    }
+
+
+    /**
+     * 브리핑 화면에 보이는 멈춘 자리 글이다. 로그인과 연결 넘기기는 이름과 주소를 함께 적고, 그 밖은 {@link #place} 와 같다. 줄이 없으면 비어 있다.
+     */
+    public Optional<String> shownPlace(UUID publicId) {
+        return actions.findByPublicId(publicId).map(this::shownPlace);
     }
 
 
@@ -97,5 +105,15 @@ public class StoppedWorkReads {
         }
         String title = handoffs.titleOf(action);
         return action.status() == ActionStatus.UNKNOWN ? title + " 결과 확인" : title + " 승인";
+    }
+
+
+    private String shownPlace(ConnectorAction action) {
+        HandoffNeed need = action.handoff() == null ? null : action.handoff().need();
+        if (need != null && (action.handoff().closedAt() == null || action.status() == null)) {
+            String site = siteNames.shown(action);
+            return need.placeNamesSite() ? site + " " + need.label() : need.label();
+        }
+        return place(action, false);
     }
 }

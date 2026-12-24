@@ -1,12 +1,15 @@
 package com.bifos.assistant.browser.login.domain;
 
 import com.google.common.net.InternetDomainName;
+import java.net.IDN;
+import java.net.URI;
+import java.text.Normalizer;
 import java.util.List;
-import java.util.stream.Stream;
 import java.util.Locale;
 import java.util.Map;
-import java.net.URI;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -21,6 +24,16 @@ import lombok.NoArgsConstructor;
 public final class LoginSites {
 
     /** 등록 도메인에 붙인 이름과, 로그인 화면과 별도로 쓰는 서비스 도메인이다. */
+    private static final int MAX_SHOWN_NAME = 64;
+    private static final int MAX_CANDIDATE_NAME = 256;
+    private static final Pattern SHOWN_SPACE = Pattern.compile("[\\p{Z}\\s]+");
+    private static final Pattern SHOWN_CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}]");
+    /** 정규화한 뒤에도 남는 점과 점처럼 보이는 글자다. 다른 도메인을 흉내 낸 이름을 찾을 때만 점으로 본다. */
+    private static final String DOT_SHAPES = ".\u3002\u00b7\u02d9\u0660\u06f0\u0701\u0702\u16eb\u2022\u2027\u2219\u22c5\u2e31\u2e33\u30fb\ua4f8\ua78f";
+    private static final Pattern DOTS = Pattern.compile(" *+[" + DOT_SHAPES + "][ " + DOT_SHAPES + "]*+");
+    private static final Pattern HOST_LIKE = Pattern.compile("(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]++(?:\\.[\\p{L}\\p{N}-]++)++");
+    private static final String MARKUP_DELIMITERS = "[]()<>";
+
     private static final Map<String, Site> NAMES = Map.of(
         "naver.com", new Site("네이버"),
         "wanted.jobs", new Site("원티드", List.of("wanted.co.kr")),
@@ -162,5 +175,83 @@ public final class LoginSites {
 
     private static String normalize(String value) {
         return value.strip().toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+    }
+
+
+    /**
+     * 사용자에게 보이는 사이트 글이다. 이름이 있으면 {@code 이름 (주소)} 이고, 이름이 없거나 주소와 같거나 주소를 흉내 내면 주소만이다. 이름은 64코드
+     * 포인트까지만 두고, 주소는 자르지 않는다.
+     */
+    public static String withAddress(String name, String address) {
+        String place = address == null ? "" : address;
+        String cleaned = cleanShownName(name, place);
+        if (cleaned == null) {
+            return place;
+        }
+        if (place.isEmpty() || cleaned.equalsIgnoreCase(place)) {
+            return place.isEmpty() ? cleaned : place;
+        }
+        return cleaned + " (" + place + ")";
+    }
+
+
+    /** 사이트가 밝힌 이름을 사용자 문장에 쓸 수 있게 다듬는다. 주소를 흉내 내거나 비어 있으면 null 이다. */
+    private static String cleanShownName(String raw, String address) {
+        if (raw == null || raw.codePointCount(0, raw.length()) > MAX_CANDIDATE_NAME) {
+            return null;
+        }
+        String normalized = Normalizer.normalize(raw, Normalizer.Form.NFKC);
+        String name = SHOWN_CONTROLS.matcher(SHOWN_SPACE.matcher(normalized).replaceAll(" ")).replaceAll("").strip();
+        if (name.isEmpty() || !name.codePoints().allMatch(LoginSites::visible)) {
+            return null;
+        }
+        if (name.contains("://") || name.chars().anyMatch(character -> MARKUP_DELIMITERS.indexOf(character) >= 0)
+            || includesDifferentHost(name, address) || impersonatesLabel(name, address)) {
+            return null;
+        }
+        int end = name.offsetByCodePoints(0, Math.min(name.codePointCount(0, name.length()), MAX_SHOWN_NAME));
+        return name.substring(0, end);
+    }
+
+
+    private static boolean visible(int codePoint) {
+        if (codePoint == 0x115f || codePoint == 0x1160 || codePoint == 0x2800
+            || Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) {
+            return codePoint == ' ';
+        }
+        return switch (Character.getType(codePoint)) {
+            case Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK, Character.FORMAT,
+                Character.CONTROL, Character.UNASSIGNED, Character.SURROGATE, Character.PRIVATE_USE -> false;
+            default -> true;
+        };
+    }
+
+
+    /** 이름표의 이름을 그 이름의 등록 도메인이나 서비스 도메인이 아닌 곳이 쓰면 버린다. */
+    private static boolean impersonatesLabel(String name, String address) {
+        String site = address == null ? "" : address;
+        return siteOfName(name).filter(owner -> !serviceDomains(owner).contains(site)).isPresent();
+    }
+
+
+    private static boolean includesDifferentHost(String name, String address) {
+        String site = address == null ? "" : address;
+        var matches = HOST_LIKE.matcher(DOTS.matcher(name).replaceAll("."));
+        while (matches.find()) {
+            if (isDifferentHost(matches.group(), site)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    private static boolean isDifferentHost(String name, String site) {
+        try {
+            String host = IDN.toASCII(name);
+            return !site(host).orElse(host).equalsIgnoreCase(site);
+        } catch (IllegalArgumentException invalid) {
+            return true;
+        }
     }
 }

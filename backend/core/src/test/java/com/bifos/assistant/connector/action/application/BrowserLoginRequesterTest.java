@@ -259,7 +259,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 (naver.com) 일을 맡겨 주세요.");
         verify(conversations, times(1)).post(anyLong(), anyString());
         verify(actions, never()).saveAndFlush(any());
     }

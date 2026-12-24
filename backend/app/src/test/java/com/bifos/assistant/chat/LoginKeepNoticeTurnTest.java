@@ -66,8 +66,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class LoginKeepNoticeTurnTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
-    private static final String COUPANG_LINE = "쿠팡 로그인 상태 유지를 켜 두었어요";
-    private static final String KAKAO_LINE = "카카오 로그인 상태 유지를 켜 두었어요";
+    private static final String COUPANG_LINE = "쿠팡 (coupang.com) 로그인 상태 유지를 켜 두었어요";
+    private static final String KAKAO_LINE = "카카오 (kakao.com) 로그인 상태 유지를 켜 두었어요";
     /** 쿠팡 공용 playbook 의 terms 절 첫 줄이다. 마이그레이션 시드가 넣는다. */
     private static final String COUPANG_TERMS = "쿠팡은 약관으로 AI 접속을 금지해 계정 이용이 제한될 수 있어요";
 

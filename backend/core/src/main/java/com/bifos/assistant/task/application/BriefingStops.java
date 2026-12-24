@@ -167,7 +167,8 @@ public class BriefingStops {
         for (Picked work : picked) {
             Found lead = work.lead();
             String place = !places ? "" : lead.actionId() == null ? lead.place() : works.place(lead.actionId()).orElse("");
-            stops.add(BriefingStopTypes.stop(stops.size() + 1, work, place));
+            String screen = !places ? "" : lead.actionId() == null ? lead.place() : works.shownPlace(lead.actionId()).orElse("");
+            stops.add(BriefingStopTypes.stop(stops.size() + 1, work, place, screen));
         }
         return stops;
     }

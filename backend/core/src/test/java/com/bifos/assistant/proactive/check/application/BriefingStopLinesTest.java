@@ -26,6 +26,22 @@ class BriefingStopLinesTest {
 
 
     @Test
+    @DisplayName("서버가 채운 멈춘 일 줄은 화면용 이름과 주소를 쓰고, 긴 주소는 줄이지 않는다")
+    void fallbackUsesScreenPlaceAndKeepsAddress() {
+        String address = "a".repeat(200) + ".example";
+        Stop stop = new Stop("r1", "장보기", "네이버 로그인", "네이버 (" + address + ") 로그인", STOPPED, true, List.of("action:r1"), "action:r1", 1L,
+            "answer:r1");
+
+        String line = BriefingStopLines.defaultLine(stop);
+        ResultItem item = AnswerBlocks.parseResult("<result title=\"오늘\">\n" + line + "\n</result>").orElseThrow().items().getFirst();
+
+        assertThat(item.note()).contains("(" + address + ")");
+        assertThat(item.note()).endsWith("에서 멈췄어요");
+        assertThat(item.note()).doesNotContain("네이버 로그인에서");
+    }
+
+
+    @Test
     @DisplayName("모델이 지시를 지킨 답은 그대로다")
     void keepsCompliantAnswer() {
         String answer = String.join("\n",
