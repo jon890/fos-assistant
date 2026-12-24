@@ -148,307 +148,318 @@ test.describe("스킬을 올린 에이전트", () => {
     );
   });
 
-  test("맨 앞 / 에서 켜진 스킬 목록이 뜨고 글자로 걸러지며 Esc 는 목록만 닫고 Enter 로 /이름 을 넣는다", async ({
+  test("슬래시 목록에서 스킬을 고르거나 이름을 적어 커맨드로 보내고 없는 이름은 알린다 @both", async ({
     page,
-  }) => {
-    await putSkill(page, SKILL_AGENT_CODE, OTHER_NAME);
-    await putSkill(page, SKILL_AGENT_CODE, DISABLED_NAME);
-    const disabled = await page.request.put(
-      `/api/agents/${SKILL_AGENT_CODE}/skills/${DISABLED_NAME}/enabled`,
-      {
-        data: { enabled: false },
-      },
-    );
-    expect(disabled.ok()).toBeTruthy();
-    await startWith(page, SKILL_AGENT_CODE);
-    const input = composer(page);
+  }, testInfo) => {
+    await test.step("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
+      await startWith(page, SKILL_AGENT_CODE);
+      const input = composer(page);
 
+      await input.fill("/nope 해 줘");
+      await input.press("Enter");
+
+      const notice = page.getByTestId("skill-command-notice");
+      await expect(notice).toHaveText("/nope 스킬이 이 에이전트에 없어요");
+      await expect(input).toHaveValue("/nope 해 줘");
+      await expect(page.getByTestId("user-message")).toHaveCount(0);
+      await expect(page.getByText("no enabled skill")).toHaveCount(0);
+      const inputBox = await page.getByTestId("composer-shell").boundingBox();
+      const noticeBox = await notice.boundingBox();
+      expect(inputBox, "입력창의 자리를 읽지 못했다").not.toBeNull();
+      expect(noticeBox, "알림의 자리를 읽지 못했다").not.toBeNull();
+      expect(
+        noticeBox!.y,
+        "알림이 입력창 아래에 있지 않다",
+      ).toBeGreaterThanOrEqual(inputBox!.y + inputBox!.height);
+
+      await input.fill("/usr/bin 은 뭐야");
+      await input.press("Enter");
+      await expect(notice).toHaveCount(0);
+      const userMessage = page.getByTestId("user-message").last();
+      await expect(userMessage.locator("p")).toHaveText("/usr/bin 은 뭐야");
+      await expect(userMessage.getByTestId("skill-chip")).toHaveCount(0);
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .last()
+          .getByRole("button", { name: "답 복사" }),
+      ).toBeVisible();
+    });
+
+    await test.step("목록에서 숨긴 기본 스킬도 이름을 직접 입력하면 커맨드로 실행한다", async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await startWith(page, SKILL_AGENT_CODE);
+      const input = composer(page);
+      await input.fill("/hermes-help 사용법");
+      await input.press("Enter");
+
+      const userMessage = page.getByTestId("user-message").last();
+      await expect(userMessage.getByTestId("skill-chip")).toHaveText(
+        "/hermes-help",
+      );
+      await expect(userMessage.locator("p")).toContainText("사용법");
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .last()
+          .getByRole("button", { name: "답 복사" }),
+      ).toBeVisible();
+      await expect(input).toHaveValue("");
+      await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
+    });
+
+    await test.step("맨 앞 / 에서 켜진 스킬 목록이 뜨고 글자로 걸러지며 Esc 는 목록만 닫고 Enter 로 /이름 을 넣는다", async () => {
+      if (testInfo.project.name !== "desktop") return;
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await putSkill(page, SKILL_AGENT_CODE, OTHER_NAME);
+      await putSkill(page, SKILL_AGENT_CODE, DISABLED_NAME);
+      const disabled = await page.request.put(
+        `/api/agents/${SKILL_AGENT_CODE}/skills/${DISABLED_NAME}/enabled`,
+        {
+          data: { enabled: false },
+        },
+      );
+      expect(disabled.ok()).toBeTruthy();
+      await startWith(page, SKILL_AGENT_CODE);
+      const input = composer(page);
+
+      await input.fill("/");
+      const list = skillList(page);
+      await expect(
+        list.getByRole("option", { name: `/${NAME}` }),
+      ).toBeVisible();
+      // 일반 API 를 쓰므로 켜진 업로드 스킬만 보이고 기본 스킬과 꺼진 스킬은 빠진다.
+      // 줄에는 설명도 보이므로 이름 칸만 맞춘다.
+      await expect(list.getByTestId("skill-option-name")).toHaveText([
+        `/${OTHER_NAME}`,
+        `/${NAME}`,
+      ]);
+      await expect(
+        list.getByRole("option", { name: "/hermes-help" }),
+      ).toHaveCount(0);
+      await expect(
+        list.getByRole("option", { name: /note_taking/ }),
+      ).toHaveCount(0);
+      await expect(
+        list
+          .getByTestId("skill-option-name")
+          .filter({ hasText: new RegExp(`^/${DISABLED_NAME}$`) }),
+      ).toHaveCount(0);
+
+      await input.fill("/week");
+      await expect(list.getByTestId("skill-option-name")).toHaveText([
+        `/${NAME}`,
+      ]);
+
+      await input.press("Escape");
+      await expect(list).toHaveCount(0);
+      await expect(input).toHaveValue("/week");
+      // 닫은 뒤 같은 낱말을 더 쳐도 다시 뜨지 않는다.
+      await input.press("l");
+      await expect(input).toHaveValue("/weekl");
+      await expect(list).toHaveCount(0);
+
+      await input.fill("");
+      await input.fill("/wee");
+      await expect(
+        list.getByRole("option", { name: `/${NAME}` }),
+      ).toBeVisible();
+      await input.press("Enter");
+      await expect(input).toHaveValue(`/${NAME} `);
+      await expect(list).toHaveCount(0);
+      // 고르기만 했으므로 아직 보내지 않았다.
+      await expect(page.getByTestId("user-message")).toHaveCount(0);
+    });
+
+    await test.step("커맨드로 보낸 말풍선에 스킬 칩이 붙고 답이 끝난다", async () => {
+      if (testInfo.project.name !== "desktop") return;
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await startWith(page, SKILL_AGENT_CODE);
+      const input = composer(page);
+
+      await input.fill(`/${NAME} 이번 주 계획`);
+      await input.press("Enter");
+
+      const userMessage = page.getByTestId("user-message").last();
+      await expect(userMessage.getByTestId("skill-chip")).toHaveText(
+        `/${NAME}`,
+      );
+      await expect(userMessage.locator("p")).toContainText("이번 주 계획");
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .last()
+          .getByRole("button", { name: "답 복사" }),
+      ).toBeVisible();
+      await expect(input).toHaveValue("");
+      await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
+    });
+
+    await test.step("사진을 받지 않는 GROUP 에이전트도 스킬 목록과 보낸 커맨드의 칩을 보인다", async () => {
+      if (testInfo.project.name !== "desktop") return;
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      // 화면의 공개 범위·사진 수신 값만 바꾼다. 실제 스킬 실행은 올려 둔 같은 에이전트로 왕복한다.
+      await page.route("**/api/agents", async (route) => {
+        const response = await route.fetch();
+        const agents = await response.json();
+        await route.fulfill({
+          response,
+          json: agents.map((agent: { code: string }) =>
+            agent.code === SKILL_AGENT_CODE
+              ? { ...agent, visibility: "GROUP", acceptsAttachments: false }
+              : agent,
+          ),
+        });
+      });
+      await startWith(page, SKILL_AGENT_CODE);
+      const input = composer(page);
+      await input.fill("/");
+      await expect(
+        skillList(page).getByRole("option", { name: `/${NAME}` }),
+      ).toBeVisible();
+      await input.fill(`/${NAME} 그룹 계획`);
+      await input.press("Enter");
+      await expect(
+        page.getByTestId("user-message").last().getByTestId("skill-chip"),
+      ).toHaveText(`/${NAME}`);
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .last()
+          .getByRole("button", { name: "답 복사" }),
+      ).toBeVisible();
+    });
+  });
+});
+
+test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나 보내기가 거절되면 알린다 @both", async ({
+  page,
+}, testInfo) => {
+  await test.step("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, 길면 말줄임으로 자르며 설명이 없으면 이름만 보인다", async () => {
+    const long = `이번 주 일정과 할 일을 모아\n계획을 세워요. ${"길게 이어지는 설명 ".repeat(20)}`;
+    await routeSkills(page, {
+      skills: [
+        { name: "weekly-plan", enabled: true, description: long },
+        { name: "bare-skill", enabled: true },
+      ],
+      skillsToolsetEnabled: true,
+    });
+    await page.goto("/");
+    const input = composer(page);
     await input.fill("/");
     const list = skillList(page);
-    await expect(list.getByRole("option", { name: `/${NAME}` })).toBeVisible();
-    // 일반 API 를 쓰므로 켜진 업로드 스킬만 보이고 기본 스킬과 꺼진 스킬은 빠진다.
-    // 줄에는 설명도 보이므로 이름 칸만 맞춘다.
-    await expect(list.getByTestId("skill-option-name")).toHaveText([
-      `/${OTHER_NAME}`,
-      `/${NAME}`,
-    ]);
-    await expect(
-      list.getByRole("option", { name: "/hermes-help" }),
-    ).toHaveCount(0);
-    await expect(list.getByRole("option", { name: /note_taking/ })).toHaveCount(
-      0,
+    const described = list.getByRole("option", { name: /^\/weekly-plan/ });
+    const line = described.getByTestId("skill-option-description");
+    await expect(line).toContainText(
+      "이번 주 일정과 할 일을 모아 계획을 세워요.",
     );
+    // 한 줄로 두고 넘치는 글은 말줄임으로 자른다.
+    expect(
+      await line.evaluate((element) => ({
+        overflow: element.scrollWidth > element.clientWidth,
+        oneLine: element.getBoundingClientRect().height < 24,
+      })),
+    ).toEqual({ overflow: true, oneLine: true });
     await expect(
       list
-        .getByTestId("skill-option-name")
-        .filter({ hasText: new RegExp(`^/${DISABLED_NAME}$`) }),
+        .getByRole("option", { name: "/bare-skill" })
+        .getByTestId("skill-option-description"),
     ).toHaveCount(0);
 
-    await input.fill("/week");
-    await expect(list.getByTestId("skill-option-name")).toHaveText([
-      `/${NAME}`,
-    ]);
-
-    await input.press("Escape");
-    await expect(list).toHaveCount(0);
-    await expect(input).toHaveValue("/week");
-    // 닫은 뒤 같은 낱말을 더 쳐도 다시 뜨지 않는다.
-    await input.press("l");
-    await expect(input).toHaveValue("/weekl");
-    await expect(list).toHaveCount(0);
-
-    await input.fill("");
-    await input.fill("/wee");
-    await expect(list.getByRole("option", { name: `/${NAME}` })).toBeVisible();
+    // 키보드로 줄을 옮겨 고르는 동작은 그대로다.
+    await input.press("ArrowDown");
     await input.press("Enter");
-    await expect(input).toHaveValue(`/${NAME} `);
-    await expect(list).toHaveCount(0);
-    // 고르기만 했으므로 아직 보내지 않았다.
-    await expect(page.getByTestId("user-message")).toHaveCount(0);
+    await expect(input).toHaveValue("/bare-skill ");
   });
 
-  test("커맨드로 보낸 말풍선에 스킬 칩이 붙고 답이 끝난다", async ({
-    page,
-  }) => {
-    await startWith(page, SKILL_AGENT_CODE);
-    const input = composer(page);
-
-    await input.fill(`/${NAME} 이번 주 계획`);
-    await input.press("Enter");
-
-    const userMessage = page.getByTestId("user-message").last();
-    await expect(userMessage.getByTestId("skill-chip")).toHaveText(`/${NAME}`);
-    await expect(userMessage.locator("p")).toContainText("이번 주 계획");
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .getByRole("button", { name: "답 복사" }),
-    ).toBeVisible();
-    await expect(input).toHaveValue("");
-    await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
-  });
-
-  test("사진을 받지 않는 GROUP 에이전트도 스킬 목록과 보낸 커맨드의 칩을 보인다", async ({
-    page,
-  }) => {
-    // 화면의 공개 범위·사진 수신 값만 바꾼다. 실제 스킬 실행은 올려 둔 같은 에이전트로 왕복한다.
-    await page.route("**/api/agents", async (route) => {
-      const response = await route.fetch();
-      const agents = await response.json();
-      await route.fulfill({
-        response,
-        json: agents.map((agent: { code: string }) =>
-          agent.code === SKILL_AGENT_CODE
-            ? { ...agent, visibility: "GROUP", acceptsAttachments: false }
-            : agent,
-        ),
-      });
-    });
-    await startWith(page, SKILL_AGENT_CODE);
+  await test.step("스킬 목록이 빈 에이전트에서 / 를 치면 스킬이 없다고 알린다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
+    await page.goto("/");
     const input = composer(page);
     await input.fill("/");
-    await expect(
-      skillList(page).getByRole("option", { name: `/${NAME}` }),
-    ).toBeVisible();
-    await input.fill(`/${NAME} 그룹 계획`);
-    await input.press("Enter");
-    await expect(
-      page.getByTestId("user-message").last().getByTestId("skill-chip"),
-    ).toHaveText(`/${NAME}`);
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .getByRole("button", { name: "답 복사" }),
-    ).toBeVisible();
+    await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
+    // 글자를 더 치면 커맨드가 아닌 글일 수 있어 알림을 닫는다.
+    await input.press("u");
+    await input.press("s");
+    await input.press("r");
+    await expect(input).toHaveValue("/usr");
+    await expect(skillList(page)).toHaveCount(0);
+    // 다시 `/` 만 남기면 알림이 돌아온다.
+    await input.fill("/");
+    await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
   });
 
-  test("목록에서 숨긴 기본 스킬도 이름을 직접 입력하면 커맨드로 실행한다 @both", async ({
-    page,
-  }) => {
-    await startWith(page, SKILL_AGENT_CODE);
-    const input = composer(page);
-    await input.fill("/hermes-help 사용법");
-    await input.press("Enter");
+  await test.step("skills 도구가 꺼진 에이전트에서 / 를 치면 켜진 플러그인 스킬이 있어도 스킬이 없다고 알린다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await routeSkills(page, {
+      skills: [
+        { name: "demo-note-review", enabled: true, source: "CONNECTOR" },
+      ],
+      skillsToolsetEnabled: false,
+    });
+    await page.goto("/");
+    await composer(page).fill("/");
+    await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
+  });
 
-    const userMessage = page.getByTestId("user-message").last();
-    await expect(userMessage.getByTestId("skill-chip")).toHaveText(
-      "/hermes-help",
+  await test.step("스트림 경로 거절은 비스트림으로 다시 보내지 않고 글을 남긴다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    let fallbackPosts = 0;
+    page.on("request", (request) => {
+      if (
+        new URL(request.url()).pathname === "/api/chat" &&
+        request.method() === "POST"
+      )
+        fallbackPosts++;
+    });
+    // 상태 번호만으로 수락 전 실패를 증명하지 못하므로 별도 송신을 하지 않는다.
+    await page.route("**/api/chat/stream", (route) =>
+      route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "NOT_FOUND",
+          message: "응답 연결을 열지 못했어요.",
+        }),
+      }),
     );
-    await expect(userMessage.locator("p")).toContainText("사용법");
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .getByRole("button", { name: "답 복사" }),
-    ).toBeVisible();
-    await expect(input).toHaveValue("");
-    await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
-  });
-
-  test("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다 @both", async ({
-    page,
-  }) => {
-    await startWith(page, SKILL_AGENT_CODE);
+    await page.goto("/");
     const input = composer(page);
-
     await input.fill("/nope 해 줘");
     await input.press("Enter");
-
-    const notice = page.getByTestId("skill-command-notice");
-    await expect(notice).toHaveText("/nope 스킬이 이 에이전트에 없어요");
+    await expect(page.getByText("응답 연결을 열지 못했어요.")).toBeVisible();
+    await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
     await expect(input).toHaveValue("/nope 해 줘");
     await expect(page.getByTestId("user-message")).toHaveCount(0);
-    await expect(page.getByText("no enabled skill")).toHaveCount(0);
-    const inputBox = await page.getByTestId("composer-shell").boundingBox();
-    const noticeBox = await notice.boundingBox();
-    expect(inputBox, "입력창의 자리를 읽지 못했다").not.toBeNull();
-    expect(noticeBox, "알림의 자리를 읽지 못했다").not.toBeNull();
-    expect(
-      noticeBox!.y,
-      "알림이 입력창 아래에 있지 않다",
-    ).toBeGreaterThanOrEqual(inputBox!.y + inputBox!.height);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+    expect(fallbackPosts).toBe(0);
+  });
 
-    await input.fill("/usr/bin 은 뭐야");
+  await test.step("스트림이 HTTP 오류로 거절해도 없는 이름을 같은 문구로 입력창 아래에 알린다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route("**/api/chat/stream", (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "SKILL_COMMAND_UNKNOWN",
+          message: "this agent has no enabled skill with that name",
+        }),
+      }),
+    );
+    await page.goto("/");
+    const input = composer(page);
+    await input.fill("/nope");
     await input.press("Enter");
-    await expect(notice).toHaveCount(0);
-    const userMessage = page.getByTestId("user-message").last();
-    await expect(userMessage.locator("p")).toHaveText("/usr/bin 은 뭐야");
-    await expect(userMessage.getByTestId("skill-chip")).toHaveCount(0);
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .getByRole("button", { name: "답 복사" }),
-    ).toBeVisible();
+    await expect(page.getByTestId("skill-command-notice")).toHaveText(
+      "/nope 스킬이 이 에이전트에 없어요",
+    );
+    await expect(input).toHaveValue("/nope");
+    await expect(page.getByText("no enabled skill")).toHaveCount(0);
   });
-});
-
-test("스트림 경로 거절은 비스트림으로 다시 보내지 않고 글을 남긴다", async ({
-  page,
-}) => {
-  let fallbackPosts = 0;
-  page.on("request", (request) => {
-    if (
-      new URL(request.url()).pathname === "/api/chat" &&
-      request.method() === "POST"
-    )
-      fallbackPosts++;
-  });
-  // 상태 번호만으로 수락 전 실패를 증명하지 못하므로 별도 송신을 하지 않는다.
-  await page.route("**/api/chat/stream", (route) =>
-    route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        code: "NOT_FOUND",
-        message: "응답 연결을 열지 못했어요.",
-      }),
-    }),
-  );
-  await page.goto("/");
-  const input = composer(page);
-  await input.fill("/nope 해 줘");
-  await input.press("Enter");
-  await expect(page.getByText("응답 연결을 열지 못했어요.")).toBeVisible();
-  await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
-  await expect(input).toHaveValue("/nope 해 줘");
-  await expect(page.getByTestId("user-message")).toHaveCount(0);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(0);
-  expect(fallbackPosts).toBe(0);
-});
-
-test("스트림이 HTTP 오류로 거절해도 없는 이름을 같은 문구로 입력창 아래에 알린다", async ({
-  page,
-}) => {
-  await page.route("**/api/chat/stream", (route) =>
-    route.fulfill({
-      status: 400,
-      contentType: "application/json",
-      body: JSON.stringify({
-        code: "SKILL_COMMAND_UNKNOWN",
-        message: "this agent has no enabled skill with that name",
-      }),
-    }),
-  );
-  await page.goto("/");
-  const input = composer(page);
-  await input.fill("/nope");
-  await input.press("Enter");
-  await expect(page.getByTestId("skill-command-notice")).toHaveText(
-    "/nope 스킬이 이 에이전트에 없어요",
-  );
-  await expect(input).toHaveValue("/nope");
-  await expect(page.getByText("no enabled skill")).toHaveCount(0);
-});
-
-test("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, 길면 말줄임으로 자르며 설명이 없으면 이름만 보인다 @both", async ({
-  page,
-}) => {
-  const long = `이번 주 일정과 할 일을 모아\n계획을 세워요. ${"길게 이어지는 설명 ".repeat(20)}`;
-  await routeSkills(page, {
-    skills: [
-      { name: "weekly-plan", enabled: true, description: long },
-      { name: "bare-skill", enabled: true },
-    ],
-    skillsToolsetEnabled: true,
-  });
-  await page.goto("/");
-  const input = composer(page);
-  await input.fill("/");
-  const list = skillList(page);
-  const described = list.getByRole("option", { name: /^\/weekly-plan/ });
-  const line = described.getByTestId("skill-option-description");
-  await expect(line).toContainText(
-    "이번 주 일정과 할 일을 모아 계획을 세워요.",
-  );
-  // 한 줄로 두고 넘치는 글은 말줄임으로 자른다.
-  expect(
-    await line.evaluate((element) => ({
-      overflow: element.scrollWidth > element.clientWidth,
-      oneLine: element.getBoundingClientRect().height < 24,
-    })),
-  ).toEqual({ overflow: true, oneLine: true });
-  await expect(
-    list
-      .getByRole("option", { name: "/bare-skill" })
-      .getByTestId("skill-option-description"),
-  ).toHaveCount(0);
-
-  // 키보드로 줄을 옮겨 고르는 동작은 그대로다.
-  await input.press("ArrowDown");
-  await input.press("Enter");
-  await expect(input).toHaveValue("/bare-skill ");
-});
-
-test("스킬 목록이 빈 에이전트에서 / 를 치면 스킬이 없다고 알린다", async ({
-  page,
-}) => {
-  await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
-  await page.goto("/");
-  const input = composer(page);
-  await input.fill("/");
-  await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
-  // 글자를 더 치면 커맨드가 아닌 글일 수 있어 알림을 닫는다.
-  await input.press("u");
-  await input.press("s");
-  await input.press("r");
-  await expect(input).toHaveValue("/usr");
-  await expect(skillList(page)).toHaveCount(0);
-  // 다시 `/` 만 남기면 알림이 돌아온다.
-  await input.fill("/");
-  await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
-});
-
-test("skills 도구가 꺼진 에이전트에서 / 를 치면 켜진 플러그인 스킬이 있어도 스킬이 없다고 알린다", async ({
-  page,
-}) => {
-  await routeSkills(page, {
-    skills: [{ name: "demo-note-review", enabled: true, source: "CONNECTOR" }],
-    skillsToolsetEnabled: false,
-  });
-  await page.goto("/");
-  await composer(page).fill("/");
-  await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
 });

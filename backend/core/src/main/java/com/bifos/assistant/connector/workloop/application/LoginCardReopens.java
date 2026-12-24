@@ -105,7 +105,8 @@ public class LoginCardReopens {
         }
         boolean ofSubtask = states.ofSubtask(observed);
         List<Long> rows = states.rows(observed).stream().map(DelegatedSubtask::id).toList();
-        if (!LoginCardDispatch.REOPENABLE.equals(state) || ofSubtask && rows.isEmpty() || states.siteBlocked(observed)) {
+        if (!LoginCardDispatch.REOPENABLE.equals(state) || ofSubtask && rows.isEmpty() || states.siteUnknown(observed)
+            || states.siteBlocked(observed)) {
             log.info("login card reopen refused handoffId={} state={}", observed.publicId(), state);
             throw new ApiException(ErrorCode.BROWSER_LOGIN_NOT_REOPENABLE, "the login card cannot be reopened");
         }

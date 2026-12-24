@@ -68,9 +68,10 @@ class HandoffButtonsConnectTest {
     private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
     private final ConnectorConnectionService connectionService = mock(ConnectorConnectionService.class);
     private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
+    private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
-        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
+        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns, mock(BrowserHandovers.class),
         mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
@@ -108,6 +109,21 @@ class HandoffButtonsConnectTest {
         verify(conversations).post(40L, "연결됐어요. 이제 " + LoginSites.name("timetreeapp.com") + " 일을 맡겨 주세요.");
         verify(continuation, never()).resume(any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
+    }
+
+
+    @Test
+    @DisplayName("마침 단추로 닫을 때 서버가 로그인을 확인했으면 카드에 성공을 남기고, 확인하지 못했으면 남기지 않는다")
+    void recordsOnlyConfirmedLogin() {
+        UUID confirmed = card(false);
+        UUID claimed = card(false);
+        when(logins.loggedIn(browser(7L), confirmed)).thenReturn(true);
+
+        buttons.close(OWNER, 40L, confirmed, HandoffCloseOutcome.DONE);
+        buttons.close(OWNER, 40L, claimed, HandoffCloseOutcome.DONE);
+
+        verify(turns).confirmed(confirmed, 7L);
+        verify(turns, never()).confirmed(claimed, 7L);
     }
 
 

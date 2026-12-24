@@ -15,11 +15,15 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +36,8 @@ class LoginReopensTest {
 
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final LoginReopens reopens = new LoginReopens(handoffs, mock(DelegatedSubtaskRepository.class), mock(SubtaskExecutionRepository.class), saved);
+    private final SubtaskExecutionRepository executions = mock(SubtaskExecutionRepository.class);
+    private final LoginReopens reopens = new LoginReopens(handoffs, mock(DelegatedSubtaskRepository.class), executions, saved);
 
 
     private static ConnectorAction card(Long id, String site) {
@@ -66,11 +71,33 @@ class LoginReopensTest {
     void otherSiteDoesNotBlock() {
         ConnectorAction older = card(1L, "example.org");
         assertThat(reopens.siteBlocked(older)).isFalse();
-        verify(handoffs, never()).findFinishedLoginsSince(anyLong(), any());
+        verify(handoffs, never()).findConfirmedLoginsSince(anyLong(), any());
         verify(saved, never()).usedSince(anyLong(), anyString(), any());
 
         ConnectorAction elsewhere = card(2L, "example.net");
         when(handoffs.findBlockedLoginsAfter(OWNER, 1L)).thenReturn(List.of(elsewhere));
         assertThat(reopens.siteBlocked(older)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 적히지 않은 카드는 시간이 지나 닫혀도 다시 열기를 내지 않는다")
+    void unknownSiteIsNotReopenable() {
+        ConnectorAction known = expired(1L, "example.org");
+        ConnectorAction unknown = expired(2L, "");
+        when(executions.findSubtaskId(any())).thenReturn(null);
+        when(handoffs.findReopenable(any())).thenReturn(Set.of(1L, 2L));
+
+        assertThat(reopens.of(known)).isEqualTo(LoginReopen.AVAILABLE);
+        assertThat(reopens.of(unknown)).isNull();
+        assertThat(reopens.of(List.of(known, unknown))).containsOnly(Map.entry(1L, LoginReopen.AVAILABLE));
+    }
+
+
+    private static ConnectorAction expired(Long id, String site) {
+        ConnectorAction card = card(id, site);
+        card.handoff().close(BLOCKED_AT.plusSeconds(600), HandoffOutcome.LOGIN_EXPIRED);
+        when(card.loginDispatch()).thenReturn("REOPENABLE");
+        return card;
     }
 }

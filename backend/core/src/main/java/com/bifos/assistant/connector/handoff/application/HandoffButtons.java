@@ -186,6 +186,10 @@ public class HandoffButtons {
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN) {
             logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
+            if (logins.loggedIn(keys.of(action), handoffId)) {
+                // 닫고 나면 확인한 성공인지 사용자의 말인지 구분할 수 없다. 앞 카드의 막힘은 확인한 성공으로만 푼다(LoginReopens)
+                loginTurns.confirmed(handoffId, user.id());
+            }
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
