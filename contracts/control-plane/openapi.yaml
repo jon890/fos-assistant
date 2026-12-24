@@ -455,8 +455,8 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1review'
   /api/v1/task-knowledge/{id}/revisions:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
-  /api/v1/task-knowledge/{id}/propose:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1propose'
+  /api/v1/task-knowledge/proposals/{id}:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1proposals~1{id}'
   /api/v1/memory-documents:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents'
   /api/v1/memory-documents/{id}:
