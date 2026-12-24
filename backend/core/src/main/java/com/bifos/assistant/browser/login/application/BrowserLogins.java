@@ -36,6 +36,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -134,6 +135,10 @@ public class BrowserLogins {
             }
             return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).or(() -> LoginCards.preparing(entry))
                 .orElseThrow(() -> busy(entry, "view_locked"));
+        }
+        if (replaced(key, entry)) {
+            entry.lock.unlock();
+            return view(userId, key, stuckTab, origin);
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -321,7 +326,7 @@ public class BrowserLogins {
             return refuse(entry, userId);
         }
         if (entry.reenter) {
-            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
+            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고, 앞서 다른 화면에 낸 값의 줄과 호스트가 아니라 마친 화면의 것으로 저장한다
             cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
             values.get("password").ifPresent(entry::usePassword);
@@ -723,13 +728,39 @@ public class BrowserLogins {
     }
 
 
+    /**
+     * 다른 기록으로 바뀐 기록을 정리한다. 바뀐 기록은 {@link #expire} 와 {@link #end} 가 보지 않는다. 그 기록을 쓰던 요청이 있으면 끝난 뒤 받아 둔 값을
+     * 지우고, 그 요청이 연 로그인 탭이 있으면 닫고 로그인 잠금을 놓는다. 다른 진행 기록의 잠금을 쥔 채 부르지 않는다.
+     */
+    private void dropReplaced(LoginEntry entry) {
+        entry.lock.lock();
+        try {
+            if (entry.tab != null) {
+                // 이 기록을 찾아 둔 요청이 닫은 탭을 쓰지 않게 한다
+                entry.ended = true;
+                cleanup.close(entry, ALL_FIELDS, driver, steps);
+            }
+        } finally {
+            entry.wipe();
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 찾은 뒤 잠금을 잡는 사이 만료가 뺐거나 다시 로그인이 바꾼 기록인가. 참이면 잠금을 놓고 기록을 다시 찾는다. 카드가 닫힌 것은 아니다. {@link #end} 가
+     * 닫힌 표시를 먼저 두고 기록을 빼므로 기록을 먼저 본다.
+     */
+    private boolean replaced(UUID key, LoginEntry entry) {
+        return entries.get(key) != entry && !closed.containsKey(key);
+    }
+
+
     /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
     public void adopt(UUID key, Long userId, Relogin result) {
         if (result.tab() == null) {
             return;
         }
-        // 카드를 읽기만 하며 만든 빈 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다
-        Optional.ofNullable(entries.get(key)).filter(found -> found.tab == null && !found.finished).ifPresent(found -> entries.remove(key, found));
         LoginEntry entry = taken(userId, result.tab());
         entry.tab = result.tab();
         entry.site = result.site();
@@ -738,13 +769,28 @@ public class BrowserLogins {
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
         // 카드가 이어받은 뒤의 판단은 실행이 끝난 뒤라 사용자의 예비 자리에서 센다
         entry.child = false;
-        if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
+        if (closed.containsKey(key)) {
             cleanup.close(entry, ALL_FIELDS, driver, steps);
             return;
         }
-        // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
-        if (closed.containsKey(key) && entries.remove(key, entry)) {
-            cleanup.close(entry, ALL_FIELDS, driver, steps);
+        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다. 빼고 넣는 사이에 카드 읽기가 빈 기록을 만들지 못하게
+        // 한 번에 바꾼다
+        AtomicReference<LoginEntry> before = new AtomicReference<>();
+        LoginEntry registered = entries.compute(key, (ignored, found) -> {
+            if (found != null && (found.tab != null || found.finished)) {
+                return found;
+            }
+            before.set(found);
+            return entry;
+        });
+        try {
+            // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
+            if (registered != entry || closed.containsKey(key) && entries.remove(key, entry)) {
+                cleanup.close(entry, ALL_FIELDS, driver, steps);
+            }
+        } finally {
+            // 앞 기록을 쓰던 요청이 끝나기를 기다릴 수 있어 새 기록을 등록한 뒤에 정리한다
+            Optional.ofNullable(before.get()).ifPresent(this::dropReplaced);
         }
     }
 
@@ -826,8 +872,10 @@ public class BrowserLogins {
             if ((entry.retainedAt.isBefore(cutoff) || entry.valuesOutlived(cutoff)) && entry.lock.tryLock()) {
                 try {
                     if (entry.retainedAt.isBefore(cutoff) && entry.tab == null && !entry.finished) {
-                        // 카드를 읽기만 하며 만든 빈 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다
+                        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다. 탭을 열지 못한
+                        // 기록은 받아 둔 값을 쥐고 있을 수 있고, 빼고 나면 다시 점검하지 않으므로 여기서 지운다
                         entries.remove(key, entry);
+                        entry.wipe();
                     } else if (entry.retainedAt.isBefore(cutoff)) {
                         end(key, false);
                     } else if (entry.valuesOutlived(cutoff)) {
@@ -922,6 +970,11 @@ public class BrowserLogins {
         LoginEntry entry = entries.computeIfAbsent(key, ignored -> newEntry(key, userId));
         if (!Objects.equals(entry.userId, userId) || !entry.lockSoon()) {
             throw busy(entry, "locked");
+        }
+        if (replaced(key, entry)) {
+            // 기다리는 사이 빠진 기록에 값을 받으면 만료와 닫기가 보지 못해 남는다. 지금 기록으로 다시 잡는다
+            entry.lock.unlock();
+            return lockedLoginEntry(userId, key);
         }
         if (closed.containsKey(key) || entry.ended) {
             entries.remove(key, entry);

@@ -114,7 +114,7 @@ export function HiddenNotice({
       {shown ? (
         <div
           data-testid="task-catalog-hidden"
-          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-border bg-card py-1 pr-1 pl-4 text-sm shadow-md"
+          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-border bg-card py-1 pr-1 pl-4 text-sm shadow-float"
         >
           <span>숨겼어요</span>
           <Button

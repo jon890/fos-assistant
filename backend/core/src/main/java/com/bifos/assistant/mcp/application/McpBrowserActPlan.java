@@ -38,7 +38,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -49,6 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
  * 글자를 넣지 않고, 사람만 할 단추는 마지막 단계일 때만 받아 그 앞에서 멈출 곳으로 둔다.
  */
+@Slf4j
 @Component
 public class McpBrowserActPlan {
 
@@ -60,6 +63,10 @@ public class McpBrowserActPlan {
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
+    /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
+    public static final String CHECKING_ORDERS = "checking_orders";
+    /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element");
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
@@ -157,6 +164,14 @@ public class McpBrowserActPlan {
     public static Map<String, Object> identityRequired() {
         return McpToolService.jsonFailure(Map.of("status", "identity_handoff_required", "message", "본인 인증 화면은 사용자가 직접 한다."),
             ToolFailureText.alternative("identity_handoff_required", "browser_handoff 에 type 은 identity, tab 은 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
+    /** 결제 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
+    public static String paymentRule(McpCaller caller, PageRead read) {
+        String rule = read.paymentRule().isEmpty() ? "unknown" : read.paymentRule();
+        log.info("브라우저 결제 화면 판정 executionId={} rule={}", caller.executionId(), rule);
+        return "payment_screen:" + rule;
     }
 
 
@@ -322,6 +337,21 @@ public class McpBrowserActPlan {
     /** 이미 만든 도구 결과의 JSON 글에 닫은 알림창의 글을 더한다. 닫은 창이 없으면 결과를 그대로 돌려준다. */
     public static Map<String, Object> withClosedAlerts(McpBrowserTabDefinitions resources, Map<String, Object> result, PageDialogs dialogs) {
         return dialogs.closed().isEmpty() ? result : rewritten(result, body -> withDialogs(resources, body, dialogs));
+    }
+
+
+    /** 화면을 다시 읽고 새 번호로 조작하라는 거절에, 보낸 결제의 결과를 기다리는 동안은 결제 단추를 다시 누르지 말라는 말을 더한다. */
+    Map<String, Object> withoutRepay(Map<String, Object> result, BooleanSupplier awaiting) {
+        String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
+            && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
+        if (!text.startsWith("{") || !REREAD.contains(String.valueOf(JSON.readValue(text, RESULT_BODY).get("status"))) || !awaiting.getAsBoolean()) {
+            return result;
+        }
+        return rewritten(result, body -> {
+            Map<String, Object> told = new LinkedHashMap<>(body);
+            told.put("message", Objects.toString(body.get("message"), "") + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE));
+            return told;
+        });
     }
 
 
@@ -516,6 +546,7 @@ public class McpBrowserActPlan {
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
+                case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

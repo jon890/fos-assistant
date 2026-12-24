@@ -1741,6 +1741,31 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("한 창에서 아이디만 낸 뒤 다른 창에 남은 카드의 기억한 방식으로 같은 사이트의 다른 호스트 창이 열려 로그인을 마치면, 다시 받은 값은 앞서 아이디를 낸 호스트가 아니라 마친 창의 호스트로 저장한다")
+    void reenteredValuesUseFinishedHost() {
+        when(saved.available()).thenReturn(true);
+        pages.put("STUCK", page(SITE_LOGIN, List.of("username"), List.of(LABEL)));
+        onFormSubmit = () -> pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("password"), List.of(LABEL)));
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "momo-id.net", "momo-id.net", List.of())));
+        String remembered = card().method().id();
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", "other-user"), 41L));
+        String popupLogin = "https://login.shop.example.com/member";
+        onProviderPress = () -> openPopup(POPUP, page(popupLogin, List.of("username", "password"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered));
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        pages.put(POPUP, page("https://login.shop.example.com/home", List.of(), List.of()));
+        replaceTarget(POPUP, "https://login.shop.example.com/home");
+        assertThat(logins.done(OWNER, KEY).notice()).isEqualTo("reenter");
+        assertThat(savedSites).isEmpty();
+
+        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+
+        assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
     @DisplayName("카드 응답은 서비스 주소를 유지하고 색을 찾을 이름표 주소를 따로 준다")
     void serviceMarkSite() {
         LoginCardState card = new LoginCardState("wanted.co.kr", "원티드", LoginStep.CREDENTIALS, List.of("password"), null, LOGIN_TAB);
