@@ -125,7 +125,8 @@ public class MidTurnJudgeRuns {
             failure = ex instanceof ApiException api ? api.code().name() : "MODEL_CHOICE_FAILED";
         }
         String session = failure == null ? MidTurnJudgeExecutions.SESSION_PREFIX + UUID.randomUUID() : null;
-        AgentExecution execution = judgeExecutions.start(user, agent, resolved.choice(), resolved.tier(), session, origin.id());
+        AgentExecution execution = judgeExecutions.start(user, agent, resolved.choice(), resolved.tier(), session, origin.id(),
+            failure == null ? resolved.quotaScope(false) : null);
         return new PreparedJudge(agent, execution, resolved, failure);
     }
 

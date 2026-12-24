@@ -14,6 +14,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
@@ -89,14 +91,16 @@ class McpToolListChangedHttpTest {
     }
 
 
-    @Test
-    @DisplayName("id 가 없는 JSON-RPC 알림이 먼저 와도 목록 변경 알림을 소비하지 않고, 다음 요청에서 알린다")
-    void messageWithoutIdKeepsPendingNotice() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"notifications/cancelled", "notifications/progress", "notifications/initialized"})
+    @DisplayName("id 가 없는 JSON-RPC 알림은 본문 없이 202 로 받고, 목록 변경 알림을 소비하지 않아 다음 요청에서 알린다")
+    void messageWithoutIdKeepsPendingNotice(String method) throws Exception {
         String session = UUID.randomUUID().toString();
 
-        var cancelled = send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":3}}", session);
+        var notified = send("{\"jsonrpc\":\"2.0\",\"method\":\"" + method + "\",\"params\":{\"requestId\":3}}", session);
 
-        assertThat(cancelled.body()).doesNotContain("list_changed");
+        assertThat(notified.statusCode()).isEqualTo(202);
+        assertThat(notified.body()).isEmpty();
         assertThat(contentType(send(LIST, session))).startsWith("text/event-stream");
     }
 
