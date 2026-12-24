@@ -227,7 +227,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 맡길 때 캘린더 번호, 일정 번호, 버전 값, 제목, 시작을 그대로 넘기게 하고, 도구가 있으면 직접 쓰게 한다")
     void calendarSectionPassesTargetValues() {
-        assertThat(CalendarInstructions.SECTION).contains("도구가 내게 있으면 직접 쓴다", "옮기기로 맡긴다", "calendar_id, id, etag, title, start 를 글자 그대로 넘긴다");
+        assertThat(CalendarInstructions.SECTION).contains("도구가 내게 있으면 직접 쓴다", "같은 서비스 안에서는 옮기기로 맡긴다", "calendar_id, id, etag, title, start 를 글자 그대로 넘긴다");
     }
 
 
@@ -247,17 +247,17 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("일정 절은 어느 캘린더든 반복 일정을 새로 만들지 않고 그날 것만 바꾸며, 다른 참석자가 있는 일정은 바꾸지 않게 한다")
+    @DisplayName("일정 절은 어느 캘린더든 반복 일정을 새로 만들지 않고 그날 것만 바꾸며, 다른 참석자 때문에 도구가 거절할 때만 링크를 주게 한다")
     void calendarSectionKeepsRecurringAndGuestBoundaries() {
         assertThat(CalendarInstructions.SECTION).contains("반복 일정은 새로 만들거나 여러 건으로 나눠 넣지 않고 앱에서 만들게 안내하며, 있는 것은 그날 것만 바꾼다",
-            "다른 참석자가 있는 일정은 바꾸지 않고 링크를 준다");
+            "다른 참석자가 있어 도구가 거절하면 링크를 준다");
     }
 
 
     @Test
     @DisplayName("일정 절은 쓰는 캘린더가 하나면 묻지 않고 그곳에 넣고, 쓰는 캘린더를 모를 때만 그것도 함께 묻게 한다")
     void calendarSectionSkipsQuestionForSingleCalendar() {
-        assertThat(CalendarInstructions.SECTION).contains("하나만 쓰면 그곳", "쓰는 캘린더를 모르면 그것도 함께 묻는다");
+        assertThat(CalendarInstructions.SECTION).contains("캘린더가 하나뿐이면 그곳", "쓰는 캘린더를 모르면 그것도 함께 묻는다");
     }
 
 
