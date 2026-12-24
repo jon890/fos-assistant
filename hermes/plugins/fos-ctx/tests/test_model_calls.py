@@ -40,9 +40,11 @@ class ModelCallsTest(base.PluginFixture):
         super().setUp()
         self.model_calls = sys.modules[self.plugin.__name__ + ".model_calls"]
 
-    def hermes(self, server, context, child):
+    def hermes(self, server, context, child, fork=None):
+        fork = fork or SimpleNamespace(origin="")
         modules = {
             "agent.delegation_context": SimpleNamespace(is_delegated_child_context=lambda: child.active),
+            "agent.turn_facade": SimpleNamespace(detached_fork_origin=lambda: fork.origin),
             "gateway.session_context": SimpleNamespace(get_session_env=lambda name: context.get(name, "")),
         }
         return patch.dict(os.environ, {"FOS_CTX_POLICY_URL": server.policy_url}), patch.dict(sys.modules, modules)
@@ -166,6 +168,36 @@ class ModelCallsTest(base.PluginFixture):
                 self.plugin.on_session_end(session_id="dashboard-chat", turn_id="outside")
         time.sleep(0.8)
         self.assertEqual(server.bodies, [])
+
+    def test_background_review_after_the_answer_sends_nothing(self):
+        """답이 끝난 뒤 같은 session 으로 도는 되돌아보기의 호출과 종료는 보내지 않고, 다음 답은 다시 보낸다."""
+        server = FakeControlPlane()
+        self.addCleanup(server.close)
+        context = {"HERMES_SESSION_PLATFORM": "api_server", "HERMES_SESSION_CHAT_ID": ROOT}
+        fork = SimpleNamespace(origin="")
+        env, modules = self.hermes(server, context, SimpleNamespace(active=False), fork)
+        with env, modules:
+            for turn, origin in [("answer", ""), ("review", "background_review"), ("next", "")]:
+                fork.origin = origin
+                self.api(ROOT, turn, turn + "-1")
+                self.plugin.on_session_end(session_id=ROOT, turn_id=turn)
+            records = self.trace_records(server, 4)
+
+        turns = [hashlib.sha256(name).hexdigest() for name in (b"answer", b"answer", b"next", b"next")]
+        self.assertEqual([r["turn_id"] for r in records], turns)
+        tallies = [body["turn_id"] for path, body in zip(server.paths, server.bodies) if path == QUALITY_PATH]
+        self.assertEqual(tallies, turns, "평가 집계에도 되돌아보기를 넣지 않는다")
+
+    def test_other_fork_keeps_reporting(self):
+        """되돌아보기가 아닌 다른 포크의 호출은 지금처럼 보낸다."""
+        server = FakeControlPlane()
+        self.addCleanup(server.close)
+        context = {"HERMES_SESSION_PLATFORM": "api_server", "HERMES_SESSION_CHAT_ID": ORDINARY}
+        env, modules = self.hermes(server, context, SimpleNamespace(active=False),
+                                   SimpleNamespace(origin="side_question"))
+        with env, modules:
+            self.api(ORDINARY, "side", "s1")
+            self.assertEqual(len(self.trace_records(server, 1)), 1)
 
     def test_failed_delivery_does_not_reach_the_hook(self):
         """Control Plane 이 거절해도 hook 은 예외 없이 바로 돌아간다."""
