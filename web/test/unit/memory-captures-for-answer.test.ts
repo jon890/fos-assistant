@@ -14,6 +14,7 @@ test("맡긴 일의 기억은 결과를 받은 답에만 붙고 대화가 바로
     title: "좋아하는 과일",
     content: "사과를 좋아해요.",
     alwaysInject: false,
+    revision: 1,
     createdAt: "2026-12-01T12:00:00Z",
   };
   const delegation = { ...direct, id: 2, answerExecutionId: 20 };
