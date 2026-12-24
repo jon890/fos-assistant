@@ -15,6 +15,7 @@ import {
   readLastPrice,
 } from "./prepare-conditional.ts";
 import { reject, UNKNOWN } from "./trading-body.ts";
+import { isObject } from "./values.ts";
 
 /** 승인 권한이다. 서버가 한 번만 꺼내 일반 주문과 조건주문 실행 도구가 함께 쓴다. */
 type Authority = ReturnType<typeof takeApproval>;
@@ -37,6 +38,7 @@ export function registerConditionalTool(
       const cancel = tool === "cancel_conditional_order";
       let path = "/api/v1/conditional-orders";
       if (tool !== "create_conditional_order") {
+        if (!("expected_conditional_order" in input)) reject();
         // claim 뒤 원주문의 공식 필드가 하나라도 바뀌었으면 보내지 않는다. 상태만으로 거절하지 않는다.
         const current = await readExpectedConditionalOrder(
           client,
@@ -47,14 +49,19 @@ export function registerConditionalTool(
         path =
           conditionalPath(input.conditionalOrderId) + (cancel ? "" : "/modify");
       }
-      if (!cancel && input.type === "OCO")
-        checkOcoPrice(
-          input,
-          await readLastPrice(
-            client,
-            input.symbol ?? input.expected_conditional_order.symbol,
-          ),
-        );
+      if (!cancel) {
+        if (!("type" in input)) reject();
+        if (input.type === "OCO")
+          checkOcoPrice(
+            input,
+            await readLastPrice(
+              client,
+              "symbol" in input
+                ? input.symbol
+                : input.expected_conditional_order.symbol,
+            ),
+          );
+      }
       approval.beforeSend();
       const response = await client.financial(
         cancel ? "DELETE" : "POST",
@@ -65,21 +72,27 @@ export function registerConditionalTool(
       // 취소는 빈 204 만 성공이다. 공식 JSON 응답이 있었다고 표시하지 않는다.
       if (cancel)
         return {
-          conditionalOrderId: input.conditionalOrderId,
+          conditionalOrderId:
+            "conditionalOrderId" in input
+              ? input.conditionalOrderId
+              : undefined,
           canceled: true,
         };
-      const id = response.result.conditionalOrderId;
+      const { result } = response;
+      if (!isObject(result)) throw new TossinvestError(UNKNOWN);
+      const id = result.conditionalOrderId;
       if (
         tool === "modify_conditional_order" &&
+        "conditionalOrderId" in input &&
         id === input.conditionalOrderId
       )
         throw new TossinvestError(UNKNOWN);
-      const returned = response.result.clientOrderId;
+      const returned = result.clientOrderId;
       if (
         tool === "create_conditional_order" &&
         returned !== undefined &&
         returned !== null &&
-        returned !== input.clientOrderId
+        !("clientOrderId" in input && returned === input.clientOrderId)
       )
         throw new TossinvestError(UNKNOWN);
       return {

@@ -189,6 +189,13 @@ UNSELECTED_PROVIDER = {
     # Control Plane 이 한도 안내를 고르는 글이다(HermesRunResult.QUOTA_EXHAUSTED).
     "hermes_cli/auth_codex.py": ((), ("quota exhausted (429)",)),
 }
+# 대화 뒤의 되돌아보기를 끄는 `auxiliary.background_review.enabled` 를 읽고 지키는 함수다. 바뀌면 끈 호출이 다시 돌 수 있다
+# (hermes/docs/contract/settings-api.md 「대화 뒤의 되돌아보기」). test_background_review_contract.py 가 그대로 돌려 본다.
+BACKGROUND_REVIEW = {
+    "utils/env.py": {"is_truthy_value"},
+    "agent/background_review.py": {"_task_block", "load_background_review_settings"},
+    "run_agent.py": {"_spawn_background_review"},
+}
 # Control Plane 이 붙여넣은 글 첨부를 읽은 대화의 출처를 정할 때 기대는 read_file 시작 기록의 모양이다(McpCaptureJudge).
 # 경로 대신 파일 이름만 남기고 줄 범위를 주면 뒤에 ` L1-500` 같은 표시를 붙인다. 모양이 바뀌면 붙여넣은 글의 기억에 바깥 글 표시가 다시 붙는다.
 READ_FILE_PREVIEW = ("agent/display.py", "_preview_read_file", ("_read_file_line_label", "_tail_trunc"))
@@ -687,7 +694,7 @@ MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/connection.py", "_register_discovered_to
 # 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
 MCP_KEEPALIVE_SECONDS = ("tools/mcp/models.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
-# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
+# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/model-account/provider-route.ts 의 providerStates).
 ACCOUNT_STATUS_VALUES = ("agent/credential_pool/entries.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
 ACCOUNT_LIMIT_RECORD = (
     "agent/credential_pool/pool.py",

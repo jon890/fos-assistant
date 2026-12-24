@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -72,6 +74,7 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final RunWorkLogs workLogs;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final CardBrowserKeys keys;
 
 
     /** 다시 준비에 쓰는 처음 승인값이다. */
@@ -115,6 +118,11 @@ public class PaymentSubmissions implements PaymentSubmission {
 
     /** 확정 단추를 누를 승인 줄의 탭과 범위다. */
     private record Pressing(Long userId, UUID publicId, Long originExecutionId, String tab, BrowserTabScope scope) {
+    }
+
+
+    private BrowserKey keyOf(Pressing pressing) {
+        return keys.of(pressing.userId(), pressing.originExecutionId(), pressing.publicId());
     }
 
 
@@ -165,7 +173,7 @@ public class PaymentSubmissions implements PaymentSubmission {
      */
     private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
         try {
-            ScreenRead seen = tabs.readLeavingAlerts(pressing.userId(), pressing.scope(), List.of());
+            ScreenRead seen = tabs.readLeavingAlerts(keyOf(pressing), pressing.scope(), List.of());
             PageRead read = seen.read();
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
@@ -208,7 +216,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             : executions.findById(pressing.originExecutionId()).map(workLogs::of).orElse(null);
         PageActLog actLog = new PageActLog(context != null ? context : new WorkLogContext(pressing.userId(), null, null, null, null),
             "payment:confirm:" + pressing.publicId());
-        return acts.confirmPayment(pressing.userId(), seen, ref, screen, actLog, pressing.scope());
+        return acts.confirmPayment(keyOf(pressing), seen, ref, screen, actLog, pressing.scope());
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -48,6 +50,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
     private final ConnectorSiteOwners owners;
     private final AgentExecutionRepository executions;
     private final RunWorkLogs contexts;
+    private final CardBrowserKeys keys;
 
 
     @Override
@@ -89,7 +92,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
         PageActResult result;
         try {
             // 읽은 것이 없는 길이라 조작이 지금 화면을 한 번 읽는다. 지금 화면이 승인한 탭일 때만 한다
-            result = acts.actApproved(user.id(), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
+            result = acts.actApproved(browserKey(user, action), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
         } catch (ApiException ex) {
             return BrowserTabRunners.held(ex);
         }
@@ -144,6 +147,12 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했고 사이트가 확인 창을 띄웠어요." + CHECK_UNDER_DIALOG + alerts);
             default -> null;
         });
+    }
+
+
+    /** 승인 줄이 없으면 어느 일의 것도 아닌 열쇠다. */
+    private BrowserKey browserKey(CurrentUser user, ConnectorAction action) {
+        return action == null ? new BrowserKey(user.id(), BrowserTurnKeys.action(UUID.randomUUID())) : keys.of(action);
     }
 
 
