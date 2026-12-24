@@ -11,6 +11,7 @@ import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
@@ -33,9 +34,12 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** 변화 신호와 기억에서 꺼낸 최근 일, 그 사용자와 에이전트의 최근 제안과 최근 보고가 알린 것을 살펴보기 입력으로 조립한다. */
+/** 변화 신호와 기억에서 꺼낸 최근 일, 그 사용자와 에이전트의 최근 제안과 최근 보고가 알린 것, 그 사용자의 열린 할 일을 살펴보기 입력으로 조립한다. */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
+    private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
+    /** 입력에 싣는 열린 할 일의 최대 수다. 최근 것부터 싣고, 넘으면 싣지 못한 수를 적는다. */
+    static final int OPEN_FOLLOW_UPS_MAX = 50;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
 
     /** 입력에 싣는 제안 줄의 상태 낱말이다. */
@@ -113,6 +117,7 @@ class ProactiveCheckInput {
         text.append("\n\n").append(deps.wakeMemory().section(owner, agentId, since, now));
         text.append("\n\n최근 제안\n").append(recentSuggestions(now));
         text.append("\n\n최근 보고에서 알린 것\n").append(recentReported(now));
+        text.append("\n\n열린 할 일\n").append(openFollowUps());
         return text.toString();
     }
 
@@ -214,6 +219,24 @@ class ProactiveCheckInput {
             .limit(limits.digestMaxItems())
             .collect(Collectors.joining("\n"));
         return lines.isEmpty() ? NO_RECENT_REPORTED : ExternalData.wrap(lines);
+    }
+
+
+    /**
+     * 그 사용자의 끝나지 않은 할 일을 최근 것부터 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목은 바깥 글을 읽은 실행이 적었을 수
+     * 있다(rule-57). 이미 챙기는 일인지는 모델이 이 목록을 보고 정한다(ADR-093).
+     */
+    private String openFollowUps() {
+        List<FollowUpSnapshot> open = deps.followUps().openAndProposedOf(owner.id());
+        if (open.isEmpty()) {
+            return NO_OPEN_FOLLOW_UPS;
+        }
+        String lines = open.reversed().stream()
+            .limit(OPEN_FOLLOW_UPS_MAX)
+            .map(row -> "- " + orDash(row.title()) + " · " + STATUS_LABELS.get(row.status()))
+            .collect(Collectors.joining("\n"));
+        int omitted = open.size() - OPEN_FOLLOW_UPS_MAX;
+        return ExternalData.wrap(lines) + (omitted > 0 ? "\n이 밖에 " + omitted + "개는 싣지 않았다." : "");
     }
 
 

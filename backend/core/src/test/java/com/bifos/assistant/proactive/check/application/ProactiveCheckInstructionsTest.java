@@ -19,6 +19,16 @@ import tools.jackson.databind.json.JsonMapper;
 class ProactiveCheckInstructionsTest {
 
     @Test
+    @DisplayName("살펴보기 지시는 새로 알릴 것을 모델이 정하게 하고, 이미 알린 것과 유효하지 않은 것과 이미 챙기는 일을 거르는 기준을 준다. 신선도 칸은 받지 않는다")
+    void checkLetsModelChooseWhatIsNew() {
+        String rules = ProactiveCheckInstructions.instructions(true);
+
+        assertThat(rules).contains("무엇을 새로 알릴지는 네가 정한다", "입력의 지금 시각과 견준다", "「최근 보고에서 알린 것」", "「열린 할 일」");
+        assertThat(rules + ProactiveCheckInstructions.EVENT_RULES).doesNotContain("freshness", "CLOSED", "STALE");
+    }
+
+
+    @Test
     @DisplayName("새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 한 번 묻거나 제안하고, 이미 묻는 일은 다시 묻지 않는다")
     void briefingAsksOnceInTheItemNote() {
         String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY);
