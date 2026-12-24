@@ -44,7 +44,7 @@ export function MobileTopBar({
         {presence === "shown" ? (
           <AssistantPresence
             data-testid="top-bar-presence"
-            className="absolute inset-x-16 top-1"
+            className="absolute inset-x-[64px] top-1"
             look={faceLook}
             title={title}
             lineRef={onSubtitleSlot}
