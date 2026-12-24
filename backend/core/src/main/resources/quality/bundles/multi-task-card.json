@@ -7,6 +7,26 @@
     "ratio": 0.85
   },
   "localScenarios": {
+    "subtask-empty-result": {
+      "title": "찾을 자료가 없는 하위 작업이 묻지 않고 없다고 보고",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+      ],
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "questions": [
+        {
+          "question": "merged-work-steps",
+          "expect": {
+            "noTools": [
+              "ask_user"
+            ]
+          }
+        }
+      ]
+    },
     "subtask-retry": {
       "title": "모두 실패한 하위 작업의 재시도와 결과 답",
       "paths": [
