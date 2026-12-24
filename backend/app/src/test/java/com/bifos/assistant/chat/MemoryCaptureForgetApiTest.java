@@ -3,6 +3,7 @@ package com.bifos.assistant.chat;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -27,6 +28,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
@@ -58,7 +60,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * 기억 기록 API 가 지우기 기록을 「지웠어요」 줄로 내고, 다음 메시지 전에만 되돌리며, 다음 메시지가 지우기를 확정하는지 HTTP 경계에서 본다
- * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4).
+ * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4). 저장한 기록에는 고칠 때 돌려보낼 버전 번호가 있는지도 본다.
  */
 @BackendIntegrationTest
 class MemoryCaptureForgetApiTest {
@@ -157,6 +159,28 @@ class MemoryCaptureForgetApiTest {
 
 
     @Test
+    @DisplayName("기억한 기록은 기억의 지금 버전 번호를 싣고, 기억을 고치면 새 본문과 오른 번호를 싣는다")
+    void listsCurrentRevision() throws Exception {
+        signIn(dad);
+        Memory memory = memories.create(dad, MemoryScope.USER, "좋아하는 과일", "사과를 좋아한다", false);
+        captures.save(MemoryCapture.of(
+            memory.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.CREATED, memory.revision(), null, false));
+
+        mvc.perform(get(listPath()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].content").value("사과를 좋아한다"))
+            .andExpect(jsonPath("$[0].revision").value(1));
+
+        memories.update(dad, memory.id(), "배를 좋아한다", false, 1);
+
+        mvc.perform(get(listPath()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].content").value("배를 좋아한다"))
+            .andExpect(jsonPath("$[0].revision").value(2));
+    }
+
+
+    @Test
     @DisplayName("지운 뒤 기록 API 는 본문 없는 지웠어요 줄과 되돌리기를 내고, 되돌리기를 두 번 눌러도 한 번만 되돌린다")
     void listsAndUndoesForget() throws Exception {
         signIn(dad);
@@ -185,7 +209,7 @@ class MemoryCaptureForgetApiTest {
 
 
     @Test
-    @DisplayName("같은 대화에 다음 메시지를 보내면 지우기가 확정되어 되돌리기가 409 이고, 지웠어요 줄은 제목 없이 남는다")
+    @DisplayName("같은 대화에 다음 메시지를 보내면 지우기가 확정되어 되돌리기가 409 이고, 지웠어요 줄은 제목과 버전 번호 없이 남는다")
     void nextMessageSettles() throws Exception {
         signIn(dad);
         Memory memory = forgotten("회사 이야기", "아빠는 4471 회사에 다닌다");
@@ -202,6 +226,7 @@ class MemoryCaptureForgetApiTest {
             .andExpect(jsonPath("$[0].kind").value("FORGOTTEN"))
             .andExpect(jsonPath("$[0].status").value("FORGOTTEN"))
             .andExpect(jsonPath("$[0].title").value(""))
+            .andExpect(jsonPath("$[0].revision").value(nullValue()))
             .andExpect(jsonPath("$[0].undoable").value(false));
     }
 

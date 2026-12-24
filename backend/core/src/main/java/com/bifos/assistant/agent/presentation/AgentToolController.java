@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.application.dto.AgentToolView;
 import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
+import com.bifos.assistant.agent.presentation.AgentDtos.ToggleToolsetRequest;
 import com.bifos.assistant.agent.presentation.AgentDtos.UpdateToolsetsRequest;
 import com.bifos.assistant.shared.contract.common.ToolsetTier;
 import com.bifos.assistant.shared.contract.common.ToolsetView;
@@ -41,6 +42,13 @@ public class AgentToolController {
     public ToolsetsView write(@PathVariable String code, @Valid @RequestBody UpdateToolsetsRequest request) {
         CurrentUser user = currentUser.require();
         return view(tools.writeReadable(user, code, request.enabled()));
+    }
+
+
+    @PutMapping("/agents/{code}/tools/{name}/enabled")
+    public ToolsetsView toggle(
+        @PathVariable String code, @PathVariable String name, @Valid @RequestBody ToggleToolsetRequest request) {
+        return view(tools.toggleReadable(currentUser.require(), code, name, request.enabled()));
     }
 
 

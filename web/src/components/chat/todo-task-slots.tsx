@@ -9,14 +9,18 @@ import { DeliveryRetry } from "./delivery-retry";
  * 그 답 아래에 그릴 카드를 모으는 함수를 만든다. 상품 고르기와 맡긴 일 카드에 붙지 않은 승인(`offered`), 맡긴 일 카드, 할 일 줄(`todos`) 차례다.
  * 그 답의 넘기기 카드는 요청 카드 자리(`useBrowserCards` 의 `cardFor`)에 그린다.
  * 맡긴 답이 없는 카드(`answerExecutionId` 가 null)는 답 아래에 두지 않고 그 질문 아래(`@/lib/task-card-slots` 의 `questionTaskCards`)에 둔다.
+ * 답도 질문도 없던 카드가 끝나면 그 결과 답(`results`) 아래에 둔다.
  */
 export function answerTaskSlots({
   cards,
+  results,
   offered,
   todos,
   taskView,
 }: {
   cards: readonly TaskCard[];
+  /** 결과 답의 실행 번호마다 그 아래에 둘 끝난 카드다 */
+  results: ReadonlyMap<number, readonly TaskCard[]>;
   offered: CardList;
   todos: CardList;
   taskView: (card: TaskCard) => ReactNode;
@@ -25,7 +29,10 @@ export function answerTaskSlots({
     const mine =
       executionId === null || executionId === undefined
         ? []
-        : cards.filter((card) => card.answerExecutionId === executionId);
+        : [
+            ...cards.filter((card) => card.answerExecutionId === executionId),
+            ...(results.get(executionId) ?? []),
+          ];
     const slots = [
       ...offered.forAnswer(executionId),
       ...mine.map(taskView),
