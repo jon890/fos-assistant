@@ -47,6 +47,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -170,6 +171,28 @@ class HandoffButtonsLoginTabTest {
 
         verify(repository).close(anyList(), any(), eq(outcome));
         verify(events, times(loggedIn ? 1 : 0)).publishEvent(any(SiteLoggedIn.class));
+    }
+
+
+    @ParameterizedTest(name = "다른 작업이 브라우저를 씀 {0} 이면 {1}")
+    @CsvSource({"false,UNAVAILABLE", "true,DONE_UNCONFIRMED"})
+    @DisplayName("탭이 닫혀 화면 확인을 지나간 로그인 카드는, 그 직후 브라우저가 내려가는 중이라 탭이 닫히지 않았다고 답해도 로그인을 마친 것으로 닫지 않는다")
+    void goneAnswerIsAskedOnce(boolean usedByOther, HandoffOutcome outcome) {
+        UUID id = goneLoginCard();
+        when(tabs.gone(any(), any(), any())).thenReturn(true, false);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenAnswer(call -> ((BooleanSupplier)call.getArgument(4)).getAsBoolean());
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(loginTurns.resumeNote(card)).thenReturn(usedByOther ? Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요.") : Optional.empty());
+        when(continuation.resume(any())).thenAnswer(call -> {
+            ((LoginContinuationRequest)call.getArgument(0)).close().getAsBoolean();
+            return HandoffCloseResult.RESUMED;
+        });
+
+        buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE);
+
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(outcome));
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
+        verify(tabs, times(1)).gone(any(), any(), any());
     }
 
 
