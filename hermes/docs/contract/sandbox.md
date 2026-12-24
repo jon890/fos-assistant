@@ -242,9 +242,9 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 **v0.23.5 에서 API 서버 경로는 3번에서 끝난다.**
 모드는 `approvals.unattended_mode` 이고 기본값은 `deny` 다.
 3번이 4번보다 앞이라, API 서버의 승인 다리(`/v1/runs/{id}/approval`)가 있어도 `execute_code` 는 승인 카드로 가지 않는다.
+그래서 plugin 은 docker 실행 공간을 쓰는 profile 에 `approve` 를 쓴다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
 **v0.23.6 부터는 `/v1/runs` 에서 `unattended_mode` 를 보지 않고 승인을 요청한다.** 승인 알림 경로를 등록해 ask 문맥이 남은 실행은 3번에서 멈추지 않고 4번으로 간다.
 `approvals.mode: off` 가 있으면 2번에서 끝나므로 어느 버전이든 바로 승인된다.
-그래서 plugin 은 docker 실행 공간을 쓰는 profile 에 `approve` 를 쓴다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
 
 **v0.23.2 는 승인 알림 경로가 없으면 같은 모드로 셸과 승인 관문도 정한다.**
 표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 gateway 기동 과정이다(v1.0.8 은 `_start_gateway_own_process_env`). 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
