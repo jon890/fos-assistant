@@ -382,6 +382,22 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("카드를 고르지 않고 기준 합계 18,000원을 포인트로 모두 내려면 다른 카드의 줄이 있어도 카드 없는 줄을 읽어야 한다")
+    void wholePointsWithoutCardNeedCardlessRow() {
+        var preferred = new LastChoice.Preferred(null, 18000L, null, true);
+        var byCard = new Combination(CARD.id(), null, 0L, 20000L, null);
+        var onlyCard = gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD, OTHER), true, 20000L, 18000L, 1, List.of(), null, null, preferred, List.of(byCard)));
+        assertThat(onlyCard.quoted()).isFalse();
+        var cardless = gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD, OTHER), true, 20000L, 18000L, 1, List.of(), null, null, preferred,
+            List.of(byCard, new Combination(null, 18000L, 2000L, 18000L, null))));
+        assertThat(cardless.quoted()).isTrue();
+        // 전액이 아니면 전처럼 어느 카드라도 하나를 읽으면 된다.
+        var part = new LastChoice.Preferred(null, 17000L, null, true);
+        assertThat(gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD, OTHER), true, 20000L, 18000L, 1, List.of(), null, null, part, List.of(byCard))).quoted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("18,000원 조합을 맡긴 뒤 주문서가 18,001원이면 기준 합계나 다른 조합이 아니라 맡긴 조합의 합계에서 오른 것으로 본다")
     void comparesWithChosenCombination() {
         var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),

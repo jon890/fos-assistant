@@ -578,10 +578,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** 미리 골라 둔 카드와 포인트의 합계나 함께 쓸 수 없는 까닭을 읽었는가. 카드를 고르지 않았으면 어느 카드라도 하나를 읽어야 한다. */
+    /** 미리 골라 둔 카드와 포인트의 합계나 함께 쓸 수 없는 까닭을 읽었는가. 카드를 고르지 않았으면 어느 카드라도 하나를, 그때 포인트로 전액을 내면 카드 없는 줄을 읽어야 한다. */
     public boolean quoted() {
         return terms.covers(selection.cardId(), selection.pointsKrw())
-            || selection.cardId() == null && terms.cards().stream().anyMatch(card -> terms.covers(card.id(), selection.pointsKrw()));
+            || selection.cardId() == null && !terms.whole(selection.pointsKrw()) && terms.cards().stream().anyMatch(card -> terms.covers(card.id(), selection.pointsKrw()));
     }
 
 
