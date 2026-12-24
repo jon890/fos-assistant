@@ -204,15 +204,27 @@ test("보이는 답의 실행 번호와 사람 메시지 번호를 나눠 모으
   assert.deepEqual([...shownQuestions], [40]);
 });
 
-test("대화 끝에 둔 일 카드의 차례는 맡긴 답, 맡긴 실행 순으로 정하고 둘 다 없으면 끝난 카드는 맨 앞, 도는 카드는 맨 뒤다", () => {
-  const order = (
-    answerExecutionId: number | null,
-    taskId: number | null,
-    state: "NEEDS_ACTION" | "TIMED_OUT",
-  ) => looseTaskOrder({ answerExecutionId, taskId, state });
+const LOOSE = {
+  answerExecutionId: null,
+  taskId: null,
+  anchorMessageId: null,
+  orderExecutionId: null,
+  state: "NEEDS_ACTION" as const,
+};
 
-  assert.equal(order(3, 7, "NEEDS_ACTION"), 3);
-  assert.equal(order(null, 7, "NEEDS_ACTION"), 7);
-  assert.equal(order(null, null, "TIMED_OUT"), 0);
-  assert.equal(order(null, null, "NEEDS_ACTION"), null);
+test("대화 끝에 둔 일 카드의 차례는 맡긴 답, 맡긴 실행 순으로 정하고 답도 질문도 없으면 끝난 카드는 맨 앞, 도는 카드는 맨 뒤다", () => {
+  assert.equal(
+    looseTaskOrder({ ...LOOSE, answerExecutionId: 3, taskId: 7 }),
+    3,
+  );
+  assert.equal(looseTaskOrder({ ...LOOSE, taskId: 7 }), 7);
+  assert.equal(looseTaskOrder({ ...LOOSE, state: "TIMED_OUT" }), 0);
+  assert.equal(looseTaskOrder(LOOSE), null);
+});
+
+test("/ 스킬로 맡긴 일 카드는 확인을 기다려도 맨 뒤로 가지 않고 서버가 준 순서 번호의 자리에 놓인다", () => {
+  const skill = { ...LOOSE, anchorMessageId: 40 };
+
+  assert.equal(looseTaskOrder({ ...skill, orderExecutionId: 5 }), 5);
+  assert.equal(looseTaskOrder(skill), 0);
 });

@@ -49,14 +49,16 @@ function flow(page: Page) {
     .evaluate((root) =>
       [
         ...root.querySelectorAll(
-          '[data-testid="assistant-message"], [data-handoff-card], [data-product-offer], [data-task-key]',
+          '[data-testid="assistant-message"], [data-handoff-card], [data-product-offer], [data-task-key], [data-testid="approval-list"]',
         ),
       ].map(
         (element) =>
           element.getAttribute("data-handoff-card") ??
           element.getAttribute("data-product-offer") ??
           element.getAttribute("data-task-key") ??
-          "답",
+          (element.getAttribute("data-testid") === "approval-list"
+            ? "승인"
+            : "답"),
       ),
     );
 }
@@ -69,6 +71,8 @@ test("로그인, 상품 고르기, 구매 카드가 섞인 대화를 새로 고�
     5,
   );
   const [expired, offered, loggedOld, buying, latest] = roots;
+  // `/` 스킬로 맡긴 일은 답이 없어 구매 답의 질문 아래에 붙인다.
+  const skillQuestion = messages.filter((row) => row.role === "USER")[3].id;
   const base = `**/api/chat/conversations/${conversationId}`;
   // 서버처럼 최신 것부터 준다.
   await page.route(`${base}/handoffs*`, (route) =>
@@ -143,6 +147,14 @@ test("로그인, 상품 고르기, 구매 카드가 섞인 대화를 새로 고�
             state: "NEEDS_ACTION",
             startedAt: "2026-12-24T04:00:00Z",
           }),
+          taskCardFixture({
+            workId: 77,
+            answerExecutionId: null,
+            anchorMessageId: skillQuestion,
+            orderExecutionId: loggedOld,
+            state: "NEEDS_ACTION",
+            startedAt: "2026-12-24T03:30:00Z",
+          }),
         ],
       },
     }),
@@ -155,7 +167,14 @@ test("로그인, 상품 고르기, 구매 카드가 섞인 대화를 새로 고�
     await page.goto(`/chat/${conversationId}`);
     await expect
       .poll(async () => (await flow(page)).filter((row) => row !== "답"))
-      .toEqual([timedOutTask, offer, LOGIN_OLD, buyingTask, LOGIN_NOW]);
+      .toEqual([
+        timedOutTask,
+        offer,
+        LOGIN_OLD,
+        "work:77",
+        buyingTask,
+        LOGIN_NOW,
+      ]);
   });
 
   await test.step("새로 고쳐 마지막 답만 받아도 남은 카드의 순서가 같고 시간이 지난 카드는 없다", async () => {
@@ -165,6 +184,66 @@ test("로그인, 상품 고르기, 구매 카드가 섞인 대화를 새로 고�
     await page.reload();
     await expect
       .poll(() => flow(page))
-      .toEqual(["답", LOGIN_NOW, offer, LOGIN_OLD, buyingTask]);
+      .toEqual(["답", LOGIN_NOW, offer, LOGIN_OLD, "work:77", buyingTask]);
   });
+});
+
+test("새로 고친 뒤 옛 승인 묶음의 모두 승인이 실패해 오류가 보여도 더 새 로그인 카드 아래로 내려가지 않는다", async ({
+  page,
+}) => {
+  const { conversationId, messages, roots } = await conversationWithAnswers(
+    page,
+    3,
+  );
+  const base = `**/api/chat/conversations/${conversationId}`;
+  await page.route(`${base}/handoffs*`, (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...HANDOFF,
+          handoffId: LOGIN_NOW,
+          originExecutionId: roots[1],
+          createdAt: "2026-12-24T05:00:00Z",
+        },
+      ],
+    }),
+  );
+  await page.route("**/handoffs/*/login", (route) =>
+    route.fulfill({ json: STATE }),
+  );
+  await page.route(`${base}/connector-actions`, (route) =>
+    route.fulfill({
+      json: ["업무", "가족"].map((name, index) => ({
+        actionId: `0f0e0d0c-0b0a-4908-8706-0504030201a${index}`,
+        rootExecutionId: roots[0],
+        connectorId: "gmail",
+        toolName: "create_label",
+        title: "라벨 만들기",
+        risk: "WRITE",
+        status: "PENDING",
+        argsJson: JSON.stringify({ name }),
+        resultText: null,
+        errorCode: null,
+        createdAt: "2026-12-24T01:00:00Z",
+        expiresAt: FAR,
+        grantAllowed: true,
+        hiddenArgs: false,
+      })),
+    }),
+  );
+  await page.route("**/api/connector-actions/*/approve", (route) =>
+    route.fulfill({ status: 500, json: { code: "" } }),
+  );
+  await page.route(messagePages(conversationId), (route) =>
+    route.fulfill({ json: asPage(messages.slice(-2), true) }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  await expect.poll(() => flow(page)).toEqual(["답", "승인", LOGIN_NOW]);
+
+  const group = page.getByTestId("approval-group");
+  await group.getByTestId("approval-group-toggle").click();
+  await group.getByTestId("approval-approve-all").click();
+
+  await expect(page.getByTestId("approval-bulk-error")).toBeVisible();
+  expect(await flow(page)).toEqual(["답", "승인", LOGIN_NOW]);
 });
