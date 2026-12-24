@@ -363,10 +363,12 @@ public interface BrowserScreenLink {
 
 
     /**
-     * 지금 화면을 막은 확인 창({@code confirm})에 답한다. 서비스는 그 창의 글이 {@code message} 와 같을 때만 답하고 아니면 {@code page_changed} 로 거절한다. 닿지 못해도 다시
-     * 보내지 않는다. 답했을 수 있다.
+     * 지금 화면을 막은 창에 답한다. 서비스는 종류가 같은 창이 지금도 떠 있을 때만 답하고 아니면 {@code page_changed} 로 거절한다. {@code confirm} 은 글까지 같아야 하고, 글이 늘
+     * 같은 {@code beforeunload} 는 종류만 본다. 다른 종류에는 답하지 않는다. 닿지 못해도 다시 보내지 않는다. 답했을 수 있다.
+     *
+     * @param dialog 비서가 방금 읽은 창
      */
-    Reply<Void> answer(Target target, String tabId, String message, boolean accept, Rules rules);
+    Reply<Void> answer(Target target, String tabId, PageDialog dialog, boolean accept, Rules rules);
 
 
     /** 그 번호의 조작이나 여는 항목 누르기가 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. */

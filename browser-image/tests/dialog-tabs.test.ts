@@ -243,6 +243,7 @@ test(
         const reply = () =>
           timed("screen.dialog", {
             tabId: current,
+            kind: "confirm",
             message: PRIVATE,
             accept: true,
             ...RULES,
@@ -257,6 +258,7 @@ test(
         await until(async () => (await read()).answer.result?.tabId === other);
         const refused = await timed("screen.dialog", {
           tabId: other,
+          kind: "confirm",
           message: PRIVATE,
           accept: true,
           ...RULES,

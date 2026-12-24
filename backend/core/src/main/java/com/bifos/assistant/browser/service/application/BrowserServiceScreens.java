@@ -174,10 +174,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Void> answer(Target target, String tabId, String message, boolean accept, Rules rules) {
+    public Reply<Void> answer(Target target, String tabId, PageDialog dialog, boolean accept, Rules rules) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("tabId", tabId);
-        body.put("message", message);
+        body.put("kind", dialog.kind());
+        body.put("message", dialog.message());
         body.put("accept", accept);
         judged(body, rules);
         return reply(ServiceOperation.SCREEN_DIALOG, client.call(

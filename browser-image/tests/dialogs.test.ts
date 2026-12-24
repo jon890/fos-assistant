@@ -772,6 +772,7 @@ test(
           const reply = (more: object = {}) =>
             timed("screen.dialog", {
               tabId: tab,
+              kind: "confirm",
               message: PRIVATE,
               accept,
               ...RULES,
@@ -779,6 +780,7 @@ test(
             });
           for (const wrong of [
             { message: "다른 글" },
+            { kind: "beforeunload" },
             { tabId: "OTHER" },
             { excludedTabIds: [tab] },
           ]) {

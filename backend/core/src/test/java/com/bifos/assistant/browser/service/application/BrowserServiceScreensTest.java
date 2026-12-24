@@ -229,16 +229,18 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("확인 창의 답은 탭과 읽은 글, 고른 답을 담아 한 번만 보내고, 닿지 못해도 다시 보내지 않으며, 창이 바뀌었으면 거절로 돌려준다")
+    @DisplayName("확인 창의 답은 탭과 읽은 창의 종류와 글, 고른 답을 담아 한 번만 보내고, 닿지 못해도 다시 보내지 않으며, 창이 바뀌었으면 거절로 돌려준다")
     void answersDialogOnce() {
+        var dialog = new PageDialog("confirm", "5분 연장하시겠습니까?");
         service.answerWith("screen.dialog", "screen.dialog");
-        assertThat(screens.answer(TARGET, "A", "5분 연장하시겠습니까?", true, RULES)).isInstanceOf(Done.class);
+        assertThat(screens.answer(TARGET, "A", dialog, true, RULES)).isInstanceOf(Done.class);
+        assertThat(service.bodies().getLast().path("kind").asString()).as("종류를 늘 알린다").isEqualTo("confirm");
         service.answerWith("screen.dialog", "page_changed");
-        assertThat(screens.answer(TARGET, "A", "5분 연장하시겠습니까?", true, RULES)).isInstanceOfSatisfying(Refused.class,
+        assertThat(screens.answer(TARGET, "A", dialog, true, RULES)).isInstanceOfSatisfying(Refused.class,
             refused -> assertThat(refused.code()).isEqualTo("page_changed"));
         int before = sent.size();
         unreachable = Integer.MAX_VALUE;
-        assertThat(screens.answer(TARGET, "A", "5분 연장하시겠습니까?", true, RULES)).isInstanceOf(Unreachable.class);
+        assertThat(screens.answer(TARGET, "A", dialog, true, RULES)).isInstanceOf(Unreachable.class);
         assertThat(sent).hasSize(before + 1).last().satisfies(request -> assertThat(request.uri().getPath()).isEqualTo("/v1/screen.dialog"));
     }
 

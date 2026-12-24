@@ -53,7 +53,7 @@ class McpPurchaseDialogToolTest {
         when(caller.browserKey()).thenReturn(BROWSER);
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.empty());
         when(purchase.answersDialog(caller, "PAY")).thenReturn(true);
-        when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
+        when(tabs.answerDialog(any(), any(), any(), anyString(), any(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
         shows("confirm", EXTEND);
     }
 
@@ -74,7 +74,7 @@ class McpPurchaseDialogToolTest {
 
 
     private void neverAnswered() {
-        verify(tabs, never()).answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean());
+        verify(tabs, never()).answerDialog(any(), any(), any(), anyString(), any(), anyBoolean());
     }
 
 
@@ -83,7 +83,7 @@ class McpPurchaseDialogToolTest {
     void extendsPaymentTime() {
         assertThat(call("결제 가능 시간이 1분 남았습니다. 5분 연장하시겠습니까?", true, false)).contains("accepted", "browser_page_read");
 
-        verify(tabs).answerDialog(eq(BROWSER), any(), any(), eq("PAY"), eq(EXTEND), eq(true));
+        verify(tabs).answerDialog(eq(BROWSER), any(), any(), eq("PAY"), eq(new PageDialog("confirm", EXTEND)), eq(true));
         verify(purchase, never()).claimConfirmation(any());
     }
 
@@ -110,10 +110,10 @@ class McpPurchaseDialogToolTest {
         assertThat(call(EXTEND, false, false)).as("취소는 세지 않는다").contains("dismissed");
 
         when(purchase.claimConfirmation(caller)).thenReturn(true);
-        when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.UNSURE);
+        when(tabs.answerDialog(any(), any(), any(), anyString(), any(), anyBoolean())).thenReturn(DialogAnswer.UNSURE);
         assertThat(call(EXTEND, true, false)).contains("refused");
         verify(purchase, never()).allowConfirmation(any());
-        when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.NOT_ANSWERED);
+        when(tabs.answerDialog(any(), any(), any(), anyString(), any(), anyBoolean())).thenReturn(DialogAnswer.NOT_ANSWERED);
         assertThat(call(EXTEND, true, false)).contains("refused");
         verify(purchase).allowConfirmation(caller);
     }
@@ -137,7 +137,7 @@ class McpPurchaseDialogToolTest {
     @Test
     @DisplayName("답이 갔는지 모르면 다시 보내지 말고 화면을 확인하게 하며, 인자가 빠지면 받지 않는다")
     void doesNotRepeatUnsureAnswer() {
-        when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.UNSURE);
+        when(tabs.answerDialog(any(), any(), any(), anyString(), any(), anyBoolean())).thenReturn(DialogAnswer.UNSURE);
         assertThat(call(EXTEND, true, false)).contains("refused", "다시 보내지 않는다");
         assertThat(McpPurchaseDialogTool.callOf(JSON.readTree("{\"message\":\"글\",\"accept\":true}"))).isEmpty();
         assertThat(McpPurchaseDialogTool.callOf(JSON.readTree("{\"message\":\"\",\"accept\":true,\"confirms_payment\":false}"))).isEmpty();
