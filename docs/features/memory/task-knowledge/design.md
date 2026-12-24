@@ -143,7 +143,6 @@
 
 - `SERVICE` 줄은 `data_key_id` 없이 평문으로 넣고, 버전 기록도 평문으로 남긴다
 - 제안의 `proposal_dedup_key` 는 서버 비밀값 `task_knowledge_proposal` 로 낸 `HMAC(사이트, 절, 정규화한 글)` 이다. 개인 줄과 key 가 달라 같은 유일 제약에서 부딪히지 않는다
-- 기동 이관(`MemoryTextMigration` 의 본문 옮기기와 지문 바꾸기, 버전 기록 옮기기)은 `SERVICE` 줄을 건너뛴다
 - 제안 줄에는 버전 기록을 남기지 않는다. 닫으면(받아들이기, 버리기) 본문을 비운다. 검사가 놓친 개인 정보가 제안 줄이나 그 이력에 남아 다른 그룹에 보이지 않게 한다
 - 이 길은 KEK 를 켠 테스트로 확인한다
 
@@ -155,7 +154,7 @@
 - 임베딩 대상과 요약 채우기, 지금 정비 루프 규칙
 - 받아들이기와 거절 API(`requireDecidableForUpdate`)는 이 collection 의 줄을 없는 항목과 같이 답한다
 
-`SERVICE` 범위는 `readable` 이 이미 `USER` 와 `GROUP` 만 고르므로 위 조회에서 빠진다. 범위를 보지 않는 전체 훑기(기동 이관, 임베딩 정리)는 위 쓰기 길처럼 `SERVICE` 를 건너뛰는 조건을 따로 둔다.
+`SERVICE` 범위는 `readable` 이 이미 `USER` 와 `GROUP` 만 고르므로 위 조회에서 빠진다. 범위를 보지 않는 전체 훑기(임베딩 정리)는 위 쓰기 길처럼 `SERVICE` 를 건너뛰는 조건을 따로 둔다.
 `task-knowledge` collection 은 그룹의 collection 목록과 관리자의 에이전트 collection 설정에 보이지 않는다. 조립에 넣지 않으므로 받는다 받지 않는다의 설정이 없다.
 
 ### 모델 도구

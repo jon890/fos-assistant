@@ -147,7 +147,7 @@ PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류�
 [plugins_loader.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_loader.py)의 `_warn_python_dependencies`다.
 
 dashboard plugin 은 `cryptography` 를 쓰지 않는다. 보관 파일을 암호화하던 코드는 사용자 비밀값 보관 PR3c 에서 지웠다
-([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "PR3c 구현 개정").
+([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "구현하며 정한 것").
 
 관리 bootstrap의 source 계약도 바뀐다. constructor에 `setup_choose_callback`을 더하고,
 secret scope는 관리 env를 마지막에 합쳐 사용자 값을 덮어쓴다.

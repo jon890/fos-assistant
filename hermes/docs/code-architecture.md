@@ -24,8 +24,8 @@ Control Plane 이 기대는 Hermes 쪽 코드다. Hermes 에 설치하는 plugin
 | `dashboard-profile-api` | `profiles.py`, `judge_profile.py`, `session.py` | profile 생성과 삭제, 스킬 검사, 모델 기본값과 판단 준비 검사, 판정 profile 틀, 자식 session provider |
 | `dashboard-profile-api` | `sandbox.py`, `sandbox_paths.py`, `sandbox_connector_mount.py`, `sandbox_approvals.py`, `image_service.py`, `toolconfig.py`, `env.py` | 실행 공간과 첨부 디렉터리, 실행 공간 정책의 경로 검사, 실행 공간과 함께 쓰는 승인 설정, **그림 만들기**와 함께 넣는 이미지 서비스 설정, 도구와 스킬 경로 설정, env 검사 |
 | `dashboard-profile-api` | `connector_schema.py`, `connector_policy.py`, `connector_skills.py`, `connector_appearance.py`, `connector_description.py` | manifest 형식 규칙, 입력 칸과 도구 정책·오류 계약, 스킬 읽기, 아이콘과 링크·도구 설명 검사 |
-| `dashboard-profile-api` | `connector_manifest.py`, `connector_vault.py` | manifest 읽기와 카탈로그, 옛 보관 파일 디렉터리에 남은 파일 세기와 이름으로 지우기, 칸 값 검사 |
-| `dashboard-profile-api` | `connector_launch.py`, `connector_launcher.py`, `connector_binding_migration.py` | 로컬 플러그인의 중계 정의, 실행기 스크립트, 붙은 바인딩의 중계 정의를 맞추는 기동 이관 |
+| `dashboard-profile-api` | `connector_manifest.py`, `connector_vault.py` | manifest 읽기와 카탈로그, 칸 값 검사와 옛 보관 파일 디렉터리의 자리 |
+| `dashboard-profile-api` | `connector_launch.py`, `connector_launcher.py`, `connector_binding_migration.py` | 로컬 플러그인의 중계 정의, 실행기 스크립트, 실행기 경로가 바뀐 중계 정의를 기동 때 다시 쓰기 |
 | `dashboard-profile-api` | `connector_state.py`, `connector_status.py` | 소유 기록과 도구 이름 대응, 스킬과 정책 hook 상태 확인 |
 | `dashboard-profile-api` | `connector_isolated.py`, `connector_binding.py`, `connector_install.py` | 옛 설치, 바인딩 설치, 요청 처리와 probe |
 | `dashboard-profile-api` | `connector_mcp.py`, `connector_run.py` | MCP 호출과 결과 해석, call·execute 요청과 공유 동시 호출 한도 |

@@ -15,7 +15,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 | REQ5 | PR1 | `memory_remember` 의 선택 인자 `summary`. 판정은 `McpMemoryRemember` 와 `MemoryCaptureService` 의 지금 자리에서 요약까지 본다 |
 | REQ6 | PR1b | `memory_remember` 의 선택 인자 `replaces`. 바로 저장이면 같은 트랜잭션에서 대체 칸을 채우고, 제안이면 `memory_capture.replaced_memory_ids` 에 두었다가 받아들일 때 채운다. 기록 목록 응답과 대화의 기록 줄이 옛 제목을 보인다 |
 | REQ7 | PR1 | `ContextAssembler.MEMORY_INSTRUCTIONS` 와 요약 구역 머리 글을 고치고, 기억 회수 측정의 합성 사례에 세 질문을 더한다 |
-| REQ8 | PR1 | 기동 이관 `MemorySummaryBackfill`. 요약 칸이 `NULL` 인 줄만 본다 |
+| REQ8 | PR1 | 이 칸 전에 만든 줄의 요약은 기동 작업이 한 번 채웠고 그 코드는 지웠다. 남은 `NULL` 은 요약이 없는 것으로 읽는다 |
 | REQ9 | PR2 | 목록 응답에 요약, 묶음, 「요약에 못 들어감」, 대체 정보를 더하고 사용량 API 를 둔다. 화면은 `web/src/components/memory/` |
 | REQ10 | PR2 | 관리자 화면 `/admin/memory` 와 사람마다 사용량 API |
 | REQ11 | PR3 | 정비 루프의 새 동작 `SUMMARY` 와 Hermes 실행 한 번으로 문장을 만드는 생성기 |
@@ -23,7 +23,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 
 ## 책임과 경계
 
-- `memory` 모듈이 요약 칸의 저장, 암호화, revision 기록, 대체, 이관, 그룹 설정 `MEMORY_CONTEXT` 의 모양과 검사를 갖는다. 새 모듈은 만들지 않는다.
+- `memory` 모듈이 요약 칸의 저장, 암호화, revision 기록, 대체, 그룹 설정 `MEMORY_CONTEXT` 의 모양과 검사를 갖는다. 새 모듈은 만들지 않는다.
 - `context` 모듈의 `ContextAssembler` 가 요약 구역을 조립한다. 예산은 `MemoryService` 를 거쳐 `MemoryContextSettings` 에서 받는다. `context` 가 `user` 를 새로 import 하지 않게 한다(패키지 순환을 늘리지 않는다).
 - `mcp` 모듈의 `McpMemoryRemember` 가 도구 인자와 조건 1~5 를 본다. 조건 3 과 6, 7 은 지금처럼 각 자리가 본다.
 - 관리자 API 는 이미 있는 `admin/memory/presentation`(`AgentMemorySettingController` 옆)에 둔다. 서비스는 `memory` 모듈의 것을 쓴다. 키 상수 `MEMORY_CONTEXT` 는 `user.domain.GroupSetting` 에 `MEMORY_COLLECTIONS` 와 같은 방식으로 더한다.
@@ -38,26 +38,25 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 
 | 표 | 칸 | 뜻 |
 | --- | --- | --- |
-| `memory` | `summary TEXT NULL` | 요약 줄. 암호문이거나(키가 있으면) 평문. `NULL` 은 「이 기능 전에 만든 줄이라 아직 이관하지 않았다」, 빈 글(암호화한 빈 글)은 「요약 없음」 이다 |
+| `memory` | `summary TEXT NULL` | 요약 줄. 암호문이거나(키가 있으면) 평문. `NULL` 은 「이 기능 전에 만들고 고치지 않은 줄」, 빈 글(암호화한 빈 글)은 「요약 없음」 이다 |
 | `memory_revision` | `summary TEXT NULL` | 그 revision 의 요약. 이 기능 전 판은 `NULL` 이고 「요약 없음」 으로 읽는다 |
 | `memory_capture` | `replaced_memory_ids VARCHAR(512) NULL` | 합치기 요청에서 대신할 수 있다고 판정한 옛 기억 번호의 JSON 배열. 합치기가 아니면 `NULL` |
 
-- 이 기능 뒤에 쓰는 모든 경로는 `summary` 를 `NULL` 로 두지 않는다. 요약이 없으면 빈 글을 암호화해 둔다. 그래서 `NULL` 이 이관 표지가 되고, 사용자가 요약을 지운 줄을 이관이 다시 채우지 않는다
+- 이 기능 뒤에 쓰는 모든 경로는 `summary` 를 `NULL` 로 두지 않는다. 요약이 없으면 빈 글을 암호화해 둔다.
 - 테이블은 늘지 않는다
 
 ### 글 타입
 
 `MemoryText(title, content)` 에 `summary` 를 더한다. 풀지 못하면 지금처럼 셋 다 없다. `StoredMemoryText`, `SealedMemoryText` 도 `summary` 를 갖는다.
 `MemoryTexts.seal` 은 요약을 `memory:<번호>:summary:<범위>:<주인>` AAD 로 암호화하고 `open` 은 저장된 요약이 `NULL` 이면 빈 글로 낸다.
-`Memory.summary()` 는 푼 요약이고 없으면 빈 글이다. 넣기 전 항목과 이관 전 줄에는 `Memory.fillSummary` 로 요약을 적는다.
+`Memory.summary()` 는 푼 요약이고 없으면 빈 글이다. 넣기 전 항목에는 `Memory.fillSummary` 로 요약을 적는다.
 요약을 적는 엔티티 메서드는 `USER` 범위의 `MEMORY` 가 아니면 빈 글 밖의 값을 거절한다(`IllegalArgumentException`). 그룹 기억과 문서에 요약이 생기지 않는 불변식이고, 그 요청을 받는 화면 경로는 PR2 가 `VALIDATION_FAILED` 로 바꿔 낸다.
 
 요약을 다루는 기존 경로를 모두 바꾼다.
 
-- `MemoryTextMigration` 의 `rewrite`, `verify`, `migrateRevision` 이 요약도 함께 다시 암호화하고 해시를 대조한다. 평문 줄의 평문 요약이 제목·본문만 암호화된 채 남지 않게 한다. 요약이 `NULL` 인 줄은 `NULL` 로 둔다(「이관 전」 표지를 지우지 않는다)
 - `MemoryRevisionWriter.saveRevision`(revision 을 남길 때 다시 암호화하는 분기 포함)과 `revise` 가 요약을 받는다. `MemoryService.revise` 와 `update` 도 요약 인자를 받는다(`null` 은 지금 값 유지)
 - 되돌리기 `MemoryCaptureService.restore` 는 이전 revision 의 본문과 함께 요약도 되돌린다. 이전 revision 의 요약이 `NULL` 이면 빈 글로 되돌린다
-- 화면 경로(만들기와 `PATCH /api/v1/memories/{id}`, PR2 전까지 요약 칸이 없다)는 이관 규칙(`MemorySummaryBackfill.ruleSummary`)으로 요약을 정한다. 본문이 그대로면 요약도 그대로다. 이관 전(`NULL`) 줄을 요약 없이 고칠 때도 같은 규칙이다. 제안에는 요약을 두지 않는다(DECISION8)
+- 화면 경로(만들기와 `PATCH /api/v1/memories/{id}`, PR2 전까지 요약 칸이 없다)는 아래 「요약 규칙」 으로 요약을 정한다. 본문이 그대로면 요약도 그대로다. 요약 칸이 `NULL` 인 줄을 요약 없이 고칠 때도 같은 규칙이다. 제안에는 요약을 두지 않는다(DECISION8)
 
 ### 조립(PR1)
 
@@ -125,18 +124,14 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 - 요약 구역 머리 글에 더한다: 일 맡기기, 이직·경력, 돈·가계부, 여행·일정처럼 이 사람의 사정이 답을 바꾸는 질문이면 답하기 전에 관련 줄의 번호로 `memory_read` 를 불러 상세를 읽는다. 진행 중인 일은 `memory_search` 로 찾는다
 - 지침 글이 바뀌므로 지시문 지문이 한 번 바뀐다
 
-### 이관(PR1)
+### 요약 규칙
 
-`MemorySummaryBackfill` 이 기동 뒤 한 번 돈다. `MemoryTextMigration` 과 같은 틀이다.
+요약을 받지 않는 경로는 `MemorySummaryRule` 이 본문으로 요약을 정한다.
 
-0. `MemoryTextMigration` 뒤에 돈다. 두 클래스 모두에 `@Order` 를 붙인다(암호화 이관 100, 요약 이관 200). 한쪽에만 붙이면 붙인 쪽이 먼저 돈다. 평문 줄에 요약 암호문을 먼저 쓰면 평문 분기가 그 암호문을 요약으로 내기 때문이다
-1. `summary IS NULL` 이고 암호화가 켜진 설치면 `data_key_id IS NOT NULL` 인 `memory` 줄의 번호를 읽는다. 아직 데이터 key 로 옮기지 못한 줄은 다음 기동에 본다
-2. 줄마다 새 트랜잭션에서 쓰기 잠금으로 다시 읽는다. 여전히 `NULL` 이면 아래로 정하고 암호화해 적는다. revision 번호와 갱신 시각은 바꾸지 않는다
-   - 대상(스펙 REQ8: `USER`, `MEMORY`, `ACCEPTED`, `SEARCH`, 대체되지 않음, 풀림, 본문 200자 이하)이면 요약 = 본문
-   - 아니면 빈 글
-3. 풀지 못한 줄은 건너뛰고 번호만 로그에 남긴다. 다음 기동에 다시 본다
+- 대상(`USER`, `MEMORY`, `ACCEPTED`, `SEARCH`, 대체되지 않음, 본문 200자 이하)이면 요약 = 본문
+- 아니면 빈 글
 
-`memory_revision.summary` 는 이관하지 않는다. `NULL` 은 「요약 없음」 으로 읽는다.
+`memory` 와 `memory_revision` 의 `summary` 가 `NULL` 이면 「요약 없음」 으로 읽는다.
 
 ### 화면(PR2)
 
@@ -160,8 +155,7 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 
 - 요약을 암호화하지 못하면 지금 제목·본문과 같이 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 저장을 거절한다. 평문으로 내려 저장하지 않는다
 - 합치기의 대체 칸은 새 기억 저장과 같은 트랜잭션에서 쓴다. 저장이 실패하면 대체도 남지 않는다
-- 이관은 줄마다 트랜잭션이고 실패한 줄만 남긴다. 기동은 잇는다. 이관 전에 실행이 돌면 그 줄은 요약 칸이 `NULL` 이라 요약이 없는 것으로 읽혀 잠깐 색인에만 있다. 이관이 끝나면 다음 실행부터 요약 구역에 든다
-- 배포 순서: 마이그레이션과 코드가 한 이미지다. 직전 이미지로 되돌려도 새 칸만 남고 옛 코드는 읽지 않는다. 되돌린 동안 만든 기억은 `summary` 가 `NULL` 이라 다시 올릴 때 이관 대상이 된다. 되돌린 동안 본문을 고친 기억은 요약이 옛 사실로 남을 수 있다. 되돌리기는 드물고 사용자가 화면과 대화에서 고칠 수 있어 이 위험을 받아들인다. 되돌렸다가 다시 올렸으면 운영 확인에서 `updated_at` 이 배포 시각 뒤이고 요약이 있는 줄을 확인한다
+- 배포 순서: 마이그레이션과 코드가 한 이미지다. 직전 이미지로 되돌려도 새 칸만 남고 옛 코드는 읽지 않는다. 되돌린 동안 만든 기억은 `summary` 가 `NULL` 이라 고칠 때까지 요약 구역에 들지 않는다. 되돌린 동안 본문을 고친 기억은 요약이 옛 사실로 남을 수 있다. 되돌리기는 드물고 사용자가 화면과 대화에서 고칠 수 있어 이 위험을 받아들인다. 되돌렸다가 다시 올렸으면 운영 확인에서 `updated_at` 이 배포 시각 뒤이고 요약이 있는 줄을 확인한다
 - 관리자 설정 저장 둘이 동시에 오면 줄 잠금으로 하나씩 돈다. 줄이 없던 첫 저장 둘은 한쪽이 실패한다(`GroupSettingStore` 의 지금 동작)
 
 ## 검증 전략
@@ -172,8 +166,8 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 | REQ2, REQ3 | `ContextAssembler` 통합 테스트: 요약 줄 모양, collection 필터링, `ALWAYS`/`ARCHIVE` 제외, 질문 관련 구역에 상세가 함께 드는 것, 예산 넘침의 건너뛰기와 선택 근거 |
 | REQ4 | 관리자 API 통합 테스트(권한, 범위, 줄 없음 기본값, 깨진 JSON 기본값)와 조립이 바뀐 값을 쓰는 테스트 |
 | REQ5, REQ6 | `McpMemoryRemember` 와 `MemoryCaptureService` 통합 테스트: 바로 저장과 제안, 요약의 부정·민감 검사, 요약 유지와 지우기, 합치기의 바로 저장·제안 받아들이기·되돌리기, 대신할 수 없는 번호 건너뛰기, 기록 목록의 `replacedTitles` |
-| REQ7 | 기억 회수 측정의 합성 사례 세 개와 기존 게이트. 픽스처(`MemoryEvalFixture`)는 넣은 뒤 요약 이관을 불러 요약을 채운다. 요약 구역의 뜻이 바뀌므로 기준 파일은 이 PR 에서 다시 만들고, 이전 값과 나란히 PR 본문에 적는다(기능 파일 「기준 파일」 의 갱신 절차). 배포 뒤 실제 대화 한 번 왕복은 코디네이터가 운영에서 확인한다 |
-| REQ8 | 이관 통합 테스트: 대상과 대상 밖, 두 번 실행, 풀지 못한 줄 건너뛰기, 이관 전후 요약 구역 번호 집합 포함 |
+| REQ7 | 기억 회수 측정의 합성 사례 세 개와 기존 게이트. 픽스처(`MemoryEvalFixture`)는 넣으면서 「요약 규칙」 으로 요약을 채운다. 요약 구역의 뜻이 바뀌므로 기준 파일은 이 PR 에서 다시 만들고, 이전 값과 나란히 PR 본문에 적는다(기능 파일 「기준 파일」 의 갱신 절차). 배포 뒤 실제 대화 한 번 왕복은 코디네이터가 운영에서 확인한다 |
+| REQ8 | 「요약 규칙」 테스트(`MemorySummaryRuleTest`): 대상과 대상 밖, 화면으로 만들고 고칠 때의 요약, 요약 칸이 `NULL` 인 줄을 고칠 때 |
 | REQ9, REQ10 | PR2 의 화면 테스트와 API 테스트 |
 | REQ11, REQ12 | PR3 의 정비 루프 통합 테스트와 운영 평가 결과 |
 
@@ -184,13 +178,13 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 요약 저장 자리 | `memory`, `memory_revision` 의 새 칸 | 작성자 | revision 기록, 암호화, 권한이 기억 한 줄 단위로 맞는다(스펙 DECISION2). 본문 안에 섞으면 검색과 `memory_read` 가 모두 바뀐다 |
-| DECISION2 | 「아직 이관하지 않음」 표지 | 요약 칸 `NULL`. 이 기능 뒤 쓰기는 늘 빈 글이라도 적는다 | 작성자 | 따로 표지 칸이나 표를 두지 않고, 사용자가 지운 요약을 이관이 다시 채우지 않는다 |
+| DECISION2 | 이 기능 전에 만든 줄의 표지 | 요약 칸 `NULL`. 이 기능 뒤 쓰기는 늘 빈 글이라도 적는다 | 작성자 | 따로 표지 칸이나 표를 두지 않는다 |
 | DECISION3 | 예산을 읽는 자리 | `group_setting` 의 `MEMORY_CONTEXT` 를 조립마다 읽는다. 캐시 없음 | 작성자 | 그룹 설정의 기존 방식이고 줄 하나 읽기라 비용이 작다. 저장 뒤 비울 캐시가 없다 |
 | DECISION4 | 넘친 요약의 기록 | 색인 항목의 선택 근거 이름 `summary-over-budget` | 작성자 | 기존 실행 기록 칸으로 남기고, 빠진 항목 수의 뜻(색인에서도 빠짐)을 바꾸지 않는다 |
 | DECISION5 | 제안 상태 합치기의 대신할 번호 | `memory_capture.replaced_memory_ids` 에 두고 받아들일 때 다시 판정 | 작성자 | 제안 카드가 받아들일 때까지 아무것도 바꾸지 않는다. 받아들이는 트랜잭션이 기록을 이미 읽는다 |
 | DECISION6 | 설정 파일의 기억 예산 값 | `max-chars`, `facts-max-chars`, `facts-item-max-chars` 를 지운다 | 작성자 | 같은 값의 원본이 둘이면 어느 쪽이 쓰이는지 헷갈린다(스펙 DECISION4) |
 | DECISION7 | 요약 제안 문장의 저장 | 정비 사건 `detail` 에 주인 key 로 암호화 | 작성자 | 기억 글을 평문으로 두지 않는다는 결정([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md))을 따른다 |
-| DECISION8 | PR2 전 화면 경로의 요약 | 만들 때와 본문을 고칠 때 이관 규칙(짧은 승인된 개인 사실은 본문, 아니면 빈 글)으로 정한다. 고칠 때는 비서가 쓴 요약도 덮는다. 제안에는 요약을 두지 않는다 | 작성자 | 대체 리뷰(2026-11-20) 반영. 화면에서 고친 사실이 옛 요약으로 남거나 화면으로 만든 짧은 사실이 요약 구역에서 빠지는 회귀를 막고, 사용자가 보지 못한 요약이 제안 수락으로 들어가지 않게 한다 |
+| DECISION8 | PR2 전 화면 경로의 요약 | 만들 때와 본문을 고칠 때 「요약 규칙」(짧은 승인된 개인 사실은 본문, 아니면 빈 글)으로 정한다. 고칠 때는 비서가 쓴 요약도 덮는다. 제안에는 요약을 두지 않는다 | 작성자 | 대체 리뷰(2026-11-20) 반영. 화면에서 고친 사실이 옛 요약으로 남거나 화면으로 만든 짧은 사실이 요약 구역에서 빠지는 회귀를 막고, 사용자가 보지 못한 요약이 제안 수락으로 들어가지 않게 한다 |
 | DECISION9 | 대체 칸 쓰기 | 조건부 네이티브 UPDATE 하나. 엔티티 매핑은 읽기 전용 그대로 | 작성자 | 남의 줄을 잠그지 않고 경쟁과 낡은 엔티티 flush 가 칸을 되살리지 않는다 |
 | DECISION10 | 요약 예산의 저장 검사 | 스펙 범위에 더해 요약 ≤ 전체 - 색인 몫 | 작성자 | 색인 몫을 먼저 떼어 두는 조립 순서 때문에 그보다 큰 값은 실제로 담기지 않는다 |
 | DECISION11 | 직전 이미지로 되돌렸을 때의 낡은 요약 | 받아들인다. 다시 올렸으면 운영 확인에서 본다 | 작성자 | 되돌리기가 드물고 사용자가 고칠 수 있다. 막으려면 옛 코드가 알 수 없는 표지가 필요하다 |
