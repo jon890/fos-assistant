@@ -506,12 +506,14 @@ test("장치를 끄기 직전에 시작해 끈 뒤에 멈췄다고 알려 온 �
   assert.ok(!sent.includes("Fetch.disable"));
 });
 
-test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까지만 다시 멈춰 세워 켤 때의 규칙으로 보고, 그 사이 다른 요청은 그대로 보낸다", async () => {
+test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까지만 다시 멈춰 세워 켤 때의 규칙으로 보고, 그 사이 다른 요청은 그대로 보낸다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { session, sent, paused } = fakeSession();
   const hop = { url: "https://www.gov.example.org/hop" };
   const guard = await fetchGuard(session, noWindows, sameSite);
   paused({ requestId: "1", request: hop });
   await guard.stop();
+  t.mock.timers.tick(1000);
   sent.length = 0;
   paused({
     requestId: "1",
@@ -545,6 +547,62 @@ test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까
   assert.equal(sent.at(-1), "Fetch.failRequest 3");
   assert.equal(next.idle(), true);
   assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
+});
+
+test("리다이렉트를 기다리는 채로 장치를 꺼도 끄기 직전에 시작한 비서의 요청은 규칙으로 보고, 그 뒤에 사람이 연 화면은 그대로 보낸다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, sent, paused } = fakeSession();
+  const hop = { url: "https://www.gov.example.org/hop" };
+  const guard = await fetchGuard(session, noWindows, sameSite);
+  paused({ requestId: "1", request: hop });
+  // 막혀서 다음 요청이 오지 않는 리다이렉트다
+  paused({
+    requestId: "1",
+    request: hop,
+    responseStatusCode: 302,
+    responseHeaders: TURN,
+  });
+  await guard.stop();
+  t.mock.timers.tick(999);
+  paused({ requestId: "2", request: { url: AUTHORIZE } });
+  assert.equal(sent.at(-1), "Fetch.failRequest 2");
+  t.mock.timers.tick(1);
+  paused({ requestId: "3", request: { url: AUTHORIZE } });
+  assert.equal(sent.at(-1), "Fetch.continueRequest 3");
+  // 다음 장치를 켜면 다시 규칙으로 본다. 앞 장치가 끌 때 센 시간은 새 장치에 영향을 주지 않는다
+  const next = await fetchGuard(session, noWindows, sameSite);
+  await next.stop();
+  t.mock.timers.tick(500);
+  const last = await fetchGuard(session, noWindows, sameSite);
+  t.mock.timers.tick(5000);
+  paused({ requestId: "4", request: { url: AUTHORIZE } });
+  assert.equal(sent.at(-1), "Fetch.failRequest 4");
+  await last.stop();
+});
+
+test("리다이렉트의 다음 요청을 받고 그만 멈춰 세우라고 보낸 직후에 멈춘 사람의 요청을 비서의 규칙으로 끊지 않는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const arrives of [true, false]) {
+    const { session, sent, paused } = fakeSession();
+    const hop = { url: "https://www.gov.example.org/hop" };
+    const guard = await fetchGuard(session, noWindows, sameSite);
+    paused({ requestId: "1", request: hop });
+    await guard.stop();
+    t.mock.timers.tick(1000);
+    paused({
+      requestId: "1",
+      request: hop,
+      responseStatusCode: 302,
+      responseHeaders: TURN,
+    });
+    await new Promise((done) => setImmediate(done));
+    if (arrives)
+      paused({ requestId: "2", redirectedRequestId: "1", request: hop });
+    else t.mock.timers.tick(5000);
+    assert.ok(sent.includes("Fetch.enable fos-none:"));
+    paused({ requestId: "9", request: { url: AUTHORIZE } });
+    assert.equal(sent.at(-1), "Fetch.continueRequest 9");
+  }
 });
 
 test("늦은 리다이렉트의 다음 요청은 Chromium 이 답한 뒤부터 5초를 기다리고, 명령이 실패해도 기다림을 끝낸다", async (t) => {

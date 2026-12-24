@@ -323,6 +323,11 @@ const REDIRECTS = [301, 302, 303, 307, 308];
  * 그 사이 이동이 취소되면 오지 않는다. 명령을 보낸 때부터 세면 Chromium 이 잠시 멈춘 동안 기다림이 먼저 끝난다.
  */
 const TURN_MS = 5000;
+/**
+ * 장치를 끄는 명령에 Chromium 이 답한 뒤 끄기 전에 시작한 요청이 마저 멈추기를 기다리는 시간이다.
+ * 답이 온 때를 경계로 삼지 못한다. 프레임을 쉬지 않고 여는 화면에서 답보다 264ms 늦게 온 요청이 있었다(2026-12-25 실측).
+ */
+const LATE_MS = 1000;
 
 interface PausedDocument {
   requestId: string;
@@ -365,6 +370,8 @@ interface Watch {
   /** 마지막에 켠 장치다. */
   rule: Rule;
   on: boolean;
+  /** 끄기 전에 시작한 요청이 모두 왔는가. 그 뒤에 처음 보는 요청은 사람이나 화면이 새로 시작한 것이다. */
+  settled: boolean;
   /** 보낸 요청과 그것을 보낸 장치다. 응답이 늦어 다음 장치가 켜져도 리다이렉트는 보낸 장치의 규칙으로 본다. */
   sent: Map<string, Rule>;
   /** 리다이렉트 응답을 받아 다음 주소의 요청이 멈추기를 기다리는 요청이다. */
@@ -431,8 +438,8 @@ function answerPaused(
     return void answer(true);
   }
   const before = from === undefined ? undefined : sent.get(from);
-  // 장치를 끈 채 리다이렉트를 기다리는 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
-  if (!before && !watch.on && turning.size) return void answer(true);
+  // 리다이렉트를 기다리려고 다시 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
+  if (!before && watch.settled) return void answer(true);
   const rule = before ?? watch.rule;
   if (from !== undefined) {
     rule.flying.delete(from);
@@ -476,9 +483,15 @@ export async function fetchGuard(
   // 멈춘 요청은 감시 세션이 다룬다. 창의 문서는 동작의 세션으로 물어, 답이 없을 때 마감이 끊게 한다
   const fetching = guardSession(session);
   let watching = watches.get(fetching);
-  if (watching) Object.assign(watching, { rule, on: true });
+  if (watching) Object.assign(watching, { rule, on: true, settled: false });
   else {
-    const made: Watch = { rule, on: true, sent: new Map(), turning: new Set() };
+    const made: Watch = {
+      rule,
+      on: true,
+      settled: false,
+      sent: new Map(),
+      turning: new Set(),
+    };
     fetching.on("Fetch.requestPaused", (event) =>
       answerPaused(fetching, made, event),
     );
@@ -489,7 +502,13 @@ export async function fetchGuard(
     // 늦게 끝난 앞 장치가 지금 켜져 있는 장치를 끄지 않는다
     if (watch.rule !== rule) return;
     watch.on = false;
-    if (!watch.turning.size) await pauseNothing(fetching);
+    // 기다리는 리다이렉트가 있으면 형식을 그대로 두되, Chromium 이 답하는지는 같은 명령으로 본다
+    await (watch.turning.size
+      ? pauseDocuments(fetching, "*").catch(() => {})
+      : pauseNothing(fetching));
+    setTimeout(() => {
+      if (watch.rule === rule) watch.settled = true;
+    }, LATE_MS).unref();
   };
   let unwatch: () => Promise<number>;
   try {
