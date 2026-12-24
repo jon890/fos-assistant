@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   closedLoginLines,
   closedLoginText,
+  safeExpiredLogin,
 } from "../../src/lib/closed-login.ts";
 import type { Handoff } from "../../src/lib/handoff.ts";
 
@@ -71,5 +72,46 @@ test("그 답의 닫힌 로그인 가운데 마침을 뺀 것을 오래된 것�
   assert.deepEqual(
     lines.map((line) => line.handoffId),
     ["a", "c", "d"],
+  );
+});
+
+test("시간이 지난 로그인은 서버의 다시 열기 상태마다 글이 다르고, 상태가 없으면 대화에서 다시 요청하라고 한다", () => {
+  const text = (reopen: Handoff["reopen"]) =>
+    closedLoginText(closed({ closedReason: "LOGIN_EXPIRED", reopen }));
+  assert.equal(text("AVAILABLE"), "네이버 로그인 시간이 지났어요.");
+  assert.equal(text("OPENING"), "네이버 로그인을 다시 여는 중이에요.");
+  assert.equal(text("REOPENED"), "네이버 로그인을 다시 열었어요.");
+  assert.equal(
+    text("BLOCKED"),
+    "네이버 사이트가 로그인을 막아 다시 열지 않아요.",
+  );
+  assert.equal(
+    text(null),
+    "네이버 로그인 시간이 지났어요. 대화에서 다시 요청해 주세요.",
+  );
+});
+
+test("다시 열 수 있는 로그인은 글이 같아도 카드마다 남기고, 다시 연 뒤에는 한 줄로 합친다", () => {
+  const rows = (reopen: Handoff["reopen"]) =>
+    closedLoginLines(
+      ["b", "a"].map((handoffId) =>
+        closed({ handoffId, closedReason: "LOGIN_EXPIRED", reopen }),
+      ),
+      7,
+    ).length;
+  assert.equal(rows("AVAILABLE"), 2);
+  assert.equal(rows("REOPENED"), 1);
+});
+
+test("맡긴 일 줄의 만료된 로그인은 카드 번호가 있어야 읽고, 모르는 상태는 단추 없는 것으로 본다", () => {
+  assert.equal(safeExpiredLogin(null), null);
+  assert.equal(safeExpiredLogin({ siteName: "네이버" }), null);
+  assert.deepEqual(
+    safeExpiredLogin({ handoffId: "a", siteName: "네이버", reopen: "LATER" }),
+    { handoffId: "a", siteName: "네이버", reopen: null },
+  );
+  assert.deepEqual(
+    safeExpiredLogin({ handoffId: "a", siteName: null, reopen: "AVAILABLE" }),
+    { handoffId: "a", siteName: null, reopen: "AVAILABLE" },
   );
 });

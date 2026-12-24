@@ -401,6 +401,7 @@ export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
   BROWSER_LOGIN_NOT_DONE:
     "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
+  BROWSER_LOGIN_NOT_REOPENABLE: "이 로그인은 다시 열 수 없어요.",
   INTERNAL_ERROR: "로그인하지 못했어요. 「화면 열기」로 직접 로그인해 주세요.",
 };
 

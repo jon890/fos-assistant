@@ -26,7 +26,7 @@ import { workElapsedText, type WorkReport } from "@/lib/work-report";
 import { DelegatedAskCard } from "./delegated-ask-card";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
-import { loginExpiredText } from "@/lib/closed-login";
+import { ExpiredLogin } from "./expired-login";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu } from "./task-card-menu";
 import type { TaskCardActions, TaskCardProps } from "./task-card";
@@ -233,7 +233,12 @@ export function SingleTaskCardView({
         />
       ) : null}
       {only?.timedOut === "LOGIN" && (
-        <p className="mt-1 text-muted-foreground">{loginExpiredText}</p>
+        <p className="mt-1 text-muted-foreground">
+          <ExpiredLogin
+            login={only.expiredLogin}
+            onReopen={actions.onReopenLogin}
+          />
+        </p>
       )}
       {only !== null && report !== null ? (
         <SingleWorkReport
