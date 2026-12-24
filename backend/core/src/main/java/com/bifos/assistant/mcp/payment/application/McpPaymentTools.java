@@ -89,6 +89,11 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
+        // 읽기만 하는 일의 거절은 구매 방식을 보기 전에 한다. 뒤에 두면 구매를 이어 가라는 안내가 나간다
+        Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
         if (stage == PaymentHandoffs.Stage.VERIFY && browser.usesChoice(caller)) {
             // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
             var verified = browser.choiceVerification(caller, tab);

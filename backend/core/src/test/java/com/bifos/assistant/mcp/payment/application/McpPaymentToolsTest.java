@@ -258,6 +258,11 @@ class McpPaymentToolsTest {
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.of(readOnly));
 
         assertThat(tools.screen(caller, "identity", "current", null, null)).isSameAs(readOnly);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        for (var stage : PaymentHandoffs.Stage.values()) {
+            assertThat(tools.handoff(caller, "current", stage, null)).as("구매 방식보다 먼저 거절한다: " + stage).isSameAs(readOnly);
+        }
+        verify(browser, never()).choiceVerification(any(), any());
         verify(browser, never()).screenTarget(any(), any());
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
     }
