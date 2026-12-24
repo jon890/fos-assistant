@@ -16,6 +16,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
@@ -53,6 +54,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.Closeable;
@@ -475,11 +477,15 @@ class ChildExecutionRunnerTest {
             DelegationKey.of("child-dad", "session", "session", "call-unparented"),
             null,
             false,
+            RunSession.fresh(),
             execution -> {
             },
             (execution, runId) -> {
             },
-            () -> false);
+            () -> false,
+            false,
+            null,
+            RunOrigin.INHERITED);
 
         assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.instructions()).contains(
             "확실하지 않아 사람이 정해야 하는 것은 ask_user 로 묻고",
