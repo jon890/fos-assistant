@@ -46,6 +46,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 /**
  * 카드 상태를 판단으로 바꾸는 흐름을 본다. 판단을 띄우지 못한 때(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」), 2단계 인증 요청
@@ -1357,6 +1359,20 @@ class LoginJudgingTest {
         }
 
 
+        /** 판단 호출을 {@code left} 번만 남긴다. */
+        private void leaveCalls(int left) {
+            for (int i = 0; entry.judges.begin("쓴 호출 " + i, clock.instant(), false) == JudgeSlot.Start.STARTED; i++) {
+                entry.judges.end("쓴 호출 " + i, new JudgeSlot.Result(null, digest(), clock.instant()));
+            }
+            assertThat(entry.judges.limited()).isTrue();
+            for (int i = 0; i < left; i++) {
+                String returned = "되돌린 호출 " + i;
+                entry.judges.end(returned, new JudgeSlot.Result(null, digest(), clock.instant()));
+                entry.judges.again(returned);
+            }
+        }
+
+
         /** 1초 간격으로 카드를 읽는다. 판단은 {@code judgeSeconds} 번 읽는 동안 돈다. 읽을 때마다 보인 단계를 돌려준다. */
         private List<LoginStep> read(int seconds, int judgeSeconds) {
             List<LoginStep> seen = new ArrayList<>();
@@ -1517,15 +1533,63 @@ class LoginJudgingTest {
     void limitDropsCardOfPassedDocument() {
         AdScreen screen = new AdScreen();
         screen.openCodeCard();
-        for (int i = screen.calls; i < JudgeSlot.MAX_CALLS; i++) {
-            assertThat(screen.entry.judges.begin("쓴 호출 " + i, screen.clock.instant(), false)).isEqualTo(JudgeSlot.Start.STARTED);
-            screen.entry.judges.end("쓴 호출 " + i, new JudgeSlot.Result(null, screen.digest(), screen.clock.instant()));
-        }
+        screen.leaveCalls(0);
         screen.shiftEvery = 1;
         assertThat(screen.read(5, 1)).as("같은 문서면 남긴다").containsOnly(LoginStep.CODE);
 
         screen.origin = 2;
 
         assertThat(screen.read(5, 1)).containsOnly(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("판단 상한에 닿은 뒤 휴대폰 승인 화면이 같은 문서에서 다른 화면으로 바뀌면 승인 카드를 남기지 않고 큰 화면 단추로 둔다")
+    void limitDropsCardWithoutInputs() {
+        AdScreen screen = new AdScreen();
+        screen.ad = -1;
+        screen.form = List.of(new LoginScreenDigest.Element(1, "button", "submit", "", "다시 요청"));
+        screen.answer = Optional.of("{\"login\": true, \"stage\": \"approval\"}");
+        assertThat(screen.read(5, 1)).endsWith(LoginStep.HUMAN);
+        screen.leaveCalls(0);
+
+        screen.form = List.of(new LoginScreenDigest.Element(1, "button", "submit", "", "이 기기 등록"));
+
+        assertThat(screen.read(5, 1)).containsOnly(LoginStep.UNKNOWN);
+    }
+
+
+    @ParameterizedTest(name = "광고 바뀜={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("판단 상한을 채우는 마지막 판단이 실패해도 인증번호 칸이 그대로면 보이던 카드를 남긴다")
+    void lastFailedCallKeepsCodeCard(boolean moving) {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.leaveCalls(1);
+        screen.answer = Optional.empty();
+        if (moving) {
+            screen.shiftEvery = 1;
+        } else {
+            screen.ad = -1;
+            screen.form = AdScreen.codeForm(1);
+        }
+
+        List<LoginStep> seen = screen.read(60, 2);
+
+        assertThat(screen.calls).isEqualTo(2);
+        assertThat(seen).endsWith(LoginStep.CODE, LoginStep.CODE).doesNotContain(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("인증번호 카드를 연 뒤 단추 번호가 밀리는 화면의 판단이 이어서 실패해도 보이던 카드를 남긴다")
+    void repeatedFailuresKeepCodeCard() {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.shiftEvery = 1;
+        screen.answer = Optional.empty();
+
+        assertThat(screen.read(180, 2)).containsOnly(LoginStep.CODE);
+        assertThat(screen.calls).isGreaterThan(JudgeSlot.MAX_FAILURES);
     }
 }

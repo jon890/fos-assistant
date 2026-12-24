@@ -119,7 +119,7 @@ public final class JudgeSlot {
      * 그대로면 잡는다. 카드가 보이는데 단추 번호만 밀려 같은 칸을 되풀이해 판단하면 그 간격을 두 배씩 늘려, 카드를 열어 둔 동안 호출 상한을 다 쓰지 않는다.
      *
      * @param formPrint 로그인에 쓰는 칸의 열쇠({@link LoginScreenDigest#formPrint}). 지문이 그대로일 때만 판단하려면 null 이다
-     * @param shown 보인 카드의 입력 칸이 지금 화면에도 있는가. 참이면 되풀이하는 간격을 늘린다
+     * @param shown 보인 카드가 같은 문서의 같은 로그인 칸을 판단한 것인가. 참이면 되풀이하는 간격을 늘린다
      */
     public synchronized Start beginChanging(String print, String formPrint, boolean shown, Instant now) {
         if (formPrint == null || !formPrint.equals(form)) {

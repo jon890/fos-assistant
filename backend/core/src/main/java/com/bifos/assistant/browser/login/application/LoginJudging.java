@@ -100,15 +100,14 @@ public class LoginJudging {
         }
         if (found.isEmpty()) {
             Instant now = clock.instant();
-            boolean kept = !after && shownInputsKept(entry, digest, tab);
             JudgeSlot.Start start = after ? entry.judges.begin(print, now, false)
-                : entry.judges.beginChanging(print, shownFits(entry, digest, tab) ? null : digest.formPrint(), kept, now);
+                : entry.judges.beginChanging(print, shownFits(entry, digest, tab) ? null : digest.formPrint(), shownSame(entry, digest, tab), now);
             if (start == JudgeSlot.Start.STARTED) {
                 startJudging(entry, digest, print);
                 entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
                 found = entry.judges.result(print);
             } else if (start == JudgeSlot.Start.LIMIT) {
-                return kept ? state(entry, tab, entry.shown, formState) : failed(entry, formState);
+                return !after && shownInputsKept(entry, digest, tab) ? state(entry, tab, entry.shown, formState) : failed(entry, formState);
             }
         }
         if (found.isEmpty()) {
@@ -122,6 +121,10 @@ public class LoginJudging {
         }
         if (entry.started != null && entry.started.print().equals(print)) {
             entry.started = null;
+        }
+        if (!after && found.get().judgment() == null && entry.judges.limited() && shownInputsKept(entry, digest, tab)) {
+            // 상한을 채운 판단이 실패했다. 다시 판단할 수 없으니 실패로 덮지 않고 입력하던 칸을 남긴다
+            return state(entry, tab, entry.shown, formState);
         }
         return apply(entry, tab, found.get(), formState);
     }
@@ -146,6 +149,10 @@ public class LoginJudging {
         }
         JudgeSlot.Result shown = entry.shown;
         LoginJudgment judgment = result.get().judgment();
+        if (judgment == null && shownInputsKept(entry, digest, tab)) {
+            // 지나간 지문의 판단이 실패했다. 입력하던 칸을 실패로 덮지 않는다
+            return Optional.empty();
+        }
         if (judgment != null && LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.MOVING && shownFits(entry, digest, tab)) {
             // 넘어가는 중이 길어 큰 화면 열기로 둔 사이 끝난 판단이다. 같은 답이라 기다림을 처음부터 다시 세지 않는다
             return Optional.empty();
@@ -177,14 +184,23 @@ public class LoginJudging {
 
 
     /**
-     * 카드에 보인 입력 칸이 같은 탭의 같은 문서에 그대로 있는가. {@link #shownFits} 와 달리 누를 곳의 번호가 밀린 것은 보지 않는다. 누르거나 넣을 때 그 요소를
-     * 화면에서 다시 확인하므로 카드를 보이는 데는 문제가 없다. 판단이 없거나 넘어가는 중인 카드는 거짓이다.
+     * 카드에 보인 판단이 같은 탭의 같은 문서의 것이고 그 문서의 로그인에 쓰는 칸이 그대로인가. {@link #shownFits} 와 달리 누를 곳의 번호가 밀린 것은 보지 않는다.
+     * 판단이 없거나 넘어가는 중인 카드는 거짓이다.
      */
-    private static boolean shownInputsKept(LoginEntry entry, LoginScreenDigest digest, String tab) {
+    private static boolean shownSame(LoginEntry entry, LoginScreenDigest digest, String tab) {
         JudgeSlot.Result shown = entry.shown;
         return shown != null && shown.judgment() != null && tab.equals(entry.shownTab) && sameDocument(shown.digest(), digest)
             && LoginJudgment.statusOf(shown.judgment(), acted(entry)) != JudgeStatus.MOVING && !digest.hasNewLoginInput(shown.digest())
             && digest.keepsInputs(shown.digest(), chosenInputs(shown.judgment()));
+    }
+
+
+    /**
+     * 카드에 보인 입력 칸이 지금 화면에 그대로 있어, 더 판단하지 못해도 그 카드를 남겨도 되는가. 누르거나 넣을 때 그 요소를 화면에서 다시 확인하므로 단추 번호가
+     * 밀린 것은 보지 않는다. 휴대폰 승인이나 계정 고르기처럼 입력 칸이 없는 카드는 화면이 넘어갔는지 알 수 없어 거짓이다.
+     */
+    private static boolean shownInputsKept(LoginEntry entry, LoginScreenDigest digest, String tab) {
+        return shownSame(entry, digest, tab) && !chosenInputs(entry.shown.judgment()).isEmpty();
     }
 
 
