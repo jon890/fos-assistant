@@ -56,7 +56,7 @@ Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.0.8 은 2.3.0 �
 
 대시보드의 MCP probe 는 Hermes 자신의 코드로 돌아 SDK 버전과 무관하게 도구 수를 낸다. probe 가 통과해도 plugin 의 `call` 경로가 맞다는 증거가 아니다.
 버전이 어긋나면 plugin 이 올라올 때 버전과 까닭을 로그 한 줄로 남긴다. 확인 절차와 live 검사는 `fos-home-infra` 가 갖는다.
-원고 전달은 조건이 더 좁다. 아래 "private snapshot SDK 진단" 을 본다.
+원고 전달은 SDK 로거에 본문이 남지 않는지도 확인한다. 아래 "private snapshot SDK 진단" 을 본다.
 
 #### v1.0.8 의 기본값 변화
 
@@ -255,13 +255,13 @@ private 자식에만 `--content-snapshot-operation <operation>`을 붙인다. �
 설치 manifest와 profile은 private flag와 세 `FOS_CONTENT_*` snapshot env를 선언하지 못한다.
 기존 설치 소유 기록·profile 표식과 주인 첨부·브라우저 선택 규칙을 쓰며 dashboard 자식의 UID를 바꾸지 않는다.
 MCP 실제 목록에 그 operation의 도구 하나만 있고 `readOnlyHint`가 맞아야 호출한다. compile과 status는 true, start는 false다.
-Python mcp 2.0.0과 TypeScript SDK 1.32.2 stdio 왕복을 합성 입력으로 검사한다.
+Python mcp 2.3.0과 TypeScript SDK 1.32.2 stdio 왕복을 합성 입력으로 검사한다.
 세 operation은 기존 call·execute의 동시 실행 한도를 공유한다. 전체 왕복은 compile과 status가 5초, start가 60초다.
 start 자식에만 authorize 주소 `FOS_CONTENT_SAVE_AUTHORIZE_URL`을 넣는다. 기존 `FOS_CONNECTOR_EXECUTIONS_BASE_URL` 접두사에 고정 내부 경로를 붙인 값이며 요청·manifest·profile이 주소를 정하지 못한다.
 start·status 입력은 strict stamp와 profileHash를 자식 생성 전에 대조한다. 결과는 같은 stamp와 jobId를 돌려준 정해진 칸만 넘긴다.
 worker의 고정 오류 code(`invalid_input`, `not_found`, `start_unknown`, `unavailable`)는 isError 결과의 text 하나로 오며, plugin은 이 모양만 `ok:true` 결과의 `{"error": code}`로 넘긴다. 그 밖의 isError와 깨진 결과는 본문 없는 503이다.
 adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
-세 operation의 Python MCP SDK 진단은 아래 source 계약에 따라 본문 없이 남긴다.
+세 operation의 Python MCP SDK 진단은 아래 계약에 따라 본문 없이 남긴다.
 입력, 출력 byte cap과 기존 renderer의 첨부 검사, golden 계약, stamp 칸과 job 결과 칸은 [원고 기능](../../../docs/features/chat/content-draft/flow.md#private-snapshot-내부-transport)이 갖는다.
 
 모델 호출 오류 때 요청 원문이 진단 파일에 남을 수 있다. 그 위험과 추적은 [본문 없는 요청 진단](runs-api.md#본문-없는-요청-진단)이 갖는다.
@@ -271,30 +271,26 @@ adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않�
 ### private snapshot SDK 진단
 
 `connector_diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
-**Hermes 가 고정한 `mcp` 2.3.0 에서는 이 검사가 실패해 원고 전달이 모두 503 으로 끝난다**(v0.23.5 와 v1.0.8 의 의존성으로 실행해 확인, 2026-12-24).
-Python mcp 정확히 2.0.0의 전체 Python source 122개를 `connector_diagnostics_source.json`과 대조한다.
-최초 설치에서 파일 목록과 bytes SHA-256, import한 실행 module의 파일과 logger 객체·이름을 검사한다.
-공식 [PyPI mcp 2.0.0](https://pypi.org/project/mcp/2.0.0/) wheel SHA-256은 `1cb4c75d2d2c7b8c1d756355e5d82a39f2822cc7f13e22a2051d7ca3592349d6`다.
-logger는 `mcp.client.stdio`, `client`, `mcp.shared.jsonrpc_dispatcher`다.
-SDK source 계약 자료는 plugin 묶음에도 포함한다.
+설치된 SDK(`mcp`, `mcp_types`)의 로거를 모두 찾아 가린다. 이름을 고정하지 않으므로 SDK 가 로거를 늘리거나 바꿔도 보호가 이어지고, SDK 버전이 올랐다는 까닭만으로 기능이 멈추지 않는다.
+찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다. 클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못한다. 그래서 아래 표식 테스트가 필수다.
+본문이 남지 않는지는 고정 Hermes 가 쓰는 SDK 로 표식을 흘려 CI 에서 확인한다. 그 버전은 `hermes/tests/hermes_contract.py` 의 `MCP_SDK_VERSION` 이고, Hermes 의 고정이나 CI 가 설치하는 버전과 다르면 테스트가 실패한다.
 
 Filter와 그 ContextVar는 프로세스 수명 동안 logger 객체에 남기고 profile reload에서도 재사용한다.
 매 호출은 같은 정책과 첫 filter 부착 상태를 확인한 뒤 SDK task를 만든다.
-알 수 없는 앞선 filter, 다른 정책, 지원 source 불일치나 읽기 실패는 자식 생성 전 고정 unavailable 503으로 끝난다.
+처음 붙일 때 다른 filter 가 이미 있으면 맨 앞에 넣는다. 먼저 있던 filter(원격 플러그인 호출이 붙인 것 등)는 본문을 지운 record 만 본다.
+붙인 뒤에 우리 filter 가 빠지거나 그 앞에 다른 filter 가 끼어든 경우, 다른 정책, SDK 모듈에서 로거를 찾지 못한 경우는 자식 생성 전 고정 unavailable 503으로 끝난다.
 profile 관리 API 전체를 닫거나 unload에서 Filter를 제거하지 않는다.
-source 검사는 최초 설치 때 수행하며 설치된 source는 프로세스 실행 중 바뀌지 않는다는 계약을 전제로 한다.
+나중에 import 된 SDK 모듈의 로거는 다음 호출에서 더한다.
 
 scope는 stdio와 ClientSession context 전체 및 취소 뒤 정리를 감싼다.
 SDK child task는 ContextVar를 상속하며 호출 task는 정리 뒤 token을 reset한다.
 scope 안에서 msg, args, exc_info, exc_text, stack_info와 cached message를 제거한다.
 원문을 format하거나 예외의 str/repr를 호출하지 않고 `mcp diagnostic body omitted`만 기록한다.
 logger 이름, severity, record 수와 정상 RPC 결과는 유지한다.
-source logger Filter이므로 direct·ancestor handler에 모두 적용되며 다른 logger와 scope 밖 로그는 그대로다.
+로거마다 붙인 Filter이므로 direct·ancestor handler에 모두 적용되며 다른 logger와 scope 밖 로그는 그대로다.
 부모 logger Filter만으로는 descendant record를 보호하지 못한다.
 
-지원 SDK를 올리는 변경의 구현자가 새 공식 wheel 배포 SHA와 설치 source 전체의 byte 일치를 먼저 검증한다.
-그 뒤 source manifest를 갱신하고 reachable logger와 custom extra 사용을 검토하며 실제 표식 테스트를 다시 통과시킨다.
-단순 version 갱신이나 세 emission 파일만의 hash 갱신으로 지원 source를 바꾸지 않는다.
+Hermes 를 올려 `MCP_SDK_VERSION` 이 바뀌면 CI 의 설치 버전도 함께 바꾸고 표식 테스트를 통과시킨다.
 필수 회귀는 `test_connector_diagnostics.py`와 `test_connector_diagnostics_transport.py`가 갖는다.
 
 이 보장은 compile SDK 진단에 한정된다.
