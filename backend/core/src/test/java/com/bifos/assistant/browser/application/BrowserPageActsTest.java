@@ -111,7 +111,7 @@ class BrowserPageActsTest {
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserLoginHold holds = mock(BrowserLoginHold.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
     private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
@@ -135,11 +135,11 @@ class BrowserPageActsTest {
         AppUser owner = mock(AppUser.class);
         when(owner.groupId()).thenReturn(1L);
         when(users.findById(OWNER)).thenReturn(Optional.of(owner));
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", NOW);
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", NOW);
         browser.beginStart(NOW);
         browser.markRunning("c-owner", NOW);
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
+        when(repository.find(browser(OWNER))).thenReturn(Optional.of(browser));
         when(runtime.cdpAddress("c-owner")).thenReturn(Optional.of(CDP));
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
@@ -151,7 +151,7 @@ class BrowserPageActsTest {
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
-            mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service);
+            new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service);
         acts = new BrowserPageActs(tabs, cdp, service, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
         service.acting = act -> {
@@ -636,7 +636,7 @@ class BrowserPageActsTest {
     @DisplayName("탭을 쥔 직후 사람이 넘겨받았으면 조작 요청을 보내지 않고 사람이 가져감으로 끝내며 남긴 줄을 실패로 채운다")
     void sendsNothingWhenTakenOverBeforeSending() {
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(browser(OWNER))).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
         });
@@ -651,7 +651,7 @@ class BrowserPageActsTest {
     @DisplayName("서비스가 다 했다고 답한 뒤에도 사람이 쥐고 있으면 사람이 가져감으로 끝낸다")
     void checksHumanHoldAfterReply() {
         service.acting = act -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(browser(OWNER))).thenReturn(true);
             return FakeBrowserScreens.allDone(act);
         };
 
@@ -684,11 +684,11 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("사람이 쥐고 있으면 서비스를 부르지 않고, 지금 화면이 승인한 탭이 아니거나 내부 주소면 조작 요청을 보내지 않는다")
     void refusesHeldOtherTabAndInternal() {
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> acts.actApproved(browser(OWNER), unread(), "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(service.calls).isEmpty();
-        when(owners.human(OWNER)).thenReturn(false);
+        when(owners.human(browser(OWNER))).thenReturn(false);
 
         List<PageStep> steps = List.of(PageStep.click("e2"));
         assertThat(acts.actApproved(browser(OWNER), PageActScreen.unread("NOPE", List.of()), screen(ELEMENTS, steps), steps, false, LOG))
@@ -703,7 +703,7 @@ class BrowserPageActsTest {
     @DisplayName("넘기기 카드가 지키는 탭에는 조작 요청을 보내지 않는다")
     void refusesKeptTab() {
         ScreenRead seen = tabs.read(browser(OWNER), null, List.of());
-        when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of("T1"));
+        when(keptTabs.keptTabs(browser(OWNER), NOW, null)).thenReturn(Set.of("T1"));
         List<PageStep> steps = List.of(PageStep.click("e2"));
 
         assertThat(acts.actApproved(browser(OWNER), PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG).status())
@@ -843,7 +843,7 @@ class BrowserPageActsTest {
         assertThat(service.count("screen.act")).isZero();
         verify(holds, never()).watch(anyLong(), any());
 
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> click("e1"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
     }
@@ -883,7 +883,7 @@ class BrowserPageActsTest {
     void clickStopsWhenTakenOverAfterHolding() {
         show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(browser(OWNER))).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
         });
@@ -937,7 +937,7 @@ class BrowserPageActsTest {
         assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
-        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
+        when(keptTabs.protection(browser(OWNER), "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
         assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
     }
@@ -981,7 +981,7 @@ class BrowserPageActsTest {
         assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e1", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e3", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e2", LOG, PURCHASE_SCOPE).done()).isOne();
-        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
+        when(keptTabs.protection(browser(OWNER), "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
         assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e2", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-dismiss"));
     }
@@ -1039,7 +1039,7 @@ class BrowserPageActsTest {
         allowPurchaseTab();
         List<PageStep> steps = List.of(PageStep.click("e2"));
         String screen = screen(ELEMENTS, steps);
-        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
+        when(keptTabs.protection(browser(OWNER), "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
 
         assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
@@ -1057,11 +1057,11 @@ class BrowserPageActsTest {
         show(elements);
         List<PageStep> steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
-        when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of("T1"));
+        when(keptTabs.keptTabs(browser(OWNER), NOW, null)).thenReturn(Set.of("T1"));
         assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen, steps, false, URL, List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.UNKNOWN_TAB);
 
-        when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of());
+        when(keptTabs.keptTabs(browser(OWNER), NOW, null)).thenReturn(Set.of());
         assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
         List<PageStep> other = List.of(PageStep.click("e2"));
@@ -1263,7 +1263,7 @@ class BrowserPageActsTest {
 
 
     private void allowPurchaseTab() {
-        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
+        when(keptTabs.protection(browser(OWNER), "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
     }
 
 

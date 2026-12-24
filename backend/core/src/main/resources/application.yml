@@ -462,7 +462,7 @@ assistant:
     # 사람이 돌려줬거나 카드를 마친 일의 자리를 이어 가는 turn 이 받기를 기다리는 시간
     resume-hold: 3m
     # 차례를 기다리는 일이 처음 막힌 때부터 이만큼 지나면 포기한다. 대화의 답은 실행의 남은 시간이 1분 아래면 먼저 포기한다
-    give-up-after: 10m
+    give-up-after: 5m
     # 차례를 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 다시 보는 간격
     sweep-delay: 15s
   browser:
@@ -487,7 +487,7 @@ assistant:
     pids-limit: ${ASSISTANT_BROWSER_PIDS_LIMIT:}
     shm-mb: ${ASSISTANT_BROWSER_SHM_MB:}
     # 동시에 켜 둘 수 있는 브라우저 수. 넘으면 켜기를 거절하고 다른 브라우저를 멈추지 않는다
-    max-running: ${ASSISTANT_BROWSER_MAX_RUNNING:2}
+    max-running: ${ASSISTANT_BROWSER_MAX_RUNNING:4}
     # 화면도 중계 연결도 없이 이만큼 지나면 자동으로 멈춘다
     idle-timeout: ${ASSISTANT_BROWSER_IDLE_TIMEOUT:10m}
     # 사람을 기다리는 일(열린 화면 넘기기, 브라우저 플러그인의 기다리는 승인)이 있을 때 자동 중지까지의 유휴 시간. idle-timeout 보다 짧으면 idle-timeout 으로 끌어올린다

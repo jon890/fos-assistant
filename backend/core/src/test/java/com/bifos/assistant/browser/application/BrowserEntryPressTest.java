@@ -66,7 +66,7 @@ class BrowserEntryPressTest {
 
     private final FakeBrowserScreens service = FakeBrowserScreens.over(new FakeCdp());
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserLoginHold holds = mock(BrowserLoginHold.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final AtomicReference<Runnable> takeOver = new AtomicReference<>();
     private final ScreenRead seen = new ScreenRead(TAB,
@@ -77,7 +77,7 @@ class BrowserEntryPressTest {
 
     @BeforeEach
     void setUp() {
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-12T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-12T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
@@ -188,7 +188,7 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 서비스에 보내지 않는다")
     void heldBrowserIsNotPressed() {
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(browser(OWNER))).thenReturn(true);
 
         assertThat(press()).isEqualTo(EntryPress.TAKEN);
 

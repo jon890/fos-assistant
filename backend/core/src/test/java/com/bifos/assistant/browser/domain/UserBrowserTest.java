@@ -20,7 +20,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("다른 일에 화면을 넘긴 적이 없으면 이번에 켠 시각부터의 카드만 유효하다")
     void usesStartedTimeForFirstScreen() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
         assertThat(browser.screenSince()).isNull();
         browser.beginStart(NOW);
         browser.markRunning("c1", NOW.plusSeconds(5));
@@ -31,7 +31,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("새 브라우저는 컨테이너 없이 STOPPED 로 생긴다")
     void createsStoppedBrowser() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
 
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.STOPPED);
         assertThat(browser.userId()).isEqualTo(7L);
@@ -44,7 +44,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("켜기는 STARTING 을 거쳐 RUNNING 이 되고 켠 시각과 활동 시각을 남긴다")
     void startsThroughStartingToRunning() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
 
         browser.beginStart(NOW);
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.STARTING);
@@ -61,7 +61,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("켜다 실패하면 FAILED 와 까닭을 남기고 다시 켤 수 있다")
     void failsStartAndAllowsRetry() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
         browser.beginStart(NOW);
 
         browser.markFailed("start_timeout", NOW);
@@ -92,7 +92,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("FAILED 인 브라우저도 끌 수 있고 멈추다 실패하면 FAILED 가 된다")
     void stopsFailedBrowserAndFailsStop() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
         browser.beginStart(NOW);
         browser.markFailed("start_failed", NOW);
 
@@ -119,7 +119,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("멈춰 있는 브라우저를 끄면 BROWSER_BUSY 다")
     void rejectsStopWhileStopped() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
 
         assertThatThrownBy(() -> browser.beginStop(NOW))
             .isInstanceOfSatisfying(
@@ -131,7 +131,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("STARTING 이 아닌 줄은 RUNNING 으로 올리지 않는다")
     void rejectsRunningWithoutStarting() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
 
         assertThatThrownBy(() -> browser.markRunning("c1", NOW))
             .isInstanceOfSatisfying(
@@ -175,7 +175,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("활동 시각이 비어 있으면 처음 기록은 바로 쓴다")
     void touchesWhenNeverActive() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
 
         assertThat(browser.touch(NOW)).isTrue();
         assertThat(browser.lastActiveAt()).isEqualTo(NOW);
@@ -183,7 +183,7 @@ class UserBrowserTest {
 
 
     private static UserBrowser running() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
         browser.beginStart(NOW);
         browser.markRunning("c1", NOW);
         return browser;
@@ -193,7 +193,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("켜지면 열쇠를 넘긴 컨테이너로 같은 번호를 적고, 끄거나 다시 켜기 시작하면 함께 비운다")
     void writesAndClearsServiceContainerWithContainer() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
         assertThat(browser.keyHanded()).isFalse();
 
         browser.beginStart(NOW);
@@ -216,7 +216,7 @@ class UserBrowserTest {
     @Test
     @DisplayName("서비스가 거듭 죽어 끝난 줄은 RUNNING 에서만 FAILED 로 가고 컨테이너 번호와 켠 시각을 비운다")
     void marksServiceFailedOnlyFromRunning() {
-        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        UserBrowser browser = UserBrowser.seat(7L, 1, KEY, NOW);
         assertThatThrownBy(() -> browser.markServiceFailed("service_failed", NOW))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_BUSY));
 

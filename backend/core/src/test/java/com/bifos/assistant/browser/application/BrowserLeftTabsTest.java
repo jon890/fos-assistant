@@ -37,10 +37,10 @@ class BrowserLeftTabsTest {
 
     @BeforeEach
     void setUp() {
-        UserBrowser browser = UserBrowser.create(1L, "profile", NOW);
+        UserBrowser browser = UserBrowser.seat(1L, 1, "profile", NOW);
         browser.beginStart(NOW);
         browser.markRunning(TARGET.containerId(), NOW);
-        when(browsers.findByUserId(1L)).thenReturn(Optional.of(browser));
+        when(browsers.find(browser(1L))).thenReturn(Optional.of(browser));
         when(runtime.cdpAddress(TARGET.containerId())).thenReturn(Optional.of(TARGET.cdp()));
     }
 

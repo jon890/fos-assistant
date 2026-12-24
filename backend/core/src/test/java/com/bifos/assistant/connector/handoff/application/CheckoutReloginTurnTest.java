@@ -97,7 +97,7 @@ class CheckoutReloginTurnTest {
             return ReloggedResume.STARTED;
         });
 
-        approvals.enter(OWNER, KEY, () -> {
+        approvals.enter(browser(OWNER), KEY, () -> {
             checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
             return true;
         }, () -> {
@@ -134,7 +134,7 @@ class CheckoutReloginTurnTest {
             return ReloggedResume.STARTED;
         });
 
-        approvals.enter(OWNER, KEY, () -> {
+        approvals.enter(browser(OWNER), KEY, () -> {
             checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
             return true;
         }, () -> {
@@ -167,7 +167,7 @@ class CheckoutReloginTurnTest {
         assertThat(relogins.running(ACTION)).isTrue();
 
         gone.add("turn:caller");
-        turns.refresh(OWNER);
+        turns.refresh(browser(OWNER));
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         assertThat(attempts).containsExactly(KEY);
@@ -179,14 +179,14 @@ class CheckoutReloginTurnTest {
         clock.set(Instant.parse("2026-12-08T00:00:00Z"));
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
         when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
-        when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
+        when(charge.read(any())).thenReturn(HumanCharge.NOBODY);
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
         when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> {
             String key = call.getArgument(1);
             if (gone.contains(key)) {
                 return HolderState.GONE;
             }
-            return key.startsWith("action:") && !approvals.active(OWNER, key) ? HolderState.GONE : HolderState.ACTIVE;
+            return key.startsWith("action:") && !approvals.active(browser(OWNER), key) ? HolderState.GONE : HolderState.ACTIVE;
         });
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
             Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));

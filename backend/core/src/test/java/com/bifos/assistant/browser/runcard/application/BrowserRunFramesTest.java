@@ -139,7 +139,7 @@ class BrowserRunFramesTest {
 
 
     private static UserBrowser browser(Long id) {
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", id);
         return browser;
     }

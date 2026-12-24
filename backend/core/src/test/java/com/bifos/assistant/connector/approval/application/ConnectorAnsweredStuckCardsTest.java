@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -60,7 +61,7 @@ class ConnectorAnsweredStuckCardsTest {
         cards.close(caller);
 
         assertThat(waiting.handoff().closedAt()).isNotNull();
-        verify(events).publishEvent(eq(new BrowserOwnerChanged(OWNER)));
+        verify(events).publishEvent(eq(new BrowserOwnerChanged(browser(OWNER))));
     }
 
 

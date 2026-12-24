@@ -82,7 +82,7 @@ class HandoffLoginSignalsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        when(gate.enterCard(anyLong())).thenReturn(true);
+        when(gate.enterCard(any())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
         doAnswer(call -> {
             ((Consumer<TransactionStatus>)call.getArgument(0)).accept(mock(TransactionStatus.class));

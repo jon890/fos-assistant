@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -48,7 +49,7 @@ class ConnectorApprovalBrowserHoldTest {
         browser.holdWhileExecuting(OWNER, actionId, refreshes::incrementAndGet);
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        verify(queue).handOff(eq(browser(OWNER)), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(2)).findByPublicId(actionId);
         assertThat(refreshes).as("줄 상태를 볼 때마다 먼저 결과를 받아 본다").hasValue(2);
@@ -67,7 +68,7 @@ class ConnectorApprovalBrowserHoldTest {
         });
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        verify(queue).handOff(eq(browser(OWNER)), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(2)).findByPublicId(actionId);
     }
@@ -84,7 +85,7 @@ class ConnectorApprovalBrowserHoldTest {
         });
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        verify(queue).handOff(eq(browser(OWNER)), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(1)).findByPublicId(actionId);
     }

@@ -34,4 +34,22 @@ public class NoopBrowserProfileStore implements BrowserProfileStore {
     public int pruneServiceLogs(String profileKey, LocalDate todayUtc) {
         return 0;
     }
+
+
+    @Override
+    public void keepServiceLogs(String profileKey, Long userId) {
+        // 동작 기록을 옮기지 않는다
+    }
+
+
+    @Override
+    public void pruneKeptLogs(LocalDate todayUtc) {
+        // 보관한 기록을 지우지 않는다
+    }
+
+
+    @Override
+    public void deleteKeptLogs(Long userId) {
+        // 보관한 기록을 지우지 않는다
+    }
 }

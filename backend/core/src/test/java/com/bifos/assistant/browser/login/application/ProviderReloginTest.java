@@ -71,7 +71,7 @@ class ProviderReloginTest {
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(loginTab));
         when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         LoginMethod remembered = LoginMethod.provider(GOOGLE.label(), GOOGLE.name(), GOOGLE.site(), List.of()).confirmedByUser();
-        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, false, remembered, 0)));
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, false, remembered)));
     }
 
 
@@ -114,7 +114,7 @@ class ProviderReloginTest {
     @Test
     @DisplayName("로그인 탭을 여는 사이 사이트 스위치가 꺼졌으면 누르지 않는다")
     void siteSwitchTurnedOff() {
-        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(false, false, null, 0)));
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(false, false, null)));
 
         Relogin result = attempt();
 
@@ -126,7 +126,7 @@ class ProviderReloginTest {
     @Test
     @DisplayName("로그인 탭을 여는 사이 사이트의 방식이 바뀌면 이전 제공자 단추를 누르지 않는다")
     void rememberedMethodChanged() {
-        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0)));
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, true, LoginMethod.site())));
 
         Relogin result = attempt();
 

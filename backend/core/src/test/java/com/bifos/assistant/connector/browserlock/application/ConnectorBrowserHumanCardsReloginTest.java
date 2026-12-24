@@ -59,13 +59,13 @@ class ConnectorBrowserHumanCardsReloginTest {
             mock(ObjectProvider.class), mock(ObjectProvider.class), reloginProvider, queueProvider, mock(ApplicationEventPublisher.class),
             Clock.fixed(NOW, ZoneOffset.UTC), cardKeys());
 
-        assertThat(cards.holding(OWNER, STARTED, null)).isTrue();
+        assertThat(cards.holding(browser(OWNER), STARTED, null)).isTrue();
 
         when(relogins.running(id)).thenReturn(true);
-        assertThat(cards.holding(OWNER, STARTED, null)).as("fos-ctx 알림 길처럼 차례 없이 도는 다시 로그인").isTrue();
+        assertThat(cards.holding(browser(OWNER), STARTED, null)).as("fos-ctx 알림 길처럼 차례 없이 도는 다시 로그인").isTrue();
 
-        when(queue.active(OWNER, BrowserTurnKeys.action(id))).thenReturn(true);
-        assertThat(cards.holding(OWNER, STARTED, null)).isFalse();
+        when(queue.active(browser(OWNER), BrowserTurnKeys.action(id))).thenReturn(true);
+        assertThat(cards.holding(browser(OWNER), STARTED, null)).isFalse();
     }
 
 
@@ -90,9 +90,9 @@ class ConnectorBrowserHumanCardsReloginTest {
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
             Clock.fixed(NOW, ZoneOffset.UTC), cardKeys());
 
-        assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
+        assertThat(cards.holding(browser(OWNER), STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
 
         when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
-        assertThat(cards.holding(OWNER, STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isTrue();
+        assertThat(cards.holding(browser(OWNER), STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isTrue();
     }
 }

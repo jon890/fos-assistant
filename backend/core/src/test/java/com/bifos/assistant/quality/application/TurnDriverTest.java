@@ -37,7 +37,6 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
-import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -215,27 +214,6 @@ class TurnDriverTest {
         verify(delegations).stopUnparented(5L);
     }
 
-
-    @Test
-    @DisplayName("실행이 도는 중 차례 동작이 거절되면 보내기 대기를 끝내고, 실행 중지는 부르는 쪽에 맡긴다")
-    void propagatesDuringActionRejectionWhileTurnRuns() {
-        CountDownLatch release = new CountDownLatch(1);
-        doAnswer(invocation -> {
-            release.await(5, TimeUnit.SECONDS);
-            return null;
-        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
-        when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
-        EvalActionRejected rejected = new EvalActionRejected("서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
-
-        try {
-            assertThatThrownBy(() -> driver.send(EVALUATION, CONVERSATION, "질문", List.of(), null, Instant.now().plusSeconds(1), () -> {
-                throw rejected;
-            })).isSameAs(rejected);
-            verify(chat, never()).stop(any(), anyLong());
-        } finally {
-            release.countDown();
-        }
-    }
 
 
     @Test

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,10 +25,10 @@ class BrowserLoginHoldTest {
     @DisplayName("잠금이 없으면 바로, 기다리는 사이 놓이면 그때 참이고, 상한까지 쥐고 있으면 거짓이다")
     void awaitsRelease() throws Exception {
         BrowserLoginHold hold = new BrowserLoginHold();
-        assertThat(hold.awaitReleased(OWNER, Duration.ZERO)).isTrue();
+        assertThat(hold.awaitReleased(browser(OWNER), Duration.ZERO)).isTrue();
 
-        BrowserUsageHandle held = hold.hold(OWNER, BROWSER);
-        assertThat(hold.awaitReleased(OWNER, Duration.ofMillis(150))).as("상한까지 쥐고 있다").isFalse();
+        BrowserUsageHandle held = hold.hold(browser(OWNER), BROWSER);
+        assertThat(hold.awaitReleased(browser(OWNER), Duration.ofMillis(150))).as("상한까지 쥐고 있다").isFalse();
 
         Thread release = Thread.ofVirtual().start(() -> {
             try {
@@ -37,7 +38,7 @@ class BrowserLoginHoldTest {
             }
             held.close();
         });
-        assertThat(hold.awaitReleased(OWNER, Duration.ofSeconds(5))).isTrue();
+        assertThat(hold.awaitReleased(browser(OWNER), Duration.ofSeconds(5))).isTrue();
         release.join();
     }
 
@@ -46,15 +47,15 @@ class BrowserLoginHoldTest {
     @DisplayName("겹쳐 잡은 잠금은 모두 놓아야 풀리고, 같은 핸들을 두 번 닫아도 한 번만 센다")
     void countsOverlappingHolds() {
         BrowserLoginHold hold = new BrowserLoginHold();
-        BrowserUsageHandle first = hold.hold(OWNER, BROWSER);
-        BrowserUsageHandle second = hold.hold(OWNER, BROWSER);
+        BrowserUsageHandle first = hold.hold(browser(OWNER), BROWSER);
+        BrowserUsageHandle second = hold.hold(browser(OWNER), BROWSER);
 
         first.close();
         first.close();
-        assertThat(hold.held(OWNER)).isTrue();
+        assertThat(hold.held(browser(OWNER))).isTrue();
 
         second.close();
-        assertThat(hold.held(OWNER)).isFalse();
+        assertThat(hold.held(browser(OWNER))).isFalse();
     }
 
 
@@ -65,7 +66,7 @@ class BrowserLoginHoldTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             for (int i = 0; i < 2_000; i++) {
-                BrowserUsageHandle old = hold.hold(OWNER, BROWSER);
+                BrowserUsageHandle old = hold.hold(browser(OWNER), BROWSER);
                 CyclicBarrier start = new CyclicBarrier(2);
                 Future<?> release = pool.submit(() -> {
                     start.await();
@@ -74,14 +75,14 @@ class BrowserLoginHoldTest {
                 });
                 Future<BrowserUsageHandle> acquire = pool.submit(() -> {
                     start.await();
-                    return hold.hold(OWNER, BROWSER);
+                    return hold.hold(browser(OWNER), BROWSER);
                 });
                 release.get(5, TimeUnit.SECONDS);
                 BrowserUsageHandle fresh = acquire.get(5, TimeUnit.SECONDS);
 
-                assertThat(hold.held(OWNER)).as("반복 %d", i).isTrue();
+                assertThat(hold.held(browser(OWNER))).as("반복 %d", i).isTrue();
                 fresh.close();
-                assertThat(hold.held(OWNER)).isFalse();
+                assertThat(hold.held(browser(OWNER))).isFalse();
             }
         } finally {
             pool.shutdownNow();

@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * {@link BrowserTurns} 가 일마다 두는 브라우저 줄이다. 자리를 받았는지와, 그 브라우저를 지금 누가 조작하는지를 갖는다. 모든 칸은 배정 잠금 안에서만 쓴다.
  *
- * <p>한 브라우저는 비서 일과 그 일이 낸 승인한 실행 가운데 하나만 조작한다. 사람 차지는 카드가 갖고 있어 여기에 두지 않는다.
+ * <p>한 브라우저는 비서 일과 그 일이 낸 승인한 실행 가운데 하나만 조작한다. 사람 차지는 카드가 갖고, 여기에는 마지막으로 읽은 값만 둔다.
  */
 @RequiredArgsConstructor
 final class BrowserWorkLine {
@@ -32,6 +32,8 @@ final class BrowserWorkLine {
     Instant passedAt;
     /** 지금 조작하는 쪽의 키다. 비서 일이면 일의 키, 승인한 실행이면 그 승인의 키다. */
     String actor;
+    /** 마지막으로 읽었을 때 사람이 카드로 넘겨받았는가. 그동안 기다리는 승인과 비서 일에 조작 차례를 주지 않는다. */
+    boolean human;
     /** 조작 차례를 기다리는 승인한 실행이다. 먼저 청한 순서다. */
     final Set<String> approvals = new LinkedHashSet<>();
     /** 자리가 없으면 멈췄다가 받으면 다시 실행하는 일(하위 작업)인가. */
@@ -86,7 +88,7 @@ final class BrowserWorkLine {
 
     /** 조작하던 쪽이 놓았다. 기다리던 승인이 있으면 그 승인이 받는다. */
     Optional<String> nextApproval() {
-        if (!assigned || closing || actor != null || approvals.isEmpty()) {
+        if (!assigned || closing || human || actor != null || approvals.isEmpty()) {
             return Optional.empty();
         }
         actor = approvals.iterator().next();
@@ -102,6 +104,7 @@ final class BrowserWorkLine {
         closing = false;
         used = false;
         offered = false;
+        human = false;
         actor = null;
         grantedAt = null;
     }

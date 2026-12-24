@@ -266,7 +266,7 @@ class BrowserLoginsRejectedTest {
         entry.password = null;
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
         when(saved.open(eq(OWNER), anyString(), anySet()))
             .thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
 
@@ -279,7 +279,6 @@ class BrowserLoginsRejectedTest {
 
         assertThat(judgedFills).containsExactly(Set.of("password=" + SECRET));
         verify(saved, times(1)).open(OWNER, entry.site, Set.of("password"));
-        verify(saved, times(1)).markAttempt(eq(OWNER), anyString());
         assertThat(entry.username).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
         assertThat(entry.password).isNull();
     }
@@ -293,7 +292,7 @@ class BrowserLoginsRejectedTest {
         entry.password = null;
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
 
         entry.lock.lock();
         LoginCardState card;
@@ -306,7 +305,6 @@ class BrowserLoginsRejectedTest {
         assertThat(judgedFills).containsExactly(Set.of());
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
     }
 
 
@@ -383,7 +381,7 @@ class BrowserLoginsRejectedTest {
         entry.password = null;
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
 
         LoginCardState again = answer(entry, "AB12");

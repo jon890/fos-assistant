@@ -115,7 +115,7 @@ class HandoffLoginTurnsMovedOnTest {
 
         verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
         verify(loginFinish).release(action.publicId(), false);
-        verify(turns).refresh(USER);
+        verify(turns).refresh(browser(USER));
         verify(tabs, never()).url(any(), any(), any());
     }
 
@@ -182,7 +182,7 @@ class HandoffLoginTurnsMovedOnTest {
         moved.siteUsed(later, "https://www.naver.com/");
 
         verify(closer, never()).close(any(), anyBoolean(), any());
-        verify(turns, never()).refresh(anyLong());
+        verify(turns, never()).refresh(any());
     }
 
 
@@ -211,7 +211,7 @@ class HandoffLoginTurnsMovedOnTest {
         moved.tabUsed(later, "T1");
 
         verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
-        verify(turns).refresh(USER);
+        verify(turns).refresh(browser(USER));
         verify(tabs, never()).url(any(), any(), any());
     }
 

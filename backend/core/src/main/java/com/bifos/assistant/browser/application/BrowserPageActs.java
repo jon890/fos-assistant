@@ -461,7 +461,7 @@ public class BrowserPageActs {
 
     /**
      * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
-     * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
+     * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 카드를 여는 쪽이 그 답을 기다리지 않는다.
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
         Long browserId = browser.browser().id();

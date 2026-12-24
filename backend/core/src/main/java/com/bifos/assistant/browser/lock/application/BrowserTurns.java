@@ -111,7 +111,13 @@ public class BrowserTurns {
         }
         publish(granted);
         if (entered) {
-            enter(browserKey, browserKey.work());
+            try {
+                enter(browserKey, browserKey.work());
+            } catch (RuntimeException ex) {
+                // 조작을 시작하지 못했다. 쥔 채로 두면 다음 청하기가 이미 쓰는 중으로 보아 앞 입력과 사람 차지를 확인하지 않는다
+                release(browserKey);
+                throw ex;
+            }
         }
         return answer;
     }
@@ -153,6 +159,7 @@ public class BrowserTurns {
         BrowserTurnAnswer answer;
         synchronized (lock) {
             BrowserWorkLine line = touch(browserKey);
+            line.human = seen.human();
             settle(line, seen);
             if (!line.assigned) {
                 line.waitFrom(clock.instant());
@@ -361,6 +368,7 @@ public class BrowserTurns {
             if (line == null) {
                 return;
             }
+            line.human = seen.human();
             settle(line, seen);
             close = finished(line, seen) || unused(line);
             if (close) {
@@ -531,7 +539,7 @@ public class BrowserTurns {
         if (approval.isPresent()) {
             line.waitingSince = null;
             granted.add(new Granted(line.browserKey, approval.get()));
-        } else if (line.freeForWork() && line.actor == null && line.waitingSince != null && !line.offered) {
+        } else if (line.freeForWork() && !line.human && line.actor == null && line.waitingSince != null && !line.offered) {
             // 처음 청한 때는 실제로 쓸 때 지운다. 쓰지 못하고 넘기면 그때부터 다시 센다
             line.offered = true;
             granted.add(new Granted(line.browserKey, line.browserKey.work()));

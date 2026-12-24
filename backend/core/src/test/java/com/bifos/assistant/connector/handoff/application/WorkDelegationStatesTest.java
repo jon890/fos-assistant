@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLineStatus;
 import com.bifos.assistant.chat.turn.application.port.DelegationSubtaskStates;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
@@ -39,7 +41,7 @@ class WorkDelegationStatesTest {
     @Mock
     private SubtaskOfferWaits offerWaits;
     @Mock
-    private BrowserTurnSeats seats;
+    private BrowserTurns turns;
     @InjectMocks
     private WorkTaskCards cards;
 
@@ -68,7 +70,7 @@ class WorkDelegationStatesTest {
     @DisplayName("브라우저 차례를 기다리면 브라우저 대기이고 대기나 로그인이 만료되면 시간 지남이다")
     void distinguishesBrowserWaitFromTimeouts() {
         when(works.of(1L, 2L)).thenReturn(List.of(line(5L, SubtaskStatus.BROWSER_WAIT), line(6L, SubtaskStatus.LOGIN_EXPIRED)));
-        when(seats.gaveUp(1L, BrowserTurnKeys.subtask(5L))).thenReturn(false, true);
+        when(turns.gaveUp(new BrowserKey(1L, BrowserTurnKeys.subtask(5L)))).thenReturn(false, true);
 
         assertThat(cards.delegationStates(1L, 2L, Set.of(5L, 6L), List.of(), List.of()))
             .containsEntry(5L, new DelegationSubtaskStates.State(DelegationLineStatus.BROWSER_WAIT, 20L))

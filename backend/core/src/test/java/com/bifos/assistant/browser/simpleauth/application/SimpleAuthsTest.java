@@ -74,7 +74,6 @@ class SimpleAuthsTest {
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
     private final SavedIdentities identities = mock(SavedIdentities.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
-    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");
     private final Clock clock = new Clock() {
@@ -95,7 +94,7 @@ class SimpleAuthsTest {
             return now;
         }
     };
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, humans, clock);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, clock);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -113,7 +112,6 @@ class SimpleAuthsTest {
         when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), eq(HOST), any())).thenReturn(SaveOutcome.SAVED);
     }
 
@@ -221,44 +219,6 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("승인을 기다리는 중 사람이 브라우저를 가져가면 바로 칸을 비우고 인증 탭을 닫고 잠금을 놓는다")
-    void takeOverEndsApprovalWait() {
-        submit(full());
-        when(humans.held(OWNER)).thenReturn(true);
-
-        auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
-
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
-        verify(identities, never()).save(any(), any(), any(), any());
-        assertThat(released.get()).isEqualTo(1);
-        assertThat(view().step()).isEqualTo(Step.EXPIRED);
-    }
-
-
-    @Test
-    @DisplayName("사람이 가져가지 않은 주인 변경 알림에는 승인 기다림을 그대로 둔다")
-    void ownerChangeWithoutHumanKeepsWaiting() {
-        submit(full());
-
-        auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
-
-        verify(screens, never()).clearAndClose(any(), any());
-        assertThat(view().step()).isEqualTo(Step.APPROVAL);
-    }
-
-
-    @Test
-    @DisplayName("가져오기 알림을 놓쳤어도 카드가 다시 읽을 때 사람이 쥐고 있으면 승인 기다림을 끝낸다")
-    void viewEndsApprovalWaitWhenHumanHolds() {
-        submit(full());
-        when(humans.held(OWNER)).thenReturn(true);
-
-        assertThat(view().step()).isEqualTo(Step.EXPIRED);
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
-    }
-
-
-    @Test
     @DisplayName("점검이 5분을 넘긴 승인 기다림을 끝낸다")
     void sweepExpiresLongApproval() {
         submit(full());
@@ -362,7 +322,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장한 본인 정보가 있으면 빈 요청만으로 저장값과 저장한 앱으로 요청하고, 끝나면 쓴 기록을 남긴다")
     void fillsFromSavedIdentity() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신", "phone", "01000001234"), 55L)));
 
@@ -370,7 +330,6 @@ class SimpleAuthsTest {
 
         ArgumentCaptor<SimpleAuthValues> filled = ArgumentCaptor.forClass(SimpleAuthValues.class);
         verify(screens).request(eq(browser(OWNER)), any(), eq(plan), eq("가짜톡"), filled.capture());
-        verify(identities).reserveAttempt(OWNER, SITE, 3);
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
         assertThat(view().saved()).isTrue();
 
@@ -384,7 +343,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장값을 쓴 요청이 끝날 때 사용 기록 저장이 실패해도 잠금을 놓고, 만료면 인증 탭도 닫는다")
     void releasesEvenWhenEndRecordFails() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
         doThrow(new IllegalStateException("db")).when(identities).record(any(), any(), any(), any());
@@ -401,7 +360,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("자동으로 간편인증을 요청한 뒤 카드가 승인 상태를 조회해도 사람 활동 시각은 생기지 않는다")
     void automaticRequestAndPollingDoNotRecordHumanActivity() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
 
@@ -415,7 +374,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장한 줄의 로그인 호스트가 이 화면과 다르면 저장값을 꺼내지 않는다")
     void doesNotUseIdentityOfOtherHost() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget("login.example.com", 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of("login.example.com"));
 
         assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isFalse();
         SimpleAuthCardState state = submit(values());
@@ -440,7 +399,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장값에 없는 칸이 있으면 그 칸만 다시 묻고 인증 탭을 열지 않는다")
     void asksOnlyMissingFields() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름"), 55L)));
 
         SimpleAuthCardState state = submit(values());
@@ -456,7 +415,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장값을 꺼낸 뒤 카드가 선택지에 없는 값을 보내 거절되면 꺼낼 때 연 작업 기록을 실패로 끝낸다")
     void closesWorkLogWhenRequestThrows() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름"), 55L)));
 
         assertThatThrownBy(() -> submit(values("carrier", "선택지에 없는 값"))).isInstanceOf(ApiException.class);
@@ -469,10 +428,9 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았으면 연 인증 탭을 닫고 저장값을 넣지 않은 채 모든 칸과 앱을 다시 묻는다")
     void doesNotUseSavedWhenAttemptIsNotReserved() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 2)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(false);
 
         SimpleAuthCardState state = submit(values());
 
@@ -491,10 +449,9 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("시도를 잡는 쓰기가 실패해도 연 인증 탭을 닫고 잠금을 놓으며 저장값을 넣지 않는다")
     void closesTabWhenAttemptReserveThrows() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenThrow(new IllegalStateException("write failed"));
 
         SimpleAuthCardState state = submit(values());
 
@@ -509,7 +466,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("1시간 상한을 넘은 저장값은 꺼내지 않고 막은 기록을 남긴다")
     void blocksRateLimitedIdentity() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, BrowserRelogin.MAX_ATTEMPTS)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
 
         SimpleAuthCardState state = submit(values());
 

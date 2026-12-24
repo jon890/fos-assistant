@@ -87,7 +87,7 @@ class SavedLoginFillTest {
         when(saved.available()).thenReturn(true);
         when(judging.autoPress(any(), any(), any())).thenReturn(AutoPressResult.NONE);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
         when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         LoginScreenDigest digest = mock(LoginScreenDigest.class);
@@ -536,7 +536,6 @@ class SavedLoginFillTest {
         Optional<Judged> result = fill.card(entry, form, LoginStep.CREDENTIALS);
 
         assertThat(result).map(Judged::step).contains(LoginStep.DONE);
-        verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved).recordValuesUsed(OWNER, "naver.com");
     }
 
@@ -581,14 +580,13 @@ class SavedLoginFillTest {
     @Test
     @DisplayName("간편 로그인 방식만 있는 줄은 넣을 값이 없어 다시 요청에도 계정 로그인에도 넣지 않고 기록과 시도를 남기지 않는다")
     void methodOnlyRowIsNotFilled() {
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0,
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com",
             LoginMethod.provider("카카오로 로그인", "카카오", List.of()))));
 
         assertThat(fill.card(entry, form, LoginStep.CREDENTIALS)).isEmpty();
         assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, true)).isEmpty();
 
         verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
     }
 
@@ -611,7 +609,7 @@ class SavedLoginFillTest {
     @DisplayName("간편 로그인 방식을 기억했어도 자기 아이디와 비밀번호가 남은 줄은 계정 로그인에 그 값을 넣는다(바로 로그인 후보와 같은 조건)")
     void methodRowWithValuesIsFilled() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0,
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com",
             LoginMethod.provider("카카오로 로그인", "카카오", List.of()), true)));
 
         assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, false)).isPresent();

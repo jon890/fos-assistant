@@ -456,7 +456,6 @@ class LoginApprovalsTest {
         assertThat(state.approval()).isNull();
         verify(driver).reopen(browser(OWNER), tab);
         verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
-        verify(saved, never()).markAttempt(anyLong(), anyString());
     }
 
 

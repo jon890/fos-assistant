@@ -267,7 +267,7 @@ class SyntheticOrdersTest {
 
 
     private void prepare(int count, int ttlMs) {
-        UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
+        UserBrowser browser = UserBrowser.seat(7L, 1, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
         browser.markRunning("test", Instant.EPOCH);
         when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
@@ -291,7 +291,7 @@ class SyntheticOrdersTest {
 
     private List<Map<String, Object>> prepareScenario(String scenario, String stage, int count, List<String> history) {
         provideBook();
-        UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
+        UserBrowser browser = UserBrowser.seat(7L, 1, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
         browser.markRunning("test", Instant.EPOCH);
         when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
