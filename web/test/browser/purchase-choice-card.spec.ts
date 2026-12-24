@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
+import { touchProblems } from "./touch-targets.ts";
 import type {
   Locator,
   Page,
@@ -388,6 +389,9 @@ test("후보를 고르는 단계의 카드는 살 수 있는 후보만 고르게
         await expect(
           card.getByTestId("purchase-choice-options-done"),
         ).toBeEnabled();
+        expect(
+          await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+        ).toEqual([]);
       },
     },
   ]);

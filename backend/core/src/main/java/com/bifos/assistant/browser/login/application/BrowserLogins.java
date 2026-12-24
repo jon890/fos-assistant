@@ -33,6 +33,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
@@ -192,11 +196,71 @@ public class BrowserLogins {
         LoginCardState formState = offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
         String judgedTab = entry.judgedTab().tab();
         state = judgeNow ? judging.cardNow(entry, judgedTab, formState) : judging.card(entry, judgedTab, formState, false);
+        observeSiteDisplay(entry, state);
         // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
         watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
         return unpressed(entry, unfilled(entry, card));
+    }
+
+
+    private void observeSiteDisplay(LoginEntry entry, LoginCardState card) {
+        LoginTab tab = entry.judgedTab();
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (tab == null || entry.progress.submitted().isPresent() || entry.screenHeld || !LoginPages.readable(judgment)) {
+            return;
+        }
+        String site = card.provider() == null ? card.site() : card.provider().site();
+        if (site == null || !LoginSites.belongs(tab.loginHost(), site)) {
+            return;
+        }
+        CompletableFuture<?> read = driver.noteJudgedScreen(entry.userId, tab.tab(), site, tab.loginHost(), judgment);
+        if (read != null) {
+            entry.siteDisplayReads.putIfAbsent(tab.loginHost(), read);
+        }
+    }
+
+
+    /** 첫 카드가 이미 예약한 공개 확인만 로그인 잠금 밖에서 잠깐 기다린다. */
+    public void awaitSiteDisplay(Long userId, UUID key, String host) {
+        if (host == null) {
+            return;
+        }
+        LoginEntry entry = entries.get(key);
+        CompletableFuture<?> read = entry != null && Objects.equals(entry.userId, userId) ? entry.siteDisplayReads.get(host) : null;
+        if (read == null) {
+            read = driver.judgedDisplay(host);
+        }
+        if (read == null) {
+            return;
+        }
+        try {
+            read.get(SiteDisplayRefresh.CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unavailable) {
+            // 지금 보관한 표시로 카드를 연다.
+        }
+    }
+
+
+    /** 그 호스트의 공개 확인이 아직 끝나지 않았는가. */
+    public boolean displayPending(String host) {
+        CompletableFuture<?> read = driver.judgedDisplay(host);
+        return read != null && !read.isDone();
+    }
+
+
+    /** 그 카드에 연결한 전용 탭의 확인된 호스트다. 연결을 확인할 수 없으면 빈 값이다. */
+    public String displayHost(Long userId, UUID key, String site, boolean provider) {
+        LoginEntry entry = entries.get(key);
+        if (entry == null || !Objects.equals(entry.userId, userId)) {
+            return null;
+        }
+        ProviderStage stage = entry.provider;
+        LoginTab tab = provider ? stage == null ? null : stage.account : entry.tab;
+        return tab == null ? null : LoginSites.site(tab.loginHost()).filter(site::equals).map(ignored -> tab.loginHost()).orElse(null);
     }
 
 

@@ -6,7 +6,7 @@ export const themePack = {
   label: "살구",
   order: 3,
   sizes: {
-    "control-height": "2.5rem",
+    "control-height": "2.75rem",
     "corner-sm": "0.25rem",
     "corner-md": "0.5rem",
     "corner-lg": "0.875rem",

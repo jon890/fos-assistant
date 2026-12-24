@@ -15,7 +15,7 @@ Hermes 내부 지점에 새로 기대면 같은 커밋에서 `hermes_contract.py
 | [concurrency.md](concurrency.md) | profile 접두, 공유 listener 의 경계, 동시 실행 한도 | 동시 실행 한도나 listener 설정을 바꿀 때 |
 | [delegation.md](delegation.md) | 내장 delegation 의 자식 실행, 결과와 토큰 보완, 제한 시간, 취소 | 하위 에이전트와 위임 결과, 사용량 합계를 다룰 때 |
 | [tool-hooks.md](tool-hooks.md) | 관찰 도구 연결, 도구 호출 hook, MCP 도구 등록 이름과 결과 모양, MCP 서버 정지, 내장 승인 | fos-ctx 의 hook 이나 도구 승인, 도구 실패 처리를 고칠 때 |
-| [mcp-connectors.md](mcp-connectors.md) | 플러그인 MCP 서버에 값을 넘기는 길, 원격 MCP 서버의 헤더, 카탈로그 응답, 토스증권 REST 호출 한도 | 플러그인을 설치하거나 연결 값을 넘기는 길을 고칠 때 |
+| [mcp-connectors.md](mcp-connectors.md) | 플러그인 MCP 서버에 값을 넘기는 길, 원격 MCP 서버의 헤더, 도구 정의의 갱신, 카탈로그 응답, 토스증권 REST 호출 한도 | 플러그인을 설치하거나 연결 값을 넘기는 길을 고칠 때 |
 | [sandbox.md](sandbox.md) | 셸과 파일 도구가 도는 Docker 실행 공간, 컨테이너와 네트워크, 측정 결과 | 실행 공간 정책이나 그 안에서 도는 도구를 바꿀 때 |
 | [skills.md](skills.md) | 스킬을 profile 에 붙이는 방법, 스킬 커맨드와 API server | 스킬을 올리거나 스킬 커맨드를 고칠 때 |
 | [settings-api.md](settings-api.md) | 도구와 스킬, 승인 설정을 HTTP 로 쓰는 길, 적용 시점, toolset 과 웹 도구 | 에이전트의 도구 설정을 쓰는 코드를 고칠 때 |
