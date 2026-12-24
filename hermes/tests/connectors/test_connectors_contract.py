@@ -335,6 +335,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 problems.append("읽기 전용 표시와 READ 선언이 다르다: 서버만 읽기 전용 %s, 선언만 READ %s" % (
                     sorted(read_served - read_declared), sorted(read_declared - read_served)))
             # 식별자로 선언한 인자는 서버가 받는 인자여야 한다. 없는 이름의 선언은 아무것도 남기지 않는 죽은 글이다.
+            secret_names = {arg for spec in tools.values() for arg in spec.get("secret_arguments", [])}
             for tool, spec in tools.items():
                 _, top_args, all_args = served.get(tool, (False, set(), set()))
                 missing = sorted(set(spec.get("identifiers", [])) - top_args)
@@ -344,6 +345,10 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 unknown = sorted(set(spec.get("secret_arguments", [])) - all_args)
                 if unknown:
                     problems.append("secret_arguments 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, unknown))
+                # 한 도구에서 비밀인 값은 같은 이름으로 받는 다른 도구에서도 비밀이다. 한쪽만 선언하면 다른 쪽의 기록에 남는다.
+                undeclared = sorted((secret_names & all_args) - set(spec.get("secret_arguments", [])))
+                if undeclared:
+                    problems.append("다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: %s %s" % (tool, undeclared))
                 if "arg_labels" in spec:
                     labels = spec["arg_labels"]
                     normalized = loaded.get("tool_arg_labels", {}).get(tool) if loaded is not None else None
@@ -722,9 +727,17 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         self.assert_reported(problems, "secret_arguments 에 서버의 입력 스키마에 없는 인자가 있다: search_messages ['approvalNumber']")
 
     def test_secret_argument_in_the_server_schema_passes(self):
+        def mutate(value):
+            for tool in ("search_messages", "create_filter", "apply_labels_to_query"):
+                value["tools"][tool]["secret_arguments"] = ["query"]
+        self.assertEqual(self.broken_copy(self.edit_declaration(mutate)), [])
+
+    def test_secret_argument_left_out_of_another_tool_is_reported(self):
+        """한 도구가 비밀로 선언한 이름을 다른 도구도 받으면 그 도구의 기록에 같은 값이 남는다."""
         problems = self.broken_copy(self.edit_declaration(
             lambda v: v["tools"]["search_messages"].update(secret_arguments=["query"])))
-        self.assertEqual(problems, [])
+        self.assert_reported(
+            problems, "다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: apply_labels_to_query ['query']")
 
     def test_secret_field_not_marked_secret_is_reported(self):
         def mutate(value):
