@@ -414,6 +414,7 @@ Hermes 의 session 응답은 provider 를 주지 않는다([`hermes/docs/contrac
 그래서 그 파일이 있는 디렉터리는 컨테이너가 쓸 수 있게 붙인다. 검사와 e2e 는 `assistant.pricing.sync.cron` 을 `-` 로 두어 받기를 끈다.
 
 카탈로그가 없거나 읽히지 않아도 기동은 계속하고 금액만 비워 둔다.
+로컬 스택은 슬롯마다 자기 폴더에 가격표를 받는다([로컬 실제 검증](../../../../infra/local/README.md#사용-금액과-가격표)).
 
 ### 표시와 검증
 
