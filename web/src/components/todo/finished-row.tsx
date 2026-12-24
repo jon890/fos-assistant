@@ -86,7 +86,7 @@ function Detail({ item }: { item: FinishedItem }) {
         </p>
       ))}
       {inner.length > 0 ? <InnerLines lines={inner} /> : null}
-      {item.files && item.files.length > 0 ? (
+      {item.files.length > 0 ? (
         <Files
           files={item.files}
           conversationId={item.chat?.conversationId ?? null}

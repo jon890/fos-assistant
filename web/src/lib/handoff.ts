@@ -67,10 +67,10 @@ export type Handoff = {
   note?: string;
   /** 만료된 결제 인증 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내가 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
-  /** 넘겨받은 화면의 한 줄에 보일 비서 글이다(40자까지). 카드 제목과 알림에는 쓰지 않는다. 없으면 null 이거나 칸이 없다. */
-  guide?: string | null;
+  /** 넘겨받은 화면의 한 줄에 보일 비서 글이다(40자까지). 카드 제목과 알림에는 쓰지 않는다. 없으면 null 이다. */
+  guide: string | null;
   /** Control Plane 이 낸 넘기기의 사이트 이름이다. 플러그인 넘기기와 정하지 못한 넘기기는 null 이다. 넘겨받은 화면의 정해 둔 글에 붙인다. */
-  siteName?: string | null;
+  siteName: string | null;
   /** 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드면 null 이거나 칸이 없다. */
   closedReason?: LoginClosedReason | null;
   replacementId?: string | null;
@@ -332,27 +332,21 @@ export function safeHandoff(value: unknown): Handoff | null {
     ...(typeof row.originExecutionId === "number"
       ? { originExecutionId: won(row.originExecutionId) }
       : {}),
-    // 비서 글과 서버가 정한 사이트 이름은 넘겨받은 화면의 한 줄에 쓴다(handoff-screen 스펙 REQ7, REQ11). 칸이 없으면(옛 서버) 넣지 않는다
+    // 비서 글과 서버가 정한 사이트 이름은 넘겨받은 화면의 한 줄에 쓴다(handoff-screen 스펙 REQ7, REQ11).
     // 사이트 이름의 100자는 계약 HandoffView.siteName 의 maxLength 와 같다
-    ...optionalText(row, "guide", 80),
-    ...optionalText(row, "siteName", 100),
+    guide: shortText(row.guide, 80),
+    siteName: shortText(row.siteName, 100),
     ...loginClosure(row),
   };
 }
 
 /**
- * 선택 글 칸이다. 글이면 앞뒤 빈칸을 지우고 `max` 자로 자른다. 비었거나 글이 아니면 null 이고, 칸이 없으면 넣지 않는다. 글자 수는 서버
+ * 짧은 글 칸이다. 글이면 앞뒤 빈칸을 지우고 `max` 자로 자른다. 비었거나 글이 아니면 null 이다. 글자 수는 서버
  * (`HandoffGuides`, `HandoffView`)처럼 코드 포인트로 세어 이모지 같은 글자를 반으로 자르지 않는다.
  */
-function optionalText(
-  row: Record<string, unknown>,
-  key: "guide" | "siteName",
-  max: number,
-): Partial<Pick<Handoff, "guide" | "siteName">> {
-  if (!(key in row)) return {};
-  const value = row[key];
+function shortText(value: unknown, max: number): string | null {
   const text = typeof value === "string" ? value.trim() : "";
-  return { [key]: text ? Array.from(text).slice(0, max).join("") : null };
+  return text ? Array.from(text).slice(0, max).join("") : null;
 }
 
 /** 원 단위 금액 칸이다. 0 이상 정수가 아니면 없는 것으로 본다. */

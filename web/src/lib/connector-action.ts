@@ -52,21 +52,21 @@ export type ConnectorAction = {
   grantAllowed: boolean;
   /** 가려진 내용이 있어 승인할 수 없는 줄인가. 참이면 승인 단추를 그리지 않는다. */
   hiddenArgs: boolean;
-  /** 도구별 표시 이름이다. 옛 서버는 이 칸을 내지 않는다. */
-  argLabels?: Record<string, string>;
+  /** 도구별 표시 이름이다. 없으면 빈 객체다. */
+  argLabels: Record<string, string>;
   /** 승인하면서 이 대화에서 계속 허용할 수 있는 줄인가. 밖으로 나가는 도구는 거짓이다. */
   conversationGrantAllowed: boolean;
   /** 원고 저장 job 이 붙은 줄의 요약이다. 일반 줄은 null 이다. */
   contentDraft: ContentDraftSummary | null;
   /** 금융 줄의 저장 요약이다. 금융 줄이 아니면 null 이다. */
   financial: FinancialSummary | null;
-  /** 주문서 준비 줄(구매)의 카드 요약이다. 그 줄이 아니거나 옛 서버면 없거나 null 이다. */
-  checkout?: CheckoutSummary | null;
-  display?: PreparedDisplay | null;
-  /** 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 이름표다. 승인과 거절 응답과 옛 서버는 싣지 않는다 */
-  requestedBy?: AgentLabel | null;
-  /** 결과를 모르는 줄을 주인이 확인한 시각이다. 확인하지 않았거나 옛 서버면 없거나 null 이다 */
-  acknowledgedAt?: string | null;
+  /** 주문서 준비 줄(구매)의 카드 요약이다. 그 줄이 아니면 null 이다. */
+  checkout: CheckoutSummary | null;
+  display: PreparedDisplay | null;
+  /** 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 이름표다. 같은 에이전트의 줄이거나 승인과 거절의 응답이면 null 이다 */
+  requestedBy: AgentLabel | null;
+  /** 결과를 모르는 줄을 주인이 확인한 시각이다. 확인하지 않았으면 null 이다 */
+  acknowledgedAt: string | null;
   rootExecutionId?: number | null; // 그 줄을 띄운 실행 트리의 루트 번호. 대화 목록에서만 온다
   /** 승인한 실행이 브라우저 차례를 기다리는 모양이다. 승인 단추의 응답에만 있고 기다리지 않으면 null 이다(browser-lock 설계 「승인한 실행의 줄 서기」) */
   browserQueue?: BrowserQueue | null;
