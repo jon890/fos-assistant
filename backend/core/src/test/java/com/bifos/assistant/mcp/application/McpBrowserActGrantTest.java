@@ -9,7 +9,6 @@ import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.mockito.ArgumentMatchers.argThat;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -116,7 +115,7 @@ class McpBrowserActGrantTest {
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            mock(EarlierLoginCards.class), loginGuard, TestBrowserScopes.none(),
+            loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages());
     }
 

@@ -134,7 +134,7 @@ class BrowserLoginsRejectedTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
         LoginJudging judging = judge.judging(elements, cards, clock);
         LoginFill loginFill = new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)) {
             @Override
