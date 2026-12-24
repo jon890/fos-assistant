@@ -24,7 +24,7 @@ from .connector_manifest import (
     _entry_mode,
 )
 
-from .connector_output import (
+from .connector.binding.output import (
     _sandbox_prepare_connector_output,
 )
 

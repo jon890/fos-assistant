@@ -13,7 +13,7 @@
 | REQ2 | PR1 | `search_products` 가 빈 탭을 열어 처리기를 건 뒤 검색 주소 하나로 이동하고, 페이지에 처음 실린 상태 JSON 을 고정 식으로 꺼내 플러그인 안의 순수 함수가 결과로 바꾼다 |
 | REQ3 | PR1 | `get_product_detail` 이 주소를 「주소 분류」 표로 먼저 나누고(거절, 링크만, 열기), 스마트스토어·브랜드스토어와 가격비교 묶음만 탭을 열어 읽는다. 도구 층 테스트가 주소마다 탭 열기 횟수를 본다 |
 | REQ4 | PR1 | 모든 탭 열기가 같은 「화면 분류」 를 거친다. 로그인·캡차·기기 인증이면 아무것도 누르지 않고 탭을 남긴 채 그 종류의 오류로 끝난다 |
-| REQ5 | PR1 | `hermes/tests/test_connectors_contract.py` 에 도구 이름 모양, 설명 첫 문장의 영어 요지, 플러그인 사이 도구 이름 중복 검사를 더한다 |
+| REQ5 | PR1 | `hermes/tests/connectors/test_connectors_contract.py` 에 도구 이름 모양, 설명 첫 문장의 영어 요지, 플러그인 사이 도구 이름 중복 검사를 더한다 |
 | REQ6 | PR1 | 도구 선언에 범용 칸 `attended_only` 를 더한다. turn 을 열 때 실행 줄에 「사람이 없는 실행」 표식을 남기고, Control Plane 의 도구 판정이 그 트리의 호출을 거절한다 |
 | REQ7 | PR2 | 플러그인 결과의 `handoff` 칸을 fos-ctx `transform_tool_result` hook 이 Control Plane 에 알리고, 판정 줄에 적은 넘기기로 웹이 카드를 그린다. 알림은 `HANDOFF_REQUESTED`. 아래 「PR2 화면 넘기기」 |
 | REQ8 | PR2 | 「다 했어요」 가 정해 둔 글을 다음 메시지로 보내고, 사람이 보낸 turn 의 시작이 열린 넘기기를 닫는다. 플러그인은 다음 호출에서 남긴 탭을 닫는다. 닫는 때는 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 바꿨다(2026-11-28) |
@@ -408,7 +408,7 @@ PR3a 는 위험도 값과 직접 호출 거절, 모델 목록 숨김, 일반 실
 | `ConnectorActionBodies` | 암호화가 꺼지면 금융 줄과 구매 줄을 막는다 |
 | `ConnectorActionService` | 구매 줄도 금융 승인으로 보내고 허락을 거절한다 |
 | `ConnectorFinancialIntake.owns` | 같은 키의 구매 줄도 금융 준비가 맡는다 |
-| `ConnectorExecutionGuard`, 대시보드 `connector_guard.py`, `connector_prepare.py` | `CHECKOUT` 선언이면 `operations` 도구가 `PURCHASE` 다 |
+| `ConnectorExecutionGuard`, 대시보드 `connector/guard/core.py`, `connector_prepare.py` | `CHECKOUT` 선언이면 `operations` 도구가 `PURCHASE` 다 |
 | `ConnectorExecutionSnapshot`, `ConnectorExecutionCurrent` | 선언이 `CHECKOUT` 이면 승인 줄과 도구가 `PURCHASE` 여야 한다 |
 | `ConnectorConversationActionPurge` | 대화 삭제 뒤 당일 성공한 주문서 실행의 본문은 KST 날짜가 바뀔 때까지 보존한다 |
 | `ConnectorActionController`, `ConnectorFinancialSummaries` | 구매 줄에는 금융 요약 대신 주문서 요약(`checkout`)을 붙인다 |

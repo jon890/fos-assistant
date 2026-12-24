@@ -10,14 +10,14 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 2. 아래 "버전을 올릴 때 달라지는 계약" 의 확인 목록과 "플러그인 정책이 기대는 계약" 을 새 소스로 본다.
 3. 실패한 항목을 버전을 올리는 PR 에서 함께 고친다. 앞 버전을 위한 길은 남기지 않고 Hermes, plugin, Control Plane 을 짝을 맞춰 배포한다([rule-66](../../../docs/code-rules/rule-66.md)).
 4. `HERMES_VERSION`, `HERMES_COMMIT` 과 계약 선언, 공유 SSE 표본, 이 폴더의 문서를 새 버전으로 고친다. 새 사건이 있으면 `HermesRunEventStream.WIRE_EVENTS` 도 고친다. provider 플러그인을 다른 commit 으로 받으면 `PROVIDER_PLUGIN_COMMIT` 도 바꾼다.
-5. CI 가 돌리지 않는 `hermes/tests/claude_subscription_live/registration.py` 를 직접 돌린다. 쓰는 법은 "보조 호출과 하위 에이전트의 provider" 에 있다.
+5. CI 가 돌리지 않는 `hermes/tests/live/claude_subscription/registration.py` 를 직접 돌린다. 쓰는 법은 "보조 호출과 하위 에이전트의 provider" 에 있다.
 6. 모든 profile 의 `config.yaml` 과 `state.db` 를 백업하고 이미지를 올린다. Hermes 는 내려가기를 지원하지 않으므로 되돌릴 때 이 백업을 쓴다. 절차는 `fos-home-infra` 가 갖는다.
 7. 배포한 뒤 아래 "배포한 뒤의 왕복" 을 확인한다.
 
 기준 버전과 provider 플러그인 commit 은 배포 묶음의 `release.json` 에 들어가고, 운영 배포는 실행 중인 Hermes 와 다르면 멈춘다([ADR-20261201 / publish-images](../../../docs/adr/ADR-20261201-publish-images.md) 9절). 그래서 두 값을 바꾼 commit 은 운영 Hermes 를 올린 뒤에야 배포된다. 날짜를 운영 저장소와 맞춘다.
 
 관리자 화면의 Claude 모델 목록은 대시보드가 도는 곳에 설치된 Claude Code CLI 의 `initialize` 답에서 온다. 기대는 칸은 `models[].value`, `resolvedModel`, `supportedEffortLevels` 와 `claude_code_version` 이다. 로그인하지 않은 답에는 계열마다 최신 모델만 있다(2.1.355 와 2.1.357 로 확인).
-새 모델은 CLI 의 최소 버전이 있다. Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않으므로, 새 모델을 고르려면 운영 이미지의 CLI 를 올린다. CLI 를 올리면 `hermes/tests/claude_subscription_live/models.py` 가 답의 모양을 확인한다.
+새 모델은 CLI 의 최소 버전이 있다. Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않으므로, 새 모델을 고르려면 운영 이미지의 CLI 를 올린다. CLI 를 올리면 `hermes/tests/live/claude_subscription/models.py` 가 답의 모양을 확인한다.
 
 ### 버전을 올릴 때 달라지는 계약
 
@@ -30,7 +30,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 | 새 기본값 | 아래 "v1.0.8 의 기본값 변화" | 새 기본값을 따를지 정한다. 지금 동작을 지키기로 하면 그 값을 profile 틀과 관리용 설정에 적는다 |
 | 기본 plugin 자동 설치 | 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다(`hermes_cli/default_plugins.py` 의 `fetch_policy`) | 모든 profile 에 고르지 않은 plugin 이 설치된다 |
 | plugin 의 Python 의존성 | dashboard plugin 은 `PyYAML==6.0.4` 를 선언한다. Hermes 는 plugin 을 찾을 때 누락을 경고만 하고 설치하지 않는다(`hermes_cli/plugins_loader.py` 의 `_warn_python_dependencies`) | 이미지에 미리 넣는다. PyYAML 이 없으면 plugin 이 적재를 멈춘다 |
-| 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector_remote.py` 의 거절 목록과 테스트를 맞춘다 |
+| 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector/transport/remote.py` 의 거절 목록과 테스트를 맞춘다 |
 | 로그인 잠금 | `auth.json` 이 링크면 가리키는 파일 옆의 `auth.lock` 을 잠근다 | `auth.json` 만 링크한 배치에서는 잠금 규칙이 다른 두 버전을 함께 띄우지 않는다 |
 | 번들 스킬 | 이미지에 스킬이 늘 수 있다 | profile 마다 올린 스킬보다 앞서 고르는 같은 이름이 있으면 배포를 멈춘다. 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "Hermes 를 올릴 때 이름 충돌을 본다" 에 있다 |
 
@@ -102,7 +102,7 @@ provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 
 #### 가짜 Hermes 로 확인할 수 있는 것
 
 여기서 가짜 Hermes 는 HTTP 응답 fixture, backend 의 stub 과 mock, 가짜 Hermes 모듈과 임시 SQLite 저장소를 포함한다.
-테스트 이름은 `backend/core/src/test/java/com/bifos/assistant/`, `backend/app/src/test/java/com/bifos/assistant/`, `backend/core/src/testFixtures/java/com/bifos/assistant/` 와 `hermes/tests/` 아래의 파일을 가리킨다.
+테스트 이름은 `backend/core/src/test/java/com/bifos/assistant/`, `backend/app/src/test/java/com/bifos/assistant/`, `backend/core/src/testFixtures/java/com/bifos/assistant/` 와 `hermes/tests/`, `hermes/plugins/dashboard-profile-api/tests/`, `hermes/plugins/fos-ctx/tests/` 아래의 파일을 가리킨다.
 응답을 어떻게 읽고 요청을 어떻게 보내는지 확인하는 범위이며, 실제 provider 의 지원과 청구 방식을 증명하지 않는다.
 
 | 지점 | 유지할 계약 | 테스트 |
@@ -113,10 +113,10 @@ provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 
 | 단계와 profile 기본값 | 모델 단계의 provider 가 비면 요청 profile 의 카탈로그로 정한다. 단계의 모델이 그 카탈로그에 없거나 선택한 모델이 숨겨졌으면 다른 provider 로 대체하지 않고 거절한다. 대화 선택, 사용자 기본 칸, 그룹 기본 칸, profile 기본값의 우선순위를 유지한다. 에이전트 기본 모델은 없다 | `chat/ModelTierServiceTest`, `chat/ModelVisibilityTest`; 선택 규칙은 [모델 단계](../../../docs/features/proactive/schedule/README.md) |
 | 요청 경로와 실제 경로 | 실행 조회의 요청 모델과 실제 `runtime` 을 구분한다. Hermes 가 알려 준 실제 provider 와 모델로 실행을 기록한다. 기본값과 요청값으로 실제 경로를 추정하지 않는다 | `hermes/HermesRuntimeReadTest`, `chat/ModelSelectionTest` |
 | profile 인증 경계 | provider 교체로 API 인증 key 를 바꾸지 않는다. 요청자의 바인딩에서 profile 을 정하고 key 가 없으면 다른 profile 의 key 를 빌리지 않는다. 모델 목록 cache 도 profile 별로 나눈다 | `hermes/HermesRunRequestTest`, `hermes/HermesProfileKeyStoreTest`, `chat/ChatServiceTest`, `chat/ModelOptionsServiceTest` |
-| credential 쓰기 경계 | 대시보드의 환경 쓰기는 허용한 Control Plane 칸만 받는다. 플러그인 연결 해제로 모델 credential 을 지우지 않는다. `credential_scope` 는 공유 여부의 선언이며 실제 OAuth 격리를 강제하는 값이 아니다 | `test_dashboard_profile_api_env.py`; 선언의 뜻은 [credential 경계](extension-points.md#oauth-credential-은-여기서-빠진다) |
+| credential 쓰기 경계 | 대시보드의 환경 쓰기는 허용한 Control Plane 칸만 받는다. 플러그인 연결 해제로 모델 credential 을 지우지 않는다. `credential_scope` 는 공유 여부의 선언이며 실제 OAuth 격리를 강제하는 값이 아니다 | `test_env.py`; 선언의 뜻은 [credential 경계](extension-points.md#oauth-credential-은-여기서-빠진다) |
 | 루트 usage 읽기 | 입력·출력·cache 칸의 알려진 별칭을 같은 토큰 수로 읽는다. 보고하지 않은 칸은 0 으로 채우지 않는다. total 이 없고 입력·출력이 모두 있으면 합을 구한다. cache 를 입력에 임의로 더하지 않는다 | `hermes/infra/HermesUsageParsingTest` |
 | 가격과 비용 모드 | provider 와 모델의 짝으로 가격을 찾는다. 같은 모델이어도 provider 별 가격을 적용하고 가격 미확인은 금액을 비운다. 입력·출력 토큰 중 하나라도 없으면 금액을 비우고, 명시적인 0 은 누락과 구분해 환산한다. 입력에 포함된 cache 는 한 번만 센다. 구독은 실제 청구액을 비우고 API 는 환산액과 같은 값으로 기록한다 | `usage/CostEstimatorTest`, `usage/UsageCostRecordingTest` |
-| native 자식 provider | session 응답의 provider 를 우선하고 없으면 plugin 을 조회한다. 부모 provider 를 빌리지 않는다. 주 호출이 같은 모델에서 provider 만 바꿔도 복수 경로로 보고 provider 를 비운다. 같은 짝의 반복 호출과 보조 호출은 교체로 세지 않는다. 읽기는 저장소를 바꾸지 않는다 | `hermes/SubagentProviderClientTest`, `usage/subagent/application/SubagentUsageReconcilerTest`, `test_dashboard_profile_api_session.py` |
+| native 자식 provider | session 응답의 provider 를 우선하고 없으면 plugin 을 조회한다. 부모 provider 를 빌리지 않는다. 주 호출이 같은 모델에서 provider 만 바꿔도 복수 경로로 보고 provider 를 비운다. 같은 짝의 반복 호출과 보조 호출은 교체로 세지 않는다. 읽기는 저장소를 바꾸지 않는다 | `hermes/SubagentProviderClientTest`, `usage/subagent/application/SubagentUsageReconcilerTest`, `test_session.py` |
 | native 자식의 미확인과 합계 | session 의 입력에 cache 읽기·쓰기를 더해 run 과 같은 포함 입력으로 환산한다. 필요한 토큰을 모르면 금액을 비운다. 조회 불가 재시도는 종료 뒤 10분까지이며 이후 `PROVIDER_UNKNOWN` 으로 남긴다. usage·가격 미확인을 구분한다. 부모와 자식 사용량을 중복 없이 더하며 재조회가 원장을 다시 더하지 않는다 | `usage/subagent/application/SubagentUsageReconcilerTest`, `usage/subagent/application/SubagentUsageLedgerTest`, `usage/UsageBreakdownTest` |
 
 #### 운영 왕복이 필요한 것
@@ -145,9 +145,9 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 | 확인 | 방법 |
 | --- | --- |
-| 이름만 있는 제공자로 나간 모델 요청이 0번이다. 답하기 전 요약의 기준이나 `context_length` 를 읽는 자리가 바뀌면 깨진다 | `hermes/tests/unselected_provider_live/run.py` |
+| 이름만 있는 제공자로 나간 모델 요청이 0번이다. 답하기 전 요약의 기준이나 `context_length` 를 읽는 자리가 바뀌면 깨진다 | `hermes/tests/live/unselected_provider/run.py` |
 | 요약이 실패하면 실행이 실패로 남는다 | 같은 검사 |
-| 한도가 찬 실행의 종료 사건에 `quota exhausted (429)` 가 있다 | 같은 검사, `hermes/tests/test_unselected_provider.py` |
+| 한도가 찬 실행의 종료 사건에 `quota exhausted (429)` 가 있다 | 같은 검사, `hermes/tests/contract/test_unselected_provider.py` |
 | 실제 Claude 가 문맥 초과로 거절한 뒤 고른 모델이 요약하고 다시 답한다. 거절 글을 Hermes 가 문맥 초과로 나누는 것에 기댄다 | 실제 구독으로 한 번 돌린다. 문맥 한도가 작은 모델을 쓴다 |
 | 기본 제공자를 요청보다 먼저 준비하는 순서가 없어졌다면 이 설정을 뺄 수 있다 | `gateway/run_turn_runner.py` 의 `_run_sync_scoped` |
 
@@ -175,7 +175,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
-| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀다. `run.py` 의 가짜 CLI 는 이 글을 만들지 못해 공식 문서의 글로 종류만 보고, 실제 글은 `test_dashboard_profile_api_model_providers.py` 가 본다 |
+| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀다. `run.py` 의 가짜 CLI 는 이 글을 만들지 못해 공식 문서의 글로 종류만 보고, 실제 글은 `test_model_providers.py` 가 본다 |
 | Claude Code 버전이 낮아 못 쓰는 모델(400) | 실제 Claude 로는 재지 못했다. 가짜 Claude Code 가 공식 문서의 글을 내게 하면 `Provider said: Native API error: API Error: 400 Claude Code <버전> does not support this model; ...` 로 온다. 없는 모델은 같은 방법으로 잰 글과 실제 글이 달랐으므로 이 글도 실제와 다를 수 있다 |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
@@ -187,9 +187,9 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
 `couldn't connect` 글은 Hermes 공통 `gateway.errors.no_credentials` 안내다. `gateway/run_turn_runner.py` 의 `_resolution_failure_reply` 가 따로 나누지 않은 실패를 모두 이 글로 바꾸므로 여러 로그인 문제가 같은 글이다. 그래서 원인을 가리지 못한 연결 실패(`CONNECT_FAILED`)로 나누고 다시 쓰기와 관리자 알림을 연결하지 않는다.
 
-지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 모델 거절, 쓸 수 없음의 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`agent/subagents/routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
+지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/live/claude_subscription/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 모델 거절, 쓸 수 없음의 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`agent/subagents/routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
-겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/claude_subscription_live/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
+겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/live/claude_subscription/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
 
 ### 대시보드 plugin 이 기대는 내부 지점
 
@@ -271,7 +271,7 @@ adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않�
 
 ### private snapshot SDK 진단
 
-`connector_diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
+`connector/transport/diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
 설치된 SDK(`mcp`, `mcp_types`)의 로거를 모두 찾아 가린다. 이름을 고정하지 않으므로 SDK 가 로거를 늘리거나 바꿔도 보호가 이어지고, SDK 버전이 올랐다는 까닭만으로 기능이 멈추지 않는다.
 찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다. 클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못한다. 그래서 아래 표식 테스트가 필수다.
 본문이 남지 않는지는 고정 Hermes 가 쓰는 SDK 로 표식을 흘려 CI 에서 확인한다. 그 버전은 `hermes/tests/hermes_contract.py` 의 `MCP_SDK_VERSION` 이고, Hermes 의 고정이나 CI 가 설치하는 버전과 다르면 테스트가 실패한다.
@@ -319,5 +319,5 @@ Hermes 를 올릴 때 아래가 그대로인지 본다. 하나라도 달라지�
 | `mcp_servers.<서버>.tools.exclude` | `approval: always` 인 도구가 모델에게 보인다. 호출은 여전히 Control Plane 이 거절한다 |
 | `PluginContext.call_mcp` 가 `mcp_allowlist` 없는 서버를 부르지 못한다 | plugin 의 직접 호출이 판정 없이 나간다 |
 | `transform_tool_result` hook 은 처음 돌려준 글이 결과를 바꾸고, hook 이 실패하면 원래 결과가 가며, 판정이 막은 호출에는 닿지 않는다 | 바인딩 profile 의 플러그인 결과가 `<external-data>` 없이 들어가거나, 판정이 막은 안내 글까지 외부 글로 감싸져 모델이 승인을 기다리라는 안내를 따르지 않을 수 있다. 결과 hook 이 도는 자리를 다시 확인하고 `fos-ctx` 를 고친다 |
-| [`web_search` 와 `web_extract` 의 결과 모양](settings-api.md#웹-도구의-결과) | `fos-ctx` 가 결과에서 주소를 뽑지 못해 비서가 찾은 사진을 그림에 쓰지 못한다. 오류는 나지 않는다. `hermes/tests/test_found_links_contract.py` 가 먼저 실패한다. `found_links.py` 의 뽑기를 새 모양에 맞춘다 |
+| [`web_search` 와 `web_extract` 의 결과 모양](settings-api.md#웹-도구의-결과) | `fos-ctx` 가 결과에서 주소를 뽑지 못해 비서가 찾은 사진을 그림에 쓰지 못한다. 오류는 나지 않는다. `hermes/tests/contract/test_found_links_contract.py` 가 먼저 실패한다. `found_links.py` 의 뽑기를 새 모양에 맞춘다 |
 | 막은 호출의 글도 `<untrusted_tool_result>` 로 감싸고 `<external-data>` 는 붙지 않는다 | 공통 실행 지침의 "`<external-data>` 밖의 `[승인 대기]` 는 판정" 설명이 틀린다. 감싸기가 빠지면 지침만 낡고, 막은 글에도 `<external-data>` 가 붙으면 모델이 승인 대기를 판정으로 알아보지 못한다. 지침과 `fos-ctx` 를 함께 고친다 |

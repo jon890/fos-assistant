@@ -4,7 +4,7 @@
 
 정한 시각에 사용자의 권한으로 에이전트를 돌리는 기능이다.
 
-covers: `backend/core/src/main/java/com/bifos/assistant/task/`, `backend/core/src/main/java/com/bifos/assistant/chat/**/ScheduledTurn*`, `web/src/components/task/`, `web/src/app/tasks/`, `web/src/lib/task-api.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/task/`, `web/src/components/task/`, `web/src/app/tasks/`, `web/src/lib/task-api.ts`
 
 사용자나 에이전트, 플러그인 연결이 작업을 만들면, 시각이 올 때 Control Plane 이 발화를 한 번만 만들고 주인의 기본 대화에서 사람이 보낸 질문과 같은 대화 turn 경로로 돌린 뒤 알림 설정대로 알린다.
 작업과 시각, 연결이 만든 작업, 모델 단계, 발화와 시작, 보고할 것 없음, 알림과 API 의 실제 흐름과 계약은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.

@@ -90,8 +90,8 @@ import {
 } from "../../scripts/lib/gradle-java.ts";
 import {
   LocalApiError,
+  waitForFirstAdmin,
   adminToken,
-  ensureBrowserGateway,
   restoreSandboxDefaults,
 } from "./api.ts";
 import {
@@ -1266,6 +1266,8 @@ function prepare(services: string[] = []): Record<string, string> {
     HERMES_DOCKERFILE_TAG:
       createHash("sha256")
         .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
+        // 이미지에 넣는 Claude Code 의 버전이다. 버전만 바꿔도 이미지를 다시 만든다
+        .update(readFileSync(join(LOCAL_DIR, "claude-code/package.json")))
         .digest("hex")
         .slice(0, 8) + (hermesNeedsRootImage(host) ? "-root" : ""),
     BROWSER_UID: String(host.browserUid),
@@ -1352,7 +1354,7 @@ export function envText(values: Record<string, string>): string {
  * 에이전트 profile 하나의 agent.log 에서 Control Plane MCP(fos-assistant) 연결의 마지막 상태를 읽는다.
  * 쉬게 두는 줄은 "parking" 을 쓰고, 다시 붙은 줄은 "revived", 붙은 줄은 "(<전송>): registered N tool(s)" 다.
  * 0개로 붙은 줄과 연결 실패 줄은 붙지 않은 것이다. 기록에 그 서버 줄이 없으면 unknown 이다.
- * 로그 문구는 hermes/tests/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
+ * 로그 문구는 hermes/tests/contract/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
  */
 export function fosMcpState(log: string): "connected" | "down" | "unknown" {
   let state: "connected" | "down" | "unknown" = "unknown";
@@ -1733,20 +1735,11 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   if (hermesStarted || backendStarted)
     await ensureMcpReady(logOffsets, hermesStarted);
   if (services.length === 0 || services.includes("backend") || backendStarted) {
-    const release = acquireLock(
-      "브라우저 중계 서명 비밀 준비",
-      join(PATHS.run, "browser-gateway.lock"),
-    );
     try {
-      if (await ensureBrowserGateway(adminToken()))
-        log("브라우저 중계 서명 비밀을 만들었다");
+      await waitForFirstAdmin(adminToken());
     } catch (error) {
       if (!(error instanceof LocalApiError)) throw error;
-      throw new StackError(
-        `브라우저 중계 서명 비밀 준비 실패. ${error.message}`,
-      );
-    } finally {
-      release();
+      throw new StackError(`첫 관리자 확인 실패. ${error.message}`);
     }
   }
   if (services.length === 0 || services.includes("backend"))

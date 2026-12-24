@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -40,6 +41,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -49,11 +51,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicReference;
@@ -166,6 +170,24 @@ class BrowserLoginsTest {
             credentials.wipe();
             return SaveOutcome.SAVED;
         });
+    }
+
+
+    @Test
+    @DisplayName("카드는 공개 표시를 750밀리초까지만 기다리고 시간이 지나도 공개 확인은 계속한다")
+    void limitsWaitForPublicDisplay() throws Exception {
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<Void> unfinished = mock(CompletableFuture.class);
+        when(unfinished.get(750, TimeUnit.MILLISECONDS)).thenThrow(new TimeoutException());
+        logins.entry(OWNER, key).orElseThrow().siteDisplayReads.put("nid.naver.com", unfinished);
+
+        logins.awaitSiteDisplay(OWNER, key, "nid.naver.com");
+
+        verify(unfinished).get(750, TimeUnit.MILLISECONDS);
+        verify(unfinished, never()).cancel(true);
+        verify(unfinished, never()).cancel(false);
     }
 
 
@@ -913,7 +935,7 @@ class BrowserLoginsTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 3, "username", "password"), LoginForm.Progress.FRESH));
         logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", USER, "password", "wrong"));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2}");
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 3, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")),
             List.of())));
@@ -976,9 +998,14 @@ class BrowserLoginsTest {
             .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
         });
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
-        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, first));
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, first, ORIGIN));
+        assertThat(judgedApproval(key, 5).approval()).as("승인을 기다리는 카드").isNotNull();
         logins.screen(OWNER, key, STUCK, ORIGIN);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(page(20, "검색")));
 
         assertThat(logins.done(OWNER, key).notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
@@ -1355,7 +1382,7 @@ class BrowserLoginsTest {
             List.of());
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(page));
         judge.answer.set("""
-            {"login": true, "stage": "credentials", "username": 1, "password": 2, "submit": 3, "providers": [{"n": 4, "site": "kakao.com"}]}""");
+            {"login": true, "stage": "credentials", "username": 1, "passwordField": 2, "submit": 3, "providers": [{"n": 4, "site": "kakao.com"}]}""");
         UUID key = UUID.randomUUID();
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(1);
@@ -1487,5 +1514,247 @@ class BrowserLoginsTest {
         now = now.plus(BrowserLogins.LIFETIME).plusSeconds(1);
         logins.expire();
         assertThat(logins.view(OWNER, idle, STUCK).tab()).as("마지막 요청부터 10분이 지나 기록이 닫혔다").isEqualTo(STUCK);
+    }
+
+
+    @Test
+    @DisplayName("카드로 낸 값이 틀려 원격 화면에서 직접 로그인한 뒤 「다 했어요」 의 판단이 두 번 실패하고 카드 읽기가 끝을 봐도, 틀린 카드 값이 아니라 원격 화면에서 받은 값을 저장한다")
+    void viewSavesCapturedValuesAfterFailedDone() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        LoginValues wrong = values("username", USER, "password", "wrong-pass");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(wrong)))
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 확인해 주세요\"}");
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, wrong, 41L));
+        logins.screen(OWNER, key, STUCK, 41L);
+        onSubmit.get().accept(values("username", USER, "password", SECRET));
+        LoginScreenDigest home = new LoginScreenDigest("https://www.naver.com/", "네이버", 10, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "a", "", "", "메일")), List.of());
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(home));
+        judge.answer.set("판단 실패");
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> logins.done(OWNER, key)).isInstanceOf(ApiException.class);
+        }
+        assertThat(savedValues).as("끝을 보기 전에는 저장하지 않는다").isEmpty();
+
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(new LoginScreenDigest(home.url(), home.title(), 11, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
+        LoginCardState card = logins.view(OWNER, key, STUCK, 41L);
+        for (int i = 0; i < 5 && card.step() != LoginStep.DONE; i++) {
+            // 카드 읽기는 화면이 1초 그대로일 때 판단한다
+            now = now.plusSeconds(1);
+            card = logins.view(OWNER, key, STUCK, 41L);
+        }
+
+        assertThat(card.step()).as(card.toString()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    /** 카드로 값을 내 {@code step} 단계가 된 뒤, 제출을 감지하지 못하는 방법으로 로그인하려고 원격 화면을 연다. */
+    private UUID screenWithoutCapture(LoginStep step, String answer, String... kinds) {
+        UUID key = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", "card-pass");
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(saved.available()).thenReturn(true);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(step, form("https://nid.naver.com/after", 2, kinds), submitted(LoginStep.CREDENTIALS)));
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+        judge.answer.set(answer);
+        List<LoginScreenDigest.Element> fields = step == LoginStep.CREDENTIALS
+            ? List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"))
+            : List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호"));
+        when(elements.digest(eq(OWNER), anyString()))
+            .thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/after", "로그인", 5, List.of(), fields, List.of())));
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, first, ORIGIN));
+        // 처음 본 화면은 1초 그대로인 뒤에 판단하므로 두 번 읽는다
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).step()).as("화면을 열기 전에 보던 카드")
+            .isEqualTo(step == LoginStep.CREDENTIALS ? LoginStep.WRONG : step);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        return key;
+    }
+
+
+    private static LoginScreenDigest page(double origin, String text) {
+        return new LoginScreenDigest("https://www.naver.com/", "네이버", origin, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", text)), List.of());
+    }
+
+
+    private LoginCardState readUntilDone(UUID key) {
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(page(20, "검색")));
+        LoginCardState card = logins.view(OWNER, key, STUCK, ORIGIN);
+        for (int i = 0; i < 5 && card.step() != LoginStep.DONE; i++) {
+            now = now.plusSeconds(1);
+            card = logins.view(OWNER, key, STUCK, ORIGIN);
+        }
+        return card;
+    }
+
+
+    private static final String WRONG = "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}";
+
+
+    @Test
+    @DisplayName("카드로 낸 값이 틀린 뒤 원격 화면에서 제출을 감지하지 못하는 방법으로 로그인하면, 카드 읽기가 끝을 봐도 틀린 값을 저장하지 않고 값을 다시 묻는다")
+    void viewAsksAgainWhenScreenLoginWasNotCaptured() {
+        UUID key = screenWithoutCapture(LoginStep.CREDENTIALS, WRONG, "username", "password");
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).notice()).as("다음 읽기도 같은 칸이다").isEqualTo("reenter");
+
+        logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET), ORIGIN);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("틀린 값을 낸 뒤 원격 화면의 QR 확인을 기다리는 단계를 거쳐 「다 했어요」 로 끝나도 틀린 값을 저장하지 않고 값을 다시 묻는다")
+    void doneAsksAgainAfterHumanStepOnScreen() {
+        UUID key = screenWithoutCapture(LoginStep.CREDENTIALS, WRONG, "username", "password");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"휴대폰으로 QR 을 찍어 주세요\"}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(page(10, "QR")));
+        assertThat(logins.done(OWNER, key).step()).isEqualTo(LoginStep.HUMAN);
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(page(20, "검색")));
+
+        assertThat(logins.done(OWNER, key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("틀린 값을 낸 뒤 원격 화면에서 다시 로그인하고 인증번호만 카드로 내 끝나면 앞서 낸 틀린 값을 저장하지 않는다")
+    void codeAfterScreenLoginDoesNotSaveOldValues() {
+        UUID key = screenWithoutCapture(LoginStep.CREDENTIALS, WRONG, "username", "password");
+        LoginValues code = values("code", "123456");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(code)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 5), submitted(LoginStep.CODE)));
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(page(20, "검색")));
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, code, ORIGIN));
+
+        assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("틀린 값을 낸 뒤 비밀번호를 확인하기 전의 퍼즐 화면에서 원격 화면을 열어 감지하지 못하는 방법으로 로그인하면 틀린 값을 저장하지 않고 값을 다시 묻는다")
+    void puzzleBeforePasswordCheckDoesNotSaveCardValues() {
+        UUID key = screenWithoutCapture(LoginStep.HUMAN, "{\"login\": true, \"stage\": \"human\", \"message\": \"퍼즐을 맞춰 주세요\"}");
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 카드 값을 받아 휴대폰 승인을 기다리는 중에 원격 화면으로 마치면 받아들여진 카드 값을 저장한다")
+    void approvalAfterCardValuesStillSavesThem() {
+        UUID key = screenWithoutCapture(LoginStep.HUMAN, "{\"login\": true, \"stage\": \"approval\", \"message\": \"휴대폰에서 승인해 주세요\"}");
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/card-pass");
+    }
+
+
+    @Test
+    @DisplayName("사이트가 카드 값을 받아 인증번호를 묻는 중에 원격 화면으로 마치고 카드 읽기가 끝을 보면 받아들여진 카드 값을 저장한다")
+    void acceptedCardValuesAreStillSaved() {
+        UUID key = screenWithoutCapture(LoginStep.CODE, "{\"login\": true, \"stage\": \"code\", \"code\": 1}", "code");
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/card-pass");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 받은 옛 값이 남아 있어도 그 뒤 카드로 새로 낸 값으로 로그인하면 새로 낸 값을 저장한다")
+    void newerCardValuesWinOverCapturedOnes() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        onSubmit.get().accept(values("username", USER, "password", "old-screen-pass"));
+        LoginValues retry = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(retry)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, retry));
+
+        assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("접힌 카드의 뒤 따라가기가 판단하는 중에 누른 「다 했어요」 는 거절하지 않고 기다렸다가, 따라가기가 끝나면 이어서 판단해 한 번만 저장하고 끝난다")
+    void doneWaitsForTheRunningFollow() throws Exception {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        logins.screen(OWNER, key, STUCK, 41L);
+        onSubmit.get().accept(values("username", USER, "password", SECRET));
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.pressedKind = LoginCardMarks.CREDENTIALS;
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<LoginCardState> done = pool.submit(() -> logins.done(OWNER, key));
+
+            assertThatThrownBy(() -> done.get(300, TimeUnit.MILLISECONDS)).as("따라가는 동안은 거절도 답도 하지 않는다").isInstanceOf(TimeoutException.class);
+            assertThat(savedValues).isEmpty();
+            entry.lock.lock();
+            try {
+                entry.pressedKind = null;
+            } finally {
+                entry.lock.unlock();
+            }
+
+            assertThat(done.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.DONE);
+            assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+            verify(elements).ended(eq(OWNER), any(), any());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
+    @DisplayName("앞선 판단이 기다리는 상한까지 끝나지 않으면 잠금을 쥐지 않은 채 돌아온다")
+    void settleWaitGivesUpWithoutTheLock() {
+        LoginEntry entry = new LoginEntry(OWNER, now);
+        entry.pressedKind = LoginCardMarks.CREDENTIALS;
+
+        assertThat(entry.lockSettled(Duration.ofMillis(50))).isFalse();
+        assertThat(entry.lock.isLocked()).isFalse();
+
+        entry.finished = true;
+        assertThat(entry.lockSettled(Duration.ofMillis(50))).as("로그인이 끝났으면 접힌 표시를 기다리지 않는다").isTrue();
+        entry.lock.unlock();
     }
 }

@@ -132,7 +132,7 @@ class BrowserLoginsLoopTest {
     @Test
     @DisplayName("로그인 탭이 로그인 호스트를 벗어나도 판단이 아이디와 비밀번호 화면이라고 보면 끝이 아니고 값 받기 카드다")
     void leavingLoginHostIsNotDoneByItself() {
-        answer.set("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+        answer.set("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         LoginEntry entry = submittedEntry();
 
         LoginCardState state = logins.applied(entry, moved(entry, LoginStep.LEFT));

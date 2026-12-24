@@ -1,5 +1,11 @@
 import { expect, test } from "./fixtures.ts";
 import { progressLine } from "./helpers.ts";
+import {
+  LARGE_TEXT_WAYS,
+  largeTextProblems,
+  type LargeTextWay,
+} from "./large-text.ts";
+import { touchProblems } from "./touch-targets.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -280,6 +286,10 @@ test("마지막 카드를 확인하지 못했으면 카드를 고르기 전까�
   await expect(section.getByTestId("purchase-approval-approve")).toBeDisabled();
   await section.getByTestId("purchase-approval-card").selectOption(CARD_A);
   await expect(section.getByTestId("purchase-approval-approve")).toBeEnabled();
+  // 결제 단추와 그 옆의 직접 결제, 그만두기가 서로의 자리를 받지 않는다.
+  expect(
+    await touchProblems(page, '[data-testid="purchase-approval"]'),
+  ).toEqual([]);
 });
 
 test("주문서 금액이 바뀌어 개정이 오르면 옛 승인을 거절받고 새 금액과 다시 확인 안내를 서버 기본값으로 보인다 @both", async ({
@@ -437,3 +447,14 @@ test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 �
     "40,800원 결제",
   );
 });
+
+for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+  test(`${way}: 최종 결제 확인 카드의 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
+    page,
+  }) => {
+    await openWith(page, offer(approval()), () => ({
+      status: 500,
+      json: { code: "INTERNAL_ERROR" },
+    }));
+    expect(await largeTextProblems(page, way)).toEqual([]);
+  });

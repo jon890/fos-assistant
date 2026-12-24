@@ -18,7 +18,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `POST /api/connectors/<id>/call` | Control Plane 이 본문에 넣은 값으로 그 플러그인의 선택지, 연결 확인, 브리핑 줄 도구를 한 번 부른다 | `{tool, values, oauth_token_url?}`. `oauth_token_url` 은 단추 연결을 선언한 플러그인의 `values` 와만 받고 그 통로 주소를 `token_env` 로 넣는다. 대기 중 확인이면 `exchange` 에 보낸 대기 표식 주소다. 없으면 통로 주소는 빈 값이다. 앞 서버의 `owner_browser` 칸은 무시한다. 보관 파일을 읽던 `{tool, vault}` 와 `oauth` 는 받지 않는다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}` | 400 본문 모양 |
 | `POST /api/connectors/<id>/execute` | Control Plane 이 승인한 호출을 그 profile 의 값과 받은 인자로 한 번 실행한다 | `{profile, hermes_tool, args}` 와 선택 `values`, `oauth_token_url`. 새 Control Plane 은 그 연결의 값을 `values` 로 넣고, 그때는 Hermes 쪽 파일을 읽지 않으며 금융 준비의 scope 값 다시 읽기도 하지 않는다. 중계 정의 바인딩은 `values` 가 없으면 실행하지 않는다(`unavailable`). 중계 주소는 본문으로 받지 않고 설치한 서버 정의에서 읽는다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}`. 도구를 찾아 부른 응답에는 부르기 직전 `tools/list` 의 `read_only`(그 도구의 `readOnlyHint` 가 참인가)를 더한다 | 504 실행됐는지 모른다 |
 | `POST /api/connectors/<id>/events` | 사건 감지를 선언한 플러그인의 조회 도구를 그 profile 의 값으로 불러 새 항목을 낸다 | `{profile, since}` 와 선택 `values`, `oauth_token_url`. `since` 는 0 이상의 정수 초다. 값의 자리는 `execute` 와 같다 | `{ok: true, items: [{id, received_at, labels}], truncated}` 또는 `{ok: false, error: <공통 어휘>}` | 404 사건 감지를 선언하지 않았거나 설치하지 않은 플러그인 |
-| `POST /api/connectors/<id>/prepare` | Control Plane 이 금융 준비를 위해 그 플러그인의 준비 도구(`execution_guard.prepare_tool`)를 한 번 부른다. 주문을 보내지 않는다. `hermes_tool` 이 상품 고르기 카드 도구(`execution_guard.offer_tool`)면 그 도구를 `args` 그대로 한 번 부르고 결과의 모양만 본다(`connector_offer_validation.py`, 시간 제한은 `execute` 와 같다) | `{profile, hermes_tool, args}` | `{ok: true, result: {v, executionArgs, summary}}`, 상품 고르기 카드 도구면 `{ok: true, result: <카드 원문>}`. 또는 `{ok: false, error: <공통 어휘>, stage, code}`. `stage` 는 멈춘 검사의 고정 단계 코드, `code` 는 플러그인이 선언한 오류 코드나 SDK 입력 거절 코드이고 없으면 `-` 다. 준비 도구가 선언된 코드로 거절했고(`stage` 가 `prepare_tool`) 그 코드의 복구 어휘와 허용한 정수와 boolean 세부 값이 있으면 `recovery`, `details` 에 싣는다. 인자, 계좌, 원격 응답은 싣지 않는다. Control Plane 은 `prepare_tool` 의 선언 코드, 복구 어휘와 세부 값만 모델에게 전하고 나머지는 로그에만 남긴다([ADR-20261013 / financial-order-opening](../../../docs/adr/ADR-20261013-financial-order-opening.md)) | 409 금융 보호 맥락을 확인하지 못했다. 504 시간 제한을 넘겼다 |
+| `POST /api/connectors/<id>/prepare` | Control Plane 이 금융 준비를 위해 그 플러그인의 준비 도구(`execution_guard.prepare_tool`)를 한 번 부른다. 주문을 보내지 않는다. `hermes_tool` 이 상품 고르기 카드 도구(`execution_guard.offer_tool`)면 그 도구를 `args` 그대로 한 번 부르고 결과의 모양만 본다(`connector/guard/offer_validation.py`, 시간 제한은 `execute` 와 같다) | `{profile, hermes_tool, args}` | `{ok: true, result: {v, executionArgs, summary}}`, 상품 고르기 카드 도구면 `{ok: true, result: <카드 원문>}`. 또는 `{ok: false, error: <공통 어휘>, stage, code}`. `stage` 는 멈춘 검사의 고정 단계 코드, `code` 는 플러그인이 선언한 오류 코드나 SDK 입력 거절 코드이고 없으면 `-` 다. 준비 도구가 선언된 코드로 거절했고(`stage` 가 `prepare_tool`) 그 코드의 복구 어휘와 허용한 정수와 boolean 세부 값이 있으면 `recovery`, `details` 에 싣는다. 인자, 계좌, 원격 응답은 싣지 않는다. Control Plane 은 `prepare_tool` 의 선언 코드, 복구 어휘와 세부 값만 모델에게 전하고 나머지는 로그에만 남긴다([ADR-20261013 / financial-order-opening](../../../docs/adr/ADR-20261013-financial-order-opening.md)) | 409 금융 보호 맥락을 확인하지 못했다. 504 시간 제한을 넘겼다 |
 | `POST /api/connectors/<id>/tools` | 표준 플러그인(`schema: 3`)의 연결 확인. Control Plane 이 본문에 넣은 값으로 MCP 서버에 붙어 `tools/list` 만 받는다. 도구는 부르지 않는다 | `{values}`. `values` 에는 `call` 과 같이 `oauth_token_url` 을 더할 수 있다. 시간 제한과 동시 한도는 `call` 과 같다 | `{ok: true, tools: [{name, read_only}]}`. `read_only` 는 `readOnlyHint` 가 참일 때만 참이다. 붙지 못하면 `{ok: false, error: "unavailable"}`, 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다 | 400 `schema: 3` 이 아닌 플러그인, 본문 모양 |
 | `GET /api/connectors?profile=<p>` | 플러그인의 상태를 읽는다 | query `profile` | `{profile, policy_hook, connectors: [{plugin, enabled, configured, mode, skipped_skills?}]}`. 설치된 항목의 `mode` 는 항상 `bind` 다. 설치 항목은 `skipped_skills: [{name, reasons}]` 도 낸다(에이전트용 스킬 선언이 없으면 빈 목록. 지금 profile 기준으로 빠진 스킬과 까닭. 계산이 실패하면 칸을 뺀다) | 401 관리 표식과 플러그인 표식이 모두 없다 |
 | `PUT /api/connectors` | profile 에 플러그인을 붙이고 뗀다 | `enabled: true` 는 `{profile, plugin, enabled: true, bind: {vault, 값의 자리}, sandbox_owner?, owner_browser?}` 이며 `bind.vault` 와 값의 자리 하나가 필수다. Control Plane 이 그 에이전트의 `sandbox_owner` 를 함께 보낸다. `owner_attachments_env` 를 선언한 플러그인은 `sandbox_owner` 가 필요하다. `owner_output_env` 를 선언한 플러그인은 `sandbox_owner` 와 `connector_output_root` 가 있고 profile 에 실행 공간 정책이 적용될 때만 출력 디렉터리를 받고, 아니면 빈 값으로 붙는다. 떼면 그 디렉터리를 지운다. 앞 서버가 보낸 `owner_browser`는 형식만 확인하고 저장하지 않는다. 선언하지 않은 플러그인은 이 값을 쓰지 않는다. `enabled: false` 는 `{profile, plugin, enabled: false, sandbox_owner?}` 로 바인딩을 뗀다. 붙이기와 떼기는 실행 공간 주인을 받으면 기존 docker 셸의 설치본 마운트를 갱신한 뒤 스킬을 정리한다. Control Plane 은 로컬 플러그인에 `bind: {vault, values_url}` 을 보내 값 없는 중계 정의를 쓰게 한다. 칸 있는 원격 플러그인에는 `bind: {vault, relay_url}` 을 보내고, plugin 은 그 Control Plane 중계 주소를 가리키는 헤더 없는 정의(`{url, headers: {}, strict_redirect_headers: true, enabled: true}` 와 manifest 의 `tools.exclude`)를 쓰고 `.env` 사본을 지우며 이름 대응에 `credential: true` 를 둔다. 중계 주소는 http(s) 이고 경로의 끝이 `/internal/connector-relay/r<숫자>.<패딩 없는 base64url>` 이며 그 앞 경로 조각은 8개까지다. 칸이 없는 원격 플러그인과 로컬 플러그인은 `relay_url` 을 받지 않는다. 그 밖의 원격 플러그인(칸이 없거나 중계 대상이 아닌 것)에는 `bind: {vault, values}` 를 보내 그 값으로 `.env` 사본을 쓴다. 보관 파일로 설치하던 `bind.vault` 만의 요청은 받지 않는다. 응답의 `bind` 에는 `values` 와 `relay_url` 을 넣지 않는다 | `{profile, plugin, enabled, changed, restart_required, plugin_updated, reload_pending}`. 붙이기는 `skipped_skills: [{name, reasons}]` 도 낸다(빠진 에이전트용 스킬과 까닭, 이름 순, "바뀐 것 없음" 에도 있다). 떼기와 옛 대시보드 plugin 은 이 칸을 내지 않는다. 바인딩의 서버와 스킬, 기존 docker 셸 설정을 갱신한다 | 400 값의 자리가 없거나 플러그인 방식과 맞지 않는다, `relay_url` 모양이 틀렸거나 로컬 플러그인이나 칸이 없는 원격 플러그인이다, `enabled: true` 인데 `bind.vault` 가 없거나 `owner_browser` 가 문자열이 아니거나 중계 주소 모양이 아니다. 401 표식. 409 운영자 설정과 충돌한다, 사진 도구에 실행 공간 정책이 없거나 profile 에 적용되지 않는다, `owner_attachments_env` 를 선언한 플러그인에 실행 공간 정책이 없거나 그 주인의 첨부 디렉터리를 링크 없이 확인하지 못했다, `sandbox_required` 를 선언한 플러그인을 붙이는데 profile 에 실행 공간 정책이 적용되지 않는다. 실행 공간 사유의 409 는 본문 `code` 가 `sandbox_unavailable` 이고, 운영자 설정 충돌은 그 `code` 를 넣지 않는다. 400 그 플러그인에 `sandbox_owner` 가 없다 |
@@ -55,7 +55,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 
 - 결과는 실행 파일이 바뀔 때까지 메모리에 둔다. 목록이 아직 없는 요청은 최대 2초 기다리고, 넘으면 `modelsRead: false` 로 답한다. 읽기 자체의 제한은 10초다.
 - 실행 파일이 없거나, 시간이 넘거나, 답의 모양이 다르면 마지막 목록과 `modelsRead: false` 를 내고 1분 뒤 요청부터 다시 읽는다. 선언은 빼지 않는다. 빼면 이미 정한 단계의 실행까지 막힌다.
-- 실제 Claude Code 의 답은 CI 가 `hermes/tests/claude_subscription_live/models.py` 로 확인한다.
+- 실제 Claude Code 의 답은 CI 가 `hermes/tests/live/claude_subscription/models.py` 로 확인한다.
 
 ### provider 등록 확인
 
@@ -192,7 +192,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - 값이 없는 선택 칸은 설치할 때 서버 정의에 빈 값을 명시한다. Hermes 는 빈 변수의 참조를 그대로 남기기 때문이다
 
 **`assistant.json` 이 없는 플러그인은 카탈로그에 `schema: 3` 으로 낸다**([ADR-20261101 / plugin-without-assistant-json](../../docs/adr/ADR-20261101-plugin-without-assistant-json.md)).
-선언은 `connector_standard.py` 가 manifest 와 MCP 정의에서 만들고, 그 뒤 검증은 `assistant.json` 과 같다.
+선언은 `connector/declaration/standard.py` 가 manifest 와 MCP 정의에서 만들고, 그 뒤 검증은 `assistant.json` 과 같다.
 
 - 제목은 manifest 의 `displayName`, 없으면 `name` 이다. 설명은 `description` 이다
 - 로컬 서버의 `env` 는 `${이름}` 이면 필수 칸, `${이름:-}` 이면 선택 칸이 된다. 다른 값이 하나라도 있으면 카탈로그에서 뺀다. 원격 서버는 헤더 값의 `${이름}` 마다 필수 칸이다
@@ -262,10 +262,11 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 교체 직후 예외가 난 파일도 복원하고, 한 파일의 복원이 실패해도 나머지 파일을 계속 복원한다.
 복원 실패 로그에는 예외 종류만 남긴다. 여러 파일 전체의 교체는 원자적이지 않으며 프로세스 강제 종료나 지속적인 디스크 오류는 복원을 막을 수 있다.
 
-설정만 새 정의로 남았으면 재설치가 소유 기록을 복구할 수 있다.
-기존 바인딩 소유 기록이 있고, 현재 서버 설정이 이번 요청으로 만들 새 정의와 정확히 같으며, 기록과의 차이가 plugin이 관리하는 `tools.exclude`뿐인 경우다.
-이때 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
-소유 기록 부재나 command, args, env, enabled, 다른 tools 설정의 차이는 계속 409다.
+설정을 소유 기록보다 먼저 쓰므로, 그 사이에 멈추면 설정에만 새 정의가 남는다. 현재 서버 설정이 이번 요청으로 만들 새 정의와 정확히 같으면 재설치가 이어서 쓴다. 소유 기록이 없거나 옛 정의여도 받는다.
+소유 기록이 옛 정의였으면 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
+설정이 새 정의와도 소유 기록과도 다르면 운영자의 변경으로 보고 계속 409다.
+소유 기록 없이 이 plugin이 쓴 모양의 서버만 남았으면 떼기도 그 서버와 도구 목록의 이름을 지운다. `.env`는 건드리지 않는다. 다른 모양의 서버는 그대로 두고 `changed: false`로 답한다.
+떼기는 소유 기록을 맨 나중에 써서, 멈춘 뒤 다시 떼면 나머지를 마친다.
 연결 확인과 관리자 반영 완료의 재설치, 재시작 대기 흐름은 [플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "바인딩의 반영 맞추기" 가 갖는다.
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 중계 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 `bind.relay_url` 일 때 그 Control Plane 중계 주소의 헤더 없는 정의를 쓰고 남은 사본 줄을 지우며, `bind.values` 일 때는 그 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.
 
@@ -297,7 +298,7 @@ client secret, refresh token, access token, 서비스 응답 원문은 파일과
 
 최종 구매 승인을 지원하는 플러그인은 `execution_guard.purchase_prepare_tool` 에 Control Plane 전용 읽기 도구를 선언한다. 기존 준비 경로가 상품 탭 시작, 주문서 읽기, 결제 결과 읽기를 구분해서 호출한다. `execution_guard.kinds` 가 `PAYMENT` 인 결제 도구도 Control Plane 전용이다. 준비 경로에서는 실행하지 않고, 승인 ticket 과 같은 실행 원문이 있는 호출만 받는다.
 
-`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 계산한 대응에 서버가 없고(연결이 하나도 없고) 설정에 플러그인 서버도 남아 있지 않으면 대응 파일이 없어도 참이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "hook 이 켜져 있는지" 가 갖는다.
+`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 계산한 대응에 서버가 없으면(연결이 하나도 없으면) 대응 파일이 없어도 참이다. 설정에 대응에 없는 플러그인 서버가 남아 있으면 대응 파일이 있어도 거짓이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "hook 이 켜져 있는지" 가 갖는다.
 
 **한 배포 동안 옛 소유 기록의 필드 모양·운영자 env 표현을 받는다**([ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)). 바인딩은 위 재설치 경로로 새 정의를 적용한다.
 

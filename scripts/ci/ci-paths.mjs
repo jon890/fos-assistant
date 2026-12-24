@@ -159,10 +159,15 @@ export const RULES = [
     NONE,
   ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
-  // hermes job 이 이 파일의 Claude Code 버전을 설치해 모델 목록을 읽어 본다.
-  [/^infra\/local\/hermes\.Dockerfile$/, ["hermes"]],
+  // hermes job 이 package.json 의 Claude Code 버전을 설치해 모델 목록을 읽어 보고, Hermes 계약 테스트가 Dockerfile 의 설정을 읽는다.
+  [
+    /^infra\/local\/(?:hermes\.Dockerfile|claude-code\/package\.json)$/,
+    ["hermes"],
+  ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
   [/^scripts\/dev\/check-local-actions\.ts$/, ["hermes"]],
   [/^scripts\/(dev|pr)\//, NONE],

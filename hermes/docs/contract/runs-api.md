@@ -240,7 +240,7 @@ Control Plane 은 두 칸을 늘 채워 보낸다. 비운 실행은 `HttpHermesR
 그 밖의 보조 호출은 기본 제공자를 쓰지 않는다. 제목 만들기와 하위 위임은 고른 제공자로 갔고(실측), 웹 본문 읽기는 모델을 부르지 않는다(`tools/web_tools_truncate.py`, 소스 확인).
 사진도 고른 제공자로 갔다. Claude 의 사진 지원 판정은 기본 제공자를 바꿔도 같았고, ChatGPT 와 Grok 은 외부망이 없어 판정을 확인하지 못했다.
 
-`hermes/tests/unselected_provider_live/run.py` 가 실제 gateway 로 이 절을 확인한다. 이름만 있는 제공자로 나간 모델 요청이 하나라도 있으면 실패한다.
+`hermes/tests/live/unselected_provider/run.py` 가 실제 gateway 로 이 절을 확인한다. 이름만 있는 제공자로 나간 모델 요청이 하나라도 있으면 실패한다.
 
 ### 조회 응답의 `model` 은 실제로 돈 모델이 아니다
 
@@ -465,6 +465,10 @@ Hermes 는 도구를 실행했다는 로그를 남기지만 사건 스트림은 
 Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-090](../../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
 
 가짜 Hermes 는 허용된 플러그인 도구 호출을 위 모양(`run_id`, `timestamp`, 시작의 인자 `preview`, 완료의 결과 `preview`)으로 흘린다. 완료의 `preview` 는 실제 Hermes 와 다르다. 실제로는 빈 문자열이라, 이 값에 기대는 동작은 가짜 Hermes 테스트를 통과해도 운영에서 돌지 않는다.
+
+### 마지막 답의 비밀값을 가린다
+
+Hermes 는 모델의 마지막 답을 저장하고 돌려주기 전에 `"password": 4` 처럼 비밀값 이름이 붙은 JSON 값을 숫자여도 `"***"` 로 바꾼다([`_assistant_content_for_storage`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/chat_completion_helpers.py#L1542)). 모델이 JSON 으로 답하는 칸에는 `password`, `secret`, `token` 같은 이름을 쓰지 않는다. 도구 인자와 도구 결과의 칸은 이름으로 가리지 않는다. `hermes/tests/contract/test_answer_redaction_contract.py` 와 백엔드의 `ModelAnswerFieldNamesTest` 가 지킨다.
 
 ### session 을 지우는 경로
 

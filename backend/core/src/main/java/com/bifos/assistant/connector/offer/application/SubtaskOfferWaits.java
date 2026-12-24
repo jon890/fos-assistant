@@ -260,7 +260,8 @@ public class SubtaskOfferWaits {
             if (offer.status() == OfferStatus.CANCELLED) {
                 return true;
             }
-            if (offer.lastChoice() && offer.status() == OfferStatus.OPEN) {
+            if (offer.lastChoice() && offer.status() == OfferStatus.CHOSEN) {
+                // 바뀐 가격은 마지막 선택을 맡긴 뒤에만 묻고, 거절해도 카드는 고른 상태로 남는다
                 var choice = choices.read(offer);
                 if (choice.change() != null && choice.change().declined()) {
                     return true;

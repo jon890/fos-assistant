@@ -89,7 +89,7 @@ from .common import (
     logger,
 )
 
-from .connector_agent_skills import _agent_skill_plan
+from .connector.declaration.agent_skills import _agent_skill_plan
 
 from .connector_install import (
     CONNECTOR_DETACHED,
@@ -166,7 +166,7 @@ from .connector_manifest import (
     _tool_identifiers,
 )
 
-from .connector_output import (
+from .connector.binding.output import (
     _sandbox_connector_output_directory,
     _sandbox_make_private_directory,
     _sandbox_prepare_connector_output,

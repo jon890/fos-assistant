@@ -24,10 +24,12 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
@@ -41,6 +43,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 날짜가 바뀐 기본 대화의 요약을 개인 구독 범주로 돌릴 때의 실패 처리를 확인한다. */
 class RoomContextSummaryTest {
@@ -87,11 +90,11 @@ class RoomContextSummaryTest {
         });
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
-        when(runtime.awaitCompletion(any(), eq("run"))).thenReturn(failed);
+        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenReturn(failed);
         ConversationSessions sessions = mock(ConversationSessions.class);
         RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
-            starts, failures, runtimes, mock(LostRunRelease.class), mock(UserExecutionLimiter.class), clock, serviceTime,
-            mock(DeployIntake.class));
+            starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
+            mock(DeployIntake.class), mock(TransactionTemplate.class));
 
         room.rollIfNewDay(USER, agent, conversation, notice -> {
         });
