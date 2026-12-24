@@ -63,7 +63,7 @@ public record FeedbackEntry(
     }
 
 
-    /** 지금 화면의 {@code itemKey} 를 그대로 열쇠로 쓴다. 종류는 열쇠의 머리로 정한다. */
+    /** 이미 만든 열쇠를 그대로 쓴다. 종류는 열쇠의 머리로 정한다. */
     public static FeedbackEntry ofKey(
         Long userId,
         FeedbackSubjectType subjectType,

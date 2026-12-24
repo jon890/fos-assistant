@@ -70,7 +70,7 @@ async def _connector_events_request(request, connector_id: str):
             return _rejected("설치하지 않은 connector 다", 404)
         if not managed and _entry_mode(state[connector_id]) != BIND_MODE:
             return _rejected("관리 표식이 없는 profile 이다", 401)
-        env = dict(_binding_env(profile_dir, manifest, state[connector_id], body))
+        env = dict(_binding_env(manifest, body))
     except Exception as error:
         # profile 의 값이 섞일 수 있어 예외의 종류만 남긴다.
         logger.warning("dashboard-profile-api: 플러그인 %s 의 사건 조회 profile 을 확인하지 못했다: %s",

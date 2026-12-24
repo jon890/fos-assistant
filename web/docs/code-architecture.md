@@ -54,7 +54,7 @@
 | `/admin/people` | 사용자 관리 |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
-| `/admin/models` | 그룹 모델 설정과 모델 숨김 |
+| `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
 | `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |
 | `/admin/instructions/{key}` | 공통 지침 절 하나. 경고, 편집 영역과 글자 수, 저장과 기본값으로 되돌리기, 충돌 때 쓰던 글과의 비교, 기본값이 바뀐 절의 비교와 두 단추, 이력의 줄 단위 비교와 되돌리기, 짝 품질 묶음의 평가 시작 |
@@ -282,6 +282,43 @@
 
 에이전트의 답은 마크다운으로 그려 표와 목록과 코드 블록이 제 모양으로 보이게 한다.
 외부 본문의 렌더링 경계는 [rule-57](../../docs/code-rules/rule-57.md)이 갖는다.
+
+## 화면 문구와 제품 용어
+
+사용자에게 보이는 한국어 문구는 아래를 따른다.
+화면 글자, 버튼, 빈 상태, 확인 창, 오류 안내(`src/components/error-message.ts` 와 `src/app/api/**` 가 돌려주는 문구), `aria-label`, `title`, 페이지 `metadata` 가 모두 해당한다.
+코드 주석과 docs 는 저장소 규칙(평서체)을 따르므로 여기 해당하지 않는다.
+
+- **해요체로 쓴다.** 「아직 대화가 없어요.」, 「대화 이름을 바꾸지 못했어요.」. 한 문구 안에서 다른 문체와 섞지 않는다
+- 비서가 사용자에게 하는 말은 높임을 쓴다. 「무엇을 도와드릴까요?」
+- 사용자가 할 일은 사용자가 주어로 읽히게 쓴다. 「잠시 뒤 다시 보내 주세요.」. 「다시 보낸다」 는 비서가 스스로 하는 일로 읽힌다
+- 일반 사용자에게 보이는 오류는 할 일만 알린다.
+Hermes, profile, API key 같은 내부 원인은 로그와 관리 화면에 남긴다
+- 모델 이름, 토큰 수, 금액, 오류 코드, 에이전트 코드 같은 내부 값은 관리자 영역(`/admin` 아래)에서만 그린다.
+그릴지는 `useAdminView()` 로 읽는다.
+역할이 `ADMIN` 이어도 일반 화면에서는 거짓이다
+- 관리 동작과 관리자 전용 표시는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) 의 "관리자 영역" 절을 따른다
+- 관리자 영역인지에 따라 다르게 그리는 예는 `execution-detail.tsx` 다
+- 버튼과 제목은 명사구나 짧은 동사구로 쓰고 질문형 제목을 쓰지 않는다.
+확인 창 제목은 예외다. 「에이전트를 삭제할까요?」 처럼 묻는다
+
+화면에서 쓰는 말이다.
+docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
+
+| 안에서 부르는 이름 | 화면에서 쓰는 말 |
+| --- | --- |
+| Memory | 기억. 제안된 것은 「검토할 기억」, 받아들인 것은 「알고 있는 것」, 범위 표시는 「그룹」 과 「나에 대해」, 남긴 쪽은 「직접 남김」 과 「<에이전트 이름>이 남김」 |
+| `DOCUMENT` | 문서. collection 은 「영역」, 판은 「N번째 판」 |
+| 연결 화면(`/connections`) | 외부 서비스 연결. 화면 제목에 쓴다. 아래 탭 바와 옆 막대의 곳 이름은 「연결」 이다([기본 대화 하나 스펙](../../docs/features/chat/single-chat-ui/spec.md) DECISION4). 문장 속 링크처럼 좁은 자리에서는 「서비스 연결」 로 줄인다. 관리자 메뉴는 「플러그인」 그대로다 |
+| 들이기, import | 가져오기. 절 제목은 「기존 기록 가져오기」. `NEW` 는 「새로 가져와요」, `DUPLICATE` 는 「이미 가져왔어요」, `CONFLICT` 는 「같은 이름이 있어요」, `REJECTED` 는 「가져올 수 없어요」 |
+| 실행 트리 | 작업 과정 |
+| 하위 에이전트 | 도우미 |
+| 설정 지문 | 설정별 사용량. 비교는 「설정 차이」, 값은 「설정 구분값」 |
+| provider | 모델 제공사. 표시 규칙은 [`docs/features/admin/model-usage/flow.md`](../../docs/features/admin/model-usage/flow.md) 가 갖는다 |
+| Hermes API 주소 | 에이전트 연결 주소 |
+| credential 범위 | AI 계정 사용 범위 |
+| Hermes profile | profile (관리자 영역에서만) |
+| 사용자 브라우저(`user_browser`) | 내 브라우저. 관리자 영역에서는 「브라우저」. 상태는 「꺼져 있어요」, 「켜는 중이에요」, 「켜져 있어요」, 「끄는 중이에요」, 「켜지 못했어요」 |
 
 ## 밝기 모드
 

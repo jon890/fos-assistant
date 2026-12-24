@@ -100,7 +100,7 @@ public class ConnectorSecretStore {
      * 그 연결의 값을 푼다. 줄을 지금 다시 읽는다.
      *
      * <p>실행 밖 호출(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」)도 이 값을 본문에 넣는다.
-     * 빈 값이면 본문에 값을 넣지 않아 대시보드가 아직 옮기지 않은 보관 파일을 읽는다.
+     * 빈 값이면 본문에 값을 넣지 않고, 대시보드가 부르지 않고 거절한다.
      *
      * @return 암호문이 없으면 빈 값이다
      * @throws IllegalStateException 풀리지 않거나 모르는 모양이다. 빈 값으로 보면 다음 등록이 남은 값을 덮는다

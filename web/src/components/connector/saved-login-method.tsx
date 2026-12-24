@@ -45,7 +45,7 @@ export function SavedLoginMethod({
       {choosing && canChange ? (
         <div
           role="group"
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-x-2 gap-y-3"
           aria-label="바꿀 로그인 방식"
         >
           {others.map((option) => (
@@ -77,7 +77,7 @@ export function SavedLoginMethod({
           ) : null}
         </div>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         {canChange ? (
           <Button
             size="sm"
