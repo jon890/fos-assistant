@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -21,7 +22,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("간편 로그인 복귀 때의 제공자 값 분리")
 class LoginEntryProviderReturnTest {
 
-    private final LoginEntry entry = new LoginEntry(1L, Instant.parse("2026-01-01T00:00:00Z"));
+    private final LoginEntry entry = new LoginEntry(browser(1L), Instant.parse("2026-01-01T00:00:00Z"));
     private final LoginTab site = new LoginTab("SITE", "www.shop.example.com", () -> {
     }, null);
 

@@ -189,6 +189,13 @@ UNSELECTED_PROVIDER = {
     # Control Plane 이 한도 안내를 고르는 글이다(HermesRunResult.QUOTA_EXHAUSTED).
     "hermes_cli/auth_codex.py": ((), ("quota exhausted (429)",)),
 }
+# 대화 뒤의 되돌아보기를 끄는 `auxiliary.background_review.enabled` 를 읽고 지키는 함수다. 바뀌면 끈 호출이 다시 돌 수 있다
+# (hermes/docs/contract/settings-api.md 「대화 뒤의 되돌아보기」). test_background_review_contract.py 가 그대로 돌려 본다.
+BACKGROUND_REVIEW = {
+    "utils/env.py": {"is_truthy_value"},
+    "agent/background_review.py": {"_task_block", "load_background_review_settings"},
+    "run_agent.py": {"_spawn_background_review"},
+}
 # Control Plane 이 붙여넣은 글 첨부를 읽은 대화의 출처를 정할 때 기대는 read_file 시작 기록의 모양이다(McpCaptureJudge).
 # 경로 대신 파일 이름만 남기고 줄 범위를 주면 뒤에 ` L1-500` 같은 표시를 붙인다. 모양이 바뀌면 붙여넣은 글의 기억에 바깥 글 표시가 다시 붙는다.
 READ_FILE_PREVIEW = ("agent/display.py", "_preview_read_file", ("_read_file_line_label", "_tail_trunc"))
@@ -502,6 +509,7 @@ FOS_CTX_IMPORTS = {
     "agent.delegation_context": ("is_delegated_child_context",),
     "agent.file_safety": ("write_approval_key",),
     "agent.secret_scope": ("get_secret",),
+    "agent.turn_facade": ("detached_fork_origin",),
     "approval.detection.patterns": ("detect_dangerous_command",),
     "gateway.session_context": ("get_session_env",),
     "gateway.status": ("get_running_pid",),

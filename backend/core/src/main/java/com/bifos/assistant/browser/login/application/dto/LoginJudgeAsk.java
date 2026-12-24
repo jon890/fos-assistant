@@ -24,7 +24,7 @@ import java.util.Map;
  * @param providerReturned 간편 로그인 계정 단계에서 원래 사이트로 돌아왔는가
  * @param loginRequested 비서가 이 일에 로그인이 필요하다고 보고 로그인 카드를 요청했는가
  * @param savedSiteLogin 이 사이트 자체 로그인에 쓸 저장값이 있는가
- * @param pressedProvider 방금 누른 간편 로그인 단추. 제공자 화면을 아직 보지 못해 {@code providerSite} 가 비어 있을 때만 있다
+ * @param pressedProvider 누른 간편 로그인 단추. 열린 화면이 그 서비스의 것으로 확인되기 전까지만 있다
  */
 public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
     boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, Integer rememberedAccount, boolean providerReturned,

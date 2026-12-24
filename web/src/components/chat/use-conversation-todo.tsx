@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useRouter } from "next/navigation";
-import { joinCardLists } from "@/lib/card-list";
+import { joinCardLists, looseInOrder } from "@/lib/card-list";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -17,7 +17,7 @@ import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
 import {
   taskActive,
   taskCardKey,
-  taskStoppable,
+  taskEnded,
   type TaskCard,
 } from "@/lib/task-card";
 import { cardNeedsCount } from "@/lib/work-card";
@@ -49,7 +49,9 @@ import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
   drawnLooseCards,
+  endedTaskPlaces,
   failedDeliveryPlaces,
+  looseTaskOrder,
   movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
@@ -175,12 +177,30 @@ export function useConversationTodo({
     refreshKey: `${refreshKey}:${taskRefresh}`,
     shownAnswers: todoAnswers,
   });
+  // 예약 작업과 아침 브리핑의 일 카드가 끝난 뒤의 자리다. 결과 답 아래, 결과 답이 없으면 마지막으로 사람 차례가 된 메시지 아래다.
+  const ended = useMemo(
+    () =>
+      endedTaskPlaces(
+        tasks.cards,
+        turns,
+        visibleTurns(turns, selectedVersions).visible,
+        shownAnswers,
+        taskEnded,
+      ),
+    [tasks.cards, turns, selectedVersions, shownAnswers],
+  );
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
-    // 시간이 지난 카드도 끝나지 않은 일이라 답이 화면에 없으면 맨 아래에 그린다. 셈에는 들지 않는다.
+    // 시간이 지난 카드는 끝난 카드처럼 답이 화면에 있을 때만 그린다. 새로 고친 뒤 옛 카드가 지금 카드보다 아래로 내려오지 않게 한다.
     () =>
-      taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskStoppable),
-    [tasks.cards, shownAnswers, shownQuestions],
+      taskCardPlaces(
+        tasks.cards,
+        shownAnswers,
+        shownQuestions,
+        taskActive,
+        ended,
+      ),
+    [tasks.cards, shownAnswers, shownQuestions, ended],
   );
   // 사람 차례가 되어 맨 아래로 옮긴 카드와 옮길 메시지다(work-in-view design "옮길 자리 계산"). 옮긴 카드는 원래 자리에 한 줄만 남는다.
   const moves = useMemo(
@@ -425,6 +445,7 @@ export function useConversationTodo({
   /** 그 답 아래에 그릴 맡긴 일 카드다. */
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
+    results: ended.byAnswer,
     offered,
     todos,
     taskView: slotView,
@@ -454,9 +475,13 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(slotView),
-      movedVersion: [...moves.moved]
-        .map((card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`)
-        .join(","),
+      // 끝난 카드가 대화 끝에서 결과 답 아래로 갈 때도 읽던 위치를 다시 맞춘다.
+      movedVersion: [
+        ...[...moves.moved].map(
+          (card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`,
+        ),
+        ...[...ended.placed].map((card) => `${taskCardKey(card)}:ended`),
+      ].join(","),
       renderMovedTasks: (messageId: number | string) =>
         typeof messageId === "number"
           ? [
@@ -466,6 +491,7 @@ export function useConversationTodo({
                 deliveryRetrying,
               ),
               ...(moves.byMessage.get(messageId) ?? []).map(movedView),
+              ...(ended.byMessage.get(messageId) ?? []).map(taskView),
             ]
           : [],
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
@@ -477,14 +503,21 @@ export function useConversationTodo({
         ),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
-        ...requests.loose,
-        // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
-        ...drawnLooseCards(places.loose)
-          .filter((card) => !moves.moved.has(card))
-          .map(taskView),
+        // 종류와 상관없이 띄운 답의 차례대로 놓아 옛 카드가 지금 카드보다 아래에 오지 않는다.
+        ...looseInOrder([
+          ...requests.loose,
+          // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
+          ...drawnLooseCards(places.loose)
+            .filter((card) => !moves.moved.has(card))
+            .map((card) => ({
+              answer: looseTaskOrder(card),
+              node: taskView(card),
+            })),
+          ...offered.loose,
+        ]),
         ...failedDeliveryRows(failed.tail, onRetryDelivery, deliveryRetrying),
-        ...todos.loose,
-        ...offered.loose,
+        // 할 일 제안은 만든 차례가 아니라 기한 순이라 섞지 않고 뒤에 모은다.
+        ...todos.loose.map(({ node }) => node),
         tasks.elsewhere.length > 0 ? (
           <ElsewhereSection
             key="elsewhere"

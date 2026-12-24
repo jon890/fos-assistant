@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -41,8 +42,8 @@ public class BrowserLeftTabs {
      * <p>서비스 기준 주소를 모르거나 탭 목록을 읽지 못하면 판정할 수 없어 거짓이다. 잘못 이어 가도 플러그인이 같은 화면에서 다시 넘긴다(설계
      * DECISION5).
      */
-    public boolean gone(Long userId, String tab, Instant since) {
-        Optional<UserBrowser> found = browsers.findByUserId(userId);
+    public boolean gone(BrowserKey browserKey, String tab, Instant since) {
+        Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId());
         if (found.isEmpty() || !runningSince(found.get(), since)) {
             return true;
         }
@@ -50,7 +51,7 @@ public class BrowserLeftTabs {
             Optional<Target> endpoint = found.flatMap(this::target);
             return endpoint.isPresent() && targets.windows(endpoint.get()).stream().noneMatch(target -> target.id().equals(tab));
         } catch (RuntimeException ex) {
-            log.warn("남긴 탭을 확인하지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            log.warn("남긴 탭을 확인하지 못했다 userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
             return false;
         }
     }
@@ -60,8 +61,8 @@ public class BrowserLeftTabs {
      * 그 탭의 지금 주소다. 넘기기 카드의 글에 어느 사이트의 일인지 적을 때 쓴다. 브라우저가 {@code since} 뒤에 다시 켜졌거나 꺼졌거나, 탭이 없거나, 탭 목록을
      * 읽지 못하면 빈 값이다.
      */
-    public Optional<String> url(Long userId, String tab, Instant since) {
-        return urls(userId).flatMap(found -> found.url(tab, since));
+    public Optional<String> url(BrowserKey browserKey, String tab, Instant since) {
+        return urls(browserKey).flatMap(found -> found.url(tab, since));
     }
 
 
@@ -69,9 +70,9 @@ public class BrowserLeftTabs {
      * 그 사용자 브라우저의 탭 주소를 한 번에 읽는다. 넘기기 목록 응답이 넘기기마다 탭 목록을 다시 읽지 않게 한다(docs/features/browser/handoff-screen/
      * design.md 의 「서버의 비서 글(3번)」 4). 브라우저가 켜져 있지 않거나, 서비스 기준 주소를 모르거나, 탭 목록을 읽지 못하면 빈 값이다.
      */
-    public Optional<LeftTabUrls> urls(Long userId) {
+    public Optional<LeftTabUrls> urls(BrowserKey browserKey) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(userId)
+            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId())
                 .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null);
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isEmpty()) {
@@ -81,7 +82,7 @@ public class BrowserLeftTabs {
             targets.windows(endpoint.get()).stream().filter(target -> target.url() != null).forEach(target -> byTab.putIfAbsent(target.id(), target.url()));
             return Optional.of(new LeftTabUrls(found.get().screenSince(), byTab));
         } catch (RuntimeException ex) {
-            log.warn("남긴 탭의 주소를 읽지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            log.warn("남긴 탭의 주소를 읽지 못했다 userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
     }
@@ -90,13 +91,13 @@ public class BrowserLeftTabs {
     /**
      * 그 탭을 닫는다. 브라우저가 {@code since} 전부터 켜져 있을 때만 닫는다. 마지막 창은 남긴다. 실패는 로그만 남긴다. 남은 탭은 사람이 닫는다.
      */
-    public void close(Long userId, String tab, Instant since) {
+    public void close(BrowserKey browserKey, String tab, Instant since) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(userId).filter(browser -> runningSince(browser, since));
+            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId()).filter(browser -> runningSince(browser, since));
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isPresent()) {
                 List<CdpTarget> pages = targets.windows(endpoint.get());
-                if (pages.size() <= 1 || control.blocked(userId, new RunningBrowser(found.orElseThrow(), endpoint.get().cdp()), pages).contains(tab)) {
+                if (pages.size() <= 1 || control.blocked(browserKey, new RunningBrowser(found.orElseThrow(), endpoint.get().cdp()), pages).contains(tab)) {
                     return;
                 }
 
@@ -104,7 +105,7 @@ public class BrowserLeftTabs {
                     .ifPresent(page -> targets.close(endpoint.get(), tab, BrowserTabControl.urlHash(page.url())));
             }
         } catch (RuntimeException ex) {
-            log.warn("남긴 탭을 닫지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            log.warn("남긴 탭을 닫지 못했다 userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
         }
     }
 

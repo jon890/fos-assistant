@@ -4,6 +4,7 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
@@ -176,16 +177,18 @@ public class AgentExecution {
     @Column(name = "task_ended_at", insertable = false, updatable = false)
     private Instant taskEndedAt;
 
-    @Column(name = "input_tokens")
+    // 토큰, 금액, 통화, 가격표 버전, 정산 근거는 ExecutionCostSettlement 의 전용 UPDATE 로만 바꾼다. 먼저 읽어 둔 엔티티의 저장이 늦게 온
+    // 왕복으로 고친 금액을 옛 값으로 덮지 않게 한다(ADR-20261224 / cost-settlement).
+    @Column(name = "input_tokens", updatable = false)
     private Long inputTokens;
 
-    @Column(name = "cached_input_tokens")
+    @Column(name = "cached_input_tokens", updatable = false)
     private Long cachedInputTokens;
 
-    @Column(name = "output_tokens")
+    @Column(name = "output_tokens", updatable = false)
     private Long outputTokens;
 
-    @Column(name = "total_tokens")
+    @Column(name = "total_tokens", updatable = false)
     private Long totalTokens;
 
     @Column(name = "latency_ms")
@@ -210,18 +213,23 @@ public class AgentExecution {
     private String instructionsHash;
 
     /** 통화 단위의 100만분의 1로 적은 환산 금액. 가격을 찾지 못했으면 null 이다. */
-    @Column(name = "estimated_cost_micros")
+    @Column(name = "estimated_cost_micros", updatable = false)
     private Long estimatedCostMicros;
 
-    @Column(name = "actual_cost_micros")
+    @Column(name = "actual_cost_micros", updatable = false)
     private Long actualCostMicros;
 
-    @Column(name = "cost_currency", length = 3, columnDefinition = "CHAR(3)")
+    @Column(name = "cost_currency", length = 3, columnDefinition = "CHAR(3)", updatable = false)
     private String costCurrency;
 
     /** 계산에 쓴 가격표를 적는다. 나중에 가격이 바뀌어도 지난 기록이 다시 쓰이지 않게 한다. */
-    @Column(name = "pricing_version", length = 32)
+    @Column(name = "pricing_version", length = 32, updatable = false)
     private String pricingVersion;
+
+    /** 금액을 무엇으로 셌는지. 도는 중이거나 이 칸이 생기기 전에 끝난 실행은 비어 있다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cost_basis", length = 20, updatable = false)
+    private CostBasis costBasis;
 
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
@@ -307,6 +315,18 @@ public class AgentExecution {
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
+    }
+
+
+    /** 실행 줄에 적힌 토큰이다. */
+    public TokenUsage tokens() {
+        return new TokenUsage(inputTokens, cachedInputTokens, outputTokens, totalTokens);
+    }
+
+
+    /** 실행 줄에 적힌 금액이다. */
+    public ExecutionCost cost() {
+        return new ExecutionCost(estimatedCostMicros, actualCostMicros, costCurrency, pricingVersion);
     }
 
 
@@ -422,20 +442,19 @@ public class AgentExecution {
     }
 
 
-    /** 끝난 시각과 토큰과 환산액과 실제 청구액을 채우고 SUCCEEDED 로 옮긴다. */
-    public void markSucceeded(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt, String sessionId) {
+    /** 실제로 돈 모델과 끝난 시각을 채우고 SUCCEEDED 로 옮긴다. 토큰과 금액은 {@link #settled} 가 채운다. */
+    public void markSucceeded(String provider, String model, Instant finishedAt, String sessionId) {
         if (delegationKey != null && sessionId != null && !sessionId.isBlank() && sessionId.length() <= 128) {
             runtimeSessionId = sessionId;
         }
-        recordUsage(provider, model, usage, cost);
+        recordModel(provider, model);
         finish(finishedAt, ExecutionStatus.SUCCEEDED);
     }
 
 
-    /** 실패 응답에 포함된 모델과 토큰과 금액을 보존하고 FAILED 로 옮긴다. */
-    public void markFailed(
-        String provider, String model, TokenUsage usage, ExecutionCost cost, String errorCode, Instant finishedAt) {
-        recordUsage(provider, model, usage, cost);
+    /** 실패 응답의 모델을 보존하고 FAILED 로 옮긴다. */
+    public void markFailed(String provider, String model, String errorCode, Instant finishedAt) {
+        recordModel(provider, model);
         markFailed(errorCode, finishedAt);
     }
 
@@ -447,9 +466,9 @@ public class AgentExecution {
     }
 
 
-    /** 끝난 시각과 토큰과 금액을 채우고 CANCELLED 로 옮긴다. */
-    public void markCancelled(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt) {
-        recordUsage(provider, model, usage, cost);
+    /** 실제로 돈 모델과 끝난 시각을 채우고 CANCELLED 로 옮긴다. */
+    public void markCancelled(String provider, String model, Instant finishedAt) {
+        recordModel(provider, model);
         markCancelled(finishedAt);
     }
 
@@ -474,9 +493,17 @@ public class AgentExecution {
     }
 
 
-    private void recordUsage(String provider, String model, TokenUsage usage, ExecutionCost cost) {
+    private void recordModel(String provider, String model) {
         this.provider = provider;
         this.model = model;
+    }
+
+
+    /**
+     * 정산한 토큰과 금액을 메모리의 값에 맞춘다. 저장은 되지 않는다. DB 에는 {@code AgentExecutionRepository.updateSettlement} 가 적는다.
+     */
+    public void settled(CostBasis basis, TokenUsage usage, ExecutionCost cost) {
+        this.costBasis = basis;
         this.inputTokens = usage.inputTokens();
         this.cachedInputTokens = usage.cachedInputTokens();
         this.outputTokens = usage.outputTokens();
