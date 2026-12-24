@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
-import com.bifos.assistant.connector.offer.application.PurchaseApprovalWaits.Waiting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -18,6 +17,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalWait;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
@@ -45,6 +45,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -325,7 +326,7 @@ public class ProductOffers {
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
         }
-        Waiting waiting = waits.find(offerId).orElse(null);
+        PurchaseApprovalWait waiting = waits.find(offerId).orElse(null);
         if (waiting != null && (decision == null || decision.decision() != PurchaseApprovalDecision.Decision.STOP)) {
             // 다른 구매를 기다리는 카드는 그만두기만 받는다. 같은 승인을 다시 보낸 것이면 기다리는 카드를 그대로 준다
             if (waiting.decision().equals(decision)) {
@@ -361,7 +362,7 @@ public class ProductOffers {
 
 
     /** 브라우저 차례를 얻어 결정하고 결제를 시작한다. {@code own} 은 다른 구매를 기다렸다가 다시 하는 승인이고, 처음 누른 승인이면 {@code null} 이다. */
-    private void payInTurn(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
+    private void payInTurn(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
         approvals.enter(user.id(), BrowserTurnKeys.offer(offerId), () -> {
             payNow(user, offerId, decision, tool, own);
             return true;
@@ -369,7 +370,7 @@ public class ProductOffers {
     }
 
 
-    private void payNow(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
+    private void payNow(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
         if (own == null && waits.find(offerId).filter(waiting -> waiting.decision().equals(decision)).isPresent()) {
             // 같은 승인을 거의 동시에 두 번 눌렀다. 앞 요청이 이미 기다린다
             return;
@@ -413,14 +414,14 @@ public class ProductOffers {
     }
 
 
-    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
+    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
             var offer = locked(user, offerId);
             requireLiveSubtask(offer);
-            Waiting waiting = waits.find(offerId).orElse(null);
+            PurchaseApprovalWait waiting = waits.find(offerId).orElse(null);
             boolean stop = decision != null && decision.decision() == PurchaseApprovalDecision.Decision.STOP;
-            if (!stop && waiting != own) {
+            if (!stop && !Objects.equals(waiting, own)) {
                 // 기다리는 사이 그만두었거나, 기다리는 카드에 다른 내용의 승인이 왔다
                 throw CheckoutDrafts.unavailable();
             }
