@@ -9,11 +9,22 @@ const token = "g".repeat(40);
 const userUrl = "https://api.github.com/user";
 const base = `https://api.github.com/repos/${repo}`;
 
+// 대역 GitHub 이 받는 요청 본문이다. blob, tree, 커밋, branch 이동이 쓰는 칸을 함께 둔다.
+type GitBody = {
+  content?: string;
+  encoding?: string;
+  base_tree?: string;
+  tree?: string | { path: string; mode: string; type: string; sha: string }[];
+  message?: string;
+  parents?: string[];
+  sha?: string;
+  force?: boolean;
+};
 type Call = {
   method: string;
   url: string;
   init: RequestInit | undefined;
-  body: any;
+  body: GitBody | undefined;
 };
 type Route = (call: Call) => Response | undefined;
 
@@ -287,7 +298,7 @@ describe("commitProfile", () => {
     const commit = calls.find(
       (call) => call.method === "POST" && call.url === `${base}/git/commits`,
     );
-    expect(commit!.body.parents).toEqual([headB]);
+    expect(commit!.body!.parents).toEqual([headB]);
   });
 
   test("검토 기준은 맞았지만 PATCH 직전에 다른 커밋이 올라오면 force 없이 CAREER_GITHUB_CONFLICT 다", async () => {
@@ -364,7 +375,7 @@ describe("commitProfile", () => {
     routes[step.ref] = () =>
       moved ? recheck(current) : json({ object: { sha: current } });
     routes[step.move] = (call) => {
-      current = call.body.sha;
+      current = call.body!.sha!;
       moved = true;
       return lose();
     };

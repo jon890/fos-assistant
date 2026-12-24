@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -337,7 +338,8 @@ class UserBrowserControllerTest {
                 control,
                 new SseShutdown(),
                 UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class)),
-                TestBrowserOwners.nobody()),
+                TestBrowserOwners.nobody(),
+                mock(BrowserScreenCards.class)),
             new UserBrowserAdminController(service, names, currentUser, control))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

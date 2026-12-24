@@ -310,7 +310,8 @@ final class AgentImageResizer {
     }
 
 
-    private static byte[] encode(BufferedImage image, float quality) throws IOException {
+    /** 받은 크기 그대로 JPEG 로 인코딩한다. */
+    static byte[] encode(BufferedImage image, float quality) throws IOException {
         Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpeg");
         if (!writers.hasNext()) {
             throw new IOException("no jpeg writer");

@@ -6,7 +6,9 @@
 import { limits } from "./read-values.ts";
 
 const KINDS = ["link", "button", "input", "select", "textarea", "editor"];
-const REF = /^e[1-9][0-9]{0,3}$/;
+const REF = /^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$/;
+/** 끼워진 화면의 번호 부분이다. 최상위 요소면 빈 글이다. */
+const frameOf = (ref: string) => ref.slice(0, ref.indexOf("e"));
 const MAX_LABEL = 80;
 
 /** 켜고 끄는 요소의 켜짐 상태다. 모르면 unknown, 켜고 끄는 요소가 아니면 빈 글이다. */
@@ -72,13 +74,18 @@ export function screenRows(
   const out: ScreenRow[] = [];
   let payments = 0;
   let others = 0;
+  let framed = 0;
   for (const raw of Array.isArray(elements) ? elements : []) {
     const row = (raw ?? {}) as Record<string, unknown>;
     const kind = typeof row.kind === "string" ? row.kind : "";
     const ref = typeof row.ref === "string" ? row.ref : "";
     if (!KINDS.includes(kind) || !REF.test(ref)) continue;
     const reason = typeof row.reason === "string" ? row.reason : "";
-    if (out.length >= limits.MAX_ELEMENTS) {
+    if (frameOf(ref)) {
+      // 끼워진 화면의 요소는 최상위 요소의 상한과 따로 센다. Control Plane 과 같다
+      if (framed >= limits.MAX_FRAME_ELEMENTS) continue;
+      framed++;
+    } else if (out.length - framed >= limits.MAX_ELEMENTS) {
       // 상한 뒤의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)는 결제 단추와 같은 몫이다. Control Plane 과 같다
       const purchase = row.delegatable === true && row.human_only !== true;
       if (!purchase && row.human_only !== true) continue;
@@ -215,7 +222,9 @@ export function unchanged(
 export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
   if (target.rows !== undefined) return unchanged(now, target);
   const found = now.filter((each) => sameName(each, target));
+  // 앞 단계 뒤에 다른 화면에만 남은 같은 이름의 요소는 그 대상이 아니다
   return found.length === 1 &&
+    frameOf(found[0].ref) === frameOf(target.ref) &&
     found[0].human === target.human &&
     found[0].state === target.state
     ? found[0]

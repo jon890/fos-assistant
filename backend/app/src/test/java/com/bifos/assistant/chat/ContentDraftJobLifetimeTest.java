@@ -48,6 +48,7 @@ class ContentDraftJobLifetimeTest extends ContentDraftJobFixture {
         when(compiler.status(any(), any(), any())).thenAnswer(call -> statusAnswer(call.getArgument(2), "succeeded", true));
         assertThat(contentJobs.closeOverdue(clock.instant().plus(Duration.ofHours(1)))).isZero();
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.SUCCEEDED);
+        assertThat(connections.findById(binding.connection().id()).orElseThrow().lastUsedAt()).as("원고 저장의 성공은 연결의 사용이다").isNotNull();
         assertThat(actionRows.findByPublicId(actionId).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
     }
 
@@ -61,6 +62,7 @@ class ContentDraftJobLifetimeTest extends ContentDraftJobFixture {
         var job = jobRows.findAll().getFirst();
         assertThat(job.status()).isEqualTo(ContentDraftJobStatus.FAILED);
         assertThat(job.errorCode()).isEqualTo(ContentDraftJob.EXPIRED);
+        assertThat(connections.findById(binding.connection().id()).orElseThrow().lastUsedAt()).as("실패한 저장은 사용이 아니다").isNull();
         assertThat(actionRows.findByPublicId(actionId).orElseThrow().status()).isEqualTo(ActionStatus.FAILED);
         assertThat(workLogResult(actionId)).isEqualTo("FAILED");
     }
