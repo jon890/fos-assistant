@@ -366,7 +366,8 @@ jobs:
     needs: [changes, browser-backend]
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 바뀐 spec 을 세 번씩 더 돌리는 단계까지 끝낼 시간이다. 모두 바뀌면 가장 긴 shard 가 약 52분 걸린다(2026-12-25 실측으로 계산).
+    timeout-minutes: 60
     env:
       BROWSER_PROJECT: desktop
       BROWSER_SHARD_NUMBER: "1"
@@ -487,7 +488,7 @@ jobs:
     needs: [changes, browser-backend]
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       BROWSER_PROJECT: desktop
       BROWSER_SHARD_NUMBER: "2"
@@ -500,7 +501,7 @@ jobs:
     needs: [changes, browser-backend]
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       BROWSER_PROJECT: mobile
       BROWSER_SHARD_NUMBER: "1"
