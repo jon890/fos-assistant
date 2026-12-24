@@ -103,6 +103,43 @@ test("「로그인을 마쳤어요」 가 거절되면 까닭을 알리고 단�
   });
 });
 
+for (const step of ["NOT_LOGIN", "UNKNOWN"])
+  test(`로그인됐는지 확인하지 못한 카드(${step})는 남아서 「이대로 이어서 할게요」 를 보이고, 누르면 확인 안 된 마침으로 닫고 이어 간다 @both`, async ({
+    page,
+  }) => {
+    await fakeScreen(page);
+    const { card, closes } = await openCard(page, {
+      ...STATE,
+      step,
+      fields: [],
+      screen: "primary",
+    });
+    let refused = 0;
+    await page.route(`**/handoffs/${ID}/close`, (route) =>
+      refused++ === 0
+        ? route.fulfill({
+            status: 409,
+            json: {
+              code: "BROWSER_LOGIN_UNCONFIRMED",
+              message: "로그인됐는지 확인하지 못했어요.",
+            },
+          })
+        : route.fallback(),
+    );
+    const go = card.getByRole("button", { name: "이대로 이어서 할게요" });
+    await expect(
+      card.getByRole("button", { name: "로그인을 마쳤어요" }),
+    ).toBeVisible();
+    await expect(go).toHaveCount(0);
+
+    await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+    await expect(card).toContainText("로그인됐는지 확인하지 못했어요");
+    await go.click();
+
+    await expect(page.getByTestId("login-card")).toHaveCount(0);
+    expect(closes).toEqual([{ outcome: "DONE_UNCONFIRMED" }]);
+  });
+
 test("승인 화면은 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고, 승인 화면 밖에서는 판단이 고른 제목과 물음, 단추를 보인다 @both", async ({
   page,
 }) => {
