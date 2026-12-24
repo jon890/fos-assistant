@@ -240,7 +240,7 @@ stateDiagram-v2
 | 넘기기 닫기 API(`ConnectorHandoffs.close`) | 하위 작업의 넘기기를 "다 했어요" 나 대화 안 로그인 카드의 로그인 끝으로 닫았다 | 답은 지금 있는 `RESUMED` 다. 웹은 글을 보내지 않는다 |
 | 같은 API 의 "그만할래요" | 하위 작업의 넘기기를 그만뒀다 | 로그인 넘기기는 2026-12-05 개정으로 그 하위 작업 번호만 멈추고 뒤 줄은 `WAITING` 으로 남긴다. 2026-12-07 사용자 개정으로 뒤 줄은 그 줄을 결과 없는 끝난 앞 작업으로 보고 곧바로 시작한다. 답은 `RESUMED` 다. 범위는 [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 다. 그 밖 넘기기는 넘기기를 먼저 닫지 않고 그 하위 작업의 줄 그만두기를 하며, 그만두기의 정리가 넘기기를 닫고 남긴 탭을 놓는다. 답은 `RESUMED` 다(DECISION5). `STOPPED` 를 주면 서버가 대화에 그만뒀다는 알림 줄을 남긴다. 승인한 실행이 돌면 아무것도 바꾸지 않고 `CONNECTOR_ACTION_EXECUTING` 이다 |
 | 읽기 전용 대화의 로그인 끝(`HandoffLoginContinuation`) | 지금은 서버가 이어 가는 turn 을 직접 연다 | 하위 작업이면 turn 을 열지 않고 `SubtaskResume` 을 부른다 |
-| 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 지금은 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 하위 작업이면 넣지 않고 `SubtaskResume` 을 부른다. 다시 로그인했다는 알림 줄은 지금처럼 남는다 |
+| 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 지금은 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 하위 작업이면 넣지 않고 `SubtaskResume` 을 부른다. 다시 로그인했다는 알림 줄은 남기지 않는다(2026-12-21 사용자 결정) |
 | 승인한 주문서의 다시 로그인 이어 가기(`ConnectorApprovalResume.resumeRelogged`) | 지금은 결과를 자동 turn 으로 전한다 | 하위 작업이면 결과를 그 하위 작업의 다시 실행 입력으로 넘긴다 |
 | 승인 줄이 끝나는 곳(`ConnectorActionListener`) | 하위 작업의 승인이 실행을 마쳤다(`SUCCEEDED`), 거절됐다, 만료됐다, 주인이 `UNKNOWN` 을 확인했다 | 승인 줄의 알림 줄("거절됐어요" 등)은 지금처럼 남는다 |
 | 질문 카드의 답 API(`DelegatedAskAnswers`) | 맡은 에이전트의 질문에 사람이 답했다 | 대화에 메시지를 남기지 않는다. 범위는 [맡은 에이전트의 질문 카드 설계](../delegated-ask/design.md) 의 "답하기" 다 |
@@ -443,7 +443,7 @@ stateDiagram-v2
 | 닫힌 길 | 지금 | 바꾼 뒤 |
 | --- | --- | --- |
 | 카드의 로그인 끝, "다 했어요"(`ConnectorHandoffs.close`) | 쓸 수 있는 대화는 웹이 정해 둔 글을 사용자 메시지로 보낸다. 읽기 전용 대화만 서버가 이어 가는 turn 을 연다(`HandoffLoginContinuation`) | 대화 종류와 상관없이 서버가 이어 가는 turn 을 열고 닫기 답은 `RESUMED` 다. 웹은 글을 보내지 않는다 |
-| 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 넣지 않고 같은 이어 가는 turn 을 연다. "저장한 로그인으로 다시 로그인했어요" 알림 줄은 지금처럼 남는다 |
+| 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 넣지 않고 같은 이어 가는 turn 을 연다. 다시 로그인했다는 알림 줄은 남기지 않는다(2026-12-21 사용자 결정) |
 | "그만할래요" | 그만두는 글을 비서에게 보낸다 | 바꾸지 않는다. 사람이 그만둔다고 말한 것이라 대화에 남는다 |
 
 이어 가는 turn 은 지금 읽기 전용 대화의 길(`ChatService.runContinuation`)을 넓혀, 정해 둔 글(`HandoffNeed.doneFor`)을 Hermes 입력으로만 보내고 사용자 메시지로 저장하지 않는다. 같은 대화 잠금과 같은 Hermes session 을 쓴다. 그 turn 의 답 메시지는 로그인 카드가 있던 답의 이어짐으로 표시해, 웹이 두 답을 사이에 사용자 메시지 없이 한 답으로 이어 그린다. 표시는 메시지 줄의 칸 `chat_message.continues_message_id`(그 넘기기를 낸 실행의 답 메시지 번호)다. 웹은 메시지 응답만 보고 그리고, 실행 줄에 종류 칸을 더하지 않으려고 이렇게 정했다. 웹은 알림 줄을 건너뛴 바로 앞 줄이 그 앞 답일 때만 붙여 그린다(`visible-turns.ts`). 흐르는 동안에도 같은 모양이게 이어 가는 turn 의 `started` 사건이 같은 번호(`continuesMessageId`)를 보내고, 웹은 기다림 줄과 흐르는 답에 그 번호를 붙인다. 이어 가는 turn 의 실행은 원래 turn 의 질문(`question_message_id`)을 이어받아, 그 turn 이 남긴 기억에 사람 없는 실행의 출처 표시(`UNATTENDED`)가 붙지 않는다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 이 turn 이 일을 만들면 `origin_execution_id` 가 이 turn 의 실행이라 카드는 이어진 답 아래에 붙는다.

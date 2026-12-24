@@ -398,6 +398,13 @@ public class AgentExecution {
     }
 
 
+    /** 적어 둔 제출 시각을 되돌린다. Hermes 에 보내지 못한 실행이 보낸 것으로 남지 않게 한다. */
+    public void undoSubmitted() {
+        submittedAt = null;
+        eventObservation = EventObservation.UNKNOWN;
+    }
+
+
     /** 첫 assistant delta를 받은 시각만 보존한다. 본문은 실행 기록에 두지 않는다. */
     public boolean markFirstDelta(Instant at) {
         if (firstDeltaAt == null) {

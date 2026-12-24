@@ -247,10 +247,12 @@ test("누르기, 글자, 휠, 터치, 한글 조합, 확인 창의 답이 원격
   const fake = await fakeScreen(page);
   const screen = await openScreen(page, fake);
   await test.step("누르고 글자를 넣고 굴리면 입력이 가고 탭 입력은 없다", async () => {
-    // 넘겨받은 화면은 시작 주소 없이 지금 화면을 연다.
-    expect(
-      new URL((await fake.opens())[0]!).searchParams.get("url"),
-    ).toBeNull();
+    // 넘겨받은 화면은 시작 주소 없이 그 카드의 번호로 지금 화면을 연다.
+    expect(new URL((await fake.opens())[0]!).search).toBe(
+      "?handoffId=0190f5b4-0000-7000-8000-0000000000aa",
+    );
+    // 입력도 화면을 연 카드의 번호를 붙인다. 서버는 다른 카드의 입력을 받지 않는다.
+    expect(fake.cards()).toEqual(["0190f5b4-0000-7000-8000-0000000000aa"]);
     const resize = ofType(fake.inputs, "resize")[0]!;
     expect(resize.height).toBeGreaterThanOrEqual(320);
     expect(resize.height).toBeLessThanOrEqual(page.viewportSize()!.height);

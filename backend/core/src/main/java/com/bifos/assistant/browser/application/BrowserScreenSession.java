@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -41,6 +42,9 @@ final class BrowserScreenSession {
     private final Long browserId;
     @Getter(AccessLevel.PACKAGE)
     private final Long userId;
+    /** 이 화면을 연 넘기기 카드의 공개 번호다. 카드 없이 연 화면이면 null 이다. */
+    @Getter(AccessLevel.PACKAGE)
+    private final UUID card;
     private final BrowserRemoteScreen remote;
     private final BrowserUsageHandle usage;
     private final BrowserScreenSink sink;
