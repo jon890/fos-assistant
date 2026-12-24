@@ -282,13 +282,17 @@ class SiteIconSvgTest {
     static Stream<Arguments> brokenValues() {
         return Stream.of(
             Arguments.of("points", "1 1 1"), Arguments.of("points", "1 1z"), Arguments.of("points", "1,,1"), Arguments.of("points", "NaN 1"),
+            Arguments.of("points", "8 8-0 16"), Arguments.of("points", "1.5.5"),
             Arguments.of("transform", "scale(1"), Arguments.of("transform", "scale"), Arguments.of("transform", "scale()"),
             Arguments.of("transform", "scale(1 1 1)"), Arguments.of("transform", "matrix(1 0 0 1)"), Arguments.of("transform", "rotate(1 1)"),
             Arguments.of("transform", "spin(1)"), Arguments.of("transform", "scale(1),"), Arguments.of("transform", "scale(1))"),
             Arguments.of("transform", "scale(1e999)"), Arguments.of("transform", "translate(1px)"), Arguments.of("gradientTransform", "scale(z)"),
             Arguments.of("x", ""), Arguments.of("x", "1 1"), Arguments.of("x", "1vw"), Arguments.of("x", "calc(1px)"), Arguments.of("x", "NaN"),
             Arguments.of("width", "-1"), Arguments.of("r", "1e7"), Arguments.of("offset", "-1"), Arguments.of("opacity", "1px"),
-            Arguments.of("fill", "#12"), Arguments.of("fill", "#12345"), Arguments.of("fill", "#ggg"), Arguments.of("fill", "rgb(1,2)"),
+            Arguments.of("style", "fill:red;;stroke:none"),
+            Arguments.of("style", ";fill:red"), Arguments.of("style", "fill:red; ;"), Arguments.of("fill", "rebeccapurple"),
+            Arguments.of("fill", "inherit"), Arguments.of("stop-color", "none"), Arguments.of("stop-color", "currentColor"),
+            Arguments.of("fill", "rgb(1,2,3,.5)"), Arguments.of("fill", "rgba(1,2,3)"), Arguments.of("fill", "#12"), Arguments.of("fill", "#12345"), Arguments.of("fill", "#ggg"), Arguments.of("fill", "rgb(1,2)"),
             Arguments.of("fill", "rgb(1,2,3"), Arguments.of("fill", "rgb(1,2,3)1"), Arguments.of("fill", "rgb(1,2,3,4,5)"),
             Arguments.of("fill", "url(#a"), Arguments.of("fill", "url(#)"), Arguments.of("fill", "url(#a) red"), Arguments.of("fill", "url(a)"),
             Arguments.of("href", "#"), Arguments.of("href", "a#b"), Arguments.of("href", "#a b"), Arguments.of("stroke-width", "-1"),
@@ -302,6 +306,17 @@ class SiteIconSvgTest {
     @DisplayName("문법에 맞지 않는 값과 모르는 속성은 라이브러리에 넘기지 않고 바로 버린다")
     void rejectsBrokenValue(String name, String value) {
         rejectsBeforeLibrary(svg(RED + "<rect " + name + "='" + value + "'/>"));
+    }
+
+
+    @Test
+    @DisplayName("띄어 쓴 points 와 마지막 구분자가 있는 style, 대소문자를 섞은 색 이름은 적힌 대로 그린다")
+    void drawsAcceptedValues() throws IOException {
+        BufferedImage image = converted(svg("<polygon points='8 8 -0,16 16 16' fill='SteelBlue'/><rect width='16' height='4' style='fill:red; stroke:none; '/>"));
+
+        assertThat(image.getRGB(32, 8)).isEqualTo(0xffff0000);
+        assertThat(image.getRGB(32, 56)).isEqualTo(0xff4682b4);
+        assertThat(image.getRGB(4, 36) >>> 24).isZero();
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -17,10 +18,30 @@ final class SiteIconSvgValues {
     private static final double MAX_NUMBER = 1_000_000;
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_.:-]{1,128}");
     private static final Pattern HEX = Pattern.compile("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})");
-    private static final Pattern WORD = Pattern.compile("[a-zA-Z]{3,20}");
     private static final Pattern PLAIN = Pattern.compile("[\\w .-]{0,64}");
     private static final Pattern ASPECT_RATIO = Pattern.compile("none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?");
     private static final Set<String> UNITS = Set.of("", "%", "px", "em", "pt", "pc", "mm", "cm", "in");
+
+    /** 칠과 획에서만 색으로 읽는 낱말이다. */
+    private static final Set<String> PAINTS = Set.of("none", "transparent", "currentcolor");
+    /** 라이브러리가 아는 색 이름이다. 모르는 이름은 조용히 다른 색으로 그려져 받지 않는다. */
+    private static final Set<String> COLORS = Set.of(
+        "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue", "blueviolet",
+        "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue",
+        "darkcyan", "darkgoldenrod", "darkgray", "darkgrey", "darkgreen", "darkkhaki", "darkmagenta", "darkolivegreen", "darkorange",
+        "darkorchid", "darkred", "darksalmon", "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise",
+        "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia",
+        "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "grey", "green", "greenyellow", "honeydew", "hotpink", "indianred",
+        "indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan",
+        "lightgoldenrodyellow", "lightgray", "lightgrey", "lightgreen", "lightpink", "lightsalmon", "lightseagreen", "lightskyblue",
+        "lightslategray", "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon",
+        "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen",
+        "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite", "navy", "oldlace",
+        "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod", "palegreen", "paleturquoise", "palevioletred",
+        "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "red", "rosybrown", "royalblue", "saddlebrown",
+        "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow",
+        "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow",
+        "yellowgreen");
 
     private int numbers;
     private int segments;
@@ -32,7 +53,8 @@ final class SiteIconSvgValues {
         return switch (name) {
             case "d" -> new Cursor(value).path();
             case "points" -> {
-                int count = new Cursor(value).list("+-.", '\0');
+                // 라이브러리는 빈칸과 쉼표로만 나눈다. 붙여 적은 숫자를 넘기면 다른 도형이 된다.
+                int count = new Cursor(value).list("", '\0');
                 yield count > 0 && count % 2 == 0;
             }
             case "transform", "gradientTransform" -> new Cursor(value).transforms();
@@ -54,9 +76,14 @@ final class SiteIconSvgValues {
 
     /** 라이브러리는 선언을 같은 이름의 속성으로 덮어쓴다. 도형({@code d})이나 주소({@code href})는 선언으로 받지 않는다. */
     private boolean style(String value) {
-        for (String part : value.split(";")) {
-            int colon = part.indexOf(':');
-            if (!part.isBlank() && (colon < 0 || !declaration(part.substring(0, colon).strip(), part.substring(colon + 1).strip()))) {
+        String[] parts = value.split(";", -1);
+        for (int i = 0; i < parts.length; i++) {
+            // 가운데에 빈 선언이 있으면 라이브러리가 선언을 모두 버린다. 마지막 구분자 뒤만 비워 둘 수 있다.
+            if (i == parts.length - 1 && parts[i].isBlank()) {
+                return true;
+            }
+            int colon = parts[i].indexOf(':');
+            if (colon < 0 || !declaration(parts[i].substring(0, colon).strip(), parts[i].substring(colon + 1).strip())) {
                 return false;
             }
         }
@@ -66,7 +93,8 @@ final class SiteIconSvgValues {
 
     private boolean declaration(String name, String value) {
         return switch (name) {
-            case "fill", "stroke" -> color(value) || value.startsWith("url(#") && value.endsWith(")") && name(value.substring(5, value.length() - 1));
+            case "fill", "stroke" -> color(value) || PAINTS.contains(value.toLowerCase(Locale.ROOT))
+                || value.startsWith("url(#") && value.endsWith(")") && name(value.substring(5, value.length() - 1));
             case "color", "stop-color" -> color(value);
             case "opacity", "fill-opacity", "stroke-opacity", "stop-opacity" -> ratio(value);
             case "fill-rule", "clip-rule" -> Set.of("nonzero", "evenodd").contains(value);
@@ -91,9 +119,9 @@ final class SiteIconSvgValues {
             cursor.at = value.indexOf('(') + 1;
             cursor.percents = true;
             int count = cursor.list("", ')');
-            return (count == 3 || count == 4) && cursor.at == value.length() - 1;
+            return count == (value.startsWith("rgba") ? 4 : 3) && cursor.at == value.length() - 1;
         }
-        return HEX.matcher(value).matches() || WORD.matcher(value).matches();
+        return HEX.matcher(value).matches() || COLORS.contains(value.toLowerCase(Locale.ROOT));
     }
 
 
