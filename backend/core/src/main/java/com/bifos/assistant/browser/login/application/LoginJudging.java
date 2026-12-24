@@ -154,7 +154,7 @@ public class LoginJudging {
             // 지나간 지문의 판단이 실패했다. 입력하던 칸을 실패로 덮지 않는다
             return Optional.empty();
         }
-        if (judgment != null && LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.MOVING && shownFits(entry, digest, tab)) {
+        if (judgment != null && LoginJudgment.statusOf(judgment, mayEnd(entry)) == JudgeStatus.MOVING && shownFits(entry, digest, tab)) {
             // 넘어가는 중이 길어 큰 화면 열기로 둔 사이 끝난 판단이다. 같은 답이라 기다림을 처음부터 다시 세지 않는다
             return Optional.empty();
         }
@@ -177,7 +177,7 @@ public class LoginJudging {
         if (judgment == null) {
             return entry.followFailures >= JudgeSlot.MAX_FAILURES;
         }
-        if (LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.MOVING) {
+        if (LoginJudgment.statusOf(judgment, mayEnd(entry)) == JudgeStatus.MOVING) {
             return printOf(entry, shown.digest()).equals(entry.movingStuck);
         }
         return digest.keepsInputs(shown.digest(), chosenInputs(judgment)) && digest.keepsElements(shown.digest(), chosenTargets(judgment));
@@ -191,7 +191,7 @@ public class LoginJudging {
     private static boolean shownSame(LoginEntry entry, LoginScreenDigest digest, String tab) {
         JudgeSlot.Result shown = entry.shown;
         return shown != null && shown.judgment() != null && tab.equals(entry.shownTab) && sameDocument(shown.digest(), digest)
-            && LoginJudgment.statusOf(shown.judgment(), acted(entry)) != JudgeStatus.MOVING && !digest.hasNewLoginInput(shown.digest())
+            && LoginJudgment.statusOf(shown.judgment(), mayEnd(entry)) != JudgeStatus.MOVING && !digest.hasNewLoginInput(shown.digest())
             && digest.keepsInputs(shown.digest(), chosenInputs(shown.judgment()));
     }
 
@@ -281,7 +281,7 @@ public class LoginJudging {
         if (now.hasNewLoginInput(judged)) {
             return discard(entry, print, formState);
         }
-        if (LoginJudgment.statusOf(judgment, acted(entry)) != JudgeStatus.DONE) {
+        if (LoginJudgment.statusOf(judgment, mayEnd(entry)) != JudgeStatus.DONE) {
             return now.keepsInputs(judged, chosenInputs(judgment)) && now.keepsElements(judged, chosenTargets(judgment))
                 ? apply(entry, tab, result, formState) : discard(entry, print, formState);
         }
@@ -538,15 +538,33 @@ public class LoginJudging {
     }
 
 
+    /** 판단이 로그인됐다고 보면 이 흐름을 끝내도 되는가. 무언가 했거나, 판단 전 카드의 첫 제출을 받았을 때다. 물음 종류({@link #question})는 바꾸지 않는다. */
+    private static boolean mayEnd(LoginEntry entry) {
+        return acted(entry) || entry.firstReceived;
+    }
+
+
+    /**
+     * 사람이 마쳤다고 했다. 그 탭의 지금 화면에 저장된 답이 끝이 아니면 지워 한 번 새로 판단하게 한다. 모델은 같은 화면에도 답이 달라져, 지우지 않으면 다시 눌러도
+     * 같은 답만 나온다. 호출 상한에 닿았으면 새로 판단하지 못하므로 앞선 답을 둔다.
+     */
+    void forgetUnfinished(LoginEntry entry, String tab) {
+        entry.movingStuck = null;
+        if (entry.judges.limited()) {
+            return;
+        }
+        elements.digest(entry.browserKey, tab).map(read -> printOf(entry, entry.withDialog(read)))
+            .filter(print -> entry.judges.result(print)
+                .filter(result -> result.judgment() == null || LoginJudgment.statusOf(result.judgment(), true) != JudgeStatus.DONE).isPresent())
+            .ifPresent(entry.judges::forget);
+    }
+
+
     /**
      * 그 탭의 지금 화면을 판단해 상태를 돌려준다. 사람이 카드나 원격 화면에서 「다 했어요」 를 누른 뒤 고리의 판단 칸을 다시 돈다. 판단하지 못하면 빈 값이다.
-     * 진행 기록의 잠금을 쥔 쪽이 부른다. 넘어가는 중으로 시간이 지난 화면이면 사람의 말에 따라 다시 판단한다.
+     * 진행 기록의 잠금을 쥔 쪽이 부른다. 앞선 답을 다시 쓰지 않으려면 먼저 {@link #forgetUnfinished} 를 부른다.
      */
     Optional<JudgeStatus> statusOn(LoginEntry entry, String tab) {
-        if (entry.movingStuck != null) {
-            entry.judges.again(entry.movingStuck);
-            entry.movingStuck = null;
-        }
         return nowOn(entry, tab).filter(result -> result.judgment() != null).map(result -> {
             // 사람이 마쳤다고 했다. 이 흐름에서 값을 내지 않았어도 판단이 로그인됐다고 보면 끝이다
             JudgeStatus status = LoginJudgment.statusOf(result.judgment(), true);
@@ -628,7 +646,7 @@ public class LoginJudging {
         if (judgment == null) {
             return failed(entry, formState);
         }
-        JudgeStatus status = LoginJudgment.statusOf(judgment, acted(entry));
+        JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
         }

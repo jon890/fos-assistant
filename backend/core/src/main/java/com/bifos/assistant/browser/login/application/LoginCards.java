@@ -151,7 +151,7 @@ public class LoginCards {
      * <ul>
      * <li>판단이 로그인됐다고 봄(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
      * <li>로그인 화면이 아니지만 로그인됐는지 확인되지 않음(로그인하지 않은 홈): 받은 값을 확인 안 됨으로 저장하고 카드를 둔다</li>
-     * <li>화면이 아직 넘어가는 중: 카드를 두고 다시 판단한다</li>
+     * <li>화면이 아직 넘어가는 중: 받은 값을 쥔 채 다시 판단하고, 화면이 정해지면 이 갈래를 이어서 탄다({@link #resumeFirst})</li>
      * <li>사람이 풀어야 하는 화면(접근 제한, 봇 확인)이나 판단 실패: 큰 "화면 열기" 의 {@code UNKNOWN}</li>
      * <li>아이디와 비밀번호 칸: 받은 값을 넣고 제출한다</li>
      * <li>아이디만 먼저 받는 화면: 아이디를 넣고, 다음 화면에 비밀번호 칸이 보이면 비밀번호를 넣는다</li>
@@ -174,6 +174,7 @@ public class LoginCards {
             entry.dropHeld();
             return logins.refuse(entry, browserKey);
         }
+        entry.firstReceived = true;
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
@@ -182,6 +183,14 @@ public class LoginCards {
         if (judgment == null) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);
+        }
+        if (LoginJudgment.statusOf(judgment, true) == JudgeStatus.MOVING) {
+            // 모델은 넘어가는 중 화면을 사람 할 일이나 로그인 화면으로 함께 적기도 한다. 어느 단계로 적었든 넘어가는 중이면 받은 값을 쥔 채 기다리고, 화면이
+            // 정해지면 아래와 같은 갈래를 이어서 탄다
+            entry.shown = judged.get();
+            entry.shownTab = tab;
+            entry.firstWaiting = true;
+            return logins.viewTab(entry, browserKey);
         }
         if (judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
             // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
@@ -212,10 +221,43 @@ public class LoginCards {
             }
             return logins.viewTab(entry, browserKey);
         }
+        return fillFirst(logins, judging, entry, browserKey, judgment).orElseGet(() -> logins.viewTab(entry, browserKey));
+    }
+
+
+    /**
+     * 첫 제출 뒤 넘어가는 중이던 화면이 정해졌다. {@link #firstSubmit} 의 갈래를 이어서 탄다. 로그인됐다고 본 화면은 카드 읽기가 이미 끝냈다. 로그인하지 않은 홈이나
+     * 사람이 풀 화면이면 쥔 값을 확인 안 됨으로 저장하고, 로그인 칸이면 쥔 값을 넣는다. 아직 넘어가는 중이거나 판단하지 못했으면 더 기다린다. 화면이 다른 사이트로 갔으면
+     * 쥔 값을 지운다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     *
+     * @param card 정해진 화면으로 만든 카드
+     */
+    LoginCardState resumeFirst(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey, LoginCardState card) {
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (judgment == null || card.step() == LoginStep.JUDGING || LoginJudgment.statusOf(judgment, true) == JudgeStatus.MOVING) {
+            return card;
+        }
+        entry.firstWaiting = false;
+        if (!LoginSites.belongs(entry.shown.digest().host(), entry.workingSite())) {
+            log.info("card login first values dropped reason=site_changed site={}", entry.site);
+            entry.dropHeld();
+            return card;
+        }
+        if (!judgment.login() || judgment.stage() == JudgeStage.HUMAN) {
+            saveHeldUnverified(entry);
+            return card;
+        }
+        return fillFirst(logins, judging, entry, browserKey, judgment).orElse(card);
+    }
+
+
+    /** 첫 제출로 받아 쥔 값을 판단이 고른 아이디와 비밀번호 칸에 넣고 제출한다. 칸이 맞지 않거나 쥔 값이 없으면 넣지 않고 빈 값이다. */
+    private static Optional<LoginCardState> fillFirst(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey,
+        LoginJudgment judgment) {
         boolean credentials = judgment.stage() == JudgeStage.CREDENTIALS && judgment.captcha() == null;
         String site = entry.workingSite();
         if (credentials && judgment.username() != null && judgment.password() != null && entry.holds(site, "username") && entry.holds(site, "password")) {
-            return fillHeld(logins, entry, browserKey, "username", "password");
+            return Optional.of(fillHeld(logins, entry, browserKey, "username", "password"));
         }
         if (credentials && judgment.username() != null && judgment.password() == null && entry.holds(site, "username")) {
             LoginCardState state = fillHeld(logins, entry, browserKey, "username");
@@ -228,9 +270,9 @@ public class LoginCards {
                 // 아이디를 먼저 받는 사이트다. 다음 화면의 비밀번호 칸에 받은 비밀번호를 넣는다
                 state = fillHeld(logins, entry, browserKey, "password");
             }
-            return state;
+            return Optional.of(state);
         }
-        return logins.viewTab(entry, browserKey);
+        return Optional.empty();
     }
 
 
