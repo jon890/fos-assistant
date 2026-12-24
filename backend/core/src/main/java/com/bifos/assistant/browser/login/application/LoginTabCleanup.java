@@ -32,7 +32,7 @@ final class LoginTabCleanup {
         }
         boolean gone = false;
         try {
-            gone = driver.close(entry.userId, entry.tab.tab(), clear);
+            gone = driver.close(entry.browserKey, entry.tab.tab(), clear);
         } catch (RuntimeException ex) {
             log.warn("card login tab close failed cause={}", FailureCause.trace(ex));
         }

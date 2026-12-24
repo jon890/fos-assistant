@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
@@ -60,16 +61,16 @@ public class PurchaseOrderScreens {
      * @param originExecutionId 그 결제를 승인받은 실행. 그 실행의 에이전트 profile 로 판단한다
      * @return 판단과 대조를 모두 지났으면 참. 탭을 읽지 못했거나, 판단이 실패했거나, 완료가 아니거나, 대조가 맞지 않으면 거짓
      */
-    public boolean completed(Long userId, Long originExecutionId, Long productOfferId, PurchasePaymentEvidence approved) {
+    public boolean completed(BrowserKey browserKey, Long originExecutionId, Long productOfferId, PurchasePaymentEvidence approved) {
         if (originExecutionId == null) {
             return false;
         }
-        Optional<LoginScreenDigest> screen = read(userId, approved.tab());
+        Optional<LoginScreenDigest> screen = read(browserKey, approved.tab());
         if (screen.isEmpty()) {
             log.info("주문 화면 판단 건너뜀: reason=screen");
             return false;
         }
-        Map<String, Object> order = approved(titles.title(userId, productOfferId).orElse(null), approved);
+        Map<String, Object> order = approved(titles.title(browserKey.userId(), productOfferId).orElse(null), approved);
         Optional<String> input = fit(order, screen.get());
         if (input.isEmpty()) {
             log.warn("주문 화면 판단 실패: ms=0, failure=too_large");
@@ -78,7 +79,7 @@ public class PurchaseOrderScreens {
         long started = System.nanoTime();
         String verdict;
         try {
-            verdict = runs.run(new LoginJudgeRun(userId, originExecutionId, false, INSTRUCTIONS, input.get()))
+            verdict = runs.run(new LoginJudgeRun(browserKey.userId(), originExecutionId, false, INSTRUCTIONS, input.get()))
                 .map(answer -> matches(answer, approved) ? "completed" : "not_completed").orElse("run_failed");
         } catch (RuntimeException ex) {
             verdict = ex.getClass().getSimpleName();
@@ -88,9 +89,9 @@ public class PurchaseOrderScreens {
     }
 
 
-    private Optional<LoginScreenDigest> read(Long userId, String tab) {
+    private Optional<LoginScreenDigest> read(BrowserKey browserKey, String tab) {
         try {
-            return elements.systemDigest(userId, tab);
+            return elements.systemDigest(browserKey, tab);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

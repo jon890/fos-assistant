@@ -6,6 +6,7 @@ WORKDIR /src
 # 소스보다 의존성 층을 먼저 두어 lockfile이 같으면 설치를 재사용한다.
 COPY connectors/github/package.json connectors/github/bun.lock connectors/github/
 COPY connectors/gmail/package.json connectors/gmail/bun.lock connectors/gmail/
+COPY connectors/google-calendar/package.json connectors/google-calendar/bun.lock connectors/google-calendar/
 COPY connectors/tossinvest/package.json connectors/tossinvest/bun.lock connectors/tossinvest/
 # 커리어 로컬 실행기 번들(career-local.js)은 scripts/ 패키지의 의존성으로 빌드하므로 그 패키지도 설치한다.
 COPY connectors/career/plugin/package.json connectors/career/plugin/bun.lock connectors/career/plugin/

@@ -141,24 +141,79 @@ test("이름만 넣어 에이전트를 만들면 상세로 가고 그 에이전�
   );
 });
 
-test("상한만큼 만든 뒤 다시 만들면 대화상자 안에 상한 문구가 보인다", async ({
+test("에이전트를 만들지 못한 까닭과 상한을 대화상자 안에 사용자 말로 알린다", async ({
   page,
 }) => {
-  for (let count = 0; count < AGENT_LIMIT; count += 1) await createAgent(page);
+  await test.step("만들기가 profile 생성에 실패하면 사용자 추가가 아니라 에이전트 문구가 보인다", async () => {
+    await failCreate(
+      page,
+      502,
+      "application/json",
+      JSON.stringify({
+        code: "HERMES_PROVISION_FAILED",
+        message: "provision failed",
+      }),
+    );
 
-  await page.goto("/agents");
-  await page.getByRole("button", { name: "새 에이전트", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "새 에이전트" });
-  await dialog.getByLabel("이름").fill(NAME);
-  await dialog.getByRole("button", { name: "만들기" }).click();
+    const dialog = await submitCreate(page);
 
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "에이전트는 5개까지 만들 수 있어요",
-  );
-  await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL(/\/agents$/);
-  await expect(dialog.getByRole("button", { name: "만들기" })).toBeEnabled();
-  expect(await listedCodes(page)).toHaveLength(AGENT_LIMIT);
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "에이전트를 만들지 못했어요. 다시 시도해 주세요.",
+    );
+    await expect(dialog.getByRole("button", { name: "만들기" })).toBeEnabled();
+  });
+
+  await test.step("만들기가 입력 검증에 실패하면 backend 원문 대신 이름 길이 안내가 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await failCreate(
+      page,
+      400,
+      "application/json",
+      JSON.stringify({
+        code: "VALIDATION_FAILED",
+        message: "name must be between 1 and 100",
+      }),
+    );
+
+    const dialog = await submitCreate(page);
+
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "이름은 1자 이상 100자 이하로 적어 주세요.",
+    );
+  });
+
+  await test.step("만들기의 오류 응답이 JSON 이 아니면 연결 문구가 아니라 처리 실패 문구가 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await failCreate(page, 502, "text/html", "<html>Bad Gateway</html>");
+
+    const dialog = await submitCreate(page);
+
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "요청을 처리하지 못했어요.",
+    );
+  });
+
+  await test.step("상한만큼 만든 뒤 다시 만들면 대화상자 안에 상한 문구가 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    for (let count = 0; count < AGENT_LIMIT; count += 1)
+      await createAgent(page);
+
+    await page.goto("/agents");
+    await page
+      .getByRole("button", { name: "새 에이전트", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "새 에이전트" });
+    await dialog.getByLabel("이름").fill(NAME);
+    await dialog.getByRole("button", { name: "만들기" }).click();
+
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "에이전트는 5개까지 만들 수 있어요",
+    );
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/agents$/);
+    await expect(dialog.getByRole("button", { name: "만들기" })).toBeEnabled();
+    expect(await listedCodes(page)).toHaveLength(AGENT_LIMIT);
+  });
 });
 
 /** 에이전트를 만드는 요청을 이 응답으로 바꾼다. */
@@ -183,59 +238,6 @@ async function submitCreate(page: Page) {
   await dialog.getByRole("button", { name: "만들기" }).click();
   return dialog;
 }
-
-test("만들기가 profile 생성에 실패하면 사용자 추가가 아니라 에이전트 문구가 보인다", async ({
-  page,
-}) => {
-  await failCreate(
-    page,
-    502,
-    "application/json",
-    JSON.stringify({
-      code: "HERMES_PROVISION_FAILED",
-      message: "provision failed",
-    }),
-  );
-
-  const dialog = await submitCreate(page);
-
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "에이전트를 만들지 못했어요. 다시 시도해 주세요.",
-  );
-  await expect(dialog.getByRole("button", { name: "만들기" })).toBeEnabled();
-});
-
-test("만들기가 입력 검증에 실패하면 backend 원문 대신 이름 길이 안내가 보인다", async ({
-  page,
-}) => {
-  await failCreate(
-    page,
-    400,
-    "application/json",
-    JSON.stringify({
-      code: "VALIDATION_FAILED",
-      message: "name must be between 1 and 100",
-    }),
-  );
-
-  const dialog = await submitCreate(page);
-
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "이름은 1자 이상 100자 이하로 적어 주세요.",
-  );
-});
-
-test("만들기의 오류 응답이 JSON 이 아니면 연결 문구가 아니라 처리 실패 문구가 보인다", async ({
-  page,
-}) => {
-  await failCreate(page, 502, "text/html", "<html>Bad Gateway</html>");
-
-  const dialog = await submitCreate(page);
-
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "요청을 처리하지 못했어요.",
-  );
-});
 
 test("지우기에 권한이 없으면 backend 원문 대신 관리 권한 안내가 보인다 @both", async ({
   page,

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -77,6 +79,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final BrowserHumanCharge charge;
     private final LoginPages pages;
     private final ConversationNotices notices;
+    private final CardBrowserKeys keys;
 
 
     @Override
@@ -144,7 +147,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     private Optional<String> loginSite(ConnectorAction card) {
         card.attachOpener(bodies);
-        return logins.site(card.userId(), card.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(card));
+        return logins.site(keys.of(card), card.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(card));
     }
 
 
@@ -273,7 +276,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     public void resume(CurrentUser user, AgentExecution origin, SiteChangePlan plan) {
         String site = plan.site();
         String tabId = plan.tabId();
-        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id()) || pages.read(user.id(), tabId)
+        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id()) || pages.read(BrowserTurnKeys.browser(origin), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
