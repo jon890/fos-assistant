@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import {
+  LIMIT_SECONDS,
+  controllerPaths,
+  entryOf,
+  report,
+  selectSpecs,
+} from "./browser-select.ts";
+
+const T = "web/test/browser/";
+const spec = (url: string, body = "") =>
+  `import { expect, test } from "./fixtures.ts";\ntest("화면", async ({ page }) => {\n  await page.goto("${url}");\n  ${body}\n});\n`;
+
+const FILES: Record<string, string> = {
+  "web/src/app/memo/page.tsx":
+    'import { MemoList } from "@/components/memo-list";\nexport default function Page() { return <MemoList />; }\n',
+  "web/src/app/budget/page.tsx":
+    "export default function Page() { return <p>이번 달 예산</p>; }\n",
+  "web/src/app/budget/[id]/page.tsx":
+    "export default function Page() { return null; }\n",
+  "web/src/components/memo-list.tsx":
+    'import { order } from "@/lib/memo-order";\nexport const MemoList = () => { fetch(`/api/memos/${order()}`); return <button>메모 더하기</button>; };\n',
+  "web/src/lib/memo-order.ts": "export const order = () => 1;\n",
+  "web/src/lib/alone.ts": "export const alone = 1;\n",
+  "web/src/app/api/memos/[id]/route.ts":
+    'export const GET = () => callContract("get", "/api/v1/memos/{id}");\n',
+  [`${T}helpers.ts`]:
+    'export async function openBudget(page) {\n  await page.goto("/budget/7");\n}\nexport async function other() {\n  return "메모 더하기";\n}\n',
+  [`${T}memo.spec.ts`]: spec(
+    "/memo",
+    'await page.getByRole("button", { name: "메모 더하기" }).click();',
+  ),
+  [`${T}budget.spec.ts`]: spec("/budget", 'page.getByText("이번 달 예산");'),
+  [`${T}budget-detail.spec.ts`]:
+    'import { openBudget } from "./helpers.ts";\ntest("상세", async ({ page }) => openBudget(page));\n',
+};
+const files = (extra: Record<string, string> = {}) =>
+  new Map(Object.entries({ ...FILES, ...extra }));
+const names = (specs: readonly string[]) =>
+  specs.map((name) => name.slice(T.length));
+
+test("화면 문구를 함께 쓰는 spec 을 고르고, 상관없는 화면의 spec 은 고르지 않는다", () => {
+  const { specs, missed } = selectSpecs(files(), [
+    "web/src/components/memo-list.tsx",
+  ]);
+  assert.deepEqual(names(specs), ["memo.spec.ts"]);
+  assert.deepEqual(missed, []);
+});
+
+test("문구가 없는 함수 파일은 그것을 import 하는 화면 파일의 문구로 고른다", () => {
+  const { specs } = selectSpecs(files(), ["web/src/lib/memo-order.ts"]);
+  assert.deepEqual(names(specs), ["memo.spec.ts"]);
+});
+
+test("화면이 부르는 API 라우트와 그 뒤의 컨트롤러를 바꾸면 그 주소를 부르는 화면의 spec 을 고른다", () => {
+  const route = selectSpecs(files(), ["web/src/app/api/memos/[id]/route.ts"]);
+  assert.deepEqual(names(route.specs), ["memo.spec.ts"]);
+  const java =
+    '@RequestMapping("/api/v1/memos")\nclass MemoController {\n  @GetMapping("/{memoId}")\n  void read() {}\n}\n';
+  assert.deepEqual(controllerPaths(java), ["/api/v1/memos/*"]);
+  assert.deepEqual(names(selectSpecs(files(), [], [java]).specs), [
+    "memo.spec.ts",
+  ]);
+  // 화면이 부르지 않는 경로는 화면 API 가 아니다.
+  assert.deepEqual(
+    selectSpecs(files(), [], [java.replace("/memos", "/hidden")]),
+    { specs: [], dropped: [], missed: [], seconds: 0 },
+  );
+});
+
+test("함께 쓰는 문구가 없으면 그 화면의 주소를 여는 spec 을 고르고, spec 이 쓰는 도우미 함수가 여는 주소도 본다", () => {
+  const { specs, missed } = selectSpecs(files(), [
+    "web/src/app/budget/[id]/page.tsx",
+  ]);
+  assert.deepEqual(names(specs), ["budget-detail.spec.ts"]);
+  assert.deepEqual(missed, []);
+  assert.deepEqual(entryOf("web/src/app/(home)/page.tsx"), {
+    kind: "page",
+    url: "/",
+  });
+});
+
+test("관련 spec 이 없는 화면 파일은 통과로 넘기지 않고 이름을 낸다", () => {
+  const result = selectSpecs(files(), [
+    "web/src/lib/alone.ts",
+    "web/src/lib/alone.test.ts",
+    "notes/a.txt",
+  ]);
+  assert.deepEqual(result.missed, ["web/src/lib/alone.ts"]);
+  assert.match(report(result), /찾지 못한 화면 파일[\s\S]*alone\.ts/);
+});
+
+test("PR 이 고친 spec 을 먼저 돌리고, 예상 시간이 상한을 넘으면 관련이 작은 spec 부터 빼서 이름을 남긴다", () => {
+  const long = (count: number) =>
+    spec("/memo", 'page.getByText("메모 더하기");') +
+    'test("또", () => {});\n'.repeat(count);
+  const result = selectSpecs(
+    files({
+      [`${T}memo-long.spec.ts`]: long(20),
+      [`${T}budget.spec.ts`]: long(5),
+    }),
+    ["web/src/components/memo-list.tsx", `${T}budget.spec.ts`],
+    [],
+    10,
+  );
+  assert.deepEqual(names(result.specs), ["budget.spec.ts", "memo.spec.ts"]);
+  assert.deepEqual(names(result.dropped), ["memo-long.spec.ts"]);
+  assert.ok(result.seconds <= 10);
+  assert.match(report(result), /돌리지 않는 관련 spec 1개[\s\S]*검사:전체/);
+  assert.ok(LIMIT_SECONDS <= 600);
+});
+
+test("명령은 merge 커밋의 첫 부모와 비교해 job 출력에 spec 의 정규식과 못 고른 파일을 쓴다", (context) => {
+  const cwd = mkdtempSync(join(tmpdir(), "browser-select-"));
+  context.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+      { cwd, stdio: "pipe" },
+    );
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), text);
+  };
+  git("init", "-q", "-b", "main");
+  for (const [path, text] of Object.entries(FILES)) write(path, text);
+  git("add", "-A");
+  git("commit", "-qm", "base");
+  git("switch", "-qc", "pr");
+  write("web/src/lib/memo-order.ts", "export const order = () => 2;\n");
+  write("web/src/lib/alone.ts", "export const alone = 2;\n");
+  rmSync(join(cwd, "web/src/app/budget/page.tsx"));
+  git("add", "-A");
+  git("commit", "-qm", "pr");
+  git("switch", "-q", "main");
+  git("merge", "-q", "--no-ff", "-m", "merge", "pr");
+  const output = join(cwd, "output");
+  const summary = join(cwd, "summary");
+  execFileSync(
+    process.execPath,
+    [join(import.meta.dirname, "browser-select.ts")],
+    {
+      cwd,
+      stdio: "pipe",
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: summary,
+      },
+    },
+  );
+  assert.equal(
+    readFileSync(output, "utf8"),
+    "run=true\nspecs=/test/browser/memo\\.spec\\.ts\nmissed=web/src/lib/alone.ts\n",
+  );
+  assert.match(
+    readFileSync(summary, "utf8"),
+    /고를 수 없는 변경[\s\S]*budget\/page\.tsx/,
+  );
+});
