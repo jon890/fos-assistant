@@ -324,7 +324,7 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /** 이 연결을 맡기려고 서버가 만든 에이전트를 원래 에이전트로 적는다. */
-    public void agentMade(Long agentId) {
+    public void recordHomeAgent(Long agentId) {
         this.fields = fields.withHomeAgent(agentId);
     }
 

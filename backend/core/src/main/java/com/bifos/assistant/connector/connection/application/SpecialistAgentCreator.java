@@ -163,7 +163,7 @@ public class SpecialistAgentCreator {
                 detachFrom(user, connectorId, others, detached);
             }
             AgentConnectionView view = bindingService.bind(user, agent.code(), connectorId);
-            bindingService.recordMadeAgent(user, agent.code(), connectorId);
+            bindingService.recordHomeAgent(user, agent.code(), connectorId);
             if (detach && !manifest.singleBinding()) {
                 // 붙인 뒤에 떼야 붙이기가 실패해도 쓰던 에이전트가 그대로다.
                 detachFrom(user, connectorId, others, detached);

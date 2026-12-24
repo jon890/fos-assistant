@@ -455,12 +455,12 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
-    /** 이 연결을 맡기려고 만든 에이전트를 적는다. 끊었다 다시 연결하면 이 에이전트에 붙인다. */
-    void recordMadeAgent(CurrentUser user, String agentCode, String connectorId) {
+    /** 이 연결을 맡기려고 만든 에이전트를 원래 에이전트로 적는다. 끊었다 다시 연결하면 이 에이전트에 붙인다. */
+    void recordHomeAgent(CurrentUser user, String agentCode, String connectorId) {
         attempts.start(() -> {
             attempts.lockOwner(user.id());
             Agent agent = requireOwned(user, agentCode, false);
-            connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connection -> connection.agentMade(agent.id()));
+            connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connection -> connection.recordHomeAgent(agent.id()));
             return null;
         });
     }
