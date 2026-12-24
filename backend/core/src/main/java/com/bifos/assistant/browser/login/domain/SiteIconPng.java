@@ -17,7 +17,7 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 공개로 받은 정지 이미지에서 저장할 작은 PNG를 만든다. 파일 캐시를 쓰지 않는다. */
+/** 공개로 받은 정지 이미지와 SVG 에서 저장할 작은 PNG를 만든다. 파일 캐시를 쓰지 않는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SiteIconPng {
 
@@ -40,6 +40,9 @@ public final class SiteIconPng {
         }
         if (startsWith(body, JPEG)) {
             return decode(body, "JPEG");
+        }
+        if (SiteIconSvg.looksLikeXml(body)) {
+            return SiteIconSvg.draw(body, MAX_OUTPUT_SIDE).flatMap(SiteIconPng::encode);
         }
         return ico(body);
     }
@@ -122,7 +125,7 @@ public final class SiteIconPng {
     }
 
 
-    private static Optional<byte[]> encode(BufferedImage image) throws IOException {
+    private static Optional<byte[]> encode(BufferedImage image) {
         double scale = Math.min(1.0, (double)MAX_OUTPUT_SIDE / Math.max(image.getWidth(), image.getHeight()));
         int width = Math.max(1, (int)Math.round(image.getWidth() * scale));
         int height = Math.max(1, (int)Math.round(image.getHeight() * scale));
@@ -143,6 +146,8 @@ public final class SiteIconPng {
         try (var output = new MemoryCacheImageOutputStream(bytes)) {
             writer.setOutput(output);
             writer.write(null, new IIOImage(resized, null, null), writer.getDefaultWriteParam());
+        } catch (IOException unwritable) {
+            return Optional.empty();
         } finally {
             writer.dispose();
         }
