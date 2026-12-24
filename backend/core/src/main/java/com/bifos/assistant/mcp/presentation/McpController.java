@@ -18,7 +18,6 @@ import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
@@ -37,6 +36,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
@@ -86,6 +86,8 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
+    private static final ToolFailureText CONVERSATION_RESTART = ToolFailureText.alternative(
+        "이어 볼 자리가 이 질문이나 기간의 것이 아닙니다.", "cursor 없이 다시 찾는다");
     private static final String MEMORY_READ = "memory_read";
     private static final String MEMORY_SEARCH = "memory_search";
     private static final String ARTIFACT_WRITE = "artifact_write";
@@ -101,7 +103,7 @@ public class McpController {
     private static final Set<String> RETRYABLE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
         McpFileSpaceCalls.READ, McpFileSpaceCalls.SEARCH, McpFollowUpTools.LIST, McpConnectorListTool.NAME,
-        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
+        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpConversationTools.SEARCH, McpConversationTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
         McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
 
     /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
@@ -113,9 +115,9 @@ public class McpController {
     /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
-        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
-    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpContentDraftSnapshots.SAVE);
+    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpContentDraftSnapshots.SAVE);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -135,13 +137,13 @@ public class McpController {
     private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
+    private final McpConversationTools pastConversations;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
@@ -207,14 +209,13 @@ public class McpController {
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpConversationTools.SEARCH, this::searchConversations),
+            Map.entry(McpConversationTools.READ, (caller, id, args) -> McpConversationTools.acceptsRead(args) ? response(id, pastConversations.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
-            Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
-                .map(connector -> response(id, connectorAttach.attach(caller, connector)))
-                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
@@ -251,7 +252,8 @@ public class McpController {
         }
         JsonNode id = request.get("id");
         String method = request.path("method").asString();
-        if ("notifications/initialized".equals(method)) {
+        // 알림에는 답이 없다. 도구 처리와 목록 변경 알림보다 먼저 받아, 뒤의 실패가 취소 같은 알림을 막지 않게 한다.
+        if (method.startsWith("notifications/")) {
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         }
         if ("initialize".equals(method)) {
@@ -352,7 +354,7 @@ public class McpController {
             }
             boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
         }
@@ -456,6 +458,22 @@ public class McpController {
                 throw ex;
             }
             return invalidParams(id, SEARCH_RESTART, "search_restart");
+        }
+    }
+
+
+    /** 누구의 대화인지는 origin 실행에서만 정한다. 앞 질문의 이어 볼 자리면 처음부터 다시 찾게 한다. */
+    private Map<String, Object> searchConversations(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (!McpConversationTools.acceptsSearch(arguments)) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        try {
+            return response(id, pastConversations.search(caller, arguments));
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.VALIDATION_FAILED) {
+                throw ex;
+            }
+            return invalidParams(id, CONVERSATION_RESTART, "search_restart");
         }
     }
 

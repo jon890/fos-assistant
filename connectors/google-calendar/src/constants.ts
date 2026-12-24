@@ -44,6 +44,8 @@ export const EVENTS_RESULT_MAX_LENGTH = 40_000;
 /** 경로에 넣는 값이다. 캘린더 ID 는 이메일 모양이고 `#` 이 들 수 있어 넣을 때 인코딩한다. */
 export const CALENDAR_ID = /^[^\s/\\?%\x00-\x1f\x7f]{1,254}$/;
 export const EVENT_ID = /^[A-Za-z0-9_-]{1,1024}$/;
+/** 조건 헤더에 넣는 일정의 버전 값이다. Google 은 큰따옴표까지 든 값으로 준다. */
+export const ETAG = /^"[\x21\x23-\x7e]{1,200}"$/;
 
 /**
  * 서버가 부를 수 있는 메서드와 경로다. 목록 밖이면 요청을 보내지 않고 실패한다.
@@ -53,4 +55,8 @@ export const ALLOWED_CALLS = [
   /^GET \/users\/me\/calendarList$/,
   /^GET \/calendars\/[^/]+\/events$/,
   /^GET \/calendars\/[^/]+\/events\/[A-Za-z0-9_-]{1,1024}$/,
+  /^POST \/calendars\/[^/]+\/events$/,
+  /^PATCH \/calendars\/[^/]+\/events\/[A-Za-z0-9_-]{1,1024}$/,
+  /^DELETE \/calendars\/[^/]+\/events\/[A-Za-z0-9_-]{1,1024}$/,
+  /^POST \/calendars\/[^/]+\/events\/[A-Za-z0-9_-]{1,1024}\/move$/,
 ] as const;

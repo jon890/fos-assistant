@@ -12,7 +12,14 @@ from .connector.transport.remote import _portable_remote_server
 
 
 def _connector_roots() -> dict[str, dict]:
-    """운영 목록을 읽는다. `{"<플러그인 이름>": {"root", "command", "env", "url"}}` 다.
+    """운영 목록이다. 읽지 못한 항목은 경고만 남기고 뺀다. 형식은 `_read_connector_roots` 가 갖는다."""
+    return _read_connector_roots()[0]
+
+
+def _read_connector_roots() -> tuple[dict[str, dict], bool]:
+    """운영 목록과, 그 목록을 빠짐없이 읽었는지를 함께 돌려준다. 읽지 못해 뺀 것이 하나라도 있으면 뒤의 값이 False 다.
+
+    목록은 `{"<플러그인 이름>": {"root", "command", "env", "url"}}` 다.
 
     환경 변수 목록에 묶음 루트 바로 아래의 플러그인을 더한다. 같은 이름은 환경 변수의 항목이 이긴다.
     환경 변수에 적은 항목이 틀려 버려져도 그 이름을 묶음의 것으로 채우지 않는다. 운영자가 정한 주소나 env 없이 다른 정의로 붙지 않게 한다.
@@ -30,7 +37,7 @@ def _connector_roots() -> dict[str, dict]:
     if not isinstance(value, dict) or any(not isinstance(entry, (str, dict)) for entry in value.values()):
         # 값에는 운영 경로가 들어 있어 로그에 싣지 않는다.
         logger.warning("dashboard-profile-api: %s 가 문자열이나 object 값의 JSON object 가 아니다", CONNECTOR_ROOTS_ENV)
-        return {}
+        return {}, False
     roots = {}
     for name, entry in value.items():
         if isinstance(entry, str):
@@ -46,9 +53,11 @@ def _connector_roots() -> dict[str, dict]:
             logger.warning("dashboard-profile-api: %s 의 %s 경로가 절대 경로가 아니라 버렸다", CONNECTOR_ROOTS_ENV, name)
             continue
         roots[name] = {"root": pathlib.Path(root), "command": command, "env": dict(env), "url": url}
-    for name, root in _bundled_connectors(set(value)).items():
+    listed_all = len(roots) == len(value)
+    bundled, bundled_all = _bundled_connectors(set(value))
+    for name, root in bundled.items():
         roots[name] = {"root": root, "command": _connector_command(), "env": {}, "url": None}
-    return roots
+    return roots, listed_all and bundled_all
 
 
 def _connector_agent_root() -> str:
@@ -56,38 +65,44 @@ def _connector_agent_root() -> str:
     return os.environ.get(CONNECTOR_AGENT_ROOT_ENV, "").strip()
 
 
-def _bundled_connectors(listed: set) -> dict[str, pathlib.Path]:
-    """묶음 루트 바로 아래의 플러그인 디렉터리다. `listed` 의 이름은 보지 않는다.
+def _bundled_connectors(listed: set) -> tuple[dict[str, pathlib.Path], bool]:
+    """묶음 루트 바로 아래의 플러그인 디렉터리와, 빠짐없이 읽었는지다. `listed` 의 이름은 보지 않는다.
 
     링크인 디렉터리, manifest 를 읽지 못하는 디렉터리, 이름이 manifest 와 다른 디렉터리는 뺀다.
+    뺀 디렉터리의 이름이 플러그인 이름의 모양이면 빠짐없이 읽지 못한 것이다. 플러그인 이름이 될 수 없는 디렉터리는 세지 않는다.
     배포가 디렉터리를 지우면 다음 요청부터 목록에서 빠진다.
     """
     raw = _connector_agent_root()
     if not raw:
-        return {}
+        return {}, True
     if not os.path.isabs(raw):
         logger.warning("dashboard-profile-api: %s 가 절대 경로가 아니다", CONNECTOR_AGENT_ROOT_ENV)
-        return {}
+        return {}, False
     try:
         with os.scandir(raw) as entries:
-            names = sorted(entry.name for entry in entries if entry.is_dir(follow_symlinks=False))
+            # 링크의 대상은 보지 않는다. 끊어졌거나 순환하는 링크 하나를 따라가다 난 오류로 묶음 전체가 빠지지 않게 한다.
+            names = sorted((entry.name, entry.is_symlink()) for entry in entries
+                           if entry.is_symlink() or entry.is_dir(follow_symlinks=False))
     except OSError as error:
         _warn_once("플러그인 묶음 루트", error)
-        return {}
-    found = {}
-    for name in names:
+        return {}, False
+    found, complete = {}, True
+    for name, linked in names:
         if name in listed or not CONNECTOR_ID_RE.fullmatch(name):
             continue
         root = pathlib.Path(raw) / name
         try:
+            if linked:
+                raise ValueError("묶음 루트의 항목이 링크다")
             if _read_plugin_manifest(root).get("name") != name:
                 raise ValueError("플러그인 manifest 의 이름이 디렉터리와 다르다")
         except Exception as error:
             # 목록은 요청마다 읽는다. 같은 실패는 한 번만, 경로가 든 예외 메시지 없이 남긴다.
             _warn_once("묶음의 플러그인 %r" % name, error)
+            complete = False
             continue
         found[name] = root
-    return found
+    return found, complete
 
 
 def _connector_command() -> str | None:

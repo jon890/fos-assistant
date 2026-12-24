@@ -66,6 +66,7 @@ import {
   loosePermissions,
   GOOGLE_FIELDS,
   googleOffWarning,
+  financialAccountEnv,
   googleWebEnv,
   missingFields,
   missingMessage,
@@ -315,6 +316,10 @@ function localSecrets(): Record<string, string> {
   const kek = join(PATHS.secrets, "kek.keys");
   if (!existsSync(kek))
     writeSecretFile(kek, `local-kek-1:${randomBytes(32).toString("base64")}\n`);
+  // Control Plane 이 파일로만 읽는다. 바꾸면 이전 키로 만든 주문 줄이 남은 동안 금융이 닫히므로 한 번만 만든다
+  const digestKey = join(PATHS.secrets, "financial-digest-key");
+  if (!existsSync(digestKey))
+    writeSecretFile(digestKey, randomBytes(32).toString("hex"));
   return values;
 }
 
@@ -340,6 +345,11 @@ function writeSecretEnvFiles(
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       HERMES_DASHBOARD_TOKEN: secrets["dashboard-token"],
       ASSISTANT_FIRST_ADMIN_EMAIL: user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
+      ...financialAccountEnv(
+        SLOT.index,
+        process.env.FOS_LOCAL_FINANCIAL_ACCOUNT,
+        user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
+      ),
     },
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],

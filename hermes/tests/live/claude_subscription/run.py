@@ -81,7 +81,8 @@ def observe(action, ready, process):
         try:
             result = action()
         except (ConnectionError, urllib.error.URLError) as error:
-            if isinstance(error, urllib.error.HTTPError):
+            # 켜지는 도중의 gateway 는 /health 에 503 을 준다. 그 밖의 오류 상태는 기다려도 풀리지 않는다.
+            if isinstance(error, urllib.error.HTTPError) and error.code != 503:
                 raise
         else:
             if ready(result):

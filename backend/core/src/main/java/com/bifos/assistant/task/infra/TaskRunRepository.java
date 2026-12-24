@@ -69,6 +69,18 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<Long> findExecutionIdsIn(@Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 그 루트 실행이 사용자가 만든 그 종류 작업의 발화인가. 플러그인 선언으로 만든 작업과 살펴보기를 연 발화는 뺀다. */
+    @Query("select count(r) > 0 from TaskRun r join Task t on t.id = r.taskId where r.executionId = :executionId"
+        + " and r.proactiveCheckId is null and t.kind = :kind and t.connectorOrigin.connectorId is null")
+    boolean existsUserTurn(@Param("executionId") Long executionId, @Param("kind") TaskKind kind);
+
+
+    /** 도는 발화에 그 turn 의 루트 실행을 적는다. 이미 끝난 줄은 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update TaskRun r set r.executionId = :executionId where r.id = :id and r.status = :running")
+    int recordExecution(@Param("id") Long id, @Param("executionId") Long executionId, @Param("running") TaskRunStatus running);
+
+
     /**
      * 그 작업의 기다리는 발화 줄을 한 문장으로 건너뜀으로 닫는다. 지금 {@code QUEUED} 인 줄만 바꿔, 그 사이 시작 단계가 {@code RUNNING} 으로 바꾼 줄은
      * 덮어쓰지 않는다(rule-68). 평가 사용자의 브리핑 줄을 끄거나 다시 발화하기 전에 쓴다.

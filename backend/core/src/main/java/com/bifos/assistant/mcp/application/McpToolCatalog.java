@@ -15,6 +15,7 @@ import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -66,6 +67,8 @@ public class McpToolCatalog {
         Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
+        Map.entry("conversation_search", "Search the user's own past conversations by words or dates."),
+        Map.entry("conversation_read", "Read one past message with the lines around it."),
         Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),
         Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
         Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
@@ -82,7 +85,6 @@ public class McpToolCatalog {
         Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
         Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
-        Map.entry("connector_attach", "Attach a connected service to a specialist or return its existing specialist. Use for explicit attach requests even when a specialist is listed."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
@@ -105,7 +107,6 @@ public class McpToolCatalog {
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
     private final McpKnowledgeTools knowledgeTools;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -114,6 +115,7 @@ public class McpToolCatalog {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
     private final McpWorkTreeTools workTree;
+    private final McpConversationTools pastConversations;
     private final McpBrowserTabDefinitions browserDefinitions;
 
 
@@ -242,8 +244,8 @@ public class McpToolCatalog {
                             "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
                         "required",
                         List.of("query")))),
-            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
+            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(), pastConversations.definitions(),
+            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
             browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
@@ -326,6 +328,7 @@ public class McpToolCatalog {
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
                 + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. 반복 구매는 실제 이전 주문을 찾고 다른 포장 단위와 묶음을 상품 상세에서 비교하라. 검색 결과에 더 저렴할 수 있는 묶음이나 적립 혜택이 있으면 상품 상세와 실제 조건을 읽기 전에는 후보 등록을 서두르지 않는다. "

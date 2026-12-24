@@ -118,7 +118,7 @@ Control Plane 의 `tool-guard` 경로에 그 session 이 사건 실행 트리인
 ## 실행 기록
 
 `post_tool_call` 은 도구마다 걸린 시간과 실패한 도구의 오류를 대기열에 넣고 바로 돌아간다. 데몬 스레드가 모아
-Control Plane 의 `/internal/hermes/run-trace` 로 보내고, 실패하면 버린다. 도구 인자와 결과는 보내지 않는다.
+Control Plane 의 `/internal/hermes/run-trace` 로 보내고, 실패하면 버린다. 결과는 보내지 않는다.
 계약은 README 의 「도구 기록을 보낸다」 가 갖고 구현은 `run_trace.py` 다.
 
 이 plugin 은 profile 마다 `profiles/<이름>/plugins/fos-ctx/` 에 두고 그 profile 에서 켠다.
@@ -158,6 +158,7 @@ from .context import (
     _read_token,
     _state_db_path,
     build_context,
+    post_compaction,
     logger,
     root_session,
     sign,
@@ -271,6 +272,7 @@ def register(ctx):
     ctx.register_hook("post_tool_call", post_tool_call)
     ctx.register_hook("post_api_request", post_api_request)
     ctx.register_hook("on_session_end", on_session_end)
+    ctx.register_hook("post_compaction", post_compaction)
     logger.info("fos-ctx: Control Plane MCP 호출에 _fos_ctx 를 서명해 붙이고 skill_manage 를 막고 자식 session 을 등록하고 끝 소식을 보내고 "
                 "플러그인 도구와 안전 목록 밖의 도구 호출을 Control Plane 에 묻고 바인딩 profile 의 플러그인 도구 결과를 감싸고 "
                 "도구마다 걸린 시간과 실패한 도구의 오류를 실행 기록으로 보낸다")

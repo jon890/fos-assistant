@@ -147,7 +147,7 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
         clock.set(BASE);
         StubHermesRunsClient stub = (StubHermesRunsClient)hermes;
         stub.willFail(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "합성 장애"));
-        checkService.startScheduled(user, agent.code(), saved -> {
+        checkService.startScheduled(user, agent.code(), false, saved -> {
         });
         awaitIdle();
 

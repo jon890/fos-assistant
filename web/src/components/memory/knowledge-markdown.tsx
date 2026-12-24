@@ -1,38 +1,13 @@
 "use client";
 
-import Link from "next/link";
-import type { Components } from "react-markdown";
 import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
+import { sameWindowLinks } from "@/components/markdown-links";
 import { remarkTopicLinks, type TopicTarget } from "@/lib/topic-links";
 
 /** 지식 문서의 `[[key]]` 만 이 화면 안에서 연다. 그 밖 주소는 대화 답과 같이 새 창이다. */
 const TOPIC_HREF = /^\/memory\?memory=\d+(?:&merged=1)?$/;
 
-const components: Partial<Components> = {
-  a: ({ href, children }) => {
-    if (typeof href === "string" && TOPIC_HREF.test(href)) {
-      return (
-        <Link
-          href={href}
-          prefetch={false}
-          className="underline underline-offset-2"
-        >
-          {children}
-        </Link>
-      );
-    }
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="underline underline-offset-2"
-      >
-        {children}
-      </a>
-    );
-  },
-};
+const components = sameWindowLinks(TOPIC_HREF);
 
 /**
  * 지식 문서와 작업 지식의 본문이다. 대화 답과 같은 마크다운으로 그리되 제목과 간격은 더 작다.
