@@ -19,6 +19,8 @@ flowchart TD
   lines[도구 사건, 사건 묶음, 검사한 블록 칸으로 줄을 만든다]:::cp
   answer[블록 앞 답 글을 자세히 보기에 둔 CHECK_ANSWER 를 만든다]:::cp
   empty{다섯 칸이 모두 비었나}:::cp
+  summary{이어진 답의 블록에 요약이 있나}:::cp
+  only[요약을 자세히 보기에 둔 CHECK_ANSWER 를 만든다]:::cp
   none[남기지 않는다]:::cp
   save[기본 대화에 결과 메시지 머리를 단 SYSTEM 줄 하나를 적는다]:::cp
   icons[플러그인 아이콘을 카탈로그 캐시에서 준다]:::cp
@@ -30,7 +32,9 @@ flowchart TD
   block -- 있음 --> lines
   block -- 없음 --> answer --> save
   lines --> empty
-  empty -- 예 --> none
+  empty -- 예 --> summary
+  summary -- 있음 --> only --> save
+  summary -- 없음 --> none
   empty -- 아니오 --> save --> draw
   icons --> draw
   draw --> reply

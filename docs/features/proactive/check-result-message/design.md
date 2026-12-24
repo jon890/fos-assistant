@@ -77,7 +77,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | `agent` | 쓸 때의 에이전트 이름표 `{code, name, icon, color}`. 화면의 `AgentIdentity` 와 같은 모양이다. 에이전트를 지워도 이름이 남는다(스펙 DECISION16) |
 | `lines` | 바로 보이는 줄의 차례. 아래 "줄" |
 | `rootExecutionId` | 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다 |
-| `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 결과 블록 태그 앞까지의 답 글이다(읽지 못한 블록의 JSON 을 보이지 않는다). 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
+| `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 결과 블록 태그 앞까지의 답 글이나 블록의 요약이다(읽지 못한 블록의 JSON 을 보이지 않는다). 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
 
 줄 하나는 `{type, text, source, link}` 다.
 
