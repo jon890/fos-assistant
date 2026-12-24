@@ -324,7 +324,12 @@ export function useApprovalList({
   return {
     list: {
       forAnswer,
-      loose,
+      // 줄을 도구별로 묶어 한 영역에 그리므로 영역은 가장 새 줄의 자리에 놓는다. 승인 줄이 없는 원고와 오류는 지금 것이라 뒤에 둔다.
+      loose: loose.map((node) => ({
+        answer:
+          flowJobs.length > 0 || looseError ? null : newestAnswer(placed.loose),
+        node,
+      })),
       count: placed.count + flowJobs.length,
       version: [
         placed.version,
@@ -336,4 +341,14 @@ export function useApprovalList({
     actions: all,
     renderAttached,
   };
+}
+
+/** 줄을 띄운 답 가운데 가장 새 답의 실행 번호다. 답을 모르는 줄이 있으면 null 이다. */
+function newestAnswer(actions: readonly ConnectorAction[]): number | null {
+  const answers = actions.map((action) => action.rootExecutionId ?? null);
+  return answers.reduce<number | null>(
+    (newest, answer) =>
+      newest === null || answer === null ? null : Math.max(newest, answer),
+    0,
+  );
 }

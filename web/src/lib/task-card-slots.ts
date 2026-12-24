@@ -1,4 +1,4 @@
-import type { DeliveryRef } from "./task-card";
+import { taskActive, type DeliveryRef, type TaskCard } from "./task-card.ts";
 /**
  * 맡긴 일 카드를 대화 어디에 그릴지 고른다(docs/features/agent/multi-task-card/design.md 의 「카드 응답」, spec.md 의 DECISION31).
  * 맡긴 답이 있는 카드는 그 답 아래, `/` 스킬로 맡긴 일처럼 맡긴 답이 없는 카드는 그 질문 메시지 아래에 붙는다.
@@ -38,6 +38,16 @@ export function looseTaskCards<T extends SlotCard>(
     if (card.anchorMessageId === null) return true;
     return active(card) && !shownQuestions.has(card.anchorMessageId);
   });
+}
+
+/**
+ * 대화 끝에 둔 카드를 다른 종류의 카드와 섞어 놓을 차례다(`looseInOrder`). 맡긴 답이 없으면 맡긴 실행 번호를 쓰고, 그것도 없으면
+ * 이미 끝났거나 시간이 지난 카드는 맨 앞(0), 아직 도는 카드는 맨 뒤(null)다.
+ */
+export function looseTaskOrder(
+  card: Pick<TaskCard, "answerExecutionId" | "taskId" | "state">,
+): number | null {
+  return card.answerExecutionId ?? card.taskId ?? (taskActive(card) ? null : 0);
 }
 
 /** 화면에 보이는 답의 실행 번호와 사람 메시지 번호다. 답을 받는 중이면 그 실행 번호도 보이는 답으로 친다. */

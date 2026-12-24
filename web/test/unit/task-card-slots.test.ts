@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   flowTaskCards,
   looseTaskCards,
+  looseTaskOrder,
   questionTaskCards,
   shownAnchors,
 } from "../../src/lib/task-card-slots.ts";
@@ -96,4 +97,17 @@ test("보이는 답의 실행 번호와 사람 메시지 번호를 나눠 모으
 
   assert.deepEqual([...shownAnswers], [3, 9]);
   assert.deepEqual([...shownQuestions], [40]);
+});
+
+test("대화 끝에 둔 일 카드의 차례는 맡긴 답, 맡긴 실행 순으로 정하고 둘 다 없으면 끝난 카드는 맨 앞, 도는 카드는 맨 뒤다", () => {
+  const order = (
+    answerExecutionId: number | null,
+    taskId: number | null,
+    state: "NEEDS_ACTION" | "TIMED_OUT",
+  ) => looseTaskOrder({ answerExecutionId, taskId, state });
+
+  assert.equal(order(3, 7, "NEEDS_ACTION"), 3);
+  assert.equal(order(null, 7, "NEEDS_ACTION"), 7);
+  assert.equal(order(null, null, "TIMED_OUT"), 0);
+  assert.equal(order(null, null, "NEEDS_ACTION"), null);
 });
