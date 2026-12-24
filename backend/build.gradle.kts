@@ -2,6 +2,7 @@
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.plugins.quality.Checkstyle
 import org.gradle.api.plugins.quality.CheckstyleExtension
@@ -350,6 +351,26 @@ subprojects {
                     element.name.endsWith(".class") &&
                     !inShard(element.path.substringBefore('$').removeSuffix(".class"))
             }
+        }
+    }
+
+    /**
+     * CI 의 서버 job 이 쓰는 라이브러리를 모두 받아 둔다. main 에서 Gradle 캐시를 저장하는 job 이 검사와 함께 부른다.
+     * qualityCheck 는 실행에만 쓰는 라이브러리를 받지 않아, 이 태스크가 없으면 의존성을 올린 뒤 그것이 캐시에서 빠진다.
+     * 새 구성도 저절로 들어오도록 받을 것을 적지 않고 뺄 것을 적는다. rewrite 는 CI 가 돌리지 않는 OpenRewrite 레시피라 뺀다.
+     */
+    tasks.register("resolveCiDependencies") {
+        description = "CI 의 서버 job 이 쓰는 외부 라이브러리를 모두 받아 Gradle 캐시에 둔다."
+        val external = configurations
+            .filter { it.isCanBeResolved && it.name != "rewrite" }
+            .map { configuration ->
+                configuration.incoming.artifactView {
+                    componentFilter { it is ModuleComponentIdentifier }
+                }.files
+            }
+        doLast {
+            val count = external.flatMap { it.files }.toSet().size
+            logger.lifecycle("${path}: 외부 라이브러리 파일 ${count}개를 확인했다.")
         }
     }
 
