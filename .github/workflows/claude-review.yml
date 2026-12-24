@@ -62,6 +62,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # 비밀값이 있는 실행에서 PR 이 고친 스크립트나 지시문, 기준을 쓰지 않는다.
+      # 지시문은 폴더째 받는다. 이 workflow 는 PR 의 것이고 도구는 기본 브랜치의 것이라, 파일을 옮기는 PR 에서는 둘이 다른 이름을 찾는다.
       - name: 리뷰 도구를 기본 브랜치에서 받기
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -70,7 +71,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.tool-versions
-            /.github/prompts/claude-review.md
+            /.github/
             /docs/code-review.md
             /scripts/pr/
           sparse-checkout-cone-mode: false
