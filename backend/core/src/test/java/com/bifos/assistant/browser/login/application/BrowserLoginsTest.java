@@ -974,7 +974,7 @@ class BrowserLoginsTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 3, "username", "password"), LoginForm.Progress.FRESH));
         logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", USER, "password", "wrong"));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2}");
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 3, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")),
             List.of())));
@@ -1416,7 +1416,7 @@ class BrowserLoginsTest {
             List.of());
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(page));
         judge.answer.set("""
-            {"login": true, "stage": "credentials", "username": 1, "password": 2, "submit": 3, "providers": [{"n": 4, "site": "kakao.com"}]}""");
+            {"login": true, "stage": "credentials", "username": 1, "passwordField": 2, "submit": 3, "providers": [{"n": 4, "site": "kakao.com"}]}""");
         UUID key = UUID.randomUUID();
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(1);

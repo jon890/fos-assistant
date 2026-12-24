@@ -345,7 +345,7 @@ class ProviderLoginsTest {
         }
         int username = page.kinds.indexOf("username");
         int password = page.kinds.indexOf("password");
-        return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"password\": "
+        return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"passwordField\": "
             + (password < 0 ? "null" : password) + ", \"submit\": " + (page.kinds.isEmpty() ? "null" : page.kinds.size() + page.providers.size())
             + ", \"providers\": [" + String.join(", ", found) + "]}";
     }

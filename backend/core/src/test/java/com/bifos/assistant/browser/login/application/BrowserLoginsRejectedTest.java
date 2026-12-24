@@ -63,8 +63,8 @@ class BrowserLoginsRejectedTest {
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
     private static final String SITE_TEXT = "잠시 후 다시 시도해 주세요";
     private static final String REJECTED = "{\"login\": true, \"stage\": \"rejected\", \"error\": 0}";
-    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}";
-    private static final String PASSWORD_ONLY = "{\"login\": true, \"stage\": \"credentials\", \"password\": 2}";
+    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2}";
+    private static final String PASSWORD_ONLY = "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
@@ -334,7 +334,7 @@ class BrowserLoginsRejectedTest {
         LoginCardState asked = submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
         assertThat(asked.step()).isEqualTo(LoginStep.CAPTCHA);
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
         int before = judgedFills.size();
 
         LoginCardState again = answer(entry, "AB12");
@@ -360,7 +360,7 @@ class BrowserLoginsRejectedTest {
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         entry.username = null;
         entry.password = null;
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
 
         LoginCardState again = answer(entry, "AB12");
 
@@ -381,7 +381,7 @@ class BrowserLoginsRejectedTest {
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
         when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
 
         LoginCardState again = answer(entry, "AB12");
 
