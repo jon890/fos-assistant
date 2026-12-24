@@ -190,6 +190,22 @@ class ExecutionCostSettlementTest {
 
 
     @Test
+    @DisplayName("다시 물은 run 이 끊겨 둘째 턴의 종료 표식이 없어도, 종료 전에 받은 둘째 턴의 호출을 더하고 뒤에 온 호출도 더한다")
+    void countsUnfinishedSecondTurnReceivedBeforeFailure() {
+        AgentExecution run = start();
+        call(run, TURN, 1, FIRST);
+        end(run, TURN, 1);
+        call(run, NEXT_TURN, 1, SECOND);
+        // 전체 사용량에는 첫 run 의 것만 남는다
+        recorder.fail(run, agent(), result("failed", new TokenUsage(1_000L, null, 100L, 1_100L)), choice(), "HERMES_TIMEOUT");
+        assertSettled(run, CostBasis.PARTIAL_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
+
+        call(run, NEXT_TURN, 2, FIRST);
+        assertSettled(run, CostBasis.PARTIAL_CALLS, 2 * FIRST_MICROS + SECOND_MICROS, 4_000L, 1_800L, 250L);
+    }
+
+
+    @Test
     @DisplayName("모델을 두 번 부른 뒤 중지한 실행은 받은 호출의 합으로 금액과 토큰을 채우고, 뒤에 온 호출을 더한다")
     void countsReceivedCallsOfCancelledRun() {
         AgentExecution run = start();

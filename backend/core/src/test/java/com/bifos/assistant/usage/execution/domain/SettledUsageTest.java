@@ -42,6 +42,22 @@ class SettledUsageTest {
 
 
     @Test
+    @DisplayName("턴 종료 표식이 없어도 받은 왕복의 합이 입력이나 출력에서 전체를 넘으면 받은 왕복으로 센다")
+    void choosesCallsWhenTheyExceedTheTotal() {
+        SettledUsage settled = SettledUsage.choose(new TokenUsage(1_000L, null, 100L, 1_100L), List.of(FIRST, SECOND), false);
+
+        assertThat(settled.basis()).isEqualTo(CostBasis.PARTIAL_CALLS);
+        assertThat(settled.calls()).containsExactly(FIRST, SECOND);
+        assertThat(settled.tokens()).isEqualTo(new TokenUsage(3_000L, 1_800L, 150L, 3_150L));
+        // 한쪽만 넘어도 전체 사용량에 빠진 호출이 있다
+        assertThat(SettledUsage.choose(new TokenUsage(2_999L, null, 150L, null), List.of(FIRST, SECOND), false).basis())
+            .isEqualTo(CostBasis.PARTIAL_CALLS);
+        assertThat(SettledUsage.choose(new TokenUsage(3_000L, null, 149L, null), List.of(FIRST, SECOND), false).basis())
+            .isEqualTo(CostBasis.PARTIAL_CALLS);
+    }
+
+
+    @Test
     @DisplayName("전체 사용량이 없으면 왕복이 완전해 보여도 일부 왕복으로 세고 토큰도 그 합이다")
     void neverClosesWithoutTotal() {
         SettledUsage settled = SettledUsage.choose(null, List.of(FIRST, SECOND), true);
