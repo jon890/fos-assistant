@@ -5355,7 +5355,7 @@ components:
           nullable: true
     MemoryCaptureView:
       type: object
-      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
+      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, revision, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
       properties:
         id:
           type: integer
@@ -5379,6 +5379,11 @@ components:
           type: string
         alwaysInject:
           type: boolean
+        revision:
+          type: integer
+          format: int32
+          nullable: true
+          description: 기억의 지금 버전 번호다. 카드에서 고칠 때 expectedRevision 으로 돌려보낸다. 지우기가 확정되어 기억이 없으면 null 이다
         externalRead:
           type: boolean
         createdAt:

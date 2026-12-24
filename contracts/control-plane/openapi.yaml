@@ -343,6 +343,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1starters'
   /api/v1/agents/{code}/tools:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1tools'
+  /api/v1/agents/{code}/tools/{name}/enabled:
+    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1tools~1{name}~1enabled'
   /api/v1/agents/{code}/visibility:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1visibility'
   /api/v1/work-log:
@@ -529,6 +531,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills~1{name}~1enabled'
   /api/v1/admin/agents/{code}/tools:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools'
+  /api/v1/admin/agents/{code}/tools/{name}/enabled:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools~1{name}~1enabled'
   /api/v1/admin/browsers:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers'
   /api/v1/admin/browsers/agent-control:

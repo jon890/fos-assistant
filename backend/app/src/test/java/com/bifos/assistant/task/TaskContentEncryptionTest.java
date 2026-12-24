@@ -113,7 +113,8 @@ class TaskContentEncryptionTest {
         Long id = service.create(owner, input(TITLE, INSTRUCTION)).task().id();
         UUID publicId = tasks.findById(id).orElseThrow().publicId();
 
-        TaskDetail updated = service.update(owner, publicId, input("평문-표식-6614 고친 이름", "평문-표식-6615 고친 지시"));
+        TaskDetail updated = service.update(owner, publicId, input("평문-표식-6614 고친 이름", "평문-표식-6615 고친 지시"),
+            service.get(owner, publicId).task().contentHash());
 
         Map<String, Object> row = rowOf(id);
         assertThat((String)row.get("TITLE")).startsWith("v1.").doesNotContain("평문-표식");
