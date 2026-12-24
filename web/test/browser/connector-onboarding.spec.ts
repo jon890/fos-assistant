@@ -1,11 +1,17 @@
 import {
+  bindDemoConnector,
   connectDemoConnector,
   disconnectDemoConnector,
   expect,
   setSession,
   test,
 } from "./fixtures.ts";
-import { clickAndWaitForResponse, isolatedUser } from "./helpers.ts";
+import {
+  clearPrimary,
+  clickAndWaitForResponse,
+  isolatedUser,
+  usePrimary,
+} from "./helpers.ts";
 import { DEMO_TOKEN_OK } from "../../../test/e2e/fake-hermes.ts";
 import type {
   Page,
@@ -14,7 +20,7 @@ import type {
 import { BINDING_POLL_MS } from "../../packages/shared/src/lib/binding-poll.ts";
 
 /**
- * 외부 서비스를 연결하면 고르는 화면 없이 「<서비스> 담당」 전문 에이전트에 저절로 붙는 흐름을 본다
+ * 외부 서비스를 연결한 뒤 그 서비스를 맡은 전문 에이전트를 알리거나 만들기를 권하는 화면을 본다
  * (docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」, single-chat-ui spec REQ5).
  *
  * <p>검사마다 따로 만든 사용자로 시험 플러그인을 연결하고, 끝나면 만든 에이전트를 지운 뒤 연결을 해제한다.
@@ -45,6 +51,27 @@ async function connect(page: Page) {
   );
 }
 
+/**
+ * 화면에서 연결하고, 서버가 「검사용 메모 담당」 에 저절로 붙였다고 답하게 한다.
+ *
+ * <p>담당에 저절로 붙는 것은 독립 기능 플러그인뿐이고 시험 플러그인은 기본 비서에 붙는다. 담당을 연결하는 동안만 기본 비서로 두어 서버가
+ * 거기에 붙이게 한 뒤 되돌린다. 화면은 연결 응답을 받자마자 비서를 읽으므로, 목록 응답에서는 비서 표시를 빼 둔다.
+ */
+async function connectToSpecialist(page: Page, email: string) {
+  await page.route("**/api/agents", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const agents = (await response.json()) as object[];
+    return route.fulfill({
+      response,
+      json: agents.map((agent) => ({ ...agent, primary: false })),
+    });
+  });
+  await usePrimary(email, await createAgent(page, SPECIALIST));
+  await connect(page);
+  await clearPrimary(email);
+}
+
 function offer(page: Page) {
   return page.getByTestId("specialist-agent-offer");
 }
@@ -61,6 +88,7 @@ test.beforeEach(async ({ context, page }, testInfo) => {
 test.afterEach(async ({ context, page }, testInfo) => {
   const owner = ownerOf(testInfo);
   await setSession(context, owner);
+  await clearPrimary(owner.email);
   const response = await page.request.get("/api/agents");
   const mine = (
     (await response.json()) as { code: string; ownedByMe: boolean }[]
@@ -75,11 +103,11 @@ test.afterEach(async ({ context, page }, testInfo) => {
   await disconnectDemoConnector(owner.email);
 });
 
-test("연결을 마치면 고르는 화면 없이 「검사용 메모 담당」 에 붙였다고 알리고 그 에이전트가 생긴다", async ({
+test("연결을 마치고 전문 에이전트에 붙었으면 고르는 화면 없이 그 에이전트에 붙였다고 알리고 안내를 닫을 수 있다", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto("/connections/demo-notes");
-  await connect(page);
+  await connectToSpecialist(page, ownerOf(testInfo).email);
 
   await expect(notice(page)).toContainText(`「${SPECIALIST}」에 붙였어요.`);
   await expect(notice(page)).toContainText(
@@ -95,16 +123,6 @@ test("연결을 마치면 고르는 화면 없이 「검사용 메모 담당」 
   await expect(page.getByTestId("connection-binding")).toContainText(
     SPECIALIST,
   );
-  const agents = (await (await page.request.get("/api/agents")).json()) as {
-    name: string;
-    description: string | null;
-    visibility: string;
-  }[];
-  expect(agents.find((agent) => agent.name === SPECIALIST)).toMatchObject({
-    description: `${TITLE} 일을 맡아요`,
-    visibility: "PRIVATE",
-  });
-
   await notice(page).getByRole("button", { name: "닫기" }).click();
   await expect(notice(page)).toHaveCount(0);
 });
@@ -275,7 +293,7 @@ test("전문 에이전트 만들기를 작성하다 「연결 다시 확인」 �
   page,
 }, testInfo) => {
   await connectDemoConnector(ownerOf(testInfo).email);
-  // 기본 비서에만 붙은 연결처럼 확인이 저절로 붙이기를 건너뛰게 한다. 실제 확인은 붙은 곳 없는 연결에 에이전트를 만든다.
+  // 기본 비서에만 붙은 연결처럼 확인이 저절로 붙이기를 건너뛰게 한다. 이 검사 사용자는 기본 비서가 없어 실제 확인은 실패로 답한다.
   await page.route(`**${CONNECTOR_PATH}/check`, async (route) => {
     const current = await page.request.get(CONNECTOR_PATH);
     return route.fulfill({
@@ -305,9 +323,9 @@ test("전문 에이전트 만들기를 작성하다 「연결 다시 확인」 �
 test("단추 연결로 돌아왔듯 막 연결한 화면에서 쓰는 전문 에이전트가 있으면 그 에이전트에서 쓴다고 알린다", async ({
   page,
 }, testInfo) => {
-  await connectDemoConnector(ownerOf(testInfo).email, {
-    keepAutoSpecialist: true,
-  });
+  const owner = ownerOf(testInfo);
+  await connectDemoConnector(owner.email);
+  await bindDemoConnector(owner.email, await createAgent(page, SPECIALIST));
 
   await page.goto("/connections/demo-notes?oauth=CONNECTED");
 
@@ -401,7 +419,7 @@ test("에이전트 목록의 만들기 창은 생성 요청이 끝나기 전에�
 
 test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용 시점 안내가 바뀐다", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.clock.install();
   // 반영 예정 시각이 지나 Control Plane 이 바인딩을 READY 로 바꾼 것을 흉내 낸다. 바꾸기 전에는 반영 중으로 둔다.
   let applied = false;
@@ -422,7 +440,7 @@ test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용
   });
 
   await page.goto("/connections/demo-notes");
-  await connect(page);
+  await connectToSpecialist(page, ownerOf(testInfo).email);
   const binding = page.getByTestId("connection-binding");
   await expect(binding).toContainText("붙이는 중");
   await expect(notice(page)).toContainText("몇 분 안에 자동으로 반영돼요.");
@@ -514,7 +532,7 @@ async function shapeShellPlugin(
 
 test("셸이 필요한 플러그인의 시작 단추는 준비 전에 누를 수 없고, 준비되면 눌러 기본 대화에 글을 보내며 셸 경고를 보인다", async ({
   page,
-}) => {
+}, testInfo) => {
   const state = {
     startUseCase: START,
     status: "PENDING",
@@ -523,7 +541,7 @@ test("셸이 필요한 플러그인의 시작 단추는 준비 전에 누를 수
   };
   await shapeShellPlugin(page, state);
   await page.goto("/connections/demo-notes");
-  await connect(page);
+  await connectToSpecialist(page, ownerOf(testInfo).email);
 
   const start = notice(page).getByRole("button", { name: START.title });
   await expect(start).toBeDisabled();
@@ -559,7 +577,7 @@ test("셸이 필요한 플러그인의 시작 단추는 준비 전에 누를 수
 
 test("셸이 꺼진 채 스킬이 빠졌으면 셸 없음 안내를, 켜졌는데 빠졌으면 빠진 스킬 안내를 보이고 단추는 누를 수 없다", async ({
   page,
-}) => {
+}, testInfo) => {
   const state = {
     startUseCase: START,
     status: "READY",
@@ -568,7 +586,7 @@ test("셸이 꺼진 채 스킬이 빠졌으면 셸 없음 안내를, 켜졌는�
   };
   await shapeShellPlugin(page, state);
   await page.goto("/connections/demo-notes");
-  await connect(page);
+  await connectToSpecialist(page, ownerOf(testInfo).email);
 
   await expect(notice(page)).toContainText(
     "이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요.",
@@ -590,7 +608,7 @@ test("셸이 꺼진 채 스킬이 빠졌으면 셸 없음 안내를, 켜졌는�
 
 test("시작 사례를 고르지 않은 플러그인의 안내에는 시작 단추가 없다", async ({
   page,
-}) => {
+}, testInfo) => {
   await shapeShellPlugin(page, {
     startUseCase: null,
     status: "READY",
@@ -598,7 +616,7 @@ test("시작 사례를 고르지 않은 플러그인의 안내에는 시작 단�
     skipped: [],
   });
   await page.goto("/connections/demo-notes");
-  await connect(page);
+  await connectToSpecialist(page, ownerOf(testInfo).email);
 
   await expect(notice(page)).toContainText(`「${SPECIALIST}」에 붙였어요.`);
   await expect(notice(page).getByTestId("specialist-start")).toHaveCount(0);
