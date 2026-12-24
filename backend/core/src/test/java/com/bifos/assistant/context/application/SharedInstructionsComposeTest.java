@@ -134,7 +134,7 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄이 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
+    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄과 이기는 순서가 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
     void browserGuideLineSurvivesGroupEdit() {
         ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
         when(playbooks.all()).thenReturn(List.of(
@@ -146,6 +146,7 @@ class SharedInstructionsComposeTest {
         for (InstructionScope scope : InstructionScope.values()) {
             String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).split("# 작업 지식\n\n", 2)[1];
             assertThat(text).startsWith("그룹이 줄인 작업 지식 안내다.\n" + SharedInstructions.BROWSER_GUIDE)
+                .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
                 .doesNotContain("browser ()");
         }

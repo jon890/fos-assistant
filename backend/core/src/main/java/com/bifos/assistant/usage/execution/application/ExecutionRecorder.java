@@ -408,6 +408,12 @@ public class ExecutionRecorder {
     }
 
 
+    /** 다시 붙을 실행의 관측을 닫는다. 부르는 쪽이 연 트랜잭션 안에서 부른다. */
+    public int interruptEventObservation(Long executionId) {
+        return observations.interruptEventObservation(executionId);
+    }
+
+
     private void saveEventObservation(AgentExecution execution) {
         try {
             executions.save(execution);
