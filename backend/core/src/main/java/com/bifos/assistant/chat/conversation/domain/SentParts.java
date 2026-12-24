@@ -18,11 +18,15 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>JSON 은 {@code {"version":1,"parts":[{"pendingId":1,"length":3,"sentAt":"ISO-8601"}]}} 이다. 글이 메시지를 가리키면 그 칸에
  * {@code replyMessageId} 가 더 있다(open-ask-cards 설계). 답 중 글 판단을 거친 글은 {@code line} 이 더 있다(mid-turn-message 설계). 앞 이미지는 모르는 칸을 버리고 읽는다. 모르는 버전이나 깨진 값은
- * 칸이 없는 것으로 읽는다. 표시에만 쓰는 칸이라 오류로 올려 이력을 못 읽게 하지 않는다.
+ * 칸이 없는 것으로 읽는다. 본문이 따로 있어 오류로 올려 이력을 못 읽게 하지 않는다.
+ *
+ * <p>제출하지 않고 멈춘 앞 질문을 잇는 후속 요청이면 {@code parts} 옆에 {@code stoppedQuestion} 이 더 있다. 다시 시도의 실행 입력에만 쓰고 화면에는
+ * 보내지 않는다.
  *
  * @param parts 대기 줄 순서다. 비지 않는다
+ * @param stoppedQuestion 이 메시지가 잇는 멈춘 앞 질문. 없으면 null 이다
  */
-public record SentParts(List<Part> parts) {
+public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
 
     static final int VERSION = 1;
 
@@ -34,6 +38,16 @@ public record SentParts(List<Part> parts) {
         if (parts.isEmpty()) {
             throw new IllegalArgumentException("sent parts must not be empty");
         }
+    }
+
+
+    public SentParts(List<Part> parts) {
+        this(parts, null);
+    }
+
+
+    public SentParts withStoppedQuestion(StoppedQuestionRef value) {
+        return new SentParts(parts, value);
     }
 
 
@@ -149,7 +163,7 @@ public record SentParts(List<Part> parts) {
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
                 part.line() == null ? null : part.line().name(), part.card()))
             .toList();
-        return JSON.writeValueAsString(new Stored(VERSION, stored));
+        return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion));
     }
 
 
@@ -167,7 +181,7 @@ public record SentParts(List<Part> parts) {
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
                     ResumeRef.readable(part.resume()), lineOf(part.line()), part.card()))
-                .toList());
+                .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()));
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
         }
@@ -188,7 +202,8 @@ public record SentParts(List<Part> parts) {
 
 
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸려면 버전을 올린다. */
-    private record Stored(Integer version, List<StoredPart> parts) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record Stored(Integer version, List<StoredPart> parts, StoppedQuestionRef stoppedQuestion) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
