@@ -35,6 +35,8 @@ export interface InnerFrame {
   rows: Record<string, unknown>[];
 }
 
+/** 함께 읽는 끼워진 화면의 수다. 로그인 요약이 담는 수(LoginReads.MAX_INNER)와 같다. */
+const MAX_FRAMES = 5;
 const FRAME_REF = /^f([1-9][0-9]{0,5})(e[1-9][0-9]{0,3})$/;
 /** 최상위 문서만 보고 정한 완화다. 끼워진 화면의 요소에는 붙이지 않아 일반 쓰기의 누르기로만 다룬다. */
 const RELAXED = [
@@ -180,7 +182,7 @@ async function visibleFrames(session: CDPSession, top: Tree) {
     above: { id: string; parent: string }[],
   ): Promise<void> => {
     for (const tree of parent.childFrames ?? []) {
-      if (found.length >= limits.MAX_FRAMES) return;
+      if (found.length >= MAX_FRAMES) return;
       if (!sameSite(top, tree)) continue;
       const link = { id: tree.frame.id, parent: parent.frame.id };
       if (!(await fromParent(session, link.id, link.parent, []))) continue;
