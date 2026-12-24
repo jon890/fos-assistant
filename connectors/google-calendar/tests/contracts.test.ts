@@ -94,3 +94,23 @@ test("스킬이 하위 비서에게 맡길 때 일정 ID 와 etag 를 함께 넘
   for (const field of ["calendar_id", "id", "etag", "title", "start"])
     expect(section).toContain(`\`${field}\``);
 });
+
+test("스킬이 일정이 바뀌었으면 카드로 묻게 하고, 됐는지 모르는 쓰기를 못 했다고 보고하지 않게 한다", () => {
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const changed = skill
+    .split("**`GOOGLE_CALENDAR_TARGET_CHANGED` 면")[1]
+    ?.split("\n\n")[0];
+  expect(changed).toContain("`ask_user`");
+  const delegated = skill
+    .split("## 맡은 일이면 먼저 볼 것")[1]
+    ?.split("\n## ")[0];
+  for (const phrase of ["calendar_id, id, etag, title, start", "`ask_user`"])
+    expect(delegated).toContain(phrase);
+  const unknown = skill
+    .split("\n")
+    .find((line) => line.startsWith("- 됐는지 모르면"));
+  expect(unknown).toContain("`achieved` 를 넣지 않는다");
+});
