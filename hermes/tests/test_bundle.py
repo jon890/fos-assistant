@@ -50,6 +50,8 @@ class BundleTest(unittest.TestCase):
         template = yaml.safe_load(text)
         self.assertEqual(template["mcp_servers"]["fos-assistant"]["url"], MCP_URL)
         self.assertEqual([p.name for p in self.out.rglob("__pycache__")], [])
+        self.assertEqual([str(p.relative_to(self.out)) for p in self.out.rglob("*")
+                          if p.name == "tests" or p.name.startswith("test_")], [], "테스트가 묶음에 들어갔다")
 
     def test_bundle_skips_python_caches_in_nested_directories(self):
         """하위 폴더의 소스는 묶고 캐시 폴더와 따로 놓인 pyc 파일은 뺀다."""
@@ -66,12 +68,17 @@ class BundleTest(unittest.TestCase):
             (nested / "__pycache__" / "cache.pyc").touch()
             (nested / "legacy.pyc").touch()
             (nested / "module.py").touch()
+        for name in ("plugins/fos-ctx", "plugins/dashboard-profile-api"):
+            tests = source / name / "tests"
+            tests.mkdir(exist_ok=True)
+            (tests / "test_probe.py").touch()
 
         subprocess.run([script, "--out", self.out, "--keep-placeholder"], check=True)
         for name in ("profile-plugins/fos-ctx", "model-providers"):
             self.assertTrue((self.out / name / "nested/module.py").is_file())
         self.assertEqual(list(self.out.rglob("__pycache__")), [])
         self.assertEqual(list(self.out.rglob("*.pyc")), [])
+        self.assertEqual([*self.out.rglob("tests"), *self.out.rglob("test_probe.py")], [])
 
     def test_bundle_fills_an_existing_empty_directory(self):
         """비어 있는 디렉터리는 받는다. 경계는 파일이 하나라도 있는가다."""

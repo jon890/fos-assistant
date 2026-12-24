@@ -52,8 +52,8 @@ function fixture() {
     "scripts/ci/ci-paths.mjs",
     readFileSync(join(repo, "scripts/ci/ci-paths.mjs"), "utf8"),
   );
-  // 비교 기준이 없으면 인자 카탈로그 단계가 hermes/tests 를 대상으로 python3 를 부른다.
-  put("hermes/tests/.keep", "");
+  // 비교 기준이 없으면 인자 카탈로그 단계가 대시보드 plugin 의 테스트 폴더를 대상으로 python3 를 부른다.
+  put("hermes/plugins/dashboard-profile-api/tests/.keep", "");
   mkdirSync(join(root, "browser-image"));
   for (const name of inputs) put(name, "baseline");
   for (const name of [
