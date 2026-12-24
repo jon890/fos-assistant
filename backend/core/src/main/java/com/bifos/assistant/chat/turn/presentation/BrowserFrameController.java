@@ -1,6 +1,5 @@
 package com.bifos.assistant.chat.turn.presentation;
 
-import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -32,7 +31,6 @@ public class BrowserFrameController {
     private final ConversationAccess conversations;
     private final ExecutionAgentQuery executions;
     private final BrowserRunFrames frames;
-    private final CardBrowserKeys keys;
 
 
     /** 카드가 보일 화면이다. 항목이 없으면 사이트가 비고 {@code live} 와 {@code changed} 가 거짓이다. */
@@ -40,7 +38,7 @@ public class BrowserFrameController {
     public ResponseEntity<BrowserCardResponse> card(@PathVariable UUID conversationId, @PathVariable Long executionId) {
         CurrentUser user = currentUser.require();
         Long root = requireRoot(user, conversationId, executionId);
-        BrowserCardResponse body = keys.ofExecution(user.id(), root).flatMap(browserKey -> frames.card(browserKey, root))
+        BrowserCardResponse body = frames.card(user.id(), root)
             .map(card -> new BrowserCardResponse(card.site(), card.live(), card.changed()))
             .orElse(new BrowserCardResponse(null, false, false));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
@@ -52,7 +50,7 @@ public class BrowserFrameController {
     public ResponseEntity<byte[]> frame(@PathVariable UUID conversationId, @PathVariable Long executionId) {
         CurrentUser user = currentUser.require();
         Long root = requireRoot(user, conversationId, executionId);
-        return keys.ofExecution(user.id(), root).flatMap(browserKey -> frames.frame(browserKey, root))
+        return frames.frame(user.id(), root)
             .map(image -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG).body(image))
             .orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
     }

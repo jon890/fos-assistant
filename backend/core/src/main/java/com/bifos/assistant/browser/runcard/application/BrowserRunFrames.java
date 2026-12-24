@@ -39,7 +39,7 @@ public class BrowserRunFrames {
     /** 그 루트 실행이 그 사용자의 브라우저에서 그 탭을 다뤘다. 브라우저가 꺼져 있으면 적지 않는다. 적지 못해도 부른 도구는 그대로 끝나게 던지지 않는다. */
     public void record(BrowserKey browserKey, Long rootExecutionId, String tabId, String site) {
         try {
-            tabs.running(browserKey).ifPresent(browser -> runTabs.record(rootExecutionId, browser.browser().id(), tabId, site));
+            tabs.running(browserKey).ifPresent(browser -> runTabs.record(rootExecutionId, browserKey, browser.browser().id(), tabId, site));
         } catch (RuntimeException ex) {
             log.debug("browser run tab record failed rootExecutionId={} kind={}", rootExecutionId, ex.getClass().getSimpleName());
         }
@@ -47,12 +47,12 @@ public class BrowserRunFrames {
 
 
     /** 카드가 보일 화면이다. 적힌 것이 없으면 비어 있다. {@code live} 는 그 브라우저가 켜져 있는가다. */
-    public Optional<RunCard> card(BrowserKey browserKey, Long rootExecutionId) {
-        Optional<RunTab> tab = runTabs.find(rootExecutionId);
+    public Optional<RunCard> card(Long userId, Long rootExecutionId) {
+        Optional<RunTab> tab = find(userId, rootExecutionId);
         if (tab.isEmpty()) {
             return Optional.empty();
         }
-        Optional<RunningBrowser> running = tabs.running(browserKey);
+        Optional<RunningBrowser> running = tabs.running(tab.get().browserKey());
         boolean live = running.isPresent() && running.get().browser().id().equals(tab.get().browserId());
         return Optional.of(new RunCard(tab.get().site(), live, live && changed(running.get(), tab.get())));
     }
@@ -69,9 +69,9 @@ public class BrowserRunFrames {
 
 
     /** 그 탭의 보이는 영역을 JPEG 로 찍는다. 항목이 없거나 브라우저가 꺼졌거나 그 탭이 없거나 화면이 다른 일에 넘어갔으면 비어 있다. */
-    public Optional<byte[]> frame(BrowserKey browserKey, Long rootExecutionId) {
-        Optional<RunTab> tab = runTabs.find(rootExecutionId);
-        Optional<RunningBrowser> running = tabs.running(browserKey);
+    public Optional<byte[]> frame(Long userId, Long rootExecutionId) {
+        Optional<RunTab> tab = find(userId, rootExecutionId);
+        Optional<RunningBrowser> running = tab.flatMap(seen -> tabs.running(seen.browserKey()));
         // 화면이 다른 일에 넘어간 뒤에는 찍지 않는다. 다른 일의 화면이 앞 답의 카드에 보이지 않게 한다
         if (tab.isEmpty() || running.isEmpty() || !running.get().browser().id().equals(tab.get().browserId())
             || changed(running.get(), tab.get())) {
@@ -83,7 +83,7 @@ public class BrowserRunFrames {
         }
         try (BrowserUsageHandle ignored = usage.open(browserId)) {
             byte[] image = targets.frame(running.get().target(), tab.get().tabId());
-            return tabs.running(browserKey).filter(now -> browserId.equals(now.browser().id()) && !changed(now, tab.get()))
+            return tabs.running(tab.get().browserKey()).filter(now -> browserId.equals(now.browser().id()) && !changed(now, tab.get()))
                 .map(now -> image);
         } catch (IllegalStateException | IllegalArgumentException ex) {
             log.debug("browser run frame failed kind={}", ex.getClass().getSimpleName());
@@ -91,5 +91,11 @@ public class BrowserRunFrames {
         } finally {
             capturing.remove(browserId);
         }
+    }
+
+
+    /** 그 사용자의 그 루트 실행이 마지막으로 다룬 탭이다. 그 탭을 다룬 일의 브라우저를 함께 갖고 있다. */
+    private Optional<RunTab> find(Long userId, Long rootExecutionId) {
+        return runTabs.find(rootExecutionId).filter(tab -> tab.browserKey().userId().equals(userId));
     }
 }
