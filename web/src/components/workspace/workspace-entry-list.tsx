@@ -100,7 +100,7 @@ function EntryRow({
             href={href}
             prefetch={false}
             scroll={false}
-            className="break-all hover:underline"
+            className="-my-2 inline-flex min-h-11 min-w-11 items-center break-all hover:underline"
           >
             {entry.name}
           </Link>
@@ -118,12 +118,12 @@ function EntryRow({
         {formatFullTime(entry.modifiedAt)}
       </TableCell>
       <TableCell className="whitespace-normal">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="-my-2 flex flex-wrap items-center gap-x-3">
           {openable ? (
             <a
               href={fileUrl(target, true)}
               aria-label={`${entry.name} 내려받기`}
-              className="underline"
+              className="inline-flex min-h-11 items-center underline"
             >
               내려받기
             </a>
@@ -133,7 +133,7 @@ function EntryRow({
               variant="link"
               size="xs"
               aria-label={`${entry.name} 내 파일로 가져오기`}
-              className="px-0 text-sm"
+              className="h-11 px-0 text-sm"
               disabled={importing !== null}
               loading={importing === target}
               loadingText="가져오는 중…"
@@ -149,7 +149,7 @@ function EntryRow({
               aria-label={`${entry.name} 지우기`}
               // 고른 줄은 accent 바탕이라 위험 색 글자가 4.5:1 에 못 미친다. 그 줄에서는 본문 글자색에 밑줄로 쓴다.
               className={cn(
-                "px-0 text-sm",
+                "h-11 px-0 text-sm",
                 selected
                   ? "text-foreground hover:text-foreground-soft"
                   : "text-destructive",
@@ -231,7 +231,7 @@ export function WorkspaceEntryList({
           아직 에이전트가 만든 파일이 없어요
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2" aria-label="목록 페이지">
+      <div className="flex flex-wrap gap-x-2 gap-y-3" aria-label="목록 페이지">
         <Button
           variant="outline"
           size="sm"

@@ -189,7 +189,7 @@ export function AgentSkillsSection({ code, initialSkills }: Props) {
           )}
         </div>
         {editable ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Button asChild size="sm" variant="outline">
               <Link prefetch={false} href={`/agents/${code}/skills/new`}>
                 스킬 추가
@@ -227,12 +227,12 @@ export function AgentSkillsSection({ code, initialSkills }: Props) {
                   className="flex items-center justify-between gap-3 p-3"
                 >
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
                       {editable && uploaded ? (
                         <Link
                           prefetch={false}
                           href={`/agents/${code}/skills/${skill.name}`}
-                          className="text-sm font-medium break-all underline underline-offset-4"
+                          className="touch-area text-sm font-medium break-all underline underline-offset-4"
                           aria-label={`${skill.name} 내용 고치기`}
                         >
                           {skill.name}
