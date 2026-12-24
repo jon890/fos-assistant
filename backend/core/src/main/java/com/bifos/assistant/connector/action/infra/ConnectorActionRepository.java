@@ -215,10 +215,10 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
      */
     @Query("""
             select a.id from ConnectorAction a
-            where a.userId = :userId and a.risk = com.bifos.assistant.connector.connection.domain.type.ToolRisk.PURCHASE
+            where a.userId = :userId and a.risk = PURCHASE
                 and a.productOfferId is not null
-                and (a.status = com.bifos.assistant.connector.action.domain.type.ActionStatus.EXECUTING
-                    or a.status = com.bifos.assistant.connector.action.domain.type.ActionStatus.WAITING
+                and (a.status = EXECUTING
+                    or a.status = WAITING
                         and exists (select e.actionId from ConnectorActionExecution e
                             where e.actionId = a.id and e.confirmClaimedAt > :pressedAfter and e.confirmFinishedAt is null))
             """)

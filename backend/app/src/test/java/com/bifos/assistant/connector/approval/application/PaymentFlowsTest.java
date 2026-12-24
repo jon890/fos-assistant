@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
