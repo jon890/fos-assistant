@@ -309,6 +309,19 @@ export function checks(
     return fastPlan(files, all);
   }
 
+  /**
+   * CI 의 quality job 과 같은 조건, 같은 명령으로 저장소 전체를 lint 한다. --no-ci 와 전체 검사는 품질 단계가 맡는다.
+   * --fast 는 의존성을 설치하지 않으므로 oxlint 가 없으면 건너뛰고 알린다.
+   */
+  function lintInstalled(): void {
+    if (existsSync(join(web, "node_modules/.bin/oxlint")))
+      step("lint", cmd("pnpm", ["--dir", web, "lint"]));
+    else
+      console.log(
+        "알림: web 의존성이 없어 lint 를 건너뛴다. `pnpm --dir web install --frozen-lockfile` 뒤에 다시 돌리면 확인한다.",
+      );
+  }
+
   /** 의존성 설치 없이 몇 초에 끝나는 단계다. 대기열에 서기 전에 돈다. PR 크기 단계가 오류로 끝났으면 false 를 돌려준다. */
   function light(plan: FastPlan | null): boolean {
     step("public-safe", publicSafe);
@@ -326,8 +339,10 @@ export function checks(
       if (plan.tests.includes(contractFragments))
         step(contractFragments, fastTests[contractFragments]);
     }
-    // 뒤에 무거운 단계가 없으면 pnpm 을 쓰지 않는다.
-    if (mode === "light") return prSizePassed;
+    if (mode === "light") {
+      if (plan?.quality || plan?.jsQuality) lintInstalled();
+      return prSizePassed;
+    }
     // 품질 단계의 oxlint 와 oxfmt 가 web 의 의존성을 쓰므로 품질만 돌 때도 pnpm 이 있어야 한다.
     if (!plan || plan.web || plan.quality || plan.jsQuality)
       if (ensurePnpm() !== 0) throw new StepFailed("pnpm");

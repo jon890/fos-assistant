@@ -191,3 +191,37 @@ test("전체 검사는 backend와 E2E 전에 커넥터를 설치한다", () => {
     f.close();
   }
 });
+
+test("--fast 는 CI 가 lint 를 돌릴 변경이면 저장소 전체 lint 를 돌고 실패를 드러낸다", () => {
+  const f = fixture();
+  try {
+    const lint = /^pnpm --dir \S+\/web lint$/;
+    const linted = () => f.check("--fast").commands.some((c) => lint.test(c));
+    const probe = join(f.root, "scripts/ci/probe.test.ts");
+    // 명령 대역과 의존성이 바뀐 파일로 보이면 경로와 상관없이 모든 검사를 고른다.
+    writeFileSync(
+      join(f.root, ".git/info/exclude"),
+      "/bin/\n/backend/gradlew\nnode_modules/\n",
+    );
+    writeFileSync(probe, "검사 표본\n");
+    // 의존성이 없으면 설치하지 않고 건너뛴 것을 알린다.
+    const skipped = f.check("--fast");
+    assert.match(skipped.output, /알림: web 의존성이 없어 lint 를 건너뛴다/);
+    assert.ok(!skipped.commands.some((c) => c.startsWith("pnpm ")));
+
+    const bin = join(f.root, "web/node_modules/.bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "oxlint"), "");
+    assert.ok(linted(), "scripts/ci 의 테스트만 바뀌어도 돈다");
+    unlinkSync(probe);
+    mkdirSync(join(f.root, "docs"));
+    writeFileSync(join(f.root, "docs/glossary.md"), "문서\n");
+    assert.ok(!linted(), "CI 가 lint 를 돌리지 않을 변경이면 돌지 않는다");
+
+    writeFileSync(probe, "검사 표본\n");
+    writeFileSync(join(f.root, "bin/pnpm"), "#!/bin/sh\nexit 1\n");
+    assert.throws(() => f.check("--fast"), /실패: lint/);
+  } finally {
+    f.close();
+  }
+});
