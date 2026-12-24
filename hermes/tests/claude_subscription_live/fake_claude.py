@@ -14,6 +14,9 @@ NATIVE_ERRORS = {
     "billing_error": "Your credit balance is too low",
     "authentication_failed": "Invalid API key",
     "overloaded": "Overloaded",
+    "model_not_found": "There's an issue with the selected model (claude-sonnet-9-9). It may not exist or you may not have "
+                       "access to it.",
+    "model_unsupported": "API Error: 400 Claude Code 2.1.352 does not support this model; version 2.1.354 or later is required.",
 }
 
 
@@ -49,7 +52,8 @@ def main():
             "unifiedWindows": {"seven_day": {"utilization": 0.96, "resets_at": RESETS_AT}},
         }})
     if scenario in NATIVE_ERRORS:
-        # Claude Code 가 한도, 결제, 인증, 과부하를 대화 요청 뒤에 알리는 모양이다.
+        # Claude Code 가 한도, 결제, 인증, 과부하, 모델 거절을 대화 요청 뒤에 알리는 모양이다. 없는 모델의 실제 글은 이와 다르고
+        # 단위 테스트가 실측한 글로 본다.
         emit({"type": "assistant", "error": scenario, "message": {
             "content": [{"type": "text", "text": NATIVE_ERRORS[scenario]}]}})
         emit({"type": "result", "subtype": "success", "is_error": True, "num_turns": 1})
