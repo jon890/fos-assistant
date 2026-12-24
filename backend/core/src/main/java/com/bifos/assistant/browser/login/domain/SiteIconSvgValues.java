@@ -140,6 +140,7 @@ final class SiteIconSvgValues {
         return NAME.matcher(value).matches();
     }
 
+
     /** 값 하나를 앞에서 뒤로 읽는 자리다. 참을 돌려준 읽기는 반드시 한 글자 이상 나아간다. */
     private final class Cursor {
 

@@ -368,7 +368,7 @@ class SiteIconSvgTest {
             for (int j = random.nextInt(12); j > 0; j--) {
                 int command = random.nextInt(10);
                 path.append(random.nextBoolean() ? "MLHVCSQTAZ".charAt(command) : "mlhvcsqtaz".charAt(command));
-                for (int k = new int[]{2, 2, 1, 1, 6, 4, 4, 2, 7, 0}[command], argument = 0; argument < k; argument++) {
+                for (int k = new int[] {2, 2, 1, 1, 6, 4, 4, 2, 7, 0}[command], argument = 0; argument < k; argument++) {
                     path.append(argument > 0 ? " " : "").append(k == 7 && (argument == 3 || argument == 4) ? "" + random.nextInt(2) : number(random));
                 }
             }
