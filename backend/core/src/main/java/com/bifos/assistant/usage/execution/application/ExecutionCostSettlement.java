@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.usage.execution.application.dto.ModelRoundTrip;
 import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -21,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>실행이 끝날 때 한 번 세고, 그 뒤에 모델 왕복이 오면 다시 센다. 왕복은 비동기로 와서 종료보다 늦을 수 있고, 결과를 받지 못하고
  * 끝난 실행은 전체 사용량이 없어 왕복이 하나뿐인 근거다. 하위 에이전트 session 의 왕복은 세지 않는다. 그 금액은 하위 에이전트 원장이 갖는다.
+ *
+ * <p>Hermes 의 전체 사용량에는 캐시 양이 없어 그대로 환산하면 캐시 할인 전 금액이 된다. 왕복이 더 올 수 있으면 받은 왕복의 금액만 적고
+ * ({@link CostBasis#AWAITING_CALLS}), 끝내 오지 않으면 {@link WaitingCostCloser} 가 전체 사용량으로 확정한다.
  *
  * <p>부르는 쪽은 트랜잭션의 첫 조회로 {@link AgentExecutionRepository#lockById} 를 부르고 그 줄을 넘긴다. 앞에서 일반 조회를 하면 MySQL 의
  * 반복 읽기가 그 사이 저장된 왕복을 감춘다.
@@ -47,11 +51,11 @@ public class ExecutionCostSettlement {
     public void close(AgentExecution locked, String provider, String model, TokenUsage reported) {
         if (reported == null || reported.equals(TokenUsage.empty())) {
             if (locked.status() == ExecutionStatus.RUNNING || locked.costBasis() != null) {
-                settle(locked, provider, model, known(locked), false);
+                settle(locked, provider, model, known(locked), false, waiting(locked));
             }
             return;
         }
-        settle(locked, provider, model, reported, true);
+        settle(locked, provider, model, reported, true, receivesCalls(locked));
     }
 
 
@@ -61,7 +65,27 @@ public class ExecutionCostSettlement {
         if (locked.status() == ExecutionStatus.RUNNING || locked.costBasis() == null) {
             return;
         }
-        settle(locked, locked.provider(), locked.model(), known(locked), false);
+        settle(locked, locked.provider(), locked.model(), known(locked), false, waiting(locked));
+    }
+
+
+    /** 기다리던 왕복이 끝내 오지 않은 실행을 받은 전체 사용량으로 확정한다. 이미 확정된 실행은 그대로 둔다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void stopWaiting(AgentExecution locked) {
+        if (waiting(locked)) {
+            settle(locked, locked.provider(), locked.model(), known(locked), false, false);
+        }
+    }
+
+
+    private static boolean waiting(AgentExecution locked) {
+        return locked.costBasis() == CostBasis.AWAITING_CALLS;
+    }
+
+
+    /** 왕복이 붙는 실행인가. 왕복은 Hermes session 으로 실행을 찾으므로 session 없이 돈 실행에는 오지 않는다. */
+    private static boolean receivesCalls(AgentExecution locked) {
+        return locked.runtime() == RuntimeKind.HERMES && locked.hermesSessionId() != null;
     }
 
 
@@ -75,16 +99,19 @@ public class ExecutionCostSettlement {
 
     /**
      * @param fresh 새 전체 사용량을 받았는가. 거짓이고 근거와 토큰이 그대로면 금액과 가격표 버전을 다시 적지 않는다
+     * @param expecting 왕복이 더 올 수 있어 기다리는가
      */
-    private void settle(AgentExecution locked, String provider, String model, TokenUsage total, boolean fresh) {
+    private void settle(
+        AgentExecution locked, String provider, String model, TokenUsage total, boolean fresh, boolean expecting) {
         List<ModelSessionTrace> own = roundTrips.sessions(locked.id()).stream().filter(session -> !session.child()).toList();
         List<TokenUsage> calls = own.stream().flatMap(session -> session.calls().stream()).map(ExecutionCostSettlement::usage).toList();
         // 완전한 왕복으로 센 줄에 처음 보는 호출이 더 오면 받은 호출 전부로 다시 센다. 다시 물은 run 이 사용량 없이 끝나면 첫 run 의 호출만으로
         // 완전해 보인다.
         boolean complete = !fresh && locked.costBasis() == CostBasis.COMPLETE_CALLS
             || !own.isEmpty() && own.stream().allMatch(ModelSessionTrace::complete);
-        SettledUsage settled = SettledUsage.choose(total, calls, complete);
-        if (!fresh && settled.basis() == locked.costBasis() && settled.tokens().equals(locked.tokens())) {
+        SettledUsage settled = SettledUsage.choose(total, calls, complete, expecting);
+        // 기다리는 동안은 토큰이 전체 사용량 그대로여도 받은 왕복의 금액이 늘어난다
+        if (!fresh && settled.basis() != CostBasis.AWAITING_CALLS && settled.basis() == locked.costBasis() && settled.tokens().equals(locked.tokens())) {
             return;
         }
         ExecutionCost cost = costs.estimate(provider, model, settled.calls(), locked.costMode());

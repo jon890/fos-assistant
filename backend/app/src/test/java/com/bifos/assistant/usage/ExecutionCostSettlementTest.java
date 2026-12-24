@@ -20,8 +20,10 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.SamplePriceCatalog;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
+import com.bifos.assistant.usage.execution.application.ExecutionCostSettlement;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
+import com.bifos.assistant.usage.execution.application.WaitingCostCloser;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
@@ -30,6 +32,9 @@ import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,6 +84,12 @@ class ExecutionCostSettlementTest {
 
     @Autowired
     ModelTraceWriter traces;
+
+    @Autowired
+    WaitingCostCloser waiting;
+
+    @Autowired
+    ExecutionCostSettlement settlement;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -145,15 +156,31 @@ class ExecutionCostSettlementTest {
 
 
     @Test
-    @DisplayName("왕복이 없거나 일부면 전체 사용량으로 세고, 종료 뒤 나머지가 와서 완전해지면 호출마다의 합으로 바꾼다")
-    void switchesFromTotalToCallsWhenLateCallsComplete() {
+    @DisplayName("답이 끝난 직후 왕복이 아직 다 오지 않았으면 캐시 할인 전 금액을 적지 않고, 다 오면 최종 금액이 된다")
+    void neverShowsAmountBeforeCacheDiscountWhileCallsAreOnTheWay() {
+        AgentExecution run = start();
+        call(run, TURN, 1, FIRST);
+        AgentExecution finished = complete(run, TOTAL);
+        assertSettled(run, CostBasis.AWAITING_CALLS, FIRST_MICROS, 3_000L, null, 150L);
+        assertThat(finished.estimatedCostMicros()).as("돌려준 실행에도 부풀린 금액이 없다").isEqualTo(FIRST_MICROS);
+
+        call(run, TURN, 2, SECOND);
+        assertSettled(run, CostBasis.COMPLETE_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
+        end(run, TURN, 2);
+        assertSettled(run, CostBasis.COMPLETE_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
+    }
+
+
+    @Test
+    @DisplayName("왕복이 하나도 오지 않은 채 끝나면 금액을 비워 두고, 올 때마다 받은 만큼만 더한다")
+    void addsOnlyReceivedCallsWhileWaiting() {
         AgentExecution run = start();
         complete(run, TOTAL);
-        assertSettled(run, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L);
+        assertSettled(run, CostBasis.AWAITING_CALLS, null, 3_000L, null, 150L);
 
         call(run, TURN, 2, SECOND);
         end(run, TURN, 2);
-        assertSettled(run, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L);
+        assertSettled(run, CostBasis.AWAITING_CALLS, SECOND_MICROS, 3_000L, null, 150L);
 
         call(run, TURN, 1, FIRST);
         assertSettled(run, CostBasis.COMPLETE_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
@@ -161,13 +188,69 @@ class ExecutionCostSettlementTest {
 
 
     @Test
-    @DisplayName("턴이 둘인 실행에서 한 턴의 기록이 모두 빠지면 남은 턴이 완전해도 전체 사용량으로 센다")
+    @DisplayName("왕복이 끝내 오지 않은 실행은 성공, 실패, 중지 모두 기다린 뒤 전체 사용량으로 확정하고, 그 뒤에 와도 고친다")
+    void closesWithTotalWhenCallsNeverArrive() {
+        AgentExecution done = start();
+        complete(done, TOTAL);
+        AgentExecution failed = start();
+        recorder.fail(failed, agent(), result("failed", TOTAL), choice(), "HERMES_FAILED");
+        AgentExecution stopped = start();
+        recorder.cancel(stopped, agent(), result("cancelled", TOTAL), choice());
+        List<AgentExecution> runs = List.of(done, failed, stopped);
+
+        waiting.run(stored(done).finishedAt().plusSeconds(30));
+        runs.forEach(run -> assertSettled(run, CostBasis.AWAITING_CALLS, null, 3_000L, null, 150L));
+
+        waiting.run(stored(stopped).finishedAt().plusSeconds(61));
+        runs.forEach(run -> assertSettled(run, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L));
+        assertThat(runs).extracting(run -> stored(run).status())
+            .containsExactly(ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED);
+
+        // 확정한 뒤에 온 일부 왕복이 확정한 금액을 다시 확정 전으로 돌리지 않는다
+        call(done, TURN, 1, FIRST);
+        assertSettled(done, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L);
+        call(done, TURN, 2, SECOND);
+        assertSettled(done, CostBasis.COMPLETE_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
+    }
+
+
+    @Test
+    @DisplayName("서버가 오래 내려가 있던 동안 확정하지 못한 실행도 다시 뜨면 확정한다")
+    void closesRunsLeftWaitingBeforeRestart() {
+        AgentExecution run = start();
+        complete(run, TOTAL);
+        jdbc.update("UPDATE agent_execution SET finished_at = ? WHERE id = ?",
+            Timestamp.from(Instant.now().minus(Duration.ofDays(30))), run.id());
+
+        new WaitingCostCloser(executions, settlement, transactions, Clock.systemUTC()).run(Instant.now());
+
+        assertSettled(run, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L);
+    }
+
+
+    @Test
+    @DisplayName("session 이 없어 왕복이 붙지 않거나 캐시 양을 이미 아는 실행은 기다리지 않고 바로 확정한다")
+    void settlesAtOnceWhenNoCallCanImproveIt() {
+        AgentExecution detached = startWithoutSession();
+        complete(detached, TOTAL);
+        assertSettled(detached, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L);
+
+        AgentExecution known = start();
+        complete(known, new TokenUsage(3_000L, 1_800L, 150L, 3_150L));
+        assertSettled(known, CostBasis.TOTAL_USAGE, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
+    }
+
+
+    @Test
+    @DisplayName("턴이 둘인 실행에서 한 턴의 기록이 모두 빠지면 남은 턴이 완전해도 기다린 뒤 전체 사용량으로 센다")
     void keepsTotalWhenWholeTurnIsMissing() {
         AgentExecution run = start();
         call(run, TURN, 1, FIRST);
         end(run, TURN, 1);
         complete(run, TOTAL);
+        assertSettled(run, CostBasis.AWAITING_CALLS, FIRST_MICROS, 3_000L, null, 150L);
 
+        waiting.run(stored(run).finishedAt().plusSeconds(61));
         assertSettled(run, CostBasis.TOTAL_USAGE, TOTAL_MICROS, 3_000L, null, 150L);
     }
 
@@ -271,7 +354,7 @@ class ExecutionCostSettlementTest {
         AgentExecution stale = complete(run, TOTAL);
         bothCalls(run);
 
-        assertThat(stale.estimatedCostMicros()).as("읽어 둔 값은 옛 금액이다").isEqualTo(TOTAL_MICROS);
+        assertThat(stale.estimatedCostMicros()).as("읽어 둔 값은 옛 금액이다").isNull();
         executions.save(stale);
 
         assertSettled(run, CostBasis.COMPLETE_CALLS, FIRST_MICROS + SECOND_MICROS, 3_000L, 1_800L, 150L);
@@ -414,6 +497,16 @@ class ExecutionCostSettlementTest {
     private AgentExecution start() {
         CurrentUser user = new CurrentUser(USER_ID, "dad@example.com", "dad", 1L, UserRole.ADMIN);
         AgentExecution run = recorder.start(user, conversation.executionConversation(), agent(), null, null,
+            new ExecutionContextSnapshot(0L, null, null, 0), choice(), null, ROOT);
+        created.add(run.id());
+        return run;
+    }
+
+
+    /** 대화방 요약이나 추천 질문처럼 session 이 없어 왕복이 붙지 않는 실행이다. */
+    private AgentExecution startWithoutSession() {
+        CurrentUser user = new CurrentUser(USER_ID, "dad@example.com", "dad", 1L, UserRole.ADMIN);
+        AgentExecution run = recorder.start(user, null, agent(), null, null,
             new ExecutionContextSnapshot(0L, null, null, 0), choice(), null, null);
         created.add(run.id());
         return run;

@@ -93,6 +93,16 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         @Param("pricingVersion") String pricingVersion);
 
 
+    /** {@code [from, before)} 에 끝났고 금액을 이 근거로 센 실행이다. 먼저 끝난 것부터 준다. */
+    @Query("""
+            select e.id from AgentExecution e
+            where e.finishedAt >= :from and e.finishedAt < :before and e.costBasis = :basis
+            order by e.finishedAt, e.id
+            """)
+    List<Long> findIdsByCostBasis(
+        @Param("basis") CostBasis basis, @Param("from") Instant from, @Param("before") Instant before, Pageable pageable);
+
+
     @Query("""
             select e from AgentExecution e where e.finishedAt >= :since
             and e.reasoningEffort is null and e.reasoningEffortSource = 'UNKNOWN'

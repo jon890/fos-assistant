@@ -19,7 +19,7 @@ class SettledUsageTest {
     @Test
     @DisplayName("왕복이 완전하고 합이 전체 사용량보다 적지 않으면 호출마다 센다")
     void choosesCallsWhenTheyCoverTheTotal() {
-        SettledUsage settled = SettledUsage.choose(TOTAL, List.of(FIRST, SECOND), true);
+        SettledUsage settled = SettledUsage.choose(TOTAL, List.of(FIRST, SECOND), true, true);
 
         assertThat(settled.basis()).isEqualTo(CostBasis.COMPLETE_CALLS);
         assertThat(settled.calls()).containsExactly(FIRST, SECOND);
@@ -28,15 +28,43 @@ class SettledUsageTest {
 
 
     @Test
-    @DisplayName("왕복이 없거나 일부거나 합이 전체보다 적으면 전체 사용량으로 센다")
+    @DisplayName("합이 전체 사용량과 똑같으면 턴 종료 표식을 잃었어도 호출마다 센다")
+    void choosesCallsWhenTheyEqualTheTotalWithoutEndMark() {
+        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST, SECOND), false, false).basis()).isEqualTo(CostBasis.COMPLETE_CALLS);
+    }
+
+
+    @Test
+    @DisplayName("왕복이 더 올 수 있으면 캐시 양을 모르는 전체 사용량으로 세지 않고, 받은 왕복만 세며 전체 토큰을 남긴다")
+    void waitsWhileCallsAreExpected() {
+        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST), false, true))
+            .isEqualTo(new SettledUsage(CostBasis.AWAITING_CALLS, TOTAL, List.of(FIRST)));
+        assertThat(SettledUsage.choose(TOTAL, List.of(), false, true))
+            .isEqualTo(new SettledUsage(CostBasis.AWAITING_CALLS, TOTAL, List.of()));
+    }
+
+
+    @Test
+    @DisplayName("캐시 양을 알거나 입력이 0 이면 할인 전 금액이 될 수 없어 기다리지 않는다")
+    void doesNotWaitWhenTotalCannotBeInflated() {
+        TokenUsage known = new TokenUsage(3_000L, 1_800L, 150L, 3_150L);
+        TokenUsage unused = new TokenUsage(0L, null, 0L, 0L);
+
+        assertThat(SettledUsage.choose(known, List.of(), false, true).basis()).isEqualTo(CostBasis.TOTAL_USAGE);
+        assertThat(SettledUsage.choose(unused, List.of(), false, true).basis()).isEqualTo(CostBasis.TOTAL_USAGE);
+    }
+
+
+    @Test
+    @DisplayName("더 올 왕복이 없는데 왕복이 없거나 일부거나 합이 전체보다 적으면 전체 사용량으로 센다")
     void choosesTotalWhenCallsAreMissing() {
         SettledUsage expected = new SettledUsage(CostBasis.TOTAL_USAGE, TOTAL, List.of(TOTAL));
 
-        assertThat(SettledUsage.choose(TOTAL, List.of(), false)).isEqualTo(expected);
-        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST, SECOND), false)).isEqualTo(expected);
+        assertThat(SettledUsage.choose(TOTAL, List.of(), false, false)).isEqualTo(expected);
+        assertThat(SettledUsage.choose(TOTAL, List.of(SECOND), false, false)).isEqualTo(expected);
         // 턴이 둘인데 한 턴의 기록이 모두 빠지면 남은 턴은 완전해 보인다
-        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST), true)).isEqualTo(expected);
-        assertThat(SettledUsage.choose(new TokenUsage(1_000L, null, 101L, null), List.of(FIRST), true).basis())
+        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST), true, false)).isEqualTo(expected);
+        assertThat(SettledUsage.choose(new TokenUsage(1_000L, null, 101L, null), List.of(FIRST), true, false).basis())
             .isEqualTo(CostBasis.TOTAL_USAGE);
     }
 
@@ -44,15 +72,15 @@ class SettledUsageTest {
     @Test
     @DisplayName("턴 종료 표식이 없어도 받은 왕복의 합이 입력이나 출력에서 전체를 넘으면 받은 왕복으로 센다")
     void choosesCallsWhenTheyExceedTheTotal() {
-        SettledUsage settled = SettledUsage.choose(new TokenUsage(1_000L, null, 100L, 1_100L), List.of(FIRST, SECOND), false);
+        SettledUsage settled = SettledUsage.choose(new TokenUsage(1_000L, null, 100L, 1_100L), List.of(FIRST, SECOND), false, false);
 
         assertThat(settled.basis()).isEqualTo(CostBasis.PARTIAL_CALLS);
         assertThat(settled.calls()).containsExactly(FIRST, SECOND);
         assertThat(settled.tokens()).isEqualTo(new TokenUsage(3_000L, 1_800L, 150L, 3_150L));
         // 한쪽만 넘어도 전체 사용량에 빠진 호출이 있다
-        assertThat(SettledUsage.choose(new TokenUsage(2_999L, null, 150L, null), List.of(FIRST, SECOND), false).basis())
+        assertThat(SettledUsage.choose(new TokenUsage(2_999L, null, 150L, null), List.of(FIRST, SECOND), false, false).basis())
             .isEqualTo(CostBasis.PARTIAL_CALLS);
-        assertThat(SettledUsage.choose(new TokenUsage(3_000L, null, 149L, null), List.of(FIRST, SECOND), false).basis())
+        assertThat(SettledUsage.choose(new TokenUsage(3_000L, null, 149L, null), List.of(FIRST, SECOND), false, false).basis())
             .isEqualTo(CostBasis.PARTIAL_CALLS);
     }
 
@@ -60,12 +88,12 @@ class SettledUsageTest {
     @Test
     @DisplayName("전체 사용량이 없으면 왕복이 완전해 보여도 일부 왕복으로 세고 토큰도 그 합이다")
     void neverClosesWithoutTotal() {
-        SettledUsage settled = SettledUsage.choose(null, List.of(FIRST, SECOND), true);
+        SettledUsage settled = SettledUsage.choose(null, List.of(FIRST, SECOND), true, false);
 
         assertThat(settled.basis()).isEqualTo(CostBasis.PARTIAL_CALLS);
         assertThat(settled.tokens()).isEqualTo(new TokenUsage(3_000L, 1_800L, 150L, 3_150L));
         // 입력이나 출력이 빠진 전체 사용량도 없는 것과 같다
-        assertThat(SettledUsage.choose(new TokenUsage(120L, 20L, null, 160L), List.of(FIRST), true).basis())
+        assertThat(SettledUsage.choose(new TokenUsage(120L, 20L, null, 160L), List.of(FIRST), true, false).basis())
             .isEqualTo(CostBasis.PARTIAL_CALLS);
     }
 
@@ -76,9 +104,9 @@ class SettledUsageTest {
         TokenUsage partial = new TokenUsage(120L, 20L, null, 160L);
         TokenUsage silent = new TokenUsage(null, null, null, null);
 
-        assertThat(SettledUsage.choose(partial, List.of(silent), true))
+        assertThat(SettledUsage.choose(partial, List.of(silent), true, false))
             .isEqualTo(new SettledUsage(CostBasis.NO_USAGE, partial, List.of()));
-        assertThat(SettledUsage.choose(null, List.of(), false))
+        assertThat(SettledUsage.choose(null, List.of(), false, false))
             .isEqualTo(new SettledUsage(CostBasis.NO_USAGE, TokenUsage.empty(), List.of()));
     }
 }
