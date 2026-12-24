@@ -15,7 +15,8 @@ import java.util.Objects;
  * @param replyMessageId 이 글이 가리킨 메시지 번호. 지난 선택 카드에 한 답이면 그 카드가 든 답이다. 아니면 null 이다(open-ask-cards 설계)
  * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
  * @param judgment 답 중 글의 판단 상태. 판단하지 않은 글은 null 이다(mid-turn-message 설계 「대기 글의 판단 상태」)
- * @param judgedExecutionId 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다
+ * @param judgedExecutionId 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다. 판단 상태가 null 인데 이 번호가
+ * 있으면 제출하지 않고 멈춘 그 질문의 후속 요청이다
  * @param judgedSince 판단을 시작했거나 멈추는 중으로 바꾼 시각. 판단 차례를 기다리는 글은 null 이다
  * @param beforeRun 글을 받을 때 루트 run 이 없어 자동으로 끼워 넣지 않는다
  * @param directQuestion 앞 질문을 사용자가 직접 썼다. 카드나 인용 글을 후속 요청의 지시로 넘기지 않는다.
@@ -98,6 +99,26 @@ public record PendingMessage(
     public PendingMessage stoppingThenSend(Long executionId, Instant since, boolean direct) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume,
             PendingJudgment.STOPPING_THEN_SEND, executionId, since, planChoices, false, direct, card);
+    }
+
+
+    /** 판단하는 동안만 들고 다닐 앞 질문의 출처를 적는다. 차례가 닫히면 출처를 알 수 없어 판단을 시작할 때 읽어 둔다. */
+    public PendingMessage withDirectQuestion(boolean direct) {
+        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, judgment, judgedExecutionId, judgedSince,
+            planChoices, beforeRun, direct, card);
+    }
+
+
+    /** 자동으로 보내지 않는 보통 글로 두되, 사용자가 보낼 때 앞에 붙일 제출하지 않은 질문을 남긴다. */
+    public PendingMessage keepingStoppedQuestion(Long executionId, boolean direct) {
+        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, null, executionId, null, planChoices,
+            false, direct, card);
+    }
+
+
+    /** 이 글을 보낼 때 제출하지 않고 멈춘 앞 질문을 찾아 붙일 수 있다. 정말 제출하지 않았는지는 그 실행을 읽어 정한다. */
+    public boolean followsStoppedQuestion() {
+        return judgedExecutionId != null && (judgment == null || judgment == PendingJudgment.SEND_FIRST);
     }
 
 

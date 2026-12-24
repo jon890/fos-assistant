@@ -136,7 +136,8 @@ public class PendingMessageStore {
         if (!steer && !judgment) {
             List<StoredItem> items = queue.items().stream()
                 .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
-                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), item.planChoices().isEmpty() ? null : item.planChoices(), item.beforeRun() ? true : null, item.card() ? true : null))
+                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), item.planChoices().isEmpty() ? null : item.planChoices(), item.beforeRun() ? true : null,
+                    item.directQuestion() ? true : null, item.card() ? true : null))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
@@ -229,7 +230,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredItem(
         Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
-        String judgedSince, List<PlanChoice> planChoices, Boolean beforeRun, Boolean card) {
+        String judgedSince, List<PlanChoice> planChoices, Boolean beforeRun, Boolean directQuestion, Boolean card) {
     }
 
     /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */

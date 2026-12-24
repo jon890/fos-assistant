@@ -255,6 +255,13 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 그 글을 자동으로 보내지 않는 보통 글로 두고 멈춘 앞 질문의 실행 번호를 남긴다. 없는 번호면 그대로다. */
+    public PendingMessages keepingStoppedQuestion(Long id, Long executionId, boolean direct) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.keepingStoppedQuestion(executionId, direct) : item).toList());
+    }
+
+
     public PendingMessages stoppingThenSend(Long id, Long executionId, Instant since, boolean direct) {
         return new PendingMessages(
             held, items.stream().map(item -> item.id().equals(id) ? item.stoppingThenSend(executionId, since, direct) : item).toList());

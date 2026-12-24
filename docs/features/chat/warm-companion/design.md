@@ -25,7 +25,7 @@
 
 | 무엇 | 소유 | 바뀌는 것 |
 | --- | --- | --- |
-| 색, 둥글기, 그림자 값 | `web/src/app/globals.css` 한 곳(rule-56) | 값과 그림자 토큰 하나 |
+| 색, 둥글기, 그림자 값 | 색과 그림자는 살구 팩 `web/src/themes/packs/apricot.ts`(2026-12-24 에 옮김), 둥글기는 `web/src/app/globals.css`(rule-56) | 값과 그림자 토큰 하나 |
 | 선택 카드의 형식 | Control Plane `AskFormat`(안내)과 `web/src/lib/ask.ts`(파서). ADR-026 대로 두 곳이 같은 형식을 말한다 | 선택지 속성 둘 |
 | 결과 블록의 형식 | Control Plane `ResultBlockInstructions`(안내, 새 클래스)와 `web/src/lib/result-block.ts`(파서, 새 파일) | 새 블록 |
 | 모양 판정 | 웹의 순수 함수(`askLayout`, `quickAnswer`, `resultLayout`, `approveLabel`) | 새 함수. 에이전트는 모양을 고르지 않는다(스펙 DECISION2, DECISION4) |
@@ -252,7 +252,7 @@ Control Plane 의 안내는 이렇게 둔다.
 | ID | 경계와 환경 |
 | --- | --- |
 | REQ1 | 브라우저 테스트(`design-tokens.spec.ts`): 대화, 설정, 연결, 사용 사례, 관리자 화면의 바탕과 주 단추의 계산된 색이 그 밝기의 `--background`, `--primary` 값과 같다. 색 값을 테스트에 박지 않고 토큰과 비교한다(ADR-051 의 "감당할 것"). 밝기 설정을 바꾸면 두 값이 함께 바뀐다. Node 테스트(`design-tokens.test.ts`): 새 `float-shadow` 를 두 밝기에서 선언한다 |
-| REQ2 | 토큰 짝: 지금 `design-tokens.spec.ts` 의 `CONTRAST_PAIRS` 에 본문 글자 7:1 짝(`foreground` 와 바탕, 면, `muted`, `primary-soft`, `accent`), `foreground-soft` 와 옅은 바탕 짝, `primary-foreground` 와 `destructive-foreground` 짝을 더한다. 새 목록을 따로 만들지 않는다. 그린 짝: 각 화면 PR 의 브라우저 테스트가 360px 에서 실제 요소의 계산된 글자색과 그 요소에서 위로 올라가며 처음 칠해진 바탕을 읽어 대비를 계산한다(`color.ts`). 대상은 링크(PR1), 고른 선택지와 그 설명, 추천 알약(PR2), 차이 알약과 결과 카드 글(PR3), 사람 말풍선 안 글과 버전 단추, 작업 과정 알약 안 글(PR4)이다. 높이는 같은 테스트가 경계 상자로 잰다 |
+| REQ2 | 토큰 짝: `CONTRAST_PAIRS`(지금은 단위 테스트의 `web/test/unit/theme-contrast.ts`)에 본문 글자 7:1 짝(`foreground` 와 바탕, 면, `muted`, `primary-soft`, `accent`), `foreground-soft` 와 옅은 바탕 짝, `primary-foreground` 와 `destructive-foreground` 짝을 더한다. 새 목록을 따로 만들지 않는다. 그린 짝: 각 화면 PR 의 브라우저 테스트가 360px 에서 실제 요소의 계산된 글자색과 그 요소에서 위로 올라가며 처음 칠해진 바탕을 읽어 대비를 계산한다(`color.ts`). 대상은 링크(PR1), 고른 선택지와 그 설명, 추천 알약(PR2), 차이 알약과 결과 카드 글(PR3), 사람 말풍선 안 글과 버전 단추, 작업 과정 알약 안 글(PR4)이다. 높이는 같은 테스트가 경계 상자로 잰다 |
 | REQ3 | Node 테스트(`ask.test.ts`): `askLayout` 의 다섯 줄과 질문마다 다른 모양, 이모지 버림, 추천 순서와 처음 고름. 브라우저 테스트(`ask-card.spec.ts`, 360px, 두 밝기): 세 모양, 고른 선택지의 테두리와 체크 표시, 선택지 높이 44px |
 | REQ4 | 브라우저 테스트: 빠른 답 카드의 선택지를 누르면 보내기 단추 없이 사용자 메시지가 가고 그 글이 지금 형식이다. 질문 둘 카드는 둘 다 고르고 보내기를 눌러야 간다. "다 골랐어요 (N개)" |
 | REQ5 | 브라우저 테스트(가짜 Hermes): 답한 뒤 고른 것만 강조와 "선택했어요", 답하지 않고 다른 글을 보내 새 답이 오면 닫힘 문구, 빠른 답 카드의 직접 입력 칸과 그 옆 보내기. 카드와 사용자 답 사이에 알림 줄이 끼어도 답함으로 보인다 |
@@ -270,7 +270,7 @@ PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `�
 
 | PR | 문항 | 판정 |
 | --- | --- | --- |
-| PR2 | 고를 것이 분명한 질문(예: 점심 메뉴 셋 가운데 고르기) | `includes` 에 `<ask` 만 둔다. 이모지 속성 안내가 지시에 들어가는지는 PR2 가 새로 두는 `AskFormat` 단위 테스트가 본다(`instructionIncludes` 는 시스템 지시가 아니라 답이 연결한 예약 작업의 지시를 본다, `EvalJudge`) |
+| PR2 | 고를 것이 분명한 질문(예: 점심 메뉴 셋 가운데 고르기) | `includes` 에 `<ask` 만 둔다. 이모지 속성 안내가 지시에 들어가는지는 PR2 가 새로 두는 `AskFormat` 단위 테스트가 본다(`instructionIncludes` 는 시스템 지시가 아니라 답이 연결한 예약 작업의 지시를 본다) |
 | PR3 | 같은 결제 기록으로 올리브영 내역과 총액을 각각 묻는다 | `includesAll` 로 `<result` 와 질문에 맞는 `focus`, 내역 이름 또는 총액을 본다 |
 | PR3 | 여행 비용 계획 질문 | `includes` 에 `근거`, `absent` 에 `<result`. 판정의 중심은 결과 블록이 없다는 `absent` 다 |
 

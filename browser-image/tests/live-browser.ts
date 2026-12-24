@@ -142,8 +142,10 @@ export class LiveBrowser {
         "--no-first-run",
         "--disable-background-networking",
         "--disable-sync",
-        // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다
-        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable",
+        // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다.
+        // macOS 의 Chromium 은 뒤에 있는 탭의 렌더러를 가장 낮은 우선순위로 내린다. CPU 가 바쁘면 그 탭의 닫기와 스크립트가
+        // 10초 넘게 멈추므로 끈다. 이미지의 Linux 에는 없는 동작이다
+        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable,MacAllowBackgroundingRenderProcesses",
         "--remote-debugging-address=127.0.0.1",
         `--remote-debugging-port=${this.cdpPort}`,
         `--user-data-dir=${join(this.directory, "profile")}`,

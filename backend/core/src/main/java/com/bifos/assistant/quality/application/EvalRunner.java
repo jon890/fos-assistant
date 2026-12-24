@@ -1,5 +1,11 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.application.dto.JudgedConversation;
+import com.bifos.assistant.quality.expect.application.ExpectItems;
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.ExpectSource;
+import com.bifos.assistant.quality.expect.domain.MeaningItem;
 import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
@@ -17,7 +23,6 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.quality.domain.EvalBundle;
@@ -98,6 +103,7 @@ class EvalRunner {
     private final ConnectorActionRepository connectorActions;
     private final EvalCards cards;
     private final EvalObservations observations;
+    private final ExpectItems expectItems;
     private final EvalActions actions;
     private final EvalSlots slotValues;
     private final ControlPlaneConnection connection;
@@ -229,32 +235,27 @@ class EvalRunner {
                 reason = attempt.approvalFailed ? CARD_FAILED : RULES;
                 failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
-                EvalObservation observation = observations.observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom, attempt.trail.afterActionEvent());
-                if (question.expect().expectsActionResult()) {
-                    observation = observation.withActions(actions.observe(evaluation, opened.current(), opened.currentPublicId(), attempt.trail));
-                }
-                if (question.expect().expectsLogin()) {
-                    observation = observation.withLogin(observations.login(evaluation, opened.current(), question.expect(), startedAt));
-                }
+                ExpectSource source = observations.open(new JudgedConversation(evaluation, opened.current(), opened.currentPublicId(), attempt.lastCard,
+                    attempt.toolsFrom, attempt.lastTurnFrom, attempt.trail, startedAt));
                 if (bundle.pass().answerQuality()) {
-                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, observation);
-                    answerScore = meaning.isEmpty() ? null : observations.scoreAnswer(question, observation, startedAt, meaning.get());
+                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, source.conversation());
+                    answerScore = meaning.isEmpty() ? null : observations.scoreAnswer(question, source.conversation(), startedAt, meaning.get());
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
                     boolean passed = answerScore != null && failures.isEmpty();
                     status = passed ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = meaning.isEmpty() ? JUDGE_FAILED : answerScore == null ? EvalJudge.NO_ANSWER : passed ? null : RULES;
                 } else {
-                    EvalVerdict verdict = cards.judge(evaluation, opened.current(), question.expect(), observation);
+                    EvalVerdict verdict = expectItems.judge(question.expect(), source);
                     status = verdict.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = verdict.passed() ? null : RULES;
                     failures = verdict.failures();
-                    if (verdict.passed() && question.expect().meaning() != null) {
+                    if (verdict.passed() && question.expect().has(ExpectKeys.MEANING)) {
                         // 규칙을 모두 채운 답만 묻는다. 이미 미달인 문항에 모델 호출을 더 쓰지 않는다
-                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, observation);
+                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, source.conversation());
                         boolean same = judged.isPresent() && judged.get().match();
                         status = same ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                         reason = same ? null : judged.isEmpty() ? JUDGE_FAILED : RULES;
-                        failures = same || judged.isEmpty() ? verdict.failures() : List.of(EvalJudge.MEANING + ":" + judged.get().reason());
+                        failures = same || judged.isEmpty() ? verdict.failures() : List.of(MeaningItem.CODE + ":" + judged.get().reason());
                     }
                 }
             }
@@ -301,7 +302,7 @@ class EvalRunner {
                 answerScore = null;
             }
             boolean cleaned = true;
-            boolean stopWork = duringRejected || stoppedAtQuestion || question.expect().handoffGuide()
+            boolean stopWork = duringRejected || stoppedAtQuestion || expectItems.judgedWhileOpen(question.expect())
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning()
                     || turn.answerIfAsked() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
@@ -356,7 +357,7 @@ class EvalRunner {
     /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, Consumer<MadeThing> made) {
         Attempt attempt = new Attempt();
-        attempt.expectsLoginCard = question.expect().handoffGuide();
+        attempt.expect = question.expect();
         if (question.setup().syntheticStore() != null) {
             if (evaluation.id() == null || evaluationUsers.idIn(evaluation.groupId()).filter(evaluation.id()::equals).isEmpty()) {
                 throw new IllegalStateException("평가 전용 사용자가 아닙니다.");
@@ -522,8 +523,7 @@ class EvalRunner {
             if (afterAnswer || observer.delegationSettled(conversationId) || allowApproval && cards.waitingApproval(evaluation, conversationId)) {
                 return true;
             }
-            if (attempt.expectsLoginCard && cards.handoffGuide(evaluation, conversationId)) {
-                // 평가 사용자는 로그인을 마칠 수 없다. 맡긴 일이 띄운 로그인 카드가 열려 있을 때 판정한다
+            if (expectItems.readyWhileOpen(attempt.expect, observations.open(JudgedConversation.whole(evaluation, conversationId, null, null)))) {
                 return true;
             }
             if (cards.waiting(evaluation, conversationId)) {
@@ -547,8 +547,8 @@ class EvalRunner {
         private TurnOutcome outcome = TurnOutcome.DONE;
         private boolean approvalFailed;
         private boolean skipped;
-        /** 문항이 로그인 카드를 기대한다. 맡긴 일이 그 카드에서 멈추면 더 기다리지 않는다. */
-        private boolean expectsLoginCard;
+        /** 문항의 기대다. 맡긴 일이 열린 채로 판정하는 항목이 채워지면 더 기다리지 않는다. */
+        private EvalExpect expect = EvalExpect.NONE;
         /** 뒤 차례의 글로 답하도록 명시한 경우다. 브라우저를 사람에게 넘긴 상태에서는 쓸 수 없다. */
         private boolean nextAnswers;
         private String questionFailure;

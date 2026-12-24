@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { LocalApiError, adminToken, call, evaluationToken } from "./api.ts";
+import { SLOT } from "./config.ts";
 import {
   SUBSCRIPTION,
   categoryToEnable,
@@ -354,7 +355,7 @@ export function describeRoute(states: Map<string, ProviderState>): string {
     (it) => states.get(it.provider)?.kind === "login",
   ).map(({ login, label }) =>
     login
-      ? `터미널에서 node infra/local/local-stack.ts login ${login} 을 돌린다`
+      ? `터미널에서 node infra/local/local-stack.ts --slot ${SLOT.name} login ${login} 을 돌린다`
       : `기본 슬롯 web 설정의 "AI 구독" 에 ${label} 토큰을 넣는다`,
   );
   const resting = LOCAL_PROVIDERS.filter(
@@ -362,7 +363,7 @@ export function describeRoute(states: Map<string, ProviderState>): string {
   ).flatMap((it) => it.login ?? []);
   if (resting.length > 0)
     steps.push(
-      `node infra/local/local-stack.ts resume ${resting.join(" ")} 로 쉬는 것을 푼다`,
+      `node infra/local/local-stack.ts --slot ${SLOT.name} resume ${resting.join(" ")} 로 쉬는 것을 푼다`,
     );
   return `쓸 수 있는 모델 계정이 없다 (${reason}). 하나만 하면 된다: ${steps.join(", 또는 ")}`;
 }
