@@ -118,11 +118,16 @@ public class TaskService {
      *
      * <p>시각(종류, cron, {@code fireAt})이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
      * 이미 발화한 {@code ONCE} 작업도 같은 시각을 보내며 이름을 고칠 수 있다.
+     *
+     * @param baseHash 부르는 쪽이 읽은 작업의 {@link Task#contentHash()}. 지금 값과 다르면 고치지 않고 {@code TASK_STALE} 이다
      */
     @Transactional
-    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input) {
+    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash) {
         Instant now = clock.instant();
         Task task = requireTaskForUpdate(user, taskId);
+        if (!task.contentHash().equals(baseHash)) {
+            throw new ApiException(ErrorCode.TASK_STALE, "the task has changed since it was read");
+        }
         Agent agent = requirePrimary(user);
         requireRunnableCommand(agent, input.instruction());
         task.edit(agent.id(), title(input.title()), input.instruction(), modeOf(input), notifyOf(input));

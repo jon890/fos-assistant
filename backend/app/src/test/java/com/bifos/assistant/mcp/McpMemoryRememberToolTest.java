@@ -924,7 +924,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"));
         MemoryCapture capture = onlyCapture();
-        memoryService.update(currentDad(), capture.memoryId(), "다른 사람은 홍길동이고 열 살이다", false);
+        memoryService.update(currentDad(), capture.memoryId(), "다른 사람은 홍길동이고 열 살이다", false, 1);
 
         assertThatThrownBy(() -> captureService.undo(currentDad(), capture.id()))
             .isInstanceOfSatisfying(
@@ -1120,7 +1120,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 김철수다", "다른 사람은 홍길동이야"));
         Memory old = onlyMemory();
-        memoryService.update(currentDad(), old.id(), old.content(), true);
+        memoryService.update(currentDad(), old.id(), old.content(), true, 1);
         ObjectNode arguments = remember("다른 사람", "다른 사람은 홍길동이다", null);
         arguments.put("memory_id", old.id());
         toolStarted("web_search");
