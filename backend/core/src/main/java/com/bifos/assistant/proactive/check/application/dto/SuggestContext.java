@@ -45,7 +45,7 @@ public record SuggestContext(Instant dayStart, List<String> openWorks, List<Stri
      * 되풀이한 부탁의 예약 카드를 고를 재료다(docs/features/proactive/repeat-schedule/design.md 의 「입력」). 셋은 함께 있거나 함께 없다.
      *
      * @param asks 최근 30일에 사람이 보낸 부탁. 최근 것부터다. 비어 있으면 예약 카드를 고르지 않는다
-     * @param tasks 지우지 않은 반복 예약 작업
+     * @param tasks 지우지 않은 반복 예약 작업과 켜진 아침 브리핑
      * @param resting 사용자가 숨겨 쉬는 예약 카드
      */
     public record Repeats(List<Ask> asks, List<RepeatTask> tasks, List<RestingCard> resting) {

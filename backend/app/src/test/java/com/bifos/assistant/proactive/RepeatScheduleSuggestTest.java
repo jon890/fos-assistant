@@ -13,6 +13,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskInput;
@@ -77,6 +78,9 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
     @Autowired
     TaskService tasks;
 
+    @Autowired
+    BriefingSchedules briefings;
+
     private CurrentUser user;
     private Agent primary;
     private Long conversationId;
@@ -121,6 +125,19 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
             "a3 2026-10-19 월 09:00 이번 주 할 일 정리해 줘");
         assertThat(input).contains("반복 예약 작업\n없음", "쉬는 예약 제안\n없음");
         assertThat(stub().received().getLast().instructions()).contains("예약 카드를 하나까지");
+    }
+
+
+    @Test
+    @DisplayName("켜진 아침 브리핑은 반복 예약 작업 구역에 나오고, 끄면 나오지 않는다")
+    void showsActiveBriefing() throws Exception {
+        asks(3);
+        briefings.update(user, true, "07:30");
+        assertThat(section(open(), "반복 예약 작업")).isEqualTo("- 아침 브리핑 (cron 30 7 * * *)");
+
+        briefings.update(user, false, "07:30");
+        nextDay();
+        assertThat(open()).contains("반복 예약 작업\n없음");
     }
 
 

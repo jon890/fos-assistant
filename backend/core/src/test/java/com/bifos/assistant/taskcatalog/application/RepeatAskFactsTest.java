@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,22 @@ class RepeatAskFactsTest {
         });
 
         when(tasks.list(user)).thenReturn(List.of(paused, once));
+        assertThat(facts.of(user, NOW, Map.of())).isEqualTo(Repeats.NONE);
+    }
+
+
+    @Test
+    @DisplayName("켜진 아침 브리핑은 반복 예약 작업에 들고 예약 작업 상한에는 세지 않는다. 브리핑을 읽지 못하면 재료를 모두 뺀다")
+    void activeBriefingIsScheduledWork() {
+        TaskDetail weather = task("날씨 알림", TriggerType.CRON, TaskState.ACTIVE);
+        Task briefing = task("아침 브리핑", TriggerType.CRON, TaskState.ACTIVE).task();
+        when(tasks.list(user)).thenReturn(List.of(weather));
+        when(tasks.activeBriefing(user)).thenReturn(Optional.of(briefing));
+
+        assertThat(facts.of(user, NOW, Map.of()).tasks())
+            .containsExactly(new RepeatTask("날씨 알림", "0 7 * * *", false), new RepeatTask("아침 브리핑", "0 7 * * *", false));
+
+        when(tasks.activeBriefing(user)).thenThrow(new IllegalStateException("briefing"));
         assertThat(facts.of(user, NOW, Map.of())).isEqualTo(Repeats.NONE);
     }
 

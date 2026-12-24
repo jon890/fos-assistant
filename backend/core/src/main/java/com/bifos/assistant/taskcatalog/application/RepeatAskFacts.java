@@ -24,6 +24,8 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -68,7 +70,7 @@ class RepeatAskFacts {
             if (owned.size() >= taskProperties.maxPerUser()) {
                 return Repeats.NONE;
             }
-            List<RepeatTask> scheduled = scheduled(owned);
+            List<RepeatTask> scheduled = scheduled(owned, tasks.activeBriefing(user));
             section = "쉬는 예약 제안";
             return new Repeats(asks, scheduled, resting(user.id(), now, controls));
         } catch (RuntimeException ex) {
@@ -94,9 +96,10 @@ class RepeatAskFacts {
     }
 
 
-    /** 한 번만 도는 예약은 뺀다. 제목을 풀지 못한 작업이 있으면 이미 예약된 일인지 알 수 없어 실패다. */
-    private static List<RepeatTask> scheduled(List<TaskDetail> owned) {
-        List<Task> repeating = owned.stream().map(TaskDetail::task).filter(task -> task.type() == TriggerType.CRON).toList();
+    /** 켜진 아침 브리핑도 이미 예약된 일로 넣는다. 한 번만 도는 예약은 뺀다. 제목을 풀지 못한 작업이 있으면 이미 예약된 일인지 알 수 없어 실패다. */
+    private static List<RepeatTask> scheduled(List<TaskDetail> owned, Optional<Task> briefing) {
+        List<Task> repeating = Stream.concat(owned.stream().map(TaskDetail::task), briefing.stream())
+            .filter(task -> task.type() == TriggerType.CRON).toList();
         if (repeating.stream().anyMatch(task -> Task.UNREADABLE_CONTENT.equals(task.title()))) {
             throw new IllegalStateException("a scheduled task title is unreadable");
         }
