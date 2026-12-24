@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -144,6 +146,40 @@ class PurchaseReachNoticesTest {
         assertThat(notices.claim(first, List.of("example.com")).sites()).containsExactly("example.com");
         assertThat(notices.claim(second, List.of("example.com", "example.org")).sites()).containsExactly("example.org");
         assertThat(notices.claim(turn(me), List.of("example.com")).sites()).containsExactly("example.com");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"CANCELLED", "FAILED"})
+    @DisplayName("알릴 사이트를 받은 실행이 중지되거나 실패하면 같은 대화의 다음 실행이 다시 받고, 그 실행이 성공하면 되풀이하지 않는다")
+    void tellsAgainAfterStoppedOrFailedRun(String ended) {
+        AgentExecution first = turn(me);
+        AgentExecution second = McpCallSigner.running(executions, me.id(), first.conversationId(), PROFILE, McpCallSigner.newRoot());
+        AgentExecution third = McpCallSigner.running(executions, me.id(), first.conversationId(), PROFILE, McpCallSigner.newRoot());
+        assertThat(notices.claim(first, List.of("example.com")).sites()).containsExactly("example.com");
+        assertThat(notices.claim(second, List.of("example.com")).sites()).isEmpty();
+
+        jdbc.update("update agent_execution set status = ? where id = ?", ended, first.id());
+
+        assertThat(notices.claim(second, List.of("example.com")).sites()).containsExactly("example.com");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where id = ?", second.id());
+        assertThat(notices.claim(third, List.of("example.com")).sites()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 뒤 결과를 만들다 예외로 끝나면 남긴 줄을 지워 다시 알리고, 결과를 만들었으면 그대로 둔다")
+    void releasesWhenResultFails() {
+        AgentExecution caller = turn(me);
+        PurchaseReachNotice lost = notices.claim(caller, List.of("example.com"));
+        assertThatThrownBy(() -> notices.keepUnlessFailed(lost, () -> {
+            throw new IllegalStateException("기다리다 실패");
+        })).isInstanceOf(IllegalStateException.class);
+
+        PurchaseReachNotice again = notices.claim(caller, List.of("example.com"));
+        assertThat(again.sites()).containsExactly("example.com");
+        assertThat(notices.keepUnlessFailed(again, () -> "결과")).isEqualTo("결과");
+        assertThat(notices.claim(caller, List.of("example.com")).sites()).isEmpty();
     }
 
 

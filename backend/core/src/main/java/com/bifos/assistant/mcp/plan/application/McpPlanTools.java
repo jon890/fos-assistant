@@ -5,6 +5,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -113,6 +114,12 @@ public class McpPlanTools {
             };
             return McpToolService.jsonFailure(failureBody(created.refusal().name(), created.detail()), ToolFailureText.alternative(created.detail(), next));
         }
+        return reachNotices.keepUnlessFailed(notice, () -> planned(caller, created, planOnly, createKey, notice));
+    }
+
+
+    /** 저장한 계획을 시작할 수 있으면 시작하고 도구 결과를 만든다. */
+    private Map<String, Object> planned(McpCaller caller, WorkCreated created, boolean planOnly, String createKey, PurchaseReachNotice notice) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(WORK_ID, created.workId());
         var automatic = planOnly ? new AutomaticPlanStart(false, false, null)

@@ -164,6 +164,29 @@ class McpWorkWaitTest {
 
 
     @Test
+    @DisplayName("맡긴 답을 중지하면 안내가 보이지 않았으므로, 계속 도는 하위 작업이 같은 사이트를 물을 때 알릴 사이트를 받는다")
+    void stoppedAnswerLeavesNoticeToSubtask() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution origin = turn(root);
+        var asked = new AtomicReference<PurchaseReachNotice>();
+        stub().willAnswer(command -> {
+            AgentExecution child = executions.findAll().stream().filter(row -> row.subtaskId() != null && user.id().equals(row.userId())).findFirst().orElseThrow();
+            jdbc.update("update agent_execution set status = 'CANCELLED' where id = ?", origin.id());
+            asked.set(reachNotices.claim(child, List.of("https://example.com/cup")));
+            return completed(command);
+        });
+
+        call("agent_delegate_steps", stepsArguments(json.createArrayNode()
+            .add(step("shop", "컵 사기", "컵을 산다", TARGET_CODE).put("purchase_scope", "BUY")
+                .set("purchase_sites", json.createArrayNode().add("example.com")))),
+            root);
+
+        assertThat(asked.get()).as("하위 작업이 중지 뒤에 물었다").isNotNull();
+        assertThat(asked.get().sites()).containsExactly("example.com");
+    }
+
+
+    @Test
     @DisplayName("상한 안에 모든 하위 작업이 끝나면 줄마다의 결과를 도구 응답으로 받고 자동 결과 답은 열리지 않는다")
     void returnsEveryResultWhenWorkEndsWithinLimit() throws Exception {
         String root = McpCallSigner.newRoot();

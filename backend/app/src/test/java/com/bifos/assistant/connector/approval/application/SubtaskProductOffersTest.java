@@ -224,6 +224,21 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("알릴 사이트를 저장하지 못해도 후보 카드는 안내 없이 그대로 열린다")
+    void opensCardWhenNoticeIsNotSaved() {
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+        jdbc.execute("alter table execution_context_source add constraint offer_notice_failure check (execution_id <> " + caller.id() + ")");
+        try {
+            assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+        } finally {
+            jdbc.execute("alter table execution_context_source drop constraint offer_notice_failure");
+        }
+        assertThat(onlyCard().lastChoice()).isNotNull();
+    }
+
+
+    @Test
     @DisplayName("주문서까지만 맡긴 일의 후보에는 사이트 안내가 없다")
     void doesNotTellSiteWhenPreparing() {
         assertThat(candidates.receive(withChoice("PREPARE"), cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");

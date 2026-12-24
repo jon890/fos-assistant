@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 결제가 확인되지 않은 사이트를 미리 알리는 {@code purchase_reach} 항목이다(docs/features/connectors/purchase-site-reach/design.md 「안내할 사실」).
  * 맡기기 도구와 후보 도구가 결과에 넣고, 문장은 비서가 쓴다.
  *
- * <p>대화마다 사이트당 한 번만 준다. 사용자 줄을 잠근 짧은 트랜잭션에서 사이트를 정하고 {@code PURCHASE_REACH_NOTICE} 출처 줄을 남겨, 메인 실행과 하위 작업이
+ * <p>대화마다 사이트당 한 번만 준다. 중지되거나 실패한 실행이 받은 것은 세지 않는다. 사용자 줄을 잠근 짧은 트랜잭션에서 사이트를 정하고 {@code PURCHASE_REACH_NOTICE} 출처 줄을 남겨, 메인 실행과 하위 작업이
  * 함께 정해도 한쪽만 받는다. 정하지 못해도 맡기기와 후보 카드는 그대로 진행한다.
  */
 @Slf4j
@@ -91,13 +91,26 @@ public class PurchaseReachNotices {
 
     /** 맡기기를 저장한다. 거절되거나 저장에 실패하면 다시 맡길 때 알리도록 이번에 남긴 줄을 지운다. */
     public WorkCreated keepIfAccepted(PurchaseReachNotice notice, Supplier<WorkCreated> creation) {
-        boolean kept = false;
+        WorkCreated created = keepUnlessFailed(notice, creation);
+        if (!created.accepted()) {
+            release(notice);
+        }
+        return created;
+    }
+
+
+    /**
+     * 맡기기를 저장한 뒤 도구 결과를 만든다. 예외로 끝나면 안내가 비서에게 가지 못했으므로 이번에 남긴 줄을 지운다. 실행은 그 뒤에 성공으로 끝날 수 있어 실행의
+     * 상태로는 가려내지 못한다.
+     */
+    public <T> T keepUnlessFailed(PurchaseReachNotice notice, Supplier<T> action) {
+        boolean ended = false;
         try {
-            WorkCreated created = creation.get();
-            kept = created.accepted();
-            return created;
+            T value = action.get();
+            ended = true;
+            return value;
         } finally {
-            if (!kept) {
+            if (!ended) {
                 release(notice);
             }
         }

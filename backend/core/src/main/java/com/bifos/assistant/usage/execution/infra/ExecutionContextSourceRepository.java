@@ -57,9 +57,14 @@ public interface ExecutionContextSourceRepository
     List<String> taskKnowledgeSites(@Param("executionIds") Collection<Long> executionIds);
 
 
-    /** 그 대화의 모든 실행이 그 출처로 남긴 참조다. 하위 작업의 실행도 같은 대화에 속한다. */
+    /**
+     * 그 대화의 실행이 그 출처로 남긴 참조다. 하위 작업의 실행도 같은 대화에 속한다. 중지되거나 실패한 실행의 줄은 뺀다. 그 실행의 답이나 보고가 사용자에게
+     * 보이지 않았을 수 있다.
+     */
     @Query("select distinct source.sourceRef from ExecutionContextSource source, AgentExecution execution"
-        + " where execution.id = source.id.executionId and execution.conversationId = :conversationId and source.source = :source")
+        + " where execution.id = source.id.executionId and execution.conversationId = :conversationId and source.source = :source"
+        + " and execution.status not in (com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.CANCELLED,"
+        + " com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.FAILED)")
     List<String> refsInConversation(@Param("conversationId") Long conversationId, @Param("source") String source);
 
 
