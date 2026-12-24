@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doNothing;
@@ -68,7 +69,8 @@ class McpProductPageBrowserTest {
     @DisplayName("상품 원문 읽기로 주문서 제출 주소를 열 수 없다")
     void rejectsCheckoutThroughHtml() {
         body.put("url", "https://shop.invalid/checkout/submit");
-        when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.running(browserKey)).thenReturn(Optional.of(mock(RunningBrowser.class)));
         assertThat(subject.read(principal, body).outcome()).isEqualTo("blocked");
         verifyNoInteractions(html);
     }
@@ -78,10 +80,11 @@ class McpProductPageBrowserTest {
     @DisplayName("요청 본문에 다른 사용자를 적어도 서명된 실행 사용자의 브라우저만 읽는다")
     void usesOnlySignedCaller() {
         body.put("userId", 9L).put("tabId", "other-tab");
-        when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
-        when(html.read(USER.id(), URL, List.of())).thenReturn(BrowserHtmlResponse.response(URL, 200, null, null, null));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.running(browserKey)).thenReturn(Optional.of(mock(RunningBrowser.class)));
+        when(html.read(browserKey, URL, List.of())).thenReturn(BrowserHtmlResponse.response(URL, 200, null, null, null));
         assertThat(subject.read(principal, body).outcome()).isEqualTo("response");
-        verify(html).read(USER.id(), URL, List.of());
+        verify(html).read(browserKey, URL, List.of());
     }
 
 
@@ -107,7 +110,8 @@ class McpProductPageBrowserTest {
     @Test
     @DisplayName("플러그인이 맡는 사이트와 브라우저 차례가 아닌 호출은 읽지 않는다")
     void checksOwnedSiteAndBrowserTurn() {
-        when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.running(browserKey)).thenReturn(Optional.of(mock(RunningBrowser.class)));
         when(sites.owns(caller)).thenReturn(url -> true, url -> false);
         when(turns.refusal(execution)).thenReturn(Optional.of("다른 실행이 쓰고 있다"));
         assertThat(subject.read(principal, body).outcome()).isEqualTo("blocked");
@@ -119,10 +123,11 @@ class McpProductPageBrowserTest {
     @Test
     @DisplayName("원본을 읽는 중 실행 권한이 없어지면 본문을 보내지 않는다")
     void rechecksCallerAfterRead() {
-        when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
-        when(html.read(USER.id(), URL, List.of())).thenReturn(BrowserHtmlResponse.response(URL, 200, null, new byte[] {1}, "text/html"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.running(browserKey)).thenReturn(Optional.of(mock(RunningBrowser.class)));
+        when(html.read(browserKey, URL, List.of())).thenReturn(BrowserHtmlResponse.response(URL, 200, null, new byte[] {1}, "text/html"));
         doNothing().doThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "invalid context")).when(guard).requireCurrent(caller);
         assertThatThrownBy(() -> subject.read(principal, body)).isInstanceOf(ApiException.class);
-        verify(html).read(USER.id(), URL, List.of());
+        verify(html).read(browserKey, URL, List.of());
     }
 }

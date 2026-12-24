@@ -52,7 +52,7 @@ public class LoginScreenGuard {
         if (tabId == null || requests.waiting(caller.user().id(), tabId) || !listed(caller, tabId).orElse(false)) {
             return Set.of();
         }
-        return pages.readableFields(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
+        return pages.readableFields(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
     }
 
 
@@ -84,7 +84,7 @@ public class LoginScreenGuard {
             // 이 실행이 볼 수 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않는다. 도구가 그 까닭을 알린다
             return Optional.empty();
         }
-        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
+        ScreenVerdict verdict = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
             .verdict();
         return switch (verdict) {
             case NOT_LOGIN -> Optional.empty();
@@ -103,7 +103,7 @@ public class LoginScreenGuard {
      */
     private Optional<Boolean> listed(McpCaller caller, String tabId) {
         try {
-            BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
+            BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
             return Optional.of(found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId)));
         } catch (RuntimeException ex) {
             return Optional.empty();

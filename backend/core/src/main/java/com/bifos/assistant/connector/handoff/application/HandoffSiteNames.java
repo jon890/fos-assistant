@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -24,6 +25,7 @@ public class HandoffSiteNames {
 
     private final ConnectorHandoffs handoffs;
     private final BrowserLeftTabs tabs;
+    private final CardBrowserKeys keys;
     private final HandoffLoginDisplays displays;
 
 
@@ -35,7 +37,7 @@ public class HandoffSiteNames {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
             case HandoffSite.Named named -> LoginSites.withAddress(LoginSites.name(named.site()), named.site());
-            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite)
+            case HandoffSite.Tab tab -> tabs.url(keys.of(action), tab.tab(), tab.since()).flatMap(LoginSites::urlSite)
                 .map(site -> LoginSites.withAddress(LoginSites.name(site), site))
                 .orElseGet(() -> handoffs.titleOf(action));
             case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
@@ -48,7 +50,7 @@ public class HandoffSiteNames {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
             case HandoffSite.Named named -> LoginSites.withAddress(displayName(action, named.site()), named.site());
-            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since())
+            case HandoffSite.Tab tab -> tabs.url(keys.of(action), tab.tab(), tab.since())
                 .flatMap(url -> LoginSites.urlSite(url).map(site -> LoginSites.withAddress(displays.name(action, site, WebHosts.host(url)), site)))
                 .orElseGet(() -> handoffs.titleOf(action));
             case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
@@ -60,7 +62,7 @@ public class HandoffSiteNames {
         if (action.handoff() == null || action.handoff().tab() == null) {
             return displays.name(action, site);
         }
-        String host = tabs.url(action.userId(), action.handoff().tab(), action.handoff().at()).map(WebHosts::host).orElse(null);
+        String host = tabs.url(keys.of(action), action.handoff().tab(), action.handoff().at()).map(WebHosts::host).orElse(null);
         return displays.name(action, site, host);
     }
 
@@ -69,7 +71,7 @@ public class HandoffSiteNames {
     public String reference(ConnectorAction action) {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Named named -> named.site();
-            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite)
+            case HandoffSite.Tab tab -> tabs.url(keys.of(action), tab.tab(), tab.since()).flatMap(LoginSites::urlSite)
                 .orElseGet(() -> handoffs.titleOf(action));
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
             case HandoffSite.Unknown unknown -> handoffs.titleOf(action);

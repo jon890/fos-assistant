@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -58,10 +59,10 @@ public class LoginApprovals {
      * @throws ApiException 잠금을 3초 안에 잡지 못하면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public LoginCardState action(Long userId, UUID key, String stuckTab, String actionId) {
-        Optional<LoginEntry> found = logins.entry(userId, key);
+    public LoginCardState action(BrowserKey browserKey, UUID key, String stuckTab, String actionId) {
+        Optional<LoginEntry> found = logins.entry(browserKey, key);
         if (found.isEmpty()) {
-            return logins.view(userId, key, stuckTab);
+            return logins.view(browserKey, key, stuckTab);
         }
         LoginEntry entry = waitLocked(found.get());
         try {
@@ -90,10 +91,10 @@ public class LoginApprovals {
      *
      * @throws ApiException {@link #action} 과 같다
      */
-    public LoginCardState retry(Long userId, UUID key, String stuckTab) {
-        Optional<LoginEntry> found = logins.entry(userId, key);
+    public LoginCardState retry(BrowserKey browserKey, UUID key, String stuckTab) {
+        Optional<LoginEntry> found = logins.entry(browserKey, key);
         if (found.isEmpty()) {
-            return logins.view(userId, key, stuckTab);
+            return logins.view(browserKey, key, stuckTab);
         }
         LoginEntry entry = waitLocked(found.get());
         try {
@@ -145,13 +146,13 @@ public class LoginApprovals {
         String message = entry.message;
         logins.pressing(entry);
         entry.forgetApproval();
-        LoginForm.Progress fresh = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        if (!driver.reopen(userId, entry.tab)) {
+        LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        if (!driver.reopen(entry.browserKey, entry.tab)) {
             return LoginCards.state(entry, null);
         }
         entry.progress = fresh;
         entry.retryMessage = message;
-        Judged judged = driver.judge(userId, entry.tab, fresh);
+        Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
             if (filled.isPresent()) {
@@ -172,14 +173,14 @@ public class LoginApprovals {
         if (entry.provider != null) {
             return restartProvider(entry);
         }
-        LoginForm.Progress fresh = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        Judged judged = driver.judge(userId, entry.tab, fresh);
-        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(userId, entry.tab)) {
+        LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
+        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(entry.browserKey, entry.tab)) {
             return LoginCards.state(entry, null);
         }
         entry.progress = fresh;
         entry.forgetApproval();
-        judged = driver.judge(userId, entry.tab, fresh);
+        judged = driver.judge(entry.browserKey, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step());
             if (filled.isPresent()) {
@@ -207,13 +208,13 @@ public class LoginApprovals {
         if (again.isPresent()) {
             return logins.applied(entry, again.get());
         }
-        Judged judged = driver.judge(entry.userId, entry.working(), entry.progress);
+        Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);
         entry.step = judged.step();
         // 다시 연 화면에 같은 글의 단추가 없다. 기억한 방식이 있어도 선택지를 다시 보인다
         entry.methodMissing = entry.provider == null;
         LoginCardState state = LoginCards.state(entry, judged.form());
         LoginCardState offered = entry.provider != null || judged.form() == null ? state
-            : cards.offer(entry.userId, entry.site, state, judged.form(), false, LoginJudging.providers(entry, entry.shown), true);
+            : cards.offer(entry.browserKey, entry.site, state, judged.form(), false, LoginJudging.providers(entry, entry.shown), true);
         // 앞서 본 판단은 승인 화면의 것이다. 다시 연 로그인 화면을 바로 판단해 그 화면의 단추로 선택지를 고른다
         return judging.card(entry, entry.working().tab(), judged.form(), offered, true);
     }
@@ -228,7 +229,7 @@ public class LoginApprovals {
         boolean leaves = entry.step == LoginStep.ACCOUNT || entry.step == LoginStep.CONSENT;
         entry.humanPressed = null;
         logins.pressing(entry);
-        PressOutcome outcome = elements.attempt(entry.userId, tab, pick.doc(), pick.element());
+        PressOutcome outcome = elements.attempt(entry.browserKey, tab, pick.doc(), pick.element());
         if (outcome != PressOutcome.NOT_SENT && entry.step == LoginStep.CODE) {
             // 사람이 고른 인증번호 요청이다. 눌렸는지 모를 때도 요청한 것으로 적어, 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지
             // 않는다(스펙 DECISION54). 문자가 두 번 가지 않게 한다
@@ -256,7 +257,7 @@ public class LoginApprovals {
         forgetShown(entry);
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다
         entry.approvalSeen = false;
-        return apply(entry, steps.afterFill(entry, driver.settle(entry.userId, tab, entry.progress)));
+        return apply(entry, steps.afterFill(entry, driver.settle(entry.browserKey, tab, entry.progress)));
     }
 
 

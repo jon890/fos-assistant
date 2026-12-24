@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -115,7 +117,7 @@ class HandoffLoginDisplaysTest {
         String moved = "other-login.com";
         when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("원래 이름", ICON));
         when(current.forSite(moved, null)).thenReturn(new LoginSiteDisplay(moved, null));
-        when(tabs.url(OWNER, "tab", OPENED)).thenReturn(Optional.of("https://" + HOST + "/login"));
+        when(tabs.url(browser(OWNER), "tab", OPENED)).thenReturn(Optional.of("https://" + HOST + "/login"));
         HandoffLoginDisplays service = service();
         assertThat(service.decorate(OWNER, CARD, card(null)).publicSiteName()).isEqualTo("원래 이름");
 
@@ -171,7 +173,7 @@ class HandoffLoginDisplaysTest {
     void firstCardUsesStuckTabWhenScreenHostMissing() {
         open();
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
-        when(tabs.url(OWNER, "tab", OPENED)).thenReturn(Optional.of("https://id.example.com/login"));
+        when(tabs.url(browser(OWNER), "tab", OPENED)).thenReturn(Optional.of("https://id.example.com/login"));
         when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("탭 이름", ICON));
 
         LoginCardState shown = service().decorate(OWNER, CARD, card(null));
@@ -269,7 +271,7 @@ class HandoffLoginDisplaysTest {
 
 
     private HandoffLoginDisplays service() {
-        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC(), tabs);
+        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC(), tabs, cardKeys());
     }
 
 

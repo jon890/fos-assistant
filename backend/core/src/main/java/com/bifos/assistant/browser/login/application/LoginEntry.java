@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -59,6 +60,8 @@ final class LoginEntry {
     /** 접힌 카드가 펼쳐졌는지 다시 보는 간격이다. */
     private static final Duration SETTLE_POLL = Duration.ofMillis(200);
     final ReentrantLock lock = new ReentrantLock();
+    /** 이 로그인이 도는 브라우저다. */
+    final BrowserKey browserKey;
     final Long userId;
     volatile LoginTab tab;
     final Map<String, CompletableFuture<?>> siteDisplayReads = new ConcurrentHashMap<>();
@@ -339,8 +342,9 @@ final class LoginEntry {
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
 
-    LoginEntry(Long userId, Instant createdAt) {
-        this.userId = userId;
+    LoginEntry(BrowserKey browserKey, Instant createdAt) {
+        this.browserKey = browserKey;
+        this.userId = browserKey.userId();
         this.retainedAt = createdAt;
     }
 
