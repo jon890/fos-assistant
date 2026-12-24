@@ -62,9 +62,9 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 
 ### provider 등록 확인
 
-gateway 는 조회가 겹치면 갓 복사한 provider 플러그인의 등록을 잃을 수 있다([Hermes 계약](../../docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). `provider_loading.py` 가 토큰 쓰기 요청마다 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 파일로 묻는다. 파일의 칸은 [fos-ctx README](../fos-ctx/README.md) 의 "provider 등록 확인에 답한다" 가 갖는다.
+v0.23.5 의 gateway 는 조회가 겹치면 갓 복사한 provider 플러그인의 등록을 잃었다. v0.23.6 에서 고쳐졌고, 아래 확인은 그 결함 때문에 만든 코드다([Hermes 계약](../../docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). `provider_loading.py` 가 토큰 쓰기 요청마다 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 파일로 묻는다. 파일의 칸은 [fos-ctx README](../fos-ctx/README.md) 의 "provider 등록 확인에 답한다" 가 갖는다.
 
-- 등록돼 있거나 답이 없으면 플러그인을 바꾸지 않는다. 멀쩡한 플러그인을 바꾸면 오히려 등록을 잃을 수 있다
+- 등록돼 있거나 답이 없으면 플러그인을 바꾸지 않는다. v0.23.5 에서는 멀쩡한 플러그인을 바꾸면 오히려 등록을 잃을 수 있었다
 - 잃었으면 플러그인 폴더를 새 시각의 사본으로 바꾸고 다시 묻는다. 확인 한 번마다 최대 30번이고, 60초가 지나면 새로 바꾸지 않는다. 다시 볼 때 되살리면 다시 보기를 처음부터 시작하므로 전체는 더 길어질 수 있다. 되살린 횟수의 합이 30번에 이르면 새로 시작하지 않는다. 매번 마지막 다시 보기에서 잃는 최대 경우에는 기다리는 시간만 약 17분(1,050초)이고, 확인하는 시간은 따로 든다
 - 갓 바꿨거나 다시 읽혔으면 등록된 것을 본 뒤에도 5초, 10초, 20초 간격으로 다시 본다. 먼저 시작한 조회가 늦게 끝나 등록을 지울 수 있기 때문이다. 다 볼 때까지는 `CHECKING` 이고, 기다리는 동안에는 다른 profile 에 차례를 내준다
 - 상태는 `CHECKING`(확인 중), `REGISTERED`(등록됨), `UNKNOWN`(답 없음), `FAILED`(끝내 등록되지 않음)로 구분해 메모리에 두고 로그에 남긴다. 로그에는 profile 이름과 상태, 다시 읽힌 횟수만 있다
@@ -262,7 +262,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 중계 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 `bind.relay_url` 일 때 그 Control Plane 중계 주소의 헤더 없는 정의를 쓰고 남은 사본 줄을 지우며, `bind.values` 일 때는 그 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.
 
 대응 파일은 `isolated: false` 를 싣고 소유 기록의 모든 서버와 뗀 서버 기록 `.fos-connector-detached.json` 의 서버를 싣는다.
-이미 있던 서버의 정의나 그 서버의 `.env` 값이 바뀌었거나, 뗀 서버 기록에 남은 이름을 다시 붙이면 붙이기의 `restart_required` 가 참이다. 공유 gateway 의 MCP 설정 맞추기는 이름만 비교해 같은 이름을 다시 연결하지 않는다. 뗀 기록에 없는 새 이름, 스킬, 이름 대응만 바뀐 붙이기는 `restart_required` 가 거짓이고 `reload_pending` 이 참이다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
+이미 있던 서버의 정의나 그 서버의 `.env` 값이 바뀌었거나, 뗀 서버 기록에 남은 이름을 다시 붙이면 붙이기의 `restart_required` 가 참이다. v0.23.5 의 MCP 설정 맞추기가 이름만 비교해 바뀐 정의를 다시 연결하지 않았기 때문이다. v1.0.8 은 스스로 다시 연결하지만([Hermes 계약](../../docs/contract/mcp-connectors.md)) 이 답은 그대로 두었다. 뗀 기록에 없는 새 이름, 스킬, 이름 대응만 바뀐 붙이기는 `restart_required` 가 거짓이고 `reload_pending` 이 참이다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
 바인딩을 떼면 `restart_required` 는 거짓이고, 바뀐 것이 있으면 `reload_pending` 이 참이다. 도구 목록에서 이름을 빼므로 다음 실행부터 막힌다. 떼기 전에 시작한 실행의 호출은 대응에 남은 서버로 판정이 막는다.
 `reload_pending` 은 바뀐 것이 있고 `restart_required` 와 `plugin_updated` 가 모두 거짓일 때 참이다. `plugin_updated` 가 참이면 그것만으로 재시작을 기다린다.
 재시작이 필요한 까닭이 정의나 칸 값 변경, 뗀 이름 다시 붙이기뿐이면 붙이기는 `cycle_available: true` 도 답한다. `plugin_updated` 가 참이면 거짓이다.
@@ -361,21 +361,21 @@ Control Plane 은 사용자 소유권과 도구 등급을 판정한다. plugin �
 
 ### 올린 스킬의 이름은 다른 스킬 경로와 겹치지 않아야 한다
 
-v2026.9.24 는 스킬 이름 하나를 아래 경로에서 찾고, 위의 것이 먼저다. 파일은 이미지의 `/opt/hermes` 기준이다.
+Hermes v1.0.8 은 스킬 이름 하나를 아래 경로에서 찾고, 위의 것이 먼저다. 파일은 이미지의 `/opt/hermes` 기준이다.
 
 | 순서 | 경로 | 보는 호출 |
 | --- | --- | --- |
 | 1 | `skills.trusted_project_dirs` 로 신뢰한 저장소의 `.hermes/skills`, `.agents/skills`. 작업 디렉터리가 그 저장소일 때만 | 모두 |
 | 2 | profile 의 `skills/`. bundled 스킬도 동기화로 여기 들어온다 | 모두 |
-| 3 | `skills.create_dir` | 시스템 프롬프트 색인만 |
+| 3 | `skills.create_dir` | 모두 |
 | 4 | `skills.external_dirs`. 올린 스킬이 여기 있다 | 모두 |
 
-경로 목록은 `agent/skill_utils.py` 의 `get_project_skills_dirs`, `get_all_skills_dirs` 와 `tools/skills_tool.py` 의 `_skill_search_dirs` 가 만든다.
+경로 목록은 `agent/skill_utils.py` 의 `get_skill_search_roots` 하나가 만든다.
 올린 경로 밖에 같은 이름이 있으면 올린 스킬이 실행되지 않는다. 일회용 컨테이너에서 확인했다.
 
 - 시스템 프롬프트의 스킬 색인, `skills_list`, 슬래시 명령은 위 경로의 스킬을 고른다.
-  `agent/prompt_builder.py` `build_skills_system_prompt`, `tools/skills_tool.py` `_find_all_skills`, `agent/skill_commands.py` `scan_skill_commands` 다
-- `skill_view(이름)` 은 후보가 둘 이상이면 이름 충돌로 거절한다. `tools/skills_tool.py` `_locate_skill` 이다.
+  `agent/prompt_builder.py` `build_skills_system_prompt`, `tools/skills_tool.py` `find_all_skills`, `agent/skill_commands.py` `scan_skill_commands` 다
+- `skill_view(이름)` 도 위 순서로 앞의 것을 읽고, 오류 없이 넘어간다. 같은 순서 안에 서로 다른 스킬이 둘 이상일 때만 거절한다. `tools/skills_tool.py` `locate_skill` 이다.
   후보는 디렉터리 이름과 frontmatter `name` 가운데 어느 쪽이 같아도 모인다
 
 plugin 스킬은 `plugin:이름` 으로만 불려 겹치지 않는다.
@@ -404,13 +404,6 @@ schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`를 선택 평�
 로컬 플러그인의 서버는 값 없는 중계 정의로 뜨고, 실행기가 도구 호출의 값 표식으로 Control Plane 에서 값을 받는다.
 정의의 모양과 실행기의 동작, 그 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기", "실행기 정의" 가 갖는다.
 이 절은 plugin 이 지키는 계약만 적는다. 보관 파일을 암호화하던 옛 설계는 git 이력의 이 파일(사용자 비밀값 보관 PR3c 전)에 있다.
-
-| 모듈 | 맡는 것 |
-| --- | --- |
-| `connector_launch.py` | 중계 정의를 만들고 알아보고 펼친다. 실행 밖 호출의 칸 값을 요청 본문에서 읽는다 |
-| `connector_launcher.py` | 실행기 스크립트. 중계 정의로 자식 앞의 stdio MCP 중계가 된다(`connector_launcher_relay.py`, 값 받기는 `connector_launcher_values.py`). 옛 보관 파일 정의는 `vault_definition` 으로 끝나고 띄우지 않는다 |
-| `connector_binding_migration.py` | 기동 때 중계 정의를 지금 경로로 맞추고 남은 `.env` 사본을 지운다 |
-| `connector_vault.py` | 옛 보관 파일 디렉터리에 남은 파일을 기동 때 세고, purge 가 그 연결의 남은 파일을 이름으로 지운다. 칸 값 검사(`_field_values`) |
 
 ### 값 받기 요청
 
