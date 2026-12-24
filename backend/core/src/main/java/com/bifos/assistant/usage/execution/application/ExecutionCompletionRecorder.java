@@ -12,9 +12,11 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import java.time.Clock;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 실행 종료 때 실제 모델과 사용량, 당시 가격의 비용을 같은 실행 줄에 저장한다.
@@ -31,6 +33,7 @@ public class ExecutionCompletionRecorder {
     private final AgentRuntimes runtimes;
     private final ExecutionOutputs outputs;
     private final WorkLogResults workLogs;
+    private final TransactionTemplate transactions;
 
 
     /**
@@ -58,15 +61,34 @@ public class ExecutionCompletionRecorder {
      */
     public AgentExecution complete(
         AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String outputText) {
-        TokenUsage usage = result.usage() == null ? TokenUsage.empty() : result.usage();
+        return finished(succeed(execution, agent, result, served(execution, agent, result, requested), outputText));
+    }
+
+
+    /**
+     * 끝난 실행을 SUCCEEDED 로 갱신하며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 대화 turn 의 답이 쓴다.
+     *
+     * <p>세션 조회(HTTP)는 트랜잭션을 열기 전에, 새 연결을 쓰는 작업 기록 정리는 커밋한 뒤에 한다. 트랜잭션 안에서 하면 끝나는 turn 마다 DB 연결을
+     * 오래 쥐거나 둘씩 쓴다. 이미 열린 트랜잭션 안에서 부르지 않는다.
+     */
+    public <T> T completeWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
         SessionRuntime served = served(execution, agent, result, requested);
+        T written = transactions.execute(status -> together.apply(succeed(execution, agent, result, served, null)));
+        finished(execution);
+        return written;
+    }
+
+
+    private AgentExecution succeed(AgentExecution execution, Agent agent, RunResult result, SessionRuntime served, String outputText) {
+        TokenUsage usage = result.usage() == null ? TokenUsage.empty() : result.usage();
         String provider = served.provider();
         String model = served.model();
         execution.attachRunId(result.runId());
         execution.markSucceeded(
             provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant(), result.sessionId());
         outputs.record(execution, outputText);
-        return finished(executions.save(execution));
+        return executions.save(execution);
     }
 
 
@@ -130,22 +152,42 @@ public class ExecutionCompletionRecorder {
         if (result == null) {
             return cancel(execution);
         }
+        return finished(stop(execution, agent, result, served(execution, agent, result, requested), outputText));
+    }
+
+
+    /** 실행을 취소로 남기며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 나머지는 {@link #completeWith} 와 같다. 결과를 받지 못했으면 {@code result} 는 null 이다. */
+    public <T> T cancelWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        SessionRuntime served = result == null ? null : served(execution, agent, result, requested);
+        T written = transactions.execute(status -> together.apply(
+            result == null ? stop(execution) : stop(execution, agent, result, served, null)));
+        finished(execution);
+        return written;
+    }
+
+
+    private AgentExecution stop(AgentExecution execution, Agent agent, RunResult result, SessionRuntime served, String outputText) {
         TokenUsage usage = result.usage() == null ? TokenUsage.empty() : result.usage();
-        SessionRuntime served = served(execution, agent, result, requested);
         String provider = served.provider();
         String model = served.model();
         execution.attachRunId(result.runId());
         execution.markCancelled(
             provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
         outputs.record(execution, outputText);
-        return finished(executions.save(execution));
+        return executions.save(execution);
     }
 
 
     /** 이미 적은 토큰을 보존하며 실행을 취소로 남긴다. */
     public AgentExecution cancel(AgentExecution execution) {
+        return finished(stop(execution));
+    }
+
+
+    private AgentExecution stop(AgentExecution execution) {
         execution.markCancelled(clock.instant());
-        return finished(executions.save(execution));
+        return executions.save(execution);
     }
 
 

@@ -171,7 +171,7 @@ export function actions(ROOT: string) {
     );
 
   const checkHermes =
-    (requirements: string[], ...args: string[]): Action =>
+    (requirements: string[], tests: string, ...args: string[]): Action =>
     (out) => {
       const probe = spawnSync("python3", ["-", ...requirements], {
         cwd: ROOT,
@@ -201,7 +201,7 @@ export function actions(ROOT: string) {
       }
       return run(
         "python3",
-        ["-m", "unittest", "discover", "-s", "hermes/tests", ...args],
+        ["-m", "unittest", "discover", "-s", tests, ...args],
         { cwd: ROOT },
         out,
       );
@@ -229,6 +229,7 @@ export function actions(ROOT: string) {
       () =>
         checkHermes(
           HERMES_REQUIREMENTS,
+          "hermes/tests/connectors",
           "-p",
           "test_connectors_contract.py",
         )(out),

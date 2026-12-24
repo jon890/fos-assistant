@@ -71,7 +71,7 @@ export function CheckoutSummaryView({ summary }: { summary: CheckoutSummary }) {
           href={summary.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="self-start text-sm underline underline-offset-4 hover:text-foreground-soft"
+          className="touch-area self-start text-sm underline underline-offset-4 hover:text-foreground-soft"
         >
           상품 화면 보기
         </a>

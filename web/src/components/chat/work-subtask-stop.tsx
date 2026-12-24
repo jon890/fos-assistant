@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import type { TaskCard } from "@/lib/task-card";
 import type { SubtaskLine, SubtaskLineState } from "@/lib/work-card";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 
 /**
  * 줄의 「그만두기」 단추와 확인 창이다. 확인 창의 「그만두기」 는 답을 받을 때까지 창을 닫지 않고, 실패하면 창에 그 글을 보인다(카드 머리의
@@ -64,7 +63,6 @@ export function SubtaskStop({
         variant="link"
         size="xs"
         aria-label={`${line.name} 그만두기`}
-        className={touchTarget}
         onClick={() => {
           setError(null);
           setConfirming(true);

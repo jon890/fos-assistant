@@ -460,6 +460,26 @@ export const positionPreparationResponseSchema = z
   })
   .strict();
 
+/**
+ * 추천에서 분석 대기 공고의 상태다. `stale` 은 같은 기준의 분석이 날짜로 만료된 것이고,
+ * `basis_changed` 는 후보자 기준이나 분석 계약의 버전이 달라 앞 분석을 쓰지 못하는 것이다.
+ */
+export const pendingAnalysisStatusSchema = z.enum([
+  "new",
+  "changed",
+  "stale",
+  "basis_changed",
+]);
+export type PendingAnalysisStatus = z.infer<typeof pendingAnalysisStatusSchema>;
+
+/** 공고가 이번 추천에서 분석 없이 남은 까닭이다. */
+export const pendingReasonSchema = z.enum([
+  "not_selected",
+  "body_missing",
+  "analysis_failed",
+]);
+export type PendingReason = z.infer<typeof pendingReasonSchema>;
+
 const recommendationPositionSchema = z
   .object({
     candidateId: nonEmpty,
@@ -511,7 +531,8 @@ export const recommendationResponseSchema = z
           postingUrl: z.string().url().startsWith("https://"),
           companyTier: z.number().int().min(1).max(3),
           ...companyTierProvenanceShape,
-          analysisStatus: z.enum(["new", "changed", "stale"]),
+          analysisStatus: pendingAnalysisStatusSchema,
+          pendingReason: pendingReasonSchema,
         })
         .strict()
         .superRefine(refineCompanyTierProvenance),

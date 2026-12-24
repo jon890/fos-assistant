@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
@@ -24,6 +24,7 @@ import {
   categoryDraftOf,
   readsToken,
   type CategoryDraft,
+  type SaveLock,
 } from "./personal-category-settings.tsx";
 
 type Load =
@@ -96,10 +97,10 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
   }
 
   return (
-    <fieldset className="grid gap-2 rounded-md border border-border p-3">
+    <fieldset className="grid min-w-0 grid-cols-1 gap-2 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-medium">{item.label}</legend>
-      <div className="grid gap-1">
-        <label className="grid gap-1 text-sm">
+      <div className="grid grid-cols-1 gap-1">
+        <label className="grid grid-cols-1 gap-1 text-sm">
           모델
           <NativeSelect
             value={storedKey}
@@ -140,7 +141,7 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
           </p>
         ) : null}
       </div>
-      <label className="grid gap-1 text-sm">
+      <label className="grid grid-cols-1 gap-1 text-sm">
         강도
         <NativeSelect
           value={item.reasoningEffort ?? ""}
@@ -174,13 +175,13 @@ function GroupDefaultTierField({
   onChange(tier: ModelTierCode | null): void;
 }) {
   return (
-    <section className="grid gap-2">
+    <section className="grid grid-cols-1 gap-2">
       <h3 className="text-sm font-medium">그룹 기본 단계</h3>
       <p className="text-xs text-muted-foreground">
         아직 단계를 고른 적 없는 사용자는 이 단계로 돌아요. 사용자가 입력창에서
         고른 단계는 그 사용자의 다음 새 대화에도 남아요.
       </p>
-      <label className="grid gap-1 text-sm">
+      <label className="grid grid-cols-1 gap-1 text-sm">
         그룹 기본 단계
         <NativeSelect
           value={value ?? ""}
@@ -198,6 +199,45 @@ function GroupDefaultTierField({
       </label>
     </section>
   );
+}
+
+function SaveResult({ failed, saved }: { failed: boolean; saved: boolean }) {
+  if (failed)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        그룹 모델 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.
+      </p>
+    );
+  return saved ? <Notice variant="success">저장했어요</Notice> : null;
+}
+
+/**
+ * 단계 저장과 모델 이름 저장이 겹치지 않게 한 번에 하나만 돌린다. 이름 저장은 읽은 단계표를 함께 보내므로, 겹치면 방금
+ * 저장한 단계를 옛 값으로 덮는다.
+ */
+function useOneSave(): SaveLock {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function run(work: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  return { busy, run };
+}
+
+/** 양식의 제출을 잠금 안에서 돌린다 */
+function submitWith(lock: SaveLock, save: () => Promise<void>) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void lock.run(save);
+  };
 }
 
 type Props = {
@@ -219,6 +259,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     useState<ModelTierCode | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [saved, setSaved] = useState(false);
+  const lock = useOneSave();
   const [categories, setCategories] = useState<CategoryDraft>(
     categoryDraftOf(null),
   );
@@ -253,9 +294,9 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     );
   });
 
-  function changeCategories(next: CategoryDraft) {
+  function changeCategories(update: (current: CategoryDraft) => CategoryDraft) {
     setSaved(false);
-    setCategories(next);
+    setCategories(update);
   }
 
   function updateDraft(tierCode: ModelTierCode, patch: TierPatch) {
@@ -267,8 +308,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     );
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save() {
     setSaveFailed(false);
     setSaved(false);
     const result = await saveGroupTiers(
@@ -298,7 +338,10 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
   const catalog = refreshedCatalog ?? load.catalog;
 
   return (
-    <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-4">
+    <form
+      onSubmit={submitWith(lock, save)}
+      className="mt-3 grid grid-cols-1 gap-4"
+    >
       <p className="text-sm text-muted-foreground">
         이 그룹 사용자가 어느 단계로 시작하는지와 각 단계가 어떤 모델로 도는지
         정해요. 저장하면 다음 실행부터 적용돼요.
@@ -318,7 +361,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
           setGroupDefaultTier(tier);
         }}
       />
-      <section className="grid gap-2">
+      <section className="grid grid-cols-1 gap-2">
         <h3 className="text-sm font-medium">단계별 모델</h3>
         <p className="text-xs text-muted-foreground">
           Instant, Medium, High, Extra High, Pro 를 골랐을 때 실제로 도는 모델과
@@ -342,6 +385,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
       </section>
       <PersonalCategoriesSection
         draft={categories}
+        lock={lock}
         onChange={changeCategories}
       />
       {hasIncompleteTierMapping ? (
@@ -349,17 +393,14 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
           모델과 강도는 함께 골라 주세요.
         </p>
       ) : null}
-      {saveFailed ? (
-        <p role="alert" className="text-sm text-destructive">
-          그룹 모델 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.
-        </p>
-      ) : null}
-      {saved ? <Notice variant="success">저장했어요</Notice> : null}
+      <SaveResult failed={saveFailed} saved={saved} />
       <div>
         <Button
           type="submit"
           disabled={
-            hasIncompleteTierMapping || categoryDraftIncomplete(categories)
+            lock.busy ||
+            hasIncompleteTierMapping ||
+            categoryDraftIncomplete(categories)
           }
         >
           저장

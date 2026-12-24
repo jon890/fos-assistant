@@ -345,33 +345,43 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/admin/agents/{code}/tools
-  /api/v1/admin/attention/metrics:
-    get:
+  /api/v1/admin/agents/{code}/tools/{name}/enabled:
+    put:
       tags:
       - admin
-      operationId: metrics
+      operationId: toggleToolsetAsAdmin
+      description: 관리자가 도구 하나만 켜거나 끈다. 나머지 도구는 서버가 저장 직전에 읽은 상태 그대로 둔다. 화면은 이 경로로 저장한다
       parameters:
-      - name: days
-        in: query
-        required: false
+      - name: code
+        in: path
+        required: true
         schema:
-          type: integer
-          format: int32
-          default: 30
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ToggleToolsetRequest
+        required: true
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MetricsResponse'
+                $ref: common.yaml#/components/schemas/ToolsetsView
         4XX:
           description: 요청이 거절됐다
           content:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/attention/metrics
+      summary: PUT /api/v1/admin/agents/{code}/tools/{name}/enabled
   /api/v1/admin/browsers:
     get:
       tags:
@@ -504,25 +514,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/connections
-  /api/v1/admin/memory/forget/settle:
-    post:
-      tags:
-      - admin
-      operationId: settleMemoryForget
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MemoryForgetSettleView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/admin/memory/forget/settle
   /api/v1/admin/memory-settings:
     get:
       tags:
@@ -681,6 +672,35 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/model-tiers
+  /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
+    patch:
+      tags:
+      - admin
+      operationId: changeAddedModel
+      description: 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 단계표와 다른 이름은 그대로 둔다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 바꾸지 않고 204 다
+      parameters:
+      - name: categoryId
+        in: path
+        required: true
+        description: 범주 응답의 id 다
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeAddedModelRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다. 이름의 형식이 틀렸거나 20개를 넘거나 단계가 쓰는 이름을 지우면 VALIDATION_FAILED 다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models
   /api/v1/admin/overview/failures:
     get:
       tags:
@@ -1498,40 +1518,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/secrets
-  /api/v1/admin/secrets/browser-gateway:
-    delete:
-      tags:
-      - admin
-      operationId: deleteGateway
-      responses:
-        '204':
-          description: 본문 없이 처리했다
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: DELETE /api/v1/admin/secrets/browser-gateway
-  /api/v1/admin/secrets/browser-gateway/regenerate:
-    post:
-      tags:
-      - admin
-      operationId: regenerateGateway
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RegeneratedView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/admin/secrets/browser-gateway/regenerate
   /api/v1/admin/secrets/connector-oauth/apps:
     get:
       tags:
@@ -1918,33 +1904,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/usage/executions/{executionId}/response-time
-  /api/v1/admin/usage/latency:
-    get:
-      tags:
-      - admin
-      operationId: latency
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 30
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LatencySummaryView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/usage/latency
   /api/v1/admin/usage/response-times:
     get:
       tags:
@@ -2672,15 +2631,6 @@ components:
         code: { type: string }
         message: { type: string }
         current: { $ref: '#/components/schemas/AdminPlaybookFile' }
-    MemoryForgetSettleView:
-      type: object
-      required:
-      - settled
-      properties:
-        settled:
-          type: integer
-          format: int32
-          description: 바로 확정한 지우기 대기 수다
     SharedInstructionRestoreRequest:
       type: object
       required:
@@ -3256,52 +3206,6 @@ components:
         connectionCount:
           type: integer
           format: int32
-    BrowserGatewayView:
-      type: object
-      required: [set, prefix, updatedBy, updatedAt, gatewayUrlConfigured, bindingCount]
-      properties:
-        set:
-          type: boolean
-        prefix:
-          type: string
-          nullable: true
-        updatedBy:
-          $ref: '#/components/schemas/UpdatedBy'
-        updatedAt:
-          type: string
-          nullable: true
-          format: date-time
-        gatewayUrlConfigured:
-          type: boolean
-        bindingCount:
-          type: integer
-          nullable: true
-          format: int32
-    RegeneratedView:
-      type: object
-      required: [storeAvailable, browserGateway, reinstall]
-      properties:
-        storeAvailable:
-          type: boolean
-        browserGateway:
-          $ref: '#/components/schemas/BrowserGatewayView'
-        reinstall:
-          $ref: '#/components/schemas/ReinstallView'
-    ReinstallView:
-      type: object
-      required: [total, restartPending, failed, catalogUnavailable]
-      properties:
-        total:
-          type: integer
-          format: int32
-        restartPending:
-          type: integer
-          format: int32
-        failed:
-          type: integer
-          format: int32
-        catalogUnavailable:
-          type: boolean
     StartScenarioRequest:
       type: object
       properties:
@@ -4405,51 +4309,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminSpaceView'
-    LatencyRowView:
-      type: object
-      required: [date, modelTier, turns, firstResponse, toSubmit, toFirstDelta]
-      properties:
-        date:
-          type: string
-          format: date
-        modelTier:
-          type: string
-          nullable: true
-        turns:
-          type: integer
-          format: int64
-        firstResponse:
-          $ref: '#/components/schemas/LatencyStatView'
-        toSubmit:
-          $ref: '#/components/schemas/LatencyStatView'
-        toFirstDelta:
-          $ref: '#/components/schemas/LatencyStatView'
-    LatencyStatView:
-      type: object
-      required: [count, p50Ms, p90Ms]
-      properties:
-        count:
-          type: integer
-          format: int64
-        p50Ms:
-          type: integer
-          nullable: true
-          format: int64
-        p90Ms:
-          type: integer
-          nullable: true
-          format: int64
-    LatencySummaryView:
-      type: object
-      required: [days, rows]
-      properties:
-        days:
-          type: integer
-          format: int32
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/LatencyRowView'
     EvalResponseTimeRow:
       type: object
       required:
@@ -4489,7 +4348,7 @@ components:
     ExecutionResponseTime:
       type: object
       description: 실행 하나의 준비 시간과 모델 왕복이다. 관리자 실행 상세만 읽고 일반 실행 트리에는 없다.
-      required: [executionId, measured, preparation, sessions]
+      required: [executionId, measured, preparation, sessions, tools, instructions]
       properties:
         executionId:
           type: integer
@@ -4504,15 +4363,65 @@ components:
           description: 모델을 부른 실제 session 마다 받은 왕복이다. 루트 session 이 먼저 온다
           items:
             $ref: '#/components/schemas/ExecutionModelSession'
+        tools:
+          $ref: '#/components/schemas/ExecutionToolTime'
+        instructions:
+          $ref: '#/components/schemas/ExecutionSentInstructions'
+    ExecutionToolTime:
+      type: object
+      description: 이 실행이 부른 도구의 시간이다. Control Plane 이 막아 실행하지 않은 호출은 세지 않는다
+      required: [totalMs, unknownCalls]
+      properties:
+        totalMs:
+          type: integer
+          format: int64
+          description: 끝난 도구 호출마다 걸린 시간의 합. 함께 돈 도구도 각각 더하므로 실제로 흐른 시간보다 클 수 있다
+        unknownCalls:
+          type: integer
+          format: int32
+          description: 걸린 시간을 몰라 합에서 뺀 끝난 도구 호출 수
+    ExecutionSentInstructions:
+      type: object
+      nullable: true
+      description: 런타임에 실제로 보낸 지침 전체의 지문과 절별 글자 수다. 지침 본문은 남기지 않는다. 응답 시간을 재지 않았거나 이 기록이 없는 실행은 null 이다
+      required: [hash, chars, sections]
+      properties:
+        hash:
+          type: string
+          description: 보낸 지침 전체의 SHA-256 앞 16바이트를 적은 소문자 16진수 32글자
+        chars:
+          type: integer
+          format: int64
+          description: 보낸 지침 전체의 글자 수. 절별 글자 수의 합과 같다
+        sections:
+          type: array
+          description: 보낸 순서의 절. 제목 없이 덧붙은 글은 바로 앞 절에 든다
+          items:
+            $ref: '#/components/schemas/ExecutionInstructionSection'
+    ExecutionInstructionSection:
+      type: object
+      required: [key, chars]
+      properties:
+        key:
+          type: string
+          description: 코드가 정한 절 이름. 아는 절 제목보다 앞에 온 글은 OTHER 다
+        chars:
+          type: integer
+          format: int64
     ExecutionPrepTimes:
       type: object
       nullable: true
       description: 제출까지의 준비 시간 칸이고 칸 합이 totalMs 다. 측정하지 않았거나 제출하지 못한 실행은 null 이다
-      required: [waitMs, saveMs, contextMs, memoryMs, tierMs, otherMs, totalMs]
+      required: [waitMs, summaryMs, saveMs, contextMs, memoryMs, tierMs, otherMs, totalMs]
       properties:
         waitMs:
           type: integer
           format: int64
+        summaryMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 하루 첫 메시지에서 앞 대화를 요약한 시간. 요약하지 않은 실행은 0 이고, 이 칸이 생기기 전 실행은 null 이다
         saveMs:
           type: integer
           format: int64
@@ -4554,7 +4463,7 @@ components:
             $ref: '#/components/schemas/ExecutionModelCall'
     ExecutionModelCall:
       type: object
-      required: [turn, sequence, endedAt, durationMs, inputTokens, outputTokens, cacheReadTokens, receivedAt]
+      required: [turn, sequence, endedAt, durationMs, inputTokens, outputTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens, describeCalls, receivedAt]
       properties:
         turn:
           type: integer
@@ -4578,11 +4487,26 @@ components:
           type: integer
           format: int64
           nullable: true
+        reasoningTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 출력 토큰 가운데 추론에 쓴 토큰. null 은 모름이다
         cacheReadTokens:
           type: integer
           format: int64
           nullable: true
           description: null 이면 공급자가 보고하지 않았다. 0 은 캐시를 읽지 않은 값이다
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 입력 토큰 가운데 캐시에 새로 쓴 토큰. null 은 모름이고 0 은 캐시에 쓰지 않은 값이다
+        describeCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 이 왕복의 응답이 부른 도구 설명 읽기 수. null 은 모름이다
         receivedAt:
           type: string
           format: date-time
@@ -4689,7 +4613,7 @@ components:
           format: int32
     ResponseTimeRoundTripView:
       type: object
-      required: [perRunMedian, durationMedianMs, cacheReadRatio, missingRuns, cacheUnknownCalls]
+      required: [perRunMedian, durationMedianMs, cacheReadRatio, missingRuns, cacheUnknownCalls, toolTimeMedianMs, toolTimeUnknownCalls, describeRoundTrips]
       properties:
         perRunMedian:
           type: integer
@@ -4709,6 +4633,21 @@ components:
         cacheUnknownCalls:
           type: integer
           format: int32
+        toolTimeMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 실행마다 도구 시간을 더한 값의 중앙값. 도구를 부르지 않은 실행은 0 으로 든다. 이 칸이 생기기 전에 집계를 적은 묶음은 null 이다
+        toolTimeUnknownCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 걸린 시간을 몰라 합에서 뺀 끝난 도구 호출 수. 이 칸이 생기기 전에 집계를 적은 묶음은 null 이다
+        describeRoundTrips:
+          type: integer
+          format: int32
+          nullable: true
+          description: 도구 설명 읽기를 부른 왕복 수. 왕복 보고가 완전한 실행만 세고, 그 수를 알린 왕복이 하나도 없으면 null 이다
     CatalogToolsetView:
       type: object
       required: [name, label, description, hidden, enabledAgents]
@@ -4746,12 +4685,10 @@ components:
           format: int32
     OverviewView:
       type: object
-      required: [storeAvailable, browserGateway, vapid]
+      required: [storeAvailable, vapid]
       properties:
         storeAvailable:
           type: boolean
-        browserGateway:
-          $ref: '#/components/schemas/BrowserGatewayView'
         vapid:
           $ref: '#/components/schemas/VapidView'
     AppsView:
@@ -4972,6 +4909,19 @@ components:
       type: string
       description: LISTED 는 provider 선언의 목록에서 읽은 모델, ADDED 는 관리자가 이름으로 추가했고 목록에 없는 모델이다
       enum: [LISTED, ADDED]
+    ChangeAddedModelRequest:
+      type: object
+      required: [change, model]
+      properties:
+        change:
+          $ref: '#/components/schemas/AddedModelChange'
+        model:
+          type: string
+          description: 추가하거나 지울 모델 이름 하나다
+    AddedModelChange:
+      type: string
+      description: ADD 는 이름을 추가하고 REMOVE 는 지운다
+      enum: [ADD, REMOVE]
     PersonalCategoryView:
       type: object
       required:
@@ -5099,50 +5049,6 @@ components:
           format: date-time
         recheckable:
           type: boolean
-    MetricRow:
-      type: object
-      required:
-        [trigger, shown, hidden, snoozed, acted, nowShown, nowHiddenWithoutAction, staleShown,
-         medianSecondsToFirstAction]
-      properties:
-        trigger:
-          type: string
-        shown:
-          type: integer
-          format: int64
-        hidden:
-          type: integer
-          format: int64
-        snoozed:
-          type: integer
-          format: int64
-        acted:
-          type: integer
-          format: int64
-        nowShown:
-          type: integer
-          format: int64
-        nowHiddenWithoutAction:
-          type: integer
-          format: int64
-        staleShown:
-          type: integer
-          format: int64
-        medianSecondsToFirstAction:
-          type: integer
-          nullable: true
-          format: int64
-    MetricsResponse:
-      type: object
-      required: [days, rows]
-      properties:
-        days:
-          type: integer
-          format: int32
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/MetricRow'
     TokenResponse:
       type: object
       required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]
