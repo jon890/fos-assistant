@@ -65,6 +65,9 @@ const FORBIDDEN = [
   "워크벤치",
 ].map((word) => word.toLowerCase());
 
+/** 설치 묶음에 들지 않는 plugin 의 테스트다. 실제 플러그인을 이름으로 부르므로 제품 코드만 보는 이 검사에서 뺀다. */
+const PLUGIN_TESTS = /^hermes\/plugins\/[^/]+\/tests\//;
+
 /** 금지 낱말이 든 파일의 경로를 돌려준다. 읽는 방법을 받아 파일 없이도 시험한다. */
 export function findForbidden(
   files: readonly string[],
@@ -74,6 +77,7 @@ export function findForbidden(
     // 사이트별 요령은 Java 코드 대신 이 리소스에서 읽는다.
     if (
       EXCLUDED.has(file) ||
+      PLUGIN_TESTS.test(file) ||
       /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
     )
       return false;
@@ -146,6 +150,22 @@ test("금지 낱말이 든 파일은 그 이름을 돌려준다", () => {
     "web/src/c.ts",
     "hermes/plugins/x/__init__.py",
   ]);
+});
+
+test("plugin 바로 아래 tests/ 만 빼고 제품 코드는 모두 본다", () => {
+  const product = [
+    "hermes/plugins/x/tests.py",
+    "hermes/plugins/x/plugin.yaml",
+    "hermes/plugins/x/inner/tests/a.py",
+    "web/src/tests/a.ts",
+  ];
+  assert.deepEqual(
+    findForbidden(
+      ["hermes/plugins/x/tests/fixtures/a.py", ...product],
+      () => "gmail",
+    ),
+    product,
+  );
 });
 
 test("예외 목록의 파일은 금지 낱말이 있어도 걸리지 않는다", () => {

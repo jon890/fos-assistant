@@ -10,6 +10,8 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -26,9 +28,13 @@ import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.connector.payment.application.PaymentTodos;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
 import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
+import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.followup.application.FollowUpService;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -63,6 +69,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +79,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -80,6 +90,8 @@ import tools.jackson.databind.node.ObjectNode;
 class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     ProductOffers offers;
+    @Autowired
+    LastChoiceOffers lastChoices;
     @Autowired
     PurchaseCandidates candidates;
     @Autowired
@@ -97,6 +109,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     PaymentFlows flows;
     @Autowired
+    HandoffButtons handoffButtons;
+    @Autowired
     ConnectorHandoffs handoffCards;
     @Autowired
     PaymentContinuations continuations;
@@ -112,6 +126,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentHandoffReminders reminders;
     @Autowired
     PaymentStartupSweep sweep;
+    @Autowired
+    PaymentWaitLimits limits;
     @Autowired
     FollowUpService followUps;
     private Long subtaskId;
@@ -1013,6 +1029,159 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마지막 선택 결제의 만료 판단을 적으려고 기다리는 사이 다 했어요나 인증하지 않을래요가 먼저 커밋되면, 내역이 비어도 새 선택 없이 다시 제출하지 않는다")
+    void answerCommittedWhileJudgementWaitsBlocksRetry(boolean done) throws Exception {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var card = handoff();
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(call -> queued.add(call.getArgument(0))).when(judges).submit(any());
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), card.publicId(), true);
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, card.paymentRootId(), () -> flows.finished(card, done), queued.removeFirst());
+
+        var answered = flow();
+        empty(answered.lookup().lookupId());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(answered.lookup().entry()).as("사람의 응답이 남는다").isEqualTo(PaymentEntry.FINISH);
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다 했어요나 인증하지 않을래요를 누른 뒤 같은 결제의 인증 화면이 한 번 더 떠서 만료돼도, 내역이 비었다고 같은 선택으로 다시 제출하지 않고 결과 모름으로 닫는다")
+    void earlierAnswerBlocksRetryAfterAnotherVerification(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), done);
+        assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+
+        empty(expired());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다시 여는 중으로 남은 결제라도 같은 시도의 앞선 인증 카드에 사람이 응답했으면, 마지막 카드에 응답이 없어도 이전 선택으로 다시 제출하지 않는다")
+    void earlierAnsweredCardBlocksReopening(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), done);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        // 이 상태를 만드는 길은 막았으므로 제출 직전 검사만 보려고 상태를 직접 적는다
+        var offerId = flow().choice().current().offerId();
+        tx().executeWithoutResult(status -> {
+            var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
+            lastChoices.recover(user.id(), offerId, root.id(), clock.instant(), clock.instant().plus(Duration.ofMinutes(20)));
+            codec.seal(root, codec.open(root).orElseThrow().withPhase(PaymentPhase.REOPENING), clock.instant());
+        });
+
+        assertThatThrownBy(() -> click(order("컵", 0, 18900, true), true)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(flow().choice().attempts()).as("새 시도를 남기지 않는다").hasSize(1);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("앞선 시도의 인증 카드에 응답했어도 사람이 새로 고른 선택의 결제는 보내고, 새 시도의 인증이 만료되면 그 선택으로 한 번 다시 제출할 수 있다")
+    void answerOnEarlierAttemptDoesNotBlockFreshSelection() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), true);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        // 새 인증 카드를 열지 않아 할 일로 내려갔고, 사람이 지금 하기로 직접 다시 시작했다
+        reminders.remind(clock.instant().plusSeconds(90));
+        reminders.remind(clock.instant().plusSeconds(1800));
+        var pending = followUps.list(user).stream().filter(row -> row.title().contains("결제 마치기")).toList();
+        todos.resume(user.id(), pending.getFirst().publicId());
+        empty(flow().lookup().lookupId());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).as("새 선택의 결제").isTrue();
+
+        clock.advance(Duration.ofMinutes(1));
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).as("새 선택의 한 번뿐인 재시도").isTrue();
+        assertThat(clicks).hasValue(3);
+    }
+
+
+    @ParameterizedTest(name = "다시 여는 중: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("마지막 선택으로 산 결제의 인증 카드가 열린 동안이나 만료돼 다시 여는 중에 돌려주기를 누르면, 내역만 읽고 같은 선택으로 다시 제출하지 않는다")
+    void giveBackOnlyLooksUp(boolean reopening) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        if (reopening) {
+            empty(expired());
+            assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        }
+
+        assertThat(handoffButtons.closeForGiveBack(user, handoff()).result()).isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+        empty(flow().lookup().lookupId());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다 했어요나 그만두기로 응답한 뒤 인증 화면이 또 떠서 30분이 지나 만료되고 내역이 비어도, 새 선택 카드를 저절로 띄우지 않고 결과 모름으로 닫는다")
+    void answeredAttemptDoesNotOfferNewChoiceAfterThirtyMinutes(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), done);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        clock.advance(Duration.ofMinutes(30));
+
+        empty(expired());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = HandoffOutcome.class, names = {"DONE", "STOPPED"})
+    @DisplayName("다시 여는 중으로 남은 결제라도 마지막 인증 카드를 사람이 다 했어요나 그만둠으로 닫았으면 이전 선택으로 다시 제출하지 않는다")
+    void answeredCardBlocksReopening(HandoffOutcome outcome) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var card = handoff();
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = ? where id = ?", Timestamp.from(now), outcome.name(), card.id());
+
+        assertThatThrownBy(() -> click(order("컵", 0, 18900, true), true)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(flow().choice().attempts()).as("새 시도를 남기지 않는다").hasSize(1);
+        assertThat(clicks).hasValue(1);
+    }
+
+
     @Test
     @DisplayName("사람이 열지 않은 실행은 이전 선택이 있어도 결제 단추를 누르지 못한다")
     void unattended() {
@@ -1058,6 +1227,169 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.confirmPrice(user, id, revision, true)).isInstanceOf(ApiException.class);
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증을 기다리는 중 하위 작업을 그만두면 결제 묶음도 결과 모름으로 닫고 주문 내역을 확인하라고 한 번 안내한다")
+    void stopWhileVerifyingClosesPayment() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+
+        waits.close(user.id(), subtaskId);
+        // 실행이 돌고 있던 하위 작업은 실행을 멈춘 뒤 한 번 더 정리한다
+        waits.close(user.id(), subtaskId);
+
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 화면을 판단하는 중 하위 작업을 그만두면 결과 모름으로 닫고, 늦은 판단이 인증을 기다리는 상태로 되돌리지 않는다")
+    void stopWhileJudgingClosesPayment() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        doAnswer(call -> {
+            waits.close(user.id(), subtaskId);
+            return PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE);
+        }).when(screens).judge(any(), any(), any(), any(), any());
+
+        flows.view(user.id(), conversationId(), handoff().publicId(), true);
+
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("사람이 인증을 마쳐 주문 내역을 확인하는 중 하위 작업을 그만둬도 내역 확인을 먼저 결과 모름으로 닫지 않는다")
+    void stopAfterFinishKeepsLookup() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        flows.finished(handoff(), true);
+
+        waits.close(user.id(), subtaskId);
+
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(unknownNotices()).isZero();
+    }
+
+
+    private long unknownNotices() {
+        return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
+            .filter("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요."::equals).count();
+    }
+
+
+    /** 인증이 만료돼 다시 준비한 주문서의 금액이 올라 사람의 확인을 기다린다. */
+    private void waitForRaisedPrice() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액 확인 카드가 살아 있으면 10분 제한과 기동 정리가 결제를 닫지 않고, 늦게 받아도 한 번 다시 제출한다")
+    void keepsReopeningWhilePriceCardLives() {
+        waitForRaisedPrice();
+        clock.advance(Duration.ofMinutes(15));
+
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("10분 제한").isEqualTo(PaymentPhase.REOPENING);
+        sweep.sweep();
+        assertThat(flow().phase()).as("기동 정리").isEqualTo(PaymentPhase.REOPENING);
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("받은 직후").isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 19400, false), false)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액을 받은 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫는다")
+    void closesReopeningAfterAcceptedPriceTimesOut() {
+        waitForRaisedPrice();
+        clock.advance(Duration.ofMinutes(15));
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        clock.advance(Duration.ofMinutes(9));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+
+        clock.advance(Duration.ofMinutes(2));
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액 확인 카드의 기한이 지났으면 10분 제한이 결과 모름으로 닫는다")
+    void closesReopeningAfterPriceCardExpires() {
+        waitForRaisedPrice();
+        clock.advance(Duration.ofMinutes(31));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액 확인 카드가 남아 있어도 하위 작업을 그만뒀으면 기다리지 않고 10분 제한이 닫는다")
+    void closesReopeningOfStoppedSubtask() {
+        waitForRaisedPrice();
+        jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+        clock.advance(Duration.ofMinutes(11));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액을 거절하면 하위 작업을 다시 시도하지 않고, 다시 준비하던 결제는 10분 제한이 닫는다")
+    void declinedPriceStopsRetry() {
+        waitForRaisedPrice();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).as("답하기 전").isEmpty();
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
+
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("거절"));
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("처음 제출하기 전에 오른 금액을 거절해도 하위 작업을 다시 시도하지 않고, 받으면 다시 시도할 수 있다")
+    void declinedFirstPriceStopsRetry() {
+        choose(0);
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).as("받은 금액").isEmpty();
+        assertThat(click(order("컵", 0, 19500, false), false)).isFalse();
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
+
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
+        assertThat(clicks).hasValue(0);
     }
 
 

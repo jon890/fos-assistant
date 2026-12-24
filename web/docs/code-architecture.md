@@ -54,7 +54,7 @@
 | `/admin/people` | 사용자 관리 |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
-| `/admin/models` | 그룹 모델 설정과 모델 숨김 |
+| `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
 | `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |
 | `/admin/instructions/{key}` | 공통 지침 절 하나. 경고, 편집 영역과 글자 수, 저장과 기본값으로 되돌리기, 충돌 때 쓰던 글과의 비교, 기본값이 바뀐 절의 비교와 두 단추, 이력의 줄 단위 비교와 되돌리기, 짝 품질 묶음의 평가 시작 |
@@ -62,7 +62,7 @@
 | `/admin/executions/{id}` | 실제 모델과 토큰, 금액, 시각 구간, 오류 코드, 도구 원본, 실은 문맥 항목의 참조가 보이는 실행 하나. 참조의 뜻은 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "로그와 저장" 이 갖는다 |
 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 "다시 확인"([`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md)) |
 | `/admin/browsers` | 모든 사용자 브라우저의 사용자 이름, 상태, 마지막 사용 시각, 오류 코드와 끄기, 지우기 |
-| `/admin/secrets` | 서버 비밀값. 브라우저 중계 서명 비밀의 입력됨 여부, 앞부분, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 다시 만들면 바인딩 다시 설치 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
+| `/admin/secrets` | 서버 비밀값. 웹 푸시 VAPID 키의 입력됨 여부, 공개 키, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 바꾸거나 지우면 기기 해제 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
 | `/admin/workspaces` | 실행 공간마다 주인, 용량, 항목 수와 일부만 셌는지. 주인은 사용자 이름이거나 「에이전트 · <이름>」 이고 이름이 없으면 「알 수 없음」 이다. 일부만 센 공간에 「일부만 셈」 배지. 루트가 없으면 「파일 공간을 쓸 수 없어요」, 공간이 없으면 「아직 실행 공간이 없어요」, 실패는 「불러오지 못했어요」 와 다시 읽기. 관리자 영역이지만 오류 코드와 파일 이름은 그리지 않는다 |
 
 `/admin` 아래는 `ADMIN` 만 연다.

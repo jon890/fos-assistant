@@ -49,13 +49,16 @@ def _failure_kind(error: BaseException) -> str:
 
     예외 메시지와 인자는 칸 값이나 설정 파일의 줄을 담을 수 있어 넣지 않는다.
     자리는 이 plugin 파일 가운데 예외에 가장 가까운 프레임이고, 그런 프레임이 없으면 가장 안쪽 프레임이다.
+    plugin 파일은 plugin 폴더 기준 경로로 적는다. 하위 패키지의 파일 이름이 서로 같을 수 있다.
     던지지 않은 예외는 자리가 없어 종류만 낸다.
     """
     frames = [(frame.f_code.co_filename, line) for frame, line in traceback.walk_tb(error.__traceback__)]
-    own = [item for item in frames if os.path.dirname(os.path.realpath(item[0])) == str(PLUGIN_DIR)]
+    root = str(PLUGIN_DIR) + os.sep
+    own = [(path[len(root):], line) for path, line in ((os.path.realpath(name), line) for name, line in frames)
+           if path.startswith(root)]
     found = (own or frames or [None])[-1]
     kind = type(error).__name__
-    return kind if found is None else "%s@%s:%d" % (kind, os.path.basename(found[0]), found[1])
+    return kind if found is None else "%s@%s:%d" % (kind, found[0] if own else os.path.basename(found[0]), found[1])
 
 
 def _warn_once(check: str, error: BaseException) -> None:

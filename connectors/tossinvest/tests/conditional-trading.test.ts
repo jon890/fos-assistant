@@ -30,7 +30,7 @@ useSkippedWaits();
 const entry = resolve(import.meta.dir, "fixtures/conditional-entry.ts");
 const contract = resolve(
   import.meta.dir,
-  "../../../hermes/tests/fixtures/toss-conditional-contract.py",
+  "./fixtures/toss-conditional-contract.py",
 );
 
 async function run(command: string[]) {

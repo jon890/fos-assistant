@@ -49,7 +49,10 @@ function CatalogRefreshSection({
   onRefresh(): void;
 }) {
   return (
-    <section aria-label="모델 목록 새로 읽기" className="grid gap-2">
+    <section
+      aria-label="모델 목록 새로 읽기"
+      className="grid grid-cols-1 gap-2"
+    >
       <p className="text-sm text-muted-foreground">
         새로 나온 모델이 아래 목록에 없으면 목록을 다시 읽어 보세요.
       </p>
@@ -66,7 +69,10 @@ function CatalogRefreshSection({
         </Button>
       </div>
       {notice !== null ? (
-        <div data-testid="model-catalog-refresh-notice" className="grid gap-1">
+        <div
+          data-testid="model-catalog-refresh-notice"
+          className="grid grid-cols-1 gap-1"
+        >
           <Notice
             variant={
               notice.status === "FAILED"
@@ -168,7 +174,7 @@ export function ModelAdminPanel() {
   return (
     <div className="mx-auto w-full max-w-2xl">
       <h1 className="mb-6 text-xl font-semibold">모델</h1>
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <p className="text-sm text-muted-foreground">
           그룹 모델 설정과 모델 숨김은 그룹의 모든 에이전트에 걸려요.
         </p>
@@ -186,7 +192,7 @@ export function ModelAdminPanel() {
         </section>
         <section
           aria-label="모델 숨김"
-          className="grid gap-4 rounded-md border border-border p-4"
+          className="grid grid-cols-1 gap-4 rounded-md border border-border p-4"
         >
           <h2 className="font-semibold">모델 숨김</h2>
           {settings.status === "loading" ? (

@@ -99,6 +99,26 @@ async function scrollToTop(page: Page) {
   });
 }
 
+/**
+ * 맨 아래에 있다가 맨 위로 올린다. 화면은 직전 스크롤 위치보다 올라갔는지로 「최근 대화로」 를 켜므로, 맨 아래 자리를 먼저 알린 뒤
+ * 올린다.
+ */
+async function scrollUpFromLatest(page: Page) {
+  const scroll = page.getByTestId("message-scroll");
+  await expect
+    .poll(() =>
+      scroll.evaluate(
+        (element) =>
+          element.scrollHeight - element.scrollTop - element.clientHeight,
+      ),
+    )
+    .toBeLessThanOrEqual(2);
+  await scroll.evaluate((element) =>
+    element.dispatchEvent(new Event("scroll")),
+  );
+  await scrollToTop(page);
+}
+
 test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽던 자리를 지키며 붙고 처음까지 받으면 멈춘다 @both", async ({
   page,
 }) => {
@@ -338,4 +358,97 @@ test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최�
     element.dispatchEvent(new Event("scroll"));
   });
   await expect(latest).toHaveCount(0);
+});
+
+test("떠 있는 최근 대화로 단추가 답 아래 단추 줄과 겹친 자리를 눌러도 단추가 받아 맨 아래로 간다 @both", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await servePages(
+    page,
+    conversationId,
+    await longHistory(page, conversationId),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  await expect(line(page, 80)).toBeVisible();
+  await scrollUpFromLatest(page);
+  await expect(line(page, 50)).toHaveCount(1);
+  const latest = page.getByRole("button", { name: "최근 대화로" });
+  await expect(latest).toBeVisible();
+
+  // 답 아래 단추 줄의 가운데를 떠 있는 단추의 가운데에 맞춘다.
+  const row = line(page, 60)
+    .getByRole("button", { name: "답 복사" })
+    .locator("xpath=ancestor::div[contains(@class, 'mt-2')][1]");
+  const middle = (target: Locator) =>
+    target.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return box.top + box.height / 2;
+    });
+  await expect
+    .poll(async () => {
+      const gap = (await middle(row)) - (await middle(latest));
+      await page
+        .getByTestId("message-scroll")
+        .evaluate((element, by) => element.scrollBy(0, by), gap);
+      return Math.abs((await middle(row)) - (await middle(latest)));
+    })
+    .toBeLessThanOrEqual(1);
+
+  const receiver = await latest.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+    return element.contains(hit) ? "최근 대화로" : (hit?.className ?? null);
+  });
+  expect(receiver).toBe("최근 대화로");
+  await latest.click();
+  await expect(line(page, 80)).toBeInViewport();
+});
+
+test("입력창 위의 스킬 목록은 떠 있는 최근 대화로 단추보다 위에 그려진다 @both", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await servePages(
+    page,
+    conversationId,
+    await longHistory(page, conversationId),
+  );
+  await page.route("**/api/chat/skill-delegations/targets", (route) =>
+    route.fulfill({
+      json: [
+        {
+          agentCode: "career-fake",
+          agentName: "커리어",
+          skills: ["one", "two", "three", "four", "five"],
+          skillDescriptions: {},
+        },
+      ],
+    }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  await expect(line(page, 80)).toBeVisible();
+  await scrollUpFromLatest(page);
+  const latest = page.getByRole("button", { name: "최근 대화로" });
+  await expect(latest).toBeVisible();
+  const box = (await latest.boundingBox())!;
+
+  await page.getByRole("textbox", { name: "메시지" }).fill("/커리");
+  const skills = page.getByRole("listbox", { name: "스킬 고르기" });
+  await expect(skills.getByRole("option")).toHaveCount(5);
+  await expect(latest).toBeVisible();
+  const covered = (await skills.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // 목록이 단추 자리까지 올라와야 층을 볼 수 있다.
+  expect(covered.y).toBeLessThan(y);
+  expect(
+    await skills.evaluate(
+      (element, [px, py]) =>
+        element.contains(document.elementFromPoint(px!, py!)),
+      [box.x + box.width / 2, y],
+    ),
+  ).toBe(true);
 });

@@ -102,11 +102,12 @@ const MESSAGES: Record<string, string> = {
   PROACTIVE_CHECK_UNAVAILABLE:
     "지금은 이 에이전트로 살펴볼 수 없어요. 에이전트 화면에서 까닭을 확인해 주세요.",
   TASK_NOT_FOUND: "이미 지워졌거나 없는 작업이에요.",
+  TASK_STALE:
+    "그사이 작업이 바뀌었어요. 쓰던 내용을 복사하고 화면을 새로 고쳐 주세요.",
   TASK_LIMIT_REACHED:
     "예약 작업은 10개까지 만들 수 있어요. 쓰지 않는 작업을 지워 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
-  ATTENTION_ITEM_NOT_FOUND: "이미 사라진 항목이에요. 화면을 다시 열어 주세요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
   FOLLOW_UP_STATE_CONFLICT:
     "이미 처리했거나 같은 할 일이 있어요. 화면을 다시 열어 주세요.",

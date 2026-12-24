@@ -30,7 +30,7 @@ const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
  * Hermes 의 toolset 마다 든 내장 도구다. `hermes/tests/hermes_contract.py` 의 `HERMES_TOOLSETS` 를 읽는다.
- * 그 표가 고정 버전 Hermes 의 `TOOLSETS` 와 같은지는 `hermes/tests/test_tool_guard_contract.py` 가 본다.
+ * 그 표가 고정 버전 Hermes 의 `TOOLSETS` 와 같은지는 `hermes/tests/contract/test_tool_guard_contract.py` 가 본다.
  */
 function hermesToolsets(): Record<string, string[]> {
   const source = read("hermes/tests/hermes_contract.py");

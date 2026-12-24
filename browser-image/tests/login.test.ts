@@ -250,6 +250,58 @@ test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 
   }
 });
 
+test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다", async () => {
+  const url = "https://id.example.test/login";
+  const display = { siteName: "합성 이름", title: "합성 제목", iconUrls: [] };
+  const session = {
+    send: async (method: string) => {
+      if (method === "Page.getFrameTree")
+        return { frameTree: { frame: { id: "F1", loaderId: "L1", url } } };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: 1 };
+      return { result: { value: display } };
+    },
+  };
+  const login = new LoginService({
+    exclusive: (_, run) => run(),
+    snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
+    isLogin: () => false,
+    session: async () => ({ session }),
+  });
+  const work = sealedRequest("login.site-display", {
+    ...base,
+    tabId: "T1",
+    purpose: "work",
+  });
+  assert.deepEqual(
+    openLogin(
+      key,
+      work,
+      "response",
+      Buffer.from(
+        JSON.stringify(
+          await login.run(
+            "login.site-display",
+            key,
+            work,
+            new AbortController().signal,
+          ),
+        ),
+      ),
+    ),
+    display,
+  );
+  const asLogin = sealedRequest("login.site-display", {
+    ...base,
+    tabId: "T1",
+    purpose: "login",
+  });
+  await assert.rejects(
+    login.run("login.site-display", key, asLogin, new AbortController().signal),
+    { code: "page_changed" },
+  );
+});
+
 test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중단 때 세션을 떼고 다음 작업을 실행한다", async (t) => {
   const tab = { id: "A", url: "https://id.example.test/" };
   for (const [op, request] of [
@@ -736,6 +788,162 @@ test(
   },
 );
 
+/** 합성 HTTPS 화면을 실제 Chromium 으로 열고 사람 제출 감지를 건다. `html` 은 주소의 경로마다 보일 화면이다. */
+async function watchSubmits(t, html: (path: string) => string) {
+  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening", { signal });
+  const { port } = probe.address();
+  probe.close();
+  await once(probe, "close", { signal });
+  const browser = await chromium.launch({
+    executablePath,
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-proxy-server",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+      `--remote-debugging-port=${port}`,
+    ],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route("**/*", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html(new URL(route.request().url()).pathname),
+    }),
+  );
+  await page.goto("https://id.example.test/login");
+  const session = await page.context().newCDPSession(page);
+  const tabId = (await session.send("Target.getTargetInfo")).targetInfo
+    .targetId;
+  const windows = {
+    exclusive: (_, work) => work(),
+    isLogin: (id) => id === tabId,
+    snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
+  };
+  const nonce = randomBytes(12).toString("base64url");
+  const sender = new StreamCodec(key, nonce, "request", "login.watch");
+  const receiver = new StreamCodec(key, nonce, "response", "login.watch");
+  const submitted = [];
+  const events = new EventEmitter();
+  const socket = Object.assign(new EventEmitter(), {
+    bufferedAmount: 0,
+    terminate: () => socket.emit("close"),
+    send: (bytes, callback) => {
+      const message = receiver.open(bytes);
+      if (message.type === "submitted") submitted.push(message);
+      events.emit(message.type);
+      callback();
+    },
+  });
+  loginWatch(
+    socket,
+    {
+      key,
+      login: new LoginService(windows),
+      stream: { windows, port },
+      log: { write: () => {} },
+    },
+    nonce,
+    5000,
+  );
+  t.after(() => socket.terminate());
+  const accepted = once(events, "accepted", { signal });
+  socket.emit(
+    "message",
+    sender.seal({
+      type: "open",
+      tabId,
+      subscription: "submit-test",
+      mode: "human",
+      site: "example.test",
+      host: "id.example.test",
+      deadlineMs: 15000,
+    }),
+    true,
+  );
+  await accepted;
+  // 값은 실패 출력에 남기지 않고 맞는지만 본다
+  const submit = async (value: string, button: string) => {
+    await page.locator("[type=password]").fill(value);
+    await page.getByRole("button", { name: button }).click();
+    const end = performance.now() + 3000;
+    while (submitted.at(-1)?.values.password !== value) {
+      assert.ok(
+        performance.now() < end,
+        `${button} 뒤 마지막 비밀번호가 다르다`,
+      );
+      await delay(25);
+    }
+    return submitted.at(-1);
+  };
+  return { page, submit };
+}
+
+test(
+  "원격 화면 로그인은 다른 단추를 누르거나 틀린 값을 낸 뒤 다시 낸 값도 전한다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    // 틀린 값을 낸 뒤 문서를 다시 여는 사이트다. 감지는 다음 문서에서도 이어져야 한다
+    const { page, submit } = await watchSubmits(
+      t,
+      () => `<form action="/login"><input name="username"><input type="password">
+          <button type="button">비밀번호 보기</button><button>로그인</button></form>`,
+    );
+    await page.locator("[name=username]").fill("user");
+    await submit("synthetic-part", "비밀번호 보기");
+    await Promise.all([
+      page.waitForNavigation(),
+      submit("synthetic-wrong", "로그인"),
+    ]);
+    await submit(secret, "로그인");
+  },
+);
+
+test(
+  "원격 화면 로그인은 비밀번호 칸만 있는 재입력 화면은 같은 칸으로, 2차 비밀번호 화면은 다른 칸으로 알린다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const password =
+      '<input type="password" name="pw" id="pw" autocomplete="current-password">';
+    const fields = {
+      "/login": `<input name="username">${password}`,
+      "/retry": password,
+      "/pin": '<input type="password" name="pin" inputmode="numeric">',
+      "/label": '<label>2차 비밀번호 <input type="password"></label>',
+      "/blank": '<input type="password">',
+    };
+    const { page, submit } = await watchSubmits(
+      t,
+      (path) =>
+        `<form onsubmit="return false">${fields[path]}<button>확인</button></form>`,
+    );
+    const on = async (path: string, value: string) => {
+      await page.goto("https://id.example.test" + path);
+      if (path === "/login") await page.locator("[name=username]").fill("user");
+      const event = await submit(value, "확인");
+      assert.ok(
+        (event.values.username === "user") === (path === "/login"),
+        `${path} 의 아이디가 다르다`,
+      );
+      return event.field;
+    };
+    const login = await on("/login", "synthetic-wrong");
+    assert.match(login ?? "", /^[0-9a-f]{64}$/);
+    assert.equal(await on("/retry", secret), login);
+    const pin = await on("/pin", "482913");
+    assert.match(pin ?? "", /^[0-9a-f]{64}$/);
+    assert.notEqual(pin, login);
+    const label = await on("/label", "synthetic-second");
+    assert.match(label ?? "", /^[0-9a-f]{64}$/);
+    assert.notEqual(label, login);
+    // 알아볼 정보가 하나도 없는 칸은 같은 칸이라고 알리지 않는다
+    assert.equal(await on("/blank", "synthetic-blank"), undefined);
+  },
+);
+
 test("결제 창에 넣는 요청은 다른 호스트, 다른 사이트, http 주소와 출처가 다른 끼워진 화면을 거절한다", () => {
   const picked = (n: number) => ({
     n,
@@ -934,7 +1142,7 @@ test(
         );
         assert.equal(
           (await call("site-display", { ...request, purpose: "work" })).code,
-          "invalid_login_request",
+          "page_changed",
         );
         assert.equal(
           (

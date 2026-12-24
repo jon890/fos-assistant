@@ -6,6 +6,9 @@ import { asPage } from "./message-pages.ts";
 /** 화면이 대화 단위 SSE 를 다시 열기까지 기다리는 시간이다. 화면의 값과 같아야 한다. */
 const EVENTS_RECONNECT_MS = 5_000;
 
+/** 보는 창이 도는 turn 을 다시 묻는 주기다. 화면의 값과 같아야 한다. */
+const OBSERVE_INTERVAL_MS = 3_000;
+
 /** 시험이 채워 넣는 메시지 번호다. 실제로 저장된 메시지 번호와 겹치지 않게 크게 둔다. */
 const SYSTEM_MESSAGE_ID = 90_000_001;
 const AUTO_ANSWER_ID = 90_000_002;
@@ -532,6 +535,127 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
   await expect(answers.last()).toContainText(AUTO_ANSWER);
   await expect(page.getByTestId("system-message")).toHaveCount(1);
 });
+
+/** 첫 연결을 `first` 사건으로 닫고 두 번째 연결은 사건 없이 닫는다. 그 뒤로는 붙잡아 둔다. 받은 요청 수를 읽는 함수를 돌려준다. */
+async function routeEventsMissingStart(
+  page: Page,
+  conversationId: string,
+  first: ChatEventBody[],
+  beforeFirst: () => Promise<void>,
+) {
+  let requests = 0;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      requests += 1;
+      if (requests > 2) {
+        await new Promise(() => {});
+        return;
+      }
+      const body = requests === 1 ? eventStream(first) : "";
+      if (requests === 1) await beforeFirst();
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+        },
+        body,
+      });
+    },
+  );
+  return () => requests;
+}
+
+for (const { name, finishedBefore, failures } of [
+  { name: "처음 열린 자동 turn", finishedBefore: false, failures: 0 },
+  {
+    name: "앞 답이 끝난 뒤 열린 자동 turn",
+    finishedBefore: true,
+    failures: 0,
+  },
+  {
+    name: "다시 연결된 직후 조회가 한 번 실패",
+    finishedBefore: false,
+    failures: 1,
+  },
+]) {
+  test(`대화 단위 SSE 가 끊긴 사이 시작한 답이 다시 연결된 뒤에도 돌면 끝날 때까지 중지를 보인다: ${name}`, async ({
+    page,
+  }) => {
+    const conversationId = await createConversation(page, "시작 놓침 검사");
+    let wakeSaved = false;
+    await routeMessagesWithWake(page, conversationId, NOTICE, () => wakeSaved);
+    let running = false;
+    let failuresLeft = failures;
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/running`,
+      (route: Route) => {
+        if (running && failuresLeft > 0) {
+          failuresLeft -= 1;
+          return route.fulfill({
+            status: 503,
+            json: { code: "SERVICE_UPDATING", message: "updating" },
+          });
+        }
+        return route.fulfill({
+          json: {
+            running,
+            executionId: running ? AUTO_EXECUTION_ID : null,
+            startedAt: running ? new Date().toISOString() : null,
+          },
+        });
+      },
+    );
+    const eventsReleased = Promise.withResolvers<void>();
+    const earlier = { conversationId, executionId: AUTO_EXECUTION_ID + 1 };
+    const requests = await routeEventsMissingStart(
+      page,
+      conversationId,
+      finishedBefore
+        ? [
+            { type: "started", ...earlier },
+            { type: "delta", text: "앞 답" },
+            { type: "done", messageId: AUTO_ANSWER_ID + 10, ...earlier },
+          ]
+        : [],
+      () => eventsReleased.promise,
+    );
+
+    await page.clock.install();
+    await page.goto(`/chat/${conversationId}`);
+    const answers = page.getByTestId("assistant-message");
+    const stop = page
+      .getByTestId("composer-shell")
+      .getByRole("button", { name: "중지" });
+    await expect(answers.first().locator("time")).toHaveCount(1);
+    await expect(stop).toHaveCount(0);
+    // 처음 조회는 돌지 않는다고 답했다. 첫 연결이 닫힌 뒤에 시작한 답은 `started` 가 오지 않는다.
+    running = true;
+    eventsReleased.resolve();
+    await advanceUntilReconnected(page, requests);
+    if (failures > 0)
+      await advanceClockUntil(
+        page,
+        OBSERVE_INTERVAL_MS,
+        async () => (await stop.count()) === 1,
+        "조회가 다시 닿은 뒤에도 중지가 보이지 않았다",
+      );
+
+    await expect(stop).toBeEnabled();
+
+    running = false;
+    wakeSaved = true;
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      async () => (await stop.count()) === 0,
+      "답이 끝난 뒤에도 중지가 남았다",
+    );
+    await expect(answers).toHaveCount(2);
+    await expect(answers.last()).toContainText(AUTO_ANSWER);
+  });
+}
 
 /** 저장된 메시지 끝에 Hermes 내장 위임 결과 알림 줄 하나와 보통 알림 줄 하나를 덧붙인다. */
 async function routeMessagesWithNativeResult(
