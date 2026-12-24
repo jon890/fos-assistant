@@ -104,7 +104,8 @@ public class ExecutionEventRecorder {
             // 막힘 표시와 까닭 요약은 도구 기록 장부를 거치지 않고 사건에서 바로 남긴다. 뒤에 오는 plugin 기록은 이 두 칸을 덮지 않는다.
             built.recordToolTrace(null, ExecutionEvent.BLOCKED_ERROR_TYPE, event.blockNote().isEmpty() ? null : event.blockNote());
         }
-        if (browserRules != null && type == ExecutionEventType.TOOL_COMPLETED) {
+        if (browserRules != null && type == ExecutionEventType.TOOL_COMPLETED && Boolean.TRUE.equals(event.failed())) {
+            // 거절한 까닭의 코드를 먼저 적는다. 오류 요약은 먼저 적은 값이 남아 뒤에 옮기는 plugin 기록이 덮지 않는다. 성공한 줄에는 적지 않는다(스펙 run-trace REQ2)
             browserRules.rule(execution.id(), event.toolCallId()).ifPresent(rule -> built.recordToolTrace(null, null, rule));
         }
         if (toolTraces != null) {

@@ -589,7 +589,7 @@ function OptionTile({
         <OfferImage key={photo} url={photo} />
       ) : (
         <span
-          className="flex size-16 items-center justify-center rounded-md bg-muted text-[11px] text-muted-foreground"
+          className="flex size-16 items-center justify-center rounded-md bg-muted text-xs text-muted-foreground"
           data-testid="purchase-choice-no-photo"
         >
           사진 없음

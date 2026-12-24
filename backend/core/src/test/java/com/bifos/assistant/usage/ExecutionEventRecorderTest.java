@@ -15,12 +15,17 @@ import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.skill.usage.application.SkillUseRecorder;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.ToolTraceLedger;
+import com.bifos.assistant.usage.execution.application.ToolTraceRows;
+import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
+import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -139,6 +144,65 @@ class ExecutionEventRecorderTest {
         assertThat(event.errorSummary()).isEqualTo("payment_screen:payment_submit:order_signal");
         assertThat(event.detail()).isEqualTo("tickets.example.test");
         assertThat(event.blockedTool()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("거절한 까닭의 코드는 fos-ctx 의 실패 기록이 먼저 와도 남고 오류 종류와 가린 인자는 그 기록으로 채운다")
+    void keepsBrowserRuleOverEarlierPluginTrace() {
+        var rules = new BrowserToolSites();
+        rules.recordRule(31L, "call_1", "click_observation:href");
+        var ledger = new ToolTraceLedger(Clock.systemUTC());
+        ledger.offer(31L, "call_1", new ToolTrace("browser_page_click", 10L, "page_changed", "[오류 글 없음]", null, "{\"ref\":\"e1\"}"));
+        var withRules = new ExecutionEventRecorder(skillUses, Clock.systemUTC(), new ToolTraceWriter(ledger, mock(ToolTraceRows.class)), null, rules);
+
+        ExecutionEvent event = withRules.record(runningAs(31L), completed("browser_page_click", true), 1);
+
+        assertThat(event.errorSummary()).isEqualTo("click_observation:href");
+        assertThat(event.errorType()).isEqualTo("page_changed");
+        assertThat(event.failedArguments()).isEqualTo("{\"ref\":\"e1\"}");
+    }
+
+
+    @Test
+    @DisplayName("성공한 화면 도구의 완료 줄에는 규칙 코드가 있어도 오류 요약을 남기지 않는다")
+    void leavesSuccessfulBrowserToolWithoutSummary() {
+        var rules = new BrowserToolSites();
+        rules.recordRule(31L, "call_1", "payment_screen:payment_submit:due");
+        var withRules = new ExecutionEventRecorder(skillUses, Clock.systemUTC(), null, null, rules);
+
+        ExecutionEvent event = withRules.record(runningAs(31L), completed("browser_page_read", false), 1);
+
+        assertThat(event.errorSummary()).isNull();
+        assertThat(event.errorType()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("정해진 규칙 코드의 모양이 아닌 화면 글, 상품 정보, 주소는 거절한 까닭으로 받지 않는다")
+    void acceptsOnlyFixedRuleCodes() {
+        var rules = new BrowserToolSites();
+        for (String code : List.of("observation:kind,label,click_kind", "click_observation:document", "payment_screen:payment_submit:order_signal,due", "payment_screen:unknown")) {
+            rules.recordRule(31L, "call_1", code);
+            assertThat(rules.rule(31L, "call_1")).contains(code);
+        }
+        for (String text : List.of("결제하기", "observation:16,000원", "click_observation:https://shop.example.test/?q=1", "payment_screen:F12 seat", "")) {
+            rules.recordRule(31L, "call_2", text);
+            assertThat(rules.rule(31L, "call_2")).as(text).isEmpty();
+        }
+    }
+
+
+    private static AgentExecution runningAs(Long id) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(id);
+        return execution;
+    }
+
+
+    private static RunEvent completed(String tool, boolean failed) {
+        return new RunEvent(RunEventKind.TOOL_COMPLETED, null, tool, "tickets.example.test", 10L, failed, null, null, null, null,
+            null, null, null, null, false, 0, null, "call_1", null);
     }
 
 

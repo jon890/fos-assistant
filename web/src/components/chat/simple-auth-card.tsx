@@ -145,7 +145,7 @@ export function SimpleAuthCard({
     <ChatCardFrame
       {...frame}
       label={title}
-      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-sm"
+      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
       head={
         <LoginBand
           mark={mark}

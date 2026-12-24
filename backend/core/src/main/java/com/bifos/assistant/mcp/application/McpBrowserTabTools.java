@@ -384,9 +384,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("status", "ok");
         body.put("site", read.site());
         if (DUE_ONLY.equals(read.paymentRule())) {
-            // 예매는 고르는 화면에 결제 단추와 낼 금액이 함께 있다. 잠금은 같고, 읽은 조건으로 구매를 맡을 수 있음을 함께 알린다
-            body.put("message", "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. 사용자가 구매를 요청했을 때만 읽은 조건과 금액으로 prepare_offer 를 불러 마지막 선택을 받는다. "
-                + "그렇게 구매를 맡을 수 없으면 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다. 조회만 맡았으면 읽은 내용으로 답한다.");
+            body.put("message", dueScreenMessage(caller));
         } else if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
             body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
@@ -422,6 +420,21 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));
+    }
+
+
+    /**
+     * 결제 단추와 낼 금액만 보여 잠근 화면의 안내다. 예매는 고르는 화면에 둘이 함께 있다. 마지막 선택 흐름은 단계마다 부를 도구가 달라, 도구 이름 없이 맡은 지시를
+     * 이어 가라고만 한다. 어느 도구인지는 그 지시를 받은 모델이 정한다.
+     * 보낸 결제의 결과를 기다리는 중이면 새 구매를 권하지 않고 주문 내역부터 보게 한다.
+     */
+    private String dueScreenMessage(McpCaller caller) {
+        if (purchase.checkingOrders(caller).isPresent()) {
+            return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
+        }
+        String next = purchase.usesChoice(caller) ? "화면이 잠긴 것이지 실패가 아니다. 읽은 조건과 금액으로 맡은 지시의 다음 구매 단계를 이어 간다. "
+            : "사용자가 구매를 요청했을 때만 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다. ";
+        return "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. " + next + "조회만 맡았으면 읽은 내용으로 답한다.";
     }
 
 
