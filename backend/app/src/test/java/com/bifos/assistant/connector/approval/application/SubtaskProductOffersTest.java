@@ -212,6 +212,40 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
+    void tellsUnpaidSiteWithCandidates() {
+        // 같은 그룹의 다른 검사 사용자가 남긴 실제 결제가 이 안내를 끄지 않게 한다
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
+    @DisplayName("알릴 사이트를 저장하지 못해도 후보 카드는 안내 없이 그대로 열린다")
+    void opensCardWhenNoticeIsNotSaved() {
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+        jdbc.execute("alter table execution_context_source add constraint offer_notice_failure check (execution_id <> " + caller.id() + ")");
+        try {
+            assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+        } finally {
+            jdbc.execute("alter table execution_context_source drop constraint offer_notice_failure");
+        }
+        assertThat(onlyCard().lastChoice()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일의 후보에는 사이트 안내가 없다")
+    void doesNotTellSiteWhenPreparing() {
+        assertThat(candidates.receive(withChoice("PREPARE"), cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
     @DisplayName("주문서까지만 맡긴 일은 조건을 모두 읽어도 결제 카드가 아니라 주문서 단계로 남는다")
     void preparedOrderStopsAtOrderSheet() {
         var caller = withChoice("PREPARE");
