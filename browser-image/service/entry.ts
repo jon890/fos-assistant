@@ -372,6 +372,8 @@ interface Watch {
   on: boolean;
   /** 끄기 전에 시작한 요청이 모두 왔는가. 그 뒤에 처음 보는 요청은 사람이나 화면이 새로 시작한 것이다. */
   settled: boolean;
+  /** 끈 뒤에도 리다이렉트를 기다리느라 멈춰 세운 적이 있는가. 없으면 끈 뒤에 멈춘 요청은 모두 끄기 전에 시작한 것이다. */
+  again: boolean;
   /** 보낸 요청과 그것을 보낸 장치다. 응답이 늦어 다음 장치가 켜져도 리다이렉트는 보낸 장치의 규칙으로 본다. */
   sent: Map<string, Rule>;
   /** 리다이렉트 응답을 받아 다음 주소의 요청이 멈추기를 기다리는 요청이다. */
@@ -426,8 +428,10 @@ function answerPaused(
       sent.delete(requestId);
     } else if (sent.has(requestId)) {
       // Chromium 은 다음 주소를 멈출지를 그때의 형식으로 다시 정한다. 장치를 껐으면 그 요청이 멈출 때까지만 다시 멈춰 세운다
-      if (!watch.on && !turning.size)
+      if (!watch.on && !turning.size) {
+        watch.again = true;
         void pauseDocuments(session, "*").catch(() => {});
+      }
       turning.add(requestId);
       // 명령이 실패하거나 탭이 닫혀도 answer 는 끝난다. 그때도 기다림을 그만둔다
       void answer(true).then(() =>
@@ -439,7 +443,7 @@ function answerPaused(
   }
   const before = from === undefined ? undefined : sent.get(from);
   // 리다이렉트를 기다리려고 다시 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
-  if (!before && watch.settled) return void answer(true);
+  if (!before && watch.again && watch.settled) return void answer(true);
   const rule = before ?? watch.rule;
   if (from !== undefined) {
     rule.flying.delete(from);
@@ -483,12 +487,14 @@ export async function fetchGuard(
   // 멈춘 요청은 감시 세션이 다룬다. 창의 문서는 동작의 세션으로 물어, 답이 없을 때 마감이 끊게 한다
   const fetching = guardSession(session);
   let watching = watches.get(fetching);
-  if (watching) Object.assign(watching, { rule, on: true, settled: false });
+  if (watching)
+    Object.assign(watching, { rule, on: true, settled: false, again: false });
   else {
     const made: Watch = {
       rule,
       on: true,
       settled: false,
+      again: false,
       sent: new Map(),
       turning: new Set(),
     };
@@ -502,8 +508,9 @@ export async function fetchGuard(
     // 늦게 끝난 앞 장치가 지금 켜져 있는 장치를 끄지 않는다
     if (watch.rule !== rule) return;
     watch.on = false;
+    watch.again = watch.turning.size > 0;
     // 기다리는 리다이렉트가 있으면 형식을 그대로 두되, Chromium 이 답하는지는 같은 명령으로 본다
-    await (watch.turning.size
+    await (watch.again
       ? pauseDocuments(fetching, "*").catch(() => {})
       : pauseNothing(fetching));
     setTimeout(() => {

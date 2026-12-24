@@ -580,6 +580,28 @@ test("리다이렉트를 기다리는 채로 장치를 꺼도 끄기 직전에 �
   await last.stop();
 });
 
+test("리다이렉트를 기다리느라 다시 멈춰 세운 적이 없으면 장치를 끄고 한참 뒤에 알려 온 요청도 비서의 규칙으로 끊는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, sent, paused } = fakeSession();
+  const hop = { url: "https://www.gov.example.org/hop" };
+  // 앞 장치가 다시 멈춰 세웠던 것은 다음 장치에 남지 않는다
+  const first = await fetchGuard(session, noWindows, sameSite);
+  paused({ requestId: "1", request: hop });
+  await first.stop();
+  paused({
+    requestId: "1",
+    request: hop,
+    responseStatusCode: 302,
+    responseHeaders: TURN,
+  });
+  paused({ requestId: "2", redirectedRequestId: "1", request: hop });
+  await (await fetchGuard(session, noWindows, sameSite)).stop();
+  // Chromium 이 멈췄다가 끄기 직전에 시작한 요청을 늦게 알린다
+  t.mock.timers.tick(60_000);
+  paused({ requestId: "3", request: { url: AUTHORIZE } });
+  assert.equal(sent.at(-1), "Fetch.failRequest 3");
+});
+
 test("리다이렉트의 다음 요청을 받고 그만 멈춰 세우라고 보낸 직후에 멈춘 사람의 요청을 비서의 규칙으로 끊지 않는다", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   for (const arrives of [true, false]) {
