@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  * <p>검사 사이의 경계는 JUnit 이 부르는 것과 같은 {@link #releasePlugin()} 과 {@link #setupProducer()} 를 검사 안에서 불러 만든다.
  * 앞 검사의 실행에 기대지 않으므로 메서드 하나만 골라 돌려도, 순서를 바꿔 돌려도 같은 것을 확인한다.
  */
-class FinancialPluginResetTest extends FinancialConnectorTestBase {
+class FinancialPluginResetTest extends UntimedPrepareTestBase {
 
     @Test
     @DisplayName("거절 mode 와 카운터를 남긴 뒤에도 같은 프로세스의 다음 검사는 새 profile 과 처음 카운터, 기본 응답 mode 로 시작한다")

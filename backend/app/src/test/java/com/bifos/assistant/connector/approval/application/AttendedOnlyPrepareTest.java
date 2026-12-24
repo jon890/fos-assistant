@@ -23,7 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * <p>대역 토스의 준비 도구는 {@code attended_only} 가 아니다. 선언만 바꾼 카탈로그로 판정 순서를 본다.
  */
-class AttendedOnlyPrepareTest extends FinancialConnectorTestBase {
+class AttendedOnlyPrepareTest extends UntimedPrepareTestBase {
     static final String PREPARE_TOOL = "mcp__tossinvest__prepare_trade";
     @Autowired
     ConnectorPolicyService publicPolicy;

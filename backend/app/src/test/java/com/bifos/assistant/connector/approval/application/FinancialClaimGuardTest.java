@@ -36,7 +36,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
  * <p>금융 목적지는 loopback 대역이다. 실제 토스 API 와 금융 서비스는 부르지 않는다.
  */
 @ExtendWith(OutputCaptureExtension.class)
-class FinancialClaimGuardTest extends FinancialConnectorTestBase {
+class FinancialClaimGuardTest extends UntimedPrepareTestBase {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     @Autowired
     ConnectorPolicyService publicPolicy;

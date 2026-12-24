@@ -57,7 +57,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** 공개 진입점(정책 판정과 승인 API)이 금융 준비와 금융 승인으로 이어지는지 실제 plugin 왕복으로 본다. */
 @ExtendWith(OutputCaptureExtension.class)
-class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
+class FinancialOrderOpeningTest extends UntimedPrepareTestBase {
     static final String PREPARE_TOOL = "mcp__tossinvest__prepare_trade";
     static final String EXECUTION_TOOL = "mcp__tossinvest__create_order";
     static final String ROTATED_DIGEST_KEY = "core/src/testFixtures/resources/financial/test-digest-rotated.key";

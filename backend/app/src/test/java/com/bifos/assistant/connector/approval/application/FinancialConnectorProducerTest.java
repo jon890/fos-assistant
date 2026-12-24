@@ -30,7 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 테스트의 호출부만 실제 내부 업무 규칙에 연결한다. 공개 진입점은 {@link FinancialOrderOpeningTest} 가 본다. */
-class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
+class FinancialConnectorProducerTest extends UntimedPrepareTestBase {
     @Test
     @DisplayName("PENDING 승인과 암호화 snapshot을 같은 트랜잭션으로 저장한다")
     void storesPendingAndEncryptedSnapshotAtomically() {

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** 실제 암호화한 금융 snapshot과 loopback 실행 결과로 purge 뒤 하루 상한 합계도 확인한다. */
-class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
+class FinancialConversationPurgeTest extends UntimedPrepareTestBase {
     @Autowired
     ChatService chat;
     @Autowired

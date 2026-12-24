@@ -38,7 +38,7 @@ import tools.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** 실제 DB 권한과 Spring claim HTTP, source Python, SDK bundle, mock 목적지를 왕복한다. */
-class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase {
+class FinancialConnectorProducerRoundTripTest extends UntimedPrepareTestBase {
     @Autowired
     ConnectorExecutionTicket tickets;
     @Autowired

@@ -46,7 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>목적지만 loopback 이고 승인 caller 는 이 검사가 producer 를 직접 부른다. 공개 승인 API 를 지나는 E2E 가 아니다.
  * 설치 원본은 운영 assistant.json 의 선언에 테스트용 정정 도구만 더한 것이고, 준비 도구도 운영과 같은 {@code prepare_trade} 다.
  */
-class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBase {
+class FinancialConditionalProducerRoundTripTest extends UntimedPrepareTestBase {
     static final String CREATE = "create_conditional_order";
     static final String MODIFY = "modify_conditional_order";
     static final String CANCEL = "cancel_conditional_order";
@@ -62,7 +62,7 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
     @Override
     String pluginScript() {
-        return "conditional_plugin_http.py";
+        return untimed("untimed_conditional_plugin.py");
     }
 
 
@@ -257,8 +257,11 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     @Test
     @DisplayName("준비 응답이 Spring 의 읽기 제한을 넘으면 줄과 snapshot, 알림을 남기지 않는다")
     void slowPrepareStoresNothing() throws Exception {
+        restoreReadTimeout();
         configure("slow-prepare");
-        assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOf(ApiException.class);
+        // 읽기 제한이 없으면 대역 SDK 의 요청 제한이 뒤늦게 걸려 PREPARE_TOOL 로 끝난다. 단계로 어느 제한인지 가린다.
+        assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOfSatisfying(FinancialPrepareRejected.class,
+            rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.PREPARE_HTTP));
         // 늦게 끝난 준비 결과도 받을 쪽이 없다. 대역이 답을 마칠 때까지 기다린 뒤 다시 센다.
         Thread.sleep(Duration.ofSeconds(1));
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isZero();
