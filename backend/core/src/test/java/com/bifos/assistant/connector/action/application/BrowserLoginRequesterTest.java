@@ -507,7 +507,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
         // 앞 카드가 브라우저의 로그인을 쥐고 있어 다시 로그인은 해 보지 못한다
         when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
 
@@ -537,7 +537,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
 
         assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -701,7 +701,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
         when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
         // 고른 뒤 줄을 적는 사이 사람이 앞 카드에서 로그인을 마쳤다
         ActionHandoff closed = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.parse("2026-12-02T00:00:00Z"));
