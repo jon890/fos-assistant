@@ -257,7 +257,8 @@ public class SuggestionCards {
         List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
-        return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories);
+        return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories,
+            SuggestContext.Repeats.NONE);
     }
 
 

@@ -13,16 +13,19 @@ import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.util.ExternalData;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -56,6 +59,12 @@ public class TaskSuggestResults {
     static final String OPENING = "맡길 일 제안 고르기를 시작한다. Control Plane 지시대로 새로 맡길 만한 일을 고른다.";
     /** 입력에 넣는 구역마다의 최대 줄 수다. */
     static final int SECTION_MAX = 30;
+    /** 같은 부탁이 이만큼 되풀이돼야 예약 카드를 받는다(docs/features/proactive/repeat-schedule/spec.md 의 DECISION1). */
+    public static final int REPEAT_MIN = 3;
+    /** 닫힌 예약 카드를 찾는 기간이다. 카드는 나온 날에만 숨길 수 있어 쉬는 30일에 하루를 더한다. */
+    public static final Duration REPEAT_LOOKBACK = Duration.ofDays(31);
+    /** 예약 카드의 근거 앞머리다. 뒤에 가장 오래된 부탁의 메시지 번호를 붙인다. 비서가 쓸 수 있는 근거 종류에는 없다. */
+    private static final String REPEAT_BASIS = "repeat:";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 로그에 찍을 수 있는 읽은 기록의 꼴이다. 번호라 사용자 글이 아니다. */
@@ -81,19 +90,28 @@ public class TaskSuggestResults {
             return new SuggestReceipt(CheckOutcome.INVALID_RESULT, read.invalid());
         }
         Set<String> closed = bases.closed(check.userId());
+        Set<Long> closedAsks = read.cards().stream().allMatch(card -> card.asks().isEmpty()) ? Set.of() : closedAsks(check, closed);
+        Map<String, Integer> dropped = new TreeMap<>(read.dropped());
         List<SuggestedCard> kept = new ArrayList<>();
         int skipped = 0;
         for (SuggestionBlock.Card card : read.cards()) {
-            String id = bases.key(check.userId(), card.basis());
+            List<Long> asks = context.repeats().messageIds(card.asks());
+            String rejected = card.asks().isEmpty() ? null : rejectedRepeat(asks, closedAsks, kept);
+            if (rejected != null) {
+                dropped.merge(rejected, 1, Integer::sum);
+                continue;
+            }
+            String basis = asks.isEmpty() ? card.basis() : REPEAT_BASIS + asks.getFirst();
+            String id = bases.key(check.userId(), basis);
             if (closed.contains(id)) {
                 skipped++;
             } else if (kept.size() < KEPT_MAX) {
                 kept.add(new SuggestedCard(id, card.title(), card.description(), card.evidence(), card.why(), card.offer(), card.goal(),
-                    card.steps(), card.category(), card.basis(), card.readIds(), card.readFrom()));
+                    card.steps(), card.category(), basis, card.readIds(), card.readFrom(), asks));
             }
         }
         log.info("비서 제안을 받았다 checkId={} received={} kept={} closed={} dropped={} reads={} skipped={}", check.id(), read.cards().size(),
-            kept.size(), skipped, SuggestionBlock.describe(read.dropped()), reads(kept), ids(read.skipped()));
+            kept.size(), skipped, SuggestionBlock.describe(dropped), reads(kept), ids(read.skipped()));
         if (kept.isEmpty()) {
             return new SuggestReceipt(CheckOutcome.NOTHING_NEW, null);
         }
@@ -102,6 +120,28 @@ public class TaskSuggestResults {
         transactions.executeWithoutResult(status -> checks.recordResult(
             check.id(), sealed.map(SealedText::content).orElse(plain), sealed.map(SealedText::keyId).orElse(null)));
         return new SuggestReceipt(CheckOutcome.FINDINGS, null);
+    }
+
+
+    /** 예약 카드를 버릴 까닭 분류다. 받으면 null 이다. 같은 부탁인지와 예약할 일인지는 다시 판정하지 않는다. */
+    private static String rejectedRepeat(List<Long> asks, Set<Long> closedAsks, List<SuggestedCard> kept) {
+        if (asks.size() < REPEAT_MIN) {
+            return "ASKS";
+        }
+        if (!Collections.disjoint(asks, closedAsks)) {
+            return "ASKS_CLOSED";
+        }
+        return kept.stream().anyMatch(SuggestedCard::repeat) ? "REPEAT_EXTRA" : null;
+    }
+
+
+    /** 지금 숨김이나 시작으로 닫힌 예약 카드가 댄 부탁의 메시지 번호다. 그 부탁을 다시 댄 카드는 같은 제안이다. */
+    private Set<Long> closedAsks(ProactiveCheck check, Set<String> closed) {
+        return since(check.userId(), check.startedAt().minus(REPEAT_LOOKBACK)).stream()
+            .flatMap(row -> cardsOf(row).stream())
+            .filter(card -> closed.contains(card.id()))
+            .flatMap(card -> card.asks().stream())
+            .collect(Collectors.toSet());
     }
 
 
@@ -129,7 +169,7 @@ public class TaskSuggestResults {
                 cards.add(new SuggestedCard(card.path("id").asString(), card.path("title").asString(), card.path("description").asString(),
                     optional(card, "evidence"), optional(card, "why"), optional(card, "offer"), card.path("goal").asString(),
                     strings(card.path("steps")), card.path("category").asString(), card.path("basis").asString(), strings(card.path("readIds")),
-                    optional(card, "readFrom")));
+                    optional(card, "readFrom"), longs(card.path("asks"))));
             }
             return cards;
         } catch (JacksonException ex) {
@@ -203,6 +243,9 @@ public class TaskSuggestResults {
             row.put("basis", card.basis());
             row.put("readIds", card.readIds());
             row.put("readFrom", card.readFrom());
+            if (card.repeat()) {
+                row.put("asks", card.asks());
+            }
             return row;
         }).toList();
         Map<String, Object> root = new LinkedHashMap<>();
@@ -246,6 +289,13 @@ public class TaskSuggestResults {
     private static List<String> strings(JsonNode array) {
         List<String> values = new ArrayList<>();
         array.forEach(item -> values.add(item.asString()));
+        return values;
+    }
+
+
+    private static List<Long> longs(JsonNode array) {
+        List<Long> values = new ArrayList<>();
+        array.forEach(item -> values.add(item.asLong()));
         return values;
     }
 
