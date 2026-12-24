@@ -273,6 +273,19 @@ const again: [string, string, string, string?][] = [
     `add(${JSON.stringify(layer("결제하기").replace("<button", '<button aria-label="확인"'))})`,
     "확인",
   ],
+  ...(
+    [
+      ["그림의 대체 글", '<img alt="다시 결제" width="9" height="9">'],
+      [
+        "svg 의 제목",
+        '<svg width="9" height="9"><title>다시 결제</title></svg>',
+      ],
+    ] as const
+  ).map(([where, part]): [string, string, string] => [
+    `이름표는 확인인데 ${where}이 결제를 뜻한다`,
+    `add(${JSON.stringify(layer("확인").replace("<button", '<button aria-label="확인"').replace("확인</button>", `확인${part}</button>`))})`,
+    "확인",
+  ]),
   [
     "대화 상자라고 적지 않은 창이 떴다",
     `add(${JSON.stringify(layer("확인", ""))})`,

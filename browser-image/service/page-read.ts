@@ -1988,6 +1988,23 @@ const readPage = (
       el.getAttribute("title"),
       el.innerText,
       el.localName === "input" ? el.value : "",
+      // 그림 단추는 안의 alt 나 svg 제목에만 "다시 결제" 를 적기도 한다
+      ...[...el.querySelectorAll("[alt], [aria-label], [title], title")].map(
+        (part) =>
+          part.localName === "title"
+            ? part.textContent
+            : [
+                part.getAttribute("alt"),
+                part.getAttribute("aria-label"),
+                part.getAttribute("title"),
+              ]
+                .filter(Boolean)
+                .join(" "),
+      ),
+      ...(el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((id) => document.getElementById(id)?.textContent),
     ]
       .map((name) =>
         String(name ?? "")
