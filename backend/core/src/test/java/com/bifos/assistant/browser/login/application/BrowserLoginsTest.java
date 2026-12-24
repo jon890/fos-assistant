@@ -1366,6 +1366,23 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("사람이 원격 화면에서 접힌 간편 로그인을 펼쳤는데 화면 지문이 그대로여도, 「다 했어요」 를 누를 때마다 앞 판단을 쓰지 않고 새로 판단한다")
+    void doneJudgesAgainWithSamePrint() {
+        UUID key = screenHeldEntry();
+        nextScreen(5, "{\"login\": true, \"stage\": \"human\"}");
+        logins.done(browser(OWNER), key);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        int before = judge.runs.size();
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}]}");
+
+        LoginCardState opened = logins.done(browser(OWNER), key);
+
+        assertThat(judge.runs).as("돌려받은 화면을 한 번만 새로 판단한다").hasSize(before + 1);
+        assertThat(opened.choices()).singleElement().satisfies(choice -> assertThat(choice.label()).isEqualTo("다음에 하기"));
+    }
+
+
     private static final String REQUEST_ANSWER = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
 
 

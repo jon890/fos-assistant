@@ -174,10 +174,11 @@ public final class LoginJudgmentReader {
     /**
      * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
      * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다. 답의 번호가 어긋나 다시 보내기일 수 있어도 비운다({@link #clear}).
+     * 간편 로그인 단추로도 고른 번호면 비운다({@link #provider}).
      */
     private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && clear(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
+        Integer pressed = auto.isInt() && clear(root, auto.asInt()) && !provider(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
@@ -205,6 +206,20 @@ public final class LoginJudgmentReader {
             }
         }
         return true;
+    }
+
+
+    /**
+     * 답이 {@code n} 을 간편 로그인 단추로도 골랐는가. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않게, 등록 도메인이 틀린 줄을 빼고 상한으로 자르기 전의
+     * 답을 본다(스펙 REQ30). 정수가 아닌 꼴의 번호는 그 단추일 수 있어 고른 것으로 본다.
+     */
+    private static boolean provider(JsonNode root, int n) {
+        for (JsonNode row : root.path("providers")) {
+            if (!otherNumber(row.isObject() ? row.path("n") : row, n)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 

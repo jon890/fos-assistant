@@ -113,6 +113,8 @@ class ProviderLoginsTest {
     /** 로그인 탭이 옮겨 간 다른 사이트의 칸 없는 사람 할 일 화면이다. */
     private static final String MOVED_CHECK = "https://sso.other-login.com/check";
     private static final String LOGIN_TAB = "NEW1";
+    /** 접힌 간편 로그인 단추를 여는 탭의 번호다. */
+    private static final int TAB_N = 50;
     private static final String POPUP = "POP1";
     private static final String LABEL = "모모로 로그인";
     private static final String USER = "fos-test-user";
@@ -179,6 +181,10 @@ class ProviderLoginsTest {
         final double origin;
         final List<String> kinds;
         final List<String> providers;
+        /** 간편 로그인 단추가 접혀 있으면 그것을 여는 탭의 글이다. 접히지 않았으면 null 이다. */
+        String tab;
+        /** 판단 대역이 간편 로그인 단추를 스스로 누를 단추로도 잘못 고르는 화면인가. */
+        boolean providerAsAuto;
 
 
         Page(String url, double origin, List<String> kinds, List<String> providers) {
@@ -219,7 +225,7 @@ class ProviderLoginsTest {
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
-            return Optional.ofNullable(judgeAnswer(judged));
+            return Optional.ofNullable(judged != null && judged.tab != null ? foldedAnswer(judged, run.input()) : judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
@@ -283,11 +289,17 @@ class ProviderLoginsTest {
         if (!page.kinds.isEmpty()) {
             rows.add(Map.of("n", page.kinds.size() + page.providers.size(), "tag", "button", "type", "submit", "label", "로그인", "form", 0));
         }
+        if (page.tab != null) {
+            rows.add(Map.of("n", TAB_N, "tag", "button", "type", "button", "label", page.tab));
+        }
         return rows.stream().map(row -> {
             Map<String, Object> picked = new HashMap<>(row);
             int n = (Integer)row.get("n");
             picked.put("identity", String.format("00000000-0000-4000-8000-%012d", n));
             picked.put("signature", String.format("%064x", n + 1));
+            if (page.tab != null && n >= page.kinds.size() && n < page.kinds.size() + page.providers.size()) {
+                picked.put("pressable", false);
+            }
             if (n < page.kinds.size()) {
                 picked.put("basic", page.kinds.get(n));
             }
@@ -308,6 +320,14 @@ class ProviderLoginsTest {
         // 화면이 어느 서비스의 것인지는 판단이 답한다. 계정 사이트의 화면은 제공자, 그 밖은 원래 사이트다
         String service = page.url.contains("momo-id.net") ? "provider" : "site";
         return answer.substring(0, answer.length() - 1) + ", \"service\": \"" + service + "\"}";
+    }
+
+
+    /** 간편 로그인이 접힌 화면의 답이다. 지시문대로 접힌 단추는 고르지 않고, 전에 쓴 방식을 알 때만 여는 탭을 스스로 누를 단추로 고른다. */
+    private static String foldedAnswer(Page page, String input) {
+        return "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": "
+            + (page.kinds.size() + page.providers.size()) + ", \"providers\": [], \"buttons\": [{\"n\": " + TAB_N
+            + ", \"use\": \"continue\"}], \"auto\": " + (input.contains("\"rememberedProvider\"") ? TAB_N : "null") + ", \"service\": \"site\"}";
     }
 
 
@@ -344,6 +364,11 @@ class ProviderLoginsTest {
             String label = page.providers.get(j);
             String site = label.equals(LABEL) ? "momo-id.net" : label.equals("Continue with Zeta") ? "zeta-id.net" : "other-id.net";
             found.add("{\"n\": " + (page.kinds.size() + j) + ", \"site\": \"" + site + "\"}");
+        }
+        if (page.providerAsAuto) {
+            int first = page.kinds.size();
+            return "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": " + (first + page.providers.size())
+                + ", \"providers\": [" + String.join(", ", found) + "], \"buttons\": [{\"n\": " + first + ", \"use\": \"continue\"}], \"auto\": " + first + "}";
         }
         int username = page.kinds.indexOf("username");
         int password = page.kinds.indexOf("password");
@@ -384,7 +409,10 @@ class ProviderLoginsTest {
                 Page now = pages.get(tab);
                 Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
                 String url = movedLogin != null ? movedLogin : String.valueOf(request.get("url"));
-                pages.put(tab, new Page(url, origins.incrementAndGet(), from.kinds, from.providers));
+                Page opened = new Page(url, origins.incrementAndGet(), from.kinds, from.providers);
+                opened.tab = from.tab;
+                opened.providerAsAuto = from.providerAsAuto;
+                pages.put(tab, opened);
                 replaceTarget(tab, url);
                 yield served(tab, true);
             }
@@ -2758,6 +2786,119 @@ class ProviderLoginsTest {
         assertThat(refused.provider().site()).isEqualTo("momo-id.net");
         submitShownOn("momo-id.net");
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    /** 간편 로그인 단추가 "소셜 로그인" 탭 안에 접힌 로그인 화면이다. 첫 누르기가 탭을 열고 다음 누르기가 계정 사이트를 거쳐 돌아온다. */
+    private void foldedProviders() {
+        Page folded = page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL, "Continue with Zeta"));
+        folded.tab = "소셜 로그인";
+        pages.put("STUCK", folded);
+        onProviderPress = () -> {
+            Page now = pages.get(LOGIN_TAB);
+            if (now.tab != null) {
+                pages.put(LOGIN_TAB, new Page(now.url, now.origin, now.kinds, now.providers));
+                return;
+            }
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturns();
+        };
+    }
+
+
+    @Test
+    @DisplayName("기억한 간편 로그인 단추가 접혀 있으면 다시 로그인이 새 로그인 탭에서 여는 탭을 먼저 누르고 다시 판단해 그 단추로 로그인한다")
+    void reloginOpensFoldedRememberedProvider() {
+        foldedProviders();
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", "momo-id.net", List.of()).confirmedByUser(), 0));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(judgeInputs.getFirst()).as("제공자 등록 도메인을 아는 방식도 판단에 알린다").contains("\"rememberedProvider\":\"" + LABEL + "\"");
+        assertThat(result.done()).isTrue();
+        assertThat(providerPresses()).as("여는 탭과 간편 로그인 단추를 한 번씩 누른다").isEqualTo(2);
+        verify(saved).markAttempt(OWNER, "example.com");
+        verify(saved, never()).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("여는 탭을 눌러도 기억한 간편 로그인 단추가 나오지 않으면 다른 단추를 누르지 않고 method_missing 을 남긴다")
+    void reloginStopsWhenOpenedTabHasOtherProviders() {
+        foldedProviders();
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com",
+            new ReloginOrder.Row(true, false, LoginMethod.provider("없는로 로그인", "없는", "missing-id.net", List.of()).confirmedByUser(), 0));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    /** 화면에 없는 제공자를 기억해 둔다. */
+    private void rememberedElsewhere() {
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com",
+            new ReloginOrder.Row(true, false, LoginMethod.provider("없는로 로그인", "없는", "missing-id.net", List.of()).confirmedByUser(), 0));
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식이 화면에 없는데 판단이 다른 제공자의 단추를 스스로 누를 단추로도 고르면, 다시 로그인이 로그인 탭을 열지 않고 그 단추도 누르지 않는다")
+    void reloginNeverPressesOtherProviderAsAuto() {
+        rememberedElsewhere();
+        Page wrong = page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL));
+        wrong.providerAsAuto = true;
+        pages.put("STUCK", wrong);
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("사람 없이 다른 제공자의 단추를 누르지 않는다").isZero();
+        assertThat(service.requests(Action.OPEN)).isEmpty();
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+    }
+
+
+    @Test
+    @DisplayName("여는 탭을 누른 뒤 판단이 다른 제공자의 단추를 스스로 누를 단추로도 고르면, 여는 탭만 누르고 그 단추는 누르지 않는다")
+    void unfoldNeverPressesOtherProviderAsAuto() {
+        foldedProviders();
+        rememberedElsewhere();
+        onProviderPress = () -> {
+            Page now = pages.get(LOGIN_TAB);
+            Page opened = new Page(now.url, now.origin, now.kinds, List.of(LABEL));
+            opened.providerAsAuto = true;
+            pages.put(LOGIN_TAB, opened);
+        };
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+    }
+
+
+    @Test
+    @DisplayName("카드에서 기억한 간편 로그인을 눌렀는데 그 단추가 접혀 있으면 여는 탭을 먼저 누르고 그 단추로 로그인한다")
+    void cardOpensFoldedRememberedProvider() {
+        foldedProviders();
+        when(saved.method(OWNER, "example.com"))
+            .thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", "momo-id.net", List.of()).confirmedByUser()));
+        LoginCardState remembered = card();
+
+        LoginCardState pressed = CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", remembered.method().id()));
+
+        assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
+        assertThat(providerPresses()).as("여는 탭과 간편 로그인 단추를 한 번씩 누른다").isEqualTo(2);
     }
 
 

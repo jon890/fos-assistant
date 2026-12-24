@@ -122,8 +122,10 @@ final class LoginEntry {
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
      */
     BooleanSupplier taken = () -> false;
-    /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
+    /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
+    /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
+    volatile int handedBack;
     /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */
     boolean savedSiteLogin;
     boolean newPassword;
