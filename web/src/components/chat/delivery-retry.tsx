@@ -27,7 +27,7 @@ export function DeliveryRetry({
     <div
       data-testid="delivery-retry-row"
       className={cn(
-        "flex flex-wrap items-center gap-2 text-xs text-muted-foreground",
+        "flex flex-wrap items-center gap-x-2 gap-y-3 text-xs text-muted-foreground",
         className,
       )}
     >

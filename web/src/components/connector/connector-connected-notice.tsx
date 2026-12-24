@@ -170,7 +170,7 @@ export function ConnectorConnectedNotice({
             {retry.message}
           </Notice>
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           <Button
             onClick={() => void createAgain()}
             loading={retry.kind === "busy"}

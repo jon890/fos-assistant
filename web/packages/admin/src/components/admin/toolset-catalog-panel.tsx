@@ -134,11 +134,11 @@ export function ToolsetCatalogPanel() {
                     {tool.enabledAgents.length}개
                   </p>
                   {tool.enabledAgents.length > 0 ? (
-                    <ul className="mt-2 grid gap-1 text-sm">
+                    <ul className="mt-1 grid text-sm">
                       {tool.enabledAgents.map((agent) => (
                         <li key={agent.code}>
                           <Link
-                            className="underline"
+                            className="inline-flex min-h-11 min-w-11 items-center underline"
                             prefetch={false}
                             href={`/admin/agents/${agent.code}`}
                           >

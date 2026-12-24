@@ -101,7 +101,7 @@ function CategoryChips({
     <div
       role="group"
       aria-label="범주"
-      className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+      className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1.5"
     >
       {categories.map((filter) => (
         <button
@@ -111,7 +111,7 @@ function CategoryChips({
           data-testid="use-case-category"
           onClick={() => onSelect(filter)}
           className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm",
+            "touch-area flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm",
             filter === selected
               ? "border-primary bg-primary text-primary-foreground"
               : "border-border bg-card hover:bg-accent",

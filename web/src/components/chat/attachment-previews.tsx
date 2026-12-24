@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 import { attachmentPlaceholder } from "./variants";
 import { DocumentChip } from "./document-chip";
 import {
@@ -92,7 +93,13 @@ export function AttachmentPreviews({
             size="icon-xs"
             onClick={() => onRemove(item.key)}
             disabled={removeDisabled}
-            className="absolute -right-1.5 -top-1.5 size-5 rounded-full bg-background"
+            className={cn(
+              "absolute -right-1.5 -top-1.5 size-5 rounded-full bg-background",
+              // 미리보기 줄이 위와 오른쪽을 자르므로 누르는 자리를 칸 안쪽으로 넓힌다. 붙여넣은 글은 칸을 눌러 여므로 넓히지 않는다.
+              item.file.name === PASTED_TEXT_FILENAME
+                ? "after:hidden"
+                : "after:top-0 after:right-0 after:left-auto after:transform-none",
+            )}
           >
             <X aria-hidden="true" />
           </TooltipButton>
