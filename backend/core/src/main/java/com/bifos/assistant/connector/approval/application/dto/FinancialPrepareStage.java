@@ -61,6 +61,8 @@ public enum FinancialPrepareStage {
     USER,
     /** 준비하는 동안 바인딩, 연결, 요청자의 맥락이 바뀌었다. */
     CONTEXT_CHANGED,
+    /** 준비가 기한을 넘겼다. 판정을 기다리던 hook 이 끊었을 수 있어 카드를 만들지 않는다. */
+    DEADLINE,
     /** 같은 주문 의도를 조회하지 못했다. 막는 줄이 있는지 모르므로 모델에게 밝히지 않는다. */
     CONFLICT_CHECK,
     /** 같은 주문 의도의 승인 줄이 실행 중이거나 결과를 모른다. 같은 의도 차단이라 모델에게 밝힌다(ADR-20261013 / financial-order-opening). */
