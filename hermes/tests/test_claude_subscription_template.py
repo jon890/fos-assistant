@@ -11,7 +11,7 @@ class ClaudeSubscriptionTemplateTest(unittest.TestCase):
         template = Path(__file__).resolve().parents[1] / "profile-template/config.yaml.template"
         config = yaml.safe_load(template.read_text(encoding="utf-8"))
 
-        self.assertEqual(config["model"]["provider"], "__PROVIDER__")
+        self.assertEqual(config["model"]["provider"], "fos-unselected")
         self.assertEqual(config["fallback_providers"], [])
         delegation = config.get("delegation") or {}
         self.assertNotIn("provider", delegation)

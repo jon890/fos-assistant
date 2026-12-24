@@ -348,7 +348,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 | 동작 | 근거 | 확인 |
 | --- | --- | --- |
 | `pre_tool_call` 의 `modify` 가 MCP 도구 인자에 얕게 합쳐진다. 중계 도구 `tool_call` 로 부를 때도 안쪽 인자에 합쳐진다 | [확장 지점](../../../../hermes/docs/contract/extension-points.md#확장-지점)과 [hook 이 받는 것](../../../../hermes/docs/contract/tool-hooks.md#hook-이-받는-것), `_fos_payment` 운영 | PR1a 가 계약 검사에 두 경로를 더한다 |
-| 닫힌 스키마(`additionalProperties: false`)의 MCP 도구는 선언하지 않은 인자를 부르기 전에 거절한다 | v0.23.5 `tools/arg_validation.py` 의 `_closed_schema_refusal` | 실행기가 스키마를 열므로 거절되지 않는지 계약 검사로 본다 |
+| 닫힌 스키마(`additionalProperties: false`)의 MCP 도구는 선언하지 않은 인자를 부르기 전에 거절한다 | v1.0.8 `tools/arg_validation.py` 의 `_closed_schema_refusal` | 실행기가 스키마를 열므로 거절되지 않는지 계약 검사로 본다 |
 | stdio 자식 env 는 정의의 `env` 와 몇 이름뿐이다 | 같은 문서의 "MCP 프로세스의 환경 값" | 지금 그대로 |
 | 대화가 없어도 MCP 서버를 띄우고, 원격은 180초마다 keepalive 를 보낸다 | 같은 문서의 "원격 MCP 연결의 keepalive 와 쉬기" | 지금 그대로 |
 
