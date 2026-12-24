@@ -195,8 +195,12 @@ test("전체 검사는 backend와 E2E 전에 커넥터를 설치한다", () => {
 test("--fast 는 CI 가 lint 를 돌릴 변경이면 저장소 전체 lint 를 돌고 실패를 드러낸다", () => {
   const f = fixture();
   try {
-    const lint = /^pnpm --dir \S+\/web lint$/;
-    const linted = () => f.check("--fast").commands.some((c) => lint.test(c));
+    const linted = () => {
+      const { commands } = f.check("--fast");
+      // pnpm 은 lint 앞에서 설치를 돌릴 수 있어 부르지 않는다.
+      assert.ok(!commands.some((c) => c.startsWith("pnpm ")));
+      return commands.some((c) => c.startsWith("oxlint"));
+    };
     const probe = join(f.root, "scripts/ci/probe.test.ts");
     // 명령 대역과 의존성이 바뀐 파일로 보이면 경로와 상관없이 모든 검사를 고른다.
     writeFileSync(
@@ -211,7 +215,12 @@ test("--fast 는 CI 가 lint 를 돌릴 변경이면 저장소 전체 lint 를 �
 
     const bin = join(f.root, "web/node_modules/.bin");
     mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, "oxlint"), "");
+    // 명령 대역처럼 부른 기록을 남기고, 저장소 root 가 아닌 곳에서 부르면 실패한다.
+    writeFileSync(
+      join(bin, "oxlint"),
+      '#!/bin/sh\n[ -d scripts/ci ] || exit 1\necho oxlint >> "$COMMAND_LOG"\n',
+      { mode: 0o755 },
+    );
     assert.ok(linted(), "scripts/ci 의 테스트만 바뀌어도 돈다");
     unlinkSync(probe);
     mkdirSync(join(f.root, "docs"));
@@ -219,7 +228,7 @@ test("--fast 는 CI 가 lint 를 돌릴 변경이면 저장소 전체 lint 를 �
     assert.ok(!linted(), "CI 가 lint 를 돌리지 않을 변경이면 돌지 않는다");
 
     writeFileSync(probe, "검사 표본\n");
-    writeFileSync(join(f.root, "bin/pnpm"), "#!/bin/sh\nexit 1\n");
+    writeFileSync(join(bin, "oxlint"), "#!/bin/sh\nexit 1\n");
     assert.throws(() => f.check("--fast"), /실패: lint/);
   } finally {
     f.close();
