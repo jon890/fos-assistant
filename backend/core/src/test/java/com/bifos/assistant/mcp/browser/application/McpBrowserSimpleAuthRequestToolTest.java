@@ -69,6 +69,25 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
+    void readsFrameRefs() {
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        SimpleAuthCall call = call("""
+            {"apps": ["f12e3"], "fields": [{"ref": "f12e7", "kind": "name"}], "submit": "f12e9", "entry": "e2"}
+            """).orElseThrow();
+
+        assertThat(call.request().apps()).containsExactly("f12e3");
+        assertThat(call.request().fields()).containsExactly(new SimpleAuthRequest.Field("f12e7", "name"));
+        assertThat(call.request().submit()).isEqualTo("f12e9");
+        assertThat(call("{\"entry\": \"f12e5\"}").orElseThrow().request().entry()).isEqualTo("f12e5");
+        assertThat(call("{\"entry\": \"f0e5\"}")).isEmpty();
+        String pattern = JSON.valueToTree(tool.definitions()).findValue("pattern").asString();
+        assertThat("f12e3").matches(pattern);
+        assertThat("e3").matches(pattern);
+    }
+
+
+    @Test
     @DisplayName("본인 정보 칸이 아직 없는 화면에서 앱과 칸, 요청 단추 없이 여는 항목(entry)만 적은 부름을 읽고, 여는 항목도 없거나 일부만 적은 부름은 거절한다")
     void readsEntryOnlyCall() {
         SimpleAuthCall call = call("{\"entry\": \"e5\", \"message\": \"간편인증을 골라 주세요\"}").orElseThrow();
