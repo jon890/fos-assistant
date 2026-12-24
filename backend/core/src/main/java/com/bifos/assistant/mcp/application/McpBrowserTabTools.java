@@ -654,7 +654,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
-            purchase.linksPressed(caller, screen, steps);
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
@@ -897,7 +896,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
-            purchase.addressOpened(caller);
             var page = tabs.open(caller.browserKey(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
             if (page.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);

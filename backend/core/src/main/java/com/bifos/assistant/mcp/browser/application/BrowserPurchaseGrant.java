@@ -30,7 +30,6 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.domain.SubmittedPayment;
-import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
@@ -86,8 +85,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, String> identitySites = new LinkedHashMap<>();
     /** 승인한 제출의 기록이다. 실행마다 하나다. */
     private final Map<Long, SubmittedPayment> payments = new LinkedHashMap<>();
-    /** 비서가 제출 뒤 주소를 열거나 다른 사이트의 링크를 눌러, 지금 화면이 결제 창에서 이어진 것인지 알 수 없는 실행이다. */
-    private final Set<Long> ledAway = new LinkedHashSet<>();
+    /** 제출 직후 그 브라우저에서 비서가 화면을 옮긴 횟수({@link BrowserTabControl#ledMoves})다. 지금 값과 다르면 그 뒤 비서가 화면을 옮겼다. */
+    private final Map<Long, Long> ledMoves = new LinkedHashMap<>();
     /** 결제 창에 값을 넣거나 사람에게 넘기는 호출이 차례를 잡은 실행이다. */
     private final Set<Long> windowsClaimed = new LinkedHashSet<>();
     /** 제출이 새 탭을 열었거나 본인 정보를 준비해 두어, 아직 결제 창을 마쳐야 하는 실행이다. */
@@ -143,14 +142,14 @@ public class BrowserPurchaseGrant {
                 windowsToFinish.remove(windowsToFinish.iterator().next());
             }
         }
-        ledAway.remove(execution);
+        ledMoves.put(execution, tabs.ledMoves(caller.browserKey()));
         windowsClaimed.remove(execution);
         payments.put(execution, new SubmittedPayment(caller.browserKey(), prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
             sheet.documentOpened(), sheet.read().site(), openedTab == null ? grant.tab() : openedTab, tabsBefore, grant.since()));
         if (payments.size() > 1024) {
             Long oldest = payments.keySet().iterator().next();
             payments.remove(oldest);
-            ledAway.remove(oldest);
+            ledMoves.remove(oldest);
             windowsClaimed.remove(oldest);
         }
         return prepared != null;
@@ -178,8 +177,10 @@ public class BrowserPurchaseGrant {
     /** 지금 화면이 승인한 제출로 새로 생긴 결제 문서면 본인 정보를 저장한 사이트다. 주문서이거나 확실하지 않으면 빈 값이다. */
     public Optional<String> paymentDocument(McpCaller caller, ScreenRead screen) {
         SubmittedPayment payment = waitingPayment(caller).orElse(null);
+        long moves = tabs.ledMoves(caller.browserKey());
         synchronized (this) {
-            if (payment == null || ledAway.contains(caller.executionId())) {
+            // 제출 뒤 비서가 화면을 옮겼으면 결제 창에서 이어진 것인지 알 수 없다
+            if (payment == null || !Long.valueOf(moves).equals(ledMoves.get(caller.executionId()))) {
                 return Optional.empty();
             }
         }
@@ -206,29 +207,11 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 비서가 주소를 열었다. 그 뒤의 화면은 결제 창에서 이어진 것인지 알 수 없다. */
-    public synchronized void addressOpened(McpCaller caller) {
-        if (payments.containsKey(caller.executionId())) {
-            ledAway.add(caller.executionId());
-        }
-    }
-
-
-    /** 다른 사이트로 가는 링크를 누르면 주소를 연 것과 같다. 단추와 사이트가 스스로 옮기는 것은 결제 창의 다음 단계로 본다. */
-    public void linksPressed(McpCaller caller, ScreenRead screen, List<PageStep> steps) {
-        String here = LoginSites.site(screen.read().site()).orElse("");
-        if (steps.stream().flatMap(step -> screen.read().element(step.ref()).stream()).map(row -> row.get(PageRead.DESTINATION))
-            .anyMatch(href -> href != null && !LoginSites.site(WebHosts.host(href.toString())).orElse("").equals(here))) {
-            addressOpened(caller);
-        }
-    }
-
-
     /** 이 실행은 그 결제 창에 본인 정보를 다시 넣지 못하고, 결과는 주문 내역으로 확인한다. */
     public synchronized void leavePaymentWindow(McpCaller caller) {
         identitySites.remove(caller.executionId());
         payments.remove(caller.executionId());
-        ledAway.remove(caller.executionId());
+        ledMoves.remove(caller.executionId());
         windowsClaimed.remove(caller.executionId());
         windowsToFinish.remove(caller.executionId());
     }

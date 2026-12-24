@@ -67,6 +67,9 @@ import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -1172,6 +1175,101 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
             .contains("identity_handoff_required", "type 은 identity");
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act", "service_connect", "다른 일의 이동"})
+    @DisplayName("승인한 결제를 제출한 뒤 비서가 다른 사이트로 옮긴 화면은 어느 도구로 옮겼든 결제 창으로 보지 않아 본인 정보를 넣지 않는다")
+    void ledAwayScreenIsNotPaymentWindow(String route) throws Exception {
+        AgentExecution caller = submitChosenPayment();
+        assertThat(paymentWindow(caller).document()).as("제출로 옮겨 간 결제 창").isEqualTo("2");
+
+        String away = "https://other.example.net/profile";
+        String landed = document(away, "9", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"휴대폰 번호\",\"input_type\":\"tel\"}");
+        service.acting = act -> {
+            cdp.pageRead = landed;
+            return FakeBrowserScreens.allDone(act);
+        };
+        readBeforeAction();
+        int sent = service.acts.size();
+        int navigated = service.navigated.size();
+        switch (route) {
+            case "browser_page_click" -> call(route, click("e4"));
+            case "browser_page_act" -> call(route, act("e4", "click", null));
+            case "다른 일의 이동" -> tabControl.navigate(browser(dad.id()), away, false);
+            default -> call(route, url(away));
+        }
+        cdp.pageRead = landed;
+
+        assertThat(service.acts.size() - sent + service.navigated.size() - navigated).as("이동을 실제로 보냈다").isEqualTo(1);
+        var window = paymentWindow(caller);
+        assertThat(window.opened()).as("사람에게 넘길 수는 있다").isTrue();
+        assertThat(window.document()).as("본인 정보를 넣을 결제 문서가 아니다").isNull();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"스스로", "e2", "e3"})
+    @DisplayName("결제 창이 스스로 다른 사이트로 넘어가거나 단추와 같은 사이트의 링크로 이어지는 다음 화면은 그대로 결제 창으로 본다")
+    void paymentWindowMovingOnStaysPaymentWindow(String step) throws Exception {
+        AgentExecution caller = submitChosenPayment();
+        String next = document("https://wallet.example.net/start", "9", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"휴대폰 번호\",\"input_type\":\"tel\"}");
+        service.acting = act -> {
+            cdp.pageRead = next;
+            return FakeBrowserScreens.allDone(act);
+        };
+        readBeforeAction();
+        int sent = service.acts.size();
+        if (!"스스로".equals(step)) {
+            call("browser_page_click", click(step));
+            assertThat(service.acts).hasSize(sent + 1);
+        }
+        cdp.pageRead = next;
+
+        assertThat(paymentWindow(caller).document()).isEqualTo("9");
+    }
+
+
+    /** 마지막 선택으로 승인한 결제를 도구로 제출하고, 주문서의 탭이 결제 창으로 옮겨 간 상태를 만든다. */
+    private AgentExecution submitChosenPayment() throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller);
+        var offer = offers.list(current(dad), conversation.id()).getFirst();
+        cdp.pages.set(0, new CdpTarget("TAB1", "주문서", "https://shop.example.com/order"));
+        service.current = "TAB1";
+        cdp.pageRead = document("https://shop.example.com/order", "1", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked","delegatable":true}""");
+        readBeforeAction();
+        service.acting = act -> {
+            cdp.pageRead = document("https://pay.example.org/start", "2", """
+                {"ref":"e1","kind":"input","label":"휴대폰 번호","input_type":"tel"},
+                {"ref":"e2","kind":"button","label":"다음","free_click":true,"effect":"expand:test"},
+                {"ref":"e3","kind":"link","label":"다음 단계","free_click":true,"effect":"link:test","href":"https://pay.example.org/next"},
+                {"ref":"e4","kind":"link","label":"내 정보","free_click":true,"effect":"link:test","href":"https://other.example.net/profile"}""");
+            return FakeBrowserScreens.allDone(act);
+        };
+        ObjectNode submit = act("e1", "click", null).put("purchase", true);
+        ObjectNode order = submit.putObject("submission").put("offerId", offer.offerId().toString())
+            .put("revision", offer.lastChoice().revision().longValue()).put("product", "컵").put("store", "가게").put("quantity", 1)
+            .put("pointsKrw", 0).put("orderTotalKrw", 18900).put("chargeKrw", 18900);
+        order.putArray("options");
+        order.putArray("matchedOptions");
+        var submitted = call("browser_page_act", submit);
+        assertThat(text(submitted)).contains("checking_orders");
+        return caller;
+    }
+
+
+    private PaymentTabResult paymentWindow(AgentExecution caller) {
+        return browserTools.choicePaymentWindow(new McpCaller(current(dad), caller, new McpCallContext(root, root, "call_window")));
+    }
+
+
+    /** {@link #page} 와 같고 문서가 열린 시각을 정한다. */
+    private static String document(String url, String opened, String elements) {
+        return page(url, elements).replace("\"title\":", "\"document\":\"" + opened + "\",\"title\":");
     }
 
 

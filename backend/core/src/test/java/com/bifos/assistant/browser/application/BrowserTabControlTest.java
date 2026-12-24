@@ -194,6 +194,24 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("주소로 가기는 도구의 열기와 서비스 연결의 이동 모두 비서가 옮긴 것으로 세고, 응답을 잃어도 센다. 읽기와 보내지 않은 이동, 다른 사용자의 이동은 세지 않는다")
+    void countsEveryNavigationAsLedMove() {
+        control.read(browser(OWNER), null, List.of());
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "file:///etc/passwd", false)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(control.ledMoves(browser(OWNER))).isZero();
+
+        control.navigate(browser(OWNER), "https://example.com/", false);
+        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(1);
+        control.open(browser(OWNER), null, "https://example.com/", false, List.of());
+        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(2);
+        screens.navigateAnswer = new BrowserScreenLink.Unreachable<>();
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", false)).isInstanceOf(IllegalStateException.class);
+        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(3);
+        assertThat(control.ledMoves(browser(OTHER))).isZero();
+    }
+
+
+    @Test
     @DisplayName("현재 화면 이동은 로그인과 사람 차지를 먼저 확인하고 서비스 준비 실패 시 주소를 열지 않는다")
     void navigationRespectsLocksAndServiceReadiness() {
         try (var ignored = loginHold.hold(OWNER, 11L)) {

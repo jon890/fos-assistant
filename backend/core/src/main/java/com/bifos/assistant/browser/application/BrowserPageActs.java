@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -477,9 +478,20 @@ public class BrowserPageActs {
             if (taken.get() || owners.human(browserKey.userId())) {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
+            if (leavesSite(seen, steps)) {
+                tabs.led(browserKey);
+            }
             BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
             return new Sent(reply, taken.get());
         }
+    }
+
+
+    /** 다른 사이트로 가는 링크가 있는가. 그 링크를 누르면 주소를 연 것과 같다. 같은 사이트의 링크와 단추, 사이트가 스스로 옮기는 것은 그 화면의 다음 단계로 본다. */
+    private static boolean leavesSite(ScreenRead seen, List<ActStep> steps) {
+        String here = LoginSites.site(seen.read().site()).orElse("");
+        return steps.stream().flatMap(step -> seen.read().element(step.target().ref()).stream()).map(row -> row.get(PageRead.DESTINATION))
+            .anyMatch(href -> href != null && !LoginSites.site(WebHosts.host(href.toString())).orElse("").equals(here));
     }
 
 

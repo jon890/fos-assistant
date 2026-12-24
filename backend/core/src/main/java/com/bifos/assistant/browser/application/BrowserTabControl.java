@@ -22,6 +22,7 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
+import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -71,6 +73,8 @@ public class BrowserTabControl {
     private final BrowserCurrentScreen screens;
     private final UserBrowserRevival revival;
     private final BrowserScreenLink service;
+    /** 브라우저 번호마다 비서가 화면을 다른 곳으로 옮긴 횟수다. 두 시점의 값이 같으면 그 사이 화면은 사이트가 스스로 옮긴 것이다. */
+    private final Map<Long, Long> ledMoves = new ConcurrentHashMap<>();
 
 
     /** 렌더러가 죽은 창만 정리한다. 복구 실패가 원래 도구의 결과를 가리지 않는다. */
@@ -80,6 +84,26 @@ public class BrowserTabControl {
         } catch (RuntimeException ex) {
             log.warn("browser crashed window cleanup failed kind={}", ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 비서가 이 브라우저의 화면을 다른 곳으로 옮긴다고 적는다. 도구가 아니라 브라우저 서비스에 이동을 보내는 코드가 보내기 직전에 부른다. 응답을 잃어도 옮겨 갔을 수
+     * 있다. 결제 창처럼 사이트가 스스로 연 화면인지 가려야 하는 쪽이 {@link #ledMoves} 로 본다.
+     */
+    public void led(BrowserKey browserKey) {
+        browserId(browserKey).ifPresent(id -> ledMoves.merge(id, 1L, Long::sum));
+    }
+
+
+    /** 비서가 이 브라우저의 화면을 옮긴 횟수다. 같은 브라우저를 쓰는 다른 일이 옮긴 것도 센다. */
+    public long ledMoves(BrowserKey browserKey) {
+        return browserId(browserKey).map(id -> ledMoves.getOrDefault(id, 0L)).orElse(0L);
+    }
+
+
+    private Optional<Long> browserId(BrowserKey browserKey) {
+        return repository.findByUserId(browserKey.userId()).map(UserBrowser::id);
     }
 
 
@@ -209,6 +233,7 @@ public class BrowserTabControl {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+                led(browserKey);
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
             }
             return switch (reply) {
