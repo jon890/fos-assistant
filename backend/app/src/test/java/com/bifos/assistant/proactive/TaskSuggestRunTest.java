@@ -122,7 +122,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ?", Long.class, user.id())).isZero();
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.instructions()).contains("맡길 일 제안 고르기", "<task-suggestions>", "금액, 계좌와 카드 번호");
-        assertThat(sent.input()).contains("오늘: 2026-11-02 월요일", "life: 생활과 서류", "이어서 하기에 있는 일\n없음");
+        assertThat(sent.input()).contains("오늘: 2026-11-02 월요일", "life: 생활과 서류", "이미 맡긴 일: 진행 중인 일\n없음", "지난 부탁\n없음");
 
         assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.READY);
         awaitIdle();
