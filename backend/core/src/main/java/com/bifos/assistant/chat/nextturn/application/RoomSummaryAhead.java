@@ -137,7 +137,7 @@ public class RoomSummaryAhead {
             attempted.put(conversationId, today);
             roomContext.rollIfNewDay(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()),
-                agent, room, notice -> notices.publish(conversationId, notice));
+                agent, room, false, notice -> notices.publish(conversationId, notice));
             return true;
         } finally {
             turns.close(opened.get());

@@ -162,10 +162,10 @@ class AgentToolServiceAccessTest {
 
     @Test
     @DisplayName("다른 사용자의 비공개 에이전트의 도구를 바꾸면 없는 에이전트이고 Hermes 를 부르지 않는다")
-    void writeReadableOnOthersPrivateAgentIsNotFound() {
+    void toggleReadableOnOthersPrivateAgentIsNotFound() {
         String code = saved(privateAgentOf(owner)).code();
 
-        assertNotFound(() -> agentTools.writeReadable(otherMember, code, List.of("web")));
+        assertNotFound(() -> agentTools.toggleReadable(otherMember, code, "web", true));
         verifyNoInteractions(hermesToolsets);
     }
 
@@ -175,18 +175,18 @@ class AgentToolServiceAccessTest {
     void writingUnknownCodeIsNotFoundOnBothPaths() {
         String unknown = randomCode("unknown");
 
-        assertNotFound(() -> agentTools.writeReadable(owner, unknown, List.of("web")));
+        assertNotFound(() -> agentTools.toggleReadable(owner, unknown, "web", true));
         assertNotFound(() -> agentTools.writeAsAdmin(administrator, unknown, List.of("web")));
     }
 
 
     @Test
     @DisplayName("주인이 트랜잭션 밖에서 자기 에이전트의 도구를 바꾸면 Hermes 에 저장하고 켜진 목록을 돌려준다")
-    void writeReadableOutsideTransactionAppliesToolsets() {
+    void toggleReadableOutsideTransactionAppliesToolsets() {
         Agent agent = saved(privateAgentOf(owner));
         stubHermesApplying(agent, "web");
 
-        AgentToolsetsView view = agentTools.writeReadable(owner, agent.code(), List.of("web"));
+        AgentToolsetsView view = agentTools.toggleReadable(owner, agent.code(), "web", true);
 
         assertThat(view.toolsets())
             .filteredOn(AgentToolView::enabled)
