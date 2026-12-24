@@ -1196,6 +1196,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.registered(execution)).thenReturn(true);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.ledMoves(any())).thenReturn(Optional.of(0L));
         when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
@@ -1271,6 +1272,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
         when(tabs.tabIds(browserKey)).thenReturn(Optional.of(Set.of("T1")));
+        when(tabs.ledMoves(browserKey)).thenReturn(Optional.of(0L));
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
         when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null));
@@ -1288,12 +1290,12 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.submittedTab(caller, "T1")).as("사람에게 넘길 수는 있다").isTrue();
         assertThat(gate.paymentDocument(caller, redrawn)).as("새 창이 열리지 않은 주문서").isEmpty();
         assertThat(gate.paymentDocument(caller, moved)).contains("example.com");
-        when(tabs.ledMoves(browserKey)).thenReturn(1L);
+        when(tabs.ledMoves(browserKey)).thenReturn(Optional.of(1L));
         assertThat(gate.paymentDocument(caller, moved)).as("제출 뒤 비서가 화면을 옮겼다").isEmpty();
 
         submit.run();
         assertThat(gate.paymentDocument(caller, moved)).as("제출 전에 옮긴 것은 세지 않는다").isPresent();
-        when(tabs.ledMoves(browserKey)).thenReturn(2L);
+        when(tabs.ledMoves(browserKey)).thenReturn(Optional.of(2L));
         assertThat(gate.paymentDocument(caller, moved)).isEmpty();
         var click = List.of(PageStep.click("e1"));
         assertThat(gate.confirm(caller, PageActScreen.seen(moved, List.of()), click, mock(PageActLog.class)).body().toString())
@@ -1343,6 +1345,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
         when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
         when(tabs.tabIds(browserKey)).thenReturn(Optional.of(Set.of("T1")));
+        when(tabs.ledMoves(browserKey)).thenReturn(Optional.of(0L));
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
         when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null));
@@ -1388,6 +1391,42 @@ class BrowserPurchaseGrantTest {
 
         verify(submissions, never()).claim(any(), any(), any());
         verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("결제 단추가 다른 사이트로 가는 링크면 그 누르기가 옮긴 한 번만 빼고, 그동안 다른 이동이 겹쳤으면 결제 문서로 보지 않는다")
+    void ownLinkIsTheOnlyMoveAllowedWhileSubmitting() {
+        for (long overlapped : List.of(0L, 1L)) {
+            var execution = mock(AgentExecution.class);
+            var submissions = mock(PurchaseSubmissions.class);
+            var preparation = mock(PurchasePreparationGrants.class);
+            var acts = mock(BrowserPageActs.class);
+            var tabs = mock(BrowserTabControl.class);
+            var caller = clickCaller(execution);
+            var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+            var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+            var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+            when(preparation.usesChoice(execution)).thenReturn(true);
+            when(preparation.registered(execution)).thenReturn(true);
+            when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+            when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
+            when(tabs.ledMoves(any())).thenReturn(Optional.of(4L));
+            when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+            when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
+            when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+                when(tabs.ledMoves(any())).thenReturn(Optional.of(5L + overlapped));
+                return new PageActResult(PageActStatus.DONE, 1, "T1", null);
+            });
+            var sheet = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
+                List.of(Map.of("ref", "e1", "kind", "link", "label", "결제하기", "delegatable", true, "destination", "https://pay.example.org/")),
+                false, "S1", true, "", true, false), null, "https://shop.example.com/", "1");
+            gate.remember(caller, sheet);
+            gate.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> sheet);
+            when(submissions.awaitingResult(execution)).thenReturn(true);
+
+            assertThat(gate.paymentDocument(caller, paymentScreen("pay.example.org", "S2", "2")).isPresent()).isEqualTo(overlapped == 0);
+        }
     }
 
 

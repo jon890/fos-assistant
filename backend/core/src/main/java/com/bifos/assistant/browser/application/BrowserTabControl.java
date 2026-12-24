@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -76,8 +77,14 @@ public class BrowserTabControl {
     private final BrowserCurrentScreen screens;
     private final UserBrowserRevival revival;
     private final BrowserScreenLink service;
-    /** 브라우저 번호마다 비서가 화면을 다른 곳으로 옮긴 횟수다. 두 시점의 값이 같으면 그 사이 화면은 사이트가 스스로 옮긴 것이다. */
-    private final Map<Long, Long> ledMoves = new ConcurrentHashMap<>();
+    /** 브라우저 번호마다 비서가 화면을 다른 곳으로 옮긴 횟수다. */
+    private final Map<Long, LedMoves> ledMoves = new ConcurrentHashMap<>();
+
+
+    /** 시작한 이동의 수와 그 가운데 아직 끝나지 않은 수다. */
+    private record LedMoves(long started, int running) {
+        static final LedMoves NONE = new LedMoves(0, 0);
+    }
 
 
     /** 렌더러가 죽은 창만 정리한다. 복구 실패가 원래 도구의 결과를 가리지 않는다. */
@@ -91,17 +98,28 @@ public class BrowserTabControl {
 
 
     /**
-     * 비서가 이 브라우저의 화면을 다른 곳으로 옮긴다고 적는다. 도구가 아니라 브라우저 서비스에 이동을 보내는 코드가 보내기 직전에 부른다. 응답을 잃어도 옮겨 갔을 수
-     * 있다. 결제 창처럼 사이트가 스스로 연 화면인지 가려야 하는 쪽이 {@link #ledMoves} 로 본다.
+     * 비서가 이 브라우저의 화면을 다른 곳으로 옮기기 시작한다고 적는다. 도구가 아니라 브라우저 서비스에 이동을 보내는 코드가 보내기 직전에 부르고, 답을 받거나 실패하면
+     * 닫는다. 응답을 잃어도 옮겨 갔을 수 있어 시작한 것은 모두 센다. 결제 창처럼 사이트가 스스로 연 화면인지 가려야 하는 쪽이 {@link #ledMoves} 로 본다.
      */
-    public void led(BrowserKey browserKey) {
-        browserId(browserKey).ifPresent(id -> ledMoves.merge(id, 1L, Long::sum));
+    public BrowserUsageHandle led(BrowserKey browserKey) {
+        Optional<Long> id = browserId(browserKey);
+        id.ifPresent(each -> ledMoves.merge(each, new LedMoves(1, 1), (now, one) -> new LedMoves(now.started() + 1, now.running() + 1)));
+        AtomicBoolean closed = new AtomicBoolean();
+        return () -> {
+            if (closed.compareAndSet(false, true)) {
+                id.ifPresent(each -> ledMoves.computeIfPresent(each, (key, now) -> new LedMoves(now.started(), now.running() - 1)));
+            }
+        };
     }
 
 
-    /** 비서가 이 브라우저의 화면을 옮긴 횟수다. 같은 브라우저를 쓰는 다른 일이 옮긴 것도 센다. */
-    public long ledMoves(BrowserKey browserKey) {
-        return browserId(browserKey).map(id -> ledMoves.getOrDefault(id, 0L)).orElse(0L);
+    /**
+     * 비서가 이 브라우저의 화면을 옮긴 횟수다. 같은 브라우저를 쓰는 다른 일이 옮긴 것도 센다. 아직 끝나지 않은 이동이 있으면 화면이 언제 옮겨 갈지 몰라 빈 값이다. 두
+     * 시점의 값이 모두 있고 같으면 그 사이 화면은 사이트가 스스로 옮긴 것이다.
+     */
+    public Optional<Long> ledMoves(BrowserKey browserKey) {
+        LedMoves now = browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE);
+        return now.running() > 0 ? Optional.empty() : Optional.of(now.started());
     }
 
 
@@ -235,8 +253,7 @@ public class BrowserTabControl {
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
-            try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-                led(browserKey);
+            try (BrowserUsageHandle ignored = usage.open(browser.browser().id()); BrowserUsageHandle moving = led(browserKey)) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
             }
             return switch (reply) {
