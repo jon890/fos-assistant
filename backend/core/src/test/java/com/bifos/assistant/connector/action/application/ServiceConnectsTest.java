@@ -86,6 +86,7 @@ class ServiceConnectsTest {
     void setUp() {
         origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
+        when(origin.userId()).thenReturn(OWNER.id());
         when(origin.conversationId()).thenReturn(40L);
         when(origin.subtaskId()).thenReturn(null);
         when(origin.treeRootId()).thenReturn(30L);

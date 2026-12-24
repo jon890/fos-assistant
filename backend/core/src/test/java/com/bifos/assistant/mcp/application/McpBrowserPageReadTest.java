@@ -486,14 +486,16 @@ class McpBrowserPageReadTest {
     void readOnDueScreenLeavesNextToolToInstruction() {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
+        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due");
 
         when(execution.subtaskId()).thenReturn(5L);
+        screenOn("A1", due);
         String beforeCard = message(tools.read(caller));
         when(purchase.attended(caller)).thenReturn(true);
         when(purchase.choiceTab(caller)).thenReturn(true);
         String readingTerms = message(tools.read(caller));
         when(execution.subtaskId()).thenReturn(null);
+        screenOn("A1", due);
         when(purchase.choiceTab(caller)).thenReturn(false);
         String conversation = message(tools.read(caller));
 

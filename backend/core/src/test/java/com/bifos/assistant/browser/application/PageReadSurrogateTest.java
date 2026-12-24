@@ -136,6 +136,8 @@ class PageReadSurrogateTest {
     private static McpCaller caller() {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
+        when(execution.treeRootId()).thenReturn(1L);
+        when(execution.subtaskId()).thenReturn(null);
         return new McpCaller(user(), execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     }
 }

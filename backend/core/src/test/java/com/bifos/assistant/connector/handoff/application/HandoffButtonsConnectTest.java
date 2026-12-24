@@ -82,6 +82,7 @@ class HandoffButtonsConnectTest {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.userId()).thenReturn(7L);
+        when(action.publicId()).thenReturn(id);
         when(action.conversationId()).thenReturn(40L);
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);

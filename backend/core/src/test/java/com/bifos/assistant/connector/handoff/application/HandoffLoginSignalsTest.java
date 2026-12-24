@@ -87,6 +87,7 @@ class HandoffLoginSignalsTest {
             return null;
         }).when(transactions).executeWithoutResult(any());
         open = mock(ConnectorAction.class);
+        when(open.publicId()).thenReturn(HANDOFF);
         when(open.userId()).thenReturn(OWNER.id());
         when(open.conversationId()).thenReturn(CONVERSATION);
         when(open.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));

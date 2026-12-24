@@ -72,11 +72,8 @@ class McpBrowserLoginNeededToolTest {
         when(origin.id()).thenReturn(31L);
         when(origin.treeRootId()).thenReturn(30L);
         when(origin.conversationId()).thenReturn(40L);
-        caller = mock(McpCaller.class);
-        when(caller.user()).thenReturn(OWNER);
-        when(caller.originExecution()).thenReturn(origin);
-        when(caller.executionId()).thenReturn(31L);
-        when(caller.context()).thenReturn(mock(McpCallContext.class));
+        when(origin.subtaskId()).thenReturn(null);
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class));
         when(control.status(OWNER)).thenReturn(AgentControlStatus.ALLOWED);
         when(access.turn(caller)).thenReturn(Optional.empty());
         var page = new CdpTarget("T1", "로그인", "https://www.linkedin.com/login");

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.action.application;
 
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -69,7 +70,10 @@ class BrowserPageActRunnerTest {
         Map<String, String> args = new HashMap<>(ARGS);
         args.put("tab_id", "T1");
 
-        ControlPlaneActionOutcome outcome = runner.run(USER, args);
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.userId()).thenReturn(USER.id());
+
+        ControlPlaneActionOutcome outcome = runner.run(USER, args, action);
 
         assertThat(outcome.succeeded()).isTrue();
         assertThat(outcome.handoffTab()).isEqualTo("T1");

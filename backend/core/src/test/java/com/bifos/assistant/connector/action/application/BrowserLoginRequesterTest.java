@@ -721,6 +721,7 @@ class BrowserLoginRequesterTest {
     private static ConnectorAction openCard(Long conversationId, String tab) {
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(90L);
+        when(card.userId()).thenReturn(OWNER.id());
         when(card.publicId()).thenReturn(UUID.randomUUID());
         when(card.conversationId()).thenReturn(conversationId);
         when(card.originExecutionId()).thenReturn(30L);

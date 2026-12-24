@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +52,36 @@ class HandoffViewSitesTest {
         assertThat(sites.fill(7L, views)).extracting(HandoffView::siteName)
             .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"), null, "타임트리");
         verify(tabs, times(1)).urls(browser(7L));
+    }
+
+
+    @Test
+    @DisplayName("같은 사용자의 카드라도 만든 하위 작업이 다르면 저마다 그 일의 브라우저에서 이름을 읽는다")
+    void readsEachWorksOwnBrowser() {
+        AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+        execution(executions, 31L, 5L);
+        execution(executions, 32L, 6L);
+        when(tabs.urls(browser(7L, "subtask:5"))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://nid.naver.com/login"))));
+        when(tabs.urls(browser(7L, "subtask:6"))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://accounts.kakao.com/login"))));
+
+        assertThat(new HandoffViewSites(tabs, new CardBrowserKeys(executions)).fill(7L, List.of(loginView(31L), loginView(32L), loginView(31L))))
+            .extracting(HandoffView::siteName)
+            .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"), LoginSites.name("naver.com"));
+        verify(tabs, times(1)).urls(browser(7L, "subtask:5"));
+        verify(tabs, times(1)).urls(browser(7L, "subtask:6"));
+    }
+
+
+    private static HandoffView loginView(Long originExecutionId) {
+        return new HandoffView(UUID.randomUUID(), ControlPlaneActions.CONNECTOR_ID, "제목", HandoffNeed.LOGIN, "T1", AT, null, null, originExecutionId, null, null, null);
+    }
+
+
+    private static void execution(AgentExecutionRepository executions, Long id, Long subtaskId) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.userId()).thenReturn(7L);
+        when(execution.subtaskId()).thenReturn(subtaskId);
+        when(executions.findById(id)).thenReturn(Optional.of(execution));
     }
 
 
