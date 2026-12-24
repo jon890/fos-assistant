@@ -1,5 +1,12 @@
 package com.bifos.assistant.browser.login.application;
 
+import static org.mockito.ArgumentMatchers.eq;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
+import org.assertj.core.api.ThrowableAssert;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -58,14 +65,38 @@ class BrowserLoginsLoopTest {
     private BrowserLogins logins;
     private CardLoginFinish finish;
 
+    private final SavedLogins saved = mock(SavedLogins.class);
+    /** 판단이 돈 횟수다. */
+    private final AtomicInteger runs = new AtomicInteger();
+    /** 참이면 판단이 다른 스레드에서 200ms 걸려 끝난다. 운영처럼 카드 읽기가 판단을 기다리지 않는다. */
+    private final AtomicBoolean slowJudge = new AtomicBoolean();
+    private final BackgroundTasks background = new BackgroundTasks() {
+        @Override
+        public Thread start(String name, Runnable task) {
+            return slowJudge.get() ? Thread.ofVirtual().start(task) : JudgeDoubles.NOW.start(name, task);
+        }
+
+
+        @Override
+        public Thread unstarted(String name, Runnable task) {
+            return Thread.ofVirtual().unstarted(task);
+        }
+    };
+
 
     @BeforeEach
     void setUp() {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenReturn(Instant.parse("2026-12-14T00:00:00Z"));
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = BrowserLoginsTest.cards(driver, mock(SavedLogins.class), new LoginWaits(driver, clock));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.ofNullable(answer.get())), cards, JudgeDoubles.NOW,
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            runs.incrementAndGet();
+            if (slowJudge.get()) {
+                LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
+            }
+            return Optional.ofNullable(answer.get());
+        }), cards, background,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
         logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
@@ -140,6 +171,137 @@ class BrowserLoginsLoopTest {
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(entry.finished).isFalse();
         verify(driver, never()).resumeWork(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈으로 옮겨 가거나 화면이 아직 넘어가는 중이면 끝이 아니고 받은 값을 저장하지 않는다")
+    void loggedOutHomeAndMovingScreenAreNotDone() {
+        for (String[] each : new String[][] {{"{\"login\": false, \"done\": false}", "NOT_LOGIN"}, {"{\"login\": false, \"moving\": true}", "JUDGING"}}) {
+            answer.set(each[0]);
+            LoginEntry entry = submittedEntry();
+
+            LoginCardState state = logins.applied(entry, moved(entry, LoginStep.LEFT));
+
+            assertThat(state.step()).as(each[0]).isEqualTo(LoginStep.valueOf(each[1]));
+            assertThat(entry.finished).as(each[0]).isFalse();
+        }
+        verify(driver, never()).resumeWork(any(), any());
+        verify(driver, never()).close(any(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈이거나 판단하지 못한 카드의 「로그인을 마쳤어요」 는 거절하고 로그인 탭을 그대로 두며, 판단이 끝이라고 봐야 끝낸다")
+    void finishedButtonNeedsJudgedLogin() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        int origin = 2;
+        for (String each : new String[] {"{\"login\": false, \"done\": false}", null}) {
+            screen(origin++);
+            answer.set(each);
+            logins.applied(entry, moved(entry, LoginStep.LEFT));
+            assertThat(entry.step).isIn(LoginStep.NOT_LOGIN, LoginStep.UNKNOWN);
+
+            assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+
+            assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
+        }
+        verify(driver, never()).close(any(), anyString(), anySet());
+
+        screen(origin);
+        answer.set("{\"login\": false, \"done\": true}");
+        finish.confirmApproval(browser(OWNER), key, null, null);
+
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+        verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
+    }
+
+
+    private static void assertUnconfirmed(ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
+    }
+
+
+    @Test
+    @DisplayName("새 문서로 바뀐 직후라 판단이 아직 뒤에서 도는 카드의 「로그인을 마쳤어요」 는 그 판단을 기다려, 로그인하지 않은 홈이면 거절하고 카드를 둔다")
+    void finishedButtonWaitsForJudgeOfNewDocument() {
+        slowJudge.set(true);
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        entry.step = LoginStep.UNKNOWN;
+        // 드라이버의 판정 식은 로그인 호스트를 벗어난 화면을 LEFT 로 준다
+        when(driver.judge(eq(browser(OWNER)), any(), any())).thenReturn(moved(entry, LoginStep.LEFT));
+        screen(2);
+        answer.set("{\"login\": false, \"done\": false}");
+
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, "STUCK", 11L));
+
+        assertThat(entry.step).as("판단이 아직 없어 판정 식의 단계만 남은 카드다").isEqualTo(LoginStep.LEFT);
+        assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
+        verify(driver, never()).close(any(), anyString(), anySet());
+
+        screen(3);
+        answer.set("{\"login\": false, \"done\": true}");
+        finish.confirmApproval(browser(OWNER), key, "STUCK", 11L);
+
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+        verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
+    }
+
+
+    @Test
+    @DisplayName("「로그인을 마쳤어요」 를 다시 누르면 화면이 그대로여도 앞선 답을 쓰지 않고 한 번 새로 판단한다")
+    void finishedButtonJudgesSameScreenAgain() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        answer.set("{\"login\": false, \"done\": false}");
+        logins.applied(entry, moved(entry, LoginStep.LEFT));
+        int before = runs.get();
+
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+        assertThat(runs).as("누를 때마다 한 번이다").hasValue(before + 1);
+
+        answer.set("{\"login\": false, \"done\": true}");
+        finish.confirmApproval(browser(OWNER), key, null, null);
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("「로그인을 마쳤어요」 뒤 새 판단이 화면을 보고 사람 단계라고만 답하면 이어서 할 수 있는 거절이고, 제공자 화면의 사람 단계면 아직 안 됐다는 거절이다")
+    void unclearHumanScreenCanContinue() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        answer.set("{\"login\": false, \"done\": false}");
+        logins.applied(entry, moved(entry, LoginStep.LEFT));
+
+        answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 로그인이 됐는지 확인해 주세요\"}");
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+        assertThat(entry.finished).isFalse();
+
+        answer.set("{\"login\": true, \"stage\": \"human\", \"service\": \"provider\", \"message\": \"퍼즐을 풀어 주세요\"}");
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+    }
+
+
+    @Test
+    @DisplayName("확인하지 못한 카드에서 그대로 이어서 하기를 고르면 다시 판단하거나 저장하지 않고 작업 주소로 돌아가며, 로그인됐다고 답하지 않는다")
+    void continueUnconfirmedReturnsToWorkWithoutLogin() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        answer.set("{\"login\": false, \"done\": false}");
+        logins.applied(entry, moved(entry, LoginStep.LEFT));
+        int before = runs.get();
+
+        assertThat(finish.continueUnconfirmed(browser(OWNER), key)).isFalse();
+
+        assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
+        finish.release(key, true);
+        assertThat(runs).hasValue(before);
+        verify(saved, never()).save(any(), any(), any(), any(), any());
+        verify(driver, times(1)).close(any(), anyString(), anySet());
     }
 
 

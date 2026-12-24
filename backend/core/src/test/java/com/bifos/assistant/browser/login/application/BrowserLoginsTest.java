@@ -781,8 +781,8 @@ class BrowserLoginsTest {
         when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"))
             .thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
-        // 유지 질문 확인과 끝 판단이 차례로 요약을 읽는다. 처음 「다 했어요」 의 두 번은 읽지 못한다
-        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.empty(), Optional.empty(), Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 10,
+        // 앞선 답 지우기, 유지 질문 확인, 끝 판단이 차례로 요약을 읽는다. 처음 「다 했어요」 의 세 번은 읽지 못한다
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 10,
             List.of(), List.of(), List.of())));
         assertThatThrownBy(() -> logins.done(browser(OWNER), key))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -96,22 +97,31 @@ class ConnectorSubtaskResumeListener {
                 return;
             }
             List<UUID> followers = loginWaits.release(leaderId);
-            if (leader.handoff().outcome() != HandoffOutcome.DONE || followers.isEmpty()) {
+            HandoffOutcome outcome = leader.handoff().outcome();
+            if (!HandoffOutcome.continues(outcome) || followers.isEmpty()) {
                 return;
             }
+            boolean siteBlocked = LoginCardDispatch.BLOCKED.equals(leader.loginDispatch());
             // 사건은 앞 카드를 닫은 트랜잭션의 커밋 콜백에서 온다. 그 자리의 끝난 트랜잭션에 참여하면 닫기가 저장되지 않으므로 새 스레드에서 한다
-            tasks.start("login-follower-close", () -> followers.forEach(this::closeFollower));
+            tasks.start("login-follower-close", () -> followers.forEach(follower -> closeFollower(follower, outcome, siteBlocked)));
         } catch (RuntimeException ex) {
             log.warn("따라가던 로그인 넘기기를 정리하지 못했다 actionId={}", leaderId, ex);
         }
     }
 
 
-    private void closeFollower(UUID follower) {
+    /** 앞 카드와 같은 까닭으로 닫는다. 앞 카드의 로그인을 확인하지 못했으면 이 넘기기도 로그인된 것으로 남기지 않고, 사이트가 막았으면 막힘도 남긴다. */
+    private void closeFollower(UUID follower, HandoffOutcome outcome, boolean siteBlocked) {
         try {
             actions.findByPublicId(follower)
                 .filter(action -> action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().closedAt() == null)
-                .ifPresent(action -> handoffs.close(action, false, HandoffOutcome.DONE));
+                .ifPresent(action -> {
+                    if (siteBlocked) {
+                        handoffs.closeBlockedFollower(action, outcome);
+                    } else {
+                        handoffs.close(action, false, outcome);
+                    }
+                });
         } catch (RuntimeException ex) {
             log.warn("따라가던 로그인 넘기기를 닫지 못했다 actionId={}", follower, ex);
         }

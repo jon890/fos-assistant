@@ -277,7 +277,7 @@ public class CheckoutDrafts {
                 }
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
             }
-            if (outcome != HandoffOutcome.DONE) {
+            if (outcome == null || !HandoffOutcome.continues(outcome)) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }
             draft = draft.handoff(null).movedTo(caller.id(), caller.treeRootId());
@@ -300,7 +300,7 @@ public class CheckoutDrafts {
         if (card == null || card.handoff() == null || card.handoff().need() != HandoffNeed.LOGIN) {
             return false;
         }
-        return card.handoff().outcome() == HandoffOutcome.DONE || card.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED
+        return HandoffOutcome.continues(card.handoff().outcome()) || card.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED
             && (LoginCardDispatch.REOPENING.equals(card.loginDispatch()) || LoginCardDispatch.REOPENED.equals(card.loginDispatch()));
     }
 

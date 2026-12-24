@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -34,6 +35,8 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -88,6 +91,7 @@ class BrowserLoginsUnjudgedTest {
 
     private final Clock clock = mock(Clock.class);
     private LoginCards cards;
+    private CardLoginFinish finish;
 
 
     @BeforeEach
@@ -97,6 +101,7 @@ class BrowserLoginsUnjudgedTest {
         cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
+        finish = new CardLoginFinish(logins, judging, new LoginWaits(driver, clock));
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
         });
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
@@ -226,6 +231,213 @@ class BrowserLoginsUnjudgedTest {
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
         assertThat(judge.runs).hasSize(1);
         assertThat(judge.runs.getFirst().originExecutionId()).isEqualTo(ORIGIN);
+    }
+
+
+    /** 첫 제출 뒤 연 화면이 아직 넘어가는 중인 카드다. 뒤 따라가기는 아직 돌리지 않는다. */
+    private LoginCardState firstSubmitMoving(UUID key) {
+        return submitFirst(key, "잠시만 기다려 주세요", "{\"login\": false, \"moving\": true}");
+    }
+
+
+    /** 첫 제출 뒤 연 화면이 정해 둔 답으로 판단된 카드다. */
+    private LoginCardState firstSubmitJudged(UUID key, String text, String answer) {
+        return CardFollows.unfold(logins, OWNER, key, submitFirst(key, text, answer));
+    }
+
+
+    private LoginCardState submitFirst(UUID key, String text, String answer) {
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        loginTabShows(text);
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
+        judge.answer.set(answer);
+        return logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN);
+    }
+
+
+    /** 카드와 로그인 탭이 그대로이고 연결됐다고 답하지 않는다. */
+    private void assertStillOpen(UUID key) {
+        assertThat(finish.loggedIn(browser(OWNER), key)).as("연결됐다고 답하지 않는다").isFalse();
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().finished).isFalse();
+        verify(driver, never()).close(any(), anyString(), anySet());
+        verify(driver, never()).resumeWork(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 연 화면이 로그인하지 않은 홈이면 카드와 로그인 탭을 그대로 두고, 로그인한 화면으로 바뀐 뒤 「로그인을 마쳤어요」 를 눌러야 끝난다")
+    void loggedOutHomeAfterFirstSubmitKeepsCard() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = firstSubmitJudged(key, "로그인 회원가입", "{\"login\": false, \"done\": false, \"message\": \"화면에서 로그인해 주세요\"}");
+
+        assertThat(state.step()).isEqualTo(LoginStep.NOT_LOGIN);
+        assertThat(state.siteMessage()).isEqualTo("화면에서 로그인해 주세요");
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(savedValues).as("DECISION103: 받은 값은 저장한다").containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).as("DECISION112: 로그인한 적이 없는 값은 확인 안 됨").containsExactly(SavedLoginStatus.UNVERIFIED);
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
+        assertStillOpen(key);
+
+        loginTabShows("마이쿠팡 로그아웃");
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 연 화면이 아직 넘어가는 중이면 끝으로 보지 않고 받은 값도 저장하지 않은 채 다시 판단한다")
+    void movingScreenAfterFirstSubmitKeepsCard() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = firstSubmitMoving(key);
+
+        assertThat(state.step()).as("뒤 따라가기가 이어서 보도록 접힌다").isEqualTo(LoginStep.WORKING);
+        assertThat(savedValues).isEmpty();
+        assertStillOpen(key);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 화면이 넘어가는 중을 거쳐 로그인된 화면이 되면 카드가 저절로 끝나고 받은 값을 확인 안 됨으로 저장한다")
+    void movingThenLoggedInFinishes() {
+        UUID key = UUID.randomUUID();
+        firstSubmitMoving(key);
+
+        loginTabShows("마이쿠팡 로그아웃");
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        LoginCardState state = settled(key);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+        assertThat(filled).as("이미 로그인돼 값을 넣지 않는다").isEmpty();
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 화면이 넘어가는 중을 거쳐 로그인 칸을 보이면 다시 묻지 않고 받은 값을 한 번 넣는다")
+    void movingThenCredentialsFillsHeldValues() {
+        UUID key = UUID.randomUUID();
+        firstSubmitMoving(key);
+        assertThat(filled).isEmpty();
+
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        settled(key);
+        settled(key);
+
+        assertThat(filled).containsExactly(Map.of("username", USER, "password", SECRET));
+    }
+
+
+    @Test
+    @DisplayName("모델이 넘어가는 중 화면을 사람 할 일로 함께 적어도 사람 할 일 카드를 보이거나 값을 미리 저장하지 않고, 로그인 칸이 나오면 받은 값을 넣는다")
+    void movingHumanScreenStillWaits() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = submitFirst(key, "잠시만 기다려 주세요", "{\"login\": true, \"stage\": \"human\", \"moving\": true}");
+
+        assertThat(state.step()).isEqualTo(LoginStep.WORKING);
+        assertThat(savedValues).isEmpty();
+
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        settled(key);
+
+        assertThat(filled).containsExactly(Map.of("username", USER, "password", SECRET));
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 화면이 넘어가는 중을 거쳐 로그인하지 않은 홈이 되면 받은 값을 확인 안 됨으로 한 번 저장하고 카드를 둔다")
+    void movingThenLoggedOutHomeKeepsCard() {
+        UUID key = UUID.randomUUID();
+        firstSubmitMoving(key);
+
+        loginTabShows("로그인 회원가입");
+        judge.answer.set("{\"login\": false, \"done\": false}");
+        assertThat(settled(key).step()).isEqualTo(LoginStep.NOT_LOGIN);
+        settled(key);
+
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+        assertThat(filled).isEmpty();
+        assertStillOpen(key);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 넘어가는 중에 화면이 다른 사이트로 가면 로그인 칸이 보여도 받은 값을 넣거나 저장하지 않고 지우며, 까닭을 카드에 단다")
+    void movingThenOtherSiteDropsHeldValues() {
+        UUID key = UUID.randomUUID();
+        firstSubmitMoving(key);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        byte[] held = entry.heldToMask().getLast();
+
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.org/", "", 2, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
+                new LoginScreenDigest.Element(3, "button", "submit", "", "로그인")),
+            List.of())));
+        judge.answer.set(CREDENTIALS_ANSWER);
+        settled(key);
+        // 까닭은 카드가 나갈 때 붙으므로, 펼친 뒤 웹이 다시 읽는 카드로 본다
+        LoginCardState card = logins.view(browser(OWNER), key, STUCK, ORIGIN);
+
+        assertThat(filled).isEmpty();
+        assertThat(savedValues).isEmpty();
+        assertThat(held).containsOnly((byte)0);
+        assertThat(card.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(card.fields()).as("옮겨 간 사이트의 칸은 보이지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 열면 넘어가던 화면이 로그인 칸으로 정해져도 사람이 쓰는 화면에 받은 값을 넣지 않는다")
+    void openedScreenStopsWaitingToFill() {
+        UUID key = UUID.randomUUID();
+        firstSubmitMoving(key);
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        LoginCardFollow follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
+        follow.tick(browser(OWNER), key);
+        // 접힌 카드는 원격 화면을 열지 않는다. 넘어가는 중이 상한을 넘어 큰 화면 열기로 펼쳐진 뒤에 연다
+        now = now.plus(LoginJudging.MOVING_LIMIT).plusSeconds(1);
+        assertThat(follow.tick(browser(OWNER), key).state().step()).isEqualTo(LoginStep.UNKNOWN);
+        when(watcher.watch(eq(browser(OWNER)), any(), any())).thenReturn(() -> {
+        });
+        logins.screen(browser(OWNER), key, STUCK);
+
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        settled(key);
+
+        assertThat(filled).isEmpty();
+    }
+
+
+    /** 카드를 두 번 읽어 바뀐 화면의 판단이 끝난 카드를 돌려준다. 처음 본 화면은 잠깐 그대로인 뒤에 판단한다. */
+    private LoginCardState settled(UUID key) {
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        now = now.plusSeconds(2);
+        return CardFollows.unfold(logins, OWNER, key, logins.view(browser(OWNER), key, STUCK, ORIGIN));
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 연 화면을 판단하지 못하면 끝으로 보지 않고 큰 화면 단추의 카드를 두며, 「로그인을 마쳤어요」 도 거절한다")
+    void unjudgedScreenAfterFirstSubmitKeepsCard() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = firstSubmitJudged(key, "로그인", null);
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
+        assertStillOpen(key);
     }
 
 

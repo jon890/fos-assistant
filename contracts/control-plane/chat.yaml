@@ -4579,11 +4579,12 @@ components:
       properties:
         outcome:
           type: string
-          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
+          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
           enum:
           - DONE
           - STOP
           - RETRY
+          - DONE_UNCONFIRMED
     HandoffViewRequest:
       type: object
       required: [state]

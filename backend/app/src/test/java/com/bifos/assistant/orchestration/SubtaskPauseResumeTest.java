@@ -203,6 +203,43 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("맡긴 일의 로그인 카드를 확인하지 못한 채 이어서 하기로 닫으면 로그인을 마쳤다고 하지 않고 화면을 먼저 확인하라는 글로 다시 실행한다")
+    void unconfirmedLoginResumesWithCheckFirstText() {
+        AgentExecution origin = originTurn();
+        String mark = held("확인못한로그인");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE_UNCONFIRMED)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).contains("로그인됐는지 확인하지 못했어요", "화면을 먼저 확인").doesNotContain(LOGIN_DONE);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 맡긴 일의 로그인 카드를 확인하지 못한 채 이어서 하기로 닫으면 다시 로그인하지 말고 멈춘 까닭을 알리라는 글로 다시 실행한다")
+    void blockedLoginResumesWithoutAskingToLoginAgain() {
+        AgentExecution origin = originTurn();
+        String mark = held("막힌로그인");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE public_id = ?", bytes(handoff));
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE_UNCONFIRMED)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).contains("같은 사이트에 다시 로그인하거나 로그인을 요청하지 말고", "멈춘 까닭").doesNotContain(LOGIN_DONE);
+    }
+
+
+    @Test
     @DisplayName("맡긴 일의 간편인증 카드를 다 했어요로 닫으면 지금 화면을 다시 읽고 이어 가라는 간편인증 글로 같은 하위 작업을 다시 실행한다")
     void simpleAuthResumesWithItsOwnText() {
         AgentExecution origin = originTurn();

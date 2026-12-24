@@ -16,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
@@ -35,6 +36,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapsh
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -50,8 +52,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -69,8 +74,9 @@ class HandoffButtonsConnectTest {
     private final ConnectorConnectionService connectionService = mock(ConnectorConnectionService.class);
     private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
+    private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
-        mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
+        mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns, mock(BrowserHandovers.class),
         mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
@@ -124,6 +130,56 @@ class HandoffButtonsConnectTest {
 
         verify(turns).confirmed(confirmed, 7L);
         verify(turns, never()).confirmed(claimed, 7L);
+    }
+
+
+    @Test
+    @DisplayName("로그인됐는지 확인하지 못한 채 이어서 하기를 고르면 다시 판단하지 않고 카드를 닫아 이어 가며, 연결됐다고 알리지 않고 비서에게 확인하지 못했다고 전한다")
+    void continueUnconfirmedResumesWithoutConnectedNotice() {
+        UUID id = card(false);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_UNCONFIRMED)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(logins).continueUnconfirmed(browser(7L), id);
+        verify(logins, never()).confirmApproval(any(), any(), any(), any());
+        verify(conversations, never()).post(anyLong(), anyString());
+        ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
+        verify(continuation).resume(request.capture());
+        assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_UNCONFIRMED).doesNotContain(HandoffNeed.LOGIN.done());
+        request.getValue().close().getAsBoolean();
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE_UNCONFIRMED));
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("사이트가 막은 카드를 로그인 확인 없이 마치면 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 알리라는 글로 비서가 이어 간다")
+    void blockedCardDoesNotAskToLoginAgain(HandoffCloseOutcome outcome) {
+        UUID id = card(false);
+        when(repository.loginDispatch(any())).thenReturn(LoginCardDispatch.BLOCKED);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+
+        assertThat(buttons.close(OWNER, 40L, id, outcome)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
+        verify(continuation).resume(request.capture());
+        assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_BLOCKED)
+            .doesNotContain(HandoffButtons.LOGIN_UNCONFIRMED, HandoffNeed.LOGIN.done());
+    }
+
+
+    @Test
+    @DisplayName("이어서 하기는 로그인 카드에서만 받고 다른 넘기기는 거절한다")
+    void continueUnconfirmedIsOnlyForLogin() {
+        UUID id = card(new ServiceConnectArgs("timetreeapp.com", true), HandoffNeed.CAPTCHA, "TAB1");
+
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_UNCONFIRMED))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+
+        verify(handoffs, never()).close(any(), anyBoolean(), any());
     }
 
 

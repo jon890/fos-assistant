@@ -294,6 +294,7 @@ public class ConnectorHandoffs {
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
+                case DONE_UNCONFIRMED -> "DONE";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
@@ -429,6 +430,18 @@ public class ConnectorHandoffs {
 
 
     /**
+     * 사이트가 막은 앞 카드를 따라가던 로그인 넘기기를 앞 카드와 같은 까닭으로 닫는다. 기다리던 하위 작업이 같은 사이트에 다시 로그인하지 않게 막힘도 함께 남긴다.
+     *
+     * @return 이 호출이 닫았으면 참
+     */
+    @Transactional
+    public boolean closeBlockedFollower(ConnectorAction action, HandoffOutcome outcome) {
+        handoffs.blockLogin(action.publicId(), action.userId());
+        return close(action, false, outcome);
+    }
+
+
+    /**
      * 일을 그만두거나 놓으면서 열린 넘기기 하나를 닫는다. 결제 묶음에 든 넘기기면 묶음도 함께 정리한다({@link PaymentFlowHooks#abandoned}). 닫은 뒤 이어 갈 실행이
      * 없을 때만 부른다. 사람이 단추로 마치거나 다른 넘기기가 대신하는 길은 {@link #close} 를 쓴다.
      *
@@ -456,7 +469,7 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)

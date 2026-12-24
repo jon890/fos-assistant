@@ -598,6 +598,20 @@ class LoginCardFollowTest {
 
 
     @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈으로 옮겨 가면 접힌 카드를 끝내지 않고 다시 펼치며 저장하지 않는다")
+    void loggedOutHomeReopensCard() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": false}", form(HOME, 3), List.of());
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.NOT_LOGIN);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().finished).isFalse();
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판단이 아직 넘어가는 중이라고 답하는 화면은 끝내지 않고 저장하지 않는다")
     void churningMovingScreenDoesNotFinish() {
         UUID key = collapsedOnChurningScreen("{\"login\": false, \"moving\": true}", form(HOME, 3), List.of());

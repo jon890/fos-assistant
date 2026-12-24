@@ -127,7 +127,7 @@ public class HandoffLogins implements LoginCardSignals {
         // 로그인으로 끝난 앞 카드는 닫힘 사건이 이 넘기기를 곧 닫는다. 그 사건보다 이 읽기가 먼저 와도 기록을 지우지 않고 따라가는 카드로 둔다
         boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
             .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN
-                && (leader.handoff().closedAt() == null || leader.handoff().outcome() == HandoffOutcome.DONE))
+                && (leader.handoff().closedAt() == null || HandoffOutcome.continues(leader.handoff().outcome())))
             .isPresent();
         if (!leading) {
             waits.release(handoffId);
