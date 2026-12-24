@@ -11,6 +11,13 @@ import lombok.NoArgsConstructor;
 final class PhotoInputGuidance {
 
     /**
+     * 비서가 한 번에 열게 하는 사진 수다. Hermes 는 긴 변이 2,000px 를 넘는 이미지가 섞인 요청의 이미지가 20장을 넘으면 먼저 연 것부터 뺀다.
+     * 입력에 넣은 10장이 그 자리를 함께 쓰므로 남은 10장보다 넉넉히 작게 둔다(hermes/docs/contract/runs-api.md).
+     */
+    private static final int PHOTOS_PER_STEP = 5;
+
+
+    /**
      * 이번 메시지의 사진과 지난 사진을 나눠 적는다. 「모두」 라고 쓰면 대화 전체로 읽혀, 이번 메시지에 사진이 없을 때 지난 사진이 없는 것으로 오해하기 때문이다.
      * 입력에 넣지 못한 사진은 장수와 순번을 적고, 답하기 전에 원본 조회 도구로 한 장씩 모두 열게 한다. 한 요청에 넣는 이미지 수에 상한이 있는
      * 런타임에서는 사진이 많으면 늘 생기는 일이다.
@@ -49,6 +56,10 @@ final class PhotoInputGuidance {
             .append(" 사진. 아직 보이지 않는다. 답하기 전에 이 사진마다 attachment_inspect를 불러 ")
             .append(notEmbedded.size())
             .append("장을 모두 열어 본다. 일부만 열고 답하지 않는다. 열지 못한 사진은 판독하지 못했다고 알린다.\n");
+        if (notEmbedded.size() > PHOTOS_PER_STEP) {
+            guidance.append("한꺼번에 열면 먼저 연 사진이 다시 보이지 않게 된다. 한 번에 ").append(PHOTOS_PER_STEP)
+                .append("장까지만 열고, 답에 필요한 내용을 사진 순번과 함께 글로 적은 뒤 다음 사진을 연다.\n");
+        }
         return guidance.toString();
     }
 }
