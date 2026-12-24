@@ -76,14 +76,14 @@ class DashboardFailureLogTest(ProfileApiRouteTest):
         self.assert_kind(warned, r"Error@connector_install\.py:\d+")
 
     def test_guard_support_failure_logs_status_or_kind(self):
-        guard = self.module("connector_guard")
+        guard = self.module("connector.guard.core")
         manifest = {"id": DEMO, "execution_guard": {"protocol": "approval-claim-v2"}, "execution_guard_manifest_sha256": "a" * 64}
         entry = {"mode": "bind", "guard": GUARD}
         env = {"FOS_CONNECTOR_EXECUTIONS_BASE_URL": "http://control-plane.test",
                "HERMES_DASHBOARD_PROFILE_API_SECRET": SECRET}
         failures = [urllib.error.HTTPError("http://control-plane.test", 503, SECRET, {}, io.BytesIO(b"")),
                     urllib.error.URLError(ConnectionRefusedError(SECRET))]
-        for failure, pattern in zip(failures, [r"금융 보호 지원.*http_503", r"URLError@connector_guard\.py:\d+"]):
+        for failure, pattern in zip(failures, [r"금융 보호 지원.*http_503", r"URLError@connector/guard/core\.py:\d+"]):
             opener = mock.Mock()
             opener.open.side_effect = failure
             with mock.patch.dict("os.environ", env), \

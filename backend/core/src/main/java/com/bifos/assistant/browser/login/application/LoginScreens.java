@@ -13,9 +13,12 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.error.FailureCause;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,10 +36,36 @@ public class LoginScreens {
     /** 잘라 낸 그림의 base64 글자 상한이다. 넘으면 그림이 아닌 큰 영역으로 보고 보내지 않는다. */
     static final int MAX_PICTURE = 200_000;
 
+    /** 로그인의 끝을 본 화면을 다시 판단하지 않는 시간이다. 끝 판단이 틀렸으면 이 시간 뒤에 다시 판단한다. */
+    static final Duration ENDED_FOR = Duration.ofMinutes(2);
+
     private final BrowserLoginDriver driver;
     private final LoginReads reads;
     private final BrowserLoginLink service;
     private final BrowserLoginHold loginHold;
+    /** 사용자마다 마지막으로 로그인의 끝을 본 화면이다. 지문과 때만 둔다. */
+    private final Map<Long, EndedScreen> ended = new ConcurrentHashMap<>();
+
+
+    private record EndedScreen(String print, Instant at) {
+    }
+
+
+    /** 그 사용자의 로그인이 그 화면에서 끝났다. */
+    void ended(Long userId, LoginScreenDigest digest, Instant now) {
+        ended.values().removeIf(each -> !each.at().plus(ENDED_FOR).isAfter(now));
+        ended.put(userId, new EndedScreen(digest.contentPrint(), now));
+    }
+
+
+    /**
+     * 그 화면이 {@link #ENDED_FOR} 안에 로그인의 끝을 본 화면과 같은가. 주소와 글, 요소가 모두 같을 때만 참이다. 탭과 문서가 열린 때는 보지 않는다. 끝난 뒤 작업
+     * 탭이 같은 화면을 새로 열기 때문이다.
+     */
+    boolean justEnded(Long userId, LoginScreenDigest digest, Instant now) {
+        EndedScreen last = ended.get(userId);
+        return last != null && last.at().plus(ENDED_FOR).isAfter(now) && last.print().equals(digest.contentPrint());
+    }
 
 
     /** 로그인 흐름이 그 탭의 화면 요약을 읽는다. 읽지 못하면 빈 값이다. 카드에서 사람이 부른 것이라 사람 차지 동안에도 읽는다. */

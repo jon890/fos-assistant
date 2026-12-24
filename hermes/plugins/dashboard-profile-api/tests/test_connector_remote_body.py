@@ -13,7 +13,7 @@ from test_connector_manifest import ConnectorGateCase
 
 class RemoteBodyLimitTest(ConnectorGateCase):
     def test_compressed_response_is_closed_before_decoding(self):
-        module = sys.modules[self.plugin.__name__ + ".connector_remote_body"]
+        module = sys.modules[self.plugin.__name__ + ".connector.transport.remote_body"]
         compressed = gzip.compress(b"x" * (11 * 1024 * 1024))
         self.assertLess(len(compressed), module.REMOTE_MAX_BODY_BYTES)
 
@@ -41,7 +41,7 @@ class RemoteBodyLimitTest(ConnectorGateCase):
                 asyncio.run(run(encoding))
 
     def test_response_limit_before_buffering_and_stream_cleanup(self):
-        module = sys.modules[self.plugin.__name__ + ".connector_remote_body"]
+        module = sys.modules[self.plugin.__name__ + ".connector.transport.remote_body"]
         self.assertEqual(module.REMOTE_MAX_BODY_BYTES, 10 * 1024 * 1024)
 
         async def run(chunks, headers, rejected):

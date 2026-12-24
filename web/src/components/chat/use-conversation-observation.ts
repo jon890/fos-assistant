@@ -24,6 +24,7 @@ import {
 } from "./conversation-session-helpers";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
+import type { ServerTurnFollower } from "./follow-server-turn";
 
 type Context = Pick<
   ConversationSessionState,
@@ -46,7 +47,8 @@ type Context = Pick<
   Pick<
     ConversationHistory,
     "beginObserving" | "refreshMessages" | "releaseObserving"
-  >;
+  > &
+  Pick<ServerTurnFollower, "followWhenReachable">;
 
 export function useConversationObservation({
   selectionVersion,
@@ -67,6 +69,7 @@ export function useConversationObservation({
   beginObserving,
   refreshMessages,
   releaseObserving,
+  followWhenReachable,
 }: Context) {
   useEffect(() => {
     if (initialConversationId === null) return;
@@ -210,6 +213,8 @@ export function useConversationObservation({
         failures += 1;
         if (failures < OBSERVE_MAX_FAILURES) return true;
         await finish();
+        // 서버에서 그 답이 이어 돌 수 있다. 조회가 다시 닿으면 다시 본다.
+        if (selectionVersion.current === version) void followWhenReachable(id);
         return false;
       }
       failures = 0;

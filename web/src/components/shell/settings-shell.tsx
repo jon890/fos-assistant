@@ -111,7 +111,7 @@ export function SettingsShell({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 border-b border-border px-4">
         {onList ? null : (
           <Link
             href={SETTINGS_PATH}
@@ -121,9 +121,7 @@ export function SettingsShell({
             <ArrowLeft aria-hidden="true" className="size-5" />
           </Link>
         )}
-        <span className="min-w-0 flex-1 truncate text-base font-semibold">
-          설정
-        </span>
+        <span className="min-w-0 flex-auto text-base font-semibold">설정</span>
         <Link
           href="/"
           className="touch-area flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"

@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.approval.application.PurchasePaymentExecuti
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -22,13 +23,13 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -55,7 +56,7 @@ class ConnectorHandoffsLoginEndTest {
     private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
         mock(ConnectorCatalogCache.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
-        mock(ConnectorActionRoots.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
+        mock(CardPlaceMessages.class), mock(ExecutionAgentQuery.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
         mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class),
         mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), mock(DelegatedSubtaskRepository.class));
 

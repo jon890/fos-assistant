@@ -23,9 +23,12 @@ class PaymentSitesTest {
 
 
     @Test
-    @DisplayName("주문 내역을 읽은 사이트가 하나뿐이면 판정이 다른 사이트를 골라도 읽은 사이트의 시도다")
-    void readSiteWins() {
-        assertThat(new PaymentSites(List.of(A, B), Set.of(B, "pay.example")).paidAttempt(Result.FOUND, A)).contains(1);
+    @DisplayName("주문 내역을 읽은 사이트가 하나뿐이면 판정도 그 사이트를 골랐을 때만 남긴다")
+    void readSiteAndJudgeAgree() {
+        var sites = new PaymentSites(List.of(A, B), Set.of(B, "pay.example"));
+        assertThat(sites.paidAttempt(Result.FOUND, B)).contains(1);
+        assertThat(sites.paidAttempt(Result.FOUND, A)).isEmpty();
+        assertThat(sites.paidAttempt(Result.FOUND, null)).isEmpty();
     }
 
 

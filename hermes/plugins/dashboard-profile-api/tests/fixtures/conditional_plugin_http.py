@@ -36,7 +36,7 @@ class Fixture(sdk.ConditionalSdkCase):
         # 부모가 support·claim 을 이 프로세스의 대역으로 돌렸다. 실제 Spring 으로 되돌린다.
         os.environ["HERMES_DASHBOARD_PROFILE_API_SECRET"] = sys.argv[2]
         os.environ["FOS_CONNECTOR_EXECUTIONS_BASE_URL"] = sys.argv[1]
-        self.guard_module = importlib.import_module(self.plugin.__name__ + ".connector_guard")
+        self.guard_module = importlib.import_module(self.plugin.__name__ + ".connector.guard.core")
         self.profile_name = None
         self.prepares = self.executes = 0
         self.original = copy.deepcopy(sdk.ORIGINAL)
