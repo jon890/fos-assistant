@@ -341,7 +341,7 @@ v1.0.8 소스로 확인했다. ChatGPT 구독 이미지 서비스로 한 장을 
 | 비율 | `aspect_ratio` 는 `landscape`, `square`, `portrait` 셋이다. 빼면 `landscape` 로 만들고 셋 밖의 값도 `landscape` 로 바꾼다. Control Plane 의 그림 규칙이 비율을 늘 적게 하는 까닭이다. | `agent/image_gen_provider.py` 의 `VALID_ASPECT_RATIOS`, `DEFAULT_ASPECT_RATIO`, `resolve_aspect_ratio` |
 | 입력 장수 | openai-codex 는 바탕과 참고를 합쳐 앞의 16장(`_MAX_REFERENCE_IMAGES`)만 `images/edits` 로 보내고 넘는 것은 말없이 버린다. 입력 하나는 25MB 까지이고 PNG, JPEG, GIF, WebP 만 받는다 | `plugins/image_gen/openai-codex/__init__.py` 의 `_normalize_input_images`, `_MAX_INPUT_IMAGE_BYTES`, `_encode_input_image`, `plugins/image_gen/_common.py` 의 `collect_source_images` |
 
-Hermes 를 올릴 때 `hermes/tests/test_generated_image_contract.py` 가 이 표의 결과 모양, 그림 폴더, 인자 병합, hook 인자, 이미지 서비스를 읽는 설정 자리와 그 서비스 plugin, 바탕 사진의 두 인자와 호스트에서 읽는 media cache, 비율 값과 기본값, 입력 장수를 새 버전의 소스에서 다시 본다.
+Hermes 를 올릴 때 `hermes/tests/contract/test_generated_image_contract.py` 가 이 표의 결과 모양, 그림 폴더, 인자 병합, hook 인자, 이미지 서비스를 읽는 설정 자리와 그 서비스 plugin, 바탕 사진의 두 인자와 호스트에서 읽는 media cache, 비율 값과 기본값, 입력 장수를 새 버전의 소스에서 다시 본다.
 `fos-ctx` 는 실행 공간의 경로를 받지 않고 바탕 사진을 Control Plane 에서 받아 media cache 의 사본 경로로 바꾼다([ADR-20261120 / image-source](../../../docs/adr/ADR-20261120-image-source.md)). 실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있기 때문이다.
 
 ### 네트워크
