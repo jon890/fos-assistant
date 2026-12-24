@@ -259,8 +259,11 @@ export class LoginPage {
     }
   }
   // 광고가 문서를 바꾸는 순간에 걸리면 읽지 못한다. 문서를 빼지 않고 전부 다시 읽으며, 끝내 읽지 못하면 거절한다.
+  // 간편인증과 결제 창은 바뀐 화면에 이어서 넣지 않도록 다시 읽지 않는다.
   async read(anchors?: number[], httpRead = false) {
-    for (let left = this.request.purpose === "auth" ? 0 : 5; ; left--) {
+    const { purpose } = this.request;
+    const once = purpose === "auth" || purpose === "payment";
+    for (let left = once ? 0 : 5; ; left--) {
       try {
         return await this.readOnce(anchors, httpRead);
       } catch (error) {
