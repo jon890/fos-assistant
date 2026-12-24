@@ -236,14 +236,21 @@ export const loginScreen = (command) => {
       (visible(el) ||
         (checkboxInput(el) && !el.disabled && Boolean(labelBox(el))));
     // data:, blob: 주소는 그림 자체라 이름으로 쓰지 않는다(그림을 모델에 보내지 않는다)
-    const fileName = (src) =>
-      ["data:", "blob:"].some((scheme) =>
-        (src || "").toLowerCase().startsWith(scheme),
+    const fileName = (src) => {
+      if (
+        ["data:", "blob:"].some((scheme) =>
+          (src || "").toLowerCase().startsWith(scheme),
+        )
       )
-        ? ""
-        : decodeURIComponent(
-            (src || "").split(/[?#]/)[0].split("/").pop() || "",
-          );
+        return "";
+      const name = (src || "").split(/[?#]/)[0].split("/").pop() || "";
+      try {
+        return decodeURIComponent(name);
+      } catch {
+        // EUC-KR 로 적은 이름이나 "50%.png" 처럼 풀 수 없는 이름은 적힌 그대로 쓴다
+        return name;
+      }
+    };
     // 아이콘만 있는 단추와 이름 문단이 한 쌍인 경우에만 옆 글을 쓴다.
     const caption = (el) => {
       if (
@@ -292,11 +299,16 @@ export const loginScreen = (command) => {
         .slice(0, 80)
         .trim();
     };
+    // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
+    const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
     const attrs = (el) => ({
       type: (el.getAttribute("type") || "").toLowerCase(),
       name: (el.getAttribute("name") || "").slice(0, 40),
       id: (el.id || "").slice(0, 40),
-      autocomplete: (el.getAttribute("autocomplete") || "").slice(0, 40),
+      autocomplete: (
+        autocompletes.get(el) ??
+        (el.getAttribute("autocomplete") || "")
+      ).slice(0, 40),
     });
     const host = (href) => {
       try {
@@ -326,6 +338,13 @@ export const loginScreen = (command) => {
     // 끼워진 화면 칸에 넣기 전에 최상위 문서에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾기 때문이다
     if (order.op === "mark") {
       document.documentElement.setAttribute("data-fos-login", "");
+      return { top: window === window.top, ok: true };
+    }
+    // 결제 창에 본인 정보를 넣기 전에 남긴다. 화면 읽기가 이 표시로 칸의 값을 가리고 사진을 거절한다(page-read.ts 의 identityFilled).
+    // 사이트가 문서를 통째로 다시 쓰면 속성이 사라지므로, 창에 붙어 문서가 바뀌기 전까지 남는 performance 표시도 함께 둔다
+    if (order.op === "markIdentity") {
+      document.documentElement.setAttribute("data-fos-identity", "");
+      performance.mark("data-fos-identity");
       return { top: window === window.top, ok: true };
     }
     if (order.op === "clear") {
@@ -446,7 +465,12 @@ export const loginScreen = (command) => {
       if (order.op === "focus") {
         if (!(el instanceof HTMLInputElement) || el.readOnly)
           return { top: window === window.top, ok: false };
-        document.documentElement.setAttribute("data-fos-login", "");
+        if (order.unmarked) {
+          // 끄지 않으면 다른 문서로 갔다가 뒤로 올 때 Chromium 이 표시 없는 새 문서의 칸에 값을 되살린다
+          if (!autocompletes.has(el))
+            autocompletes.set(el, el.getAttribute("autocomplete") || "");
+          el.setAttribute("autocomplete", "off");
+        } else document.documentElement.setAttribute("data-fos-login", "");
         el.focus();
         el.select();
         // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다

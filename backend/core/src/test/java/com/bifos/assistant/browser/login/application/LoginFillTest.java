@@ -23,6 +23,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
@@ -325,6 +326,29 @@ class LoginFillTest {
         assertThat(writes).hasSize(2);
         assertThat(writes.getFirst()).containsKey("keep");
         assertThat(writes.getLast()).doesNotContainKey("keep");
+    }
+
+
+    @Test
+    @DisplayName("넣을 화면을 다시 판단하는 사이 간편 로그인이 원래 사이트로 돌아오면 계정 사이트로 받은 값을 원래 사이트에 넣지 않는다")
+    void doesNotFillWhenWorkingSiteChangesWhileJudging() {
+        LoginEntry entry = shown(CREDENTIALS);
+        url = LOGIN + "?returned=true";
+        LoginMethod.Option option = new LoginMethod.Option("모모", "모모로 로그인", "momo-id.net");
+        entry.provider = new ProviderStage(option, List.of(option), 0, true);
+        entry.provider.account = new LoginTab("LOGIN1", "accounts.momo-id.net", null);
+        entry.provider.accountSite = "momo-id.net";
+        when(judging.now(any(), any())).thenAnswer(call -> {
+            LoginScreenDigest digest = call.getArgument(1);
+            entry.provider.returned = entry.tab;
+            entry.provider.returnedSite = "example.com";
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(CREDENTIALS, digest).orElseThrow(), digest, Instant.now()));
+        });
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
+
+        assertThat(service.calls).isEmpty();
+        verify(judging, never()).again(any(), any(), any(), any());
     }
 
 

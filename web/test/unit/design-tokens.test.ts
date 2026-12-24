@@ -131,6 +131,8 @@ test("줄인 움직임 설정을 따르는 블록이 globals.css 에 있다", as
     "--tw-exit-translate-y: 0 !important",
     "animation-duration: 100ms !important",
     "transition-duration: 100ms !important",
+    // 길이만 주면 전환을 정하지 않은 요소의 높이와 여백까지 움직인다.
+    "transition-property: none;",
   ];
   const missing = overrides.filter(
     (declaration) => !body.includes(declaration),

@@ -1,4 +1,5 @@
 import { limits } from "./read-values.ts";
+import { loginScreen } from "./login-screen.ts";
 
 // 일반 화면 이동과 조작은 주소에 들어 있는 낱말로 제한하지 않는다.
 export function readableAddress(address: string) {
@@ -39,7 +40,13 @@ export function submittableAddress(address: string) {
 }
 
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
-const readPage = (command, limits, readableAddress, submittableAddress) => {
+const readPage = (
+  command,
+  limits,
+  readableAddress,
+  submittableAddress,
+  loginScreen,
+) => {
   const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -150,6 +157,188 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       return null;
     }
     return null;
+  };
+  const textField = (el) =>
+    el.tagName === "TEXTAREA" ||
+    (el.tagName === "INPUT" && ["text", "search", "url"].includes(el.type));
+  // 서버가 저장한 본인 정보를 넣은 결제 창이다(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다
+  const identityFilled =
+    document.documentElement.hasAttribute("data-fos-identity") ||
+    performance.getEntriesByName("data-fos-identity").length > 0;
+  const protectedValue = (el, row) =>
+    identityFilled ||
+    row.reason === "secret" ||
+    ["password", "email", "tel"].includes(el.type) ||
+    ["email", "tel"].includes(el.inputMode) ||
+    /^(?:disc|circle|square)$/.test(getComputedStyle(el).webkitTextSecurity) ||
+    /(?:^|\s)(?:username|email|tel(?:-[a-z]+)?)(?=\s|$)/i.test(
+      el.autocomplete || "",
+    );
+  // 연락처와 번호 모양은 자르기 전에 가린다. 자른 뒤에는 앞부분만 남아 서버의 PersonalDataPatterns 가 찾지 못한다.
+  // 이메일을 먼저 찾아 번호로 시작하는 주소도 통째로 가린다. 이메일과 전화번호의 식은 PersonalDataPatterns 와 같다.
+  const privateText =
+    /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,10}\.[A-Za-z]{2,63}|(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)|(?<!\d)(?:\+82[- ]?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}(?!\d)|(?<![\d-])0(?:2|[3-6][1-5]|70)[- )]\d{3,4}[- ]\d{4}(?![\d-])/g;
+  // 번호 모양이 우연히 겹친 기간과 바코드만 그대로 읽는다. 기준은 PersonalDataPatterns.maskFieldText 와 같다.
+  const confirmed = (text) => {
+    if (text.includes("@")) return true;
+    const digits = text.replace(/\D/g, "");
+    if (/^\d{13}$/.test(text)) {
+      const sum = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5].reduce(
+        (total, weight, index) => total + weight * Number(digits[index]),
+        0,
+      );
+      if ((11 - (sum % 11)) % 10 === Number(digits[12])) return true;
+      // 2020년 10월부터 받은 번호는 검증 숫자가 맞지 않는다. 틀려도 가리고, EAN-13 이 맞는 한국 상품 바코드만 남긴다
+      const ean = Array.from(digits).reduce(
+        (total, digit, index) => total + Number(digit) * (index % 2 ? 3 : 1),
+        0,
+      );
+      return !(text.startsWith("880") && ean % 10 === 0);
+    }
+    if (digits.length < 15) return true;
+    // 연도 넷은 카드의 검증 숫자가 맞기도 한다. 카드 번호는 19 나 20 으로 시작하지 않는다
+    if (/^(?:19|20)\d\d(?:[- ](?:19|20)\d\d){3}$/.test(text)) return false;
+    const sum = Array.from(digits)
+      .reverse()
+      .reduce((total, digit, index) => {
+        const value = Number(digit) * (index % 2 ? 2 : 1);
+        return total + (value > 9 ? value - 9 : value);
+      }, 0);
+    return sum % 10 === 0;
+  };
+  const maskPrivate = (value) => {
+    // 판정할 때만 전각 숫자를 바꾼다. 가림에 걸리지 않은 글은 그대로 읽는다.
+    const scan = value.replace(/[０-９－　]/g, (char) =>
+      char.normalize("NFKC"),
+    );
+    let previous = 0;
+    let masked = "";
+    privateText.lastIndex = 0;
+    for (let match; (match = privateText.exec(scan));) {
+      if (!confirmed(match[0])) {
+        // 연도 뒤에 붙은 카드 번호처럼 겹친 자리에서 시작하는 번호를 놓치지 않는다
+        privateText.lastIndex = match.index + 1;
+        continue;
+      }
+      masked += value.slice(previous, match.index) + "[가림]";
+      previous = match.index + match[0].length;
+    }
+    return masked + value.slice(previous);
+  };
+  const once = (compute) => {
+    const known = new WeakMap();
+    return (key) => {
+      if (!known.has(key)) known.set(key, compute(key));
+      return known.get(key);
+    };
+  };
+  // 합친 칸(rowspan, colspan)을 펼쳐 칸마다 차지하는 행과 열을 구한다. 큰 표를 칸마다 다시 훑지 않게 한 번만 구한다
+  const layoutOf = once((table) => {
+    const rows = Array.from(table.rows);
+    const places = new Map();
+    let section = null;
+    let filled = [];
+    for (const [y, row] of rows.entries()) {
+      if (row.parentElement !== section) {
+        section = row.parentElement;
+        filled = [];
+      }
+      let x = 0;
+      for (const cell of row.cells) {
+        while (filled[x] > y) x += 1;
+        const right = x + cell.colSpan;
+        const bottom = y + (cell.rowSpan || Infinity);
+        places.set(cell, { x, right, y, bottom, section });
+        for (; x < right; x += 1) filled[x] = bottom;
+      }
+    }
+    const rowHeaders = Array.from(places).filter(
+      ([cell]) =>
+        cell.tagName === "TH" && !["col", "colgroup"].includes(cell.scope),
+    );
+    return { rows, places, rowHeaders };
+  });
+  const headerText = once((cell) => cell.innerText);
+  const headerRow = once(
+    (row) =>
+      row.parentElement.tagName === "THEAD" ||
+      (row.querySelector(":scope > th") &&
+        Array.from(row.cells).every(
+          (cell, index) =>
+            cell.tagName === "TH" ||
+            (index === 0 &&
+              !cell.innerText.trim() &&
+              !cell.querySelector("input,textarea,select")),
+        )),
+  );
+  // 칸의 행 제목과 열 제목이다. 하나만 고르면 "1" 같은 행 번호만 남아 열의 용도가 빠진다
+  const tableHeaders = (el) => {
+    const cell = el.closest("td,th");
+    const table = cell?.closest("table");
+    if (!table) return [];
+    const { rows, places, rowHeaders } = layoutOf(table);
+    const at = places.get(cell);
+    if (!at) return [];
+    const named = (cell.headers || "")
+      .split(/\s+/)
+      .map((id) => cell.getRootNode().getElementById?.(id))
+      .filter(
+        (header) =>
+          header?.tagName === "TH" && header.closest("table") === table,
+      );
+    if (named.length) return named.map((header) => header.innerText);
+    let rowHeader = null;
+    for (const [header, place] of rowHeaders) {
+      if (
+        place.section === at.section &&
+        place.y <= at.y &&
+        at.y < place.bottom &&
+        place.right <= at.x &&
+        (!rowHeader || place.x > rowHeader.x)
+      )
+        rowHeader = { x: place.x, text: headerText(header) };
+    }
+    // 표 머리와, 이 칸 위로 가장 가까운 제목 행의 묶음을 본다
+    const above = rows.slice(0, at.y);
+    const near = new Set();
+    for (const row of above.toReversed()) {
+      if (headerRow(row)) near.add(row);
+      else if (near.size) break;
+    }
+    const columns = above
+      .filter((row) => near.has(row) || row.parentElement.tagName === "THEAD")
+      .flatMap((row) => Array.from(row.cells))
+      .filter((header) => {
+        const place = places.get(header);
+        return place.x < at.right && at.x < place.right;
+      })
+      .map(headerText);
+    return [rowHeader?.text, ...columns];
+  };
+  const fieldContext = (el, row) => {
+    const description = el.closest("dd")?.previousElementSibling;
+    const context = [
+      ...Array.from(el.labels || [], (label) => label.innerText),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => el.getRootNode().getElementById?.(id)?.innerText),
+      ...tableHeaders(el),
+      description?.tagName === "DT" ? description.innerText : "",
+      el.closest("fieldset")?.querySelector(":scope > legend")?.innerText,
+    ]
+      .map(clip)
+      .filter(Boolean);
+    return {
+      ref: row.ref,
+      kind: row.kind,
+      label: row.label,
+      context: [...new Set(context)].slice(0, 8),
+      type: clip(el.type),
+      name: clip(el.name),
+      id: clip(el.id),
+      autocomplete: clip(el.autocomplete),
+      inputmode: clip(el.inputMode),
+    };
   };
   const selector =
     "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
@@ -1732,6 +1921,53 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     }
     return { ok: document.activeElement === el, url: location.href };
   }
+  const loginFields = [];
+  if (command?.fieldValues === true) {
+    // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
+    const uninspected = (root, depth) =>
+      Array.from(root.querySelectorAll("*")).some(
+        (el) =>
+          (el.matches("iframe,frame") && visible(el)) ||
+          (el.shadowRoot &&
+            (depth >= 5 ||
+              el.shadowRoot.querySelector(
+                "input,textarea,select,[contenteditable]",
+              ) ||
+              uninspected(el.shadowRoot, depth + 1))),
+      );
+    const hardBlocked =
+      authentication ||
+      orderScreen() ||
+      !submittableAddress(location.href) ||
+      Array.from(
+        document.querySelectorAll(
+          "input[type=password],input[autocomplete~='current-password' i]",
+        ),
+      ).some(visible) ||
+      uninspected(document, 0);
+    let remaining = limits.MAX_FIELD_VALUES;
+    for (const [index, row] of elements.entries()) {
+      const el = nodes[index];
+      if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
+      const secretValue = protectedValue(el, row);
+      if (!hardBlocked) loginFields.push(fieldContext(el, row));
+      if (secretValue || (hardBlocked && textField(el))) {
+        row.value_withheld = true;
+        if (el.value !== "") row.value_present = true;
+      } else if (textField(el)) {
+        const value = el.value;
+        if (!value) {
+          row.value_empty = true;
+        } else {
+          const masked = maskPrivate(value);
+          row.value = cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining));
+          remaining -= row.value.length;
+          if (masked !== value) row.value_redacted = true;
+          if (row.value.length < masked.length) row.value_truncated = true;
+        }
+      }
+    }
+  }
   const raw = ((document.body && document.body.innerText) || "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -1754,7 +1990,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     "color",
   ];
   const frames = [];
-  let secretFilled = false;
+  // 본인 정보를 넣은 결제 창은 칸이 글로 바뀌어도 값이 보일 수 있어 그 문서를 벗어날 때까지 찍지 않는다
+  let secretFilled = identityFilled;
   let framesTruncated = false;
   const inspect = (root, depth) => {
     for (const el of root.querySelectorAll("*")) {
@@ -1785,6 +2022,16 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     }
   };
   inspect(document, 0);
+  // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
+  // 요약을 만들지 못하면 빼고 돌려준다. 서버가 값만 가리고 본문과 요소는 그대로 준다
+  const judged = () => {
+    if (!elements.some((row) => Object.hasOwn(row, "value"))) return {};
+    try {
+      return { login_context: { ...loginScreen(null), fields: loginFields } };
+    } catch {
+      return {};
+    }
+  };
   return {
     payment_screen: paymentScreen,
     authentication_required: authentication,
@@ -1799,6 +2046,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     text_truncated: raw.length > MAX_TEXT,
     elements,
     elements_truncated: more,
+    ...judged(),
   };
 };
 
@@ -1843,5 +2091,9 @@ export function elementSelector(engine: string, command: object): string {
 }
 
 export function pageExpression(command: object | null = null): string {
-  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()})`;
+  const context =
+    command && "fieldValues" in command && command.fieldValues === true
+      ? `,${loginScreen.toString()}`
+      : "";
+  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()}${context})`;
 }
