@@ -66,7 +66,7 @@ try:
     import yaml
 except ModuleNotFoundError as exc:
     raise RuntimeError(
-        "dashboard-profile-api에는 PyYAML==6.0.3이 필요하다. "
+        "dashboard-profile-api에는 PyYAML==6.0.4이 필요하다. "
         "상류 경고가 안내하는 `hermes pm repair`에 기대지 말고 이미지 빌드에 PyYAML을 넣는다"
     ) from exc
 

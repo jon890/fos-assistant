@@ -642,6 +642,11 @@ public final class ArchitectureRules {
     /** rule-31: 까닭과 예외는 docs/code-rules/rule-31.md를 본다. */
     public static final ArchRule EMBEDDED_IDS_WITH_ENTITIES = embeddedIdsWithEntities("com.bifos.assistant");
 
+    /** rule-54: 까닭과 예외는 docs/code-rules/rule-54.md를 본다. */
+    public static final ArchRule HTTP_CLIENTS_SET_TIMEOUTS = classes()
+        .should(new HttpClientTimeouts())
+        .as("서버 HTTP 클라이언트는 연결과 응답 timeout 을 정한다");
+
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_ROOT_HOLDS_ONLY_BEANS = PackageLayoutRules.applicationRootHoldsOnlyBeans(PackageLayoutRules.PRODUCTION_ROOT);
 
@@ -805,6 +810,8 @@ public final class ArchitectureRules {
                         events.add(SimpleConditionEvent.violated(root,
                             root + " 의 " + String.join(", ", owners) + " 엔티티 검사 대상이 0개다"));
                     }
+                    // 이 규칙은 static 칸에 남는다. 타입 하나가 클래스 그래프 전체를 붙잡으므로 검사가 끝나면 비운다.
+                    idClasses.clear();
                 }
             }).as("EMBEDDED_IDS_WITH_ENTITIES: " + owners + " 영속 ID 는 엔티티와 같은 패키지에 둔다");
     }

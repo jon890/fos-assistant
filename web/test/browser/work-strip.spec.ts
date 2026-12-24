@@ -2,7 +2,11 @@ import { expect, test } from "./fixtures.ts";
 import { messagePages, sliceMessages } from "./message-pages.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
 import type { TaskCard } from "../../src/lib/task-card.ts";
-import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Locator,
+  Page,
+  Route,
+} from "../../node_modules/@playwright/test/index.js";
 
 /**
  * 입력창 위 진행 띠를 본다(docs/features/agent/work-in-view/spec.md 의 REQ4, REQ5). 실제 대화 하나를 만들고 그 대화의 페이지 조회는
@@ -225,9 +229,29 @@ test("화면 밖 일이 둘이고 그 가운데 사람 차례인 일이 있으�
   ).toBeInViewport();
 });
 
+/**
+ * 카드 머리의 화면 안팎 알림이 전달된 뒤, 띠를 미루는 시간(SETTLE_MS 0.4초)보다 길게 시계를 넘긴다.
+ * 새로 건 감시의 첫 알림은 화면이 먼저 건 감시의 알림보다 늦게 온다. 그 전에 시계를 넘기면 띠를 만들 타이머가 아직 없다.
+ */
+async function passStripDelay(head: Locator) {
+  await head.evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        const observer = new IntersectionObserver(() => {
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(element);
+      }),
+  );
+  await head.page().clock.runFor(1_000);
+}
+
 test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 번도 생기지 않고, 화면 안에 새 카드가 생겨도 마찬가지다 @both", async ({
   page,
 }) => {
+  // 띠가 생길 만큼의 시간은 가상 시계로 넘긴다.
+  await page.clock.install();
   const conversationId = await longConversation(page);
   let cards: unknown[] = [work(1, 80, "RUNNING", { title: "구매 준비" })];
   await routeTasks(page, conversationId, () => cards);
@@ -254,8 +278,7 @@ test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 �
   await page.waitForResponse(
     `**/api/chat/conversations/${conversationId}/tasks`,
   );
-  // 띠는 조건이 SETTLE_MS(0.4초) 이어진 뒤에 생기므로 그보다 길게 기다린 뒤 본다. 생기지 않음을 보려면 시간을 두는 수밖에 없다.
-  await page.waitForTimeout(1_000);
+  await passStripDelay(head("work:1"));
   expect(await seen(), "처음 연 화면").toBe(0);
   cards = [
     work(1, 80, "RUNNING", { title: "구매 준비" }),
@@ -266,8 +289,7 @@ test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 �
   await page.waitForResponse(
     `**/api/chat/conversations/${conversationId}/tasks`,
   );
-  // 띠는 조건이 SETTLE_MS(0.4초) 이어진 뒤에 생기므로 그보다 길게 기다린 뒤 본다. 생기지 않음을 보려면 시간을 두는 수밖에 없다.
-  await page.waitForTimeout(1_000);
+  await passStripDelay(head("work:2"));
   expect(await seen()).toBe(0);
 });
 

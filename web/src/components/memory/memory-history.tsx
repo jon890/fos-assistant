@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { formatFullTime } from "@/lib/format";
 import { readRevisions, type MemoryRevision } from "@/lib/memory-list-api";
 
-/** 버전의 바뀐 까닭을 화면 말로 바꾼다. 서버의 까닭 값은 내부 값이라 그대로 보이지 않는다(rule-58). */
+/** 버전의 바뀐 까닭을 화면 말로 바꾼다. 서버의 까닭 값은 내부 값이라 그대로 보이지 않는다(web/docs/code-architecture.md 의 「화면 문구와 제품 용어」). */
 function reasonLabel(reason: string | undefined): string {
   if (reason === "UPDATED") return "고치기 전";
   if (reason === "DELETED" || reason === "FORGOTTEN") return "지우기 전";

@@ -11,11 +11,11 @@ covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract
 지금 버전에서 실행을 조회하고 잃은 실행을 해제하는 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
 v0.23.2 로 올리는 변경의 요구와 결정은 스펙 [`hermes-upgrade/spec.md`](spec.md), 구조는 설계 [`hermes-upgrade/design.md`](design.md)가 갖는다.
-연동 기준은 v0.23.6 이다. v0.23.2 전환 때 답 왕복과 배포 검사를 통과했고 이전 버전 전용 조회와 승인 검사 예외를 제거했다. v0.23.6 의 연동 계약과 SSE 표본은 공식 소스로 대조했다.
+연동 기준은 v1.0.8 이다. v0.23.2 전환 때 답 왕복과 배포 검사를 통과했고 이전 버전 전용 조회와 승인 검사 예외를 제거했다. v1.0.8 의 연동 계약과 SSE 표본은 공식 소스로 대조했다.
 
 ## 올리는 순서
 
 1. `node scripts/checks/check-hermes-contract.ts <tag>` 로 새 버전의 소스를 계약 테스트에 넣어 실패 목록을 얻는다.
-2. 실패마다 Control Plane, plugin, 계약 문서 가운데 무엇을 고칠지 정하고, 지금 버전과 새 버전에서 함께 동작하게 고쳐 배포한다([rule-66](../../../code-rules/rule-66.md)).
+2. 실패마다 Control Plane, plugin, 계약 문서 가운데 무엇을 고칠지 정하고, 버전을 올리는 PR 에서 함께 고친다. 앞 버전을 위한 길은 남기지 않고 Hermes, plugin, Control Plane 을 짝을 맞춰 배포한다([rule-66](../../../code-rules/rule-66.md)).
 3. 이미지 빌드, 복제 데이터 리허설, 운영 적용과 되돌리기는 `fos-home-infra` 가 갖는다.
 4. 적용한 뒤 실제 실행을 왕복시켜 보고, 기준 버전과 계약 문서를 새 버전으로 고친다.

@@ -24,24 +24,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AgentPurgerPlacementTest {
 
     private static final String ROOT = "com.bifos.assistant.fixture";
-    private static final Set<String> NAMES = Set.of(
+    static final Set<String> NAMES = Set.of(
         "AgentPurger", "AgentPurgeWriter", "AgentPurgeParticipant", "AgentPurgeOutcome");
 
     @TempDir
     Path temporary;
-
-
-    @Test
-    @DisplayName("운영 루트 전체에서 정리 소유 타입 네 개를 각각 하나 선택하고 raw 규칙을 통과한다")
-    void checksProductionOwnership() {
-        JavaClasses production = ArchitectureRulesTest.MAIN;
-        for (String name : NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getEnclosingClass().isEmpty() && type.getSimpleName().equals(name))
-                .toList()).as("운영 소유 타입 %s", name).hasSize(1);
-        }
-        ArchitectureRules.AGENT_PURGE_CONTRACT_PLACEMENT.check(production);
-    }
 
 
     @Test

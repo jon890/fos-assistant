@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -342,6 +343,15 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         return inputs.stream().collect(Collectors.groupingBy(element -> element.type() + "|" + element.frame() + "|" + (!element.name().isEmpty()
             ? "name:" + element.name()
             : !element.id().isEmpty() ? "id:" + element.id() : "label:" + element.label().replaceAll("\\d", "")), Collectors.counting()));
+    }
+
+
+    /**
+     * 화면의 글과 광고가 바뀌어도 그대로인 열쇠다. 주소, 문서 시각, 로그인에 쓰는 칸({@link #loginInput})만 본다. 지문이 계속 바뀌는 화면이 판단해도 될 만큼
+     * 그려졌는지 정할 때 쓴다.
+     */
+    public String formPrint() {
+        return url + "\n" + timeOrigin + "\n" + new TreeMap<>(counts(elements.stream().filter(LoginScreenDigest::loginInput).toList()));
     }
 
 
