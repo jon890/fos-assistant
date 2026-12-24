@@ -28,7 +28,8 @@ export const eventsPath = (calendar: string) =>
 
 /** 도구 결과의 JSON 이다. 도구마다 있는 칸이 다르고, 테스트가 이어서 읽는 칸만 자세히 적는다. */
 export type ToolBody = Record<string, unknown> & {
-  error?: { code: string };
+  error?: { code: string } & Record<string, unknown>;
+  event?: Record<string, unknown>;
   events?: Array<Record<string, unknown>>;
 };
 
@@ -49,6 +50,8 @@ const ALLOWED = [
   /^GET \/internal\/connector-token\/[A-Za-z0-9._-]+$/,
   /^GET \/calendar\/users\/me\/calendarList$/,
   /^GET \/calendar\/calendars\/[^/]+\/events(?:\/[A-Za-z0-9_-]+)?$/,
+  /^POST \/calendar\/calendars\/[^/]+\/events(?:\/[A-Za-z0-9_-]+\/move)?$/,
+  /^(?:PATCH|DELETE) \/calendar\/calendars\/[^/]+\/events\/[A-Za-z0-9_-]+$/,
 ];
 
 export function json(body: unknown, status = 200, headers?: HeadersInit) {
@@ -118,6 +121,13 @@ export class FakeGoogle {
         this.on(eventsPath(String(item.id)), { items: item.events });
   }
 
+  /** 일정을 바꾸는 요청이다. 토큰 요청은 뺀다. */
+  writes() {
+    return this.requests.filter(
+      (request) => request.method !== "GET" && request.path !== "/token",
+    );
+  }
+
   seen(path: string) {
     return this.requests.filter((request) => request.path === path);
   }
@@ -125,6 +135,9 @@ export class FakeGoogle {
   stop() {
     this.server.stop(true);
     expect(this.outside).toEqual([]);
+    // 어느 쓰기도 참석자에게 알림을 보내지 않는다.
+    for (const write of this.writes())
+      expect(write.query.get("sendUpdates")).toBe("none");
   }
 }
 

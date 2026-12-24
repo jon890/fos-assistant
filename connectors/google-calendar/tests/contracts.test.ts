@@ -63,3 +63,34 @@ test("오류 표는 서버가 내는 코드와 정확히 같다", () => {
     new Set(Object.keys(manifest.errors)),
   );
 });
+
+test("쓰기 도구 다섯은 사람이 보는 대화에서만 쓰고 계정 밖으로 보내지 않는다고 선언한다", () => {
+  const writes = Object.entries(manifest.tools).filter(
+    ([, tool]) => tool.risk !== "READ",
+  );
+  expect(writes.map(([name]) => name)).toEqual([
+    "create_google_calendar_event",
+    "update_google_calendar_event",
+    "move_google_calendar_event",
+    "delete_google_calendar_event",
+    "restore_google_calendar_event",
+  ]);
+  for (const [, tool] of writes)
+    expect(tool).toMatchObject({
+      risk: "WRITE",
+      outbound: false,
+      attended_only: true,
+    });
+});
+
+test("스킬이 하위 비서에게 맡길 때 일정 ID 와 etag 를 함께 넘기게 한다", () => {
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const section = skill
+    .split("## 다른 비서에게 맡기거나 맡을 때")[1]
+    ?.split("\n## ")[0];
+  for (const field of ["calendar_id", "id", "etag", "title", "start"])
+    expect(section).toContain(`\`${field}\``);
+});
