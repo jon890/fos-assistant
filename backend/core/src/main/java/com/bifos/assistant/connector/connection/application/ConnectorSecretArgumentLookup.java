@@ -42,4 +42,27 @@ public class ConnectorSecretArgumentLookup implements PluginSecretArguments {
             return Optional.empty();
         }
     }
+
+
+    /**
+     * 작업 기록에서 가릴 인자 이름이다. 도구의 선언은 {@link #of} 와 같은 조회로 찾아 실행 기록과 답이 갈리지 않는다.
+     *
+     * <p>도구의 선언을 찾지 못했으면 그 플러그인을 본다. 비밀 인자를 하나도 선언하지 않은 플러그인이면 빈 집합이다. 하나라도 선언했거나, 카탈로그를 읽지
+     * 못했거나, 카탈로그에 그 플러그인이 없으면 빈 값이고 부르는 쪽은 인자를 통째로 가린다.
+     */
+    public Optional<Set<String>> forWorkLog(String connectorId, String hermesTool) {
+        Optional<Set<String>> declared = of(hermesTool);
+        if (declared.isPresent()) {
+            return declared;
+        }
+        try {
+            return catalog.find(connectorId)
+                .filter(manifest -> manifest.tools().stream()
+                    .allMatch(tool -> tool.secretArguments() != null && tool.secretArguments().isEmpty()))
+                .map(manifest -> Set.of());
+        } catch (RuntimeException ex) {
+            // 읽기 실패는 위 조회가 이미 남겼다.
+            return Optional.empty();
+        }
+    }
 }

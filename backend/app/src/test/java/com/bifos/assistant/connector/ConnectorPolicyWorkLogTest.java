@@ -41,6 +41,7 @@ import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -263,6 +264,24 @@ class ConnectorPolicyWorkLogTest {
         assertThat(allowed.allowed()).isTrue();
         assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
             .contains("점심", "approvalNumber", "[가림]").doesNotContain("00112233"));
+    }
+
+
+    @Test
+    @DisplayName("ask 플러그인에서 도구의 원래 이름이 비어도 등록 이름으로 선언을 찾아 가리고, 선언에 없는 도구는 인자를 통째로 가린다")
+    void askPluginWithoutToolNameHidesSecretArgument() {
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(DEMO, "검사용 메모", "", List.of(), "list_scopes", "demo", 2,
+            DECLARING.tools(), List.of(), null, false, false, null, null, null, null, null, ConnectorManifest.DEFAULT_TOOL_POLICY_ASK)));
+        ConnectorCatalogTimes.expire();
+        String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
+
+        for (String tool : List.of(SUBMIT, "undeclared_rows")) {
+            assertThat(policies.decide(PROFILE, root, root, "call_" + UUID.randomUUID(), "mcp__demo__" + tool, null, args).allowed()).as(tool).isTrue();
+        }
+
+        assertThat(rows()).hasSize(2);
+        assertThat(opened(rows().get(0))).contains("점심", "[가림]").doesNotContain("00112233");
+        assertThat(opened(rows().get(1))).contains(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN).doesNotContain("점심", "00112233");
     }
 
 

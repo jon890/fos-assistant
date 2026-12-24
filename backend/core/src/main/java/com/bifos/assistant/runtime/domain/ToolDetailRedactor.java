@@ -207,10 +207,10 @@ public final class ToolDetailRedactor {
     private static final int NESTED_DEPTH_LIMIT = 4;
 
     /** 이름과 값을 따로 담는 쌍({@code {"name":"Set-Cookie","value":"..."}})에서 이름을 담는 칸이다. */
-    private static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header", "field");
+    static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header", "field");
 
     /** 이름과 값을 따로 담는 쌍에서 값을 담는 칸이다. */
-    private static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
+    static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
 
     /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
     private static final Pattern MYSQL_PASSWORD = Pattern.compile(

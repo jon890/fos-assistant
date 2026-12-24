@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.application.ConnectorSecretArgumentLookup;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -37,7 +38,7 @@ import org.springframework.stereotype.Component;
  * 실행한 호출은 승인 줄 번호를 키로 실행 직전에 기록하고 실행 결과를 저장할 때 채운다.
  *
  * <p>요약은 인자를 읽지 않고 플러그인 이름과 선언한 도구 제목으로 만든다(설계 DECISION2). 원문은 ADR-047 의 가림을 거친 인자이고, 플러그인이
- * 비밀이라고 선언한 인자는 배열과 객체 안까지 가린다(ADR-20261225 / plugin-secret-arguments).
+ * 비밀이라고 선언한 인자는 배열과 객체 안까지 가린다. 비밀 인자가 있는 플러그인인데 그 도구의 선언을 찾지 못하면 통째로 가린다(ADR-20261225 / plugin-secret-arguments).
  */
 @Slf4j
 @Component
@@ -56,6 +57,7 @@ public class ConnectorWorkLogs {
     private final WorkLogWriter writer;
     private final WorkLogResults results;
     private final ConnectorCatalogCache catalog;
+    private final ConnectorSecretArgumentLookup secretArguments;
 
 
     /**
@@ -139,9 +141,10 @@ public class ConnectorWorkLogs {
             .orElse(action.toolName() == null ? action.hermesTool() : action.toolName());
         WorkLogKind kind = declared.map(policy -> !policy.grantable()).orElse(false) ? WorkLogKind.SEND : WorkLogKind.WRITE;
         Set<String> identifiers = declared.map(ToolPolicy::identifiers).orElse(Set.of());
-        Set<String> secrets = declared.map(ToolPolicy::secretArguments).orElse(Set.of());
-        return new WorkLogEntry(context, kind, plugin, plugin + " 에서 " + tool + object(tool) + " 했다", key,
-            ToolDetailRedactor.redactArguments(argsJson, identifiers == null ? Set.of() : identifiers, secrets));
+        String raw = argsJson == null ? null : secretArguments.forWorkLog(action.connectorId(), action.hermesTool())
+            .map(secrets -> ToolDetailRedactor.redactArguments(argsJson, identifiers == null ? Set.of() : identifiers, secrets))
+            .orElse(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
+        return new WorkLogEntry(context, kind, plugin, plugin + " 에서 " + tool + object(tool) + " 했다", key, raw);
     }
 
 

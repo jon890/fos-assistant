@@ -228,8 +228,10 @@ public class RunTraceIntake {
             return new ToolTrace(record.toolName(), record.durationMs(), null, null, record.describedToolNames());
         }
         ToolDetailScope scope = ToolDetailScope.prefixes(prefixes(execution));
+        // 입력 검증 오류는 받은 값을 되풀이할 수 있다. 중계 도구의 오류도 안쪽 플러그인 도구의 것일 수 있어 함께 가린다.
+        boolean hidesError = bridgeTool(record.toolName()) || pluginTool(record.toolName(), scope);
         String summary = ToolDetailRedactor.redactError(
-            record.errorMessage(), record.toolName(), pluginTool(record.toolName(), scope) ? ToolDetailScope.ALL : scope,
+            record.errorMessage(), record.toolName(), hidesError ? ToolDetailScope.ALL : scope,
             afterConnector(execution, scope, record));
         return new ToolTrace(
             record.toolName(),
@@ -248,13 +250,18 @@ public class RunTraceIntake {
      */
     private String failedArguments(ToolTraceRecord record, ToolDetailScope scope) {
         String tool = record.toolName();
-        boolean bridge = ExecutionEvent.BRIDGE_TOOL.equals(tool);
+        boolean bridge = bridgeTool(tool);
         if (record.arguments() == null || record.arguments().isBlank() || !bridge && !pluginTool(tool, scope)) {
             return ToolDetailRedactor.redactFailedArguments(record.arguments(), tool);
         }
         return (bridge ? Optional.<Set<String>>empty() : secretArguments.of(tool))
             .map(secrets -> ToolDetailRedactor.redactFailedArguments(record.arguments(), tool, secrets))
             .orElse(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
+    }
+
+
+    private static boolean bridgeTool(String tool) {
+        return ExecutionEvent.BRIDGE_TOOL.equals(tool);
     }
 
 

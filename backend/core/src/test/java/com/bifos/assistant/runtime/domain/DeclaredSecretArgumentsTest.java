@@ -36,6 +36,20 @@ class DeclaredSecretArgumentsTest {
 
 
     @Test
+    @DisplayName("이름과 값을 따로 담은 쌍과 두 칸 배열에서도 선언한 이름의 값을 가리고 다른 이름의 값은 둔다")
+    void masksNameValuePairs() {
+        for (String args : new String[] {
+            "{\"rows\":[{\"name\":\"approvalNumber\",\"value\":\"00112233\"}]}",
+            "{\"rows\":[{\"Key\":\"approval_number\",\"content\":{\"v\":\"00112233\"}}]}",
+            "{\"rows\":[[\"approvalNumber\",\"00112233\"]]}"}) {
+            assertThat(DeclaredSecretArguments.mask(args, DECLARED)).as(args).contains("[가림]").doesNotContain("00112233");
+        }
+        String other = "{\"rows\":[{\"name\":\"memo\",\"value\":\"점심\"},[\"memo\",\"저녁\"]]}";
+        assertThat(DeclaredSecretArguments.mask(other, DECLARED)).isEqualTo(other);
+    }
+
+
+    @Test
     @DisplayName("JSON 으로 끝까지 읽지 못한 인자는 통째로 가린다")
     void masksUnreadableArguments() {
         for (String args : new String[] {"{\"approvalNumber\":\"0011", "00112233", "{\"a\":1} 00112233", ""}) {

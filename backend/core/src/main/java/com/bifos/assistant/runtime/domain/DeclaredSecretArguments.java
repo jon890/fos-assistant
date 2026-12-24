@@ -17,7 +17,8 @@ import tools.jackson.databind.node.ObjectNode;
  * 플러그인이 비밀이라고 선언한 도구 인자를 가린다(ADR-20261225 / plugin-secret-arguments).
  *
  * <p>이름이 같은 칸을 배열과 객체 안까지 찾아 값을 통째로 {@link ToolDetailRedactor#HIDDEN} 으로 바꾼다. 길이와 앞뒤 글자는 남기지 않는다. 모델이 칸 이름을
- * {@code approval_number} 처럼 틀리게 적어 실패한 호출도 가리도록 밑줄과 하이픈, 대소문자를 무시하고 견준다.
+ * {@code approval_number} 처럼 틀리게 적어 실패한 호출도 가리도록 밑줄과 하이픈, 대소문자를 무시하고 견준다. 이름과 값을 따로 담는 쌍도 {@link ToolDetailRedactor}
+ * 와 같은 칸 이름으로 찾아 값을 가린다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class DeclaredSecretArguments {
@@ -52,14 +53,25 @@ final class DeclaredSecretArguments {
 
     private static JsonNode mask(JsonNode node, Set<String> names, int depth) {
         if (node.isObject()) {
+            boolean secretPair = node.properties().stream()
+                .anyMatch(entry -> ToolDetailRedactor.PAIR_NAME_KEYS.contains(entry.getKey().toLowerCase(Locale.ROOT))
+                    && declares(entry.getValue(), names));
             ObjectNode result = MAPPER.createObjectNode();
-            node.properties().forEach(entry -> result.set(entry.getKey(), names.contains(normalized(entry.getKey()))
-                ? MAPPER.getNodeFactory().stringNode(ToolDetailRedactor.HIDDEN)
-                : mask(entry.getValue(), names, depth)));
+            node.properties().forEach(entry -> {
+                boolean hide = names.contains(normalized(entry.getKey()))
+                    || secretPair && ToolDetailRedactor.PAIR_VALUE_KEYS.contains(entry.getKey().toLowerCase(Locale.ROOT));
+                result.set(entry.getKey(), hide
+                    ? MAPPER.getNodeFactory().stringNode(ToolDetailRedactor.HIDDEN)
+                    : mask(entry.getValue(), names, depth));
+            });
             return result;
         }
         if (node.isArray()) {
             ArrayNode result = MAPPER.createArrayNode();
+            if (node.size() == 2 && declares(node.get(0), names)) {
+                // ["approvalNumber", "값"] 처럼 이름과 값을 배열 두 칸에 담은 쌍이다.
+                return result.add(node.get(0)).add(ToolDetailRedactor.HIDDEN);
+            }
             node.forEach(value -> result.add(mask(value, names, depth)));
             return result;
         }
@@ -81,6 +93,12 @@ final class DeclaredSecretArguments {
         }
         String flat = normalized(text);
         return names.stream().anyMatch(flat::contains) ? ToolDetailRedactor.HIDDEN : text;
+    }
+
+
+    /** 이름을 담은 글이 선언한 이름인가. */
+    private static boolean declares(JsonNode name, Set<String> names) {
+        return name.isString() && names.contains(normalized(name.asString()));
     }
 
 

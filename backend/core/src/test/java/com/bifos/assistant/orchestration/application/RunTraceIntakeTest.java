@@ -138,15 +138,17 @@ class RunTraceIntakeTest {
 
 
     @Test
-    @DisplayName("선언을 찾지 못한 플러그인 도구, 뗀 플러그인의 도구, 중계 도구의 실패는 인자를 통째로 가린다")
+    @DisplayName("선언을 찾지 못한 플러그인 도구, 뗀 플러그인의 도구, 중계 도구의 실패는 인자와 오류 글을 통째로 가린다")
     void hidesAllArgumentsWithoutDeclaration() {
         when(secretArguments.of(anyString())).thenReturn(Optional.empty());
 
         for (String tool : List.of("mcp__mail__submit", "mcp__detached__submit", "tool_call")) {
-            List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith(tool,
+            List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L,
+                true, "tool_error", "Invalid input: received 00112233", STARTED, null,
                 "{\"merchant\":\"지어낸 가게\",\"approvalNumber\":\"00112233\"}"))));
 
             assertThat(captured().failedArguments()).as(tool).isEqualTo(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
+            assertThat(captured().errorSummary()).as(tool).isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
             assertThat(logs).as(tool).singleElement().asString()
                 .contains(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN).doesNotContain("00112233", "지어낸 가게");
         }
