@@ -859,6 +859,7 @@ public class LoginJudging {
      * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
      * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다. 유지 길이 대화 상자의 글도 본다(REQ7)</li>
      * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
+     * <li>판단이 간편 로그인 단추로도 고른 번호가 아니다. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않는다(스펙 REQ30)</li>
      * <li>인증번호 화면이면 {@link #requestBlock} 에 걸리지 않는다. 문자가 거듭 가지 않게 한다</li>
      * </ul>
      */
@@ -964,11 +965,21 @@ public class LoginJudging {
     }
 
 
+    /** 판단이 그 번호를 간편 로그인 단추로도 골랐는가. */
+    static boolean providerButton(LoginJudgment judgment, Integer n) {
+        return judgment.providers().stream().anyMatch(provider -> n.equals(provider.n()));
+    }
+
+
     /** 스스로 누를 단추를 막는 조건의 이름이다. 막는 것이 없으면 null 이다. */
     private String autoBlock(LoginEntry entry, LoginTab tab, LoginJudgment judgment, LoginScreenDigest digest, LoginScreenDigest.Element element,
         Integer auto, boolean afterScreen) {
         if (judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT) {
             return "consent";
+        }
+        if (providerButton(judgment, auto)) {
+            // 간편 로그인 단추는 기억한 제공자인지 확인하는 길(ProviderSteps)로만 누른다
+            return "provider_button";
         }
         if (entry.taken.getAsBoolean()) {
             return "taken";

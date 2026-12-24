@@ -296,7 +296,8 @@ public class BrowserRelogin {
         }
         List<LoginMethod.Option> buttons = LoginJudging.offered(base, judged.get()).stream().map(OfferedProvider::option).toList();
         List<LoginMethod.Option> remembered = buttons.stream().filter(button -> ReloginOrder.remembers(known, button)).toList();
-        if (remembered.isEmpty() && base.remembered != null && judgment.flow() != null && judgment.flow().auto() != null) {
+        if (remembered.isEmpty() && base.remembered != null && judgment.flow() != null && judgment.flow().auto() != null
+            && !LoginJudging.providerButton(judgment, judgment.flow().auto())) {
             // 기억한 단추가 접혀 있어 판단이 여는 탭을 골랐다. 새 로그인 탭에서 그 탭을 누른 뒤 같은 제공자의 단추를 찾는다(ProviderSteps.unfold)
             remembered = List.of(new LoginMethod.Option(known.name(), known.label(), known.providerSite()));
         }

@@ -179,6 +179,8 @@ class ProviderLoginsTest {
         final List<String> providers;
         /** 간편 로그인 단추가 접혀 있으면 그것을 여는 탭의 글이다. 접히지 않았으면 null 이다. */
         String tab;
+        /** 판단 대역이 간편 로그인 단추를 스스로 누를 단추로도 잘못 고르는 화면인가. */
+        boolean providerAsAuto;
 
 
         Page(String url, double origin, List<String> kinds, List<String> providers) {
@@ -356,6 +358,11 @@ class ProviderLoginsTest {
             String site = label.equals(LABEL) ? "momo-id.net" : label.equals("Continue with Zeta") ? "zeta-id.net" : "other-id.net";
             found.add("{\"n\": " + (page.kinds.size() + j) + ", \"site\": \"" + site + "\"}");
         }
+        if (page.providerAsAuto) {
+            int first = page.kinds.size();
+            return "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": " + (first + page.providers.size())
+                + ", \"providers\": [" + String.join(", ", found) + "], \"buttons\": [{\"n\": " + first + ", \"use\": \"continue\"}], \"auto\": " + first + "}";
+        }
         int username = page.kinds.indexOf("username");
         int password = page.kinds.indexOf("password");
         return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"passwordField\": "
@@ -397,6 +404,7 @@ class ProviderLoginsTest {
                 String url = movedLogin != null ? movedLogin : String.valueOf(request.get("url"));
                 Page opened = new Page(url, origins.incrementAndGet(), from.kinds, from.providers);
                 opened.tab = from.tab;
+                opened.providerAsAuto = from.providerAsAuto;
                 pages.put(tab, opened);
                 replaceTarget(tab, url);
                 yield served(tab, true);
@@ -2422,6 +2430,52 @@ class ProviderLoginsTest {
         assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    /** 화면에 없는 제공자를 기억해 둔다. */
+    private void rememberedElsewhere() {
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com",
+            new ReloginOrder.Row(true, false, LoginMethod.provider("없는로 로그인", "없는", "missing-id.net", List.of()).confirmedByUser(), 0));
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식이 화면에 없는데 판단이 다른 제공자의 단추를 스스로 누를 단추로도 고르면, 다시 로그인이 로그인 탭을 열지 않고 그 단추도 누르지 않는다")
+    void reloginNeverPressesOtherProviderAsAuto() {
+        rememberedElsewhere();
+        Page wrong = page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL));
+        wrong.providerAsAuto = true;
+        pages.put("STUCK", wrong);
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("사람 없이 다른 제공자의 단추를 누르지 않는다").isZero();
+        assertThat(service.requests(Action.OPEN)).isEmpty();
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+    }
+
+
+    @Test
+    @DisplayName("여는 탭을 누른 뒤 판단이 다른 제공자의 단추를 스스로 누를 단추로도 고르면, 여는 탭만 누르고 그 단추는 누르지 않는다")
+    void unfoldNeverPressesOtherProviderAsAuto() {
+        foldedProviders();
+        rememberedElsewhere();
+        onProviderPress = () -> {
+            Page now = pages.get(LOGIN_TAB);
+            Page opened = new Page(now.url, now.origin, now.kinds, List.of(LABEL));
+            opened.providerAsAuto = true;
+            pages.put(LOGIN_TAB, opened);
+        };
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
     }
 
 
