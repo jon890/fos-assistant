@@ -799,8 +799,7 @@ const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n
 
 /**
  * root 설정에 model 절이 없으면 운영과 같은 Codex 기본값을 앞에 더한다. 이미 있으면 건드리지 않는다.
- * 새 profile 은 root 의 model 절을 물려받는다. 없으면 profile 이 provider 없이 만들어져 실행마다
- * "Hermes is not connected to any AI provider" 로 끝난다(이 절이 생기기 전에 만든 데이터 자리가 그랬다).
+ * 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 기본 모델을 쓴다. root 자신의 실행이 이 절을 쓴다.
  */
 export function withRootModel(text: string): string {
   return /^model:/m.test(text) ? text : ROOT_MODEL + text;
@@ -1353,7 +1352,7 @@ export function envText(values: Record<string, string>): string {
  * 에이전트 profile 하나의 agent.log 에서 Control Plane MCP(fos-assistant) 연결의 마지막 상태를 읽는다.
  * 쉬게 두는 줄은 "parking" 을 쓰고, 다시 붙은 줄은 "revived", 붙은 줄은 "(<전송>): registered N tool(s)" 다.
  * 0개로 붙은 줄과 연결 실패 줄은 붙지 않은 것이다. 기록에 그 서버 줄이 없으면 unknown 이다.
- * 로그 문구는 hermes/tests/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
+ * 로그 문구는 hermes/tests/contract/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
  */
 export function fosMcpState(log: string): "connected" | "down" | "unknown" {
   let state: "connected" | "down" | "unknown" = "unknown";

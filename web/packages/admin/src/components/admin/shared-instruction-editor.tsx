@@ -144,7 +144,7 @@ function BodyForm({
       <p className="text-xs text-muted-foreground">
         {`늘어난 글은 ${scopes}마다 입력에 매번 들어가요.`}
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button
           disabled={busy || unchanged || blank}
           loading={busy}

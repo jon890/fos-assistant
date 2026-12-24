@@ -57,18 +57,20 @@ export function OverviewFailuresCard() {
               최근 7일 동안 실패한 실행이 없어요
             </p>
           ) : (
-            <ul aria-label="최근 실패" className="flex flex-col gap-1">
+            <ul aria-label="최근 실패" className="flex flex-col">
               {failures.recent.map((line) => (
                 <li key={line.id} data-testid="overview-failure">
                   {line.mine ? (
                     <Link
                       href={`/admin/executions/${line.id}`}
-                      className="block rounded-md px-2 py-1 hover:bg-accent"
+                      className="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-accent"
                     >
                       {lineText(line)}
                     </Link>
                   ) : (
-                    <span className="block px-2 py-1">{lineText(line)}</span>
+                    <span className="flex min-h-11 items-center px-2 py-1">
+                      {lineText(line)}
+                    </span>
                   )}
                 </li>
               ))}

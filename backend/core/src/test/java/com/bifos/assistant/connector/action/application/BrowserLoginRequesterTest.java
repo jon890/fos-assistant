@@ -33,6 +33,7 @@ import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -259,7 +260,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 (naver.com) 일을 맡겨 주세요.");
         verify(conversations, times(1)).post(anyLong(), anyString());
         verify(actions, never()).saveAndFlush(any());
     }
@@ -312,6 +313,28 @@ class BrowserLoginRequesterTest {
         assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
 
         verify(relogin).discard(OWNER.id(), wrong);
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트의 앞 카드를 새 카드로 바꾸지 못하면 다시 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void replaceFailureDiscardsTab() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(siteChanges.enabled()).thenReturn(true);
+        when(siteChanges.replaceSameSite(any(), any(), any())).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com")));
+        when(logins.site(OWNER.id(), open.publicId())).thenReturn(Optional.of("kakao.com"));
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(ApiException.class);
+
+        verify(siteChanges).replaceSameSite(eq(OWNER), eq(open), any());
+        verify(relogin).discard(OWNER.id(), code);
         verify(logins, never()).adopt(any(), anyLong(), any());
     }
 
@@ -757,11 +780,39 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("사이트 변경이 켜져 있으면 줄을 적기 전에 같은 등록 도메인의 로그인 화면 호스트를 인자 끝에 넣는다")
+    void writesLoginHostWhenScreenMatchesSite() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/nidlogin.login", "nid.naver.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).withLoginHost("nid.naver.com").json());
+    }
+
+
+    @Test
     @DisplayName("카드를 내기 전 판단이 막힘이 아니면 새 카드에 막힘을 남기지 않는다")
     void ordinaryFirstScreenDoesNotMarkCard() {
         requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.org", null);
 
         verify(logins, never()).siteBlocked(any(), anyLong());
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면의 등록 도메인이 카드 사이트와 다르면 인자 끝에 호스트를 넣지 않는다")
+    void omitsLoginHostWhenScreenSiteDiffers() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.google.com/", "accounts.google.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).json());
     }
 
 

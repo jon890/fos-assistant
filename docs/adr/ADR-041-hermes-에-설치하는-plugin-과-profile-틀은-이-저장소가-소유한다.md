@@ -4,6 +4,7 @@
 - **결정**: Control Plane 이 기대는 Hermes 쪽 코드를 이 저장소의 `hermes/` 에 둔다.
   대상은 대시보드 plugin `dashboard-profile-api`, MCP 호출 서명 plugin `fos-ctx`, 새 profile 설정 틀이다.
   운영 값(Control Plane MCP 주소, 커넥터 plugin 경로, 커넥터 실행 파일, 토큰)은 코드에 두지 않고 설치할 때 받는다.
+  커넥터는 묶음 루트의 경로 하나만 받고 그 바로 아래의 디렉터리를 대시보드 plugin 이 스스로 목록에 넣는다(2026-12-24 개정). 커넥터마다 경로를 환경 변수에 적던 방식은 새 커넥터를 머지할 때마다 운영 값을 고치고 컨테이너를 다시 만들게 했다. 다른 저장소의 커넥터와 운영자 값이 필요한 커넥터만 환경 변수에 적고, 같은 이름이면 환경 변수가 이긴다. 커넥터를 빼는 것은 배포가 디렉터리를 지우는 것으로 정한다.
   설치 묶음은 `hermes/bundle.sh` 가 만든다. 운영은 Control Plane 을 배포할 SHA 의 묶음을 설치하고, plugin 을 먼저 올린 뒤 Control Plane 을 올린다.
 - **맥락**: 이 저장소는 사용자가 여러 에이전트를 정의하고 연결해 거느리는 Hermes Control Plane 으로 공개한다.
   그런데 에이전트 만들기, 스킬 게시, env 쓰기, MCP 호출 서명이 모두 비공개 저장소의 plugin 에 있었다.

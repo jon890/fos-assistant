@@ -424,8 +424,8 @@ export function paymentHandoff(need: HandoffNeed): boolean {
 
 type S = components["schemas"];
 
-/** 위 화면 타입이 계약의 넘기기 카드 칸을 모두 받는지 타입 검사가 본다 */
+/** 위 화면 타입이 계약의 넘기기 카드 칸을 모두 받는지 타입 검사가 본다. publicSiteName 은 지금 웹이 그리지 않아 화면 타입에 없고, 칸 이름만 여기 둔다. */
 export const HANDOFF_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["HandoffView"], Handoff>,
   SameValues<NonNullable<S["HandoffView"]["closedReason"]>, LoginClosedReason>,
-] = [{}, true];
+] = [{ publicSiteName: undefined as never }, true];
