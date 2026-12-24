@@ -138,8 +138,10 @@ test("failure 와 timed_out 만 이슈로 모으고 취소와 건너뜀은 모�
 
 test("서버 없는 spec 의 실패는 보고서가 적은 폭으로 모으고 보고서가 없어도 남긴다", async () => {
   const jobs = [{ name: "browser-pure", conclusion: "failure" }];
-  const pure: any = report();
-  pure.suites[0].suites[0].specs[0].tests[0].projectName = "mobile";
+  const pure = report();
+  Object.assign(pure.suites[0].suites[0].specs[0].tests[0], {
+    projectName: "mobile",
+  });
   const read: string[] = [];
   const failures = await collectJobFailures(jobs, async (filename: string) => {
     read.push(filename);
@@ -147,14 +149,20 @@ test("서버 없는 spec 의 실패는 보고서가 적은 폭으로 모으고 �
   });
   assert.deepEqual(read, ["browser-report-pure.json"]);
   assert.deepEqual(
-    failures.map((failure: any) => [failure.file, failure.project]),
+    failures.map((failure: { file: string; project: string }) => [
+      failure.file,
+      failure.project,
+    ]),
     [["chat.spec.ts", "mobile"]],
   );
   const missing = await collectJobFailures(jobs, async () => {
     throw new Error("missing");
   });
   assert.deepEqual(
-    missing.map((failure: any) => [failure.file, failure.project]),
+    missing.map((failure: { file: string; project: string }) => [
+      failure.file,
+      failure.project,
+    ]),
     [["pure-setup", "pure"]],
   );
 });
