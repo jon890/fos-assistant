@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   candidateOffer,
+  conflictReason,
   consentText,
   defaultReason,
   effectivePrice,
@@ -464,8 +465,101 @@ test("합계 읽기는 고른 조합을 읽지 않았을 때만 두고 함께 �
   assert.equal(unread(none, { pointsKrw: 0, cardId: null }), true);
   assert.equal(shownTotal(choice, { pointsKrw: 0, cardId: CARD2 }), undefined);
   assert.equal(shownTotal(choice, { pointsKrw: 0, cardId: CARD }), 18000);
-  const chosen = gift({ stage: "CHOSEN", orderTotalKrw: 18000 });
-  assert.equal(shownTotal(chosen, { pointsKrw: 0, cardId: CARD2 }), 18000);
+});
+
+test("맡긴 카드는 다시 열어 제출한 뒤 닫히거나 만료돼도 조합의 18,000원이 아니라 서버가 확정한 19,400원을 보인다", () => {
+  for (const stage of ["CHOSEN", "CLOSED", "EXPIRED"]) {
+    const choice = gift({
+      stage,
+      committed: true,
+      cardId: CARD,
+      orderTotalKrw: 19400,
+      chargeKrw: 19400,
+    });
+    assert.equal(shownTotal(choice, pickOf(choice, {})), 19400, stage);
+  }
+});
+
+test("조합을 읽지 않은 옛 카드도 맡긴 뒤 닫히면 확정한 합계를 보인다", () => {
+  const choice = gift({
+    stage: "CLOSED",
+    committed: true,
+    cardId: CARD,
+    orderTotalKrw: 18900,
+    chargeKrw: 18900,
+    conditions: { ...conditions, combinations: undefined },
+  });
+  assert.equal(shownTotal(choice, pickOf(choice, {})), 18900);
+});
+
+test("맡기지 않고 닫힌 카드는 카드 할인을 빼지 않은 기준 합계를 확정한 금액처럼 보이지 않는다", () => {
+  const choice = gift({ stage: "CLOSED", cardId: CARD });
+  assert.equal(shownTotal(choice, pickOf(choice, {})), 18000);
+  assert.equal(shownTotal(choice, { pointsKrw: 0, cardId: CARD2 }), undefined);
+});
+
+/** 가상카드는 포인트 3,200원만 함께 쓸 수 없다고 읽었고 다른 금액은 읽지 않았다. 다른카드는 3,200원을 쓸 수 있다 */
+const partial = () =>
+  gift({
+    cardId: CARD,
+    conditions: {
+      ...conditions,
+      balanceKrw: 3200,
+      usableKrw: 3200,
+      combinations: [
+        { pointsKrw: 0, ...FAMILY },
+        { cardId: CARD, pointsKrw: 3200, unavailableReason: WHY },
+        {
+          cardId: CARD2,
+          pointsKrw: 3200,
+          discountKrw: 0,
+          orderTotalKrw: 20000,
+        },
+      ],
+    },
+  });
+
+test("고른 포인트 금액만 함께 쓸 수 없다고 읽었으면 그 까닭과 포인트를 줄이거나 카드를 바꾼 가능한 조합을 보인다", () => {
+  const choice = partial();
+  const pick = pickOf(choice, { pointsKrw: 3200 });
+  assert.deepEqual(pick, { pointsKrw: 3200, cardId: CARD });
+  assert.equal(conflictReason(choice, pick), WHY);
+  assert.deepEqual(otherCombinations(choice, pick), [
+    {
+      label: "가상카드 •••• 1234",
+      pointsKrw: 0,
+      orderTotalKrw: 18000,
+      chargeKrw: 18000,
+    },
+    {
+      label: "다른카드 •••• 5678",
+      pointsKrw: 3200,
+      orderTotalKrw: 20000,
+      chargeKrw: 16800,
+    },
+  ]);
+});
+
+test("기억한 포인트가 그 금액만 함께 쓸 수 없어 0원으로 비워졌어도 어느 금액이 왜 안 되는지와 포인트를 쓸 수 있는 조합을 보인다", () => {
+  const choice = partial();
+  const pick = pickOf(choice, {});
+  assert.deepEqual(pick, { pointsKrw: 0, cardId: CARD });
+  assert.equal(conflictReason(choice, pick), `포인트 3,200원: ${WHY}`);
+  assert.deepEqual(
+    otherCombinations(choice, pick).map((row) => [row.label, row.pointsKrw]),
+    [["다른카드 •••• 5678", 3200]],
+  );
+});
+
+test("함께 쓸 수 있거나 아직 읽지 않은 포인트에는 안 되는 까닭을 보이지 않는다", () => {
+  const choice = partial();
+  for (const pick of [
+    { pointsKrw: 3200, cardId: CARD2 },
+    { pointsKrw: 1000, cardId: CARD },
+  ]) {
+    assert.equal(conflictReason(choice, pick), null);
+    assert.deepEqual(otherCombinations(choice, pick), []);
+  }
 });
 
 test("모양이 틀렸거나 목록에 없는 카드의 조합은 다른 조합으로 바꾸지 않고 버린다", () => {

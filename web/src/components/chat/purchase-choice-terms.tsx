@@ -4,15 +4,18 @@ import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  conflictReason,
   defaultReason,
   discountConsents,
   discountOf,
   otherCombinations,
   rewardOf,
   type ChangedPick,
+  type OtherCombination,
 } from "@/lib/choice-benefit";
 import {
   chargeOf,
+  combinationOf,
   pointsBlocked,
   pointsLimit,
   totalOf,
@@ -26,7 +29,8 @@ import { ConsentLines, RewardLines } from "./purchase-choice-benefit";
  * 마지막 카드의 결제 조건이다(스펙 「마지막 선택」). 배송지 이름, 배송비와 할인을 반영한 주문 합계, 포인트 사용액(0원, 일부, 전액),
  * 가린 등록 카드, 카드 청구액을 보인다. 지원하지 않는 항목은 생략한다. 포인트를 전액 쓰면 카드를 고르지 않는다. 그 아래에 고른 카드와
  * 포인트에서 읽은 적립과 체감가를 보인다. 체감가는 포인트를 쓰기 전 주문 합계로 계산하고 결제 금액으로 보내지 않는다. 할인과 합계는 고른
- * 카드와 포인트에서 읽은 값만 보이고, 읽지 않은 조합이면 금액을 숨긴다. 카드와 함께 쓸 수 없는 포인트는 입력 대신 까닭과 다른 조합을 보인다.
+ * 카드와 포인트에서 읽은 값만 보이고, 읽지 않은 조합이면 금액을 숨긴다. 포인트를 얼마를 써도 카드와 함께 쓸 수 없으면 입력 대신, 고른
+ * 금액만 안 되면 입력 아래에 까닭과 가능한 조합을 보인다.
  */
 export function PurchaseChoiceTerms({
   choice,
@@ -48,6 +52,7 @@ export function PurchaseChoiceTerms({
   const charge = chargeOf(choice, pick);
   const buying = choice.intent === "BUY";
   const blocked = pointsBlocked(choice, pick.cardId);
+  const conflict = blocked === null ? conflictReason(choice, pick) : null;
   const others = otherCombinations(choice, pick);
   const reason = defaultReason(choice, pick);
   const reward = total === null ? null : rewardOf(choice, pick);
@@ -74,7 +79,9 @@ export function PurchaseChoiceTerms({
         <Row name="주문 합계" testId="purchase-choice-order-total">
           {total === null ? (
             <span className="text-muted-foreground">
-              아직 확인하지 못했어요.
+              {combinationOf(choice, pick) === null
+                ? "아직 확인하지 못했어요."
+                : "이 조합으로는 결제할 수 없어요."}
             </span>
           ) : (
             won(total)
@@ -83,16 +90,7 @@ export function PurchaseChoiceTerms({
         {buying && terms.pointsSupported && blocked !== null ? (
           <Row name="포인트" testId="purchase-choice-points-blocked">
             <p className="break-words">{blocked}</p>
-            {others.map((row) => (
-              <p
-                key={row.label}
-                className="break-words text-muted-foreground"
-                data-testid="purchase-choice-other-combination"
-              >
-                {row.label}: 포인트 {won(row.pointsKrw)}을 쓰면 주문 합계{" "}
-                {won(row.orderTotalKrw)}, 카드 청구 {won(row.chargeKrw)}
-              </p>
-            ))}
+            <OtherCombinations rows={others} />
           </Row>
         ) : buying && terms.pointsSupported ? (
           <Row name="포인트">
@@ -106,6 +104,12 @@ export function PurchaseChoiceTerms({
               disabled={disabled}
               onChange={(pointsKrw) => onChange({ pointsKrw })}
             />
+          </Row>
+        ) : null}
+        {conflict !== null ? (
+          <Row name="안 되는 조합" testId="purchase-choice-conflict">
+            <p className="break-words">{conflict}</p>
+            <OtherCombinations rows={others} />
           </Row>
         ) : null}
         {buying && terms.cardsSupported && charge !== 0 ? (
@@ -140,6 +144,23 @@ export function PurchaseChoiceTerms({
       />
     </>
   );
+}
+
+/** 함께 쓸 수 없는 까닭 아래에 두는 가능한 조합이다 */
+function OtherCombinations({ rows }: { rows: OtherCombination[] }) {
+  return rows.map((row) => (
+    <p
+      key={row.label}
+      className="break-words text-muted-foreground"
+      data-testid="purchase-choice-other-combination"
+    >
+      {row.label}:{" "}
+      {row.pointsKrw === 0
+        ? "포인트를 쓰지 않으면"
+        : `포인트 ${won(row.pointsKrw)}을 쓰면`}{" "}
+      주문 합계 {won(row.orderTotalKrw)}, 카드 청구 {won(row.chargeKrw)}
+    </p>
+  ));
 }
 
 function Row({

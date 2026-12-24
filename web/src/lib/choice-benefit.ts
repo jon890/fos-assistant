@@ -9,6 +9,7 @@ import {
   selectableOption,
   usablePoints,
   variantGroups,
+  won,
   type ChoiceCandidate,
   type ChoiceComparison,
   type ChoicePick,
@@ -234,7 +235,33 @@ export function defaultReason(
     : null;
 }
 
-/** 고른 카드로 포인트를 쓸 수 없을 때 보일, 합계를 읽은 다른 조합이다 */
+/**
+ * 고른 카드와 포인트를 함께 쓸 수 없는 까닭이다. 서버가 함께 쓸 수 없는 기본 포인트를 0원으로 비웠으면 고른 값에는 까닭이 없으므로, 쓸 수 있다고
+ * 읽은 포인트가 없는 카드에서는 안 된다고 읽은 가장 큰 금액과 그 까닭을 준다.
+ */
+export function conflictReason(
+  choice: LastChoice,
+  pick: ChoicePick,
+): string | null {
+  const reasonAt = (pointsKrw: number) =>
+    combinationOf(choice, { pointsKrw, cardId: pick.cardId })
+      ?.unavailableReason;
+  const picked = reasonAt(pick.pointsKrw);
+  if (picked !== undefined) return picked;
+  if (pick.pointsKrw > 0 || readPoints(choice, pick.cardId).length > 0)
+    return null;
+  const amounts = (choice.conditions?.combinations ?? [])
+    .map((row) => row.pointsKrw ?? 0)
+    .filter((pointsKrw) => pointsKrw > 0)
+    .sort((left, right) => right - left);
+  for (const pointsKrw of amounts) {
+    const reason = reasonAt(pointsKrw);
+    if (reason !== undefined) return `포인트 ${won(pointsKrw)}: ${reason}`;
+  }
+  return null;
+}
+
+/** 고른 카드와 포인트를 함께 쓸 수 없을 때 보일, 합계를 읽은 다른 조합이다 */
 export type OtherCombination = {
   label: string;
   pointsKrw: number;
@@ -242,15 +269,25 @@ export type OtherCombination = {
   chargeKrw: number;
 };
 
-/** 고른 카드와 포인트가 함께 되지 않으면 포인트를 쓸 수 있는 다른 카드를 보인다. 카드마다 포인트를 가장 많이 쓰는, 예산 안에서 읽은 조합만이다 */
+/**
+ * 고른 카드와 포인트가 함께 되지 않으면 가능한 조합을 카드마다 하나씩 보인다. 예산 안에서 읽은 조합 가운데 포인트를 가장 많이 쓰는 것이다.
+ * 지금 고른 금액이 안 되는 것이면 같은 카드의 다른 금액과 포인트를 쓰지 않는 조합도 넣는다.
+ */
 export function otherCombinations(
   choice: LastChoice,
   pick: ChoicePick,
 ): OtherCombination[] {
-  if (pointsBlocked(choice, pick.cardId) === null) return [];
+  if (
+    pointsBlocked(choice, pick.cardId) === null &&
+    conflictReason(choice, pick) === null
+  )
+    return [];
+  const refused = combinationOf(choice, pick)?.unavailableReason !== undefined;
   return (choice.conditions?.cards ?? []).flatMap(({ id, label }) => {
-    if (id === pick.cardId) return [];
-    for (const pointsKrw of readPoints(choice, id)) {
+    for (const pointsKrw of [
+      ...readPoints(choice, id),
+      ...(refused ? [0] : []),
+    ]) {
       const total = combinationOf(choice, {
         pointsKrw,
         cardId: id,

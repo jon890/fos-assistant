@@ -212,12 +212,11 @@ export function chargeOf(
   return total === null ? null : total - pick.pointsKrw;
 }
 
-/** 카드 이름 옆에 보일 합계다. 맡긴 뒤에는 서버가 확정한 합계를, 고르는 중에는 고른 조합의 합계를 쓴다 */
+/** 상품 이름 옆에 보일 합계다. 맡긴 카드는 닫히거나 만료돼도 서버가 확정한 합계를, 맡기기 전에는 고른 조합의 합계를 쓴다 */
 export function shownTotal(choice: LastChoice, pick: ChoicePick) {
-  const settled =
-    ["CHOSEN", "PRICE", "DECLINED"].includes(choice.stage) ||
-    choice.change !== undefined;
-  return settled ? choice.orderTotalKrw : (totalOf(choice, pick) ?? undefined);
+  return choice.committed
+    ? choice.orderTotalKrw
+    : (totalOf(choice, pick) ?? undefined);
 }
 
 /** 조건은 읽었지만 고른 조합의 합계를 읽지 않아 비서에게 다시 읽게 할 수 있는가. 고른 것이 없으면 물을 조합도 없다 */
@@ -466,6 +465,7 @@ export function safeLastChoice(value: unknown): LastChoice {
     ...(quantity(item.requestedQuantity)
       ? { requestedQuantity: item.requestedQuantity as number }
       : {}),
+    ...(item.committed === true ? { committed: true } : {}),
     ...(consents.length ? { consents } : {}),
   };
 }
