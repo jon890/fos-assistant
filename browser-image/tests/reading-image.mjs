@@ -90,12 +90,9 @@ try {
     frameId: frameTree.frame.id,
     worldName: "probe-reference",
   });
-  // 호스트에서 만든 식과 이미지 안에서 사용하는 상한도 같아야 한다.
-  assert.ok(process.env.PROBE_REFERENCE.includes(JSON.stringify(limits)));
-  const expected = await page.evaluate(
-    process.env.PROBE_REFERENCE,
-    executionContextId,
-  );
+  // PROBE_REFERENCE 는 호스트에서 만든 식이고 probe.ts 가 이 파일 앞에 상수로 붙인다. 이미지 안에서 사용하는 상한도 같아야 한다.
+  assert.ok(PROBE_REFERENCE.includes(JSON.stringify(limits)));
+  const expected = await page.evaluate(PROBE_REFERENCE, executionContextId);
   const read = await call("screen.read", rules);
   assert.equal(read.code, undefined);
   assert.equal(read.result.tabId, target.id);

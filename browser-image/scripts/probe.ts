@@ -1112,21 +1112,21 @@ function main(): number {
     if (siteDisplay.login_site_display !== true)
       problems.push("login site display did not run");
     emit(siteDisplay);
+    const reference = pageExpression({ op: "read", fieldValues: true });
+    // 읽기 스크립트는 Linux 가 인자와 환경 변수 하나에 허용하는 길이(128KiB)를 넘으므로 표준 입력의 상수로 넘긴다
     const readingProbe =
       client +
+      `const PROBE_REFERENCE = ${JSON.stringify(reference)};\n` +
       readFileSync(
         new URL("../tests/reading-image.mjs", import.meta.url),
         "utf8",
       );
-    const reference = pageExpression({ op: "read", fieldValues: true });
     const reading = JSON.parse(
       docker(
         [
           ...mixed,
           "-e",
           `PROBE_KEY=${key}`,
-          "-e",
-          `PROBE_REFERENCE=${reference}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
           identifier,
