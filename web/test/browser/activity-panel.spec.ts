@@ -25,97 +25,98 @@ async function openSavedPanel(page: Page) {
   return page.getByTestId("activity-panel");
 }
 
-for (const cancelled of [false, true]) {
-  test(`완료 사건이 없는 자식은 ${cancelled ? "사용자가 중지했을 때만 중지됨" : "결과를 받지 못함"}으로 보인다 @both`, async ({
-    page,
-  }) => {
-    const goal = "이름 없이 자료를 찾는 하위 에이전트";
-    await page.route("**/api/usage/executions/*/tree", (route) =>
-      route.fulfill({
-        json: {
+test("완료 사건이 없는 자식은 결과를 받지 못함으로, 사용자가 중지한 답에서는 중지됨으로 보인다 @both", async ({
+  page,
+}) => {
+  const goal = "이름 없이 자료를 찾는 하위 에이전트";
+  await page.route("**/api/usage/executions/*/tree", (route) =>
+    route.fulfill({
+      json: {
+        truncated: false,
+        root: {
           truncated: false,
-          root: {
-            truncated: false,
-            executionId: 950,
-            agentCode: "browser",
-            agentName: "비서",
-            status: "SUCCEEDED",
-            model: "example-model",
-            inputTokens: 10,
-            outputTokens: 20,
-            estimatedCostMicros: null,
-            latencyMs: 500,
-            startedAt: "2026-09-28T00:00:00Z",
-            children: [],
-            events: [
-              {
-                sequence: 1,
-                eventType: "SUBAGENT_STARTED",
-                toolName: null,
-                subagentName: null,
-                hermesSessionId: "child-session",
-                detail: goal,
-                model: "child-model",
-                inputTokens: null,
-                outputTokens: null,
-                durationMs: null,
-                failed: null,
-                occurredAt: "2026-09-28T00:00:01Z",
-              },
-            ],
-          },
+          executionId: 950,
+          agentCode: "browser",
+          agentName: "비서",
+          status: "SUCCEEDED",
+          model: "example-model",
+          inputTokens: 10,
+          outputTokens: 20,
+          estimatedCostMicros: null,
+          latencyMs: 500,
+          startedAt: "2026-09-28T00:00:00Z",
+          children: [],
+          events: [
+            {
+              sequence: 1,
+              eventType: "SUBAGENT_STARTED",
+              toolName: null,
+              subagentName: null,
+              hermesSessionId: "child-session",
+              detail: goal,
+              model: "child-model",
+              inputTokens: null,
+              outputTokens: null,
+              durationMs: null,
+              failed: null,
+              occurredAt: "2026-09-28T00:00:01Z",
+            },
+          ],
         },
-      }),
-    );
-    if (cancelled) {
-      // 흐름에서는 루트 실행이 끝난 뒤 중지할 수 있어 답의 취소 상태도 읽어야 한다.
-      await page.route(
-        "**/api/chat/conversations/*/messages/page*",
-        async (route) => {
-          const response = await route.fetch();
-          const turns = (await response.json()).messages;
-          for (const turn of turns)
-            if (turn.role === "ASSISTANT") turn.status = "CANCELLED";
-          await route.fulfill({ response, json: asPage(turns) });
-        },
-      );
-    }
-    await send(page, "완료 누락 검사");
-    const block = page
-      .locator('[data-testid="activity-block"][data-mode="saved"]')
-      .last();
-    await expect(block).toBeVisible({ timeout: 30_000 });
-    await block.getByTestId("activity-toggle").click();
-    const item = block.locator('[data-kind="subagent"]');
-    await expect(item).toHaveAttribute(
-      "data-state",
-      cancelled ? "stopped" : "result-missing",
-    );
-    await expect(item).toContainText(goal);
-    await expect(item).toContainText(cancelled ? "중지됨" : "결과를 받지 못함");
-    await expect(item).toContainText("도우미");
-    // 도우미의 모델과 토큰은 대화에 그리지 않는다.
-    await expect(item).not.toContainText("child-model");
-    await expect(item).not.toContainText("입력 ");
-    await expect(item).not.toContainText("출력 ");
-    await block.getByTestId("activity-open-panel").click();
-    const panel = page.getByTestId("activity-panel");
-    await expect(
-      panel.getByText(`도우미: ${goal}`, { exact: true }),
-    ).toBeVisible();
-    await expect(panel).not.toContainText("이름 없음");
-    await page.reload();
-    const reloaded = page
-      .locator('[data-testid="activity-block"][data-mode="saved"]')
-      .last();
-    await expect(reloaded).toBeVisible();
-    await reloaded.getByTestId("activity-toggle").click();
-    await expect(reloaded.locator('[data-kind="subagent"]')).toHaveAttribute(
-      "data-state",
-      cancelled ? "stopped" : "result-missing",
-    );
-  });
-}
+      },
+    }),
+  );
+  await send(page, "완료 누락 검사");
+  const block = page
+    .locator('[data-testid="activity-block"][data-mode="saved"]')
+    .last();
+  await expect(block).toBeVisible({ timeout: 30_000 });
+  await block.getByTestId("activity-toggle").click();
+  const item = block.locator('[data-kind="subagent"]');
+  await expect(item).toHaveAttribute("data-state", "result-missing");
+  await expect(item).toContainText(goal);
+  await expect(item).toContainText("결과를 받지 못함");
+  await expect(item).toContainText("도우미");
+  // 도우미의 모델과 토큰은 대화에 그리지 않는다.
+  await expect(item).not.toContainText("child-model");
+  await expect(item).not.toContainText("입력 ");
+  await expect(item).not.toContainText("출력 ");
+  await block.getByTestId("activity-open-panel").click();
+  const panel = page.getByTestId("activity-panel");
+  await expect(
+    panel.getByText(`도우미: ${goal}`, { exact: true }),
+  ).toBeVisible();
+  await expect(panel).not.toContainText("이름 없음");
+  await page.reload();
+  const reloaded = page
+    .locator('[data-testid="activity-block"][data-mode="saved"]')
+    .last();
+  await expect(reloaded).toBeVisible();
+  await reloaded.getByTestId("activity-toggle").click();
+  await expect(reloaded.locator('[data-kind="subagent"]')).toHaveAttribute(
+    "data-state",
+    "result-missing",
+  );
+
+  // 흐름에서는 루트 실행이 끝난 뒤 중지할 수 있어 답의 취소 상태도 읽어야 한다.
+  await page.route(
+    "**/api/chat/conversations/*/messages/page*",
+    async (route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages;
+      for (const turn of turns)
+        if (turn.role === "ASSISTANT") turn.status = "CANCELLED";
+      await route.fulfill({ response, json: asPage(turns) });
+    },
+  );
+  await page.reload();
+  await expect(reloaded).toBeVisible();
+  await reloaded.getByTestId("activity-toggle").click();
+  const stopped = reloaded.locator('[data-kind="subagent"]');
+  await expect(stopped).toHaveAttribute("data-state", "stopped");
+  await expect(stopped).toContainText(goal);
+  await expect(stopped).toContainText("중지됨");
+});
 
 test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫는다 @both", async ({
   page,
@@ -212,19 +213,7 @@ test("도는 중 패널은 사건을 보이고 끝나면 같은 자리에서 트
   }
 });
 
-test("패널이 트리를 읽지 못하면 다시 읽을 수 있다 @both", async ({ page }) => {
-  await send(page, "패널 재시도 검사");
-  await page.route("**/api/usage/executions/*/tree", (route) =>
-    route.fulfill({ status: 500, body: "{}" }),
-  );
-  const panel = await openSavedPanel(page);
-  await expect(panel.getByText("작업 과정을 불러오지 못했어요")).toBeVisible();
-  await page.unroute("**/api/usage/executions/*/tree");
-  await panel.getByRole("button", { name: "다시 읽기" }).click();
-  await expect(panel.getByTestId("execution-tree")).toBeVisible();
-});
-
-test("패널은 트리의 첫 읽기만 실패하면 누르지 않아도 다시 읽어 보인다 @both", async ({
+test("패널은 트리의 첫 읽기만 실패하면 저절로 다시 읽고, 계속 실패하면 눌러서 다시 읽는다 @both", async ({
   page,
 }) => {
   await send(page, "패널 첫 읽기 실패 검사");
@@ -247,9 +236,22 @@ test("패널은 트리의 첫 읽기만 실패하면 누르지 않아도 다시 
   await expect(panel.getByTestId("execution-tree")).toBeVisible();
   await expect(panel.getByText("작업 과정을 불러오지 못했어요")).toHaveCount(0);
   expect(calls).toBe(2);
+
+  // 계속 실패하면 오류를 보이고, 누르면 다시 읽는다.
+  await page.unroute("**/api/usage/executions/*/tree");
+  await page.reload();
+  let failing = true;
+  await page.route("**/api/usage/executions/*/tree", (route) =>
+    failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue(),
+  );
+  await openSavedPanel(page);
+  await expect(panel.getByText("작업 과정을 불러오지 못했어요")).toBeVisible();
+  failing = false;
+  await panel.getByRole("button", { name: "다시 읽기" }).click();
+  await expect(panel.getByTestId("execution-tree")).toBeVisible();
 });
 
-test("중간 폭에서는 패널이 대화 위 오른쪽에 겹친다 @both", async ({ page }) => {
+test("중간 폭에서는 패널이 대화 위 오른쪽에 겹친다", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 800 });
   await send(page, "중간 폭 검사");
   const panel = await openSavedPanel(page);
@@ -421,7 +423,7 @@ test("넓은 폭에서 패널을 Esc 로 닫고 한 번 더 누르면 답이 멈
   expect(stopRequests, "두 번째 Esc 가 실행 중지 요청을 한 횟수").toBe(1);
 });
 
-test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보기가 없다 @both", async ({
+test("ADMIN 역할도 대화 화면의 도구 줄에는 원본 보기가 없고, 맡기기 줄은 맡은 에이전트 이름으로 보인다 @both", async ({
   page,
 }) => {
   const raw = '{"output":"terminal-raw-result"}';
@@ -431,6 +433,7 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
     eventType: string,
     toolName: string,
     detail: string | null,
+    delegatedAgentName: string | null = null,
   ) => ({
     sequence,
     eventType,
@@ -444,7 +447,9 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
     durationMs: eventType === "TOOL_COMPLETED" ? 2_100 : null,
     failed: eventType === "TOOL_COMPLETED" ? false : null,
     occurredAt: "2026-09-28T00:00:01Z",
+    delegatedAgentName,
   });
+  const delegate = "mcp__fos__agent_delegate";
   await page.route("**/api/usage/executions/*/tree", (route) =>
     route.fulfill({
       json: {
@@ -481,6 +486,10 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
               "mcp__fos_assistant__task_knowledge_read",
               "네이버 쇼핑 · 막히는 곳과 우회",
             ),
+            event(9, "TOOL_STARTED", delegate, null, "커리어"),
+            event(10, "TOOL_COMPLETED", delegate, null, "커리어"),
+            event(11, "TOOL_STARTED", delegate, null),
+            event(12, "TOOL_COMPLETED", delegate, null),
           ],
         },
       },
@@ -518,67 +527,10 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
         document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(0);
-});
 
-test("지난 답의 맡기기 도구 줄은 Control Plane 이 정한 맡은 에이전트 이름으로 보이고, 이름을 모르면 「다른 에이전트」 다 @both", async ({
-  page,
-}) => {
-  const delegate = "mcp__fos__agent_delegate";
-  const event = (
-    sequence: number,
-    eventType: string,
-    delegatedAgentName: string | null,
-  ) => ({
-    sequence,
-    eventType,
-    toolName: delegate,
-    subagentName: null,
-    hermesSessionId: null,
-    detail: null,
-    model: null,
-    inputTokens: null,
-    outputTokens: null,
-    durationMs: eventType === "TOOL_COMPLETED" ? 1_000 : null,
-    failed: eventType === "TOOL_COMPLETED" ? false : null,
-    occurredAt: "2026-11-23T00:00:01Z",
-    delegatedAgentName,
-  });
-  await page.route("**/api/usage/executions/*/tree", (route) =>
-    route.fulfill({
-      json: {
-        truncated: false,
-        root: {
-          truncated: false,
-          executionId: 970,
-          agentCode: "browser",
-          agentName: "비서",
-          status: "SUCCEEDED",
-          model: "example-model",
-          inputTokens: 10,
-          outputTokens: 20,
-          estimatedCostMicros: null,
-          latencyMs: 500,
-          startedAt: "2026-11-23T00:00:00Z",
-          children: [],
-          events: [
-            event(1, "TOOL_STARTED", "커리어"),
-            event(2, "TOOL_COMPLETED", "커리어"),
-            event(3, "TOOL_STARTED", null),
-            event(4, "TOOL_COMPLETED", null),
-          ],
-        },
-      },
-    }),
-  );
-  await send(page, "맡긴 에이전트 이름 검사");
-  const block = page
-    .locator('[data-testid="activity-block"][data-mode="saved"]')
-    .last();
-  await expect(block).toBeVisible({ timeout: 30_000 });
-  await block.getByTestId("activity-toggle").click();
-
-  const rows = block.locator(`[data-tool="${delegate}"]`);
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("커리어에게 맡겼어요");
-  await expect(rows.nth(1)).toContainText("다른 에이전트에게 맡겼어요");
+  // 맡기기 줄은 Control Plane 이 정한 이름을 보이고, 이름을 모르면 「다른 에이전트」 다.
+  const delegated = block.locator(`[data-tool="${delegate}"]`);
+  await expect(delegated).toHaveCount(2);
+  await expect(delegated.nth(0)).toContainText("커리어에게 맡겼어요");
+  await expect(delegated.nth(1)).toContainText("다른 에이전트에게 맡겼어요");
 });

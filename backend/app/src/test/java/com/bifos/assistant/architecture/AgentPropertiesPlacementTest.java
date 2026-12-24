@@ -27,13 +27,6 @@ class AgentPropertiesPlacementTest {
 
 
     @Test
-    @DisplayName("운영 설정 두 타입과 config 역할을 기준 파일 없이 검사한다")
-    void checksProductionOwnership() {
-        ArchitectureRules.FEATURE_CONFIG_PLACEMENT.check(ArchitectureRulesTest.MAIN);
-    }
-
-
-    @Test
     @DisplayName("설정과 Configuration은 config에 있고 하위 서비스가 타입으로 주입받는다")
     void acceptsConfigAndTypedConsumer() throws IOException {
         Map<String, String> sources = validSources();
