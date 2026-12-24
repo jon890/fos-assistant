@@ -57,8 +57,7 @@ public class HandoffLoginDisplays {
         Snapshot snapshot = choose(userId, handoffId, original, account, state.step() == LoginStep.JUDGING);
         if (providerSite != null) {
             LoginSiteDisplay shown = visible(snapshot.providers().get(providerSite), snapshot.providerHosts().get(providerSite), account);
-            provider = new Provider(providerSite, provider.siteName(), provider.name(), shown.faviconDataUri(),
-                LoginCardState.publishedName(shown.name(), provider.siteName()));
+            provider = provider.withDisplay(shown.faviconDataUri(), LoginCardState.publishedName(shown.name(), provider.siteName()));
         }
         LoginSiteDisplay shown = visible(snapshot.display(), snapshot.host(), original);
         return state.withDisplay(shown.name(), shown.faviconDataUri(), provider);

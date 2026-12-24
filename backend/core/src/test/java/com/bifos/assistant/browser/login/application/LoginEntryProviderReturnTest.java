@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -125,5 +126,47 @@ class LoginEntryProviderReturnTest {
         LoginJudgeAsk known = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
         assertThat(known.pressedProvider()).isNull();
         assertThat(known.providerSite()).isEqualTo("momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("고른 단추의 서비스와 다른 도메인이 열렸거나 단추의 도메인을 모르면 카드가 실제 도메인을 보이게 하고 판단에도 누른 단추를 계속 알린다")
+    void unconfirmedAccountSiteIsShownAndKeptInAsk() {
+        for (String pressed : new String[] {"kakao.com", null}) {
+            accountStep();
+            entry.provider = new ProviderStage(new LoginMethod.Option("카카오", "카카오 로그인", pressed), List.of(), 1.0, true);
+            entry.provider.account = new LoginTab("POPUP", "login.example.org", () -> {
+            }, null);
+            entry.provider.accountSite = "example.org";
+
+            LoginCardState.Provider shown = LoginCards.state(entry, null).provider();
+
+            assertThat(shown.confirmSite()).as(pressed).isTrue();
+            assertThat(shown.site()).isEqualTo("example.org");
+            LoginJudgeAsk ask = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
+            assertThat(ask.providerSite()).isEqualTo("example.org");
+            assertThat(ask.pressedProvider()).as("이름표에 있는 서비스면 도메인을 채워 알린다")
+                .isEqualTo(new LoginMethod.Option("카카오", "카카오 로그인", "kakao.com"));
+        }
+        entry.provider = new ProviderStage(new LoginMethod.Option("모모", "모모로 계속"), List.of(), 1.0, true);
+        entry.provider.account = site;
+        entry.provider.accountSite = "momo-id.net";
+        assertThat(LoginCards.state(entry, null).provider().confirmSite()).as("이름표에도 없으면 확인하지 못한 것이다").isTrue();
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT).pressedProvider().site()).isNull();
+        accountStep();
+        assertThat(LoginCards.state(entry, null).provider().confirmSite()).as("고른 단추의 도메인과 같으면 보이지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인을 진행하는 동안에는 이 사이트의 저장한 로그인이 있다고 판단에 알리지 않는다")
+    void savedSiteLoginIsNotToldDuringProviderLogin() {
+        entry.site = "example.com";
+        entry.tab = site;
+        entry.savedSiteLogin = true;
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).savedSiteLogin()).isTrue();
+
+        entry.provider = new ProviderStage(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net"), List.of(), 1.0, true);
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT).savedSiteLogin()).isFalse();
     }
 }

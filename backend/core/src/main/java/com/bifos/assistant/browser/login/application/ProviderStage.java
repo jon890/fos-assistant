@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,11 +94,27 @@ final class ProviderStage {
 
 
     /**
-     * 계정 사이트를 아직 모를 때 판단에 알릴 누른 단추다. 알려 주지 않으면 판단은 다른 서비스로 로그인하는 중인지 몰라 그 서비스의 로그인 화면을 원래 사이트의
-     * 화면으로 본다. 계정 사이트를 알았거나 원래 사이트로 돌아왔으면 null 이다.
+     * 판단에 알릴 누른 단추다. 알려 주지 않으면 판단은 다른 서비스로 로그인하는 중인지 몰라 그 서비스의 로그인 화면을 원래 사이트의 화면으로 본다. 계정 사이트가
+     * 누른 서비스의 것으로 확인됐거나 원래 사이트로 돌아왔으면 null 이다. 확인되지 않은 동안은 다시 판단할 때도 같은 근거로 주소를 보게 계속 알린다.
      */
     LoginMethod.Option pressed() {
-        return accountSite == null && returned == null ? new LoginMethod.Option(name, label, site) : null;
+        return !sameSite && returned == null && (accountSite == null || siteUnconfirmed()) ? new LoginMethod.Option(name, label, pressedSite()) : null;
+    }
+
+
+    /**
+     * 열린 계정 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 단추의 도메인을 모르거나, 계정 사이트가 그 서비스가 함께 쓰는 도메인
+     * ({@link LoginSites#serviceDomains})이 아니면 참이다. 카드가 실제 도메인을 보이는 데만 쓰고 판단의 답은 바꾸지 않는다.
+     */
+    boolean siteUnconfirmed() {
+        String expected = pressedSite();
+        return expected == null || !LoginSites.serviceDomains(LoginSites.key(expected)).contains(LoginSites.key(accountSite));
+    }
+
+
+    /** 고른 단추의 서비스 도메인이다. 도메인 없이 저장된 옛 기록이면 이름표에서 이름으로 찾고, 없으면 null 이다. */
+    private String pressedSite() {
+        return site != null ? site : LoginSites.siteOfName(name).orElse(null);
     }
 
 

@@ -644,7 +644,8 @@ public class LoginCards {
     private static LoginCardState.Provider provider(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         return stage == null || stage.account == null || stage.returned != null || entry.finished || stage.accountSite.equals(entry.site) ? null
-            : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
+            : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name)
+                .withConfirmSite(stage.siteUnconfirmed());
     }
 
 
