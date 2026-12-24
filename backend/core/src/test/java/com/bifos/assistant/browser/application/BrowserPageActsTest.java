@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -222,11 +223,11 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("부르는 쪽이 방금 읽은 결과를 넘기면 다시 읽지 않고 조작 요청 한 번만 보낸다")
     void doesNotReadAgainWhenCallerAlreadyRead() {
-        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        ScreenRead seen = tabs.read(browser(OWNER), null, List.of());
         service.calls.clear();
         List<PageStep> steps = List.of(PageStep.click("e2"));
 
-        PageActResult result = acts.actApproved(OWNER, PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG);
+        PageActResult result = acts.actApproved(browser(OWNER), PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG);
 
         assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.calls).containsExactly("screen.act");
@@ -293,14 +294,14 @@ class BrowserPageActsTest {
             {"ref":"e2","kind":"button","effect":"blocked","label":"담기"},
             {"ref":"e3","kind":"button","effect":"blocked","label":"담기"},
             {"ref":"e4","kind":"button","effect":"blocked","label":"담기"}]""");
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         // 이름이 같은 요소가 여럿이면 다른 영역의 글이 바뀌어도 그 번호의 요소를 믿지 않는다
         show(twins.replace("소식 1", "소식 2"));
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
 
         show(twins);
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.acts.getFirst().steps().getFirst().target().rows()).isEqualTo(List.of(
             List.of("e1", "link", "소식 1", false), List.of("e2", "button", "담기", false), List.of("e3", "button", "담기", false)));
     }
@@ -313,7 +314,7 @@ class BrowserPageActsTest {
         String approved = screen(ELEMENTS, steps);
         show(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"effect\":\"blocked\",\"label\":\"다음\"}]"));
 
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
     }
 
@@ -326,10 +327,10 @@ class BrowserPageActsTest {
 
         cdp.pages.set(0, new CdpTarget("T1", "신청서", URL + "?step=2"));
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL + "?step=2", DOCUMENT));
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL, "1764374460000.25"));
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
     }
 
@@ -498,13 +499,13 @@ class BrowserPageActsTest {
     @DisplayName("조작 직전 읽기에서 알림창을 닫았으면 비서도 승인한 사람도 그 글을 보지 못했으므로 누르지 않고 글을 돌려준다")
     void refusesToActAfterClosingUnseenAlert() {
         PageDialogs closed = new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")));
-        ScreenRead read = tabs.read(OWNER, null, List.of()).with(closed);
+        ScreenRead read = tabs.read(browser(OWNER), null, List.of()).with(closed);
         PageActScreen view = PageActScreen.seen(read, List.of());
         List<PageStep> steps = List.of(PageStep.click("e2"));
 
-        assertThat(acts.act(OWNER, view, screen(ELEMENTS, steps), steps, false, LOG))
+        assertThat(acts.act(browser(OWNER), view, screen(ELEMENTS, steps), steps, false, LOG))
             .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1").with(closed));
-        assertThat(acts.click(OWNER, view, "e2", url -> false)).isEqualTo(new PageClick(PageClick.Status.PAGE_CHANGED, "", closed, false));
+        assertThat(acts.click(browser(OWNER), view, "e2", url -> false)).isEqualTo(new PageClick(PageClick.Status.PAGE_CHANGED, "", closed, false));
         assertThat(service.count("screen.act")).isZero();
         assertThat(logged).isEmpty();
     }
@@ -540,7 +541,7 @@ class BrowserPageActsTest {
         List<PageStep> steps = List.of(PageStep.click("e1"));
         service.actAnswer = new BrowserScreenLink.Refused<>("page_changed", "", "", "");
 
-        assertThat(acts.act(OWNER, unread(), screen(buttons, steps), steps, false, LOG))
+        assertThat(acts.act(browser(OWNER), unread(), screen(buttons, steps), steps, false, LOG))
             .isEqualTo(new PageActResult(PageActStatus.PAGE_CHANGED, 0, "T1"));
         assertThat(service.acts.getLast().steps().getFirst().target().clickMatch())
             .isEqualTo(new BrowserScreenLink.ClickMatch("상품 옵션", 1));
@@ -582,7 +583,7 @@ class BrowserPageActsTest {
                 return new BrowserScreenLink.Done<>(new Acted(act.tabId(), 2, null,
                     List.of(all.steps().getFirst(), new ActedStep(moved, second.document(), second.target()))));
             };
-            PageActResult result = acts.actApproved(OWNER, PageActScreen.unread("T1", List.of(new OwnedSite("mail.example.org", "mail"))), screen(ELEMENTS, steps),
+            PageActResult result = acts.actApproved(browser(OWNER), PageActScreen.unread("T1", List.of(new OwnedSite("mail.example.org", "mail"))), screen(ELEMENTS, steps),
                 steps, false, LOG);
             assertThat(result).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
         }
@@ -685,16 +686,16 @@ class BrowserPageActsTest {
     @DisplayName("사람이 쥐고 있으면 서비스를 부르지 않고, 지금 화면이 승인한 탭이 아니거나 내부 주소면 조작 요청을 보내지 않는다")
     void refusesHeldOtherTabAndInternal() {
         when(owners.human(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> acts.actApproved(OWNER, unread(), "s", List.of(PageStep.click("e2")), false, LOG))
+        assertThatThrownBy(() -> acts.actApproved(browser(OWNER), unread(), "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(service.calls).isEmpty();
         when(owners.human(OWNER)).thenReturn(false);
 
         List<PageStep> steps = List.of(PageStep.click("e2"));
-        assertThat(acts.actApproved(OWNER, PageActScreen.unread("NOPE", List.of()), screen(ELEMENTS, steps), steps, false, LOG))
+        assertThat(acts.actApproved(browser(OWNER), PageActScreen.unread("NOPE", List.of()), screen(ELEMENTS, steps), steps, false, LOG))
             .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
         cdp.pages.set(0, new CdpTarget("T1", "사내", "https://office.internal/"));
-        assertThat(acts.actApproved(OWNER, unread(), "s", steps, false, LOG).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
+        assertThat(acts.actApproved(browser(OWNER), unread(), "s", steps, false, LOG).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
         assertThat(service.count("screen.act")).isZero();
     }
 
@@ -702,11 +703,11 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("넘기기 카드가 지키는 탭에는 조작 요청을 보내지 않는다")
     void refusesKeptTab() {
-        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        ScreenRead seen = tabs.read(browser(OWNER), null, List.of());
         when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of("T1"));
         List<PageStep> steps = List.of(PageStep.click("e2"));
 
-        assertThat(acts.actApproved(OWNER, PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG).status())
+        assertThat(acts.actApproved(browser(OWNER), PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG).status())
             .isEqualTo(PageActStatus.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
     }
@@ -740,9 +741,9 @@ class BrowserPageActsTest {
         show("""
             [{"ref":"e1","kind":"link","effect":"link:test","label":"메일","href":"https://mail.example.org/inbox","free_click":true}]""");
 
-        assertThat(acts.click(OWNER, unread(), "e1", url -> url.contains("mail.example.org")))
+        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> url.contains("mail.example.org")))
             .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "mail.example.org"));
-        assertThat(acts.click(OWNER, unread(), "e1", url -> url.contains("booking.example.com")))
+        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> url.contains("booking.example.com")))
             .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "booking.example.com"));
         assertThat(service.count("screen.act")).isZero();
     }
@@ -769,14 +770,14 @@ class BrowserPageActsTest {
             {"ref":"e4","kind":"button","effect":"blocked","label":"검색"},
             {"ref":"e5","kind":"input","effect":"blocked","label":"알림","toggle":true,"checked":false}]""");
 
-        assertThat(acts.click(OWNER, unread(), "e1", url -> false, false).status()).as("범위 밖의 누르기는 지금 그대로다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> false, false).status()).as("범위 밖의 누르기는 지금 그대로다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(service.count("screen.act")).isZero();
 
-        assertThat(acts.click(OWNER, unread(), "e1", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(acts.click(OWNER, unread(), "e3", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, unread(), "e4", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, unread(), "e5", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e2", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e3", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e4", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e5", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(service.acts).hasSize(2).allSatisfy(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
             assertThat(step.action()).isEqualTo("click");
             assertThat(step.free()).isTrue();
@@ -798,13 +799,13 @@ class BrowserPageActsTest {
             return url.contains("other.example.org");
         };
 
-        assertThat(acts.click(OWNER, unread(), "e1", outside, true).status()).as("밖으로 가는 탭 모양 링크").isEqualTo(PageClick.Status.OWNED_SITE);
+        assertThat(acts.click(browser(OWNER), unread(), "e1", outside, true).status()).as("밖으로 가는 탭 모양 링크").isEqualTo(PageClick.Status.OWNED_SITE);
         assertThat(service.count("screen.act")).isZero();
         assertThat(judged).contains("https://other.example.org/menu");
 
-        assertThat(acts.click(OWNER, unread(), "e2", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e2", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(judged).contains("https://booking.example.com/week");
-        assertThat(acts.click(OWNER, unread(), "e3", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e3", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(judged).as("같은 문서의 조각 링크는 목적지 판정을 거치지 않는다").noneMatch(url -> url.contains("#top"));
         assertThat(service.acts).hasSize(2).as("넓힌 누르기는 링크도 옮기지 않고 요소를 누른다")
             .allSatisfy(act -> assertThat(act.steps()).extracting(ActStep::action).containsExactly("click"));
@@ -818,10 +819,10 @@ class BrowserPageActsTest {
             + "{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"wide:test\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"},"
             + "{\"ref\":\"e3\",\"kind\":\"button\",\"effect\":\"wide:test\",\"label\":\"" + "다".repeat(78) + "\",\"click_kind\":\"undecided\"}]");
 
-        assertThat(acts.click(OWNER, unread(), "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).as("79자 뒤의 두 칸 글자에서 잘린 이름일 수 있다")
+        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e2", url -> false, true).status()).as("79자 뒤의 두 칸 글자에서 잘린 이름일 수 있다")
             .isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, unread(), "e3", url -> false, true).status()).as("길이 78").isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e3", url -> false, true).status()).as("길이 78").isEqualTo(PageClick.Status.CLICKED);
     }
 
 
@@ -839,7 +840,7 @@ class BrowserPageActsTest {
         assertThat(click("e3").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
         assertThat(click("e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(click("e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
-        assertThat(acts.click(OWNER, PageActScreen.unread("NOPE", List.of()), "e1", url -> false).status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
+        assertThat(acts.click(browser(OWNER), PageActScreen.unread("NOPE", List.of()), "e1", url -> false).status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
         verify(holds, never()).watch(anyLong(), any());
 
@@ -862,7 +863,7 @@ class BrowserPageActsTest {
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
         service.acting = act -> new BrowserScreenLink.Done<>(new Acted(act.tabId(), 1, null,
             List.of(new ActedStep("https://mail.example.org/", DOCUMENT, act.steps().getFirst().target()))));
-        assertThat(acts.click(OWNER, PageActScreen.unread("T1", List.of(new OwnedSite("example.org", "mail"))), "e2", url -> false).status())
+        assertThat(acts.click(browser(OWNER), PageActScreen.unread("T1", List.of(new OwnedSite("example.org", "mail"))), "e2", url -> false).status())
             .as("서비스가 눌렀다고 답해도 직전 주소가 맡는 사이트면 눌렀다고 하지 않는다").isEqualTo(PageClick.Status.PAGE_CHANGED);
 
         service.actAnswer = new BrowserScreenLink.Refused<>("page_changed", "", "", "");
@@ -901,10 +902,10 @@ class BrowserPageActsTest {
         String approved = screen(on, steps);
 
         show(on.replace("true}", "false}"));
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
         show(on);
-        assertThat(acts.actApproved(OWNER, unread(), approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.acts.getFirst().steps().getFirst().target().state()).isEqualTo(true);
     }
 
@@ -928,17 +929,17 @@ class BrowserPageActsTest {
             {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
             {"ref":"e3","kind":"button","label":"가입하기","effect":"locked"}]""";
         show(elements);
-        ScreenRead seen = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
+        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
         var steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
-        assertThat(acts.act(OWNER, unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.act(OWNER, unread(), screen, steps, false, LOG).done()).isZero();
-        assertThat(acts.confirmPayment(OWNER, seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(OWNER, seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(OWNER, seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(OWNER, seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
+        assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, LOG).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
-        assertThat(acts.confirmPayment(OWNER, seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
     }
 
@@ -953,18 +954,18 @@ class BrowserPageActsTest {
             {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
             {"ref":"e3","kind":"button","label":"이용 약관","effect":"locked","disabled":true}]""";
         cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
-        ScreenRead seen = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
+        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
         assertThat(seen.read().paymentConfirmation("e1")).isTrue();
-        assertThat(acts.confirmPayment(OWNER, seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(OWNER, seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(OWNER, seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isOne();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isOne();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
 
         // 같은 단추라도 결제 화면이 아니면 확정으로 받지 않는다
         show(elements);
-        ScreenRead plain = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
+        ScreenRead plain = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
         assertThat(plain.read().paymentConfirmation("e1")).isFalse();
-        assertThat(acts.confirmPayment(OWNER, plain, "e1", plain.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), plain, "e1", plain.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(service.acts).hasSize(1);
     }
 
@@ -976,13 +977,13 @@ class BrowserPageActsTest {
         when(checkoutPages.blocked()).thenReturn(url -> true);
         String elements = ELEMENTS.replace("blocked", "locked");
         show(elements);
-        var view = PageActScreen.seen(tabs.read(OWNER, PURCHASE_SCOPE, List.of()), List.of());
+        var view = PageActScreen.seen(tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of()), List.of());
         assertThat(act(elements, List.of(PageStep.click("e2")), false).done()).isZero();
-        assertThat(acts.dismissPaymentPopup(OWNER, view, "e1", LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.dismissPaymentPopup(OWNER, view, "e3", LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.dismissPaymentPopup(OWNER, view, "e2", LOG, PURCHASE_SCOPE).done()).isOne();
+        assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e1", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e3", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e2", LOG, PURCHASE_SCOPE).done()).isOne();
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
-        assertThat(acts.dismissPaymentPopup(OWNER, view, "e2", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.dismissPaymentPopup(browser(OWNER), view, "e2", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-dismiss"));
     }
 
@@ -993,13 +994,13 @@ class BrowserPageActsTest {
         allowPurchaseTab();
         show(QUANTITY);
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
-        PageActResult done = acts.act(OWNER, unread(), screen(QUANTITY, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE);
+        PageActResult done = acts.act(browser(OWNER), unread(), screen(QUANTITY, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE);
         assertThat(done).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
         assertThat(service.acts.getFirst().steps()).extracting(ActStep::action).containsExactly("type");
 
         service.acts.clear();
         List<PageStep> early = List.of(PageStep.click("e3"), PageStep.click("e2"));
-        assertThat(acts.act(OWNER, unread(), screen(QUANTITY, early), early, false, true, URL, LOG, PURCHASE_SCOPE).status())
+        assertThat(acts.act(browser(OWNER), unread(), screen(QUANTITY, early), early, false, true, URL, LOG, PURCHASE_SCOPE).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.acts).isEmpty();
     }
@@ -1015,7 +1016,7 @@ class BrowserPageActsTest {
         when(first.id()).thenReturn(101L);
         when(workLogs.record(any())).thenReturn(first).thenThrow(new IllegalStateException("work log"));
 
-        assertThat(acts.act(OWNER, unread(), screen(QUANTITY, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE))
+        assertThat(acts.act(browser(OWNER), unread(), screen(QUANTITY, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE))
             .isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 0, "T1"));
         assertThat(service.count("screen.act")).isZero();
         verify(workLogResults).settle(101L, WorkLogResult.FAILED);
@@ -1027,7 +1028,7 @@ class BrowserPageActsTest {
     void allowHumanRequiresSameUrl() {
         allowPurchaseTab();
         List<PageStep> steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, unread(), screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG, PURCHASE_SCOPE))
+        assertThat(acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG, PURCHASE_SCOPE))
             .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
         assertThat(service.count("screen.act")).isZero();
     }
@@ -1041,7 +1042,7 @@ class BrowserPageActsTest {
         String screen = screen(ELEMENTS, steps);
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
 
-        assertThat(acts.act(OWNER, unread(), screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
         assertThat(logged).isEmpty();
     }
@@ -1058,18 +1059,18 @@ class BrowserPageActsTest {
         List<PageStep> steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
         when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of("T1"));
-        assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL, List.of(checkout), LOG).status())
+        assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen, steps, false, URL, List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.UNKNOWN_TAB);
 
         when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of());
-        assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
+        assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
         List<PageStep> other = List.of(PageStep.click("e2"));
-        assertThat(acts.prepareCheckout(OWNER, unread(), screen(elements, other), other, false, URL, List.of(checkout), LOG).status())
+        assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen(elements, other), other, false, URL, List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
 
-        assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL, List.of(checkout), LOG))
+        assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen, steps, false, URL, List.of(checkout), LOG))
             .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.acts.getFirst().steps()).containsExactly(
             new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false, false, "checkout:test"));
@@ -1082,12 +1083,12 @@ class BrowserPageActsTest {
         String elements = """
             [{"ref":"e1","kind":"button","label":"결제하기","effect":"blocked","delegatable":true}]""";
         show(elements);
-        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        var view = PageActScreen.seen(tabs.read(browser(OWNER), null, List.of()), List.of());
         var steps = List.of(PageStep.click("e1"));
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
-        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.assigned(browser(OWNER), view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
-        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.STOPPED);
+        assertThat(acts.assigned(browser(OWNER), view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.STOPPED);
         verify(workLogResults).settle(102L, WorkLogResult.UNKNOWN);
     }
 
@@ -1102,22 +1103,22 @@ class BrowserPageActsTest {
              {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test","delegatable":true},
              {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test","delegatable":true}]""";
         show(elements);
-        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        ScreenRead seen = tabs.read(browser(OWNER), null, List.of());
         var view = PageActScreen.seen(seen, List.of());
         assertThat(seen.read().modelElements().get(1)).doesNotContainKeys("free_click", "effect", "href", "human_only");
         for (var step : List.of(PageStep.select("e4", "라벤더"), PageStep.type("e5", "2"))) {
             var steps = List.of(step);
-            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).as("결제 화면이 아니면 옵션과 수량을 바꾼다").isOne();
-            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
+            assertThat(acts.act(browser(OWNER), view, screen(elements, steps), steps, false, LOG).done()).as("결제 화면이 아니면 옵션과 수량을 바꾼다").isOne();
+            assertThat(acts.shop(browser(OWNER), view, screen(elements, steps), steps, LOG).done()).isOne();
         }
         var buy = List.of(PageStep.click("e1"));
-        assertThat(acts.act(OWNER, view, screen(elements, buy), buy, false, LOG).done()).isOne();
-        assertThat(acts.shop(OWNER, view, screen(elements, buy), buy, LOG).done()).isOne();
+        assertThat(acts.act(browser(OWNER), view, screen(elements, buy), buy, false, LOG).done()).isOne();
+        assertThat(acts.shop(browser(OWNER), view, screen(elements, buy), buy, LOG).done()).isOne();
         when(checkoutPages.blocked()).thenReturn("https://booking.example.com/checkout"::equals);
         var link = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, view, screen(elements, link), link, false, LOG).done()).as("판매처가 지정한 주문서 링크").isZero();
-        assertThat(acts.actApproved(OWNER, view, screen(elements, link), link, false, LOG).done()).isZero();
-        assertThat(acts.shop(OWNER, view, screen(elements, link), link, LOG).done()).isOne();
+        assertThat(acts.act(browser(OWNER), view, screen(elements, link), link, false, LOG).done()).as("판매처가 지정한 주문서 링크").isZero();
+        assertThat(acts.actApproved(browser(OWNER), view, screen(elements, link), link, false, LOG).done()).isZero();
+        assertThat(acts.shop(browser(OWNER), view, screen(elements, link), link, LOG).done()).isOne();
         assertThat(service.acts).extracting(act -> act.steps().getFirst().action())
             .containsExactly("select", "select", "type", "type", "click", "click", "click");
     }
@@ -1130,11 +1131,11 @@ class BrowserPageActsTest {
             [{"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test"},
              {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test"}]""";
         cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
-        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        var view = PageActScreen.seen(tabs.read(browser(OWNER), null, List.of()), List.of());
         assertThat(view.seen().read().paymentScreen()).isTrue();
         for (var step : List.of(PageStep.select("e4", "라벤더"), PageStep.type("e5", "2"))) {
             var steps = List.of(step);
-            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.act(browser(OWNER), view, screen(elements, steps), steps, false, LOG).done()).isZero();
         }
         assertThat(service.acts).isEmpty();
     }
@@ -1153,19 +1154,19 @@ class BrowserPageActsTest {
         show(form);
         var steps = List.of(PageStep.type("e1", "공지"), PageStep.type("e2", "내용"), PageStep.select("e3", "소식"),
             PageStep.type("e4", "2"), PageStep.click("e5"), PageStep.click("e6"));
-        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        var view = PageActScreen.seen(tabs.read(browser(OWNER), null, List.of()), List.of());
         for (var step : List.of(steps.get(2), steps.get(3))) {
             var single = List.of(step);
-            assertThat(acts.shop(OWNER, view, screen(form, single), single, LOG).done()).as("상품 화면이 아닌 일반 양식").isZero();
+            assertThat(acts.shop(browser(OWNER), view, screen(form, single), single, LOG).done()).as("상품 화면이 아닌 일반 양식").isZero();
         }
-        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
+        assertThat(acts.act(browser(OWNER), unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
         assertThat(act(form, steps, false).done()).isEqualTo(steps.size());
         assertThat(service.acts.getFirst().steps()).extracting(ActStep::effect).containsOnly("write");
         assertThat(service.acts.getLast().steps()).extracting(ActStep::effect).containsOnly("approved");
         when(checkoutPages.blocked()).thenReturn(url -> url.startsWith(URL));
         for (var step : steps) {
             var single = List.of(step);
-            assertThat(acts.act(OWNER, unread(), screen(form, single), single, false, LOG).done()).isZero();
+            assertThat(acts.act(browser(OWNER), unread(), screen(form, single), single, false, LOG).done()).isZero();
             assertThat(act(form, single, false).done()).isZero();
         }
         assertThat(service.acts).hasSize(2);
@@ -1185,7 +1186,7 @@ class BrowserPageActsTest {
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(click("e3").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         var steps = List.of(PageStep.click("e1"), PageStep.click("e2"), PageStep.click("e3"), PageStep.click("e4"));
-        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
+        assertThat(acts.act(browser(OWNER), unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
         var sent = service.acts.getFirst().steps();
         assertThat(sent).extracting(ActStep::action).containsExactly("click", "click", "click", "goto");
         assertThat(sent).extracting(ActStep::effect).containsExactly("write", "write", "write", "link:read");
@@ -1203,7 +1204,7 @@ class BrowserPageActsTest {
 
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         var steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isOne();
+        assertThat(acts.act(browser(OWNER), unread(), screen(form, steps), steps, false, LOG).done()).isOne();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
             assertThat(step.action()).isEqualTo("goto");
             assertThat(step.href()).isEqualTo(history);
@@ -1217,7 +1218,7 @@ class BrowserPageActsTest {
         var steps = List.of(PageStep.type("e1", "이름"));
         String locked = ELEMENTS.replace("blocked", "locked");
         show(locked);
-        assertThat(acts.act(OWNER, unread(), screen(locked, steps), steps, false, LOG).done()).isZero();
+        assertThat(acts.act(browser(OWNER), unread(), screen(locked, steps), steps, false, LOG).done()).isZero();
         assertThat(act(locked, steps, false).done()).isZero();
         assertThat(service.acts).isEmpty();
     }
@@ -1248,7 +1249,7 @@ class BrowserPageActsTest {
         assertThat(act(elements, steps, false).done()).isZero();
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(service.acts).isEmpty();
-        assertThat(acts.prepareCheckout(OWNER, unread(), screen(elements, steps), steps, false, URL, List.of(page), LOG).done()).isOne();
+        assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen(elements, steps), steps, false, URL, List.of(page), LOG).done()).isOne();
         assertThat(service.acts.getFirst().steps().getFirst().effect()).isEqualTo("checkout:test");
     }
 
@@ -1269,12 +1270,12 @@ class BrowserPageActsTest {
 
     /** 그 요소 목록의 화면에서 승인한 단계를 지금 화면에서 한다. 읽은 것이 없는 길이라 조작이 한 번 읽는다. */
     private PageActResult act(String approvedElements, List<PageStep> steps, boolean stop) {
-        return acts.actApproved(OWNER, unread(), screen(approvedElements, steps), steps, stop, LOG);
+        return acts.actApproved(browser(OWNER), unread(), screen(approvedElements, steps), steps, stop, LOG);
     }
 
 
     private PageClick click(String ref) {
-        return acts.click(OWNER, unread(), ref, url -> false);
+        return acts.click(browser(OWNER), unread(), ref, url -> false);
     }
 
 
