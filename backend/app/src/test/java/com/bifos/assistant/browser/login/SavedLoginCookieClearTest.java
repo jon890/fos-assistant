@@ -278,7 +278,7 @@ class SavedLoginCookieClearTest {
             return delegate.cdpAddress(id).map(ignored -> URI.create(
                 browsers.findByUserIdOrderBySeatNoAsc(owner).stream()
                     .anyMatch(seat -> seat.profileKey().equals(delegate.containers().get(id).profileKey()))
-                    ? "http://owner.example" : "http://other.example"));
+                        ? "http://owner.example" : "http://other.example"));
         }).when(runtime).cdpAddress(anyString());
         return runtime;
     }

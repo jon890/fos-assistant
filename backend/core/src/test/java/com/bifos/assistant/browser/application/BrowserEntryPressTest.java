@@ -186,7 +186,7 @@ class BrowserEntryPressTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 서비스에 보내지 않는다")
+    @DisplayName("사람이 넘기기 카드로 브라우저를 쥐고 있으면 서비스에 보내지 않는다")
     void heldBrowserIsNotPressed() {
         when(owners.human(browser(OWNER))).thenReturn(true);
 

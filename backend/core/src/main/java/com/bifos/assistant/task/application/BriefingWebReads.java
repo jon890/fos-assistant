@@ -139,9 +139,8 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
 
 
     @Override
-    public Limits limits() {
-        BriefingWebProperties limits = webLimits.current();
-        return new Limits(limits.readLimit(), limits.capacityWait());
+    public Duration readLimit() {
+        return webLimits.current().readLimit();
     }
 
 

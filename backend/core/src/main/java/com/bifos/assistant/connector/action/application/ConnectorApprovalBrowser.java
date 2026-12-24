@@ -43,7 +43,6 @@ public class ConnectorApprovalBrowser {
 
     /** 켜지 못한 까닭 가운데 잠시 뒤 다시 승인하면 풀릴 수 있는 것이다. 기능이 꺼진 {@code BROWSER_DISABLED} 는 그대로 둔다. */
     private static final Set<ErrorCode> UNAVAILABLE = Set.of(
-        ErrorCode.BROWSER_CAPACITY,
         ErrorCode.BROWSER_START_FAILED,
         ErrorCode.BROWSER_BUSY,
         ErrorCode.BROWSER_STOP_FAILED,

@@ -25,6 +25,7 @@ public class WorkLogins {
     private static final String SIMPLE_AUTH = "simple-auth:";
     private final WorkLoginRecords records;
 
+
     /** 자동 로그인을 시작한다. 기회를 이미 썼으면 비어 있다. */
     public Optional<WorkLoginAttempt> begin(BrowserKey browserKey, String site) {
         return start(browserKey, LoginSites.key(site));

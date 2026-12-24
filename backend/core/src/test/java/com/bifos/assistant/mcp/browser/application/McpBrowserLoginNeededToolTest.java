@@ -473,7 +473,7 @@ class McpBrowserLoginNeededToolTest {
     @Test
     @DisplayName("계정이나 로그인 주소 열기가 대기 중이면 그 안내를 전달하고 지금 화면을 판단하거나 카드를 만들지 않는다")
     void pendingOpenDoesNotAskForLogin() {
-        var pending = McpToolService.success("{\"status\":\"browser_capacity\",\"remaining_attempts\":1,\"next\":\"다음 방법: 기다린다\"}");
+        var pending = McpToolService.success("{\"status\":\"browser_strained\",\"remaining_attempts\":1,\"next\":\"다음 방법: 기다린다\"}");
         when(pageTools.openAccount(caller, ORDERS)).thenReturn(pending);
         when(pageTools.open(caller, LOGIN_URL)).thenReturn(pending);
 

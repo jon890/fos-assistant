@@ -224,9 +224,10 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
     @Test
     @DisplayName("서버가 다시 떠 줄이 비면 훑기가 브라우저 대기 하위 작업을 순번이 아니라 멈춘 순서로 다시 세워 먼저 멈춘 쪽부터 이어 간다")
     void sweepRebuildsLineAfterRestart() {
-        for (long other = 1; other <= BrowserSeats.PER_USER; other++) {
-            assertThat(turns.request(new BrowserKey(dad.id(), BrowserTurnKeys.subtask(-other)), true).granted()).isTrue();
-        }
+        List<String> busy = List.of(held("쓰는하나"), held("쓰는둘"), held("쓰는셋"), held("쓰는넷"));
+        Long busyWork = create(originTurn(), busy.stream().map(mark -> step(mark)).toArray(NewSubtask[]::new));
+        List<DelegatedSubtask> using = IntStream.range(0, BrowserSeats.PER_USER).mapToObj(seq -> running(busyWork, seq)).toList();
+        using.forEach(row -> assertThat(requests.refusal(execution(row))).as("자리를 모두 쓴다").isEmpty());
         AgentExecution origin = originTurn();
         String first = held("다시앞");
         String second = held("다시뒤");
@@ -244,18 +245,22 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
         // 서버가 다시 뜬 것처럼 JVM 메모리의 줄만 비우고 자리 하나를 비운다
         lines().keySet().removeIf(key -> key.userId().equals(dad.id()));
-        jdbc.update("UPDATE user_browser SET work_key = NULL, assigned_at = NULL WHERE user_id = ? AND work_key = ?", dad.id(), BrowserTurnKeys.subtask(-1L));
+        jdbc.update("UPDATE user_browser SET work_key = NULL, assigned_at = NULL WHERE user_id = ? AND work_key = ?", dad.id(), work(using.getFirst()).work());
         assertThat(turns.ahead(work(front))).isEmpty();
 
         scheduler.sweepOnce();
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && row(workId, 1).status() == SubtaskStatus.SUCCEEDED,
-            "다시 세운 두 하위 작업이 이어 가 끝난다");
+        // 빈 자리는 하나라 뒤 하위 작업이 끝나 자리를 비워야 앞 하위 작업이 받는다. 테스트 설정은 주기 훑기를 꺼 두므로 여기서 되풀이한다
+        eventually(() -> {
+            turns.refreshUser(dad.id());
+            return row(workId, 0).status() == SubtaskStatus.SUCCEEDED && row(workId, 1).status() == SubtaskStatus.SUCCEEDED;
+        }, "다시 세운 두 하위 작업이 이어 가 끝난다");
 
         List<HermesRunCommand> received = stub().received();
         assertThat(subtaskRuns(front).getLast().input()).startsWith(TURN_RESUME);
         assertThat(subtaskRuns(back).getLast().input()).startsWith(TURN_RESUME);
         assertThat(received.indexOf(subtaskRuns(back).getLast())).as("순번이 뒤라도 먼저 멈춘 하위 작업이 먼저 이어 간다")
             .isLessThan(received.indexOf(subtaskRuns(front).getLast()));
+        busy.forEach(this::release);
     }
 
 

@@ -533,10 +533,8 @@ class ProductOffersTest extends ProductOfferTestBase {
         clock.set(now);
         var old = prepareFinalPurchase();
         var passed = Timestamp.from(now.plusSeconds(1));
-        jdbc.update("""
-            insert into user_browser (user_id, status, profile_key, version, started_at, created_at, updated_at, seat_no, work_key, assigned_at)
-            values (?, 'RUNNING', ?, 0, ?, ?, ?, 1, ?, ?)
-            """, user.id(), "a".repeat(64), passed, passed, passed, BrowserTurnKeys.of(owners.resolve(profile, session, session)), passed);
+        assertThat(jdbc.update("UPDATE user_browser SET status = 'RUNNING', started_at = ? WHERE user_id = ? AND work_key = ?",
+            passed, user.id(), BrowserTurnKeys.of(owners.resolve(profile, session, session)))).isOne();
         clock.set(now.plusSeconds(2));
         var failed = approveAndWait(old);
         assertThat(failed.status()).isEqualTo(ActionStatus.FAILED);

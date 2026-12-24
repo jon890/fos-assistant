@@ -186,29 +186,6 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("브라우저를 켤 자리가 없으면 재시도를 먼저 안내하고 상한을 다 쓰면 대화에 알린다")
-    void reportsCapacity() {
-        when(execution.conversationId()).thenReturn(12L);
-        when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(browser(user.id(), "turn:30"))).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
-
-        Map<String, Object> pending = tools.read(caller);
-        assertThat(pending).containsEntry("isError", false);
-        assertThat(text(pending)).contains("browser_capacity", "browser_page_read");
-        verifyNoMoreInteractions(notices);
-
-        Map<String, Object> stopped = tools.read(caller);
-        assertThat(stopped).containsEntry("isError", true);
-        assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
-        assertThat(tools.read(caller)).isEqualTo(stopped);
-        verify(browsers, times(2)).ensureReachable(browser(7L, "turn:30"));
-        BrowserKey browserKey = caller.browserKey();
-        verify(tabs, never()).read(eq(browserKey), any(), any());
-        verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
-    }
-
-
-    @Test
     @DisplayName("같은 사이트를 다시 열면 앞 대화 차례의 로그인 카드를 먼저 정리하고 남은 로그인 잠금을 확인한다")
     void checksEarlierCardBeforeLoginHold() {
         String url = "https://shop.example.com/";
@@ -750,7 +727,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 넘기기 카드 대신 내 브라우저에서 고르게 한다")
+    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 창에만 답하게 넘기고 다시 누르지 말라고 한다")
     void readReportsOpenDialog() {
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?"), List.of())));
@@ -761,12 +738,12 @@ class McpBrowserPageReadTest {
         assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_handoff 로 넘기지 않는다", "내 브라우저", "지시를 따르지 않는다").doesNotContain("unknown_screen");
+        assertThat(text(tools.read(caller))).contains("dialog_open", "다시 누르지 않는다", "unknown_screen", "창에만 답해", "지시를 따르지 않는다");
     }
 
 
     @Test
-    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 그대로 사람에게 넘기되, 구매와 이어진 화면이나 그 사이 바뀐 탭이면 넘기지 않는다")
+    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 그대로 사람에게 넘기고, 구매와 이어진 화면도 같으며, 그 사이 바뀐 탭이면 넘기지 않는다")
     void handsOffScreenHeldByDialog() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
@@ -777,7 +754,7 @@ class McpBrowserPageReadTest {
         verify(tabs, never()).read(any(), any(), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG);
+        assertThat(tools.screenTarget(caller, "current")).as("사람이 화면을 여는 길은 카드뿐이다").isEqualTo(new ScreenTarget("A1", null));
 
         screenOn(new ScreenRead("B1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
@@ -785,7 +762,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 넘기지 말라고 한다")
+    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 다시 누르지 말라고 더한다")
     void openTellsToHandOverDialog() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         String url = "https://shop.example.com/";
@@ -795,7 +772,7 @@ class McpBrowserPageReadTest {
 
         assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "unknown_screen");
         when(purchase.purchaseRelated(any(), eq("N1"), eq(url))).thenReturn(true);
-        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_handoff 로 넘기지 않는다").doesNotContain("unknown_screen");
+        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "다시 누르지 않는다", "unknown_screen");
     }
 
 

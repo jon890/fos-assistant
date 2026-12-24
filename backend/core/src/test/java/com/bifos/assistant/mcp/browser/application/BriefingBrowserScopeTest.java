@@ -72,7 +72,7 @@ class BriefingBrowserScopeTest {
         when(hermes.runTimeout()).thenReturn(Duration.ofMinutes(15));
         LiveProperties<HermesProperties> live = mock(LiveProperties.class);
         when(live.current()).thenReturn(hermes);
-        when(services.limits()).thenReturn(new BriefingWebServices.Limits(Duration.ofMinutes(5), Duration.ofSeconds(20)));
+        when(services.readLimit()).thenReturn(Duration.ofMinutes(5));
         when(services.enabled(OWNER.id())).thenReturn(List.of(CALENDAR, NEWS));
         when(services.resumed(anyLong(), anyLong())).thenReturn(Optional.empty());
         when(checks.checkOf(any())).thenReturn(Optional.empty());

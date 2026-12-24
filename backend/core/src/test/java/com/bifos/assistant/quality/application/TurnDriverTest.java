@@ -215,7 +215,6 @@ class TurnDriverTest {
     }
 
 
-
     @Test
     @DisplayName("차례가 닫혔어도 루트 종료 기록과 맡긴 일 정리가 끝나기까지 사용량 수집을 기다린다")
     void waitsForRootAndDelegationAfterTurnCloses() {

@@ -450,7 +450,7 @@ class BrowserPurchaseGrantTest {
 
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1").with(confirm));
         var taken = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
-        assertThat(taken.body().get("message").toString()).as("이미 사람이 쥐었다").doesNotContain("직접 할게요");
+        assertThat(taken.body().get("message").toString()).as("이미 사람이 쥐었다").doesNotContain("unknown_screen");
     }
 
 

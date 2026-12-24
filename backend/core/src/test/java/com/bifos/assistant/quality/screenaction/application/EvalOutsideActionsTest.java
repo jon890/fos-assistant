@@ -250,11 +250,6 @@ class EvalOutsideActionsTest {
     }
 
 
-
-
-
-
-
     @Test
     @DisplayName("「다 했어요」 는 사람 몫 단계 앞에서 멈춘 부탁 카드(HUMAN_STEP) 하나만 마치고 로그인과 연결 카드 같은 다른 카드는 고르지 않으며, 판정은 그 카드가 닫혔는지 본다")
     void finishesTheOnlyHandoff() {

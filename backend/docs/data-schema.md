@@ -883,8 +883,8 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `continue_dependents` 는 로그인 넘기기의 "그만할래요" 로 그 줄만 그만뒀는가다. 줄을 그만두는 조건부 update 가 상태와 함께 적고, 기본은 거짓이다. 참인 `STOPPED` 줄은 뒤에 이어지는 줄이 끝난 앞 작업으로 보아(`SubtaskStatus.forDependents`), 뒤 줄은 `STOPPED` 로 바뀌지 않고 그 앞 작업의 결과 없이 시작한다. 범위는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다
 - `name_text`, `task_text`, `work_title_text`, `work_plan_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task|title|work_plan_text>:user:<user_id>` 다
 - 상태(`status`)는 `WAITING`, `RUNNING`, `PAUSED`, `BROWSER_WAIT`, `SUCCEEDED`, `FAILED`, `SKIPPED`, `STOPPED` 에 계획 카드의 두 값을 더한다. `PLANNED` 는 계획만 보인 줄이라 차례 정하기, 훑기의 실행 정리, 4자리 셈, 브라우저 차례가 보지 않는다. `UNSTARTED` 는 시작하지 않고 접은 끝 상태이고, 접을 때 `ended_at` 과 `work_finished_at` 을 함께 적어 일의 마무리와 결과 답을 거치지 않는다([계획 카드 설계](../../docs/features/agent/plan-preview/design.md) 의 "계획 저장")
-- `work_plan_text` 는 계획 JSON(조건 질문, 비서가 대화에서 읽은 조건, 단계마다 한 줄 설명, 로그인 확인, 시작 때 확정한 조건, 최초 요청 원문 전달 여부, 로그인 확인 turn 번호)이다. 일의 값이라 같은 일의 줄마다 같은 값을 적고, 계획을 고치면 엔티티 저장으로 다시 감싼다. 계획 없이 만든 일은 비어 있다
-- `planned_at` 은 계획을 마지막으로 만들거나 고친 시각이고 24시간 기한의 기준이다. 시작한 뒤에도 남아 계획으로 시작한 일인지 알린다. `start_requested_at` 은 서버나 사람이 시작을 요청한 시각이고, `PLANNED` 인데 이 칸이 있으면 "시작 중" 이다. 두 칸은 지금 상태를 조건으로 건 update 로만 바꾼다. 운영 조회 권한은 `work_plan_text` 를 뺀다
+- `work_plan_text` 는 계획 JSON(조건 질문, 비서가 대화에서 읽은 조건, 단계마다 한 줄 설명, 시작 때 확정한 조건, 최초 요청 원문 전달 여부)이다. 일의 값이라 같은 일의 줄마다 같은 값을 적고, 계획을 고치면 엔티티 저장으로 다시 감싼다. 계획 없이 만든 일은 비어 있다
+- `planned_at` 은 계획을 마지막으로 만들거나 고친 시각이고 24시간 기한의 기준이다. 시작한 뒤에도 남아 계획으로 시작한 일인지 알린다. `start_requested_at` 은 서버나 사람이 시작을 요청한 시각이고, 줄을 `WAITING` 으로 바꿀 때 함께 적는다. 두 칸은 지금 상태를 조건으로 건 update 로만 바꾼다. 운영 조회 권한은 `work_plan_text` 를 뺀다
 - `work_title_text` 는 일 이름이다. `agent_delegate_steps` 의 `title` 을 처음 저장할 때 같은 일의 줄마다 적고, 열린 일에 더하는 줄은 첫 줄의 이름을 적는다. 없으면 비어 있다
 - `report_text` 는 하위 작업의 마지막 보고 JSON 이다. `agent_report` 는 가린 보고에 실행 번호와 시각을 넣고, `id`, `current_execution_id`, `RUNNING` 상태를 조건으로 갱신한다. 사용자 원문을 넘기지 못해 실행 전에 끝난 경우에는 같은 트랜잭션에서 `FAILED` 상태로 바꾸고, 해당 줄 번호와 `FAILED` 상태를 조건으로 실패 까닭과 시각을 적는다. 엔티티는 보고를 읽기만 한다. 데이터를 쓸 때 쓴 key 는 옆 칸 `report_key_id` 에 적고, AAD 는 `delegated_subtask:<id>:report:user:<user_id>` 다. 대화로 고쳐 다시 줄 서는 전이(`requeueAsNew`)가 두 칸을 비우고, 멈춘 줄을 이어 갈 때는 남긴다. `agent_report` 는 실행 사건에 인자와 결과를 남기지 않는 도구다(`WithheldToolContent`)
 - 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸(`current_execution_id`, `result_execution_id`), 시각 칸, 일의 두 시각(`work_stopped_at`, `work_finished_at`)은 지금 상태를 조건으로 건 update 로만 바꾼다. 일의 두 시각은 같은 일의 모든 줄에 한 번에 적는다
@@ -1214,15 +1214,14 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_browser
 
-브라우저 하나다. 사용자 하나에 한 줄이다. 상태 전이는 [`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md) 가, 결정은 [ADR-20261007 / user-browser](../../docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
-`profile_key` 는 프로필 디렉터리 이름이다. 첨부 디렉터리 키와 같은 계산이지만 루트가 다르다.
+맡은 일에 배정하는 브라우저 자리다. 사용자마다 1번부터 4번 자리까지 필요할 때 한 줄씩 만든다. 상태 전이는 [`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md) 가, 결정은 [ADR-20261224 / browser-per-work](../../docs/adr/ADR-20261224-browser-per-work.md) 가 갖는다.
+`seat_no` 는 자리 번호이고 `(user_id, seat_no)` 가 유일하다. 0번은 일마다 나누기 전에 쓰던 줄이라 배정하지 않는다. 그 프로필은 모든 사이트에서 로그아웃하거나 사용자를 지울 때 지운다.
+`work_key` 는 지금 자리를 쓰는 일의 키이고 `(user_id, work_key)` 가 유일하다. 빈 자리면 비어 있다. `assigned_at` 은 배정한 시각이다.
+`profile_key` 는 프로필 디렉터리 이름이다. 일에 배정할 때마다 새로 만들어 배정 식별자를 겸한다. 첨부 디렉터리 키와 루트가 다르다.
 `version` 은 낙관적 잠금이라 전이가 한 번에 하나씩만 일어난다.
 `user_id` 에 외래 키를 둔다. 사용자 줄이 지워지면 이 줄도 지워진다.
-`screen_passed_at`은 화면을 다른 일에 내준 시각이다. 이번에 켠 시각과 이 값 중 더 나중 시각을 카드와 승인의 기준으로 쓴다. 조건부 갱신은 같은 켜기에서 앞선 값만 바꾼다.
 쿠키, 저장소, 열린 주소, 화면 프레임은 이 표에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
-`human_held_at` 은 사람이 "직접 할게요" 로 브라우저를 쥔 시각이고 `RUNNING` 일 때만 뜻이 있다. 엔티티는 읽기만 하고 회수와 돌려주기는 조건부 갱신으로만 쓴다. 돌려주기, 끄기와 상태 맞추기만 비운다. 화면을 닫아도, 10분이 지나도 비우지 않는다. 결정은 [ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md) 과 그것을 개정한 [ADR-20261208 / browser-owner](../../docs/adr/ADR-20261208-browser-owner.md) 가 갖는다.
 `service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
-`agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
 
 ### browser_login_site_display
 

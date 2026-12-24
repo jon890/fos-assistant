@@ -115,7 +115,6 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-
 /**
  * 실제 HTTP 경계에서 「내 브라우저」 탭 도구의 계약을 본다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이
  * 없는 실행」). Chrome 의 탭 창구와 컨테이너만 대역이다.
@@ -1250,7 +1249,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("다른 일들이 브라우저를 모두 쓰면 그 화면을 자기 대화의 카드로 넘기지 않고 비기를 기다리라고 거절한다")
+    @DisplayName("다른 일들이 브라우저를 모두 써서 자기 화면이 없으면 다른 일의 화면을 카드로 넘기지 않는다")
     void screenHandoffNeedsTurn() throws Exception {
         cdp.pageRead = page("https://mail.example.com/challenge", """
             {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
@@ -1263,7 +1262,8 @@ class McpBrowserTabToolsTest {
         }
         var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
 
-        assertThat(text(call("browser_handoff", handoff))).contains("refused", "browser_turn_wait");
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "browser_page_read");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).as("다시 읽으면 차례를 기다리라고 안내한다").contains("not_your_turn", "browser_turn_wait");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 

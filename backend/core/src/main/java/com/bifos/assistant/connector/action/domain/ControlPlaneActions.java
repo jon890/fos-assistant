@@ -61,7 +61,7 @@ public final class ControlPlaneActions {
     public static final Set<String> BROWSER_APPROVAL_TOOLS = Set.of(BROWSER_PAGE_ACT);
     /** 이어 가는 상태다. 승인해 실행한 결과이고, 거절과 만료는 알림 줄만 남긴다. */
     private static final Set<ActionStatus> CONTINUED = Set.of(ActionStatus.SUCCEEDED, ActionStatus.FAILED, ActionStatus.UNKNOWN);
-    /** 사람이 브라우저를 쥐었거나 「직접 할게요」 로 가져간 결과의 오류 코드다. 사람이 하고 있으므로 이어 가지 않는다. */
+    /** 사람이 브라우저를 쥐었거나 넘기기 카드로 가져간 결과의 오류 코드다. 사람이 하고 있으므로 이어 가지 않는다. */
     private static final Set<String> TAKEN = Set.of("human_held", "taken_over");
     /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 승인 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
     public static final Set<String> BROWSER_ACT_FIELDS = Set.of("tab_id", "screen", "plan", "stop_at");

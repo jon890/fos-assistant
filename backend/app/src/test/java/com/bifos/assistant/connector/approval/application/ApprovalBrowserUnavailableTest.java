@@ -142,7 +142,7 @@ class ApprovalBrowserUnavailableTest {
 
 
     @Test
-    @DisplayName("브라우저 플러그인의 쓰기 줄은 켜지 못하면 거절되고 줄과 피드백이 그대로이며, 켤 수 있게 되면 다시 승인된다")
+    @DisplayName("브라우저 플러그인의 쓰기 줄은 켜지 못하면 거절되고 줄과 피드백이 그대로이며, 켤 수 있게 되면 다시 승인되어 실행한 뒤 자리를 비운다")
     void refusesWriteWithoutTouchingRowAndAllowsRetry() {
         UUID action = pending("sample-shopping", "WRITE", "write_note", "mcp__sample_shopping__write_note");
 
@@ -156,7 +156,8 @@ class ApprovalBrowserUnavailableTest {
 
         assertThat(status(action)).isNotEqualTo("PENDING");
         assertThat(browsers.findByUserIdOrderBySeatNoAsc(owner.id())).singleElement()
-            .satisfies(seat -> assertThat(seat.status()).isEqualTo(UserBrowserStatus.RUNNING));
+            .satisfies(seat -> assertThat(seat.workKey()).as("카드 실행이 끝나면 자리를 비운다").isNull());
+        assertThat(runtime.removed()).as("승인한 카드의 브라우저를 켰다가 지웠다").isNotEmpty();
     }
 
 

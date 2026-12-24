@@ -114,7 +114,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             return;
         }
         PurchasePaymentEvidence next = fresh.get();
-        boolean sealed = inTurn(approved.userId(), approvalActionId, () -> seal(rootId, approvalActionId, approved.userId(), next));
+        boolean sealed = whenOnlySubmission(approved.userId(), approvalActionId, () -> seal(rootId, approvalActionId, approved.userId(), next));
         if (!sealed) {
             // seal 이 이미 닫은 묶음은 그대로 둔다. 차례를 얻지 못해 seal 을 부르지 못했으면 여기서 닫는다
             giveUp(rootId, approvalActionId, "제출하지 않음");
@@ -158,7 +158,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed_or_not_confirm", rootId);
             return false;
         }
-        boolean claimed = inTurn(pressing.userId(), approvalActionId, () -> claimConfirm(rootId, approvalActionId, pressing.userId()));
+        boolean claimed = whenOnlySubmission(pressing.userId(), approvalActionId, () -> claimConfirm(rootId, approvalActionId, pressing.userId()));
         if (!claimed) {
             log.info("확정 단추를 누르지 않음 rootId={} why=claim", rootId);
             return false;
@@ -300,7 +300,7 @@ public class PaymentSubmissions implements PaymentSubmission {
      * 같은 사용자의 다른 구매가 제출 중이면 끝나기를 기다렸다가 제출 권한을 얻는다. 기다리는 동안 DB 잠금을 쥐지 않는다. {@link #TURN_WAIT} 가 지나면
      * {@code claim} 을 부르지 않고 거짓을 낸다.
      */
-    private boolean inTurn(Long userId, Long approvalActionId, BooleanSupplier claim) {
+    private boolean whenOnlySubmission(Long userId, Long approvalActionId, BooleanSupplier claim) {
         long until = System.nanoTime() + TURN_WAIT.toNanos();
         while (true) {
             Optional<Boolean> claimed = new TransactionTemplate(transactionManager).execute(status -> {

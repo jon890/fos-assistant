@@ -21,6 +21,7 @@
 - 2026-12-13 개정: [6단계 로그인 값 넣기 설계](../features/browser/browser-service/design.md#6단계-로그인-값-넣기)의 DECISION41 에 따라 아래 "대안 기각"에서 로그인 값으로 한정했던 암호화 범위를 넓힌다. 입력한 정보가 화면 글이나 주소에 다시 나타날 수 있어 로그인 화면 읽기를 포함한 `login.*` 과 `cookies.clear` 의 POST 본문과 성공 응답의 결과를 봉인한다. 사람이 직접 제출한 값은 원격 화면과 수명이 다른 구독에서 따로 봉인한다.
 
 - 2026-12-21 개정: [브라우저 서비스 스펙](../features/browser/browser-service/spec.md)의 2026-12-17 결정에 따라 플러그인 전용 식 실행을 빼고 [8단계](../features/browser/browser-service/design.md#8단계-옛-길-닫기)에서 CDP 중계를 닫는다.
+- 2026-12-24 개정: [ADR-20261224 / browser-per-work](ADR-20261224-browser-per-work.md) 이 브라우저를 비울 때 동작 기록을 프로필 밖으로 옮겨 보관한다
 
 ### 결정
 

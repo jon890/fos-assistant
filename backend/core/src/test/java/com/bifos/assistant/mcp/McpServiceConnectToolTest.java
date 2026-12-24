@@ -268,16 +268,4 @@ class McpServiceConnectToolTest {
     private static String text(Map<String, Object> result) {
         return ((List<Map<String, Object>>)result.get("content")).get(0).get("text").toString();
     }
-
-
-    @Test
-    @DisplayName("서비스 연결의 브라우저 용량 부족은 2초 뒤 한 번만 다시 안내한다")
-    void retriesCapacityOnce() {
-        String url = "https://timetreeapp.com/";
-        when(requests.connect(OWNER, 31L, url, true, true)).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
-        var request = new ServiceConnectRequest(url, true);
-
-        assertThat(text(tool.connect(caller, request))).contains("\"retry_after_seconds\":2", "\"remaining_attempts\":1");
-        assertThat(text(tool.connect(caller, request))).contains("retry_exhausted");
-    }
 }

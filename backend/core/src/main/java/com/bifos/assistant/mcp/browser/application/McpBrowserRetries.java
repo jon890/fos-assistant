@@ -4,7 +4,6 @@ import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -24,23 +23,11 @@ public final class McpBrowserRetries {
 
 
     private static final class RetryBudget {
-        private final Map<RetryKey, Integer> offered = new LinkedHashMap<>();
-        private final Map<String, Map<String, Object>> stoppedServices = new LinkedHashMap<>();
+        private final Map<String, Integer> offered = new LinkedHashMap<>();
         private final Map<String, Map<String, Object>> refusedAddresses = new LinkedHashMap<>();
         private String failedNavigation;
         private Map<String, Object> browserStopped;
         private long retryAt;
-    }
-
-    private record RetryKey(String reason, String serviceId) {
-    }
-
-
-    public Optional<Map<String, Object>> serviceStopped(McpCaller caller, String serviceId) {
-        synchronized (budgets) {
-            RetryBudget budget = budgets.get(caller.executionId());
-            return budget == null ? Optional.empty() : Optional.ofNullable(budget.stoppedServices.get(serviceId));
-        }
     }
 
 
@@ -129,28 +116,15 @@ public final class McpBrowserRetries {
 
 
     public Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next, boolean stopsBrowser) {
-        return retry(caller, status, reason, message, next, stopsBrowser, null);
-    }
-
-
-    public Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next, boolean stopsBrowser, BrowserRetryService service) {
         Long runId = caller.executionId();
         if (runId == null) {
             return stop(status, "retry_exhausted", message);
         }
-        RetryKey key = new RetryKey(reason, service == null ? null : service.id());
         int remaining;
         synchronized (budgets) {
             RetryBudget budget = budgets.computeIfAbsent(runId, ignored -> new RetryBudget());
-            int offered = budget.offered.getOrDefault(key, 0);
+            int offered = budget.offered.getOrDefault(reason, 0);
             if (offered >= RETRY_LIMIT) {
-                if (service != null) {
-                    Map<String, Object> result = McpToolService.jsonFailure(
-                        Map.of("status", status, "message", message, "reason", "retry_exhausted", "remaining_attempts", 0),
-                        ToolFailureText.alternative(status, service.exhaustedNext()));
-                    budget.stoppedServices.put(service.id(), result);
-                    return result;
-                }
                 Map<String, Object> result = stop(status, "retry_exhausted", message);
                 if (stopsBrowser) {
                     budget.browserStopped = result;
@@ -158,7 +132,7 @@ public final class McpBrowserRetries {
                 return result;
             }
             remaining = RETRY_LIMIT - offered;
-            budget.offered.put(key, offered + 1);
+            budget.offered.put(reason, offered + 1);
             budget.retryAt = System.nanoTime() + RETRY_DELAY.toNanos();
         }
         // 기다리는 상태는 MCP 오류가 아니다. Hermes 가 같은 서버의 다른 도구까지 잠그지 않게 한다.

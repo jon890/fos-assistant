@@ -56,7 +56,6 @@ public enum BrowserToolText {
     PAYMENT_POPUP_REFUSED_MESSAGE("payment_popup_refused.message"),
     PAYMENT_POPUP_REFUSED_NEXT("payment_popup_refused.next"),
     PAYMENT_POPUP_DONE_MESSAGE("payment_popup.done.message"),
-    BROWSER_CAPACITY_MESSAGE("browser_capacity.message"),
     BROWSER_STRAINED_MESSAGE("browser_strained.message"),
     BROWSER_WAIT_OPEN_NEXT("browser_wait.open.next"),
     BROWSER_WAIT_READ_NEXT("browser_wait.read.next"),

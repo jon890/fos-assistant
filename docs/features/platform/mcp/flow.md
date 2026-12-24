@@ -260,7 +260,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기". 요청자의 연결을 맡을 새 전문 에이전트를 승인 카드 없이 만들어 붙인다. 기억 바로 저장 판정의 내부 도구다 |
 | `task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. 지우기도 승인 카드 없이 바로 한다. 결과는 기억 바로 저장 판정의 내부 도구다 |
 | `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_open`, `browser_page_act` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구". 요청자 브라우저만 쓰고 공개 웹이 아닌 주소는 보지 않는다. 쓰기가 아닌 누르기(`browser_page_click`), 지금 화면에서 주소 열기, 화면 조작(`browser_page_act`)은 카드 없이 바로 하고 돈이 걸린 결제와 증권 주문 단추만 넘기기 카드로 사람에게 넘긴다. 사진은 결과에 그림 조각(`image`)을 붙인다. 실행 기록에 인자와 결과를 남기지 않고 사이트 이름만 남긴다 |
-| `browser_turn_wait` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 와 [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#브라우저-차례) 의 "브라우저 차례". 다른 일이 브라우저를 쓰는 중일 때 차례를 20초까지 기다리고, 오지 않으면 앞에 선 수를 준다 |
+| `browser_turn_wait` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 와 [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#브라우저-자리) 의 "브라우저 자리". 빈 브라우저가 없을 때 20초까지 기다리고, 자리가 나지 않으면 앞에 선 수를 준다 |
 | `service_connect` | [대화로 하는 서비스 연결과 브라우저 카드의 흐름](../../connectors/chat-service-connection/flow.md#대화의-사이트-연결) 의 "대화의 사이트 연결" 과 [설계](../../connectors/chat-service-connection/design.md) 의 "PR2 연결 도구". 연결 카드나 로그인 카드를 띄우고 사람이 마친다. 사람이 볼 카드라 먼저 살펴보기는 받지 않는다 |
 | `knowledge_write`, `knowledge_archive` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md#지식-문서) 의 "지식 문서" 와 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md). 개인 지식 문서를 만들고 고치고 합치고 보관한다. 승인 카드 없이 바로 쓰고, 보관은 되살릴 수 있다 |
 | `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result` | [작업 지식 흐름](../../memory/task-knowledge/flow.md) 과 [작업 지식 설계](../../memory/task-knowledge/design.md) 의 "모델 도구". 사이트별 요령을 읽고, 개인 요령은 바로 남기고 공용은 제안으로 보내고, 읽은 요령대로 됐는지를 적는다 |
@@ -268,7 +268,6 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `agent_report` | [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#결과-보고) 의 "결과 보고". 하위 작업을 맡은 에이전트가 결과 한 줄과 바꾼 칸을 남긴다 |
 | `ask_user` | [맡은 에이전트의 질문 카드 흐름](../../agent/delegated-ask/flow.md). 맡은 일 도중 사람에게 질문 카드를 띄운다 |
 | `agent_ask_answer` | [맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "답하기". 사용자가 대화에 쓴 답을 그 질문에 넘긴다. 사람이 보낸 글에 답하는 turn 만 쓴다 |
-| `agent_plan_start` | [계획 카드 설계](../../agent/plan-preview/design.md) 의 "시작하기". 계획 설정이 켜졌을 때만 도구 목록에 든다. 서버가 로그인 확인을 이어 가라고 한 계획을 시작한다 |
 | `list_media_observations`, `record_media_observation` | [사진 첨부 계약](../../chat/attachment/flow.md#관찰-api와-mcp-연결) 의 "관찰 API와 MCP 연결". 위 "관찰과 원고 도구 연결" 절도 본다 |
 | `approval_resume` | [browser-cowork 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기". 호출한 대화의 사람 기다림 승인 하나를 같은 승인으로 한 번 더 실행한다 |
 
@@ -299,7 +298,7 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 | 연결 | `connector_list` | `connector_list` | `service_connect` 가 카드를 띄우고 사람이 마친다 | 길 없음(정하지 않음) | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION6. 떼기와 해제는 사람이 한다) |
 | 바인딩(에이전트에 붙인 연결) | `connector_list` 의 `thisAgent` | `connector_list` | `connector_attach`, 바로. 연결을 붙인 새 전문 에이전트를 만든다 | 길 없음(정하지 않음) | 길 없음(막음, 같은 DECISION6) |
 | 에이전트 | `agent_list` | `agent_list`, 맡긴 일은 `agent_status` | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md)). 예외로 `connector_attach` 가 전문 에이전트를 만든다 | 길 없음(막음, 같은 스펙) | 길 없음(막음, 같은 스펙) |
-| 맡기기(위임) | `work_tree_list`, `agent_status` | `agent_status`, `work_tree_read` | `agent_delegate`, `agent_delegate_steps`, `agent_plan_start`. Hermes 내장 `delegate_task` 도 있다 | `agent_report`(진행 보고) | `agent_stop` |
+| 맡기기(위임) | `work_tree_list`, `agent_status` | `agent_status`, `work_tree_read` | `agent_delegate`, `agent_delegate_steps`. Hermes 내장 `delegate_task` 도 있다 | `agent_report`(진행 보고) | `agent_stop` |
 | 내 브라우저 | — | `browser_page_read`, `browser_page_screenshot` | `browser_page_open`, `service_connect` | `browser_page_act`, `browser_page_click`. 돈이 걸린 단추만 사람에게 넘긴다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | 카드 없음 |
 | 작업 트리 | `work_tree_list` | `work_tree_read` | 길 없음(정하지 않음). 다른 도구의 결과로만 생긴다 | `agent_stop`, `agent_report` | 길 없음(정하지 않음) |
 | 맡길 일 제안 | 길 없음(막음, [ADR-20261208 / task-suggestions](../../../../backend/docs/adr/ADR-20261208-task-suggestions.md)가 새 MCP 도구를 기각했다) | 길 없음(같은 ADR) | 제안은 살펴보기 실행의 답 블록으로만 낸다 | 길 없음(같은 ADR) | 길 없음(같은 ADR) |

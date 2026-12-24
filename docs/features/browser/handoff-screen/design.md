@@ -295,7 +295,7 @@ plan 이 볼 항목(재검 verify 의 비차단 지적):
 | [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) | 머리에 고침 줄. 본문 REQ3 과 DECISION19 의 탭 바를 숨기는 곳에서 `/browser` 를 빼는 개정 문장. 넘겨받은 화면과 보기 화면의 전체 화면은 이미 DECISION19 의 개정(카드 자리의 원격 화면)에 든다 | 고침 줄은 이 설계 PR, 본문은 2번 |
 | [브라우저 화면 하나 설계](../browser-single-screen/design.md) | "원격 화면" 의 끝 묻기와 도구 줄 줄에 이 설계를 가리키는 개정 문장 | 이 설계 PR |
 | [사용자 브라우저 흐름](../user-browser/flow.md) | "대화 위 화면" 과 "로그인 화면" 을 새 꼴로 | 1번, 2번 |
-| [대화 안 로그인 흐름](../in-chat-login/flow.md), [브라우저 잠금 흐름](../browser-lock/flow.md) | 로그인 화면의 단추, 띠가 얇은 줄로 옮긴 것 | 1번 |
+| [대화 안 로그인 흐름](../in-chat-login/flow.md), [일마다 브라우저 흐름](../browser-per-subtask/flow.md) | 로그인 화면의 단추, 띠가 얇은 줄로 옮긴 것 | 1번 |
 | [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/archive/ADR-20261204-handoff-in-card.md) | 새 웹 ADR [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md) `handoff-stage` 가 대체한다(DECISION1) | 1번 |
 
 브라우저 영역 스펙(사용자 브라우저, 브라우저 잠금, 화면 하나, 함께 보기, 대화 안 로그인)의 고침 줄은 스펙 PR 이 이미 달았다. 그 본문의 개정 문장은 그 요구사항을 바꾸는 PR 이 단다.

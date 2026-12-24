@@ -104,7 +104,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
     public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
-    private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
     private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
@@ -303,8 +302,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이라 막으면 사람이 이어 갈 길이 없다. 주문서인지는 읽어서 볼 수 없으므로 이 실행의
-     * 구매나 결제와 이어진 탭이면 결제 추적이 없는 이 카드로 넘기지 않는다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
+     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이고 사람이 화면을 여는 길은 카드뿐이라, 구매와 이어진 화면이어도 막으면 이어 갈 길이
+     * 없다. 이 카드를 마쳐도 제출한 구매의 기록은 그대로여서 비서가 다시 제출하지 못한다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
      */
     private ScreenTarget.Refusal checkDialog(McpCaller caller, String tab) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -316,7 +315,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen.read().status() != PageReadStatus.DIALOG_OPEN || !tab.equals(screen.tabId()) || page.isEmpty() || !tab.equals(page.get().id())) {
             return ScreenTarget.Refusal.NO_TAB;
         }
-        return purchase.purchaseRelated(caller, tab, page.get().url()) ? ScreenTarget.Refusal.PAYMENT_DIALOG : null;
+        return null;
     }
 
 
@@ -835,18 +834,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return judged.refusal();
         }
         BrowserScopeRoot root = judged.root();
-        String serviceId = null;
         if (root != null) {
             synchronized (root) {
                 Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
                 if (outside.isPresent()) {
                     return outside.get();
                 }
-                serviceId = briefingScope.current(root).map(service -> service.id()).orElse(null);
-            }
-            Optional<Map<String, Object>> exhausted = serviceId == null ? Optional.empty() : actPlan.capacityStopped(caller, serviceId);
-            if (exhausted.isPresent()) {
-                return exhausted.get();
             }
         }
         Optional<Map<String, Object>> off = off(caller, url);
@@ -862,14 +855,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        // 웹 서비스를 읽는 브리핑 루트의 열기는 살펴보기 트리여도 꺼진 브라우저를 켜고, 자리가 없으면 잠시 기다린다
+        // 웹 서비스를 읽는 브리핑 루트의 열기는 살펴보기 트리여도 꺼진 브라우저를 켠다
         boolean scopedStart = root != null && root.briefing();
-        BrowserStart started = startWaiting(caller, root, scopedStart);
+        BrowserStart started = access.start(caller, scopedStart);
         if (started.strained()) {
             return actPlan.strained(caller, true);
         }
         if (started.failed().isPresent()) {
-            return startFailure(caller, started.failed().get(), true, serviceId);
+            return unavailable();
         }
         try {
             var page = tabs.open(caller.browserKey(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
@@ -927,9 +920,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
             }
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                return startFailure(caller, ex.code(), true, serviceId);
-            }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld(resources.text(BrowserToolText.DONE_NOT_OPENED));
             }
@@ -943,29 +933,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return unavailable();
         }
-    }
-
-
-    /**
-     * 브라우저를 켜 둔다. 범위가 있는 루트는 동시 실행 상한에 걸리면 자리를 잠시 기다리며 다시 켜 본다(briefing-personalization 설계 「브라우저 켜기와 자리
-     * 기다림」). 그래도 차 있으면 상한 실패를 그대로 돌려주고, 부르는 쪽이 같은 호출을 다시 하라고 답한다.
-     */
-    private BrowserStart startWaiting(McpCaller caller, BrowserScopeRoot root, boolean scopedStart) {
-        BrowserStart started = access.start(caller, scopedStart);
-        if (root == null) {
-            return started;
-        }
-        long until = System.nanoTime() + briefingScope.capacityWait(root).toNanos();
-        while (started.failed().filter(code -> code == ErrorCode.BROWSER_CAPACITY).isPresent() && System.nanoTime() < until) {
-            try {
-                Thread.sleep(Math.min(CAPACITY_RETRY.toMillis(), Math.max(1, Duration.ofNanos(until - System.nanoTime()).toMillis())));
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return started;
-            }
-            started = access.start(caller, scopedStart);
-        }
-        return started;
     }
 
 
@@ -1011,19 +978,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (started.restarted()) {
             return Optional.of(actPlan.restarted());
         }
-        return started.failed().map(code -> startFailure(caller, code, false, null));
-    }
-
-
-    private Map<String, Object> startFailure(McpCaller caller, ErrorCode code, boolean opening, String serviceId) {
-        if (code != ErrorCode.BROWSER_CAPACITY) {
-            return unavailable();
-        }
-        Map<String, Object> result = actPlan.capacity(caller, opening, serviceId);
-        if (serviceId == null && Boolean.TRUE.equals(result.get("isError"))) {
-            access.post(caller, Reason.BROWSER_CAPACITY);
-        }
-        return result;
+        return started.failed().map(code -> unavailable());
     }
 
 

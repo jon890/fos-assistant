@@ -166,7 +166,6 @@ class UserBrowserControllerTest {
     }
 
 
-
     @Test
     @DisplayName("기능이 꺼져 있으면 GET 은 200 으로 enabled 만 주고 쓰기는 503 이다")
     void answersDisabledFeature() throws Exception {

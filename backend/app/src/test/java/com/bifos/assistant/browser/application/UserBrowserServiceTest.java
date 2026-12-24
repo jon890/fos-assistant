@@ -1068,11 +1068,9 @@ class UserBrowserServiceTest {
     }
 
 
-
     private Long idOf(Long userId) {
         return repository.find(browser(userId)).orElseThrow().id();
     }
-
 
 
     private String profileKey(Long userId) {

@@ -1059,7 +1059,8 @@ class ConnectorHandoffEndpointTest {
             .satisfies(view -> assertThat(view.siteName()).as("IP 주소라 사이트를 정하지 못한다").isNull());
         assertThat(views).filteredOn(view -> List.of(connect, login, elsewhere).contains(view.handoffId())).hasSize(3)
             .as("Control Plane 이 낸 넘기기는 탭 번호 없이 응답한다").extracting(HandoffView::tab).containsOnlyNulls();
-        verify(tabs, times(1)).urls(any());
+        // 카드를 만든 일마다 브라우저가 따로라 일마다 한 번 읽는다
+        verify(tabs, times(2)).urls(any());
         assertThat(inTransaction).as("탭 주소는 읽기 트랜잭션 밖에서 읽는다").isFalse();
 
         // 브라우저가 꺼져 있으면 이름 없이 목록을 그대로 준다

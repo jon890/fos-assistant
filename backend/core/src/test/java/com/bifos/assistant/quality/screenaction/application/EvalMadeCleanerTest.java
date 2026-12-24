@@ -129,8 +129,4 @@ class EvalMadeCleanerTest {
         assertThat(cleaner.clean(USER, List.of(new MadeThing("later-kind", "1")))).isFalse();
     }
 
-
-
-
-
 }

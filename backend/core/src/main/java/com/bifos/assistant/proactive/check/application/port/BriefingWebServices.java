@@ -35,15 +35,9 @@ public interface BriefingWebServices {
     void markLogin(Long userId, Map<String, Boolean> loginRequired);
 
 
-    Limits limits();
+    /** 서비스 하나를 읽는 시간 상한이다. 그 서비스의 첫 열기 시도부터 센다. */
+    Duration readLimit();
 
-
-    /**
-     * @param readLimit 서비스 하나를 읽는 시간 상한. 그 서비스의 첫 열기 시도부터 센다
-     * @param capacityWait 브라우저를 켤 자리가 없을 때 한 번의 열기가 기다리는 상한
-     */
-    record Limits(Duration readLimit, Duration capacityWait) {
-    }
 
     /**
      * [이어 하기] 읽기 turn 의 범위다.

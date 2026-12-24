@@ -9,8 +9,8 @@ package com.bifos.assistant.browser.application.dto;
  */
 public record BrowserTurnAnswer(boolean granted, int ahead, BrowserTurnReason reason) {
 
-    public static final BrowserTurnAnswer GRANTED = new BrowserTurnAnswer(true, 0, BrowserTurnReason.GRANTED);
 
+    public static final BrowserTurnAnswer GRANTED = new BrowserTurnAnswer(true, 0, BrowserTurnReason.GRANTED);
 
     public static BrowserTurnAnswer refused(BrowserTurnReason reason, int ahead) {
         return new BrowserTurnAnswer(false, ahead, reason);

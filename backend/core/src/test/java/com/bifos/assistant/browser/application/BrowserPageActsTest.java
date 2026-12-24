@@ -615,7 +615,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("묶음 도중 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
+    @DisplayName("묶음 도중 사람이 넘기기 카드로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
     void sendsStopWhenHumanTakesOver() {
         service.acting = act -> {
             kick.get().run();
@@ -879,7 +879,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 누르기 요청을 보내지 않는다")
+    @DisplayName("탭을 쥔 직후 사람이 넘기기 카드로 가져갔으면 누르기 요청을 보내지 않는다")
     void clickStopsWhenTakenOverAfterHolding() {
         show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {

@@ -607,12 +607,10 @@ class UserBrowserSweeperTest {
     }
 
 
-
     /** 그 사용자의 일에 자리를 배정하고 그 번호를 돌려준다. */
     private Long seat(Long userId) {
         return UserBrowserServiceTestFactory.seat(repository, userId);
     }
-
 
 
     private String profileKey(Long userId) {

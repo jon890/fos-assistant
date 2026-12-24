@@ -17,6 +17,7 @@ public record WorkLoginLog(Map<String, Entry> sites) {
     private static final TypeReference<Map<String, Entry>> SHAPE = new TypeReference<>() {
     };
 
+
     /** 자동 로그인의 단계다. */
     public enum Step {
         /** 값을 넣는 중이다. 서버가 그사이 다시 떴으면 결과를 모른다 */

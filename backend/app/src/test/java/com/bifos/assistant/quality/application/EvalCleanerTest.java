@@ -283,6 +283,7 @@ class EvalCleanerTest {
     @DisplayName("문항을 비우면 그 대화의 결제 카드를 놓고 브라우저 자리를 비워 기다리던 다른 대화가 받으며, 다른 대화의 카드와 다른 사용자의 줄은 남긴다")
     void releasesBrowserHeldByTheQuestion() {
         CurrentUser evaluation = user();
+        jdbc.update("UPDATE app_user SET evaluation = TRUE WHERE id = ?", evaluation.id());
         CurrentUser other = user();
         Agent agent = agentOf(evaluation);
         Long question = conversationOf(evaluation, agent);

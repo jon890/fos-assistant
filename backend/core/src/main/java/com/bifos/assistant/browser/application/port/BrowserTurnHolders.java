@@ -15,6 +15,7 @@ public interface BrowserTurnHolders {
      */
     HolderState state(BrowserKey browserKey, HumanCharge charge);
 
+
     /** 자리를 어떻게 다룰지 정하는 상태다. */
     enum HolderState {
         /** 실행 중이거나 곧 실행한다. 자리와 조작 차례를 지킨다 */

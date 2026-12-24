@@ -62,8 +62,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -95,7 +95,7 @@ import tools.jackson.databind.node.ObjectNode;
  * REQ7, REQ8, 설계 「브리핑 트리의 브라우저 경계」). Chrome 의 탭 창구와 컨테이너, 로그인 화면 판단만 대역이다. 주소는 지어낸 값이고 시간은 시계를 옮겨 본다.
  */
 @BackendIntegrationTest
-@OverrideProperties({"assistant.browser.enabled=true", "hermes.run-timeout=30m", "hermes.background-run-timeout=30m"})
+@OverrideProperties({"assistant.browser.enabled=true", "assistant.browser.max-running=4", "hermes.run-timeout=30m", "hermes.background-run-timeout=30m"})
 class BriefingBrowserToolsTest {
     private static final String PROFILE = "mcp-briefing-browser";
     private static final String TITLE_OF_CHAT = "브리핑 브라우저 대화";
@@ -392,18 +392,17 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브라우저를 켤 자리가 없으면 브리핑 루트의 열기는 기다리다 capacity_wait 로 답하고, 기다리는 사이 자리가 나면 그 호출이 연다")
-    void waitsForBrowserCapacity() throws Exception {
+    @DisplayName("다른 일들이 브라우저를 모두 쓰면 브리핑 루트의 열기는 기다리라고 답하고, 기다리는 도구가 자리를 받으면 다시 부른 열기가 연다")
+    void waitsForBrowserSeat() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         List<AppUser> others = fillCapacity();
         // 1분마다 도는 브라우저 정리가 기다리는 사이에 돌아도 채운 자리는 그대로다
         sweeper.sweep();
-        assertThat(text(call("browser_page_open", url(MAIL)))).contains("capacity_wait");
+        assertThat(text(call("browser_page_open", url(MAIL)))).contains("not_your_turn", "browser_turn_wait");
         assertThat(service.navigated).isEmpty();
 
-        // 두 번째 열기는 마감까지 1분이 남게 시계를 돌려, 설정한 자리 기다림(20초) 동안 2초마다 다시 켜 본다. 느린 CI 에서도 자리가 난 뒤 다시 켜 볼 차례가 남는다
-        clock.set(NOW.plus(Duration.ofMinutes(4)));
         CompletableFuture.runAsync(() -> browsers.vacate(BrowserKeys.browser(others.get(0).id())), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+        assertThat(text(call("browser_turn_wait", json.createObjectNode()))).contains("granted");
         JsonNode opened = call("browser_page_open", url(MAIL));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
@@ -588,7 +587,7 @@ class BriefingBrowserToolsTest {
 
 
     /**
-     * 동시에 켤 수 있는 브라우저 수를 다른 사용자의 브라우저로 채운다. 그 뒤 서비스의 마감까지 1초만 남게 시계를 옮긴다.
+     * 동시에 켤 수 있는 브라우저 수를 다른 사용자의 브라우저로 채운다.
      *
      * @return 브라우저를 켠 사용자들
      */
@@ -606,10 +605,6 @@ class BriefingBrowserToolsTest {
             started.add(other);
         }
         assertThat(started).as("상한까지 켰다").isNotEmpty();
-        // 서비스의 마감(첫 열기 시도부터 5분)을 먼저 정하고 4분 59초를 보낸다. 자리 기다림은 마감보다 길지 않다
-        BrowserScopeAccess access = scope.access(new McpCaller(current(dad), run, new McpCallContext("root", "root", "call_1")));
-        assertThat(scope.beforeOpen(access.root(), MAIL)).isEmpty();
-        clock.advance(Duration.ofMinutes(4).plusSeconds(59));
         return started;
     }
 

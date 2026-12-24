@@ -207,6 +207,20 @@ class WorkTaskCardsTest {
     }
 
 
+    /** 선택 카드만 남게 그 실행의 로그인 카드를 닫는다. */
+    private void closeLogin(AgentExecution run) {
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE origin_execution_id = ? AND tool_name <> 'site_change'",
+            Timestamp.from(NOW), run.id());
+    }
+
+
+    /** 새 로그인 카드는 같은 하위 작업의 카드라, 따로 기다림을 옮기지 않아도 그 줄이 사람을 기다린다. */
+    private void assertWaitsForOwnCard(DelegatedSubtask row) {
+        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isNull();
+        assertThat(waits.of(row.id(), NOW).human()).isTrue();
+    }
+
+
     /** 그 하위 작업의 지금 실행이다. 같은 일의 브라우저를 쓴다. */
     private AgentExecution own(DelegatedSubtask row) {
         return executions.findById(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).orElseThrow();
@@ -328,7 +342,7 @@ class WorkTaskCardsTest {
         assertThat(browserLogin.requestLoginAt(user(), own(row).id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var replacement = loginCards.findByPublicId(card).orElseThrow().loginReplacementId();
         assertThat(replacement).isNotNull();
-        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(replacement);
+        assertWaitsForOwnCard(row);
     }
 
 
@@ -372,14 +386,13 @@ class WorkTaskCardsTest {
     @DisplayName("요청한 작업은 사이트 선택과 로그인 전송을 기다리고 새 로그인 카드가 열리면 그 카드를 기다린다")
     void waitsThroughDispatch() {
         enableLoginLoop();
-        var rows = work(2, List.of(List.of(), List.of()));
-        loginCard(rows.getFirst());
-        var row = rows.getLast();
-        var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
-        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
+        var row = work(1, List.of(List.of())).getFirst();
+        loginCard(row);
+        var run = own(row);
         var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        closeLogin(run);
         assertThat(waits.of(row.id(), NOW).human()).isTrue();
-        jdbc.update("UPDATE connector_action SET decided_at = ?, login_dispatch = 'CLAIMED' WHERE origin_execution_id = ?",
+        jdbc.update("UPDATE connector_action SET decided_at = ?, login_dispatch = 'CLAIMED' WHERE origin_execution_id = ? AND tool_name = 'site_change'",
             Timestamp.from(NOW), run.id());
         assertThat(waits.of(row.id(), NOW).executing()).isTrue();
         action(run, null, "LOGIN", null, null);
@@ -393,12 +406,11 @@ class WorkTaskCardsTest {
     @DisplayName("사이트를 그대로 두거나 요청한 줄이 다시 시작되면 옛 선택을 기다리지 않는다")
     void releasesSiteChoice() {
         enableLoginLoop();
-        var rows = work(2, List.of(List.of(), List.of()));
-        loginCard(rows.getFirst());
-        var row = rows.getLast();
-        var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
-        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
+        var row = work(1, List.of(List.of())).getFirst();
+        loginCard(row);
+        var run = own(row);
         var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        closeLogin(run);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = NULL WHERE id = ?", row.id());
         assertThat(waits.of(row.id(), NOW).blocked()).isFalse();
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", run.id(), row.id());
@@ -465,7 +477,7 @@ class WorkTaskCardsTest {
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(previous.loginReplacementId()).isNotNull();
-        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
+        assertWaitsForOwnCard(row);
         loginRequests.loggedIn(user(), work(row), "example.org");
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isEqualTo(clock.instant());
@@ -481,7 +493,7 @@ class WorkTaskCardsTest {
         assertThat(browserLogin.requestLoginAt(user(), own(row).id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
-        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
+        assertWaitsForOwnCard(row);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isNull();
         loginRequests.loggedIn(user(), work(row), "example.org");

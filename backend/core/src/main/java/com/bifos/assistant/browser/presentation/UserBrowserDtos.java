@@ -36,7 +36,6 @@ public final class UserBrowserDtos {
         }
     }
 
-
     /**
      * 에이전트가 이 브라우저를 쓰게 하는 스위치다(docs/features/browser/agent-browser/design.md 의 「PR1 스위치」).
      *

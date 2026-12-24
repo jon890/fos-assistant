@@ -77,8 +77,8 @@ class HandoffViewSitesTest {
 
         assertThat(new HandoffViewSites(tabs, new CardBrowserKeys(executions), displays, loginDisplays, actions)
             .fill(7L, List.of(loginView(31L), loginView(32L), loginView(31L))))
-            .extracting(HandoffView::siteName)
-            .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"), LoginSites.name("naver.com"));
+                .extracting(HandoffView::siteName)
+                .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"), LoginSites.name("naver.com"));
         verify(tabs, times(1)).urls(browser(7L, "subtask:5"));
         verify(tabs, times(1)).urls(browser(7L, "subtask:6"));
     }

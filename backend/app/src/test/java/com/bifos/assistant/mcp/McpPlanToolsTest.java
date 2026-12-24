@@ -323,9 +323,9 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         String root = McpCallSigner.newRoot();
         turn(root);
 
-        var response = json.readTree(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("login_check", true), root).body());
+        JsonNode refused = refusal(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("login_check", true), root));
 
-        assertThat(response.path("error").path("code").asInt()).as("%s", response).isEqualTo(-32602);
+        assertThat(refused.path("code").asString()).isEqualTo("invalid_params");
         assertThat(subtasks.findAll()).isEmpty();
     }
 

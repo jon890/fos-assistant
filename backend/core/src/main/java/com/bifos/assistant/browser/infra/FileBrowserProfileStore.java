@@ -308,7 +308,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
         }
         Files.deleteIfExists(target);
         try (SeekableByteChannel source = logs.newByteChannel(name, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
-            ByteBuffer content = ByteBuffer.allocate((int) found.size());
+            ByteBuffer content = ByteBuffer.allocate((int)found.size());
             while (content.hasRemaining() && source.read(content) >= 0) {
                 // 파일 크기만큼만 읽는다
             }

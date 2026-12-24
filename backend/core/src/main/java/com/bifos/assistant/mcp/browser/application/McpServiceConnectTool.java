@@ -150,16 +150,8 @@ public class McpServiceConnectTool {
             }
             return unavailable();
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                var result = retries.retry(caller, "browser_capacity", "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
-                    "잠시 기다렸다가 같은 서비스 연결을 한 번만 다시 요청한다", true);
-                if (Boolean.TRUE.equals(result.get("isError"))) {
-                    access.post(caller, Reason.BROWSER_CAPACITY);
-                }
-                return result;
-            }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이라 열지 않았다."),
+                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 넘겨받은 화면을 직접 쓰는 중이라 열지 않았다."),
                     ToolFailureText.askUser("human_held"));
             }
             log.warn("service connect failed executionId={} kind={}", caller.executionId(), ex.code());
