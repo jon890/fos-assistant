@@ -145,7 +145,11 @@ public class BrowserPageActs {
     /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
     public PageActResult confirmPayment(BrowserKey browserKey, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
         var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
-        return act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+        PageActResult result = act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+        if (result.done() > 0) {
+            tabs.paymentPressed(browserKey, seen);
+        }
+        return result;
     }
 
 
@@ -484,24 +488,31 @@ public class BrowserPageActs {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
             boolean leaves = leavesSite(seen, steps.stream().map(step -> step.target().ref()).toList());
-            String moved = seen.tabId();
+            Set<String> openBefore = tabs.openBefore(browserKey);
+            BrowserScreenLink.Reply<Acted> reply = null;
             try (BrowserUsageHandle moving = leaves ? tabs.led(browserKey) : null) {
-                BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
-                if (reply instanceof BrowserScreenLink.Done<Acted> done && done.value().openedTabId() != null) {
-                    // 링크가 새 탭을 열었으면 누른 화면은 그대로다
-                    moved = done.value().openedTabId();
-                }
+                reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
                 return new Sent(reply, taken.get());
             } finally {
-                if (leaves) {
-                    tabs.ledInto(browserKey, moved);
+                if (!untouched(reply)) {
+                    tabs.acted(browserKey, seen, openBefore);
                 }
             }
         }
     }
 
 
-    /** 다른 사이트로 가는 링크가 있는가. 그 링크를 누르면 주소를 연 것과 같다. 같은 사이트의 링크와 단추, 사이트가 스스로 옮기는 것은 그 화면의 다음 단계로 본다. */
+    /** 서비스가 화면을 건드리지 않은 것이 확실한 답인가. 거절했거나 첫 단계부터 시작하지 않았다. 답이 없으면 거짓이다. */
+    private static boolean untouched(BrowserScreenLink.Reply<Acted> reply) {
+        return switch (reply) {
+            case BrowserScreenLink.Refused<Acted> refused -> NOTHING_DONE.contains(refused.code());
+            case BrowserScreenLink.Done<Acted> done -> done.value().done() == 0 && (done.value().steps().isEmpty() || done.value().cover() != null);
+            case null, default -> false;
+        };
+    }
+
+
+    /** 다른 사이트로 가는 링크가 있는가. 그 링크를 누르면 주소를 연 것과 같아, 누르는 동안 화면이 언제 옮겨 갈지 모르는 이동({@link BrowserTabControl#led})으로 센다. */
     public static boolean leavesSite(ScreenRead seen, List<String> refs) {
         String here = LoginSites.site(seen.read().site()).orElse("");
         return refs.stream().flatMap(ref -> seen.read().element(ref).stream()).map(row -> row.get(PageRead.DESTINATION))

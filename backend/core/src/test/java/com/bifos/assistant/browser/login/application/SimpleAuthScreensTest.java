@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -736,6 +737,9 @@ class SimpleAuthScreensTest {
         assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e4"), agreed::addAll, SimpleAuthScreensTest::paymentValues))
             .isEqualTo(PaymentIdentityOutcome.REQUESTED);
         assertThat(requests).singleElement().satisfies(request -> assertThat(request).containsKeys("agree", "actId"));
+        // 약관과 요청 단추로 이어지는 화면은 결제의 다음 단계라 비서가 옮긴 것으로 세지 않는다
+        verify(tabs, never()).led(any());
+        verify(tabs, never()).ledInto(any(), any(), any());
     }
 
 

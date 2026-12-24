@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -32,15 +33,16 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -81,26 +83,18 @@ public class BrowserTabControl {
     /** 브라우저 번호마다 비서가 화면을 다른 곳으로 옮긴 횟수다. */
     private final Map<Long, LedMoves> ledMoves = new ConcurrentHashMap<>();
 
-    /** 옮긴 탭을 알 수 없는 이동을 세는 자리다. 어느 탭이든 옮겨 갔을 수 있다. */
-    public static final String ANY_TAB = "";
-    private static final int LED_TABS_MAX = 64;
     /** 화면을 옮기기 전에 거절한 답이다. 떠나려던 문서가 그대로 남는다. */
     private static final Set<String> NOT_MOVED = Set.of("blocked_site", "owned_site");
 
 
-    /** 시작한 이동의 수와 그 가운데 아직 끝나지 않은 수, 탭마다 옮긴 횟수다. */
-    private record LedMoves(long started, int running, Map<String, Long> tabs) {
+    /** 시작한 이동의 수와 그 가운데 아직 끝나지 않은 수, 탭마다 화면을 바꿀 수 있는 조작의 기록이다. */
+    private record LedMoves(long started, int running, LedActs acts) {
 
 
-        static final LedMoves NONE = new LedMoves(0, 0, Map.of());
+        static final LedMoves NONE = new LedMoves(0, 0, LedActs.NONE);
 
-        LedMoves into(String tab) {
-            Map<String, Long> next = new LinkedHashMap<>(tabs);
-            next.merge(tab, 1L, Long::sum);
-            if (next.size() > LED_TABS_MAX) {
-                next.remove(next.keySet().iterator().next());
-            }
-            return new LedMoves(started, running, next);
+        LedMoves acts(UnaryOperator<LedActs> change) {
+            return new LedMoves(started, running, change.apply(acts));
         }
     }
 
@@ -121,11 +115,11 @@ public class BrowserTabControl {
      */
     public BrowserUsageHandle led(BrowserKey browserKey) {
         Optional<Long> id = browserId(browserKey);
-        id.ifPresent(each -> ledMoves.merge(each, new LedMoves(1, 1, Map.of()), (now, one) -> new LedMoves(now.started() + 1, now.running() + 1, now.tabs())));
+        id.ifPresent(each -> ledMoves.merge(each, new LedMoves(1, 1, LedActs.NONE), (now, one) -> new LedMoves(now.started() + 1, now.running() + 1, now.acts())));
         AtomicBoolean closed = new AtomicBoolean();
         return () -> {
             if (closed.compareAndSet(false, true)) {
-                id.ifPresent(each -> ledMoves.computeIfPresent(each, (key, now) -> new LedMoves(now.started(), now.running() - 1, now.tabs())));
+                id.ifPresent(each -> ledMoves.computeIfPresent(each, (key, now) -> new LedMoves(now.started(), now.running() - 1, now.acts())));
             }
         };
     }
@@ -141,15 +135,44 @@ public class BrowserTabControl {
     }
 
 
-    /** {@link #led} 로 적은 이동이 그 탭의 문서를 바꿨다고 적는다. 어느 탭인지 모르면 {@link #ANY_TAB} 이다. */
-    public void ledInto(BrowserKey browserKey, String tab) {
-        browserId(browserKey).ifPresent(id -> ledMoves.compute(id, (key, now) -> (now == null ? LedMoves.NONE : now).into(tab)));
+    /** 주소를 열어 그 탭의 문서를 바꿨다고 적는다. 어느 탭인지 모르면 {@link LedActs#ANY_TAB} 이다. */
+    public void ledInto(BrowserKey browserKey, String tab, Set<String> openBefore) {
+        change(browserKey, acts -> acts.with(tab, null, openBefore));
     }
 
 
-    /** 탭마다 비서가 그 탭의 문서를 바꾼 횟수다. 두 시점의 값이 다르면 그 탭의 지금 문서는 비서가 연 화면이거나 거기서 이어진 것이다. */
-    public Map<String, Long> ledTabs(BrowserKey browserKey) {
-        return Map.copyOf(browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE).tabs());
+    /** 비서가 그 화면에서 무엇을 눌렀거나 넣었다고 적는다. 그 뒤 문서가 바뀌었는지는 화면을 볼 때 가린다. 보내지 않았거나 거절된 조작은 적지 않는다. */
+    void acted(BrowserKey browserKey, ScreenRead seen, Set<String> openBefore) {
+        change(browserKey, acts -> acts.with(seen.tabId(), Objects.requireNonNullElse(seen.read().document(), ""), openBefore));
+    }
+
+
+    /** 그 화면에서 마지막으로 누른 것이 승인한 결제를 보내거나 확정하는 단추였다고 적는다. 거기서 이어지는 화면은 비서가 옮긴 것이 아니라 결제의 다음 단계다. */
+    public void paymentPressed(BrowserKey browserKey, ScreenRead seen) {
+        change(browserKey, acts -> acts.without(seen.tabId(), Objects.requireNonNullElse(seen.read().document(), "")));
+    }
+
+
+    /** 조작하기 전에 열려 있는 탭이다. 결제를 제출한 적이 없는 브라우저면 조작을 적지 않으므로 읽지 않는다. 읽지 못했으면 null 이다. */
+    public Set<String> openBefore(BrowserKey browserKey) {
+        return ledActs(browserKey).watched() ? tabIds(browserKey).orElse(null) : null;
+    }
+
+
+    /** 결제를 제출하기 직전에 부른다. 이때부터 비서의 조작을 적고, 지금까지의 마지막 번호를 돌려준다. */
+    public long watchActs(BrowserKey browserKey) {
+        change(browserKey, LedActs::watch);
+        return ledActs(browserKey).last();
+    }
+
+
+    public LedActs ledActs(BrowserKey browserKey) {
+        return browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE).acts();
+    }
+
+
+    private void change(BrowserKey browserKey, UnaryOperator<LedActs> change) {
+        browserId(browserKey).ifPresent(id -> ledMoves.compute(id, (key, now) -> (now == null ? LedMoves.NONE : now).acts(change)));
     }
 
 
@@ -287,10 +310,10 @@ public class BrowserTabControl {
             }
         }
         try {
-            return screens.forTool(browser).map(CdpTarget::id).or(() -> Optional.of(ANY_TAB));
+            return screens.forTool(browser).map(CdpTarget::id).or(() -> Optional.of(LedActs.ANY_TAB));
         } catch (RuntimeException ex) {
             log.info("led tab unknown kind={}", ex.getClass().getSimpleName());
-            return Optional.of(ANY_TAB);
+            return Optional.of(LedActs.ANY_TAB);
         }
     }
 
@@ -305,9 +328,10 @@ public class BrowserTabControl {
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
+            Set<String> openBefore = openBefore(browserKey);
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id()); BrowserUsageHandle moving = led(browserKey)) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
-                movedTab(browser, reply).ifPresent(tab -> ledInto(browserKey, tab));
+                movedTab(browser, reply).ifPresent(tab -> ledInto(browserKey, tab, openBefore));
             }
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
@@ -518,6 +542,20 @@ public class BrowserTabControl {
                 return Optional.empty();
             }
         });
+    }
+
+
+    /** 탭마다 그 탭을 연 탭의 번호다. 연 탭이 없으면 빠진다. 읽지 못하면 비어 있다. */
+    public Map<String, String> openers(BrowserKey browserKey) {
+        return running(browserKey).map(browser -> {
+            try {
+                return targets.windows(browser.target()).stream().filter(tab -> !tab.openerTabId().isEmpty())
+                    .collect(Collectors.toUnmodifiableMap(CdpTarget::id, CdpTarget::openerTabId, (one, other) -> one));
+            } catch (RuntimeException ex) {
+                log.debug("browser openers lookup failed kind={}", ex.getClass().getSimpleName());
+                return Map.<String, String>of();
+            }
+        }).orElse(Map.of());
     }
 
 

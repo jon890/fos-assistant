@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -36,6 +37,7 @@ import com.bifos.assistant.mcp.payment.application.McpPurchaseDialogTool;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
@@ -78,6 +80,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -139,6 +142,17 @@ class PaymentStepGuidanceTest {
         RETURNED("비서가 다른 탭의 화면을 옮겼다가 제출이 연 결제 창으로 돌아왔다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
         RETURNED_UNPREPARED("준비하지 않은 제출에서 비서가 다른 탭의 화면을 옮겼다가 결제 창으로 돌아왔다", false, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
         RETURNED_LATE_CHILD("비서가 다른 탭의 화면을 옮겼다가 늦게 열린 창이 또 연 결제 창으로 돌아왔다", false, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
+        LINKED("준비한 제출에서 완료 화면의 비서가 같은 사이트의 주문 내역으로 갔다", true, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        LINKED_UNPREPARED("준비하지 않은 제출에서 완료 화면의 비서가 같은 사이트의 주문 내역으로 갔다", false, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        LINKED_WINDOW("비서가 결제 창에서 누른 것이 다른 화면으로 옮겼다", true, "PAY", "PAY", null, DUE, PaymentStep.ORDERS),
+        LINKED_AUTH("비서가 눌러 옮긴 화면이 인증을 묻는다", true, null, "T1", null, AUTH, PaymentStep.VERIFY),
+        LINKED_NEW_TAB("비서가 누른 링크가 주문 내역을 새 탭으로 열었다", false, null, "NEXT", "T1", SHOP_DUE, PaymentStep.ORDERS),
+        LINKED_NEW_TAB_UNKNOWN("비서가 누른 링크가 연 탭을 알 수 없는 새 탭을 열었다", false, null, "NEXT", null, SHOP_DUE, PaymentStep.ORDERS),
+        OLD_TAB("제출하기 전부터 열려 있던 탭이다", false, null, "OLD", null, OTHER_SHOP, PaymentStep.ORDERS),
+        STAYED("비서가 결제 창에서 눌렀지만 문서가 바뀌지 않았다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
+        STAYED_LATE_CHILD("비서가 누르기 전에 이미 열려 있던 결제 창이다", false, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
+        NEXT_STEP("본인 정보 도구가 누른 다음 단계로 결제 창이 넘어갔다", true, "PAY", "PAY", null, page("wallet.example.net", true, false, "payment_submit:due"),
+            PaymentStep.IDENTITY),
         SHEET_AUTH("본인 정보를 준비하지 않은 제출에서 주문서가 인증을 묻는다", false, null, "T1", null, page("shop.example.com", false, true, ""), PaymentStep.VERIFY),
         BACK_ON_SHEET("새 창을 두고 주문서로 돌아왔다", true, "PAY", "T1", null, SHEET, PaymentStep.ORDERS),
         PROMPT("결제 창이 글을 묻는 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
@@ -181,12 +195,20 @@ class PaymentStepGuidanceTest {
         }
 
 
-        /** 제출 뒤 비서가 문서를 바꾼 탭이다. 옮기지 않았으면 비어 있다. */
-        private Map<String, Long> led() {
+        /** 제출 뒤 비서가 한 조작이다. 주소를 연 것은 문서가 없고, 누른 것은 누를 때의 문서를 적는다. */
+        private LedActs acts() {
+            LedActs none = LedActs.NONE.watch();
+            Set<String> all = Set.of("T1", "PAY", "NEXT");
             if (this == LED_UNKNOWN) {
-                return Map.of(BrowserTabControl.ANY_TAB, 1L);
+                return none.with(LedActs.ANY_TAB, null, all);
             }
-            return name().startsWith("LED") || name().startsWith("REOPENED") ? Map.of(tab, 1L) : name().startsWith("RETURNED") ? Map.of("T1", 1L) : Map.of();
+            return switch (name().split("_")[0]) {
+                case "LED", "REOPENED" -> none.with(tab, null, all);
+                case "RETURNED" -> none.with("T1", null, all);
+                case "LINKED" -> none.with(tab.equals("NEXT") ? "T1" : tab, "완료 화면의 문서", Set.of("T1", "PAY"));
+                case "STAYED" -> none.with("PAY", DUE.document(), all);
+                default -> none;
+            };
         }
 
 
@@ -359,6 +381,28 @@ class PaymentStepGuidanceTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = State.class, names = {"OPENED", "SAME_TAB", "LATE_CHILD_PAYMENT", "SHOP_PAYMENT"})
+    @DisplayName("필수 약관을 켜 인증을 요청하거나, 결제를 한 번 더 묻는 확인을 누르거나, 확인 창을 수락해 다음 화면으로 넘어가도 할 다음 일은 그대로다")
+    void paymentPressesKeepNextStep(State state) {
+        for (String press : List.of("약관", "페이지 안 확인", "확인 창")) {
+            Fixture at = new Fixture(state);
+            at.recordActs(state);
+            switch (press) {
+                case "약관" -> at.identity("{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"}],\"submit\":\"e2\",\"agree\":[\"e3\"]}");
+                case "페이지 안 확인" -> assertThat(at.tools.purchase(at.caller, List.of(PageStep.click("e1")), true).toString()).contains("\"done\":1");
+                default -> {
+                    at.show(state, BLOCKED);
+                    assertThat(at.answer()).contains("accepted");
+                }
+            }
+            at.show(state, new PageRead(PageReadStatus.OK, state.page.site(), "다음 화면", "", false, List.of(), false, "다음 문서", true, "", state.page.paymentScreen(), false, ""));
+
+            assertThat(guided(at.read())).as(press).isEqualTo(state.step);
+        }
+    }
+
+
     @Test
     @DisplayName("새 창이 열린 뒤 주문서에 새로 뜬 확인을 눌렀으면 같은 제출의 확인 창은 수락하지 않고, 확인 창을 수락했으면 주문서의 확인을 누르지 않는다")
     void pageConfirmationAndDialogShareOneUse() {
@@ -429,15 +473,13 @@ class PaymentStepGuidanceTest {
             when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
             when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
             when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
-            when(tabs.tabIds(any())).thenReturn(Optional.of(Set.of("T1")));
+            when(tabs.tabIds(any())).thenReturn(Optional.of(Set.of("T1", "OLD")));
             when(tabs.ledMoves(any())).thenReturn(Optional.of(0L));
             when(tabs.openedBy(any(), eq("T1"))).thenReturn(Optional.of(state.opened != null || !"T1".equals(state.tab) ? Set.of("PAY") : Set.of()));
             submit(state, grant, preparation, acts);
 
-            if (!state.led().isEmpty()) {
-                when(tabs.ledMoves(any())).thenReturn(Optional.of(1L));
-                when(tabs.ledTabs(any())).thenReturn(state.led());
-            }
+            when(tabs.ledActs(any())).thenReturn(state.acts());
+            when(tabs.openers(any())).thenReturn(state.opener == null ? Map.of() : Map.of(state.tab, state.opener));
             when(tabs.directlyOpenedBy(any(), any(), any()))
                 .thenAnswer(call -> state.tab.equals(call.getArgument(1)) && call.getArgument(2).equals(state.opener));
             show(state, state.page);
@@ -478,6 +520,19 @@ class PaymentStepGuidanceTest {
         }
 
 
+        /** 여기서부터 화면을 누르면 실제처럼 비서의 조작으로 적고, 결제를 보내는 누르기라고 알리면 뺀다. */
+        private void recordActs(State state) {
+            AtomicReference<LedActs> led = new AtomicReference<>(LedActs.NONE.watch());
+            when(tabs.ledActs(any())).thenAnswer(call -> led.get());
+            when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+                led.updateAndGet(now -> now.with(state.tab, state.page.document(), Set.of("T1", "PAY", "NEXT")));
+                return new PageActResult(PageActStatus.DONE, 1, state.tab, null);
+            });
+            doAnswer(call -> led.updateAndGet(now -> now.without(call.<ScreenRead>getArgument(1).tabId(), call.<ScreenRead>getArgument(1).read().document())))
+                .when(tabs).paymentPressed(any(), any());
+        }
+
+
         private void submit(State state, BrowserPurchaseGrant grant, PurchasePreparationGrants preparation, BrowserPageActs acts) {
             var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, SHEET.document());
             when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.of(bound));
@@ -501,6 +556,7 @@ class PaymentStepGuidanceTest {
         private void show(State state, PageRead page) {
             var screen = new ScreenRead(state.tab, page, null, page == SHEET ? "https://shop.example.com/order?no=1" : state.url(), page == SHEET ? "1" : "2")
                 .with(page == BLOCKED ? new PageDialogs(dialog(state), List.of()) : PageDialogs.NONE);
+            when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.page == SHEET ? "https://shop.example.com/order?no=1" : state.url())));
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
             when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);

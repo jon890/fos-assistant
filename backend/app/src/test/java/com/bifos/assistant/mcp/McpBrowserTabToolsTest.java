@@ -105,6 +105,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -151,6 +153,9 @@ class McpBrowserTabToolsTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    private BrowserPurchaseGrant purchaseGrant;
 
     @Autowired
     Subtasks store;
@@ -1216,9 +1221,9 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"스스로", "e2", "e3", "확인 창 수락"})
-    @DisplayName("결제 창이 스스로 다른 사이트로 넘어가거나 단추와 같은 사이트의 링크, 결제 확인 창의 수락으로 이어지는 다음 화면은 그대로 결제 창으로 본다")
-    void paymentWindowMovingOnStaysPaymentWindow(String step) throws Exception {
+    @ValueSource(strings = {"스스로", "e2", "e3", "확인 창 수락", "페이지 안 확인"})
+    @DisplayName("결제 창이 스스로 넘어가거나 결제를 한 번 더 묻는 확인(확인 창, 페이지 안의 단추)으로 이어진 화면은 그대로 결제 창으로 보고, 비서가 다른 단추나 같은 사이트의 링크를 눌러 바뀐 화면은 결제 창으로 보지 않는다")
+    void onlyPaymentStepsKeepPaymentWindow(String step) throws Exception {
         startPurchasePlan();
         AgentExecution caller = submitChosenPayment(() -> {
         });
@@ -1229,6 +1234,7 @@ class McpBrowserTabToolsTest {
         };
         readBeforeAction();
         int sent = service.acts.size();
+        boolean itself = !step.startsWith("e");
         if ("확인 창 수락".equals(step)) {
             var asking = new BrowserScreenLink.PageDialog("confirm", "결제하시겠습니까?", "TAB1", false);
             service.answer = new BrowserScreenLink.Refused<>("dialog_open", "", "", "TAB1", new BrowserScreenLink.PageDialogs(asking, List.of()));
@@ -1236,13 +1242,68 @@ class McpBrowserTabToolsTest {
             assertThat(text(answered)).contains("accepted");
             assertThat(service.calls).contains("screen.dialog:TAB1:true");
             service.answer = null;
-        } else if (!"스스로".equals(step)) {
+        } else if ("페이지 안 확인".equals(step)) {
+            cdp.pageRead = document("https://pay.example.org/start", "2", """
+                {"ref":"e1","kind":"button","label":"결제 확인","human_only":true,"reason":"payment","effect":"locked","delegatable":true}""");
+            readBeforeAction();
+            call("browser_page_act", act("e1", "click", null).put("purchase", true).put("confirms_payment", true));
+            assertThat(service.acts).hasSize(sent + 1);
+        } else if (!itself) {
             call("browser_page_click", click(step));
             assertThat(service.acts).hasSize(sent + 1);
         }
         cdp.pageRead = next;
 
-        assertThat(paymentWindow(caller).document()).isEqualTo("9");
+        assertThat(paymentWindow(caller).opened()).isEqualTo(itself);
+        assertThat(paymentWindow(caller).document()).isEqualTo(itself ? "9" : null);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true,browser_page_click", "true,browser_page_act", "false,browser_page_click", "false,browser_page_act"})
+    @DisplayName("결제가 끝난 화면에서 비서가 같은 사이트의 주문 내역 링크를 누르면, 거기 결제를 기다리는 다른 주문이 있어도 본인 정보를 넣거나 사람에게 넘기지 않는다")
+    void ordersOpenedByAssistantAreNotHandedOver(boolean prepared, String tool) throws Exception {
+        startPurchasePlan();
+        AgentExecution caller = submitChosenPayment(() -> {
+            if (prepared) {
+                purchaseGrant.identityReady(windowCaller(owners.resolve(PROFILE, root, root)), "example.com");
+            }
+        });
+        cdp.pageRead = document("https://shop.example.com/complete", "3", """
+            {"ref":"e1","kind":"link","label":"주문 내역","free_click":true,"effect":"link:test","href":"https://shop.example.com/orders"}""");
+        readBeforeAction();
+        String orders = document("https://shop.example.com/orders", "4", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked","delegatable":true}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        service.acting = act -> {
+            cdp.pageRead = orders;
+            return FakeBrowserScreens.allDone(act);
+        };
+        int sent = service.acts.size();
+        call(tool, tool.equals("browser_page_click") ? click("e1") : act("e1", "click", null));
+        assertThat(service.acts).as("링크를 실제로 눌렀다").hasSize(sent + 1);
+
+        assertThat(paymentWindow(caller).opened()).isFalse();
+        assertThat(text(call("browser_page_read", json.createObjectNode())).split("\"notice\"")[0]).doesNotContain("VERIFY", "browser_payment_identity");
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "VERIFY")))).contains("refused");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제 창에서 누르기를 브라우저 서비스가 거절했으면 비서가 옮긴 것이 아니라서, 그 뒤 스스로 넘어간 화면을 계속 결제 창으로 본다")
+    void refusedClickKeepsPaymentWindow() throws Exception {
+        startPurchasePlan();
+        AgentExecution caller = submitChosenPayment(() -> {
+        });
+        readBeforeAction();
+        service.acting = act -> new BrowserScreenLink.Refused<>("page_changed", "", "", "");
+        int sent = service.acts.size();
+        call("browser_page_click", click("e4"));
+        assertThat(service.acts).hasSize(sent + 1);
+        cdp.pageRead = document("https://wallet.example.net/start", "9", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"휴대폰 번호\",\"input_type\":\"tel\"}");
+
+        assertThat(paymentWindow(caller).opened()).isTrue();
     }
 
 
@@ -1318,7 +1379,12 @@ class McpBrowserTabToolsTest {
 
 
     private PaymentTabResult paymentWindow(AgentExecution caller) {
-        return browserTools.choicePaymentWindow(new McpCaller(current(dad), caller, new McpCallContext(root, root, "call_window")));
+        return browserTools.choicePaymentWindow(windowCaller(caller));
+    }
+
+
+    private McpCaller windowCaller(AgentExecution caller) {
+        return new McpCaller(current(dad), caller, new McpCallContext(root, root, "call_window"));
     }
 
 

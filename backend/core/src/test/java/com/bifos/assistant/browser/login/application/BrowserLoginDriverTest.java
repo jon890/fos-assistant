@@ -466,7 +466,7 @@ class BrowserLoginDriverTest {
         verify(tabs, never()).led(any());
         assertThat(own.resumeWork(browser(OWNER), loginTab)).isTrue();
         verify(tabs).led(browser(OWNER));
-        verify(tabs).ledInto(browser(OWNER), "STUCK");
+        verify(tabs).ledInto(browser(OWNER), "STUCK", Set.of());
     }
 
 

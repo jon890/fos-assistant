@@ -675,7 +675,7 @@ public class BrowserLoginDriver {
         String host = LoginReads.host(url);
         boolean moves = !url.equals(originalUrl);
         if (moves) {
-            tabs.ledInto(browserKey, tab);
+            tabs.ledInto(browserKey, tab, tabs.openBefore(browserKey));
         }
         try (BrowserUsageHandle moving = moves ? tabs.led(browserKey) : null) {
             return service.call(target, BrowserLoginLink.Action.RESUME, Map.of("tabId", tab, "purpose", WORK, "site",
