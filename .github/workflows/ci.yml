@@ -4,7 +4,8 @@ run-name: >-
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Draft PR 은 public-safe, unit, quality 만 돌고, Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돈다.
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
@@ -33,10 +34,11 @@ env:
 # main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
 # 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
 # PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
+# Ready 로 바꾼 실행은 같은 커밋의 Draft 실행이 끝나기를 기다리지 않게 묶음을 따로 둔다.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
-      (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
+      (github.event_name == 'pull_request' && format('{0}-{1}{2}', github.event.pull_request.number, github.event.pull_request.head.sha, github.event.action == 'ready_for_review' && '-ready' || ''))
       || (github.event_name == 'push' && github.sha) || github.ref }}
 
 jobs:
@@ -58,6 +60,7 @@ jobs:
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
+      light: ${{ steps.paths.outputs.light }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -68,16 +71,16 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
-      - name: 현재 PR 라벨 조회
+      # 재실행하면 이벤트에 담긴 라벨과 Draft 여부가 낡으므로 실행할 때의 PR 상태를 읽는다.
+      - name: 현재 PR 라벨과 Draft 여부 조회
         id: pr-label
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          full=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq 'any(.labels[]; .name == "검사:전체")')
-          echo "full=$full" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)"' >> "$GITHUB_OUTPUT"
       - name: 전체 검사 선택
         if: steps.pr-label.outputs.full == 'true'
         run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
@@ -85,6 +88,7 @@ jobs:
         id: paths
         env:
           FULL_LABEL: ${{ steps.pr-label.outputs.full }}
+          PR_DRAFT: ${{ steps.pr-label.outputs.draft }}
         run: node scripts/ci/ci-paths.mjs changes
       - name: 웹 빌드 입력 키
         id: web-build-key
@@ -983,8 +987,10 @@ jobs:
   # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 새 검사 job 은 그 목록과 이 needs 에 함께 넣고,
   # 빠뜨리면 scripts/ci/ci-paths.test.ts 가 실패한다. scripts/ci 만 받아 준비를 줄였다.
   # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 이 실행을 기다리는 이미지 게시가 늦어진다.
+  # Draft 실행은 이름을 바꿔 필수 체크 `required` 를 만들지 않는다. 브랜치 보호는 성공과 건너뜀을 통과로 보지만
+  # 없는 체크는 기다리므로, Ready 로 바꾼 뒤 새 실행이 판정을 낼 때까지 머지가 막힌다.
   required:
-    name: required
+    name: ${{ needs.changes.outputs.light == 'true' && 'draft-checks' || 'required' }}
     needs:
       - changes
       - unit

@@ -23,6 +23,7 @@ import {
   GRADLE_QUALITY_OUTPUT,
   JOBS,
   JS_QUALITY_OUTPUT,
+  LIGHT_OUTPUT,
   PURE_OUTPUT,
   SLOW_JOBS,
   classify,
@@ -447,7 +448,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
   const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
   const output = join(dir, "output");
   const summary = join(dir, "summary");
-  const run = (event: string, fullLabel = "false") => {
+  const run = (event: string, fullLabel = "false", draft = "false") => {
     writeFileSync(output, "");
     writeFileSync(summary, "");
     return spawnSync(process.execPath, [script, "changes"], {
@@ -459,6 +460,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: summary,
         FULL_LABEL: fullLabel,
+        PR_DRAFT: draft,
       },
     });
   };
@@ -501,17 +503,18 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "false",
       [JS_QUALITY_OUTPUT]: "true",
+      [LIGHT_OUTPUT]: "false",
     });
     for (const event of ["schedule", "workflow_dispatch"]) {
       assert.equal(run(event).status, 0, event);
-      assert.deepEqual(
-        selected(),
-        Object.fromEntries(
+      assert.deepEqual(selected(), {
+        ...Object.fromEntries(
           [...JOBS, PURE_OUTPUT, JS_QUALITY_OUTPUT, GRADLE_QUALITY_OUTPUT].map(
             (job) => [job, "true"],
           ),
         ),
-      );
+        [LIGHT_OUTPUT]: "false",
+      });
     }
     // PR checkout 이 merge 커밋이 아니면 판정을 성공시키지 않는다.
     git("init", "-b", "main");
@@ -555,6 +558,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
+      [LIGHT_OUTPUT]: "false",
     });
     assert.match(readFileSync(summary, "utf8"), /backend\/A.java/);
     // 전체 검사 라벨이 붙으면 경로 판정대로 브라우저와 E2E 도 돈다.
@@ -570,7 +574,25 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
+      [LIGHT_OUTPUT]: "false",
     });
+    // Draft 여도 전체 검사 라벨이 있으면 같은 판정을 쓴다.
+    const labeled = selected();
+    assert.equal(run("pull_request", "true", "true").status, 0);
+    assert.deepEqual(selected(), labeled);
+    // 라벨이 없는 Draft 는 백엔드와 서버 없는 브라우저 spec 도 미루고, 가벼운 실행이라고 알린다.
+    assert.equal(run("pull_request", "false", "true").status, 0);
+    assert.deepEqual(selected(), {
+      ...labeled,
+      backend: "false",
+      browser: "false",
+      e2e: "false",
+      [PURE_OUTPUT]: "false",
+      [LIGHT_OUTPUT]: "true",
+    });
+    // main push 는 Draft 값이 남아 있어도 바뀌지 않는다.
+    assert.equal(run("push", "false", "true").status, 0);
+    assert.equal(selected()[LIGHT_OUTPUT], "false");
     // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 6시간마다 도는 정기 실행이 잡는다.
     const dirName = "backend/src/main/java/a/presentation";
     const controller = `${dirName}/FooController.java`;
@@ -662,33 +684,54 @@ test("PR 은 느린 검사를 기본으로 건너뛰고 전체 검사 라벨이 
   assert.equal(judged.browser.run, true);
 });
 
-test("CI 는 PR 열기와 새 커밋에서 실행하며, 라벨과 Draft 전환은 기존 실행을 바꾸지 않는다", () => {
+test("CI 는 PR 열기, 새 커밋, Ready 전환에서 실행하며, 라벨과 Draft 로 되돌리기는 기존 실행을 바꾸지 않는다", () => {
   const text = readFileSync(".github/workflows/ci.yml", "utf8");
   const triggers = /^on:\n([\s\S]*?)\n\npermissions:/m.exec(text)?.[1] ?? "";
-  assert.match(triggers, /types: \[opened, synchronize, reopened\]/);
-  assert.doesNotMatch(
+  assert.match(
     triggers,
-    /labeled|unlabeled|ready_for_review|converted_to_draft/,
+    /types: \[opened, synchronize, reopened, ready_for_review\]/,
   );
+  assert.doesNotMatch(triggers, /labeled|unlabeled|converted_to_draft/);
   const group = text.slice(text.indexOf("concurrency:"), text.indexOf("jobs:"));
   assert.match(
     group,
     /github\.event\.pull_request\.number, github\.event\.pull_request\.head\.sha/,
   );
   assert.doesNotMatch(group, /cancel-in-progress/);
+  // 같은 커밋이라도 Ready 실행은 Draft 실행이 끝나기를 기다리지 않는다.
+  const expression = /\$\{\{\n([\s\S]*?)\}\}/.exec(group)![1];
+  const key = (action: string, sha = "a") =>
+    new Function("github", "format", `return (${expression.trim()});`)(
+      {
+        event_name: "pull_request",
+        event: { action, pull_request: { number: 7, head: { sha } } },
+      },
+      (template: string, ...values: string[]) =>
+        template.replace(/\{(\d)\}/g, (_, index) => values[index]),
+    );
+  assert.equal(key("opened"), "7-a");
+  assert.equal(key("synchronize", "b"), "7-b");
+  assert.equal(key("ready_for_review"), "7-a-ready");
 });
 
-test("CI 는 최초 이벤트의 라벨 대신 각 시도에서 조회한 라벨로 전체 검사 여부를 정한다", () => {
+test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과 Draft 여부로 돌릴 검사를 정한다", () => {
   const changes = workflowJobs().get("changes")!;
   assert.match(
     changes,
     /id: pr-label\n +if: github.event_name == 'pull_request'/,
   );
   assert.ok(
-    changes.includes(`--jq 'any(.labels[]; .name == "${FULL_LABEL}")'`),
+    changes.includes(
+      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)"'`,
+    ),
   );
+  assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
+  assert.match(changes, /light: \$\{\{ steps\.paths\.outputs\.light \}\}/);
   assert.ok(changes.includes("FULL_LABEL: ${{ steps.pr-label.outputs.full }}"));
-  assert.doesNotMatch(changes, /github\.event\.pull_request\.labels/);
+  assert.doesNotMatch(
+    readFileSync(".github/workflows/ci.yml", "utf8"),
+    /github\.event\.pull_request\.(?:labels|draft)/,
+  );
 });
 
 const prRequest = readFileSync(".github/workflows/ci-pr-requests.yml", "utf8");
@@ -1125,8 +1168,10 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
 
 test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 shard 는 다른 shard 를 기다리지 않는다", () => {
   const jobs = workflowJobs();
+  // required 만 Draft 에서 이름을 바꾼다. 건너뛴 실행에 식이 그대로 남아도 필수 체크 이름과 달라 통과로 읽히지 않는다.
   for (const [id, body] of jobs)
-    assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
+    if (id !== "required")
+      assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
   const work = jobs.get(BROWSER_SHARDS[0])!;
   assert.match(work, /steps: &browser-steps/);
   for (const [index, id] of BROWSER_SHARDS.entries()) {
@@ -1267,12 +1312,29 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
 });
 
-test("브랜치 보호의 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
+test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이 없거나 Ready 면 required 이름으로 판정한다", () => {
+  const body = workflowJobs().get("required")!;
+  const expression =
+    /^ {4}name: \$\{\{ (.+) \}\}$/m.exec(body)?.[1] ??
+    assert.fail("required 의 이름 식이 없다");
+  const nameFor = (light?: string) =>
+    new Function("needs", `return ${expression};`)({
+      changes: { outputs: { light } },
+    });
+  assert.equal(nameFor("false"), "required");
+  assert.equal(nameFor(""), "required");
+  assert.equal(nameFor(undefined), "required");
+  // 성공이나 건너뜀으로 required 를 내면 Ready 직후 새 실행이 생기기 전에 머지될 수 있다.
+  assert.notEqual(nameFor("true"), "required");
+  assert.doesNotMatch(body, /^ {4}if: .*light/m);
+});
+
+test("브랜치 보호의 나머지 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
   const names = [...workflowJobs().values()].map(
     (body) => /^ {4}name: (.+)$/m.exec(body)?.[1],
   );
   // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
-  for (const name of ["required", "unit", "quality", "public-safe"]) {
+  for (const name of ["unit", "quality", "public-safe"]) {
     assert.equal(
       names.filter((candidate) => candidate === name).length,
       1,
