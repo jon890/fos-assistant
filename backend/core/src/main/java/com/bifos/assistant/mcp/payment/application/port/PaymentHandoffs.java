@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.payment.application.port;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -19,8 +20,12 @@ public interface PaymentHandoffs {
     Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order);
 
 
-    /** 화면 조작이 결제 단추 앞(사람 몫 까닭 {@code payment})에서 멈춰 넘긴 카드를 요약 없는 주문서 묶음으로 만든다. 넘긴 카드가 없으면 아무것도 하지 않는다. */
-    void humanStep(Long userId, Long originExecutionId, String tab);
+    /**
+     * 화면 조작이 결제 단추 앞(사람 몫 까닭 {@code payment})에서 멈춰 넘긴 카드를 요약 없는 주문서 묶음으로 만든다. 넘긴 카드가 없으면 아무것도 하지 않는다.
+     *
+     * @return 사람이 이미 마쳤거나 그만둔 구매라 카드를 닫았으면 비서에게 돌려줄 까닭. 넘겼으면 빈 값
+     */
+    Optional<String> humanStep(Long userId, Long originExecutionId, String tab);
 
 
     /**
