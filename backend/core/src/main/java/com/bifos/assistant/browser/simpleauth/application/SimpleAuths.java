@@ -38,11 +38,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -91,8 +89,6 @@ public class SimpleAuths {
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
     /** 사용자와 사이트마다 마지막 요청이 갔는지 모르면 그 요청을 보낸 때다. 카드가 닫혀도 남아, 새 실행이 묻지 않고 다시 보내지 못하게 한다. */
     private final Map<Target, Instant> unconfirmed = new ConcurrentHashMap<>();
-    /** 카드는 닫혔지만 인증 탭이 닫힌 것을 확인하지 못한 기록이다. 점검이 이어서 닫는다. */
-    private final Queue<Entry> leftOpen = new ConcurrentLinkedQueue<>();
 
 
     private record Target(Long userId, String site) {
@@ -470,7 +466,7 @@ public class SimpleAuths {
     }
 
 
-    /** 닫힌 것을 확인하지 못한 인증 탭을 다시 닫는다. 브라우저가 꺼졌거나 다시 떠 그 탭이 없으면 닫힌 것으로 답이 와 되풀이가 끝난다. 잠금을 쥔 쪽이 부른다. 던지지 않는다. */
+    /** 닫힌 것을 확인하지 못한 인증 탭을 다시 닫는다. 잠금을 쥔 쪽이 부른다. 던지지 않는다. */
     private boolean closeAgain(Entry entry) {
         try {
             if (screens.clearAndClose(entry.browserKey, entry.unclosed)) {
@@ -549,8 +545,8 @@ public class SimpleAuths {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
                 expire(entry);
             }
-            if (entry.unclosed != null && !closeAgain(entry)) {
-                leftOpen.add(entry);
+            if (entry.unclosed != null) {
+                closeAgain(entry);
             }
         } finally {
             entry.wipe();
@@ -560,7 +556,8 @@ public class SimpleAuths {
 
 
     /**
-     * 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 닫힐 때까지 다시 닫고, 닫았으면 브라우저 주인을 다시 읽게 한다. 브라우저 점검 간격으로 돈다.
+     * 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 카드가 차례를 쥘 수 있는
+     * {@link #LIFETIME} 까지 다시 닫고, 닫았으면 브라우저 주인을 다시 읽게 한다. 브라우저 점검 간격으로 돈다.
      */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
@@ -574,17 +571,16 @@ public class SimpleAuths {
             try {
                 if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
                     expire(key, entry);
-                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.unclosed == null && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
                     // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
                     entries.remove(key, entry);
-                } else if (entry.unclosed != null && closeAgain(entry)) {
+                } else if (entry.unclosed != null && entry.retainedAt.plus(LIFETIME).isAfter(now) && closeAgain(entry)) {
                     freed.add(entry.userId);
                 }
             } finally {
                 entry.lock.unlock();
             }
         });
-        leftOpen.removeIf(this::closeAgain);
         // 차례 줄이 브라우저를 부를 수 있어 기록의 잠금을 모두 놓은 뒤에 알린다
         freed.forEach(this::ownerFreed);
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
