@@ -104,7 +104,7 @@ process.stdin.once("data", async () => {
 });
 `;
 
-/** 이미지 검사의 측정기를 넣은 프로세스가 할당하기 전과 뒤에 GC 하고 남은 힙을 잰다. */
+/** 이미지 검사의 측정기를 넣은 프로세스가 할당하기 전에 남은 힙과, 할당하는 동안 남은 힙의 최대를 잰다. */
 async function measureHeap(keep: number) {
   const folder = mkdtempSync(join(tmpdir(), "probe-heap-test-"));
   const script = join(folder, "browser-service", "server.ts");
@@ -113,8 +113,8 @@ async function measureHeap(keep: number) {
   const child = spawn(
     process.execPath,
     [
-      "--require",
-      fileURLToPath(new URL("../scripts/probe-heap.cjs", import.meta.url)),
+      "--import",
+      fileURLToPath(new URL("../scripts/probe-heap.mjs", import.meta.url)),
       script,
     ],
     {
@@ -131,18 +131,14 @@ async function measureHeap(keep: number) {
       await delay(10);
     }
   };
-  const settle = async (count: number) => {
-    child.kill("SIGUSR2");
-    await until(() => read().settled.length === count);
-  };
   try {
     await until(() => existsSync(file));
-    await settle(1);
+    child.kill("SIGUSR2");
+    await until(() => read().settled !== null);
     child.stdin.write("go");
     await once(child.stdout, "data", { signal: AbortSignal.timeout(20_000) });
-    await settle(2);
-    const heap = read();
-    return { live: heap.live, before: heap.settled[0], after: heap.settled[1] };
+    const { live, settled } = read();
+    return { live, start: settled };
   } finally {
     child.kill("SIGKILL");
     rmSync(folder, { recursive: true, force: true });
@@ -151,25 +147,24 @@ async function measureHeap(keep: number) {
 }
 
 test("치우지 않은 쓰레기가 100MiB 쌓여도 남은 힙으로 재어 문제로 잡지 않는다", async () => {
-  const { live, before, after } = await measureHeap(0);
+  const { live, start } = await measureHeap(0);
   // 표본 시각에 막 만들던 배열 하나는 살아 있을 수 있다
-  assert.ok(live - before < 2 * MIB, `최대 ${live}, 처음 ${before}`);
-  assert.ok(after - before < 2 * MIB, `나중 ${after}, 처음 ${before}`);
-  assert.deepEqual(heapProblems(live, before, after), []);
+  assert.ok(live - start < 2 * MIB, `최대 ${live}, 처음 ${start}`);
+  assert.deepEqual(heapProblems(live, start), []);
 });
 
 test("허용을 1MiB 넘게 붙잡고 놓지 않으면 새는 메모리로 잡는다", async () => {
-  const { live, before, after } = await measureHeap((HEAP_GROWTH_MB + 1) * 2);
-  assert.deepEqual(heapProblems(live, before, after), [
-    "검사 동작 뒤 GC 해도 남은 힙이 허용보다 늘었다",
+  const { live, start } = await measureHeap((HEAP_GROWTH_MB + 1) * 2);
+  assert.deepEqual(heapProblems(live, start), [
+    "GC 뒤에 남은 힙이 뜬 직후보다 허용 넘게 늘었다",
   ]);
 });
 
 test("남은 최대 힙의 두 배가 상한을 넘거나 재지 못하면 문제로 잡는다", () => {
   const half = (SERVICE_HEAP_MB / 2) * MIB;
-  assert.deepEqual(heapProblems(half, MIB, MIB), []);
-  assert.deepEqual(heapProblems(half + 1, MIB, MIB), [
+  assert.deepEqual(heapProblems(half, half), []);
+  assert.deepEqual(heapProblems(half + 1, half), [
     "서비스 힙 상한이 GC 뒤에 남은 최대 힙의 두 배보다 작다",
   ]);
-  assert.equal(heapProblems(NaN, NaN, NaN).length, 2);
+  assert.equal(heapProblems(NaN, NaN).length, 2);
 });

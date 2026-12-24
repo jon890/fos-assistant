@@ -1,13 +1,12 @@
-// 이미지 검사의 서비스 프로세스에 --require 로 넣어 힙을 재고, 출력에 비밀이 남는지 본다. 운영 이미지에는 넣지 않는다.
+// 이미지 검사의 서비스 프로세스에 --import 로 넣어 힙을 재고, 출력에 비밀이 남는지 본다. 운영 이미지에는 넣지 않는다.
 //
 // 사용 힙에는 아직 치우지 않은 쓰레기가 섞여 GC 시점에 따라 같은 코드도 최대값이 몇 MiB 씩 달라진다.
 // 그래서 GC 뒤에 남은 힙(live)으로 판정하고, 사용 힙의 최대값(used)은 참고로만 남긴다.
 // 표본마다 GC 하면 서비스가 느려져 시간을 재는 검사가 흔들리므로, 사용 힙이 앞 최대 live 를 STEP_BYTES 넘게 웃돌 때만 GC 한다.
 // 표본 시각의 live 가 앞 최대보다 STEP_BYTES 넘게 크면 놓치지 않는다. live 는 사용 힙보다 클 수 없기 때문이다.
-"use strict";
-const fs = require("node:fs");
-const v8 = require("node:v8");
-const vm = require("node:vm");
+import fs from "node:fs";
+import v8 from "node:v8";
+import vm from "node:vm";
 
 const STEP_BYTES = 4 * 1024 ** 2;
 const SAMPLE_MS = 50;
@@ -36,8 +35,8 @@ if (isService) {
   v8.setFlagsFromString("--expose-gc");
   const gc = vm.runInNewContext("gc");
   const file = "/tmp/probe-heap-" + process.pid;
-  // live, used 는 최대값(바이트)이다. settled 는 SIGUSR2 를 받을 때마다 잰 live 의 목록이다.
-  const heap = { live: 0, used: 0, settled: [] };
+  // live, used 는 최대값(바이트)이다. settled 는 SIGUSR2 를 받은 때의 live 다.
+  const heap = { live: 0, used: 0, settled: null };
   const heapUsed = () => process.memoryUsage().heapUsed;
   const save = () => {
     fs.writeFileSync(file + ".new", JSON.stringify(heap));
@@ -58,7 +57,7 @@ if (isService) {
     save();
   }, SAMPLE_MS).unref();
   process.on("SIGUSR2", () => {
-    heap.settled.push(collect());
+    heap.settled = collect();
     save();
   });
 }

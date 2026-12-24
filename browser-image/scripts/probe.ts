@@ -302,14 +302,14 @@ if (action === "key_present") out = fs.existsSync(path.join(profile, ".fos-servi
 else if (action === "service") { const item = service(); out = item ? { pid: item.pid, ...status(item.pid) } : null; }
 else if (action === "heap") out = heap(Number(process.env.PROBE_SERVICE_PID));
 else if (action === "heap_settled") {
-  // probe-heap.cjs 가 신호를 받아 GC 하고 남은 힙을 적을 때까지 기다린다
-  const pid = service().pid, count = heap(pid).settled.length, end = Date.now() + 10000;
+  // probe-heap.mjs 가 신호를 받아 GC 하고 남은 힙을 적을 때까지 기다린다
+  const pid = service().pid, end = Date.now() + 10000;
   process.kill(pid, "SIGUSR2");
-  while (heap(pid).settled.length === count) {
+  while (heap(pid).settled === null) {
     if (Date.now() > end) throw new Error("남은 힙을 재지 못했다");
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   }
-  out = heap(pid).settled.at(-1);
+  out = heap(pid).settled;
 }
 else if (action === "stream_leak") out = fs.existsSync("/tmp/probe-stream-leak");
 else if (action === "signal") { const item = service(); if (item) process.kill(item.pid, process.env.PROBE_SIGNAL); out = item ? item.pid : null; }
@@ -440,21 +440,17 @@ export function logLineProblems(
   return problems;
 }
 
-// 읽기와 조작 검사 앞뒤로 GC 뒤에 남은 힙이 늘어도 되는 크기다. 처음 쓰는 코드와 연결 상태가 차지하는 몫에 여유를 더했다.
+// 뜬 직후보다 GC 뒤에 남은 힙이 늘어도 되는 크기다. 처음 쓰는 코드와 연결 상태, 다루는 중인 응답이 차지하는 몫에 여유를 더했다.
 // 측정값은 docs/features/browser/browser-service/design.md 의 "검증 전략" 이 갖는다.
 export const HEAP_GROWTH_MB = 8;
 
-/** GC 뒤에 남은 힙으로 상한의 여유와 새는 메모리를 본다. 값은 바이트다. */
-export function heapProblems(
-  live: number,
-  before: number,
-  after: number,
-): string[] {
+/** GC 뒤에 남은 힙의 최대(live)로 상한의 여유를, 뜬 직후(start)와의 차이로 새는 메모리를 본다. 값은 바이트다. */
+export function heapProblems(live: number, start: number): string[] {
   const problems: string[] = [];
   if (!(live > 0 && live * 2 <= SERVICE_HEAP_MB * 1024 ** 2))
     problems.push("서비스 힙 상한이 GC 뒤에 남은 최대 힙의 두 배보다 작다");
-  if (!(before > 0 && after - before <= HEAP_GROWTH_MB * 1024 ** 2))
-    problems.push("검사 동작 뒤 GC 해도 남은 힙이 허용보다 늘었다");
+  if (!(start > 0 && live - start <= HEAP_GROWTH_MB * 1024 ** 2))
+    problems.push("GC 뒤에 남은 힙이 뜬 직후보다 허용 넘게 늘었다");
   return problems;
 }
 
@@ -582,7 +578,7 @@ function main(): number {
       "--ip",
       browserAddress,
       "-e",
-      `NODE_OPTIONS=--require=${profileDir}/probe-heap.cjs`,
+      `NODE_OPTIONS=--import=${profileDir}/probe-heap.mjs`,
       "--cap-drop",
       "ALL",
       "--security-opt",
@@ -780,10 +776,10 @@ function main(): number {
         image,
         "-e",
         "require('fs').writeFileSync(process.argv[1],require('fs').readFileSync(0))",
-        profileDir + "/probe-heap.cjs",
+        profileDir + "/probe-heap.mjs",
       ],
       {
-        input: readFileSync(new URL("probe-heap.cjs", import.meta.url), "utf8"),
+        input: readFileSync(new URL("probe-heap.mjs", import.meta.url), "utf8"),
       },
     );
 
@@ -988,7 +984,7 @@ function main(): number {
       typeof trim.body?.result?.closed !== "number"
     )
       problems.push("signed startup.trim did not succeed");
-    const heapBefore: number = inside(identifier, "heap_settled");
+    const heapStart: number = inside(identifier, "heap_settled");
     const serviceAtStart = inside(identifier, "service");
     emit({
       service_after_start: serviceAtStart,
@@ -1239,7 +1235,6 @@ function main(): number {
         ),
       ),
     );
-    const heapAfter: number = inside(identifier, "heap_settled");
     emit({
       service_after_acts: inside(identifier, "service"),
       processes_after_acts: inside(identifier, "processes"),
@@ -1286,10 +1281,10 @@ function main(): number {
     emit({
       heap_live_peak_bytes: heap.live,
       heap_used_peak_bytes: heap.used,
-      heap_settled_bytes: [heapBefore, heapAfter],
+      heap_start_bytes: heapStart,
       heap_limit_mib: SERVICE_HEAP_MB,
     });
-    problems.push(...heapProblems(heap.live, heapBefore, heapAfter));
+    problems.push(...heapProblems(heap.live, heapStart));
     const restarted = waitService(key, 15_000);
     const serviceAfter = inside(identifier, "service");
     const tabsAfter = tabs("list");
