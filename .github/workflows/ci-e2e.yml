@@ -1,0 +1,99 @@
+name: CI e2e
+
+# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 의 「검사 목록」).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Gradle 캐시를 다른 job 과 같은 이름으로 읽고 쓴다. 까닭은 ci.yml 의 같은 값 위에 있다. 부르는 쪽의 env 는 넘어오지 않아 여기에도 둔다.
+env:
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
+
+jobs:
+  e2e-tests:
+    name: e2e-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      # 실패한 시나리오 이름을 정기 실행의 실패 이슈에 쓰려고 출력을 파일에도 남긴다. pipefail 로 종료 코드는 그대로 전달된다.
+      - name: E2E 실행
+        shell: bash
+        run: |
+          set -o pipefail
+          node test/e2e/run.ts 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+      # run.ts 가 실패할 때 남기는 `실패: {...}` 한 줄만 올린다. 요청과 응답 본문이 섞인 로그 전체는 올리지 않는다.
+      - name: 실패한 E2E 시나리오 이름
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-failure"
+          grep -m1 '^실패: ' "$RUNNER_TEMP/e2e.log" > "$RUNNER_TEMP/e2e-failure/e2e-failure.txt" || true
+      - name: 실패한 E2E 시나리오 기록
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-failure-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-failure/e2e-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: 실패한 E2E의 합성 백엔드 로그
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-backend-log-attempt-${{ github.run_attempt }}
+          path: /tmp/fos-assistant-e2e-results-*/backend.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 정기 실행과 수동 실행의 main E2E 실패를 이슈로 모은다. 구조는 browser-failures 와 같다.
+  # 취소는 테스트 실패가 아니라서 failure 일 때만 연다(시간 초과도 failure 로 온다).
+  e2e-failures:
+    name: e2e-failures
+    needs: e2e-tests
+    if: >-
+      ${{ !cancelled() && needs.e2e-tests.result == 'failure' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    concurrency:
+      group: e2e-failure-issues
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: e2e-failure-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-failure
+          merge-multiple: true
+      - name: main E2E 실패 이슈 집계
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/e2e-ci.mjs issues "$RUNNER_TEMP/e2e-failure"

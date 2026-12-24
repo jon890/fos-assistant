@@ -65,6 +65,8 @@ export const RULES = [
     NONE,
   ],
   [/^\.github\/prompts\//, NONE],
+  // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],

@@ -1,0 +1,260 @@
+name: CI browser
+
+# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 의 「검사 목록」).
+on:
+  workflow_call:
+    inputs:
+      web-build-key:
+        description: ci.yml 의 changes job 이 정한 웹 빌드 캐시 키
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Gradle 캐시를 다른 job 과 같은 이름으로 읽고 쓴다. 까닭은 ci.yml 의 같은 값 위에 있다. 부르는 쪽의 env 는 넘어오지 않아 여기에도 둔다.
+env:
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
+
+jobs:
+  # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
+  browser-backend:
+    name: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: smokeRun classpath 묶음 빌드
+        working-directory: backend
+        run: ./gradlew --quiet smokeBundle
+      # 파일 수천 개를 하나씩 올리지 않게 한 파일로 묶는다.
+      - name: 묶음 압축
+        run: tar -cf "$RUNNER_TEMP/smoke-bundle.tar" -C backend/app/build smoke-bundle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          # 실패한 shard 만 다시 돌리면 이 job 은 다시 돌지 않으므로 attempt 를 이름에 넣지 않는다. 이 job 을 다시 돌리면 덮어쓴다.
+          name: smoke-bundle
+          path: ${{ runner.temp }}/smoke-bundle.tar
+          if-no-files-found: error
+          overwrite: true
+          # 하루 지난 실행에서 실패한 shard 만 다시 돌려도 받을 수 있게 사흘 둔다.
+          retention-days: 3
+
+  # shard 마다 웹과 Control Plane 을 띄우고, 같은 준비 단계와 검사 명령을 쓴다.
+  browser-desktop-shard-1:
+    name: browser-desktop-shard-1
+    needs: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: desktop
+      BROWSER_SHARD_NUMBER: "1"
+    defaults: &browser-defaults
+      run:
+        working-directory: web
+    steps: &browser-steps
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # 바뀐 spec을 base와 비교해 연속 통과를 검사한다.
+          fetch-depth: 0
+      # 브라우저 검사의 globalSetup 이 Control Plane 도 띄운다.
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: smoke-bundle
+          path: ${{ runner.temp }}
+      - name: Control Plane 묶음 풀기
+        working-directory: .
+        run: |
+          tar -xf "$RUNNER_TEMP/smoke-bundle.tar" -C "$RUNNER_TEMP"
+          echo "CONTROL_PLANE_SMOKE_BUNDLE=$RUNNER_TEMP/smoke-bundle" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # PR 은 main 이 저장한 것을 읽기만 한다. PR 마다 저장하면 같은 키의 약 280MB 가 PR 수만큼 쌓여 저장소 캐시 한도를 넘는다.
+      - name: Chromium 캐시 읽기
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - name: Chromium 캐시
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install chromium
+      # quality 가 저장한 동일 입력의 결과를 읽는다. 없으면 web-server.ts 가 이 shard 에서 빌드한다.
+      # 별도 빌드 job 을 기다리지 않아 캐시가 비어 있어도 바로 검사를 시작한다.
+      - name: 웹 standalone 빌드 읽기
+        id: web-build
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: web/.next/standalone
+          key: ${{ inputs.web-build-key }}
+      # junit 결과는 테스트 시간 기록이다. 아래 연속 통과 단계는 이 파일을 덮지 않는다.
+      - name: 브라우저 shard 검사
+        env:
+          BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
+          # 전체 실행은 파일별 예상 시간으로 나눈다. 아래 변경 파일 반복은 Playwright가 따로 나눈다.
+          BROWSER_SHARD: ${{ env.BROWSER_SHARD_NUMBER }}/3
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.xml
+        run: pnpm test:browser --project=${{ env.BROWSER_PROJECT }} --reporter=list,json,junit
+      # 전체 검사가 통과한 뒤에도 변경 spec과 매일 회귀 묶음은 재시도 없이 3회 연속 통과해야 한다.
+      # JSON 결과는 마지막 단계의 결과로 바꿔, 반복 단계에서 실패한 spec도 기존 실패 이슈 집계에 들어간다.
+      - name: 브라우저 변경 spec 연속 통과
+        working-directory: .
+        env:
+          # 직전 단계가 같은 작업 폴더에서 만든 웹만 재사용한다. 서버와 DB는 새로 띄운다.
+          BROWSER_REUSE_SHARD_BUILD: "1"
+          BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
+        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/3
+      - name: 브라우저 JSON 결과
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.xml
+          if-no-files-found: ignore
+          retention-days: 7
+      # 화면 PR 의 모양 증거다. 테스트가 warm- 으로 시작하는 이름으로 남긴 사진만 통과해도 올린다(docs/features/chat/warm-companion/design.md 의 「스크린샷 기준」).
+      # Playwright 는 실행마다 결과 폴더를 비우므로 바뀐 spec 반복 단계가 다시 찍은 사진만 남는다.
+      - name: 통과한 브라우저 검사의 화면 사진
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: warm-screenshots-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
+          path: /tmp/fos-assistant-playwright-results-*/**/warm-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: 실패하거나 취소된 브라우저 검사 결과
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-results-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
+          # Playwright 설정의 outputDir 은 os.tmpdir() 아래에 있다.
+          path: /tmp/fos-assistant-playwright-results-*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser-desktop-shard-2:
+    name: browser-desktop-shard-2
+    needs: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: desktop
+      BROWSER_SHARD_NUMBER: "2"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-desktop-shard-3:
+    name: browser-desktop-shard-3
+    needs: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: desktop
+      BROWSER_SHARD_NUMBER: "3"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-mobile-shard-1:
+    name: browser-mobile-shard-1
+    needs: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: mobile
+      BROWSER_SHARD_NUMBER: "1"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-mobile-shard-2:
+    name: browser-mobile-shard-2
+    needs: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: mobile
+      BROWSER_SHARD_NUMBER: "2"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-mobile-shard-3:
+    name: browser-mobile-shard-3
+    needs: browser-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: mobile
+      BROWSER_SHARD_NUMBER: "3"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-failures:
+    name: browser-failures
+    needs: [browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
+    if: >-
+      ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    concurrency:
+      group: browser-failure-issues
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: browser-report-*-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-reports
+          merge-multiple: true
+      - name: main 브라우저 실패 이슈 집계
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/browser-ci.mjs issues "$RUNNER_TEMP/browser-reports"
