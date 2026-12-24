@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -42,7 +44,7 @@ class PrepareRelogins {
         if (tab == null) {
             return Relogin.skipped("");
         }
-        return relogin.attempt(user.id(), tab, caller.id());
+        return relogin.attempt(BrowserTurnKeys.browser(caller), tab, caller.id());
     }
 
 
@@ -52,27 +54,27 @@ class PrepareRelogins {
      *
      * @param card 방금 적은 열린 로그인 카드. 남은 탭이 있을 때만 읽는다
      */
-    void handOver(Long userId, Supplier<Optional<ConnectorAction>> card, Relogin result) {
-        alerts.blocked(userId, result);
+    void handOver(BrowserKey browserKey, Supplier<Optional<ConnectorAction>> card, Relogin result) {
+        alerts.blocked(browserKey.userId(), result);
         if (result.tab() == null) {
             return;
         }
         try {
             Optional<ConnectorAction> found = card.get();
             if (found.isPresent()) {
-                logins.adopt(found.get().publicId(), userId, result);
+                logins.adopt(found.get().publicId(), browserKey, result);
                 return;
             }
         } catch (RuntimeException ex) {
             log.warn("checkout relogin hand over failed kind={}", ex.getClass().getSimpleName());
         }
-        discard(userId, result);
+        discard(browserKey, result);
     }
 
 
     /** 카드가 이어받지 않는 로그인 탭을 닫는다. 던지지 않는다. */
-    void discard(Long userId, Relogin result) {
-        relogin.discard(userId, result);
+    void discard(BrowserKey browserKey, Relogin result) {
+        relogin.discard(browserKey, result);
     }
 
 

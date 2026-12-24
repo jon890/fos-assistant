@@ -117,12 +117,12 @@ public class McpBrowserLoginNeededTool {
             }
             if (root != null) {
                 // 범위가 있는 루트는 이번에 연 화면에서만 알린다
-                Optional<Map<String, Object>> notOpened = scope.beforeScreen(root, caller.user().id());
+                Optional<Map<String, Object>> notOpened = scope.beforeScreen(root, caller.browserKey());
                 if (notOpened.isPresent()) {
                     return notOpened.get();
                 }
             }
-            return tabs.current(caller.user().id()).map(page -> {
+            return tabs.current(caller.browserKey()).map(page -> {
                 if (root != null) {
                     Optional<Map<String, Object>> outside = scope.onPage(root, caller, page.id(), WebHosts.host(page.url()));
                     if (outside.isPresent()) {
@@ -180,7 +180,7 @@ public class McpBrowserLoginNeededTool {
             return answer(existing.get(), site);
         }
         // 로그인 주소를 여는 것은 비서의 일이 아니다. 계정 화면 확인과 로그인 주소 열기 전에 일하던 주소를 작업 주소로 남긴다
-        Optional<String> working = tabs.current(caller.user().id()).flatMap(page -> workPages.last(caller.user().id(), page.id()));
+        Optional<String> working = tabs.current(caller.browserKey()).flatMap(page -> workPages.last(caller.browserKey(), page.id()));
         if (account != null && briefingRoot == null) {
             Optional<Map<String, Object>> checked = checkAccount(caller, account, site, message);
             if (checked.isPresent()) {
@@ -191,13 +191,13 @@ public class McpBrowserLoginNeededTool {
         if (!openedPage(opened)) {
             return opened;
         }
-        Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
-        tab.ifPresent(id -> working.ifPresentOrElse(work -> workPages.visit(caller.user().id(), id, work), () -> workPages.forget(caller.user().id(), id)));
+        Optional<String> tab = tabs.current(caller.browserKey()).map(page -> page.id());
+        tab.ifPresent(id -> working.ifPresentOrElse(work -> workPages.visit(caller.browserKey(), id, work), () -> workPages.forget(caller.browserKey(), id)));
         if (tab.isEmpty()) {
             return failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
         }
         // 막 연 화면이 자리를 잡은 뒤 판단하거나 멈춘 탭으로 적는다
-        pages.settle(caller.user().id(), tab.get());
+        pages.settle(caller.browserKey(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
         if (briefingRoot != null) {
             return unattended(caller, briefingRoot, tab.get());
@@ -257,13 +257,13 @@ public class McpBrowserLoginNeededTool {
         if (!openedPage(opened)) {
             return Optional.of(opened);
         }
-        Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
+        Optional<String> tab = tabs.current(caller.browserKey()).map(page -> page.id());
         if (tab.isEmpty()) {
             return Optional.empty();
         }
-        pages.settle(caller.user().id(), tab.get());
+        pages.settle(caller.browserKey(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
-        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
         log.info("browser login account check site={} verdict={}", site, screen.verdict());
         if (!site.equals(screen.site())) {
             // 계정 화면이 다른 등록 도메인으로 옮겨 갔다. 그 화면으로 이 사이트의 로그인 여부를 말하지 않고 로그인 주소로 간다
@@ -295,7 +295,7 @@ public class McpBrowserLoginNeededTool {
      * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로 다시 해 보고, 안 되면 결과를 「로그인 필요」 로 두고 모델에게 답에 안내하도록 알린다.
      */
     private Map<String, Object> unattended(McpCaller caller, BrowserScopeRoot root, String tabId) {
-        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
@@ -365,7 +365,7 @@ public class McpBrowserLoginNeededTool {
         if (existing.isPresent()) {
             return answer(existing.get(), "");
         }
-        BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
+        BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
         if (!found.running()) {
             return failure("browser_stopped", "「내 브라우저」 가 꺼져 있어 볼 화면이 없다. 카드를 띄우지 않았다.");
         }
@@ -373,7 +373,7 @@ public class McpBrowserLoginNeededTool {
             return McpToolService.jsonFailure(Map.of("status", "page_changed", "message", "화면이 바뀌어 로그인 카드를 띄우지 않았다."),
                 ToolFailureText.alternative("page_changed", "browser_page_read 로 지금 화면을 확인하고 다시 부른다"));
         }
-        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }

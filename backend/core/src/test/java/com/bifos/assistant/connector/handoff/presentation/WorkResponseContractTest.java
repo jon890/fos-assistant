@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
@@ -132,7 +133,7 @@ class WorkResponseContractTest {
         when(conversation.id()).thenReturn(10L);
         when(access.requireOwn(any(CurrentUser.class), any(UUID.class))).thenReturn(conversation);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class),
+            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
                 mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
                 currentUser, Clock.systemUTC(), loginDisplays()),
