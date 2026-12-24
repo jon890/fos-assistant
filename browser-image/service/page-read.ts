@@ -1980,15 +1980,22 @@ const readPage = (
       }
     });
   }
-  // 결제 단추의 이름을 견줄 꼴이다. "14,000원 결제하기" 와 "결제하기" 를 같게 보도록 금액과 기호, 빈칸을 뺀다
-  const submitNames = (el, label = "") =>
-    [label, el.getAttribute("aria-label"), el.innerText, el.value].map((name) =>
-      String(name ?? "")
-        .normalize("NFKC")
-        .toLowerCase()
-        .replace(/[0-9][0-9,.]*\s*(?:만\s*)?원/g, "")
-        .replace(/[^\p{L}]/gu, ""),
-    );
+  // 결제 단추와 확인 단추의 이름을 견줄 꼴이다. 빈칸과 기호만 뺀다. 이름표와 보이는 글이 다를 수 있어 모두 준다
+  const pressNames = (el, label = "") =>
+    [
+      label,
+      el.getAttribute("aria-label"),
+      el.getAttribute("title"),
+      el.innerText,
+      el.localName === "input" ? el.value : "",
+    ]
+      .map((name) =>
+        String(name ?? "")
+          .normalize("NFKC")
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, ""),
+      )
+      .filter(Boolean);
   if (reading && purchaseAssigned && globalThis.__fosSubmitted) {
     // 제출한 뒤 새로 뜬 대화 상자의 확인에만 표시한다. 놓치면 사람이 누르지만 잘못 표시하면 두 번 결제되므로 확실한 것만 받는다.
     // 제출한 단추의 노드가 그대로 남아 있고 그때 없던 것이 그 단추를 덮었어야 한다. 화면을 다시 그리거나 새로 고쳤으면 표시하지 않는다
@@ -2007,7 +2014,8 @@ const readPage = (
         (box.width < innerWidth * 0.9 || box.height < innerHeight * 0.6)
       );
     };
-    const paid = [...names, ...submitNames(button)].filter(Boolean);
+    // 결제나 주문, 재시도를 뜻하는 이름은 끝이 없어 막을 이름을 세지 않고, 뜻이 확인뿐인 이름만 받는다
+    const plain = ["확인", "예", "네", "동의", "계속", "ok", "yes"];
     elements.forEach((row, index) => {
       const el = nodes[index];
       if (!covered || shown.has(el) || el.getRootNode() !== document) return;
@@ -2033,14 +2041,11 @@ const readPage = (
         !el.contains(topAt(el))
       )
         return;
-      // 제출한 단추와 이름이 같거나 한쪽이 다른 쪽을 품으면 같은 결제 단추일 수 있다. 이름을 모르는 단추도 받지 않는다
-      const own = submitNames(el, row.label).filter(Boolean);
+      // 제출한 단추의 이름도 "확인" 이었으면 다시 그린 그 단추일 수 있다
+      const own = pressNames(el, row.label);
       if (
-        !paid.length ||
         !own.length ||
-        own.some((name) =>
-          paid.some((each) => name.includes(each) || each.includes(name)),
-        )
+        own.some((name) => !plain.includes(name) || names.includes(name))
       )
         return;
       row.follows_submit = true;
@@ -2192,7 +2197,7 @@ const readPage = (
       addEventListener("pointerdown", keep, { capture: true, once: true });
       globalThis.__fosSubmitted = {
         button: el,
-        names: submitNames(el, command.label),
+        names: pressNames(el, command.label),
         shown,
       };
       return { ok: true };

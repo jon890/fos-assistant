@@ -385,6 +385,7 @@ public class McpToolCatalog {
         next.put("inputSchema", schema);
         next.put("description", tool.get("description") + " "
             + "purchase=true 면 confirms_payment 를 늘 적는다. 맡긴 구매의 제출은 purchase=true, confirms_payment=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
+            + "제출한 뒤 뜬 창이 결제 실패나 지연, 재시도를 알리면 단추 이름이 확인이어도 누르지 않고 주문 내역을 확인한다. "
             + "마지막 선택과 주문서를 비교하고 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. 상품명은 product, 카드 표시는 card다. "
             + "quantity는 실제 주문 수량, options는 화면에서 확인한 표기, matchedOptions는 확인한 실제 옵션을 받은 options 이름에 대응시킨 목록으로 보낸다. "
             + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 인증 화면을 직접 조작하지 않는다.");

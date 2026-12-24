@@ -87,6 +87,8 @@ public class BrowserPurchaseGrant {
     private final Set<Long> windowsToFinish = new LinkedHashSet<>();
     /** 제출 뒤 페이지 안에서 결제를 한 번 더 물을 때의 안내다. */
     private static final String PAGE_CONFIRM = " 제출한 뒤 페이지 안에 새로 뜬 창이 이 결제를 한 번 더 확인하면 그 창의 확인 단추를 submission 없이 browser_page_act 의 purchase=true, confirms_payment=true 로 한 번만 누른다. "
+        + "주문서 위에 뜬 창에서는 이름이 확인, 예, 네, 동의, 계속 인 단추만 누를 수 있고 다른 이름이면 사람에게 맡긴다. "
+        + "이름이 확인이어도 창이 결제 실패나 지연, 재시도를 알리면 누르지 않고 주문 내역을 확인한다. "
         + "제출한 단추는 화면에 남아 있거나 이름이 바뀌었어도 다시 누르지 않는다.";
     /** 새로 뜬 확인인지 확인하지 못해 누르지 않았을 때 덧붙이는 까닭이다. */
     private static final String NOT_NEW = " 제출한 뒤 새로 뜬 확인 창의 단추인지 확인하지 못해 누르지 않았다. 화면이 다시 그려졌으면 제출한 단추일 수 있다. 같은 단추를 다시 부르지 않는다.";

@@ -144,6 +144,39 @@ for (const [name, html] of dialogs)
   );
 
 test(
+  "대화 상자의 단추는 이름이 뜻이 확인뿐인 낱말과 정확히 같을 때만 받는다",
+  { skip: !executablePath },
+  async (t) => {
+    const { open, press, confirmable } = await shop(t);
+    for (const label of ["확인", "예", "네", "동의", "계속", "OK", " 확인! "]) {
+      await open(sheet(`add(${JSON.stringify(layer(label))})`));
+      assert.equal((await press(PAY, "submit")).done, 1);
+      assert.deepEqual(await confirmable(), [label.trim()]);
+    }
+    for (const label of ["확인1", "네 결제", "", "→"]) {
+      await open(sheet(`add(${JSON.stringify(layer(label))})`));
+      assert.equal((await press(PAY, "submit")).done, 1);
+      assert.deepEqual(await confirmable(), [], label);
+    }
+  },
+);
+
+test(
+  "제출한 단추의 이름이 확인이면 대화 상자의 확인도 다시 그린 그 단추일 수 있어 받지 않는다",
+  { skip: !executablePath },
+  async (t) => {
+    const { open, press, counts, confirmable } = await shop(t);
+    await open(
+      sheet(`add(${JSON.stringify(layer("확인"))})`).replace(PAY, "확인"),
+    );
+    assert.equal((await press("확인", "submit")).done, 1);
+    assert.deepEqual(await confirmable(), []);
+    await assert.rejects(press("확인", "follow", 1), { code: "page_changed" });
+    assert.deepEqual(await counts(), [1, 0, 0]);
+  },
+);
+
+test(
   "제출할 때 숨어 있던 창이 열려도 그 확인을 누른다",
   { skip: !executablePath },
   async (t) => {
@@ -201,13 +234,40 @@ const again: [string, string, string, string?][] = [
       ],
     ],
   ),
-  ...["결제하기", "14,000원 결제하기", "다시 결제하기", "결제"].map(
-    (label): [string, string, string] => [
-      `새로 뜬 대화 상자의 단추 이름이 제출한 단추와 비슷한 "${label}" 다`,
-      `add(${JSON.stringify(layer(label))})`,
-      label,
-    ],
-  ),
+  // 뜻이 확인뿐인 이름이 아니면 진짜 대화 상자의 단추여도 누르지 않는다
+  ...[
+    PAY,
+    "결제하기",
+    "14,000원 결제하기",
+    "다시 결제하기",
+    "결제",
+    "다시 결제",
+    "결제 재시도",
+    "재결제",
+    "다시 시도",
+    "재시도",
+    "카드 결제",
+    "최종 결제",
+    "최종 결제하기",
+    "1건 결제하기",
+    "주문하기",
+    "구매 확정",
+    "예매하기",
+    "Pay now",
+    "확인하고 결제",
+    "주문 확인",
+    "취소하기",
+    "닫기",
+  ].map((label): [string, string, string] => [
+    `새로 뜬 대화 상자의 단추 이름이 "${label}" 다`,
+    `add(${JSON.stringify(layer(label))})`,
+    label,
+  ]),
+  [
+    "주문서를 가운데 대화 상자로 다시 그렸다",
+    `add(${JSON.stringify(layer("최종 결제하기").replace("<p>", "<h1>주문서</h1><p>"))})`,
+    "최종 결제하기",
+  ],
   [
     "대화 상자의 단추가 이름표만 다르고 보이는 글은 결제 단추와 같다",
     `add(${JSON.stringify(layer("결제하기").replace("<button", '<button aria-label="확인"'))})`,
