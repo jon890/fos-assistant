@@ -57,12 +57,15 @@ import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -142,7 +145,7 @@ class ScenarioRunnerTest {
     @BeforeEach
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
-            new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+            new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, clock),
             clock);
         AppUser evaluationUser = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
@@ -186,7 +189,7 @@ class ScenarioRunnerTest {
         when(executions.startDetached(any(), any(), any(), any(), any(), any())).thenReturn(judgeExecution);
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("judge-run");
-        when(runtime.awaitCompletion(any(), eq("judge-run"))).thenReturn(judged);
+        when(runtime.awaitCompletion(any(), eq("judge-run"), eq(RunWait.CONVERSATION))).thenReturn(judged);
         when(judged.succeeded()).thenReturn(true);
         judgeAnswers("{\"match\": true, \"reason\": \"같은 일을 말한다\"}");
         // 브리핑은 기본 대화에서 돈다. 발화하면 루트 실행 하나와 답이 생기고, 그 사이 준비된 가상 소식을 읽는다
@@ -676,7 +679,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("판정 실행의 결과를 기다리다 실패하면 보낸 원격 실행을 멈추고 실행 오류로 적는다")
     void judgeWaitFailureStopsTheRemoteRun() {
-        when(runtime.awaitCompletion(any(), eq("judge-run"))).thenThrow(new IllegalStateException("poll timed out"));
+        when(runtime.awaitCompletion(any(), eq("judge-run"), eq(RunWait.CONVERSATION))).thenThrow(new IllegalStateException("poll timed out"));
 
         runner.run(RUN, 7L, scenario());
 
@@ -703,7 +706,7 @@ class ScenarioRunnerTest {
     @DisplayName("뜻 판정이 단계 상한을 넘겨 끝나면 판정이 일치여도 그 단계는 시간 초과다")
     void judgePastTheStepDeadlineTimesOut() {
         clock.set(Instant.parse("2026-12-04T00:00:00Z"));
-        when(runtime.awaitCompletion(any(), eq("judge-run"))).thenAnswer(invocation -> {
+        when(runtime.awaitCompletion(any(), eq("judge-run"), eq(RunWait.CONVERSATION))).thenAnswer(invocation -> {
             // 판정 실행이 단계 상한(5분)보다 오래 걸렸다
             clock.advance(Duration.ofMinutes(6));
             return judged;
