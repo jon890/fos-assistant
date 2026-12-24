@@ -564,7 +564,7 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
   }
 });
 
-test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남거나 뒤로 가거나 새로 고친 화면이면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
+test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남거나 뒤로 간 화면이면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
   const popups = new Map<string, string>();
   const targets = Object.assign(new EventEmitter(), {
     send: async () => ({
@@ -576,12 +576,10 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
     }),
   });
   let loaders = ["TOP", "FORM"];
-  let marked = false;
-  let entries = [{ id: 1 }];
-  let currentIndex = 0;
+  let kept: string | undefined;
   const history: string[] = [];
   const session = {
-    send: async (method: string) => {
+    send: async (method: string, args) => {
       if (method === "Page.getFrameTree")
         return {
           frameTree: {
@@ -591,12 +589,10 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
               .map((loaderId) => ({ frame: { id: "F2", loaderId } })),
           },
         };
-      if (method === "Page.getNavigationHistory")
-        return { currentIndex, entries };
       if (method === "Page.createIsolatedWorld")
-        return { executionContextId: 1 };
+        return { executionContextId: args.frameId };
       if (method === "Runtime.callFunctionOn")
-        return { result: { value: marked } };
+        return { result: { value: args.executionContextId === kept } };
       history.push(method);
       return {};
     },
@@ -626,7 +622,7 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
       sealedRequest("login.release", { ...base, tabId: "auth", ...extra }),
       signal,
     );
-  const kept = async (why: string) => {
+  const stays = async (why: string) => {
     await assert.rejects(release(), { message: "page_changed" }, why);
     assert.ok(windows.isLogin("auth"), why);
     assert.deepEqual(history, [], why);
@@ -634,27 +630,19 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
   await assert.rejects(release({ purpose: "work" }), {
     message: "invalid_login_request",
   });
-  await kept("값을 넣은 기록이 없다");
-  windows.markFilled("auth", loaders, 1);
-  entries = [{ id: 1 }, { id: 2 }];
-  currentIndex = 1;
-  await kept("값을 넣은 문서가 그대로다");
+  await stays("값을 넣은 기록이 없다");
+  windows.markFilled("auth", loaders);
+  await stays("값을 넣은 문서가 그대로다");
   loaders = ["NEXT", "FORM"];
-  await kept("끼워진 문서에 값이 남았다");
-  loaders = ["NEXT"];
-  marked = true;
-  await kept("넣은 표시가 남았다");
-  marked = false;
-  currentIndex = 0;
-  await kept("값을 넣은 항목으로 뒤로 갔다");
-  entries = [{ id: 1 }];
-  await kept("값을 넣은 항목을 새로 고쳤다");
-  entries = [{ id: 1 }, { id: 3 }, { id: 4 }];
-  currentIndex = 1;
-  await kept("값을 넣은 뒤 주소만 바뀐 항목으로 뒤로 갔다");
-  currentIndex = 2;
+  await stays("끼워진 문서에 값이 남았다");
+  loaders = ["NEXT", "OTHER"];
+  kept = "F1";
+  await stays("넣은 표시가 남았거나 뒤로 간 화면이다");
+  kept = "F2";
+  await stays("끼워진 화면만 뒤로 갔다");
+  kept = undefined;
   popups.set("popup", "auth");
-  await kept("팝업이 남았다");
+  await stays("팝업이 남았다");
   popups.clear();
   await release();
   assert.equal(windows.isLogin("auth"), false);
@@ -764,40 +752,92 @@ test(
 );
 
 test(
-  "실제 Chromium 에서 뒤로 가기와 새로 고침으로 돌아온 화면, 주소만 바뀐 뒤 돌아온 화면, 끼워진 화면으로 뒤로 간 화면은 일반 탭으로 바꾸지 않는다",
-  { skip: !executablePath, timeout: 30000 },
+  "실제 Chromium 에서 뒤로 가기로 값이 되살아난 화면은 끼워진 화면만 뒤로 갔어도 일반 탭으로 바꾸지 않고, 새로 고침과 뒤로 가기로 닫은 레이어는 바꾼다",
+  { skip: !executablePath, timeout: 40000 },
   async (t) => {
-    const cases: [string, Record<string, string>, boolean][] = [
-      ["뒤로 가기", { "/login": signForm() }, false],
-      [
-        "주소만 바뀐 뒤 뒤로 가기",
-        {
-          "/login": signForm(
-            "event.preventDefault();history.pushState(null,'','/sent')",
-          ),
-          "/sent": signForm(),
+    type Tab = Awaited<ReturnType<typeof dedicatedTab>>;
+    const next = (tab: Tab) => tab.open("/next");
+    const back = async (tab: Tab) => {
+      await next(tab);
+      await tab.page.goBack();
+    };
+    const push = (tab: Tab) =>
+      tab.page.evaluate(() => history.pushState(null, "", "/sent"));
+    const pages = { "/login": signForm(), "/sent": signForm() };
+    const framed = '<iframe src="/form" width="600" height="300"></iframe>';
+    const cases: {
+      why: string;
+      html?: Record<string, string>;
+      move: (tab: Tab) => Promise<unknown>;
+      restored: boolean;
+    }[] = [
+      { why: "뒤로 가기", move: back, restored: true },
+      {
+        why: "주소만 바뀐 뒤 뒤로 가기",
+        move: async (tab) => {
+          await push(tab);
+          await back(tab);
         },
-        false,
-      ],
-      ["새로 고침", { "/login": signForm() }, true],
-      [
-        "끼워진 화면",
-        {
-          "/login": '<iframe src="/form" width="600" height="300"></iframe>',
-          "/form": signForm(),
+        restored: true,
+      },
+      {
+        why: "뒤로 간 뒤 주소만 바뀜",
+        move: async (tab) => {
+          await back(tab);
+          await push(tab);
         },
-        false,
-      ],
+        restored: true,
+      },
+      {
+        why: "끼워진 화면이 있는 화면으로 뒤로 가기",
+        html: { "/login": framed, "/form": signForm() },
+        move: back,
+        restored: true,
+      },
+      {
+        why: "끼워진 화면만 뒤로 가기",
+        html: { "/login": framed, "/outer": framed, "/form": signForm() },
+        // 값을 넣은 최상위 문서를 떠난 뒤, 새 최상위의 끼워진 화면에서 사람이 넣은 값이 뒤로 가기로 되살아난다
+        move: async (tab) => {
+          await tab.open("/outer");
+          const frame = tab.page.frames()[1];
+          await frame.waitForSelector("[autocomplete=username]");
+          await frame.fill("[autocomplete=username]", "account");
+          await frame.goto("https://id.example.test/next");
+          await tab.page.evaluate(() => history.back());
+          await tab.page.frames()[1].waitForSelector("[autocomplete=username]");
+        },
+        restored: true,
+      },
+      {
+        why: "새로 고침",
+        move: (tab) => tab.page.reload(),
+        restored: false,
+      },
+      {
+        why: "주소만 바뀐 뒤 새로 고침",
+        move: async (tab) => {
+          await push(tab);
+          await tab.page.reload();
+        },
+        restored: false,
+      },
+      {
+        why: "뒤로 가기로 레이어를 닫음",
+        move: async (tab) => {
+          await next(tab);
+          await push(tab);
+          await tab.page.evaluate(() => history.back());
+          await tab.page.waitForURL("**/next");
+        },
+        restored: false,
+      },
     ];
-    for (const [why, html, reload] of cases) {
-      const tab = await dedicatedTab(t, html);
-      if (html["/form"]) await tab.page.waitForURL("**/login");
+    for (const { why, html, move, restored } of cases) {
+      const tab = await dedicatedTab(t, html ?? pages);
+      await tab.page.waitForLoadState();
       await tab.fillForm();
-      if (reload) await tab.page.reload();
-      else {
-        await tab.open("/next");
-        await tab.page.goBack();
-      }
+      await move(tab);
       const values = await Promise.all(
         tab.page
           .frames()
@@ -810,11 +850,16 @@ test(
             ),
           ),
       );
-      t.diagnostic(`${why}: 되살아난 값 ${values.includes("account")}`);
-      await tab.refused(why);
-
-      await tab.open("/next");
-      assert.deepEqual(await tab.call("login.release"), { released: true });
+      assert.equal(values.includes("account"), restored, `${why}: 남은 값`);
+      if (restored) {
+        await tab.refused(why);
+        await next(tab);
+      }
+      assert.deepEqual(
+        await tab.call("login.release"),
+        { released: true },
+        why,
+      );
     }
   },
 );
