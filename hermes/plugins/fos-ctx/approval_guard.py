@@ -116,7 +116,8 @@ def _write_paths(tool_name: str, args: dict) -> list:
     """Hermes `write_file_tool`, `patch_tool` 이 승인 판정에 넘기는 경로 목록이다."""
     path = args.get("path")
     paths = [path] if isinstance(path, str) and path else []
-    if tool_name == "patch" and args.get("mode", "replace") == "patch" and isinstance(args.get("patch"), str):
+    # Hermes 는 v0.23.6 부터 `mode` 없이도 본문이 있으면 V4A 패치로 적용한다. `mode` 를 보지 않고 머리줄 경로를 모두 검사한다
+    if tool_name == "patch" and isinstance(args.get("patch"), str) and args["patch"]:
         file_tools = importlib.import_module("tools.file_tools")
         collected = file_tools._collect_v4a_header_paths(args["patch"])
         # 글이 오면 경로에 `..` 가 있어 Hermes 의 처리기가 쓰기 전에 거절한다.
