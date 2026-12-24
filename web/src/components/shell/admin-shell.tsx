@@ -156,7 +156,7 @@ export function AdminShell({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2">
           <TooltipButton
             label="관리자 메뉴 열기"
@@ -173,7 +173,7 @@ export function AdminShell({
           className="touch-area flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
         >
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
-          <span className="truncate">사용 화면으로 돌아가기</span>
+          <span className="min-w-0">사용 화면으로 돌아가기</span>
         </Link>
       </header>
       <Sheet open={drawerShown} onOpenChange={setDrawerOpen}>

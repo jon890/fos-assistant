@@ -976,7 +976,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - 출처 칸은 판에 남기지 않는다. 고칠 때 바뀌지 않는 값이다
 - 고치거나 지울 때 그 항목을 쓰기 잠금으로 읽는다. 두 요청이 같은 판 번호로 판을 남기려 하지 않게 한 번에 하나씩 돈다
 - `change_type` 의 `FORGOTTEN` 은 대화의 기억 지우기가 줄을 지우기 대기로 바꾸기 전의 값이다
-- `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 사용자 프로필 확인이 칸 조각을 지우거나 그 기억을 보관한 버전은 `profile:moved` 다. 다른 판은 `NULL` 이다
+- `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 합치기가 확정돼 지운 옛 문서의 마지막 판(`DELETED`)은 `merged:<새 번호>:was:<옛 key 의 지문>` 이다. 지문은 주인 데이터 key 의 HMAC 이라 지운 key 의 원문이 남지 않는다. 그 key 를 다른 문서가 아직 쓰거나 지문을 만들지 못하면 `:was:` 부터 빠진다. 고치기나 지우기를 되돌려 이전 본문을 복원할 때 이 기록을 따라 `[[옛 key]]` 를 지금 문서의 key 로 잇고(`MemoryMerges.followMergedKeys`), 판에 남은 본문은 고치지 않는다. 그 본문이 쓰이지 않게 된 때(되돌릴 판의 `changed_at`, 통째 지우기는 대기로 바꾼 때)보다 뒤에 확정된 합치기 가운데 첫 번째만 따라간다. 그보다 앞서 확정된 합치기의 옛 key 가 본문에 있으면 같은 key 를 다시 쓴 다른 문서를 가리키므로 그대로 둔다. 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 사용자 프로필 확인이 칸 조각을 지우거나 그 기억을 보관한 버전은 `profile:moved` 다. 다른 판은 `NULL` 이다
 - `erased_at` 은 대화의 기억 지우기가 이 판의 값을 지운 때다. 어느 판에 지운 값이 있었는지 코드가 알 수 없어 그 기억의 모든 판에 적는다. 되돌리면 그 지우기가 적은 표시만 비우고, 확정하면 `title` 과 `content` 를 빈 글로, `summary` 와 `data_key_id` 를 비운다. 지우지 않은 판은 `NULL` 이다
 
 ### agent_memory_collection
