@@ -4,55 +4,57 @@
 
 ## MCP 프로세스의 환경 값
 
-2026-09-30에 Hermes `v2026.9.14`의 소스를 읽어 판정했다.
-운영에서 서로 다른 사용자 토큰으로 실행한 결과는 이 조사에 포함하지 않는다.
+Hermes v1.0.8 소스로 확인했다.
+운영에서 서로 다른 사용자 토큰으로 실행한 결과는 포함하지 않는다.
 
 ### profile별 토큰 전달
 
 공유 gateway의 `_profile_runtime_scope`는 profile의 `.env`를 읽어 secret scope에 넣는다.
 프로세스 전체의 `os.environ`을 사용자별 토큰으로 바꾸지 않는다.
-[gateway의 profile 문맥](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/run.py)과
-[secret scope의 파일 읽기](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/agent/secret_scope.py)가 근거다.
+[gateway의 profile 문맥](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run.py#L1658-L1676)과
+[secret scope의 파일 읽기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/secret_scope.py#L312-L324)가 근거다.
 
 MCP 설정의 `${VAR}` 참조는 `_interpolate_env_vars`가 현재 profile의 `get_secret`으로 펼친다.
 `_build_safe_env`는 일반 profile 비밀값을 자식 프로세스에 모두 물려주지 않는다.
 MCP 서버 설정의 `env`에 명시한 값이 자식 프로세스에 전달된다.
-[환경 값 처리](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/tools/mcp_tool_config.py)와
-[`StdioServerParameters` 생성](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/tools/mcp_tool_transport.py)이 근거다.
+[환경 값 처리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/transport.py#L949-L981)와
+[`StdioServerParameters` 생성](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L1235-L1252)이 근거다.
 
 따라서 플러그인의 토큰을 profile `.env`에 저장하는 것과 함께,
 MCP 서버의 `env`에 그 이름의 `${이름}` 참조가 있어야 한다. 가계부라면 `env.ACCOUNTBOOK_API_TOKEN`에 `${ACCOUNTBOOK_API_TOKEN}` 이다.
 토큰 원문을 `.mcp.json`이나 `config.yaml`에 쓰지 않는다.
 사용자가 넣는 다른 칸(`assistant.json` 의 `fields[].env`)도 같은 방식으로 전달한다.
 운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../../docs/features/connectors/connector/flow.md)).
-운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다(v0.21.5 의 `agent/secret_scope.py` `get_secret`). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
+운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다([`get_secret`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/secret_scope.py#L245-L276)). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
 선택 값을 쓰지 않을 때에는 MCP 설정의 해당 env 항목을 빼거나 값으로 빈 문자열을 직접 쓴다.
-profile `.env`의 빈 값을 참조하면 보간 함수가 `${VAR}` 원문을 남긴다.
+비어 있거나 없는 값을 `${VAR}` 하나로 참조한 env 항목은 자식에게 넘기지 않는다. 다른 글과 섞어 쓴 참조는 `${VAR}` 원문이 남는다.
 
-로컬 플러그인의 바인딩은 이 참조 대신 실행기 정의를 쓴다. 정의 모양은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기 정의" 가 갖는다. 2026-11-04 에 `v0.21.6` 의 `tools/mcp_tool_config.py` 를 읽어 기대는 점을 확인했다.
+로컬 플러그인의 바인딩은 이 참조 대신 실행기 정의를 쓴다. 정의 모양은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기 정의" 가 갖는다. 기대는 점은 이렇다.
 
-- 자식 env 는 `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TERM`, `SHELL`, `TMPDIR`, `XDG_*` 와 정의의 `env` 다(`_build_safe_env`). `HERMES_HOME` 은 오지 않는다. 그래서 실행기가 쓸 값 받기 주소를 정의의 `env` 에 값으로 넣는다
-- command 가 절대 경로면 그대로 쓰고, 그 디렉터리를 자식 `PATH` 앞에 붙인다(`_resolve_stdio_command`). 실행기도 실제 command 에 같은 일을 한다
+- 자식 env 는 `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TERM`, `SHELL`, `TMPDIR`, `XDG_*`, 그 profile 의 `HERMES_HOME`, 정의의 `env` 다(`_build_safe_env`). 외부 비밀 저장소를 연결했으면 거기서 온 값 가운데 Hermes 가 직접 쓰지 않는 것도 온다. 실행기가 쓸 값 받기 주소는 정의의 `env` 에 값으로 넣는다
+- command 가 절대 경로면 그대로 쓰고, 그 디렉터리를 자식 `PATH` 앞에 붙인다([`_resolve_stdio_command`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/transport.py#L1122-L1156)). 실행기도 실제 command 에 같은 일을 한다
 - Hermes 를 올릴 때 이 두 함수가 정의의 `env` 를 그대로 넘기는지 다시 본다. 바뀌면 실행기가 값 받기 주소를 받지 못해 로컬 플러그인 서버가 모두 뜨지 않는다
+
 다른 profile의 값을 기본값으로 쓰지 않는다.
 
 새 profile의 MCP 발견은 profile 문맥을 복사해 별도 실행 스레드로 전달한다.
 같은 서버 이름을 여러 profile이 쓰더라도 토큰을 펼치는 문맥이 유지된다.
-[새 profile의 MCP 발견](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/run_profile_reconcile.py)이 근거다.
+[새 profile의 MCP 발견](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_profile_reconcile.py#L536-L546)이 근거다.
 이 판정은 profile별 설정과 명시적인 환경 변수 참조를 전제로 한다.
 
 ### 설정 저장과 gateway 연결 확인
 
 `GET /v1/toolsets`는 내장 toolset의 켜짐 상태와 도구 이름을 반환한다.
 MCP 서버의 실제 등록 도구 목록을 열거하지 않는다.
-이 태그의 API server에는 `GET /v1/tools` 경로가 없다.
-[API server 경로와 `_handle_toolsets`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/platforms/api_server.py)를 읽어 확인했다.
+API server에는 `GET /v1/tools` 경로가 없다.
+[API server 경로와 `_handle_toolsets`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server.py#L2340-L2368)를 읽어 확인했다.
 
 대시보드 `POST /api/mcp/servers/{name}/test`는 해당 profile의 비밀값으로 별도 연결을 만들고,
-도구 목록을 읽은 뒤 연결을 닫는다.
-성공은 서버 실행과 환경 값 전달을 확인하지만, 공유 gateway의 연결이 갱신됐다는 뜻은 아니다.
+도구 목록을 읽은 뒤 연결을 닫는다. 대시보드 프로세스가 그 서버에 이미 연결돼 있으면 새로 연결하지 않고 그 연결의 도구 목록을 답한다. 쿼리 `refresh=true`를 주면 항상 새로 연결한다.
+성공은 서버 실행과 환경 값 전달을 확인하지만, 다른 프로세스인 공유 gateway의 연결이 갱신됐다는 뜻은 아니다.
 `GET /api/mcp/servers`도 저장된 설정의 요약이다.
-[MCP 대시보드 API](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/hermes_cli/web_routers/mcp.py)가 근거다.
+[MCP 대시보드 API](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_routers/mcp.py#L197-L228)와
+[`probe_or_live_mcp_server`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/mcp_config.py#L768-L827)가 근거다.
 
 probe 성공과 바인딩 응답의 `restart_required: false`, `reload_pending: false`를 함께 연결 준비 판정에 쓸 수 있다. `restart_required`가 참이면 같은 이름의 기존 MCP 연결을 다시 만들려 gateway 재시작을 기다리고, `reload_pending`이 참이면 gateway의 다음 설정 맞추기 주기를 기다린다.
 이 판정은 공유 gateway의 요청 profile에서 실제로 등록된 도구를 확인한 결과와 다르다.
@@ -60,18 +62,20 @@ probe 성공과 바인딩 응답의 `restart_required: false`, `reload_pending: 
 gateway 재시작은 다른 profile의 실행에도 영향을 주므로 요청 처리에서 자동 실행하지 않는다.
 운영 연결 확인과 필요한 재시작은 `fos-home-infra`가 맡는다.
 
-MCP 프로세스의 환경 값은 실행할 때 복사된다.
-profile `.env`의 토큰을 교체하거나 지워도 이미 떠 있는 프로세스의 이전 토큰은 남는다.
-MCP 설정 감시는 `config.yaml`의 수정 시각과 크기를 보며 `.env` 변경을 보지 않는다.
-같은 이름의 연결은 다시 사용하므로 단순 설정 조회나 별도 probe로 토큰 교체를 보장하지 못한다.
-[MCP 설정 감시](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/run_profile_reconcile.py)와
-[기존 연결 재사용](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/tools/mcp_tool_discovery.py)이 근거다.
-토큰 교체와 해제는 해당 profile MCP 연결을 명시적으로 종료한 뒤 다시 발견하거나 gateway를 재시작해야 한다.
+MCP 프로세스의 환경 값은 실행할 때 복사된다. 값을 바꾸면 연결을 다시 만들어야 새 값을 쓴다.
+공유 gateway는 60초마다 profile마다 `mcp_servers`와 그 profile이 만든 연결을 맞춘다.
 
-공유 gateway는 60초마다 profile마다 `mcp_servers`의 이름과 살아 있는 연결을 맞춘다.
-`config.yaml`에 새 이름을 더하면 다음 맞추기 주기가 그 서버를 연결하고, 이름을 빼면 그 서버만 끊는다.
-같은 이름의 정의나 `.env` 값을 바꾼 것은 이름이 같아 다시 연결하지 않는다. 이 교체는 여전히 재시작을 기다린다.
-뗀 서버 기록에 남은 이름을 다시 붙여도 gateway 가 옛 연결을 쥐고 있을 수 있다. 정의와 값이 같아도 `restart_required` 를 참으로 답하고 재시작을 기다린다.
+| 바뀐 것 | 다음 맞추기 주기에 하는 일 |
+| --- | --- |
+| 새 이름 | 그 서버를 연결한다 |
+| 빠졌거나 `enabled: false`인 이름 | 그 서버만 끊는다 |
+| 같은 이름의 command, args, env, url, headers. `${이름}`으로 참조한 `.env` 값도 펼친 뒤 비교한다 | 그 서버만 끊고 새 값으로 다시 연결한다 |
+| 같은 이름의 `tools` 필터, `timeout` 같은 노출 설정 | 연결을 두고 설정만 바꾼다. 바꾸지 못하면 다시 연결한다 |
+
+v0.23.5는 이름만 비교해 정의나 `.env` 값의 교체가 gateway 재시작을 기다렸다. 우리 plugin이 지금도 그 교체와, 뗀 서버 기록에 남은 이름을 다시 붙인 경우에 `restart_required`를 참으로 답하는 까닭이다.
+[설정 맞추기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/runtime.py#L766-L835)와
+[맞추기 작업](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_profile_reconcile.py#L728-L753)이 근거다. 값 교체가 실제 gateway에서 반영되는지는 실행하지 않았다.
+
 바인딩 설치는 이 차이로 `reload_pending`과 `restart_required`를 나눠 답한다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
 재시작이 필요한 동안에는 에이전트를 활성화하지 않는다.
 
@@ -81,13 +85,12 @@ Hermes의 `DELETE /api/env`는 본문 `{ "profile": "<profile>", "key": "ACCOUNT
 해당 profile의 환경 항목을 제거한다.
 없는 항목은 404다.
 `PUT /api/env`에 빈 값을 넣는 것과 항목 제거를 구분한다.
-[환경 API](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/hermes_cli/web_routers/config_env.py)와
-[요청 모델](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/hermes_cli/web_models.py)이 근거다.
+[환경 API](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_routers/config_env.py#L1309-L1324)와
+[요청 모델](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_models.py#L46-L48)이 근거다.
 기계용 인증에서 이 메서드와 플러그인 칸 key를 허용하는 정책은 `fos-home-infra`가 소유한다.
 
 ## 원격 MCP 서버
 
-2026-10-26에 Hermes `v0.21.6`의 소스를 읽어 판정했다.
 `mcp_servers` 의 정의에 `url` 이 있으면 Hermes 는 자식 프로세스 대신 그 주소에 Streamable HTTP 로 붙는다.
 원격 플러그인을 설치한 서버 정의가 이 모양이다([ADR-20261026 / remote-mcp-plugin](../adr/ADR-20261026-remote-mcp-plugin.md)).
 
@@ -95,30 +98,29 @@ Hermes의 `DELETE /api/env`는 본문 `{ "profile": "<profile>", "key": "ACCOUNT
 
 `config.yaml` 을 읽을 때 `_interpolate_env_vars` 가 `url` 과 `headers` 를 포함한 정의 전체의 `${이름}` 을 그 profile 의 secret scope 로 펼친다.
 연결 직전에 주인 profile 의 scope 로 한 번 더 펼치고, `_require_rendered_remote` 가 `url` 이나 `headers` 에 펼쳐지지 않은 `${이름}` 이 남았으면 연결하지 않는다.
-로컬 서버의 `env` 는 펼치지 못한 참조를 원문으로 남기지만, 원격 서버는 그 상태로 요청을 보내지 않고 연결 실패가 된다.
+그 서버에는 요청을 보내지 않고 연결 실패가 된다.
 그래서 원격 플러그인의 칸 값도 profile `.env` 에 있어야 하고, 헤더 값에는 그 이름의 `${이름}` 참조만 둔다.
-[설정 읽기와 펼치기](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_config.py)와
-[연결 직전의 다시 펼치기](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_discovery.py)가 근거다.
+[설정 읽기와 펼치기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/transport.py#L1303-L1355)와
+[연결 직전의 다시 펼치기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/manager.py#L166-L181)가 근거다.
 
-다만 context 변수는 `_CONTEXT_VAR_RESOLVERS`가 먼저 풀고, `agent/secret_scope.py`의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES`에 속한 이름은 프로세스 env를 읽는다. 원격 플러그인의 칸은 대문자 env 이름만 받고, OS·Python 전역 이름과 `HERMES_`, `TERMINAL_`, `GATEWAY_RELAY_`, `API_SERVER_` 접두를 거절한다. 대시보드와 Hermes가 서로 다른 출처의 값을 보내는 일을 막는다.
-[전역 이름의 근거](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/agent/secret_scope.py)는 해당 버전의 상수다.
+다만 context 변수는 `_CONTEXT_VAR_RESOLVERS`가 먼저 풀고, `hermes_cli/profile_env.py`의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES`에 속한 이름은 프로세스 env를 읽는다. 원격 플러그인의 칸은 대문자 env 이름만 받고, OS 와 Python 의 전역 이름과 `HERMES_`, `TERMINAL_`, `GATEWAY_RELAY_`, `API_SERVER_` 접두를 거절한다. 대시보드와 Hermes가 서로 다른 출처의 값을 보내는 일을 막는다.
+[전역 이름의 상수](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/profile_env.py#L25-L68)가 근거다.
 
 ### 헤더는 연결할 때 한 번 정해진다
 
 펼친 헤더는 연결을 만들 때 HTTP 클라이언트의 기본 헤더가 되고, 그 연결이 사는 동안 바뀌지 않는다.
-Hermes 는 헤더에 `mcp-protocol-version` 이 없으면 더한다.
-위 "설정 저장과 gateway 연결 확인" 의 연결 재사용이 원격 서버에도 같다. profile `.env` 의 토큰을 바꿔도 이미 붙은 연결은 옛 헤더를 보낸다.
-토큰 교체는 그 연결을 다시 만들어야 반영된다.
-[Streamable HTTP 연결](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_transport.py)이 근거다.
+`mcp-protocol-version` 헤더는 정의의 `protocol` 이 `legacy` 나 `handshake` 이고 헤더에 없을 때만 Hermes 가 직접 더한다.
+profile `.env` 의 토큰을 바꾸면 위 "설정 저장과 gateway 연결 확인" 의 맞추기가 연결을 다시 만들 때까지 옛 헤더를 보낸다.
+[Streamable HTTP 연결](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L1282-L1307)이 근거다.
 
 ### redirect
 
 Hermes 의 Streamable HTTP 클라이언트와 연결 전 content-type 확인 요청은 redirect 를 따라간다(`follow_redirects=True`).
 scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization` 헤더만 지운다.
 그 밖의 설정 헤더는 서버 정의의 `strict_redirect_headers` 가 참일 때만 지운다. 우리가 설치하는 원격 서버 정의는 이 키를 참으로 둔다.
-이 키가 참이면 Streamable HTTP 연결이 거절돼도 SSE 로 다시 붙어 보지 않고, SSE 전송과 `mcp<1.24.0` 에서는 연결하지 않는다.
+이 키가 참이면 SSE 전송으로는 연결하지 않는다. Streamable HTTP 가 거절돼 SSE 로 다시 시도할 때도 요청을 보내기 전에 실패한다.
 헤더를 지워도 307/308 redirect의 POST 본문과 내부망 목적지는 막지 않는다. plugin은 운영 목록 `url`만 쓰며, 운영 환경의 egress 제한은 `fos-home-infra` 후속이다.
-[redirect 헤더 처리](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_errors.py)가 근거다.
+[redirect 헤더 처리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/errors.py#L434-L475)와 [SSE 거절](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L1140-L1144)이 근거다.
 
 대시보드 plugin 의 `call` 과 `execute` 는 Hermes 를 거치지 않고 같은 주소에 직접 붙는다. 이 경로는 redirect 를 따라가지 않고 호출 실패로 답한다.
 
