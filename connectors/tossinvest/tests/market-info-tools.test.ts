@@ -1,4 +1,10 @@
 import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
+import { successExamples, type OfficialDocument } from "./official-document.ts";
+import type {
+  ExchangeRateResponse,
+  KrMarketCalendarResponse,
+  UsMarketCalendarResponse,
+} from "../src/api-contract.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createTossinvestServer } from "../src/server.ts";
@@ -15,13 +21,14 @@ import { clock } from "../src/rate-limit.ts";
 
 useSkippedWaits();
 
-const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const canonical: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const exchangePath = "/api/v1/exchange-rate";
 const krPath = "/api/v1/market-calendar/KR";
 const usPath = "/api/v1/market-calendar/US";
-const examples = (path: string): Record<string, { value: any }> =>
-  canonical.paths[path].get.responses["200"].content["application/json"]
-    .examples;
+const examples = <Result = unknown>(path: string) =>
+  successExamples<Result>(canonical, path);
 const allowed = new Set([
   "issueOAuth2Token",
   "getExchangeRate",
@@ -152,7 +159,7 @@ test("KRW/USD 양방향과 offset 인코딩, 양 시장의 지정 날짜를 보�
   // 공식 USD→KRW 예시를 바탕으로 역방향 decimal 정밀도를 명시한 합성 응답이다.
   const reverse = {
     result: {
-      ...examples(exchangePath).usdToKrwUp!.value.result,
+      ...examples<ExchangeRateResponse>(exchangePath).usdToKrwUp!.value.result,
       baseCurrency: "KRW",
       quoteCurrency: "USD",
       rate: "0.000724375226367258",
@@ -208,9 +215,13 @@ test("KRW/USD 양방향과 offset 인코딩, 양 시장의 지정 날짜를 보�
 });
 
 test("KR의 null 단일가와 미국 서머타임 전후 시각을 계산 없이 돌려준다", async () => {
-  const kr = structuredClone(examples(krPath).businessDay!.value);
-  kr.result.today.integrated.regularMarket.singlePriceAuctionStartTime = null;
-  const winter = structuredClone(examples(usPath).businessDay!.value);
+  const kr = structuredClone(
+    examples<KrMarketCalendarResponse>(krPath).businessDay!.value,
+  );
+  kr.result.today.integrated!.regularMarket!.singlePriceAuctionStartTime = null;
+  const winter = structuredClone(
+    examples<UsMarketCalendarResponse>(usPath).businessDay!.value,
+  );
   // 공식 세션 schema의 필드를 명시한 겨울 시간 합성 응답이다.
   winter.result.today = {
     date: "2026-01-07",

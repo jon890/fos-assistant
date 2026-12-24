@@ -1,0 +1,183 @@
+# 로컬 실제 검증 스택에 붙이는 자체 호스팅 Langfuse 다. 켜고 끄는 법은 infra/local/README.md 「Langfuse」 절이 갖는다.
+# Langfuse 공식 docker compose(github.com/langfuse/langfuse 의 docker-compose.yml)를 줄였다.
+# - 화면(langfuse-web)만 맥의 127.0.0.1 에 연다. 나머지는 이 compose 의 내부 망에만 둔다
+# - Hermes 가 화면 컨테이너로 기록을 보내도록 화면만 로컬 스택 망에도 붙인다
+# - AI gateway, 메일, 외부 저장소 같은 선택 구성은 뺐다. 바깥으로 나가는 전송은 아래 x-langfuse-env 에서 끈다
+# - worker 와 저장소는 바깥 연결이 없는 내부 망에만 둔다
+# 비밀값은 local-stack.ts 가 만든 env 파일(--env-file)에서 받고, 데이터는 ${LANGFUSE_HOME} 아래에 둔다.
+name: fos-local-langfuse
+
+networks:
+  langfuse:
+    name: fos-local-langfuse
+    internal: true
+  fos-local:
+    name: fos-local
+    external: true
+
+x-langfuse-env: &langfuse-env
+  NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT}
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
+  SALT: ${SALT}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+  # 바깥으로 나가는 전송을 모두 끈다. 기록은 이 맥 안의 컨테이너에만 남는다(README 「Langfuse」)
+  # - TELEMETRY_ENABLED: Langfuse 의 사용 통계 전송
+  # - NEXT_TELEMETRY_DISABLED: Next.js 의 사용 통계 전송
+  # - DD_*: 이미지에 든 Datadog 추적기. 받을 agent 가 없어도 켜지 않는다
+  # - SENTRY_DSN, NEXT_PUBLIC_SENTRY_DSN: 오류 보고. 비워 둔다
+  # - NEXT_PUBLIC_POSTHOG_*: 화면의 사용 분석. 비워 둔다
+  # - NEXT_PUBLIC_LANGFUSE_CLOUD_REGION: Langfuse Cloud 전용 기능. 비워 둔다
+  TELEMETRY_ENABLED: "false"
+  NEXT_TELEMETRY_DISABLED: "1"
+  DD_TRACE_ENABLED: "false"
+  DD_INSTRUMENTATION_TELEMETRY_ENABLED: "false"
+  DD_REMOTE_CONFIGURATION_ENABLED: "false"
+  SENTRY_DSN: ""
+  NEXT_PUBLIC_SENTRY_DSN: ""
+  NEXT_PUBLIC_POSTHOG_KEY: ""
+  NEXT_PUBLIC_POSTHOG_HOST: ""
+  NEXT_PUBLIC_LANGFUSE_CLOUD_REGION: ""
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD}
+
+x-depends: &langfuse-depends
+  postgres: { condition: service_healthy }
+  minio: { condition: service_healthy }
+  redis: { condition: service_healthy }
+  clickhouse: { condition: service_healthy }
+
+services:
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_VERSION}
+    container_name: fos-local-langfuse-worker
+    restart: unless-stopped
+    networks: [langfuse]
+    depends_on: *langfuse-depends
+    environment: *langfuse-env
+
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_VERSION}
+    container_name: fos-local-langfuse-web
+    restart: unless-stopped
+    # 내부 망은 바깥 연결이 없어 포트를 열지 못한다. 기본 경로를 로컬 스택 망으로 두어야 맥의 포트가 열린다
+    networks:
+      langfuse: {}
+      fos-local: { gw_priority: 1 }
+    depends_on: *langfuse-depends
+    ports: ["127.0.0.1:${LANGFUSE_PORT}:3000"]
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      # 첫 기동 때 조직, 프로젝트, 프로젝트 키, 로그인 사용자를 만든다. 이미 있으면 그대로 둔다
+      LANGFUSE_INIT_ORG_ID: fos-local
+      LANGFUSE_INIT_ORG_NAME: fos-local
+      LANGFUSE_INIT_PROJECT_ID: fos-local
+      LANGFUSE_INIT_PROJECT_NAME: fos-local
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_USER_EMAIL}
+      LANGFUSE_INIT_USER_NAME: local
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_USER_PASSWORD}
+      # 첫 사용자 말고는 가입을 받지 않는다
+      AUTH_DISABLE_SIGNUP: "true"
+    healthcheck:
+      # Next.js 가 컨테이너 이름(HOSTNAME)에만 듣는다
+      test: ["CMD-SHELL", "wget -qO /dev/null \"http://$$HOSTNAME:3000/api/public/health\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.3.62.3
+    container_name: fos-local-langfuse-clickhouse
+    restart: unless-stopped
+    networks: [langfuse]
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - ${LANGFUSE_HOME}/clickhouse:/var/lib/clickhouse
+      - ${LANGFUSE_HOME}/clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  minio:
+    image: cgr.dev/chainguard/minio
+    container_name: fos-local-langfuse-minio
+    restart: unless-stopped
+    networks: [langfuse]
+    entrypoint: sh
+    # 'langfuse' 버킷을 만든 뒤 띄운다
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
+    volumes:
+      - ${LANGFUSE_HOME}/minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: docker.io/redis:7.4.9
+    container_name: fos-local-langfuse-redis
+    restart: unless-stopped
+    networks: [langfuse]
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory-policy noeviction"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - ${LANGFUSE_HOME}/redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  postgres:
+    image: docker.io/postgres:17
+    container_name: fos-local-langfuse-postgres
+    restart: unless-stopped
+    networks: [langfuse]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - ${LANGFUSE_HOME}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.runcard.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.runcard.application.dto.RunTab;
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunCards;
 import java.time.Clock;
@@ -45,7 +46,7 @@ public class BrowserRunTabs {
 
 
     /** 그 루트 실행이 그 탭을 다뤘다. 번호가 비었거나 읽을 때 지운 루트면 적지 않는다. 남긴 항목은 새 탭으로 바꾼다. */
-    public void record(Long rootExecutionId, Long browserId, String tabId, String site) {
+    public void record(Long rootExecutionId, BrowserKey browserKey, Long browserId, String tabId, String site) {
         if (rootExecutionId == null || browserId == null || tabId == null || tabId.isBlank()) {
             return;
         }
@@ -54,7 +55,7 @@ public class BrowserRunTabs {
                 return;
             }
             entries.remove(rootExecutionId);
-            entries.put(rootExecutionId, new RunTab(browserId, tabId, blankToNull(site), clock.instant()));
+            entries.put(rootExecutionId, new RunTab(browserKey, browserId, tabId, blankToNull(site), clock.instant()));
         }
     }
 

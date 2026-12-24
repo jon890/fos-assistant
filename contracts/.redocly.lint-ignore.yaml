@@ -1,1 +1,4 @@
-{}
+# 제안을 거두는 경로는 고정 조각 proposals 로 시작한다. 요령 번호는 숫자라 `/api/v1/task-knowledge/{id}/review` 와 겹쳐 풀리지 않는다.
+control-plane/openapi.yaml:
+  no-ambiguous-paths:
+    - '#/paths/~1api~1v1~1task-knowledge~1proposals~1{id}'

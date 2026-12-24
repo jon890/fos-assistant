@@ -33,7 +33,8 @@ type Required = {
   shards?: string;
 };
 
-export const SHARDS = 3;
+/** 화면 폭마다 브라우저 검사를 나누는 수다. 휴대폰 폭은 `@both` 테스트만 돌아 데스크톱의 절반이 안 된다. */
+export const SHARDS: Record<string, number> = { desktop: 2, mobile: 1 };
 export const BACKEND_JOBS = [
   "backend-unit-core",
   "backend-unit-connector",
@@ -43,11 +44,12 @@ export const BACKEND_JOBS = [
   "backend-mysql-2",
   "backend-login-icon-image",
 ];
-export const BROWSER_SHARDS = ["desktop", "mobile"].flatMap((project) =>
-  Array.from(
-    { length: SHARDS },
-    (_, index) => `browser-${project}-shard-${index + 1}`,
-  ),
+export const BROWSER_SHARDS = Object.entries(SHARDS).flatMap(
+  ([project, length]) =>
+    Array.from(
+      { length },
+      (_, index) => `browser-${project}-shard-${index + 1}`,
+    ),
 );
 
 export const REQUIRED: Required[] = [
@@ -149,7 +151,7 @@ export function withShards(
     const project = needsShards(verdict, needs);
     if (!project) return verdict;
     try {
-      checkShards(jobs, project, SHARDS);
+      checkShards(jobs, project, SHARDS[project]);
       return { ...verdict, reason: `${verdict.reason}. 모든 shard 성공` };
     } catch (error) {
       return { ...verdict, pass: false, reason: (error as Error).message };
