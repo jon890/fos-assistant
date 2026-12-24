@@ -383,7 +383,14 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
             if (open.isPresent() && siteChanges.enabled()) {
-                var next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), site, connect);
+                ConnectorAction next;
+                try {
+                    next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), site, connect);
+                } catch (RuntimeException ex) {
+                    // 앞 카드를 바꾸지 못하면 로그인 탭을 이어받을 카드가 없다. 남기면 로그인 잠금이 다른 일의 브라우저 사용을 막는다
+                    relogin.discard(user.id(), result);
+                    throw ex;
+                }
                 logins.adopt(next.publicId(), user.id(), result);
                 return new LoginCardResult(REQUESTED, next.publicId());
             }
