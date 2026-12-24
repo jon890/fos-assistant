@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import "./test-slot.ts";
 import { claimSlotIndex, googleWebEnv, SOURCE_ROOT } from "./config.ts";
 import { sessionCookieName, sessionTarget } from "./web-session.ts";
 

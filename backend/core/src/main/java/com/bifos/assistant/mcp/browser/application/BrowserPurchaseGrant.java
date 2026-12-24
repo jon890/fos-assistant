@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -29,6 +30,7 @@ import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +43,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +61,7 @@ public class BrowserPurchaseGrant {
     private final McpBrowserTabDefinitions resources;
     private final DelegationOutput outputs;
     private final PurchaseSubmissions submissions;
+    private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
@@ -290,14 +294,14 @@ public class BrowserPurchaseGrant {
         }
         if (allowed.bound() == null || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
             || steps.stream().anyMatch(step -> read.element(step.ref()).filter(PageRead::delegatable).isEmpty())) {
-            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+            return pageChanged();
         }
         Assignment bound = allowed.bound();
         // 두 호출이 처음 읽은 탭이 달라도 하나만 맡긴다. 전송이 불확실할 때도 다른 탭으로 옮기지 않는다.
         synchronized (this) {
             Assignment previous = assigned.putIfAbsent(caller.executionId(), bound);
             if (previous != null && !previous.equals(bound)) {
-                return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+                return pageChanged();
             }
         }
         var scope = bound.plugin() && bound.tab().equals(bound.grantTab()) ? caller.browserTabScope() : null;
@@ -320,10 +324,13 @@ public class BrowserPurchaseGrant {
         var screen = view.seen();
         var read = screen.read();
         var grant = bound(caller, screen, false).orElse(null);
+        if (grant == null || !observed(caller, grant)) {
+            return pageChanged();
+        }
         var refs = steps.stream().map(PageStep::ref).toList();
-        if (grant == null || !observed(caller, grant) || stale(caller, screen, refs) || read.authenticationRequired()
-            || steps.isEmpty() || refs.stream().anyMatch(ref -> read.element(ref).filter(PageRead::delegatable).isEmpty())) {
-            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        if (steps.isEmpty() || !observedSteps(caller, screen, steps) || read.authenticationRequired()
+            || refs.stream().anyMatch(ref -> read.element(ref).filter(PageRead::delegatable).isEmpty())) {
+            return pageChanged();
         }
         preparation.moving(caller.originExecution(), grant);
         var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since());
@@ -334,16 +341,46 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 준비 단계의 단일 누르기는 읽기 방식만 달라진 같은 번호의 단추까지 받고, 그 밖의 단계는 읽은 때 그대로여야 한다. */
+    private boolean observedSteps(McpCaller caller, ScreenRead screen, List<PageStep> steps) {
+        if (steps.size() == 1 && steps.getFirst().action() == PageStep.Action.CLICK) {
+            return clickRef(caller, screen, steps.getFirst().ref()).isPresent();
+        }
+        return !stale(caller, screen, steps.stream().map(PageStep::ref).toList());
+    }
+
+
+    /** 화면이 읽은 때와 달라 구매 조작을 하지 않았다. 다시 읽고 새 번호로 조작하게 한다. */
+    private PurchaseActOutcome pageChanged() {
+        return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", resources.text(BrowserToolText.PAGE_CHANGED_MESSAGE)));
+    }
+
+
+    /** 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말고 주문 내역부터 보라는 결과다. 기다리는 결제가 없으면 빈 값이다. */
+    public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller) {
+        if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
+            return Optional.empty();
+        }
+        return Optional.of(new PurchaseActOutcome(true, Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message",
+            resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE))));
+    }
+
+
     /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
         Order order, Function<String, ScreenRead> after) {
+        // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
+        var checking = checkingOrders(caller);
+        if (checking.isPresent()) {
+            return checking.get();
+        }
         var screen = view.seen();
         var grant = bound(caller, screen, false).orElse(null);
         var refs = steps.stream().map(PageStep::ref).toList();
         if (grant == null || !observed(caller, grant) || !grant.offerId().equals(order.offerId()) || grant.revision() != order.revision()
             || stale(caller, screen, refs) || screen.read().authenticationRequired() || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
-            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+            return pageChanged();
         }
         Optional<PurchaseSubmissions.Claim> claim;
         try {
@@ -386,7 +423,7 @@ public class BrowserPurchaseGrant {
             }
         }
         // 누른 뒤 뜬 창은 제출이 됐는지 정하지 못한다. 결과 확인은 그대로 하고 창의 글만 더 알린다
-        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? "checking_orders"
+        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS
             : "verification_required", "message",
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
                 : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
@@ -403,17 +440,34 @@ public class BrowserPurchaseGrant {
     public synchronized boolean stale(McpCaller caller, ScreenRead screen, List<String> refs) {
         Observation seen = reads.get(caller.executionId());
         String changed = documentChange(caller, screen, seen);
-        if (changed == null && refs.stream().anyMatch(ref -> !unchanged(seen, screen.read(), ref))) {
-            changed = "element";
+        if (changed == null) {
+            changed = refs.stream().filter(ref -> !unchanged(seen, screen.read(), ref)).findFirst()
+                .map(ref -> elementChange(seen, screen.read(), ref)).orElse(null);
         }
         if (changed != null) {
-            log.info("브라우저 화면 비교 거절 executionId={} stage=observation fields={}", caller.executionId(), changed);
+            refused(caller, "observation", changed);
         }
         return changed != null;
     }
 
 
-    /** 읽은 기록의 일반 단일 클릭을 현재 화면의 번호로 옮긴다. 주문서와 결제 경로에서는 엄격한 대조를 쓴다. */
+    /** 어느 대조에서 걸렸는지 정해 둔 이름만 서버 로그와 실행 기록에 남긴다. 화면 글과 값, 주소는 남기지 않는다. */
+    private void refused(McpCaller caller, String stage, String fields) {
+        log.info("브라우저 화면 비교 거절 executionId={} stage={} fields={}", caller.executionId(), stage, fields);
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), stage + ":" + fields);
+    }
+
+
+    /** 이 실행이 마지막 선택으로 맡은 구매 화면을 읽었는가. 이 탭의 준비 단계는 읽기 방식만 달라진 같은 번호의 단추를 받는다. */
+    public boolean choiceTab(McpCaller caller) {
+        return usesChoice(caller) && boundTab(caller);
+    }
+
+
+    /**
+     * 읽은 기록의 단일 클릭을 현재 화면의 번호로 옮긴다. 결제와 인증 화면에서는 엄격한 대조를 쓴다. 맡긴 구매 화면과 링크는
+     * 번호가 밀리면 옮기지 않고 다시 읽게 한다. 이름과 주소, 둘레 글이 같아도 다른 상품의 것일 수 있다. 결제 제출({@link #submit})은 이 길을 쓰지 않고 읽은 때 그대로인 단추만 누른다.
+     */
     public synchronized Optional<ObservedClick> clickRef(McpCaller caller, ScreenRead screen, String ref) {
         Observation seen = reads.get(caller.executionId());
         String changed = documentChange(caller, screen, seen);
@@ -421,11 +475,22 @@ public class BrowserPurchaseGrant {
             PageRead read = screen.read();
             boolean exact = unchanged(seen, read, ref);
             ObservedElement target = seen.elements().get(ref);
-            if (target == null || target.clickKey() == null || seen.bound() != null || read.paymentScreen() || read.authenticationRequired()) {
+            boolean guarded = target == null || read.paymentScreen() || read.authenticationRequired();
+            if (!guarded && (seen.bound() != null || target.link())) {
+                var same = read.elements().stream().filter(row -> target.shown().equals(ObservedElement.shownOf(row.get("kind"), row.get("label")))).toList();
+                long before = seen.elements().values().stream().filter(each -> target.shown().equals(each.shown())).count();
+                // 이름의 수가 달라지면 번호가 같아도 어느 쪽인지 알 수 없다. 이름이 하나뿐이면 구매를 맡기기 전후의 읽기 방식만 달라진 것도 받는다
+                if (same.size() == before
+                    && (exact || before == 1 && ref.equals(same.getFirst().get("ref")) && target.sameTarget(same.getFirst()))) {
+                    return Optional.of(new ObservedClick(ref, false));
+                }
+                changed = same.isEmpty() ? "kind,label" : same.size() > 1 || before > 1 ? "name_count"
+                    : target.sameTarget(same.getFirst()) ? "ref" : elementChange(target, same.getFirst());
+            } else if (guarded || target.clickKey() == null) {
                 if (exact) {
                     return Optional.of(new ObservedClick(ref, false));
                 }
-                changed = "element";
+                changed = elementChange(seen, read, ref);
             } else {
                 long namesBefore = seen.elements().values().stream().filter(each -> target.name().equals(each.name())).count();
                 var namesNow = read.elements().stream().filter(row -> target.name().equals(ObservedElement.nameOf(row))).toList();
@@ -441,7 +506,7 @@ public class BrowserPurchaseGrant {
                 changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
             }
         }
-        log.info("브라우저 화면 비교 거절 executionId={} stage=click_observation fields={}", caller.executionId(), changed);
+        refused(caller, "click_observation", changed);
         return Optional.empty();
     }
 
@@ -463,24 +528,61 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 읽은 때와 달라진 칸의 이름이다. 번호의 요소가 없으면 어느 쪽에 없는지 알린다. */
+    private static String elementChange(Observation seen, PageRead read, String ref) {
+        ObservedElement saved = seen.elements().get(ref);
+        if (saved == null) {
+            return "unread_ref";
+        }
+        return read.element(ref).map(row -> elementChange(saved, row)).orElse("missing_ref");
+    }
+
+
+    private static String elementChange(ObservedElement saved, Map<String, Object> row) {
+        int[] now = ObservedElement.marksOf(row);
+        String names = IntStream.range(0, now.length).filter(at -> now[at] != saved.marks()[at]).mapToObj(ObservedElement.FIELDS::get)
+            .collect(Collectors.joining(","));
+        return names.isEmpty() ? "element" : names;
+    }
+
+
     private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey, String shown) {
+    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link,
+        int[] marks) {
+
+
+        /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
+        private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "disabled", "readonly", "human_only",
+            "reason", "effect", "delegatable", "free_click", "click_kind", "input_type", "selected", "options", "options_truncated", "expanded");
+        /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
+        private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
 
         private static ObservedElement of(Map<String, Object> row) {
-            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")));
+            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")),
+                "link".equals(row.get("kind")), marksOf(row));
+        }
+
+
+        private static int[] marksOf(Map<String, Object> row) {
+            return FIELDS.stream().mapToInt(field -> Objects.hashCode(row.get(field))).toArray();
+        }
+
+
+        private boolean sameTarget(Map<String, Object> row) {
+            return Arrays.equals(marks, 0, TARGET_FIELDS, marksOf(row), 0, TARGET_FIELDS);
         }
 
 
         private static String exactOf(Map<String, Object> row) {
-            if (row.containsKey(PageRead.CLICK_KEY) || row.containsKey(PageRead.COVERED)) {
-                row = new LinkedHashMap<>(row);
-                row.remove(PageRead.CLICK_KEY);
-                // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
-                row.remove(PageRead.COVERED);
-            }
+            row = new LinkedHashMap<>(row);
+            row.remove(PageRead.CLICK_KEY);
+            // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
+            row.remove(PageRead.COVERED);
+            // 칸에 글을 넣으면 값과 그 표시만 달라진다. 같은 칸을 다시 채울 수 있게 다른 요소로 보지 않는다
+            row.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
             return Sha256.hex(JSON.writeValueAsString(row));
         }
 
@@ -530,10 +632,10 @@ public class BrowserPurchaseGrant {
             url = tabs.list(userId, scope).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
         } catch (RuntimeException ex) {
             log.warn("구매 탭 주소를 읽지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            return Optional.of(pageChanged());
         }
         if (url == null) {
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            return Optional.of(pageChanged());
         }
         if (activePreparation) {
             try {
@@ -543,21 +645,21 @@ public class BrowserPurchaseGrant {
                     grant = restricted;
                 }
             } catch (RuntimeException ex) {
-                return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+                return Optional.of(pageChanged());
             }
         }
         if (grant.isEmpty()) {
             return Optional.empty();
         }
         if (rebound) {
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            return Optional.of(pageChanged());
         }
         if (!attended(caller)) {
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            return Optional.of(pageChanged());
         }
         PurchaseGrantDecision decision = judge(grant.get(), url, read, steps);
         if (!decision.granted()) {
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            return Optional.of(pageChanged());
         }
         if (decision.refusal() != null) {
             return Optional.of(new PurchaseActOutcome(true, decision.refusal()));

@@ -137,6 +137,12 @@ PROVIDER_CHECK_WINDOW = ("_PLUGIN_DIR_MTIME_TICK_NS", "_PLUGIN_DIR_STAMP_TTL_SEC
 # (hermes/docs/contract/profile-provisioning.md 「다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다」). 글이 바뀌면 다시 묻지 않게 된다.
 RELOAD_NOT_SERVED = ("gateway/run_plugin_rewire.py", "reload_plugins_verb", "home is not served by this gateway")
 
+# 이미 있는 이름으로 profile 을 만들 때 Hermes 가 400 의 `detail` 에 넣는 글의 일부다. Control Plane 의 `HttpHermesDashboardClient` 가
+# 이 글로 이름 규칙 위반과 구분한다. 글이 바뀌면 이미 쓰이는 이름이 일반 오류로 보인다.
+PROFILE_NAME_TAKEN = ("hermes_cli/profiles.py", "_profile_exists_error", "already exists")
+# 그 예외를 400 으로 바꾸는 거절 종류의 목록이다. 빠지면 500 이 되어 Control Plane 이 만들었는지 모르는 실패로 읽는다.
+PROFILE_CREATE_REFUSALS = ("hermes_cli/profile_provision.py", "CREATE_REFUSALS", "FileExistsError")
+
 # fos-ctx 원본 도구가 기대는 native 이미지 반환 경로다. 함수 본문을 분리 실행하는 검사가 판 변경을 거른다.
 NATIVE_ATTACHMENT_REGISTRATION = ("hermes_cli/plugins_context.py", "register_tool",
                                    Call(keywords=("name", "toolset", "schema", "handler")))
@@ -254,7 +260,7 @@ STDOUT_LOG_QUIET_SOURCES = {
     "cron.suggestions": "cron/suggestions.py",
     "tools.image_generation_tool": "tools/image_generation_tool.py",
     "tools.vision_tools": "tools/vision_tools.py",
-    "tools.mcp_tool_sampling": "tools/mcp_tool_sampling.py",
+    "tools.mcp_tool": "tools/mcp_tool_sampling.py",
     "tools.web_tools": "tools/web_tools.py",
     "tools.web_tools_extract": "tools/web_tools_extract.py",
     "tools.web_result_cache": "tools/web_result_cache.py",
@@ -263,6 +269,10 @@ STDOUT_LOG_QUIET_SOURCES = {
     "hermes_plugins.web": "plugins/web/_common.py",
     "hermes_state": "persistence/sqlite/conversation/_store/search.py",
 }
+# 다음 버전의 로거 이름이라 지금 고정한 소스에는 없다. 버전을 올릴 때 위 목록으로 옮긴다.
+STDOUT_LOG_QUIET_AHEAD = ("tools.mcp.client",)
+# MCP 서버가 사용자에게 입력을 요청하는 글(elicitation)을 찍는 소스, 로거, 문구다. 로거 이름이 바뀌면 그 글이 표준 출력에 나간다.
+STDOUT_LOG_ELICITATION = ("tools/mcp_tool_sampling.py", "tools.mcp_tool", "MCP server '%s' elicitation request:")
 # hook 이름 목록과, 제한 시간 worker 로 옮기지 않고 부르는 스레드에서 도는 hook 의 목록이다.
 # `subagent_stop` 이 worker 로 옮겨지면 끝 소식과 부모 session 의 결과 줄 순서가 바뀔 수 있다. 설계의 「깨우는 때」 를 다시 본다.
 HOOK_NAMES = ("hermes_cli/plugins.py", "VALID_HOOKS")

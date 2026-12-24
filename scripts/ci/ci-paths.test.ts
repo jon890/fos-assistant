@@ -1316,6 +1316,37 @@ test("main push 는 가벼운 검사만 돌고 전체 검사는 정기 실행과
   assert.match(failures, /github\.event_name == 'workflow_dispatch'/);
 });
 
+// 저장하는 job 이 라이브러리를 모두 받아 두지 않으면, 의존성을 올린 뒤 PR job 마다 빠진 것을 새로 받다 Maven Central 의 429 로 막힌다.
+test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job 이 쓰는 라이브러리를 모두 받는다", () => {
+  const jobs = workflowJobs();
+  // backend-unit-core 가 setup-gradle 단계를 갖고 나머지 backend job 이 그 단계를 함께 쓴다.
+  const savers = [...jobs].filter(
+    ([, body]) =>
+      body.includes("gradle/actions/setup-gradle@") &&
+      !/cache-read-only: true/.test(body),
+  );
+  assert.ok(savers.length > 0, "Gradle 캐시를 저장하는 job 이 없다");
+  for (const [id, body] of savers) {
+    const step =
+      /- name: main 캐시에 담을 라이브러리 받기\n([\s\S]*?)(?=\n {6}(?:- |#))/.exec(
+        body,
+      )?.[1] ?? assert.fail(`${id} 가 라이브러리를 받지 않고 캐시를 저장한다`);
+    assert.match(step, /if: github\.ref == 'refs\/heads\/main'/, id);
+    assert.match(step, /run: \.\/gradlew resolveCiDependencies/, id);
+    assert.doesNotMatch(step, /continue-on-error/, id);
+    assert.ok(
+      body.indexOf("setup-gradle@") < body.indexOf(step),
+      `${id} 는 캐시를 읽은 뒤에 받아야 한다`,
+    );
+  }
+  // 저장하는 backend job 의 조건과 받는 단계의 조건이 같은 값을 본다.
+  const backend = jobs.get("backend-unit-core") ?? "";
+  assert.equal(
+    [...backend.matchAll(/env\.BACKEND_SAVE_CACHE [!=]= 'true'/g)].length,
+    2,
+  );
+});
+
 test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패한 시나리오 이름을 올린다", () => {
   const jobs = workflowJobs();
   const failures =

@@ -199,7 +199,8 @@ class PluginDeclarationTest(unittest.TestCase):
 
     def test_stdout_quiet_loggers_match_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
-        self.assertEqual(set(contract.STDOUT_LOG_QUIET_SOURCES), set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
+        declared = set(contract.STDOUT_LOG_QUIET_SOURCES) | set(contract.STDOUT_LOG_QUIET_AHEAD)
+        self.assertEqual(declared, set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
 
     def test_generic_tool_error_type_matches_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "run_trace.py")
@@ -318,6 +319,20 @@ class HermesSourceTest(unittest.TestCase):
                   for key, value in zip(node.keys, node.values)
                   if isinstance(key, ast.Constant) and key.value == "error" and isinstance(value, ast.Constant)}
         self.assertIn(text, errors, "reload-plugins 의 받지 않은 profile 거절 글이 바뀌었다. 대시보드 plugin 의 다시 묻기를 고친다")
+
+    def test_profile_name_taken_refusal(self):
+        """이미 있는 이름의 만들기 거절 글과 거절 종류가 Control Plane 이 이름 중복을 알아보는 기준과 같은지 본다."""
+        file, function, text = contract.PROFILE_NAME_TAKEN
+        source = (self.root / file).read_text(encoding="utf-8")
+        error = next(node for node in ast.walk(self.tree(self.root / file))
+                     if isinstance(node, ast.FunctionDef) and node.name == function)
+        self.assertIn(text, ast.get_source_segment(source, error),
+                      "이미 있는 profile 이름의 거절 글이 바뀌었다. HttpHermesDashboardClient 의 NAME_TAKEN_DETAIL 을 고친다")
+        file, name, refusal = contract.PROFILE_CREATE_REFUSALS
+        refusals = next(node.value for node in self.tree(self.root / file).body
+                        if isinstance(node, ast.AnnAssign) and node.target.id == name)
+        self.assertIn(refusal, {item.id for item in refusals.elts},
+                      "이미 있는 profile 이름이 400 으로 거절되지 않는다. HttpHermesDashboardClient 의 판정을 다시 본다")
 
     def test_provider_registration_check_points(self):
         """fos-ctx 가 provider 등록을 읽고 다시 훑는 함수의 모양과, 다시 훑기가 끝나는 시간이 그대로인지 본다."""
@@ -1029,6 +1044,10 @@ class HermesSourceTest(unittest.TestCase):
         for name, source in contract.STDOUT_LOG_QUIET_SOURCES.items():
             with self.subTest(logger=name):
                 self.assertTrue((self.root / source).is_file(), "%s 의 소스 %s 가 없다" % (name, source))
+        relative, name, phrase = contract.STDOUT_LOG_ELICITATION
+        source = (self.root / relative).read_text(encoding="utf-8")
+        self.assertIn('getLogger("%s")' % name, source, "elicitation 글의 로거 이름이 바뀌었다")
+        self.assertIn(phrase, source)
 
     def handlers(self):
         """`hermes_cli` 의 경로 decorator 를 모아 `{(메서드, 경로): (처리기, 모듈)}` 로 돌려준다."""

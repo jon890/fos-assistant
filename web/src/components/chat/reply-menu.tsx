@@ -114,14 +114,14 @@ export function useReplyMenu({
             left: Math.min(at.x, window.innerWidth - 160),
             top: Math.min(at.y, window.innerHeight - 100),
           }}
-          className="absolute flex w-36 flex-col rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md"
+          className="absolute flex w-36 flex-col rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-float"
         >
           {entries.map((entry) => (
             <button
               key={entry.label}
               type="button"
               role="menuitem"
-              className="rounded px-3 py-2 text-left hover:bg-accent"
+              className="rounded-sm px-3 py-2 text-left hover:bg-accent"
               onClick={() => {
                 close();
                 entry.onSelect();

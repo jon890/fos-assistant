@@ -6,14 +6,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 탭 하나의 보이는 글과 누를 수 있는 요소다. {@link PageReadStatus#OK} 가 아니면 다른 칸이 비어 있다. 입력 칸의 값은 담지 않는다.
+ * 탭 하나의 보이는 글과 누를 수 있는 요소다. {@link PageReadStatus#OK} 가 아니면 다른 칸이 비어 있다. 일반 글 칸의 값은 별도로 공개를 판정한다.
  *
  * @param site 탭 주소의 호스트. 전체 주소는 담지 않는다
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
@@ -21,11 +23,13 @@ import tools.jackson.databind.json.JsonMapper;
  * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
  * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
+ * @param paymentRule 결제 화면으로 본 규칙의 정해 둔 코드. 결제 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
+    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired,
+    String paymentRule) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -38,6 +42,11 @@ public record PageRead(
     public static final String CLICK_KIND = "click_kind";
     /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
     public static final String CLICK_KEY = "click_key";
+    /** 다른 화면으로 가는 링크의 주소다. 번호와 이름이 같은 링크의 주소가 읽은 때와 달라졌는지만 본다. 모델에는 주지 않는다. */
+    public static final String DESTINATION = "destination";
+    /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
+    public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",
+        "value_present");
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
     /** 읽은 때 팝업 같은 넓은 요소가 덮고 있던 단추의 칸이다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
@@ -61,23 +70,24 @@ public record PageRead(
 
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
+        boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, authenticationRequired, "");
+    }
+
+
+    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
         this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, false);
     }
 
 
     public List<Map<String, Object>> modelElements() {
-        return modelElements(false, null);
+        return modelElements(false, null, Set.of());
     }
 
 
-    public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return modelElements(false, writeName);
-    }
-
-
-    public List<Map<String, Object>> shoppingModelElements() {
-        return modelElements(true, null);
+    public boolean hasFieldValues() {
+        return elements.stream().anyMatch(row -> row.containsKey("value"));
     }
 
 
@@ -91,7 +101,7 @@ public record PageRead(
     }
 
 
-    private List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName) {
+    public List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName, Set<String> allowedFields) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
             if (writeName != null && wideClick(each, writeName)) {
@@ -107,7 +117,17 @@ public record PageRead(
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
+            copy.remove(DESTINATION);
             copy.remove(EXPANDED);
+            if (!allowedFields.contains(copy.get("ref")) && copy.remove("value") != null) {
+                copy.remove("value_truncated");
+                copy.remove("value_redacted");
+                copy.put("value_withheld", true);
+                copy.put("value_present", true);
+            }
+            if ("select".equals(copy.get("kind")) && Boolean.TRUE.equals(copy.get("value_withheld"))) {
+                copy.remove("selected");
+            }
             return Collections.unmodifiableMap(copy);
         }).toList();
     }
@@ -130,6 +150,24 @@ public record PageRead(
                 ? "payment".equals(row.get("reason"))
                 : paymentScreen))
             .isPresent();
+    }
+
+
+    /** 이름이 같은 요소의 번호들이다. 하나도 없으면 그 글이 이름에 든 요소의 번호들이다. 대소문자와 이어진 공백은 가리지 않는다. */
+    public List<String> refsNamed(String name) {
+        String wanted = plain(name);
+        List<String> same = refs(label -> label.equals(wanted));
+        return same.isEmpty() ? refs(label -> label.contains(wanted)) : same;
+    }
+
+
+    private List<String> refs(Predicate<String> named) {
+        return elements.stream().filter(each -> named.test(plain(String.valueOf(each.get("label"))))).map(each -> String.valueOf(each.get("ref"))).toList();
+    }
+
+
+    private static String plain(String name) {
+        return name.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
 
