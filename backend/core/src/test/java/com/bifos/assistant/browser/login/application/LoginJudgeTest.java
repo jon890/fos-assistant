@@ -98,7 +98,7 @@ class LoginJudgeTest {
     void leavesOutRulesOfAbsentContext() {
         judge(null).judgeScreen(first(null), SCREEN);
 
-        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
             "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "{{")
             .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
     }

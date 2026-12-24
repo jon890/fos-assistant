@@ -283,6 +283,18 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("비서가 로그인을 요청한 화면이 사이트의 오류 페이지면 PAGE_ERROR 이고 카드에 쓸 표시를 읽지 않으며, 요청이 아닌 화면 판단은 그 칸을 보지 않는다")
+    void errorPageOfLoginRequest() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/my/orders", "페이지를 찾을 수 없습니다")));
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"pageError\": true}");
+
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.PAGE_ERROR);
+        verifyNoInteractions(driver);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+    }
+
+
+    @Test
     @DisplayName("판단 실패는 FAILED 이고 기억하지 않아 다음 호출이 다시 판단한다")
     void failureNotRemembered() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
