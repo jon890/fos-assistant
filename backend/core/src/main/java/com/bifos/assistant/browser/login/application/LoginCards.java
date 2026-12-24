@@ -416,7 +416,7 @@ public class LoginCards {
                 && !entry.passwordFromHeld && entry.username != null && entry.username.length > 0 && entry.password != null) {
                 Optional.ofNullable(entry.providerValues).ifPresent(LoginEntry.Captured::wipe);
                 entry.providerValues = new LoginEntry.Captured(entry.valuesSite, valuesHost(entry),
-                    new LoginCredentials(entry.username.clone(), entry.password.clone()));
+                    new LoginCredentials(entry.username.clone(), entry.password.clone()), null);
             }
             for (byte[] value : new byte[][] {entry.username, entry.password}) {
                 if (value != null) {

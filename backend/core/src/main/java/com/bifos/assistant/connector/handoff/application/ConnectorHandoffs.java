@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
@@ -34,6 +35,8 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
@@ -102,6 +105,7 @@ public class ConnectorHandoffs {
     private final HandoffLoginDisplays displays;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
     private final LoginReopens reopens;
+    private final DelegatedSubtaskRepository subtasks;
 
 
     /**
@@ -433,6 +437,15 @@ public class ConnectorHandoffs {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
+            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
+                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(action.userId(), action.publicId()))
+                    .ifPresent(site -> {
+                        // 커밋하면 기다리던 하위 작업이 바로 이어 가며 기다림을 지운다. 그 전에 읽어 사건에 담는다
+                        var waiting = subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream()
+                            .map(DelegatedSubtask::id).toList();
+                        events.publishEvent(new SiteLoggedIn(action.userId(), action.originExecutionId(), waiting, site));
+                    });
+            }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
             runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
         }

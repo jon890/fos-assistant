@@ -129,7 +129,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 
 둘째 줄을 짧게 하려고 운영 배포는 대시보드 plugin 을 Control Plane 과 같은 배포나 그 앞에 둔다. 배포 절차는 운영 저장소가 갖는다.
 
-**보호 선언의 해시.** 대시보드 plugin 은 보호 선언(`execution_guard`)이 있는 플러그인의 `assistant.json` 전체를 해시해 `execution_guard_manifest_sha256` 로 낸다(`connector_guard.py`). `description` 과 `tier` 도 그 안에 든다. 바인딩에 저장된 해시와 다르면 준비가 거절된다(`connector_guard.py`, `connector_prepare.py`).
+**보호 선언의 해시.** 대시보드 plugin 은 보호 선언(`execution_guard`)이 있는 플러그인의 `assistant.json` 전체를 해시해 `execution_guard_manifest_sha256` 로 낸다(`connector/guard/core.py`). `description` 과 `tier` 도 그 안에 든다. 바인딩에 저장된 해시와 다르면 준비가 거절된다(`connector/guard/core.py`, `connector_prepare.py`).
 
 | PR | 해시가 바뀌는 플러그인 | 결과 |
 | --- | --- | --- |

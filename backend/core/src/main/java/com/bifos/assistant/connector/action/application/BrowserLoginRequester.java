@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
@@ -380,6 +381,9 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.withAddress(LoginSites.name(connect.site()), connect.site())));
             }
             relogin.reload(user.id(), tabId);
+            if (!result.site().isBlank()) {
+                events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), List.of(), result.site()));
+            }
             return new LoginCardResult(RELOGGED, null);
         }
         if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
@@ -395,7 +399,14 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         alerts.blocked(user.id(), result);
         if (connect == null || siteChanges.enabled()) {
             String site = connect == null ? result.site() : connect.site();
-            Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
+            Optional<ConnectorAction> open;
+            try {
+                open = openCard(user, origin, tabId, site, true);
+            } catch (RuntimeException ex) {
+                // 이어받을 카드를 찾지 못한 채 끝난다. 남은 로그인 탭의 잠금이 다른 일의 브라우저 사용을 막지 않게 한다
+                relogin.discard(user.id(), result);
+                throw ex;
+            }
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
             if (open.isPresent() && siteChanges.enabled()) {
                 ConnectorAction next;

@@ -6,10 +6,10 @@ import json
 import pathlib
 
 from .common import _warn_once
-from .connector_agent_skills import _agent_skill_plan
-from .connector_launch import _is_launcher
+from .connector.declaration.agent_skills import _agent_skill_plan
+from .connector.binding.launch import _is_launcher
 from .connector_manifest import _connector_manifest, _connector_roots
-from .connector_remote import _is_remote_relay
+from .connector.transport.remote import _is_remote_relay
 from .connector_state import (
     CONNECTOR_DETACHED,
     CONNECTOR_TOOL_MAP,

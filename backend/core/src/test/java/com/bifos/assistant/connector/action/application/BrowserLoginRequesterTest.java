@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -147,6 +148,7 @@ class BrowserLoginRequesterTest {
 
         verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(events).publishEvent(new SiteLoggedIn(OWNER.id(), ORIGIN, List.of(), "linkedin.com"));
         verify(actions, never()).saveAndFlush(any());
         verify(logins, never()).adopt(any(), anyLong(), any());
     }
@@ -334,6 +336,23 @@ class BrowserLoginRequesterTest {
         assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(ApiException.class);
 
         verify(siteChanges).replaceSameSite(eq(OWNER), eq(open), any());
+        verify(relogin).discard(OWNER.id(), code);
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("이어받을 앞 카드를 찾다 실패하면 다시 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void openCardLookupFailureDiscardsTab() {
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
+            .thenThrow(new IllegalStateException("connection lost"));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
+
         verify(relogin).discard(OWNER.id(), code);
         verify(logins, never()).adopt(any(), anyLong(), any());
     }

@@ -421,7 +421,7 @@ public class ChatTurnRunner {
     /** 연결이 만든 예약 작업이 Hermes 입력 끝에만 붙이는 글이다. 없으면 빈 글이다. */
     private static String inputSuffixOf(TurnIntent intent) {
         if (intent instanceof TurnIntent.Fresh fresh) {
-            return fresh.planChoices();
+            return fresh.planEdit();
         }
         return intent instanceof TurnIntent.Scheduled scheduled && scheduled.inputSuffix() != null ? scheduled.inputSuffix() : "";
     }
