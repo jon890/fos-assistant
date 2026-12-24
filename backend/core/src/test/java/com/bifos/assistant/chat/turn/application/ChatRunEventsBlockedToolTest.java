@@ -144,14 +144,14 @@ class ChatRunEventsBlockedToolTest {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(7L);
         PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
-        sites.record(7L, "call-wait", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+        sites.record(7L, "call-wait", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN);
         List<ChatEvent> sent = new ArrayList<>();
 
         events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-wait")), sent::add);
         events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_page_read", "call-read")), sent::add);
 
         assertThat(sent).extracting(ChatEvent::detailKind).containsExactly(BrowserToolSites.HUMAN, null);
-        assertThat(sent.get(0).detail()).isEqualTo("브라우저를 돌려주시면 이어 할게요");
+        assertThat(sent.get(0).detail()).isEqualTo("먼저 뜬 카드를 마치시면 이어 할게요");
     }
 
 
@@ -167,7 +167,7 @@ class ChatRunEventsBlockedToolTest {
         PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
         sites.record(7L, "call-own", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 40L);
         sites.record(7L, "call-hidden", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 41L);
-        sites.record(7L, "call-human", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+        sites.record(7L, "call-human", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN);
         List<ChatEvent> sent = new ArrayList<>();
 
         events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-own")), sent::add);

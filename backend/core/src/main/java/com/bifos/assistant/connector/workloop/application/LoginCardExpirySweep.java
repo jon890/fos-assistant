@@ -152,7 +152,7 @@ public class LoginCardExpirySweep {
 
     private boolean protectedScreen(Long userId, Instant cutoff) {
         var charge = humanCharge.read(userId);
-        return charge.taken() || charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+        return charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
     }
 
 

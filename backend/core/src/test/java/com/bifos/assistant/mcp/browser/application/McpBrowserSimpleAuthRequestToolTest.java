@@ -160,7 +160,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐어 누르지 못했거나 누르는 사이 가져갔으면 원격 화면 카드를 띄우지 않고 그 까닭을 알린다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있어 누르지 못했거나 누르는 사이 넘겨받았으면 원격 화면 카드를 띄우지 않고 그 까닭을 알린다")
     void tellsWhenPersonHoldsTheBrowser() {
         for (EntryPress pressed : List.of(EntryPress.TAKEN, EntryPress.TAKEN_AFTER)) {
             EntryCall call = new EntryCall();

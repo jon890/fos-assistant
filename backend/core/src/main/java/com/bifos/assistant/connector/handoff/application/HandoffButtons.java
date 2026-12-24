@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -85,7 +84,6 @@ public class HandoffButtons {
     private final HandoffLoginJudgeRuns judgeRuns;
     private final ChatMessageRepository messages;
     private final HandoffLoginTurns loginTurns;
-    private final BrowserHandovers handovers;
     private final SubtaskOfferWaits offerWaits;
     private final ConnectionReadyFollowUps readyFollowUps;
     /** 결제 묶음 전이. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
@@ -119,30 +117,25 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.RETRY) {
             return HandoffCloseView.of(retry(action));
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need().afterDone() == AfterDone.GIVE_BACK) {
-            // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
-            handovers.giveBack(user.id(), handoffId);
-            return HandoffCloseView.of(HandoffCloseResult.RESUMED);
-        }
         return close(user, conversationId, handoffId, action, outcome, false);
     }
 
 
     /**
-     * 돌려주기가 그 카드를 「다 했어요」 와 같은 길로 닫는다(browser-lock 설계의 「돌려주기와 이어 가기」). 대화의 답 카드(하위 작업이 아닌 카드)이고 카드 뒤에
-     * 사람이 그 대화에 글을 보냈으면 이어 가지 않고 {@code MOVED_ON} 으로 닫는다(스펙 DECISION32). 사람이 쓰는 중 카드도 돌려주기로 다시 넘기지 않는다.
+     * 서버가 확인한 마침(끝난 로그인)으로 그 카드를 「다 했어요」 와 같은 길로 닫는다. 대화의 답 카드(하위 작업이 아닌 카드)이고 카드 뒤에
+     * 사람이 그 대화에 글을 보냈으면 이어 가지 않고 {@code MOVED_ON} 으로 닫는다(스펙 DECISION32).
      * 결제 묶음의 카드는 글을 보냈든 아니든 응답한 것으로 남기고 주문 내역만 읽는다. 확정 단추를 누르지 않고 같은 결제를 다시 제출하지 않는다.
      *
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
-    public HandoffCloseView closeForGiveBack(CurrentUser user, ConnectorAction card) {
+    public HandoffCloseView closeByServer(CurrentUser user, ConnectorAction card) {
         return closeOnScreen(user, card, false);
     }
 
 
     /**
-     * 브라우저 띠의 「다 했어요」 가 그 카드를 닫는다. {@link #closeForGiveBack} 과 같고, 결제 묶음의 카드는 명시한 마침이라 카드의 「다 했어요」 와 같은 길로 닫는다.
-     * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 돌려주기처럼 주문 내역만 읽는다.
+     * 대화 번호 없이 카드 번호로 받은 마침이 그 카드를 닫는다. {@link #closeByServer} 과 같고, 결제 묶음의 카드는 명시한 마침이라 카드의 「다 했어요」 와 같은 길로 닫는다.
+     * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 서버가 닫을 때처럼 주문 내역만 읽는다.
      */
     public HandoffCloseView finishFromBand(CurrentUser user, ConnectorAction card) {
         return closeOnScreen(user, card, true);
@@ -165,15 +158,15 @@ public class HandoffButtons {
     }
 
 
-    /** 돌려주기로 닫은 읽기 전용 대화의 카드를 서버가 이어 가는 turn 으로 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 연다. */
-    public boolean continueAfterGiveBack(CurrentUser user, ConnectorAction card, String text) {
-        return loginContinuation.continueAfterGiveBack(user, card.conversationId(), card.originExecutionId(), text);
+    /** 마친 읽기 전용 대화의 카드를 서버가 이어 가는 turn 으로 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 연다. */
+    public boolean continueAfterFinish(CurrentUser user, ConnectorAction card, String text) {
+        return loginContinuation.continueAfterFinish(user, card.conversationId(), card.originExecutionId(), text);
     }
 
 
-    /** @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다 */
+    /** @param quiet 대화의 카드 단추가 아닌 길이 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다 */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
-        boolean giveBack) {
+        boolean quiet) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
@@ -240,7 +233,7 @@ public class HandoffButtons {
                 }
                 return didClose;
             });
-            if (giveBack) {
+            if (quiet) {
                 // 카드를 띄운 답이 아직 돌면 바로 이어 가지 못한다. 단추를 누른 사람이 없으므로 그 turn 이 닫힐 때 카드를 닫고 이어 가도록 미룬다
                 return HandoffCloseView.of(loginContinuation.resumeWhenIdle(request, () -> {
                 }) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);

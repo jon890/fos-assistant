@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * DECISION16).
  *
  * <p>대화가 있고 이번 켜기 뒤에 생긴 열린 넘기기 가운데 단계가 {@code HUMAN_BROWSER}, {@code CONNECTION} 이 아닌 것이다. {@code HUMAN_BROWSER} 는
- * 가져오기의 결과라 가져오기 칸이 갖고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 로그인 카드와 간편인증 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
+ * 다른 카드의 사람 차지에 막힌 일의 카드라 새 차지를 만들지 않고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 로그인 카드와 간편인증 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
  * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3). 그 승인 실행의 차례를 쥔 채 Control Plane 이 저장 로그인으로 다시 로그인하는 동안은 세지 않는다.
  *
  * <p>넘기기가 바뀔 때 내는 변경 사건 하나를 듣고 {@link BrowserOwnerChanged} 를 낸다. 넘기기를 열고 닫는 길이 많아 길마다 내지 않는다. 카드 로그인 기록은

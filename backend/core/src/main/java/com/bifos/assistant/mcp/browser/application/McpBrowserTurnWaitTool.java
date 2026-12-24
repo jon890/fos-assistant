@@ -58,9 +58,8 @@ public class McpBrowserTurnWaitTool {
                 body.put("status", "granted");
                 body.put("message", "브라우저 차례가 왔다. 막혔던 호출을 다시 한다.");
             }
-            case TAKEN, HANDED, GAVE_UP -> {
+            case HANDED, GAVE_UP -> {
                 String status = switch (answer.reason()) {
-                    case TAKEN -> "taken";
                     case HANDED -> "handed";
                     default -> "gave_up";
                 };
@@ -76,10 +75,10 @@ public class McpBrowserTurnWaitTool {
                 body.put("message", BrowserTurnRequests.text(answer.reason(), false));
             }
             case HUMAN -> {
-                toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), BrowserTurnRequests.waitingText(0, true), BrowserToolSites.HUMAN);
                 body.put("status", "waiting");
                 body.put("ahead", 0);
-                body.put("message", "사용자가 브라우저를 쓰는 중이다. 사용자가 돌려주면 차례가 온다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
+                body.put("message", "사용자가 다른 카드로 브라우저를 쓰는 중이다. 그 카드를 마치면 차례가 온다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
             }
             case OTHER -> {
                 toolSites.record(caller.executionId(), caller.context().toolCallId(), BrowserTurnRequests.waitingText(answer.ahead(), false),

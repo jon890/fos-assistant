@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +58,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 카드 원문은 공유 사례 표의 첫 줄이고, 주문서 준비 응답은 주문서 사례 표의 첫 줄이다.
  */
 class ProductOffersTest extends ProductOfferTestBase {
+
+    @Autowired
+    BrowserOwnership browserOwners;
 
     @Test
     @DisplayName("카드 도구 호출은 플러그인 원문으로 30분짜리 열린 카드를 만들고 같은 호출이 다시 와도 카드는 하나다")
@@ -841,7 +845,13 @@ class ProductOffersTest extends ProductOfferTestBase {
             browser.markRunning("eval-spend-container", now);
             browsers.saveAndFlush(browser);
         });
-        tx().executeWithoutResult(status -> assertThat(browsers.holdByHuman(user.id(), UserBrowserStatus.RUNNING, now)).isEqualTo(1));
+        var held = actions.findByPublicId(ready.actionId()).orElseThrow();
+        tx().executeWithoutResult(status -> jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool,"
+            + " risk, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
+            + " values (random_uuid(), ?, ?, 'test-shop', 'open', 'open', 'READ', 'ALLOWED', true, 'SUCCEEDED', ?, ?, ?, ?, ?, 'HUMAN_STEP', ?)",
+            user.id(), held.agentId(), held.originExecutionId(), held.conversationId(), UUID.randomUUID().toString(), "0".repeat(64),
+            Timestamp.from(now), Timestamp.from(now)));
+        browserOwners.refreshed(user.id());
         markEvaluation();
 
         assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))

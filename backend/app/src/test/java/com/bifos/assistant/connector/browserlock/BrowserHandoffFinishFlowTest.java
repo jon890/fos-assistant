@@ -6,27 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserScreens;
-import com.bifos.assistant.browser.application.BrowserUsage;
-import com.bifos.assistant.browser.application.FakeRemoteScreen;
-import com.bifos.assistant.browser.application.RecordingScreenSink;
-import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
-import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
-import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
-import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
-import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.testsupport.TestClock;
-import java.net.URI;
-import java.util.Map;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -34,7 +16,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
+import com.bifos.assistant.connector.browserlock.application.BrowserHandoffFinisher;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -59,41 +41,30 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 「돌려주기」 가 멈춘 일을 이어 가는지 실제 DB 로 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「돌려주기와 이어 가기」 와 스펙
+ * 카드를 마치면 멈춘 일이 이어 가는지 실제 DB 로 본다. 규칙은 {@code docs/features/browser/browser-lock/flow.md} 의 「카드를 마친 뒤 이어 가기」 와 스펙
  * REQ7, DECISION31, DECISION32 다. 서버가 넣은 글은 대기 줄에 있거나, 이미 다음 turn 이 열려 사람 메시지로 저장됐다.
  */
 @BackendIntegrationTest
-class BrowserGiveBackFlowTest {
+class BrowserHandoffFinishFlowTest {
 
     private static final String PROFILE = "give-back-test";
-    private static final String TITLE = "돌려주기 대화";
-    private static final String GIVEN_BACK = HandoffNeed.HUMAN_BROWSER.done();
-
-    @Autowired
-    BrowserHandovers handovers;
+    private static final String TITLE = "카드 마침 대화";
+    private static final String CONTINUED = HandoffNeed.HUMAN_BROWSER.done();
 
     @Autowired
     HandoffButtons buttons;
 
     @Autowired
     BrowserOwnership owners;
-
-    @Autowired
-    LiveProperties<BrowserProperties> properties;
-
-    @Autowired
-    TestClock clock;
 
     @Autowired
     AppUserRepository users;
@@ -117,10 +88,7 @@ class BrowserGiveBackFlowTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    BrowserTakenNotices takenNotices;
-
-    @Autowired
-    BrowserGiveBackResumer resumer;
+    BrowserHandoffFinisher finisher;
 
     @Autowired
     BrowserTurnRequests turnRequests;
@@ -157,165 +125,21 @@ class BrowserGiveBackFlowTest {
     }
 
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"다 했어요", "그만두기", "10분 만료"})
-    @DisplayName("로그인 카드의 사람 차지가 끝나도 미처리 클릭으로 열린 확인 창에만 답할 수 있다")
-    void answersLoginDialogAfterCard(String end) {
-        clock.set(now);
-        UUID login = card("LOGIN", now.minusSeconds(30));
-        FakeRemoteScreen remote = new FakeRemoteScreen();
-        remote.autoAck = false;
-        try (var screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(),
-            new BrowserAgentTabs(), owners, properties)) {
-            screens.open(browserId, owner.id(), null, new Target("test", URI.create("http://browser.test")), new RecordingScreenSink());
-            assertThat(owners.owner(owner.id())).isEqualTo(BrowserOwner.HUMAN);
-            var click = new BrowserScreenInput(Kind.MOUSE, "up", 1, 1, 0, null, null, null, 0, 0);
-            screens.input(owner.id(), null, click);
-            remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "alert", "message", "확인"));
-            if ("10분 만료".equals(end)) {
-                clock.advance(Duration.ofMinutes(10));
-            } else {
-                buttons.close(user(), conversation.id(), login, "다 했어요".equals(end) ? HandoffCloseOutcome.DONE : HandoffCloseOutcome.STOP);
-                assertThat(outcomeOf(login)).isNotNull();
-            }
-            assertThat(owners.refreshed(owner.id())).isNotEqualTo(BrowserOwner.HUMAN);
-            screens.input(owner.id(), null, click);
-            screens.input(owner.id(), null, new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, 0, 0));
-            assertThat(remote.inputs("mouse")).hasSize(1);
-            assertThat(remote.inputs("dialog")).hasSize(1);
-            remote.ack(2, "done");
-            remote.ack(1, "done");
-            screens.awaitInputs(owner.id());
-        }
-    }
-
-
     @Test
-    @DisplayName("가져가서 멈춘 대화의 답은 돌려주면 사람이 쓰는 중 카드가 닫히고 정해 둔 글이 그 대화의 다음 메시지로 한 번 가며 가져오기가 풀린다")
-    void givesBackConversationAnswer() {
-        takenAt(now.minus(Duration.ofMinutes(5)));
-        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
-
-        handovers.giveBack(owner.id(), null);
-
-        assertThat(outcomeOf(card)).isEqualTo("DONE");
-        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(1);
-        assertThat(jdbc.queryForObject("SELECT human_held_at FROM user_browser WHERE id = ?", Timestamp.class, browserId)).isNull();
-    }
-
-
-    @Test
-    @DisplayName("같은 대화에 멈춘 답이 둘이면 돌려주기가 두 카드를 모두 이어 가고, 앞 카드의 글을 사람이 넘어간 것으로 보지 않는다")
-    void givesBackTwoCardsInOneConversation() {
-        takenAt(now.minus(Duration.ofMinutes(5)));
-        AgentExecution second = executions.save(AgentExecution.builder()
-            .userId(owner.id())
-            .conversationId(conversation.id())
-            .agentId(agent.id())
-            .profileName(PROFILE)
-            .costMode(CostMode.SUBSCRIPTION)
-            .status(ExecutionStatus.SUCCEEDED)
-            .timing(now.minus(Duration.ofMinutes(9)), now.minus(Duration.ofMinutes(8)))
-            .build());
-        UUID first = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
-        UUID other = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(3)), second, conversation);
-
-        handovers.giveBack(owner.id(), null);
-
-        assertThat(outcomeOf(first)).isEqualTo("DONE");
-        assertThat(outcomeOf(other)).isEqualTo("DONE");
-        // 대기 메시지 둘이 다음 turn 에 한 글로 묶여 나갈 수도 있어 글 수가 아니라 넣은 글의 수를 센다
-        assertThat(sent().stream().mapToInt(text -> text.split(Pattern.quote(GIVEN_BACK), -1).length - 1).sum()).isEqualTo(2);
-    }
-
-
-    @Test
-    @DisplayName("멈춘 뒤 같은 대화에 사람이 새 글을 보냈으면 멈춘 답은 이어 가지 않고 넘어간 것으로 닫는다")
-    void movedOnAnswerIsNotContinued() {
-        takenAt(now.minus(Duration.ofMinutes(5)));
-        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
-        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "다른 걸 부탁할게요", now.minus(Duration.ofMinutes(2))));
-
-        handovers.giveBack(owner.id(), null);
-
-        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
-        assertThat(sent()).noneMatch(text -> text.contains(GIVEN_BACK));
-    }
-
-
-    @Test
-    @DisplayName("이번 가져오기 전에 생긴 옛 사람이 쓰는 중 카드는 화면의 돌려주기가 건드리지 않고, 그 카드의 단추로 돌려주면 이어 간다")
-    void oldCardOnlyByItsButton() {
-        UUID old = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(30)));
-        takenAt(now.minus(Duration.ofMinutes(5)));
-
-        handovers.giveBack(owner.id(), null);
-        assertThat(outcomeOf(old)).isNull();
-
-        handovers.giveBack(owner.id(), old);
-        assertThat(outcomeOf(old)).isEqualTo("DONE");
-        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기라 RESUMED 이고 서버가 글을 한 번 넣는다")
-    void cardDoneIsGiveBack() {
-        takenAt(now.minus(Duration.ofMinutes(5)));
+    @DisplayName("먼저 뜬 카드에 막힌 일의 카드에서 「다 했어요」 를 누르면 카드를 닫고, 이어 가는 글은 그 대화의 화면이 보내므로 서버는 넣지 않는다")
+    void blockedCardDoneContinuesFromScreen() {
         UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
 
         HandoffCloseResult result = buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
 
-        assertThat(result).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(result).isEqualTo(HandoffCloseResult.CONTINUE);
         assertThat(outcomeOf(card)).isEqualTo("DONE");
-        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(1);
-        // 화면이 말풍선을 그리지 않도록 저장한 글에 카드 표시가 남는다
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .filteredOn(message -> message.role() == MessageRole.USER && message.content().contains(GIVEN_BACK))
-            .hasSize(1)
-            .allSatisfy(message -> assertThat(message.sentParts().parts()).allMatch(part -> Boolean.TRUE.equals(part.card())));
+        assertThat(sent()).noneMatch(text -> text.contains(CONTINUED));
     }
 
 
     @Test
-    @DisplayName("결제 카드가 열린 동안 누른 돌려주기는 결제했어요와 같은 길로 닫고 주문을 확인해 달라는 글을 넣는다")
-    void paymentCardClosesAsPaid() {
-        UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(4)));
-
-        handovers.giveBack(owner.id(), null);
-
-        assertThat(outcomeOf(card)).isEqualTo("DONE");
-        assertThat(sent()).filteredOn(text -> text.contains("결제를 마쳤어요")).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("가져간 일의 사람이 쓰는 중 카드는 트리마다 하나이고 이 대화에서 가져왔으면 알림을 보내지 않는다")
-    void takenCardOncePerTreeWithoutNoticeHere() {
-        handovers.takeOver(owner.id(), conversation.publicId().toString());
-
-        takenNotices.record(origin);
-        takenNotices.record(origin);
-
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
-            + " AND handoff_closed_at IS NULL", Integer.class, origin.id())).isEqualTo(1);
-        assertThat(notices()).isZero();
-    }
-
-
-    @Test
-    @DisplayName("다른 대화나 내 브라우저 화면에서 가져갔으면 사람이 쓰는 중 카드의 알림을 한 번 보낸다")
-    void takenCardNotifiesWhenTakenElsewhere() {
-        handovers.takeOver(owner.id(), null);
-
-        takenNotices.record(origin);
-
-        assertThat(notices()).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("읽기 전용 대화의 멈춘 답은 돌려주면 대기 메시지를 넣지 않고 이어 가는 turn 으로 정해 둔 글을 넣는다")
+    @DisplayName("읽기 전용 대화의 멈춘 답은 카드를 마치면 대기 메시지를 넣지 않고 이어 가는 turn 으로 정해 둔 글을 넣는다")
     void readOnlyConversationContinuesByTurn() {
         Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution stopped = executions.save(AgentExecution.builder()
@@ -327,10 +151,9 @@ class BrowserGiveBackFlowTest {
             .status(ExecutionStatus.SUCCEEDED)
             .timing(now.minus(Duration.ofMinutes(20)), now.minus(Duration.ofMinutes(10)))
             .build());
-        takenAt(now.minus(Duration.ofMinutes(5)));
         UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)), stopped, readOnly);
 
-        handovers.giveBack(owner.id(), null);
+        finisher.finish(user(), card);
 
         assertThat(outcomeOf(card)).isEqualTo("DONE");
         assertThat(PendingQueueFixtures.rows(pending, readOnly.id())).isEmpty();
@@ -345,63 +168,62 @@ class BrowserGiveBackFlowTest {
 
 
     @Test
-    @DisplayName("띠의 다 했어요는 보이는 카드 하나만 닫고 그 카드의 글을 서버가 넣으며, 다른 대화의 결제 카드와 가져오기는 그대로 남는다")
+    @DisplayName("서버의 카드 마침은 그 카드 하나만 닫고 그 카드의 글을 서버가 넣으며, 다른 대화의 결제 카드는 그대로 남는다")
     void finishClosesOnlyThatCard() {
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         UUID other = card("PAYMENT", now.minus(Duration.ofMinutes(3)), origin, elsewhere);
         UUID shown = card("PAYMENT", now.minus(Duration.ofMinutes(2)));
-        takenAt(now.minus(Duration.ofMinutes(1)));
 
-        HandoffCloseView view = resumer.finish(user(), shown);
+        HandoffCloseView view = finisher.finish(user(), shown);
 
         assertThat(view.result()).isEqualTo(HandoffCloseResult.CONTINUE);
         assertThat(outcomeOf(shown)).isEqualTo("DONE");
         assertThat(outcomeOf(other)).isNull();
         assertThat(sent()).filteredOn(text -> text.contains("결제를 마쳤어요")).hasSize(1);
-        assertThat(jdbc.queryForObject("SELECT human_held_at FROM user_browser WHERE id = ?", Timestamp.class, browserId)).isNotNull();
     }
 
 
     @Test
-    @DisplayName("띠의 다 했어요는 화면에서 열 수 없는 점검 자리 대화의 카드도 대화 번호 없이 마친다")
+    @DisplayName("서버의 카드 마침은 화면에서 열 수 없는 점검 자리 대화의 카드도 대화 번호 없이 마친다")
     void finishClosesCardOfUnopenableConversation() {
         Conversation check = conversations.save(Conversation.startedForCheckRun(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(2)), origin, check);
 
-        resumer.finish(user(), card);
+        finisher.finish(user(), card);
 
         assertThat(outcomeOf(card)).isEqualTo("DONE");
     }
 
 
     @Test
-    @DisplayName("띠의 다 했어요는 남의 카드와 이미 닫힌 카드를 없는 카드와 같은 응답으로 거절한다")
+    @DisplayName("서버의 카드 마침은 남의 카드와 이미 닫힌 카드를 없는 카드와 같은 응답으로 거절한다")
     void finishRefusesOthersAndClosedCards() {
         UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(2)));
         CurrentUser stranger = new CurrentUser(owner.id() + 100_000, "stranger@example.com", "남", 1L, UserRole.MEMBER);
 
-        assertThatThrownBy(() -> resumer.finish(stranger, card))
+        assertThatThrownBy(() -> finisher.finish(stranger, card))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
         assertThat(outcomeOf(card)).isNull();
 
-        resumer.finish(user(), card);
-        assertThatThrownBy(() -> resumer.finish(user(), card))
+        finisher.finish(user(), card);
+        assertThatThrownBy(() -> finisher.finish(user(), card))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
-        assertThatThrownBy(() -> resumer.finish(user(), UUID.randomUUID()))
+        assertThatThrownBy(() -> finisher.finish(user(), UUID.randomUUID()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
     }
 
 
     @Test
-    @DisplayName("사람이 가져가 멈춘 답을 돌려주면 같은 대화의 이어 가는 답이 도구의 차례 청하기로 맡아 둔 차례를 받고, 다른 대화의 일은 기다린다")
+    @DisplayName("카드로 멈춘 답을 마치면 같은 대화의 이어 가는 답이 도구의 차례 청하기로 맡아 둔 차례를 받고, 다른 대화의 일은 기다린다")
     void resumingAnswerTakesReservedTurn() {
         AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(stopped).granted()).isTrue();
 
-        handovers.takeOver(owner.id(), conversation.publicId().toString());
-        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        UUID card = card("HUMAN_STEP", Instant.now(), stopped, conversation);
+        owners.refreshed(owner.id());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.HANDED);
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
-        handovers.giveBack(owner.id(), null);
+        finisher.finish(user(), card);
 
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
@@ -416,7 +238,7 @@ class BrowserGiveBackFlowTest {
     @AfterEach
     void cleanup() {
         jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
-        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_taken'");
+        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_step'");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
@@ -441,18 +263,8 @@ class BrowserGiveBackFlowTest {
     }
 
 
-    private void takenAt(Instant at) {
-        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE id = ?", Timestamp.from(at), browserId);
-    }
-
-
     private UUID card(String need, Instant at) {
         return card(need, at, origin, conversation);
-    }
-
-
-    private int notices() {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'HANDOFF_REQUESTED'", Integer.class, owner.id());
     }
 
 
@@ -461,7 +273,7 @@ class BrowserGiveBackFlowTest {
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
                 + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
-                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_taken', 'fos_browser_taken', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
+                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_step', 'fos_browser_step', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
                 + " ?, ?, ?, ?)",
             bytes(publicId), owner.id(), agent.id(), run.id(), where.id(), UUID.randomUUID().toString(), "0".repeat(64),
             Timestamp.from(at), need, Timestamp.from(at));

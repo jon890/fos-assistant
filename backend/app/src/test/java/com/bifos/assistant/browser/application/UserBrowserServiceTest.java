@@ -1170,7 +1170,6 @@ class UserBrowserServiceTest {
                 new BrowserAgentTabs(), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
                 Duration.ofSeconds(2)),
-            mock(BrowserHumanHold.class),
             new BrowserLoginHold(),
             (userId, endpoint) -> {
             });

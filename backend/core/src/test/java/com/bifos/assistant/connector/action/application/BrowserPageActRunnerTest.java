@@ -140,7 +140,7 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 가져간 조작은 확인 창이 떠 있어도 taken_over 로 끝나 비서가 이어 가지 않는다")
+    @DisplayName("사람이 카드로 넘겨받아 멈춘 조작은 확인 창이 떠 있어도 taken_over 로 끝나 비서가 이어 가지 않는다")
     void takenOverWinsOverDialog() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
             .thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1).with(CONFIRM));
@@ -173,7 +173,7 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 human_held, 스위치가 꺼졌으면 switched_off 오류 코드와 그 글로 끝낸다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 human_held, 스위치가 꺼졌으면 switched_off 오류 코드와 그 글로 끝낸다")
     void failsWhileHumanHolds() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));

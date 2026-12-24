@@ -17,7 +17,6 @@ import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
-import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +28,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -213,7 +212,7 @@ class McpBrowserTabToolsTest {
     BrowserLoginHold loginHold;
 
     @Autowired
-    BrowserHandovers handovers;
+    BrowserOwnership browserOwners;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -781,13 +780,13 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("묶음 조작의 첫 입력 뒤 사람이 가져오면 두 번째 입력을 보내지 않는다")
-    void humanTakesOverBetweenInputs() throws Exception {
+    @DisplayName("묶음 조작의 첫 입력 뒤 넘기기 카드가 열리면 두 번째 입력을 보내지 않는다")
+    void handoffOpensBetweenInputs() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\",\"effect\":\"blocked\"}");
-        // 첫 입력을 한 뒤 사람이 가져온다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
+        // 첫 입력을 한 뒤 넘기기 카드가 열린다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
         service.acting = act -> {
-            CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(5, TimeUnit.SECONDS).join();
+            CompletableFuture.runAsync(this::openHandoff).orTimeout(5, TimeUnit.SECONDS).join();
             return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.TAKEN));
         };
         var steps = act("e1", "type", "첫 입력");
@@ -1768,5 +1767,16 @@ class McpBrowserTabToolsTest {
 
     private static String text(JsonNode result) {
         return result.path("result").path("content").get(0).path("text").asString();
+    }
+
+    /** 다른 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
+    private void openHandoff() {
+        Instant now = Instant.now();
+        var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
+        var action = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__open", "open", decision, true,
+            UUID.randomUUID().toString(), "a".repeat(64), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
+        actions.saveAndFlush(action);
+        browserOwners.refreshed(dad.id());
     }
 }

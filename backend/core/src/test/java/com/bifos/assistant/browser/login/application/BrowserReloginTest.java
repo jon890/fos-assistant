@@ -19,7 +19,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -71,7 +70,6 @@ class BrowserReloginTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
@@ -131,7 +129,7 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, gate, logins, fill, providers,
+        relogin = new BrowserRelogin(saved, driver, loginHold, gate, logins, fill, providers,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
@@ -476,15 +474,11 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("설정이 꺼졌거나 줄이 없거나 사람이 가져갔거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
+    @DisplayName("설정이 꺼졌거나 줄이 없거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
     void skipsWithoutRecord() {
         when(saved.available()).thenReturn(false);
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
-
-        when(humans.taken(OWNER)).thenReturn(true);
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        when(humans.taken(OWNER)).thenReturn(false);
 
         when(loginHold.held(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -739,38 +733,6 @@ class BrowserReloginTest {
         verify(providers).attempt(any(), any(), any(), any());
         verify(driver, never()).open(any(), anyString());
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
-    }
-
-
-    @Test
-    @DisplayName("승인한 실행이 띄운 자기 로그인 카드의 사람 차지만 있으면 저장 로그인으로 다시 해 본다")
-    void ownLoginCardDoesNotBlock() {
-        fillReturns(LoginStep.DONE);
-        when(humans.human(OWNER)).thenReturn(true);
-        when(humans.taken(OWNER)).thenReturn(false);
-
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
-    }
-
-
-    @Test
-    @DisplayName("방식 사이에 사람이 브라우저를 가져가면 남은 방식을 하지 않고, 그때까지의 시도가 남은 결과를 돌려준다")
-    void personTakesBetweenWays() {
-        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0));
-        rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
-        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
-        // 시작 확인, 자리 잡기, 첫 방식 앞에서는 쥐지 않았고 둘째 방식 앞에서 쥐었다
-        when(humans.taken(OWNER)).thenReturn(false, false, false, true);
-
-        Relogin result = relogin.attempt(browser(OWNER), STUCK, 11L);
-
-        assertThat(result.done()).isFalse();
-        assertThat(result.tab()).isNull();
-        assertThat(result.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.NEXT);
-        verify(providers).attempt(any(), any(), any(), any());
-        verify(driver, never()).open(any(), anyString());
-        verify(logins).dispose(browser(OWNER), tab);
     }
 
 

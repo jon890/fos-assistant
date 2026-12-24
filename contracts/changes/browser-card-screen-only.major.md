@@ -1,0 +1,1 @@
+원격 화면을 열린 넘기기 카드로만 연다. `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 의 `handoffId` 가 필수이고, 입력마다 카드가 열려 있는지 다시 본다. 사람이 브라우저를 가져가고 돌려주는 `POST /api/v1/browser/takeover`, `POST /api/v1/browser/give-back` 과 화면 위 띠의 `POST /api/v1/handoffs/{handoffId}/finish` 를 없앴다. `BrowserOwnerView.human` 에 `TAKEN` 이 없다.

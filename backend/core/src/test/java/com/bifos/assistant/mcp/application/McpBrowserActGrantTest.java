@@ -153,7 +153,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 직접 할게요를 누르라고 안내하지 않는다")
+    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 없어진 단추를 누르라고 안내하지 않는다")
     void takenOverWinsOverDialog() {
         when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty());
         BrowserKey browserKey = caller.browserKey();

@@ -114,7 +114,7 @@ public class ProviderRelogin {
             savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.provider.accountTyped || entry.submits > 0));
             fill.reportKept(entry);
             // 판단이 끝을 봤다. 사람이 가져가지 않았으면 일반 다시 로그인처럼 기억한 작업 주소로 돌아간다
-            if (!entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
+            if (!driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("provider relogin work page not resumed site={}", entry.site);
             }
             logins.discard(entry);

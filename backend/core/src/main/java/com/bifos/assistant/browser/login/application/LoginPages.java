@@ -88,7 +88,7 @@ public class LoginPages {
      * @param originExecutionId 도구를 부른 실행. 판단 실행을 이 실행 아래에 둔다
      * @param rootExecutionId 그 실행의 루트 실행. 판단 상한을 센다. 없으면 {@code originExecutionId} 로 센다
      * @param httpsOnly 참이면 최상위 화면이 {@code https} 가 아닐 때 판단하지 않고 {@link ScreenVerdict#NOT_HTTPS} 다. 알림 도구가 쓴다
-     * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws ApiException 사람이 카드로 브라우저를 넘겨받아 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
         return screen(browserKey, originExecutionId, rootExecutionId, tab, httpsOnly, List.of());

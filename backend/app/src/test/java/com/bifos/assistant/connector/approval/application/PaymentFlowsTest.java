@@ -612,9 +612,9 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
-    @ParameterizedTest(name = "띠의 다 했어요: {0}")
+    @ParameterizedTest(name = "카드 마침: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 브라우저 띠의 다 했어요나 돌려주기로 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
+    @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 카드 마침이나 서버의 대신 닫기로 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
     void finishFromBrowserBandAfterNewMessageDoesNotResubmit(boolean band) throws Exception {
         var waiting = authenticationHanded();
         reprepareAs(sheet -> sheet);
@@ -624,7 +624,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         flows.view(user.id(), conversationId(), waiting.publicId(), true);
         messages.save(ChatMessage.fromUser(conversationId(), user.id(), "배송은 언제 와?", reload(waiting).handoff().at().plusSeconds(1)));
 
-        var closed = band ? handoffButtons.finishFromBand(user, reload(waiting)) : handoffButtons.closeForGiveBack(user, reload(waiting));
+        var closed = band ? handoffButtons.finishFromBand(user, reload(waiting)) : handoffButtons.closeByServer(user, reload(waiting));
         assertThat(closed.result()).isEqualTo(HandoffCloseResult.CHECKING);
         assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
 

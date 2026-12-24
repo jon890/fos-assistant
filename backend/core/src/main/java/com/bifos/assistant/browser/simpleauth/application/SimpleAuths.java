@@ -1,8 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -41,7 +39,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -66,7 +63,6 @@ public class SimpleAuths {
     private final SimpleAuthScreens screens;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
-    private final BrowserHumanHold humans;
     private final Clock clock;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
@@ -460,31 +456,9 @@ public class SimpleAuths {
     }
 
 
-    /** 승인을 더 기다리지 않을 기록인가. 5분이 지났거나, 사람이 브라우저를 직접 쥐었다. */
+    /** 승인을 더 기다리지 않을 기록인가. 5분이 지났다. */
     private boolean lapsed(Entry entry, Instant now) {
-        return entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now) || humans.held(entry.userId);
-    }
-
-
-    /**
-     * 사람이 브라우저를 가져갔으면 그 사용자의 승인 기다림을 바로 끝낸다. 넣어 둔 값이 사람이 보는 화면에 남지 않게 칸을 비우고 인증 탭을 닫는다. 요청이 잠금을
-     * 쥔 기록은 건너뛰고, 다음 카드 읽기나 주기 점검이 끝낸다(rule-68).
-     */
-    @EventListener
-    public void onOwnerChanged(BrowserOwnerChanged event) {
-        if (entries.values().stream().noneMatch(entry -> Objects.equals(entry.userId, event.userId()) && entry.step == Step.APPROVAL)
-            || !humans.held(event.userId())) {
-            return;
-        }
-        entries.values().stream().filter(entry -> Objects.equals(entry.userId, event.userId()) && entry.lock.tryLock()).forEach(entry -> {
-            try {
-                if (entry.step == Step.APPROVAL) {
-                    expire(entry);
-                }
-            } finally {
-                entry.lock.unlock();
-            }
-        });
+        return entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now);
     }
 
 

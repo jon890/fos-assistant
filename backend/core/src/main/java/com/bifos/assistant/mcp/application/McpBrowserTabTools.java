@@ -306,8 +306,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이라 막으면 사람이 이어 갈 길이 없다. 주문서인지는 읽어서 볼 수 없으므로 이 실행의
-     * 구매나 결제와 이어진 탭이면 결제 추적이 없는 이 카드로 넘기지 않는다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
+     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이라 막으면 사람이 이어 갈 길이 없다. 맡긴 구매와 이어진 탭도 이 카드로
+     * 넘긴다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
      */
     private ScreenTarget.Refusal checkDialog(McpCaller caller, String tab) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -319,7 +319,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen.read().status() != PageReadStatus.DIALOG_OPEN || !tab.equals(screen.tabId()) || page.isEmpty() || !tab.equals(page.get().id())) {
             return ScreenTarget.Refusal.NO_TAB;
         }
-        return purchase.purchaseRelated(caller, tab, page.get().url()) ? ScreenTarget.Refusal.PAYMENT_DIALOG : null;
+        return null;
     }
 
 

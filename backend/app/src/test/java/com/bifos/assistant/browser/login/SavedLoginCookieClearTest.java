@@ -12,7 +12,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
@@ -75,8 +74,6 @@ class SavedLoginCookieClearTest {
     @Autowired
     AppUserRepository users;
     @Autowired
-    BrowserHumanHold humans;
-    @Autowired
     BrowserAgentTabs agentTabs;
     @Autowired
     BrowserLoginHold loginHold;
@@ -125,7 +122,7 @@ class SavedLoginCookieClearTest {
         saved = new SavedLogins(new SavedLoginProperties(true, false), cipher, rows, clock, new TransactionTemplate(transactions),
             workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
-            properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
+            properties, clock, mock(BrowserScreens.class), loginHold, saved);
         services.addBean("userBrowserService", browserService);
         browserService.create(owner);
         browserService.create(other);
@@ -177,12 +174,9 @@ class SavedLoginCookieClearTest {
 
 
     @Test
-    @DisplayName("사람이나 같은 사이트 로그인 카드가 브라우저를 쓰면 끊기를 거절하고 저장한 값을 그대로 둔다")
-    void rejectsBeforeDeletingWhenHumanOrLoginCardIsActive() {
+    @DisplayName("같은 사이트 로그인 카드가 브라우저를 쓰면 끊기를 거절하고 저장한 값을 그대로 둔다")
+    void rejectsBeforeDeletingWhenLoginCardIsActive() {
         browserService.start(owner);
-        humans.takeOver(owner, null);
-        assertBusy();
-        humans.giveBack(owner);
         try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), site -> LoginSites.cookieDomain(site, "id.wanted.jobs"))) {
             assertBusy();
         }

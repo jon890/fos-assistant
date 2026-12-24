@@ -96,7 +96,8 @@ class UserBrowserSweeperTest {
         waiting.clear();
         waitFails = false;
         sweeper = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, userId -> !revoked.contains(userId), this::waiting, mock(BrowserHumanHold.class),
+            service, screens(), repository, runtime, usage, userId -> !revoked.contains(userId), this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
@@ -266,7 +267,8 @@ class UserBrowserSweeperTest {
         jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
         var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
         var real = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, userId -> true, waits, mock(BrowserHumanHold.class),
+            service, screens(), repository, runtime, usage, userId -> true, waits, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
 
         try {
@@ -367,7 +369,8 @@ class UserBrowserSweeperTest {
             }
         };
         UserBrowserSweeper evaluating = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, evaluation, this::waiting, mock(BrowserHumanHold.class),
+            service, screens(), repository, runtime, usage, evaluation, this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
 
         evaluating.sweep();
@@ -382,7 +385,8 @@ class UserBrowserSweeperTest {
         UserBrowserRepository broken = mock(UserBrowserRepository.class);
         when(broken.findByStatusAndLastActiveAtBefore(any(), any()))
             .thenThrow(new DataAccessResourceFailureException("db down"));
-        UserBrowserSweeper failing = new UserBrowserSweeper(service, screens(), broken, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
+        UserBrowserSweeper failing = new UserBrowserSweeper(service, screens(), broken, runtime, usage, userId -> true, this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
 
         failing.onReady();
@@ -399,7 +403,8 @@ class UserBrowserSweeperTest {
         service.start(201L);
         assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
         UserBrowserSweeper withoutKek = new UserBrowserSweeper(
-            service(false), screens(), repository, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
+            service(false), screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready().persistent(false),
             transactions, revivalOf(service(false)));
 
@@ -418,7 +423,8 @@ class UserBrowserSweeperTest {
         service.create(201L);
         service.start(201L);
         UserBrowserSweeper withKek = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
+            service, screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), transactions, revivalOf(service));
 
         withKek.onReady();
@@ -432,7 +438,8 @@ class UserBrowserSweeperTest {
     void doesNothingWhenDisabled() {
         runtime.plant("stranger", "f".repeat(64), true);
         UserBrowserSweeper disabled = new UserBrowserSweeper(
-            service(false), screens(), repository, runtime, usage, userId -> false, this::waiting, mock(BrowserHumanHold.class),
+            service(false), screens(), repository, runtime, usage, userId -> false, this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service(false)));
 
         disabled.sweep();
@@ -540,7 +547,8 @@ class UserBrowserSweeperTest {
 
     private UserBrowserSweeper sweeperWith(UserBrowserService browsers, FakeBrowserService link, Clock clock, UserBrowserRevival revival) {
         return new UserBrowserSweeper(
-            browsers, screens(), repository, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
+            browsers, screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), clock, link, mock(PlatformTransactionManager.class), revival);
     }
 
@@ -639,6 +647,6 @@ class UserBrowserSweeperTest {
 
     /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
     private UserBrowserRevival revivalOf(UserBrowserService browsers) {
-        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class));
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime);
     }
 }

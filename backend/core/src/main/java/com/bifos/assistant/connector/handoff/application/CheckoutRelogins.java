@@ -125,9 +125,9 @@ public class CheckoutRelogins {
             if (result.done()) {
                 handed = true;
                 // 이어 가기는 브라우저 차례를 쥐고 한다. 승인 실행의 차례 안(넘겨받은 일)이면 그대로 이어 가고, 아니면 줄에 서서 차례가 올 때 이어 가며 카드는 다시
-                // 로그인 안내를 그대로 보인다. 사람이 가져갔으면 이어 가기가 KEPT 로 답한다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+                // 로그인 안내를 그대로 보인다.(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
                 Long owner = action.userId();
-                ReloggedResume resumed = approvalBrowser.taken(owner) || approvalBrowser.inOwnTurn(owner, key) ? resumes.resumeRelogged(owner, key)
+                ReloggedResume resumed = approvalBrowser.inOwnTurn(owner, key) ? resumes.resumeRelogged(owner, key)
                     : approvalBrowser.inTurn(owner, key, () -> resumes.resumeRelogged(owner, key)).orElse(ReloggedResume.STARTED);
                 if (resumed == ReloggedResume.KEPT) {
                     // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 "다 했어요" 를 눌러 이어 가게 한다.

@@ -73,7 +73,7 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 돌려주기를 부탁하는 글과 사람 종류를 적는다")
+    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 카드를 마쳐 달라는 글과 사람 종류를 적는다")
     void humanAnswer() {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
@@ -81,7 +81,7 @@ class McpBrowserTurnWaitToolTest {
         Map<String, Object> result = tool.await(caller);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"");
-        verify(toolSites).record(31L, "call_1", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+        verify(toolSites).record(31L, "call_1", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN);
     }
 
 

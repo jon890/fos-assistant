@@ -29,7 +29,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.SavedLogins;
@@ -174,9 +173,6 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    BrowserHumanHold holds;
 
     @Autowired
     HermesConnectorClient connector;
@@ -534,12 +530,11 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("탭 없는 human_browser 를 적고, 그 대화의 패널에서 넘겨받았으면 알림 없이 카드만 내고 다른 대화면 알린다")
-    void recordsTablessHumanBrowserAndSkipsNoticeForWatchedConversation() throws Exception {
+    @DisplayName("탭 없는 human_browser 를 적어 대화마다 카드와 알림을 하나씩 낸다")
+    void recordsTablessHumanBrowserWithNotice() throws Exception {
         jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
             + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "a".repeat(64), Timestamp.from(NOW), Timestamp.from(NOW),
             Timestamp.from(NOW), Timestamp.from(NOW));
-        holds.takeOver(owner.id(), conversation.publicId().toString());
         insertAction("root-20", "call-20", true, conversation.id());
         insertAction("root-21", "call-21", true, other.id());
 
@@ -554,9 +549,8 @@ class ConnectorHandoffEndpointTest {
             assertThat(card.need()).isEqualTo(HandoffNeed.HUMAN_BROWSER);
             assertThat(card.tab()).isNull();
         });
-        assertThat(notifications.findAll()).singleElement()
-            .satisfies(notification -> assertThat(notification.targetPublicId()).isEqualTo(other.publicId()));
-        holds.giveBack(owner.id());
+        assertThat(notifications.findAll()).extracting(Notification::targetPublicId)
+            .containsExactlyInAnyOrder(conversation.publicId(), other.publicId());
     }
 
 

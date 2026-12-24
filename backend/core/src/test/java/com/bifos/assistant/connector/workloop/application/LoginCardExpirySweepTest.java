@@ -91,7 +91,7 @@ class LoginCardExpirySweepTest {
     void keepsCardWhileHumanUsesBrowser() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), null, NOW));
+        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), NOW));
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -12,7 +11,6 @@ import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -41,7 +39,6 @@ public class HandoffOpenings {
     private final ConnectorActionSignals signals;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
-    private final BrowserHumanHold holds;
 
 
     /**
@@ -91,7 +88,6 @@ public class HandoffOpenings {
     private void notify(ConnectorAction action, HandoffNotice notice) {
         HandoffNeed need = action.handoff().need();
         conversations.publicIdOf(action.conversationId())
-            .filter(conversation -> notice.notifyWatching() || !watchingHold(action.userId(), need, conversation))
             .ifPresent(conversation -> notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, need.title(),
                 notice.body(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
@@ -100,11 +96,5 @@ public class HandoffOpenings {
     /** 이 넘기기를 연 뒤의 알림이 이미 있는가(읽었어도). 같은 승인 줄이 여러 번 멈추므로 그 넘기기를 연 시각보다 앞선 알림은 세지 않는다. */
     public boolean announced(ConnectorAction action) {
         return notifications.notifiedSince(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId(), action.handoff().at());
-    }
-
-
-    /** 사람이 그 대화의 패널에서 브라우저를 넘겨받아 생긴 넘기기인가. 다른 대화나 「내 브라우저」 에서 넘겨받았으면 알린다. */
-    private boolean watchingHold(Long userId, HandoffNeed need, UUID conversation) {
-        return need == HandoffNeed.HUMAN_BROWSER && holds.heldFrom(userId).filter(conversation.toString()::equals).isPresent();
     }
 }

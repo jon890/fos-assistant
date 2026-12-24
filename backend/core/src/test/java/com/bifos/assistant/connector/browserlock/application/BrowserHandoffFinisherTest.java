@@ -11,7 +11,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
@@ -29,18 +28,17 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 돌려주기가 닫은 카드의 글을 넣는 길을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「실패와 일관성」 의 돌려주기 부분 실패다. */
-class BrowserGiveBackResumerTest {
+/** 마친 카드의 글을 넣는 길을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「실패와 일관성」 에 있는 부분 실패다. */
+class BrowserHandoffFinisherTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
-    private static final String TEXT = "브라우저를 돌려줬어요";
+    private static final String TEXT = "로그인을 마쳤어요";
 
     private final HandoffButtons buttons = mock(HandoffButtons.class);
     private final ConversationRepository conversations = mock(ConversationRepository.class);
@@ -51,9 +49,9 @@ class BrowserGiveBackResumerTest {
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
-    private final BrowserGiveBackResumer resumer = new BrowserGiveBackResumer(handoffs,
-        mock(ConnectorBrowserHumanCards.class), buttons, mock(BrowserHumanCharge.class), turns, mock(BrowserTurnSeats.class),
-        executions, mock(AppUserRepository.class), conversations, entry, pending, dispatcher);
+    private final BrowserHandoffFinisher finisher = new BrowserHandoffFinisher(handoffs,
+        buttons, turns, mock(BrowserTurnSeats.class),
+        executions, conversations, entry, pending, dispatcher);
 
 
     @BeforeEach
@@ -69,11 +67,11 @@ class BrowserGiveBackResumerTest {
     @Test
     @DisplayName("쓸 수 있는 대화는 글을 대기 메시지로 한 번 넣고 다음 turn 을 연다")
     void enqueuesOnce() {
-        resumer.send(USER, card, TEXT);
+        finisher.send(USER, card, TEXT);
 
         verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true);
         verify(dispatcher).tryNext(3L);
-        verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
+        verify(buttons, never()).continueAfterFinish(any(), any(), anyString());
     }
 
 
@@ -82,9 +80,9 @@ class BrowserGiveBackResumerTest {
     void enqueueFailureContinuesByTurn() {
         when(pending.enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true)).thenThrow(new IllegalStateException("queue"));
 
-        resumer.send(USER, card, TEXT);
+        finisher.send(USER, card, TEXT);
 
-        verify(buttons).continueAfterGiveBack(USER, card, TEXT);
+        verify(buttons).continueAfterFinish(USER, card, TEXT);
     }
 
 
@@ -93,15 +91,15 @@ class BrowserGiveBackResumerTest {
     void nextTurnFailureDoesNotSendTwice() {
         doThrow(new IllegalStateException("busy")).when(dispatcher).tryNext(anyLong());
 
-        resumer.send(USER, card, TEXT);
+        finisher.send(USER, card, TEXT);
 
         verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true);
-        verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
+        verify(buttons, never()).continueAfterFinish(any(), any(), anyString());
     }
 
 
     @Test
-    @DisplayName("띠의 다 했어요가 카드를 닫다 실패하면 성공처럼 답하지 않고 오류를 그대로 던지며, 그 일의 돌려주는 중 표시를 풀고 차례 줄을 다시 본다")
+    @DisplayName("띠의 다 했어요가 카드를 닫다 실패하면 성공처럼 답하지 않고 오류를 그대로 던지며, 그 일의 이어 가는 중 표시를 풀고 차례 줄을 다시 본다")
     void finishFailureIsNotSuccess() {
         UUID handoffId = UUID.randomUUID();
         ActionHandoff handoff = mock(ActionHandoff.class);
@@ -117,7 +115,7 @@ class BrowserGiveBackResumerTest {
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(buttons.finishFromBand(USER, card)).thenThrow(new IllegalStateException("close"));
 
-        assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> finisher.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
         verify(turns).holdForHandOver(USER.id(), "turn:30", false);
         verify(turns).refresh(USER.id());
     }

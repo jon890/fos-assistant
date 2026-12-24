@@ -117,11 +117,6 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
-    /**
-     * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 사람이 「직접 할게요」 로 가져갔는지 묻는다. 참이면 다음 값 넣기와 제출을 하지 않는다. 카드에서 사람이 하는
-     * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
-     */
-    BooleanSupplier taken = () -> false;
     /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */

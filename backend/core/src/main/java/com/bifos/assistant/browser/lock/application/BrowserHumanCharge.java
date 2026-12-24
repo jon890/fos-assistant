@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.BrowserHumanStops;
 import com.bifos.assistant.browser.application.port.BrowserApprovedRuns;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -17,10 +17,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 사람 차지와 가져오기를 막는 승인한 실행을 판정하고 사용자마다 마지막 판정을 메모리에 둔다(docs/features/browser/browser-lock/design.md 의 「주인
+ * 사람 차지와 승인한 실행을 판정하고 사용자마다 마지막 판정을 메모리에 둔다(docs/features/browser/browser-lock/design.md 의 「주인
  * 판정」).
  *
- * <p>사람 차지는 둘이다. 가져오기({@code user_browser.human_held_at})와 열린 브라우저 넘기기 카드({@link BrowserHumanCards})다. 둘 다 DB 를
+ * <p>사람 차지는 열린 브라우저 넘기기 카드({@link BrowserHumanCards})로만 생긴다. DB 를
  * 읽으므로 원격 화면의 입력마다 읽지 않고 {@link #cached} 를 쓴다. 다시 읽는 때는 주인이 바뀌는 자리가 낸 사건, 열린 화면의 탭 확인, 차례 줄 훑기다.
  * 사람 차지가 새로 생기면 열린 중계 연결을 닫는다.
  */
@@ -32,7 +32,7 @@ public class BrowserHumanCharge {
     private final UserBrowserRepository browsers;
     private final BrowserHumanCards cards;
     private final BrowserApprovedRuns approvedRuns;
-    private final BrowserHumanHold holds;
+    private final BrowserHumanStops stops;
     private final Clock clock;
     private final Map<Long, HumanCharge> last = new ConcurrentHashMap<>();
     /** 사람 차지 동안 원격 화면에 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
@@ -103,7 +103,7 @@ public class BrowserHumanCharge {
         HumanCharge before = last.put(userId, now);
         if (now.human() && (before == null || !before.human())) {
             // 사람 차지가 시작됐다. 넘기기 카드가 열린 때도 열린 중계를 닫아 사람이 넘겨받은 화면에 비서 입력이 끼지 않게 한다
-            holds.closeRelays(browser.id());
+            stops.stopAll(browser.id());
         }
         return now;
     }
@@ -111,9 +111,8 @@ public class BrowserHumanCharge {
 
     private HumanCharge chargeOf(Long userId, UserBrowser browser) {
         Instant activeAt = humanInputs.get(userId);
-        Instant takenAt = browser.heldByHuman() ? browser.humanHeldAt() : null;
-        boolean human = takenAt != null || browser.screenSince() != null && cards.holding(userId, browser.screenSince(), activeAt);
-        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), takenAt, activeAt);
+        boolean human = browser.screenSince() != null && cards.holding(userId, browser.screenSince(), activeAt);
+        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), activeAt);
     }
 
 }

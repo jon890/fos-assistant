@@ -395,7 +395,7 @@ public class SavedLogins implements BrowserStartupCookies {
         Instant now = clock.instant();
         Optional<UserBrowser> browser = browsers.findByUserId(userId);
         BrowserSavedLogin saved = change(userId, kind, site, row -> {
-            if (browser.filter(UserBrowser::heldByHuman).isPresent() || loginHold.held(userId, row.site())) {
+            if (loginHold.held(userId, row.site())) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
             }
             row.disconnect(now, browser.isPresent());

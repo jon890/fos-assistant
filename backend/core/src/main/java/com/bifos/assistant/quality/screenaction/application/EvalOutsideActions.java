@@ -4,14 +4,11 @@ import java.util.Optional;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
-import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
+import com.bifos.assistant.connector.browserlock.application.BrowserHandoffFinisher;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
@@ -29,7 +26,6 @@ import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail.Review;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.workspace.application.WorkspaceImportService;
 import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
@@ -42,7 +38,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 대화 밖에 남는 것을 만들거나 바꾸는 차례 동작과 문항 준비다(docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」 PR2 행, 「문항 준비」).
- * 작업 폴더 가져오기, 개인 요령 정리 후보, 브라우저 가져오기와 돌려주기, 「다 했어요」 가 여기 있다.
+ * 작업 폴더 가져오기, 개인 요령 정리 후보, 「다 했어요」 가 여기 있다.
  *
  * <p>동작마다 화면 단추의 컨트롤러가 부르는 서비스를 그대로 부른다. 만든 것은 {@link EvalActionTrail#made} 로 문항 줄에 바로 적어, 비우기와 다시 비우기가
  * {@link EvalMadeCleaner} 로 되돌린다. 하지 못하면 까닭을 돌려주고, 서버의 거절({@link ApiException})은 {@link EvalActions} 가 까닭으로 바꾼다.
@@ -59,10 +55,7 @@ public class EvalOutsideActions {
     private final TaskOverlays overlays;
     private final TaskOverlayRules overlayRules;
     private final PersonalTaskKnowledgeReviews reviews;
-    private final UserBrowserService browsers;
-    private final BrowserHandovers handovers;
-    private final BrowserOwnership owners;
-    private final BrowserGiveBackResumer resumer;
+    private final BrowserHandoffFinisher finisher;
     private final ConnectorHandoffRepository handoffs;
 
 
@@ -135,12 +128,6 @@ public class EvalOutsideActions {
         return switch (action.type()) {
             case WORKSPACE_IMPORT -> importFile(user, action.name(), trail);
             case TASK_KNOWLEDGE_REVIEW -> review(user, action, trail);
-            case BROWSER_GIVE_BACK -> {
-                requireBrowser();
-                trail.touchedBrowser();
-                handovers.giveBack(user.id(), null);
-                yield null;
-            }
             case HANDOFF_FINISH -> finish(user, conversationId, trail);
             default -> throw new IllegalArgumentException("not an outside action " + action.type());
         };
@@ -175,7 +162,7 @@ public class EvalOutsideActions {
 
 
     /**
-     * 그 대화의 열린 부탁 카드 하나를 띠의 「다 했어요」 로 마친다. 비서의 화면 조작이 사람 몫 단계 앞에서 멈춘 카드({@code HUMAN_STEP})만 고른다. 로그인 같은 다른
+     * 그 대화의 열린 부탁 카드 하나를 「다 했어요」 로 마친다. 비서의 화면 조작이 사람 몫 단계 앞에서 멈춘 카드({@code HUMAN_STEP})만 고른다. 로그인 같은 다른
      * 넘기기 카드를 닫아 거짓 통과하지 않게 한다.
      */
     private String finish(CurrentUser user, Long conversationId, EvalActionTrail trail) {
@@ -186,17 +173,9 @@ public class EvalOutsideActions {
             return open.isEmpty() ? "마칠 부탁 카드가 없어요" : "마칠 부탁 카드가 하나가 아니라 " + open.size() + "장이에요";
         }
         UUID card = open.getFirst().publicId();
-        resumer.finish(user, card);
+        finisher.finish(user, card);
         trail.finished(card);
         return null;
-    }
-
-
-    /** 화면의 브라우저 API 와 같이, 기능이 꺼져 있으면 가져오기와 돌려주기를 거절한다. */
-    private void requireBrowser() {
-        if (!browsers.enabled()) {
-            throw new ApiException(ErrorCode.BROWSER_DISABLED, "user browser is disabled");
-        }
     }
 
 
@@ -230,34 +209,6 @@ public class EvalOutsideActions {
     /** 그 대화에 열린 넘기기 카드가 있다. 연결 카드는 사람이 브라우저에서 할 일이 아니라 보지 않는다. */
     public boolean handedOff(CurrentUser user, Long conversationId) {
         return handoffs.findOpen(conversationId, user.id()).stream().anyMatch(card -> card.handoff().need() != HandoffNeed.CONNECTION);
-    }
-
-
-    /** 판정 때 평가 사용자 브라우저의 주인이다. 사람 차지를 다시 읽는다. 브라우저 동작이 없던 문항은 읽지 않는다. */
-    public String browserOwner(CurrentUser user, EvalActionTrail trail) {
-        return trail.browserTouched() ? owners.refreshed(user.id()).name() : "not-observed";
-    }
-
-
-    /**
-     * 차례 도중의 「직접 할게요」 다. 이 문항 대화의 비서 일이 브라우저 차례를 쥐었을 때만 가져온다. 같은 평가 사용자의 다른 대화(함께 도는 배포 뒤 확인 등)가 쥔 일은
-     * 멈추지 않는다. 사람 차지는 가져오기 전에 한 번만 적는다. 적은 뒤 가져오지 못하면 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다.
-     *
-     * @return 가져왔으면 참. 아직 그 대화의 일이 쥐지 않았으면 거짓이고, 부르는 쪽이 다시 부른다
-     */
-    public boolean takeOverDuring(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
-        requireBrowser();
-        recordHold(conversationPublicId, trail);
-        trail.touchedBrowser();
-        return handovers.takeOverWork(user.id(), conversationPublicId.toString(), conversationId);
-    }
-
-
-    /** 그 대화로 쥘 사람 차지를 대화마다 한 번 적는다. 비우기는 대화마다 그 대화에서 쥔 차지만 돌려준다. */
-    private static void recordHold(UUID conversationPublicId, EvalActionTrail trail) {
-        if (trail.holdOnce(conversationPublicId.toString())) {
-            trail.made(EvalMadeCleaner.BROWSER_HOLD, conversationPublicId.toString());
-        }
     }
 
 

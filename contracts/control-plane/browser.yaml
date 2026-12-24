@@ -68,34 +68,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/browser/agent-control
-  /api/v1/browser/give-back:
-    post:
-      tags:
-      - browser
-      operationId: giveBack
-      description: 사람이 쥔 브라우저를 비서에게 돌려준다. 사람이 가져가서 멈춘 일과 열린 브라우저 넘기기 카드의 일이 서버에서 이어 간다. handoffId 를 주면
-        그 카드(오래된 카드여도)의 일을 이어 간다.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GiveBackRequest'
-      responses:
-        '204':
-          description: 본문 없이 처리했다
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser/give-back
   /api/v1/browser/saved-logins:
     get:
       tags:
@@ -189,8 +161,8 @@ paths:
       parameters:
       - name: handoffId
         in: query
-        required: false
-        description: 화면을 넘긴 카드의 번호다. 주면 그 카드가 가리키는 브라우저를 연다. 남의 카드이거나 닫힌 카드이면 BROWSER_SCREEN_CLOSED 다. 답 안의 화면 크게 보기처럼 카드가 없으면 뺀다
+        required: true
+        description: 화면을 넘긴 카드의 번호다. 그 카드가 가리키는 브라우저를 연다. 남의 카드이거나 닫힌 카드이면 BROWSER_SCREEN_CLOSED 다. 연 뒤 카드가 끝나면 서버가 화면을 닫는다
         schema:
           type: string
           format: uuid
@@ -235,8 +207,8 @@ paths:
       parameters:
       - name: handoffId
         in: query
-        required: false
-        description: 화면을 열 때 준 카드의 번호다. 그 카드로 연 화면이 없으면 BROWSER_SCREEN_CLOSED 다. 카드 없이 연 화면이면 뺀다
+        required: true
+        description: 화면을 열 때 준 카드의 번호다. 입력마다 카드가 열려 있는지 다시 본다. 카드가 닫혔거나 그 카드로 연 화면이 없으면 BROWSER_SCREEN_CLOSED 다
         schema:
           type: string
           format: uuid
@@ -262,32 +234,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/browser/screen/input
-  /api/v1/browser/takeover:
-    post:
-      tags:
-      - browser
-      operationId: takeOver
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TakeoverRequest'
-      responses:
-        '204':
-          description: 본문 없이 처리했다
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser/takeover
 components:
   schemas:
     AgentControlRequest:
@@ -353,14 +299,13 @@ components:
           - APPROVED
           - HUMAN
           - NONE
-          description: AGENT 는 비서 일이나 가져올 수 있는 승인한 실행, APPROVED 는 가져오기를 막는 승인한 실행, HUMAN 은 사람, NONE 은 아무도 쓰지 않음이다. 사람만 원격 화면으로 입력한다
+          description: AGENT 는 비서 일, APPROVED 는 승인한 실행, HUMAN 은 카드로 넘겨받은 사람, NONE 은 아무도 쓰지 않음이다. 사람만 원격 화면으로 입력한다
         human:
           type: string
           nullable: true
           enum:
-          - TAKEN
           - HANDED
-          description: 사람 차지의 종류다. TAKEN 은 "직접 할게요" 로 가져온 차례, HANDED 는 비서가 넘기기 카드로 부탁해 맡긴 차례다. 사람 차지가 아니면 null 이다
+          description: 사람 차지의 종류다. HANDED 는 비서가 넘기기 카드로 부탁해 맡긴 차례다. 사람 차지가 아니면 null 이다
         work:
           $ref: '#/components/schemas/BrowserOwnerWork'
         more:
@@ -397,18 +342,6 @@ components:
       - RUNNING
       - STOPPING
       - FAILED
-    TakeoverRequest:
-      type: object
-      properties:
-        conversationId:
-          type: string
-    GiveBackRequest:
-      type: object
-      properties:
-        handoffId:
-          type: string
-          format: uuid
-          description: 멈춘 일의 카드에서 눌렀으면 그 넘기기 번호
     Deleted:
       type: object
       required:

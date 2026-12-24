@@ -44,7 +44,7 @@ public record PageClick(Status status, String site, PageDialogs dialogs, boolean
         HUMAN_ONLY,
         /** 쓰기일 수 있는 누르기라 카드를 받아야 한다. */
         WRITE_REQUIRED,
-        /** 사람이 「직접 할게요」 로 브라우저를 가져가 누르지 않았거나 누르는 도중 멈췄다. */
+        /** 사람이 카드로 브라우저를 넘겨받아 누르지 않았거나 누르는 도중 멈췄다. */
         TAKEN_OVER
     }
 }

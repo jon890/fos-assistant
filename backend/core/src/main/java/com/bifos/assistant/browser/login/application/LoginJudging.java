@@ -960,9 +960,6 @@ public class LoginJudging {
         if (judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT) {
             return "consent";
         }
-        if (entry.taken.getAsBoolean()) {
-            return "taken";
-        }
         boolean keepAsk = judgment.stage() == JudgeStage.KEEP_ASK;
         JudgeStatus status = LoginJudgment.statusOf(judgment, true);
         if (status == JudgeStatus.MOVING || (status == JudgeStatus.DONE && !keepAsk)) {

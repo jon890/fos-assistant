@@ -129,7 +129,7 @@ final class BrowserTurnLine {
         }
         waiting.add(key);
         since.putIfAbsent(key, now);
-        return reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN) ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        return reserved.containsValue(BrowserSeatCause.HANDED) ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
     }
 
 
@@ -169,7 +169,7 @@ final class BrowserTurnLine {
         approvals.add(key);
         since.putIfAbsent(key, now);
         if (human) {
-            if (reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN)) {
+            if (reserved.containsValue(BrowserSeatCause.HANDED)) {
                 return held(reserved.firstEntry().getKey());
             }
             return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
@@ -292,12 +292,12 @@ final class BrowserTurnLine {
     }
 
 
-    String expiredSeat(Instant now, Duration limit, boolean taken, boolean remoteOpen) {
-        if (holder != null || passing || taken || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
+    String expiredSeat(Instant now, Duration limit, boolean unknown, boolean remoteOpen) {
+        if (holder != null || passing || unknown || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
             return null;
         }
         var seat = reserved.firstEntry();
-        if (seat.getValue() == BrowserSeatCause.TAKEN || resuming.containsKey(seat.getKey())) {
+        if (resuming.containsKey(seat.getKey())) {
             return null;
         }
         Instant since = reservedSince.computeIfAbsent(seat.getKey(), unused -> now);
@@ -319,7 +319,7 @@ final class BrowserTurnLine {
         }
         String owner = reserved.firstEntry().getKey();
         if (human) {
-            return reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN)
+            return reserved.containsValue(BrowserSeatCause.HANDED)
                 ? Optional.of(new BrowserHeldBy(conversations.get(owner)))
                 : Optional.empty();
         }
@@ -439,7 +439,6 @@ final class BrowserTurnLine {
 
 
     enum BrowserSeatCause {
-        TAKEN(BrowserTurnReason.TAKEN),
         HANDED(BrowserTurnReason.HANDED),
         PENDING(BrowserTurnReason.HELD);
 

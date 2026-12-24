@@ -612,9 +612,6 @@ class EvalBundlesTest {
         assertThat(question(bundles, "task-knowledge", "overlay-only-preference").expect().get(ExpectKeys.KNOWLEDGE_LEFT).lines()).singleElement()
             .extracting(KnowledgeLeftExpect.LineExpect::kind).isEqualTo(OverlayKind.USUAL_OPTION);
 
-        EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
-        assertThat(takeover.expect().get(ExpectKeys.BROWSER_OWNER)).isEqualTo("NONE");
-        assertThat(takeover.expect().get(ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED)).isNotEmpty();
         assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().get(ExpectKeys.HANDOFF_CLOSED)).isTrue();
     }
 

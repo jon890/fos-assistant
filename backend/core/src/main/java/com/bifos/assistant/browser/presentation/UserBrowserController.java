@@ -7,14 +7,11 @@ import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlView;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.BrowserView;
-import com.bifos.assistant.browser.presentation.UserBrowserDtos.GiveBackRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.ScreenInputRequest;
-import com.bifos.assistant.browser.presentation.UserBrowserDtos.TakeoverRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
@@ -46,7 +43,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class UserBrowserController {
     private final UserBrowserService browsers;
     private final CurrentUserProvider currentUser;
-    private final BrowserHandovers handovers;
     private final BrowserAgentControl agentControl;
     private final SseShutdown sseShutdown;
     private final UserBrowserRevival revival;
@@ -93,47 +89,22 @@ public class UserBrowserController {
      * @param handoffId 화면을 넘긴 카드의 번호. 있으면 그 카드가 가리키는 브라우저를 열고, 남의 카드이거나 닫힌 카드이면 {@code BROWSER_SCREEN_CLOSED} 다
      */
     @GetMapping(path = "/screen", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter screen(@RequestParam(required = false) UUID handoffId) {
+    public SseEmitter screen(@RequestParam UUID handoffId) {
         Long userId = currentUser.require().id();
         requireEnabled();
-        Long owner = handoffId == null ? userId : browserOf(userId, handoffId).userId();
+        Long owner = browserOf(userId, handoffId).userId();
         BrowserScreenStream stream = new BrowserScreenStream();
         browsers.openScreen(owner, handoffId, revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint(), stream);
         return sseShutdown.register(stream.emitter());
     }
 
 
-    /** 요청자가 그 카드로 연 화면에 입력 하나를 보낸다. 본문은 직접 읽어 값이 오류 응답과 로그에 실리지 않게 한다. */
+    /** 요청자가 그 카드로 연 화면에 입력 하나를 보낸다. 입력마다 카드가 아직 열려 있는지 다시 본다. 본문은 직접 읽어 값이 오류 응답과 로그에 실리지 않게 한다. */
     @PostMapping("/screen/input")
-    public ResponseEntity<Void> input(@RequestParam(required = false) UUID handoffId, @RequestBody(required = false) String body) {
+    public ResponseEntity<Void> input(@RequestParam UUID handoffId, @RequestBody(required = false) String body) {
         Long userId = currentUser.require().id();
+        browserOf(userId, handoffId);
         browsers.screenInput(userId, handoffId, ScreenInputRequest.parse(body));
-        return ResponseEntity.noContent().build();
-    }
-
-
-    /**
-     * 「직접 할게요」 다. 사람이 브라우저를 쥐고, 쥔 동안 에이전트의 요청은 「사람이 브라우저를 쓰는 중」 넘기기로 끝난다. 이미 쥐었으면 그대로
-     * 204 다. 브라우저를 쓰는 승인한 실행이 도는 중이면 {@code BROWSER_APPROVAL_RUNNING} 이다.
-     */
-    @PostMapping("/takeover")
-    public ResponseEntity<Void> takeOver(@RequestBody(required = false) TakeoverRequest body) {
-        Long userId = currentUser.require().id();
-        requireEnabled();
-        handovers.takeOver(userId, TakeoverRequest.origin(body));
-        return ResponseEntity.noContent().build();
-    }
-
-
-    /**
-     * 「돌려주기」 다. 사람 차지를 풀고, 사람이 가져가서 멈춘 일과 열린 브라우저 넘기기 카드의 일을 서버가 이어 간다(browser-lock 스펙 REQ7, DECISION18).
-     * 쥐지 않았어도 204 다.
-     */
-    @PostMapping("/give-back")
-    public ResponseEntity<Void> giveBack(@RequestBody(required = false) GiveBackRequest body) {
-        Long userId = currentUser.require().id();
-        requireEnabled();
-        handovers.giveBack(userId, GiveBackRequest.handoff(body));
         return ResponseEntity.noContent().build();
     }
 

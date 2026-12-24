@@ -133,7 +133,7 @@ public class McpBrowserLoginNeededTool {
             }).orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
+                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 다른 카드로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
                     ToolFailureText.askUser("human_held"));
             }
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {

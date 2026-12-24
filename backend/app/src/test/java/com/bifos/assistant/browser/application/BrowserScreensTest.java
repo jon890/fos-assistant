@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +43,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @BackendIntegrationTest
 class BrowserScreensTest {
 
+    private static final UUID CARD = UUID.fromString("0190f5b4-0000-7000-8000-0000000000ab");
     private static final URI CDP = URI.create("http://192.0.2.10:9999");
 
     @Autowired
@@ -65,7 +67,8 @@ class BrowserScreensTest {
         screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(), TestBrowserOwners.human(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
         runtime = new FakeBrowserRuntime();
         service = service(repository);
-        sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, mock(BrowserHumanHold.class),
+        sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, event -> {
+            },
             LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
@@ -83,8 +86,8 @@ class BrowserScreensTest {
         RecordingScreenSink first = new RecordingScreenSink();
         RecordingScreenSink second = new RecordingScreenSink();
 
-        screens.open(1L, 201L, null, new Target("container", CDP), first);
-        screens.open(1L, 201L, null, new Target("container", CDP), second);
+        screens.open(1L, 201L, CARD, new Target("container", CDP), first);
+        screens.open(1L, 201L, CARD, new Target("container", CDP), second);
 
         assertThat(first.completed).isTrue();
         assertThat(first.data("closed")).containsExactly(Map.of("reason", "replaced"));
@@ -97,15 +100,15 @@ class BrowserScreensTest {
     @Test
     @DisplayName("열린 화면이 없거나 남의 화면만 있으면 입력은 BROWSER_SCREEN_CLOSED 다")
     void rejectsInputWithoutOwnScreen() {
-        screens.open(1L, 201L, null, new Target("container", CDP), new RecordingScreenSink());
+        screens.open(1L, 201L, CARD, new Target("container", CDP), new RecordingScreenSink());
         BrowserScreenInput reload = new BrowserScreenInput(Kind.RELOAD, null, 0, 0, 0, null, null, null, 0, 0);
 
-        assertThatThrownBy(() -> screens.input(202L, null, reload))
+        assertThatThrownBy(() -> screens.input(202L, CARD, reload))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_SCREEN_CLOSED));
         assertThat(remote.inputs("reload")).isEmpty();
 
-        screens.input(201L, null, reload);
+        screens.input(201L, CARD, reload);
         assertThat(remote.inputs("reload")).hasSize(1);
     }
 
@@ -115,7 +118,7 @@ class BrowserScreensTest {
     void failsWhenAttachFails() {
         remote.failConnect = true;
 
-        assertThatThrownBy(() -> screens.open(1L, 201L, null, new Target("container", CDP), new RecordingScreenSink()))
+        assertThatThrownBy(() -> screens.open(1L, 201L, CARD, new Target("container", CDP), new RecordingScreenSink()))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(screens.isOpen(1L)).isFalse();
@@ -129,7 +132,7 @@ class BrowserScreensTest {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
 
-        service.openScreen(201L, null, service.ensureRunning(201L), sink);
+        service.openScreen(201L, CARD, service.ensureRunning(201L), sink);
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(screens.isOpen(id)).isTrue();
 
@@ -147,7 +150,7 @@ class BrowserScreensTest {
     void keepsBrowserWhileScreenIsOpen() {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, null, service.ensureRunning(201L), sink);
+        service.openScreen(201L, CARD, service.ensureRunning(201L), sink);
         ageActivity(id, Duration.ofMinutes(11));
 
         sweeper.sweep();
@@ -172,7 +175,7 @@ class BrowserScreensTest {
 
         BrowserEndpoint endpoint = service.ensureRunning(201L);
 
-        assertThatThrownBy(() -> service(failing).openScreen(201L, null, endpoint, new RecordingScreenSink()))
+        assertThatThrownBy(() -> service(failing).openScreen(201L, CARD, endpoint, new RecordingScreenSink()))
             .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(screens.isOpen(id)).isFalse();
         assertThat(usage.inUse(id)).isFalse();
@@ -185,7 +188,7 @@ class BrowserScreensTest {
     void reconcileClosesScreenOfVanishedContainer() {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, null, service.ensureRunning(201L), sink);
+        service.openScreen(201L, CARD, service.ensureRunning(201L), sink);
         jdbc.update(
             "UPDATE user_browser SET updated_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minus(Duration.ofMinutes(1))),
@@ -206,9 +209,9 @@ class BrowserScreensTest {
     void validatesOwnerAndContainer() {
         BrowserEndpoint endpoint = service.ensureRunning(201L);
         BrowserEndpoint stale = new BrowserEndpoint(endpoint.browserId(), endpoint.cdp(), "previous");
-        assertThatThrownBy(() -> service.openScreen(202L, null, endpoint, new RecordingScreenSink()))
+        assertThatThrownBy(() -> service.openScreen(202L, CARD, endpoint, new RecordingScreenSink()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
-        assertThatThrownBy(() -> service.openScreen(201L, null, stale, new RecordingScreenSink()))
+        assertThatThrownBy(() -> service.openScreen(201L, CARD, stale, new RecordingScreenSink()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(remote.connected).isNull();
         assertThat(usage.inUse(endpoint.browserId())).isFalse();
@@ -281,6 +284,6 @@ class BrowserScreensTest {
 
     /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
     private UserBrowserRevival revivalOf(UserBrowserService browsers) {
-        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class));
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime);
     }
 }

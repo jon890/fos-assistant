@@ -1139,7 +1139,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     @ParameterizedTest(name = "다시 여는 중: {0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("마지막 선택으로 산 결제의 인증 카드가 열린 동안이나 만료돼 다시 여는 중에 돌려주기를 누르면, 내역만 읽고 같은 선택으로 다시 제출하지 않는다")
+    @DisplayName("마지막 선택으로 산 결제의 인증 카드가 열린 동안이나 만료돼 다시 여는 중에 다 했어요 를 누르면, 내역만 읽고 같은 선택으로 다시 제출하지 않는다")
     void giveBackOnlyLooksUp(boolean reopening) {
         choose(0);
         click(order("컵", 0, 18900, true), true);
@@ -1148,7 +1148,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         }
 
-        assertThat(handoffButtons.closeForGiveBack(user, handoff()).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(handoffButtons.closeByServer(user, handoff()).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);

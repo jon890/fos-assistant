@@ -280,7 +280,7 @@ public class HandoffLogins implements LoginCardSignals {
     }
 
 
-    /** 끝난 넘기기가 아직 열려 있으면 그 주인으로 닫는다. 서버가 대신 닫는 돌려주기와 같은 입구라 처음 닫을 때만 이어 간다. */
+    /** 끝난 넘기기가 아직 열려 있으면 그 주인으로 닫는다. 처음 닫을 때만 이어 간다. */
     public void closeFinished(UUID handoffId, Long userId) {
         Optional<ConnectorAction> open = actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null);
@@ -293,7 +293,7 @@ public class HandoffLogins implements LoginCardSignals {
         }
         try {
             users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-                .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+                .ifPresent(owner -> buttons.closeByServer(owner, open.get()));
         } finally {
             if (recorded) {
                 turns.releaseConfirmed(handoffId, userId);

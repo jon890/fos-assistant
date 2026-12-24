@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * 사용자마다 브라우저의 주인(비서, 승인한 실행, 사람, 없음)을 답한다(docs/features/browser/browser-lock/design.md 의 「주인 판정」,
  * ADR-20261208 / browser-owner).
  *
- * <p>사람 차지가 가장 앞이고, 그다음 가져오기를 막는 승인한 실행, 그다음 차례 줄의 쥔 쪽이다. 사람 차지와 승인 실행은 {@link BrowserHumanCharge} 의
+ * <p>사람 차지가 가장 앞이고, 그다음 승인한 실행, 그다음 차례 줄의 쥔 쪽이다. 사람 차지와 승인 실행은 {@link BrowserHumanCharge} 의
  * 마지막 판정을, 비서는 차례 줄의 메모리를 읽어 원격 화면의 입력마다 바로 답한다.
  */
 @Slf4j
@@ -71,12 +71,6 @@ public class BrowserOwnership {
     }
 
 
-    /** 사람이 "직접 할게요" 로 가져갔는가. DB 를 읽는다. 넘기기 카드의 사람 차지는 들지 않는다. 그 카드를 닫으며 이어 가는 길이 쓴다. */
-    public boolean taken(Long userId) {
-        return charge.read(userId).taken();
-    }
-
-
     /**
      * 화면 사건 {@code owner} 와 {@code GET /api/v1/browser} 의 {@code owner} 다(설계 「PR2 화면과 API」). 마지막 판정을 쓴다. 이름은 DB 를 읽으므로
      * 부르는 쪽이 주인이 바뀌었을 때만 부른다. 이름을 읽지 못하면 이름 없이 주인만 보낸다.
@@ -100,8 +94,8 @@ public class BrowserOwnership {
 
     private BrowserOwnerView humanView(Long userId) {
         HumanCharge known = charge.cached(userId);
-        if (known.taken() || known.startedAt() == null) {
-            return new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0);
+        if (known.startedAt() == null) {
+            return new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0);
         }
         return named(() -> labels().handed(userId, known.startedAt(), known.activeAt()))
             .map(handed -> new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, handed.work(), handed.more()))

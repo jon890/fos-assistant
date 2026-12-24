@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -62,7 +61,7 @@ class HandoffButtonsLoginTabTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns,
         mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
@@ -153,14 +152,14 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("돌려주기가 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
-    void giveBackDefersLoginContinuation() {
+    @DisplayName("서버가 대신 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
+    void serverCloseDefersLoginContinuation() {
         UUID id = goneLoginCard();
         when(logins.loggedIn(browser(7L), id)).thenReturn(true);
         when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
 
-        assertThat(buttons.closeForGiveBack(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(buttons.closeByServer(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
 
         verify(continuation).resumeWhenIdle(any(), any());
         verify(continuation, never()).resume(any());

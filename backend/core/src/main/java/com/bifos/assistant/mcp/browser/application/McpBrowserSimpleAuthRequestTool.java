@@ -196,7 +196,7 @@ public class McpBrowserSimpleAuthRequestTool {
 
 
     private static Map<String, Object> humanHeld() {
-        return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
+        return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 다른 카드로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
             ToolFailureText.askUser("human_held"));
     }
 
