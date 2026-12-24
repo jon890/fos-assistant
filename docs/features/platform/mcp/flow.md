@@ -248,6 +248,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 그때 사람 메시지 실행의 끝내기는 할 일을 바꾸지 않고 확인 카드를 만든다(`confirm`). 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
+| `conversation_search`, `conversation_read` | [지난 대화 찾기 설계](../../chat/conversation-search/design.md) 의 "인터페이스와 데이터". 요청자 자신의 지난 메시지를 찾고 그 앞뒤를 읽는다. 사용자가 시작한 turn 과 사용자가 등록한 예약 작업의 루트에서 부른 호출만 받고, 맡긴 일의 결과를 전하는 turn 과 살펴보기 트리를 비롯한 나머지는 거절한다. 남의 것, 없는 것, 지운 것은 응답이 같다. 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 검색어와 찾은 글은 실행 기록과 로그에 남기지 않는다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/flow.md#mcp와-배치) |
 | `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/flow.md#mcp-도구와-화면-연결) |
@@ -263,7 +264,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `browser_turn_wait` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 와 [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#브라우저-차례) 의 "브라우저 차례". 다른 일이 브라우저를 쓰는 중일 때 차례를 20초까지 기다리고, 오지 않으면 앞에 선 수를 준다 |
 | `service_connect` | [대화로 하는 서비스 연결과 브라우저 카드의 흐름](../../connectors/chat-service-connection/flow.md#대화의-사이트-연결) 의 "대화의 사이트 연결" 과 [설계](../../connectors/chat-service-connection/design.md) 의 "PR2 연결 도구". 연결 카드나 로그인 카드를 띄우고 사람이 마친다. 사람이 볼 카드라 먼저 살펴보기는 받지 않는다 |
 | `knowledge_write`, `knowledge_archive` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md#지식-문서) 의 "지식 문서" 와 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md). 개인 지식 문서를 만들고 고치고 합치고 보관한다. 승인 카드 없이 바로 쓰고, 보관은 되살릴 수 있다 |
-| `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result` | [작업 지식 흐름](../../memory/task-knowledge/flow.md) 과 [작업 지식 설계](../../memory/task-knowledge/design.md) 의 "모델 도구". 사이트별 요령을 읽고, 개인 요령은 바로 남기고 공용은 제안으로 보내고, 읽은 요령대로 됐는지를 적는다 |
+| `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result` | [작업 지식 흐름](../../memory/task-knowledge/flow.md) 과 [작업 지식 설계](../../memory/task-knowledge/design.md) 의 "모델 도구". 사이트의 공용 절에 내 overlay 와 검토 전 제안을 붙여 읽고, 고른 것(`overlay`)과 사이트 없는 사실(`topic`)은 바로 남기고, 사이트의 길(`proposal`)은 공용 제안으로 보내고, 읽은 대로 됐는지를 적는다 |
 | `user_profile_read`, `user_profile_update` | [사용자 프로필 설계](../../memory/user-profile/design.md) 의 "대화로 바꾸기: 두 도구(PR1)". 요청자의 프로필을 읽고, 이번 메시지에서 본인이 말한 칸만 카드 없이 바꾼다 |
 | `agent_report` | [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#결과-보고) 의 "결과 보고". 하위 작업을 맡은 에이전트가 결과 한 줄과 바꾼 칸을 남긴다 |
 | `ask_user` | [맡은 에이전트의 질문 카드 흐름](../../agent/delegated-ask/flow.md). 맡은 일 도중 사람에게 질문 카드를 띄운다 |
@@ -303,10 +304,10 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 | 내 브라우저 | — | `browser_page_read`, `browser_page_screenshot` | `browser_page_open`, `service_connect` | `browser_page_act`, `browser_page_click`. 돈이 걸린 단추만 사람에게 넘긴다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | 카드 없음 |
 | 작업 트리 | `work_tree_list` | `work_tree_read` | 길 없음(정하지 않음). 다른 도구의 결과로만 생긴다 | `agent_stop`, `agent_report` | 길 없음(정하지 않음) |
 | 맡길 일 제안 | 길 없음(막음, [ADR-20261208 / task-suggestions](../../../../backend/docs/adr/ADR-20261208-task-suggestions.md)가 새 MCP 도구를 기각했다) | 길 없음(같은 ADR) | 제안은 살펴보기 실행의 답 블록으로만 낸다 | 길 없음(같은 ADR) | 길 없음(같은 ADR) |
-| 작업 지식 | `task_knowledge_read` 의 절 목록 | `task_knowledge_read` | `task_knowledge_write`. 개인 요령은 바로, 공용은 `proposal` 로 관리자에게 제안한다 | `task_knowledge_write` 의 `item_id`, `expected_revision`. 결과는 `task_knowledge_result` 로 적는다 | 개인 요령은 `memory_forget` 과 `knowledge_archive` 가 닿는지 확인하지 못했다. 공용은 길 없음(막음, [작업 지식 스펙](../../memory/task-knowledge/spec.md) DECISION11, 관리자만 고친다) |
+| 작업 지식 | `task_knowledge_read` 의 절 목록 | `task_knowledge_read` | `task_knowledge_write`. overlay 와 주제 요령은 바로, 사이트의 길은 `proposal` 로 관리자에게 제안한다 | overlay 는 `site`, `section`, `expected_revision`, 주제 요령은 `item_id`, `expected_revision`. 결과는 `task_knowledge_result` 로 적는다 | overlay 는 빈 배열로 보관한다. 주제 요령은 `memory_forget` 과 `knowledge_archive` 가 닿는지 확인하지 못했다. 공용은 길 없음(막음, [작업 지식 스펙](../../memory/task-knowledge/spec.md) DECISION13, 관리자만 고친다) |
 | 사용자 프로필 | 해당 없음(프로필은 사용자마다 한 줄이다) | `user_profile_read`, 실행 입력의 프로필 구역 | `user_profile_update`. 이번 메시지에서 본인이 말한 칸만 카드 없이 쓴다 | `user_profile_update` | `user_profile_update` 로 칸을 비우거나 `anniversaries_remove`. 카드 없음 |
 | 알림 | 길 없음(정하지 않음) | 길 없음(정하지 않음) | 직접 쓰는 길 없음(정하지 않음). 승인 카드와 질문 카드가 알림을 부른다 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
-| 지난 대화 | 길 없음(막음, [대화 참고 스펙](../../chat/chat-reference/spec.md) DECISION4). Hermes `session_search` 는 관리자 전용 도구이고 다른 profile 의 대화까지 읽는다 | 지금 대화는 Hermes session 이력. 그 밖은 길 없음(같은 DECISION4) | 해당 없음 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
+| 지난 대화 | `conversation_search`. 요청자 자신의 대화만 찾는다([지난 대화 찾기 스펙](../../chat/conversation-search/spec.md)). Hermes `session_search` 는 관리자 전용 도구이고 다른 profile 의 대화까지 읽어 쓰지 않는다 | 지금 대화는 Hermes session 이력. 그 밖은 `conversation_read` 가 찾은 메시지의 앞뒤 세 줄까지 읽는다 | 해당 없음 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
 
 같은 데이터에 길이 둘인 곳은 아래처럼 정했다.
 

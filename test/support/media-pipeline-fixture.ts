@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export type PixelSample = {
@@ -84,12 +85,33 @@ export function inspectPreparedMediaBatch(
   );
 }
 
+let compiled: string | undefined;
+
+/** 생성기를 프로세스마다 한 번만 컴파일한다. `java 소스.java` 로 부르면 부를 때마다 다시 컴파일한다. */
+function generatorClasses(): string {
+  if (compiled) return compiled;
+  const dir = mkdtempSync(join(tmpdir(), "media-generator-"));
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  execFileSync("javac", ["-encoding", "UTF-8", "-d", dir, GENERATOR], {
+    timeout: 60_000,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  compiled = dir;
+  return dir;
+}
+
 /** 실제 바이트에서 얻은 결과만 반환하며 Java 오류 원문과 임시 경로를 로그로 내지 않는다. */
 function runGenerator(args: string[]): string {
   try {
     return execFileSync(
       "java",
-      ["-Djava.awt.headless=true", GENERATOR, ...args],
+      [
+        "-Djava.awt.headless=true",
+        "-cp",
+        generatorClasses(),
+        "MediaFixtureGenerator",
+        ...args,
+      ],
       {
         encoding: "utf8",
         timeout: 60_000,

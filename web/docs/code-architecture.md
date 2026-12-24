@@ -52,7 +52,7 @@
 | `/notifications` | 전의 알림 화면 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "화면(알림)") |
 | `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
 | `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
-| `/admin/people` | 사용자 관리 |
+| `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
@@ -241,12 +241,12 @@
 | `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
 | `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
 | `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 물유리다 |
-| `src/themes/appearance.ts` | 고른 팩과 투명도 줄이기를 두는 쿠키의 이름과 읽는 규칙 |
+| `src/themes/appearance.ts` | 계정의 팩과 이 기기의 쿠키로 첫 화면의 팩과 투명도를 정하는 규칙 |
 | `src/components/shell/appearance.tsx` | 지금 보이는 팩과 투명도, 저장 중인 요청. 화면을 옮겨도 남게 화면 틀 위에 둔다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
 | `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
-레이아웃이 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 쿠키는 `/api/appearance/` 의 라우트가 응답 헤더로 쓴다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+레이아웃이 내 정보의 팩과 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 팩은 `/api/appearance/` 의 라우트가 계정에 저장한 뒤 쿠키에도 쓰고, 투명도는 쿠키에만 쓴다. 쿠키가 계정과 다르면 화면이 뜬 뒤 한 번 맞춘다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.

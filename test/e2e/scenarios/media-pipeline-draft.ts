@@ -80,8 +80,8 @@ export async function checkPipelineEvidence(
     "실은 사진",
   );
   expect(
-    embedded.count === 30 &&
-      embedded.missing.length === 0 &&
+    embedded.count === 10 &&
+      embedded.missing.join() === sentIds.slice(10).join() &&
       embedded.assets.every(
         (asset, position) => asset.assetId === String(sentIds[position]),
       ),
@@ -176,10 +176,10 @@ export async function checkPipelineEvidence(
   const missing = judge("media30-middle-removed", partial);
   const removedKey = assetKeys.get(String(removed))!;
   expect(
-    whole.deliveredIds.length === 30 &&
+    whole.deliveredIds.length === 10 &&
       whole.includedIds.length === 30 &&
       whole.omittedIds.length === 0,
-    "30장 전달·참조 집계가 다르다",
+    "앞 10장 전달과 30장 참조의 집계가 다르다",
   );
   expect(
     missing.includedIds.length === 29 &&

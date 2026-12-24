@@ -74,6 +74,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 도는 답을 멈추는 중인 글이 있다. 답 중에 보낸 「그만해」 글로 멈추는 turn 이다. */
+    public boolean stopping() {
+        return items.stream().anyMatch(PendingMessage::stopping);
+    }
+
+
     /** 지금 여는 차례의 실행 번호를 기다리는 글을 뺀 줄이다. 그 글은 줄에 남아 번호가 생긴 뒤 판단을 받는다. */
     public PendingMessages withoutAwaitingRun() {
         return new PendingMessages(held, items.stream().filter(item -> !item.awaitsRun()).toList());
@@ -94,6 +100,13 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     /** 이번에 보낼 묶음에서 말풍선이 이미 있는 글의 메시지 번호다. 줄 순서다. */
     public List<Long> carriedMessageIds() {
         return nextBatch().stream().filter(PendingMessage::carried).map(PendingMessage::messageId).toList();
+    }
+
+
+    /** 이번에 보낼 묶음이 모두 품질 평가의 글인가. 사람의 글이 하나라도 섞이면 하루 한도에 세도록 거짓이다. */
+    public boolean evaluation() {
+        List<PendingMessage> batch = nextBatch();
+        return !batch.isEmpty() && batch.stream().allMatch(PendingMessage::evaluation);
     }
 
 
@@ -204,16 +217,17 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit) {
-        return append(content, now, replyMessageId, resume, planEdit, false);
+        return append(content, now, replyMessageId, resume, planEdit, false, false);
     }
 
 
-    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지와 품질 평가의 글인지 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
-        boolean card) {
+        boolean card, boolean evaluation) {
         List<PendingMessage> next = new ArrayList<>(items);
         PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit);
-        next.add(card ? added.asCard() : added);
+        PendingMessage marked = card ? added.asCard() : added;
+        next.add(evaluation ? marked.asEvaluation() : marked);
         return new PendingMessages(held, next);
     }
 
@@ -227,7 +241,8 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
         long id = nextId(now);
         List<PendingMessage> front = new ArrayList<>();
         for (Carried item : carried) {
-            front.add(new PendingMessage(id++, item.content(), now, item.messageId(), false));
+            PendingMessage returned = new PendingMessage(id++, item.content(), now, item.messageId(), false);
+            front.add(item.evaluation() ? returned.asEvaluation() : returned);
         }
         front.addAll(items);
         return new PendingMessages(held, front);
@@ -238,6 +253,18 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public PendingMessages withSteering(Long id, boolean value) {
         return new PendingMessages(
             held, items.stream().map(item -> item.id().equals(id) ? item.withSteering(value) : item).toList());
+    }
+
+
+    /**
+     * 「지금 반영」 으로 {@code root} 의 답에 끼우는 중으로 바꾼다. 그 답을 멈추지 못한 순수한 중지 글이면 그 사실을 남긴다. 없는 번호면 그대로다.
+     */
+    public PendingMessages steeringAgain(Long id, Long root) {
+        return find(id)
+            .map(item -> item.failedStopOf(root)
+                ? withJudgment(id, null, root, item.judgedSince()).withSteering(id, true)
+                : withJudgment(id, null, null, null).withSteering(id, true))
+            .orElse(this);
     }
 
 
@@ -275,8 +302,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    /** 줄 앞에 되돌릴 말풍선 글이다. */
-    public record Carried(Long messageId, String content) {
+    /**
+     * 줄 앞에 되돌릴 말풍선 글이다.
+     *
+     * @param evaluation 품질 평가의 실행에 끼웠던 글이다. 다음 turn 도 평가로 돈다
+     */
+    public record Carried(Long messageId, String content, boolean evaluation) {
     }
 
 

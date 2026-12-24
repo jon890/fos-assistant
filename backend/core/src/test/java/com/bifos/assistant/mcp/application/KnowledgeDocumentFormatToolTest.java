@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
@@ -16,7 +18,7 @@ class KnowledgeDocumentFormatToolTest {
     void writeDescriptionsStateMarkdownShape() {
         String knowledge = description(new McpKnowledgeTools(null, null, null, null).definitions(), McpKnowledgeTools.WRITE);
         String taskKnowledge = description(
-            new McpTaskKnowledgeWrites(null, null, null, null, null).definitions(), McpTaskKnowledgeWrites.WRITE);
+            new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null).definitions(), McpTaskKnowledgeWrites.WRITE);
 
         assertThat(knowledge)
             .contains("content 는 Markdown 문서다", "문서 안 요약", "summary 칸의 매 대화 요약과 다르다", "## 일정", "1월 15일에 이사한다")

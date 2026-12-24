@@ -11,6 +11,7 @@ import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.HiddenModelsV
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,7 @@ public class ModelAdminController {
     private final ModelVisibilityService visibility;
     private final GroupModelSettingService groupSettings;
     private final GroupModelCatalogService groupCatalog;
+    private final CostEstimator costs;
 
 
     /** 그룹의 단계 정의와 그룹 기본 단계다. 에이전트 없이 읽는다. 저장은 {@link GroupModelTierController} 가 한다. */
@@ -64,7 +66,7 @@ public class ModelAdminController {
     public GroupModelCatalogView groupModelCatalog() {
         CurrentUser user = currentUser.requireAdmin();
         try {
-            return GroupModelCatalogView.from(groupCatalog.catalogFor(user.groupId()));
+            return GroupModelCatalogView.from(groupCatalog.catalogFor(user.groupId()), costs::unpricedModels);
         } catch (ApiException ex) {
             log.warn("그룹 모델 목록을 읽지 못해 목록 없이 돌려준다 code={}", ex.code());
             return GroupModelCatalogView.missing();
@@ -101,7 +103,7 @@ public class ModelAdminController {
     public GroupModelCatalogView hiddenCandidates() {
         currentUser.requireAdmin();
         try {
-            return GroupModelCatalogView.from(groupCatalog.hideCandidates());
+            return GroupModelCatalogView.from(groupCatalog.hideCandidates(), costs::unpricedModels);
         } catch (ApiException ex) {
             log.warn("숨길 모델의 후보를 읽지 못해 목록 없이 돌려준다 code={}", ex.code());
             return GroupModelCatalogView.missing();

@@ -10,6 +10,7 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 | hermes | [`hermes/docs/adr/INDEX.md`](../../hermes/docs/adr/INDEX.md) |
 | career 플러그인 | [`connectors/career/docs/adr/INDEX.md`](../../connectors/career/docs/adr/INDEX.md) |
 | gmail 플러그인 | [`connectors/gmail/docs/adr/INDEX.md`](../../connectors/gmail/docs/adr/INDEX.md) |
+| google-calendar 플러그인 | [`connectors/google-calendar/docs/adr/INDEX.md`](../../connectors/google-calendar/docs/adr/INDEX.md) |
 | tossinvest 플러그인 | [`connectors/tossinvest/docs/adr/INDEX.md`](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
 ## 둘 곳
@@ -176,7 +177,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) | 에이전트가 남기고 지우는 기억은 사람 승인 없이 바로 반영한다 | backend, frontend, hermes | Accepted. 바로 저장, 출처 표시, 비밀값 막기, 먼저 살펴보기의 쓰기 막기는 구현했고 바로 지우기는 아직 구현하지 않았다. memory-direct-save 를 대체하고 ADR-012, memory-propose-only, personal-knowledge, ADR-082 를 개정한다 |
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 collection 마다 그 collection 만 기억 도구로 다루는 버리는 session 에서 돈다 | backend, hermes | Accepted. 아직 구현하지 않았다. ADR-053 에 예외를 둔다. collection 마다 따로 여는 실행은 [ADR-20261214 / memory-organize-all-areas](ADR-20261214-memory-organize-all-areas.md) 가 대체한다 |
 | [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) | 기억과 개인 지식 문서는 `memory` 테이블 위의 주제 문서 한 꼴로 본다 | backend, frontend | Accepted. 아직 구현하지 않았다. memory-facts, personal-knowledge, memory-supersede 를 개정한다 |
-| [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) | 작업 지식은 기억 안의 새 collection 과 서비스 공용 범위에 두고 Control Plane 도구로만 읽으며, 개인 작업 지식은 승인 없이 바로 쓴다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. ADR-012 와 memory-direct-save 의 바로 저장 판정, ADR-053 의 collection 규칙, memory-encryption 의 암호화, ADR-092 의 복구 어휘를 개정한다 |
+| [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) | 작업 지식은 기억 안의 새 collection 과 서비스 공용 범위에 두고 Control Plane 도구로만 읽으며, 개인 작업 지식은 승인 없이 바로 쓴다 | backend, frontend, hermes | Accepted. 2026-12-24 에 사이트의 사실은 공용 하나, 개인은 overlay 로 개정했다. ADR-012 와 memory-direct-save 의 바로 저장 판정, ADR-053 의 collection 규칙, memory-encryption 의 암호화, ADR-092 의 복구 어휘를 개정한다 |
 | [ADR-20261205 / admin-module-split](ADR-20261205-admin-module-split.md) | 관리자 코드는 서버 Gradle 모듈과 웹 pnpm 패키지로 나눠 사용자 기능이 부르지 못하게 한다 | 공통 | Accepted. 아직 구현하지 않았다. [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md) 의 `admin` 패키지 규칙을 컴파일 경계로 강화한다 |
 | [ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md) | 에이전트의 주인은 바꿀 수 없다 | backend, frontend | Accepted. [ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md) 의 주인 바꾸기를 대체한다 |
 | [ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md) | 흐름은 Mermaid 그림 중심의 흐름 문서로 나누고 기능 README 는 핵심만 둔다 | 공통 | Accepted. 예시 두 기능과 여정 하나만 옮겼고 나머지 기능은 영역마다 뒤 PR 로 옮긴다. [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md), [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md), [ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md), [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 를 개정한다 |

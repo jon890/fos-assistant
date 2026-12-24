@@ -60,7 +60,8 @@ class HttpHermesConnectorValuesTest {
         server = MockRestServiceServer.bindTo(builder).build();
         rest = builder.build();
         client = new HttpHermesConnectorClient(PROPERTIES, new SandboxAttachmentDirectory(attachmentRoot.toString()),
-            new StaticListableBeanFactory(Map.of("source", SOURCE)).getBeanProvider(ConnectorRequestValuesSource.class));
+            new StaticListableBeanFactory(Map.of("source", SOURCE)).getBeanProvider(ConnectorRequestValuesSource.class), event -> {
+            });
         ReflectionTestUtils.setField(client, "client", rest);
         ReflectionTestUtils.setField(client, "executeClient", rest);
         ReflectionTestUtils.setField(client, "prepareClient", rest);

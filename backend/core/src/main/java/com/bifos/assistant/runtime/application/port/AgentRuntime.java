@@ -124,6 +124,12 @@ public interface AgentRuntime {
     }
 
 
+    /** 실행 하나에 함께 보낼 수 있는 이미지 수다. 넘으면 실행을 거절하는 구현만 정한다. 기본은 제한이 없다. */
+    default int maxImages() {
+        return Integer.MAX_VALUE;
+    }
+
+
     /** 하위 에이전트 session 의 사용량을 읽는다. 읽지 못했거나 하위 에이전트가 없는 구현이면 null 이다. */
     default SubagentSessionUsage readSubagentUsage(RuntimeTarget target, String sessionId) {
         return null;

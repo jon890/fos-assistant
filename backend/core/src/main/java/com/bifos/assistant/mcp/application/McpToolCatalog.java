@@ -15,6 +15,7 @@ import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -66,6 +67,8 @@ public class McpToolCatalog {
         Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
+        Map.entry("conversation_search", "Search the user's own past conversations by words or dates."),
+        Map.entry("conversation_read", "Read one past message with the lines around it."),
         Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),
         Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
         Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
@@ -114,6 +117,7 @@ public class McpToolCatalog {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
     private final McpWorkTreeTools workTree;
+    private final McpConversationTools pastConversations;
     private final McpBrowserTabDefinitions browserDefinitions;
 
 
@@ -242,7 +246,7 @@ public class McpToolCatalog {
                             "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
                         "required",
                         List.of("query")))),
-            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
+            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(), pastConversations.definitions(),
             List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
             browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
@@ -283,7 +287,7 @@ public class McpToolCatalog {
         + "그 카드로 결제할 때의 줄은 card 를 넣고 어느 카드로나 받는 적립까지 더한 전체 금액을 적는다. 어느 카드로 결제해도 받는 적립만 읽었으면 card 를 비운다. "
         + "pointsKrw 는 그때 쓴 포인트, expectedRewardKrw 는 받을 수 있다고 확인한 적립, conditionalRewardKrw 와 rewardConditions 는 조건이 남은 적립과 그 조건이다. 읽지 않은 조합은 짐작해 넣지 않는다. ";
     /** 기본값 표는 docs/features/connectors/purchase-flow/spec.md 의 「카드와 포인트의 기본값」 이 갖는다. 서버는 목록과 한도만 확인한다. */
-    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트의 개인 요령까지 읽는다. "
+    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트 주문서 절의 overlay 까지 읽는다. "
         + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, 우선 카드가 없어 바꿨다고 reason 에 적는다. "
         + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
         + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
@@ -326,6 +330,7 @@ public class McpToolCatalog {
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
                 + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. 반복 구매는 실제 이전 주문을 찾고 다른 포장 단위와 묶음을 상품 상세에서 비교하라. 검색 결과에 더 저렴할 수 있는 묶음이나 적립 혜택이 있으면 상품 상세와 실제 조건을 읽기 전에는 후보 등록을 서두르지 않는다. "

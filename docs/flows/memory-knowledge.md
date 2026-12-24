@@ -13,9 +13,10 @@ flowchart TD
   ask[1 사용자가 대화에서 질문하거나 부탁한다]:::web
   assemble[2 요약 구역, 질문과 관련된 기억, 색인을 골라 실행에 넣는다]:::cp
   run[3 비서가 답하며 필요한 기억 본문을 찾아 읽는다]:::hermes
-  site[4 사이트 일이면 개인 요령과 공용 playbook 을 읽는다]:::cp
+  past[3-1 그래도 없고 앞 이야기를 가리키면 지난 대화를 찾아 읽는다]:::cp
+  site[4 사이트 일이면 공용 절에 내 overlay 를 붙여 읽는다]:::cp
   keep{5 앞으로도 쓸 사실이나 작업 방식이 생겼나}:::hermes
-  write[6 기억, 지식 문서, 개인 요령 쓰기 도구를 부른다]:::hermes
+  write[6 기억, 지식 문서, 작업 지식 쓰기 도구를 부른다]:::hermes
   check{7 비밀값, 비슷한 주제를 본다}:::cp
   refuse[저장하지 않고 까닭을 돌려준다]:::cp
   save[8 승인 없이 바로 저장하고 출처 표시를 남긴다. 합치면 옛 문서는 지우기 대기]:::cp
@@ -29,6 +30,7 @@ flowchart TD
   seed[처음 채우기. 예약을 멈췄다]:::future
 
   ask --> assemble --> run
+  run <--> past
   run <--> site
   run --> keep
   keep -- 아니오 --> shown
@@ -63,6 +65,7 @@ flowchart TD
 | 1 대화에서 질문하기 | 화면 | [기본 대화](../features/chat/single-chat-ui/README.md) |
 | 2 기억 고르고 넣기 | Control Plane | [기억 흐름의 범위와 조립](../features/memory/memory/flow.md#범위와-조립), [요약 구역](../features/memory/memory/flow.md#요약-구역), [질문과 관련된 기억 구역](../features/memory/memory/flow.md#질문과-관련된-기억-구역) |
 | 3 본문 찾고 읽기 | Hermes, Control Plane | [기억 흐름의 Memory 본문을 읽는 길](../features/memory/memory/flow.md#memory-본문을-읽는-길), [지식 문서](../features/memory/memory/flow.md#지식-문서) |
+| 3-1 지난 대화 찾기 | Control Plane, Hermes | [지난 대화 찾기 흐름](../features/chat/conversation-search/flow.md#지금-흐름) |
 | 4 작업 지식 읽기 | Control Plane | [작업 지식 흐름의 개인 요령 남기고 다시 쓰기](../features/memory/task-knowledge/flow.md#개인-요령-남기고-다시-쓰기) |
 | 5 남길 것 고르기 | Hermes | [기억 저장 기준과 자동 정리](../features/memory/memory-capture-rules/README.md#지금-동작), [개인 지식 그래프 흐름의 지금 동작](../features/proactive/personal-knowledge/flow.md#지금-동작) |
 | 6 쓰기 도구 부르기 | Hermes, Control Plane | [기억 흐름의 에이전트가 기억을 남기는 길](../features/memory/memory/flow.md#에이전트가-기억을-남기는-길), [지식 문서](../features/memory/memory/flow.md#지식-문서), [작업 지식 흐름의 개인 요령 남기고 다시 쓰기](../features/memory/task-knowledge/flow.md#개인-요령-남기고-다시-쓰기) |
@@ -78,8 +81,8 @@ flowchart TD
 ## 세 가지 남기는 자리
 
 기억은 사람에 관한 사실이고, 지식 문서는 그 사용자의 목표, 마감, 작업 선호, 작업 사실을 적은 문서다. 둘 다 그 사용자의 것이고 요약 한 줄이 다음 실행의 요약 구역에 든다.
-작업 지식은 사이트마다의 작업 순서다. 개인 요령은 그 사용자의 것이지만 요약 구역과 일반 기억 검색에 들지 않고, 사이트 일을 시작할 때 읽기 도구로만 읽는다.
-공용 playbook 은 관리자가 반영한 뒤 모든 사용자가 다음 실행에서 읽는다.
+작업 지식은 사이트마다의 작업 순서다. 화면 위치와 절차는 공용 playbook 하나에만 두고, 그 사용자가 고른 것은 공용 절에 덧대는 overlay 로 둔다. 요약 구역과 일반 기억 검색에 들지 않고, 사이트 일을 시작할 때 읽기 도구로만 읽는다.
+찾은 길은 공용 제안이 된다. 관리자가 반영하기 전에는 찾은 사람만, 반영한 뒤에는 모든 사용자가 다음 실행에서 읽는다.
 
 ## 멈춤과 이어 가기
 

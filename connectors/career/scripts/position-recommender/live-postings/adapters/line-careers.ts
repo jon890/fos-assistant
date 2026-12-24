@@ -59,7 +59,7 @@ async function fetchJson<T>(
       status: response.status,
       data: (await response.json()) as T,
     };
-  } catch (error) {
+  } catch {
     return { ok: false, status: 0, data: null };
   }
 }

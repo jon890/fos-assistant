@@ -477,7 +477,7 @@ class RoomSummaryAheadTest {
         stub().beforeAwait(() -> {
             stub().beforeAwait(() -> {
             });
-            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null));
+            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null, false));
             assertThat(summaryRequests()).hasSize(1);
         });
 
@@ -526,10 +526,10 @@ class RoomSummaryAheadTest {
         stub().beforeAwait(() -> {
             stub().beforeAwait(() -> {
             });
-            roomContext.rollIfNewDay(dad, agent, second, published::add);
+            roomContext.rollIfNewDay(dad, agent, second, false, published::add);
         });
 
-        roomContext.rollIfNewDay(dad, agent, first, published::add);
+        roomContext.rollIfNewDay(dad, agent, first, false, published::add);
 
         assertThat(summaryRequests()).as("두 쪽 모두 요약을 불렀다").hasSize(2);
         assertThat(notices(roomId)).hasSize(1);

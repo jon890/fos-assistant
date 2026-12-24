@@ -17,7 +17,6 @@ import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +24,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -55,6 +55,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /** 문항 보내기가 끝남, 시간 초과, 한도 거절, 그 밖의 거절을 나눠 돌려주는지 본다. Hermes 와 DB 없이 대역으로 본다. */
 class TurnDriverTest {
@@ -99,7 +100,7 @@ class TurnDriverTest {
     @DisplayName("답장이 없어도 실제 사용과 같은 흐르는 경로로 보내고, 돌아오면 끝남이다")
     void returnsDoneWhenStreamReturns() {
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.DONE);
-        verify(chat).stream(eq(EVALUATION), eq(CONVERSATION), eq("질문"), isNull(), anyList(), isNull(), isNull(), any());
+        verify(chat).streamEvaluation(eq(EVALUATION), eq(CONVERSATION), eq("질문"), anyList(), isNull(), any());
     }
 
 
@@ -107,11 +108,11 @@ class TurnDriverTest {
     @DisplayName("그 대화에서 처음 시작한 실행 번호만 받아 두고, 한 번 꺼내면 비운다")
     void remembersFirstStartedExecution() {
         doAnswer(invocation -> {
-            Consumer<ChatEvent> onEvent = invocation.getArgument(7);
+            Consumer<ChatEvent> onEvent = invocation.getArgument(5);
             onEvent.accept(ChatEvent.started(UUID.randomUUID(), 501L, null));
             onEvent.accept(ChatEvent.started(UUID.randomUUID(), 502L, null));
             return null;
-        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        }).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
 
         driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5));
         driver.send(EVALUATION, CONVERSATION, "둘째 질문", List.of(), Instant.now().plusSeconds(5));
@@ -129,10 +130,10 @@ class TurnDriverTest {
             // 답이 도는 동안 대기 줄에 글이 들어올 때까지 끝나지 않는다
             enqueued.await(5, TimeUnit.SECONDS);
             return null;
-        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        }).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
         when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.of(90L));
-        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, false);
-        when(pending.enqueue(EVALUATION, CONVERSATION, "그만해", true)).thenAnswer(invocation -> {
+        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, false, true);
+        when(pending.enqueueEvaluation(EVALUATION, CONVERSATION, "그만해")).thenAnswer(invocation -> {
             enqueued.countDown();
             return new PendingQueue(false, List.of(added), added);
         });
@@ -142,7 +143,7 @@ class TurnDriverTest {
             driver.whileRunning(EVALUATION, CONVERSATION, midTurn)))
                 .isEqualTo(TurnOutcome.DONE);
 
-        verify(pending).enqueue(EVALUATION, CONVERSATION, "그만해", true);
+        verify(pending).enqueueEvaluation(EVALUATION, CONVERSATION, "그만해");
         assertThat(midTurn.sent()).isTrue();
         assertThat(midTurn.judged()).isTrue();
     }
@@ -151,7 +152,7 @@ class TurnDriverTest {
     @Test
     @DisplayName("답 중 글이 대기 줄에서 빠졌어도 판단 스레드가 기록을 저장하는 중이면 끝나지 않음이고, 줄이 비고 스레드도 끝나야 끝남이다")
     void midTurnSettlesOnlyAfterJudgeRecords() {
-        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, false);
+        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, false, true);
         when(pending.queue(EVALUATION, CONVERSATION))
             .thenReturn(new PendingQueue(false, List.of(waiting), null))
             .thenReturn(new PendingQueue(false, List.of(), null));
@@ -173,7 +174,7 @@ class TurnDriverTest {
         assertThat(driver.send(EVALUATION, CONVERSATION, "안녕", List.of(), null, Instant.now().plusSeconds(5),
             driver.whileRunning(EVALUATION, CONVERSATION, midTurn))).isEqualTo(TurnOutcome.DONE);
 
-        verify(pending, never()).enqueue(any(), anyLong(), any(), anyBoolean());
+        verify(pending, never()).enqueueEvaluation(any(), anyLong(), any());
         assertThat(midTurn.sent()).isFalse();
         assertThat(midTurn.judged()).isFalse();
     }
@@ -184,7 +185,7 @@ class TurnDriverTest {
     void sendsReplyToEarlierAnswer() {
         assertThat(driver.send(EVALUATION, CONVERSATION, "마트로 할게", List.of(), 41L, Instant.now().plusSeconds(5)))
             .isEqualTo(TurnOutcome.DONE);
-        verify(chat).stream(eq(EVALUATION), eq(CONVERSATION), eq("마트로 할게"), isNull(), anyList(), isNull(),
+        verify(chat).streamEvaluation(eq(EVALUATION), eq(CONVERSATION), eq("마트로 할게"), anyList(),
             eq(new ReplyPick(41L, null, null)), any());
     }
 
@@ -192,10 +193,10 @@ class TurnDriverTest {
     @Test
     @DisplayName("실행 줄이 생기기 전 사용자 한도로 거절되면 한도 거절, 다른 까닭이면 거절이다")
     void mapsRejections() {
-        doThrow(new ApiException(ErrorCode.USER_BUSY, "busy")).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        doThrow(new ApiException(ErrorCode.USER_BUSY, "busy")).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.BUSY);
 
-        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "bad")).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "bad")).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.REJECTED);
     }
 
@@ -223,7 +224,7 @@ class TurnDriverTest {
         doAnswer(invocation -> {
             release.await(5, TimeUnit.SECONDS);
             return null;
-        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        }).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
         when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
         EvalActionRejected rejected = new EvalActionRejected("서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
 
@@ -260,7 +261,7 @@ class TurnDriverTest {
         doAnswer(invocation -> {
             release.await(5, TimeUnit.SECONDS);
             return null;
-        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        }).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
         when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
         // 멈추면 막혀 있던 보내기가 돌아온다. 실제로는 Hermes run 이 멈춰 turn 이 닫힌다.
         doAnswer(invocation -> {
@@ -272,5 +273,18 @@ class TurnDriverTest {
 
         assertThat(outcome).isEqualTo(TurnOutcome.TIMED_OUT);
         verify(chat, atLeastOnce()).stop(EVALUATION, 99L);
+    }
+
+
+    @Test
+    @DisplayName("평가 대화를 멈출 때는 대기 글이 새 차례를 열지 않게 중지보다 먼저 대기 줄을 멈춘다")
+    void holdsPendingQueueBeforeStopping() {
+        when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
+
+        driver.stopConversation(EVALUATION, CONVERSATION);
+
+        InOrder order = inOrder(pending, chat);
+        order.verify(pending).hold(EVALUATION, CONVERSATION);
+        order.verify(chat).stop(EVALUATION, 99L);
     }
 }
