@@ -59,6 +59,8 @@ class AccountLimitContractTest(unittest.TestCase):
         record = next((call for call in calls if "last_status" in call), {})
         self.assertIn("STATUS_EXHAUSTED", record.get("last_status", ""))
         self.assertEqual(expected, {key: record.get(key) for key in expected})
+        source, function, expression = contract.ACCOUNT_LIMIT_RESET_SOURCE
+        self.assertIn(expression, ast.unparse(self.function(source, function)))
 
     def test_record_fields_are_stored_under_their_names(self):
         """계정의 칸은 이름 그대로 저장한다. 바뀌면 상태가 비어 보여 한도에 걸린 계정을 계속 쓴다."""
