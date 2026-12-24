@@ -75,7 +75,7 @@ export function TaskForm({
   onSaved?: (saved: TaskView) => void;
 }) {
   const router = useRouter();
-  // 지켜보기는 알림, 놓친 실행, 모델 단계를 종류가 정하고 되풀이하는 시각만 받는다.
+  // 지켜보기는 알림, 놓친 실행, 모델 단계를 종류가 정하고 되풀이하는 시각만 받는다. 지시문은 대화에서만 바꾼다.
   const watch = task?.kind === "WATCH";
   const initial = task ? choiceOf(task.schedule) : null;
   const [title, setTitle] = useState(task?.title ?? "");
@@ -224,15 +224,22 @@ export function TaskForm({
           id="task-instruction"
           required
           maxLength={INSTRUCTION_MAX}
+          readOnly={watch}
           value={instruction}
           aria-describedby="task-instruction-hint"
           onChange={(event) => setInstruction(event.target.value)}
         />
         {/* 지시 맨 앞을 글자 그대로 읽는다. 고르는 목록은 두지 않는다(docs/features/chat/assistant-hub/spec.md 의 DECISION27). */}
         <p id="task-instruction-hint" className="text-xs text-muted-foreground">
-          맨 앞에 <code>/스킬</code> 을 쓰면 비서가 그 스킬로,{" "}
-          <code>/에이전트 이름 · 스킬</code> 을 쓰면 그 에이전트가 그 스킬로
-          해요.
+          {watch ? (
+            "조건은 대화에서 바꿔 주세요"
+          ) : (
+            <>
+              맨 앞에 <code>/스킬</code> 을 쓰면 비서가 그 스킬로,{" "}
+              <code>/에이전트 이름 · 스킬</code> 을 쓰면 그 에이전트가 그 스킬로
+              해요.
+            </>
+          )}
         </p>
       </Field>
       <Field id="task-kind" label="시각">

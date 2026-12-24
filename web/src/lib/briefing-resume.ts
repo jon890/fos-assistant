@@ -20,6 +20,8 @@ const NOTICES: Partial<Record<ResumeOutcome, string>> = {
   ALREADY_RUNNING: "이미 이어 가고 있어요",
   STOPPED: "그만둔 일이에요",
   FINISHED: "이미 끝난 일이에요",
+  REQUEST_GONE:
+    "처음 부탁한 메시지가 없어 이어서 하지 못해요. 무엇을 할지 대화에 다시 말해 주세요",
 };
 
 /** 이미 풀린 일의 문구다. 카드로 가거나 다시 시킨 결과와 모르는 결과는 null 이다 */

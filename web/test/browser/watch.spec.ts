@@ -207,12 +207,16 @@ test("예약 작업 화면이 하루 합계와 지켜보는 일을 위에 보이
   ).toBeLessThanOrEqual(0);
 });
 
-test("지켜보는 일의 상세에는 종류가 정한 알림, 놓친 실행, 모델 단계 칸이 없다", async ({
+test("지켜보는 일의 상세에서 지시문은 읽기 전용이고 종류가 정한 알림, 놓친 실행, 모델 단계 칸이 없다 @both", async ({
   page,
 }) => {
   await routeTasks(page);
   await page.goto(`/tasks/${BLOCKED_ID}`);
-  await expect(page.getByLabel("지시", { exact: true })).toBeVisible();
+  const instruction = page.getByLabel("지시", { exact: true });
+  await expect(instruction).toHaveValue("가상극장 토요일 저녁 회차를 본다");
+  await expect(instruction).not.toBeEditable();
+  await expect(page.getByText("조건은 대화에서 바꿔 주세요")).toBeVisible();
+  await expect(page.getByLabel("이름", { exact: true })).toBeEditable();
   // 화면 머리에도 「알림」 이름이 있어 폼의 칸은 id 로 찾는다
   for (const id of ["task-notify", "task-missed-policy", "task-model-tier"])
     await expect(page.locator(`#${id}`)).toHaveCount(0);
