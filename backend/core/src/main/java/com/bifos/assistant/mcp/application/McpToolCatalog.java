@@ -283,7 +283,7 @@ public class McpToolCatalog {
         + "그 카드로 결제할 때의 줄은 card 를 넣고 어느 카드로나 받는 적립까지 더한 전체 금액을 적는다. 어느 카드로 결제해도 받는 적립만 읽었으면 card 를 비운다. "
         + "pointsKrw 는 그때 쓴 포인트, expectedRewardKrw 는 받을 수 있다고 확인한 적립, conditionalRewardKrw 와 rewardConditions 는 조건이 남은 적립과 그 조건이다. 읽지 않은 조합은 짐작해 넣지 않는다. ";
     /** 기본값 표는 docs/features/connectors/purchase-flow/spec.md 의 「카드와 포인트의 기본값」 이 갖는다. 서버는 목록과 한도만 확인한다. */
-    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트의 개인 요령까지 읽는다. "
+    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트 주문서 절의 overlay 까지 읽는다. "
         + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, 우선 카드가 없어 바꿨다고 reason 에 적는다. "
         + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
         + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
@@ -345,12 +345,13 @@ public class McpToolCatalog {
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards 와 preferred 의 카드도 cards 와 똑같이 적는다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
                 + "실제 주문 수량은 quantity, 확인한 옵션은 받은 options 이름에 대응시킨 목록으로 options 에 보고한다. 선택과 일치할 때만 ready=true 로 보고한다. 옵션 없는 상품이면 빈 배열이다. "
+                + "주문서 화면을 실제로 열어 이 조건을 읽었으면 orderSheet=true, 상품 화면이나 장바구니, 결제수단 관리 화면에서만 읽었으면 false 다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "
-                + "조건을 보고할 때는 pointsSupported, cardsSupported, cards, ready 를 꼭 넣는다. "
+                + "조건을 보고할 때는 pointsSupported, cardsSupported, cards, ready, orderSheet 를 꼭 넣는다. "
                 + CONSENT_GUIDE + REWARD_GUIDE + PREFERRED_GUIDE,
                 "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId"),
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
@@ -361,7 +362,7 @@ public class McpToolCatalog {
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
                         Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)), Map.entry("preferred", preferred), Map.entry("consent", consent),
-                        Map.entry("ready", flag), Map.entry("failureReason", Map.of("type", "string", "maxLength", 200))),
+                        Map.entry("ready", flag), Map.entry("orderSheet", flag), Map.entry("failureReason", Map.of("type", "string", "maxLength", 200))),
                     "additionalProperties", false)));
     }
 

@@ -174,10 +174,14 @@ assistant:
     # 같은 스위치로 켜지는 사용자 프로필 처음 나누기와 다시 나누기 실행기다. 도는 실행이 없으면 묶음 하나를 연다
     profile-seed-cron: ${ASSISTANT_PROFILE_SEED_CRON:0 */10 * * * *}
   task-knowledge:
-    # 목록을 열 때 오래 쓰지 않은 요령, 같은 사이트의 겹침, 이어진 실패를 확인한다.
+    # 목록을 열 때 오래 쓰지 않은 요령과 이어진 실패를 확인한다.
     stale-days: 90
-    overlap-limit: 3
     failure-threshold: 3
+    overlay:
+      # 공용 절 하나에 덧대는 줄 수와 줄마다의 길이다
+      max-lines: 5
+      about-max: 30
+      text-max: 120
   memory:
     relevance:
       # 질문 토큰 가운데 항목에 있어야 관련 있다고 보는 비율이다

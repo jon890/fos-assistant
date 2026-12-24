@@ -338,7 +338,8 @@ class ScenarioRunner {
     private void finishUnattended(Step step, Context context, Attempt attempt, UnattendedOutcome outcome, Instant deadline) {
         attempt.end(outcome.verdict().status(), outcome.verdict().reason());
         if (attempt.status == ScenarioStepStatus.PASSED && step.expect().meaning() != null) {
-            checkMeaning(step.expect().meaning(), outcome.answer(), context, attempt, deadline);
+            String meaning = outcome.stored().isEmpty() ? step.expect().meaning() : step.expect().meaning() + "\n" + outcome.stored();
+            checkMeaning(meaning, outcome.answer(), context, attempt, deadline);
         }
     }
 

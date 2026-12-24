@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -46,7 +47,7 @@ class LoginCardExpirySweepTest {
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final Subtasks subtasks = mock(Subtasks.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
-        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks);
+        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks, cardKeys());
 
 
     @Test

@@ -29,10 +29,13 @@ import {
   restBlocker,
   restProblem,
   restSlotReport,
+  routeBlocker,
+  routeCheck,
   setRested,
   readRoute,
   routeModel,
   routeStatus,
+  syncPastStaleList,
   syncRoute,
   usesSubscription,
   stopWatch,
@@ -41,7 +44,7 @@ import {
   withModelSection,
   type RoutePaths,
 } from "./provider-route.ts";
-import { SUBSCRIPTION } from "./personal-subscription.ts";
+import { CLAUDE_TIERS, SUBSCRIPTION } from "./personal-subscription.ts";
 
 const [FIRST, SECOND] = LOCAL_PROVIDERS;
 const NOW = Date.parse("2026-12-18T10:00:00Z");
@@ -541,6 +544,9 @@ test("기본 슬롯에서는 사용자가 넣은 관리자 토큰을 건드리�
   assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: TOKEN });
 });
 
+const claudeModels = (...ids: string[]) =>
+  ids.map((id) => ({ id, source: "LISTED" }));
+
 test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 둔 범주는 두고, 공용 단계는 그대로 보낸다", async (t) => {
   const s = slot(t, []);
   s.auth(pool([{}], []));
@@ -556,16 +562,19 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
   await s.sync();
   assert.equal(s.server.enabled, undefined, "목록을 읽기 전에는 켜지 않는다");
 
-  category.models = [
-    { id: "claude-sonnet-5-5", source: "ADDED" },
-    { id: "claude-sonnet-5-6", source: "LISTED" },
-  ];
+  category.models = claudeModels("claude-haiku-5-5", "claude-sonnet-5-6");
   s.server.table.personal = [category];
   await s.sync();
-  assert.match(
-    JSON.stringify(s.server.enabled),
-    /"enabled":true.*"model":"claude-sonnet-5-6"/,
-  );
+  assert.deepEqual(s.server.enabled, {
+    [SUBSCRIPTION.id]: {
+      enabled: true,
+      tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({
+        tier,
+        ...CLAUDE_TIERS[tier],
+      })),
+    },
+  });
+  assert.equal(routeBlocker(s.paths), undefined);
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
 
   s.server.enabled = undefined;
@@ -574,6 +583,123 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
   ];
   await s.sync();
   assert.equal(s.server.enabled, undefined);
+});
+
+test("Claude 범주의 처음 값은 운영처럼 INSTANT 가 Haiku 5.5 high, MEDIUM 이 Sonnet 5.6 medium 이다", () => {
+  assert.deepEqual(CLAUDE_TIERS.INSTANT, {
+    model: "claude-haiku-5-5",
+    reasoningEffort: "high",
+  });
+  assert.deepEqual(CLAUDE_TIERS.MEDIUM, {
+    model: "claude-sonnet-5-6",
+    reasoningEffort: "medium",
+  });
+});
+
+test("처음 값의 모델이 목록에 없으면 다른 모델로 채우지 않고 까닭을 남겨 멈추고, 목록에 생기면 켜고 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  const category = (...models: string[]) => [
+    {
+      id: SUBSCRIPTION.id,
+      installable: true,
+      enabled: false,
+      models: claudeModels(...models),
+      tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({ tier })),
+    },
+  ];
+  s.server.table.personal = category("claude-sonnet-5-6");
+  await s.sync();
+  assert.equal(s.server.enabled, undefined);
+  assert.match(routeBlocker(s.paths) ?? "", /목록에 claude-haiku-5-5 이 없다/);
+  assert.ok(routeStatus(s.paths).some((it) => /claude-haiku-5-5/.test(it)));
+  assert.equal(
+    readModelSection(s.text("root"))?.provider,
+    SECOND.provider,
+    "한도 전환은 이어 간다",
+  );
+  const lines = s.logs.length;
+  await s.sync();
+  assert.equal(s.logs.length, lines, "같은 까닭을 주기마다 적지 않는다");
+
+  s.server.table.personal = category("claude-haiku-5-5", "claude-sonnet-5-6");
+  await s.sync();
+  assert.match(JSON.stringify(s.server.enabled), /claude-haiku-5-5/);
+  assert.equal(routeBlocker(s.paths), undefined);
+});
+
+test("켜지 못한 까닭이 남았으면 감시가 살아 있어도 다시 맞추고, 옛 목록이 오면 선언을 다시 물을 때까지 기다려 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], []));
+  const category = (...models: string[]) => [
+    {
+      id: SUBSCRIPTION.id,
+      installable: true,
+      enabled: false,
+      models: claudeModels(...models),
+      tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({ tier })),
+    },
+  ];
+  let watching = true;
+  await watchRoute(
+    s.paths,
+    () => {},
+    async () => {},
+    async () => {
+      if (!watching) return;
+      watching = false;
+      assert.equal(routeCheck(s.paths), undefined, "문제가 없으면 그대로 둔다");
+      s.server.table.personal = category("claude-sonnet-5-6");
+      await s.sync();
+      assert.equal(routeCheck(s.paths), "restart");
+      stopWatch(s.paths);
+    },
+  );
+
+  const waits: number[] = [];
+  const settle = (after: string[]) =>
+    syncPastStaleList(
+      s.paths,
+      () => {},
+      () => s.sync(),
+      async (ms) => {
+        waits.push(ms);
+        s.server.table.personal = category(...after);
+      },
+    );
+  await settle(["claude-sonnet-5-6"]);
+  assert.match(
+    routeBlocker(s.paths) ?? "",
+    /claude-haiku-5-5/,
+    "새 목록에도 없으면 그대로 멈춘다",
+  );
+  await settle(["claude-haiku-5-5", "claude-sonnet-5-6"]);
+  assert.equal(routeBlocker(s.paths), undefined);
+  assert.equal(waits.length, 2);
+  assert.ok(
+    waits.every((ms) => ms > 30_000),
+    "Control Plane 이 선언을 들고 있는 30초보다 오래 기다린다",
+  );
+  await settle([]);
+  assert.equal(waits.length, 2, "문제가 없으면 기다리지 않는다");
+});
+
+test("Control Plane 이 Claude 범주의 처음 값을 거절하면 조용히 넘기지 않고 까닭을 남겨 멈춘다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.server.table.personal = [
+    {
+      id: SUBSCRIPTION.id,
+      installable: true,
+      enabled: false,
+      models: claudeModels("claude-haiku-5-5", "claude-sonnet-5-6"),
+      tiers: [{ tier: "INSTANT" }],
+    },
+  ];
+  s.server.putStatus = 400;
+  await s.sync();
+  assert.match(routeBlocker(s.paths) ?? "", /저장을 거절했다/);
 });
 
 test("Claude 로 도는 동안 설치된 Claude Code 의 Sonnet 이 바뀌면 따라 바꾸고, 풀리면 원래 모델로 되돌린다", async (t) => {

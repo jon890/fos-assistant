@@ -247,7 +247,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기의 기대값은 가격이 바뀐 승인까지 승인값마다 상품, 수량, 청구액, 주문 금액을 담고 첫 제출 시각을 한국 시각으로 적는다")
     void authExpectedListsEveryApproval() {
-        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), ZONE);
+        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), PaymentSites.NONE, ZONE);
 
         assertThat(expected).containsEntry("kind", "AUTH").containsEntry("since", "2026-12-13T14:00+09:00");
         assertThat((List<?>)expected.get("orders")).hasSize(2);
@@ -262,7 +262,7 @@ class PaymentOrderMatchTest {
         var first = new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L);
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, first);
 
-        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), ZONE).get("orders")).hasSize(1);
+        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, ZONE).get("orders")).hasSize(1);
         assertThat(PaymentOrderMatch.settled(flow, List.of(), report(LINE))).isEqualTo(Optional.empty());
     }
 

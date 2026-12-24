@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import java.util.stream.Collectors;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -32,6 +35,7 @@ public class LeftLoginTabSweep {
     private final BrowserLoginDriver driver;
     private final TaskScheduler scheduler;
     private final ConnectorHandoffs announcer;
+    private final CardBrowserKeys keys;
 
 
     @EventListener(ApplicationReadyEvent.class)
@@ -44,15 +48,16 @@ public class LeftLoginTabSweep {
     }
 
 
-    /** 열린 로그인 넘기기가 있는 사용자마다 남은 로그인 탭을 닫는다. 던지지 않는다. */
+    /** 열린 로그인 넘기기를 낸 일의 브라우저마다 남은 로그인 탭을 닫는다. 던지지 않는다. */
     void sweep() {
         try {
             // 간편인증 카드의 인증 탭도 넣은 표시로 찾아 닫는다. 진행 기록이 메모리에만 있어 다시 뜨면 지킬 기록이 없다
-            Set<Long> users = new LinkedHashSet<>(handoffs.findUsersWithOpen(HandoffNeed.LOGIN));
-            users.addAll(handoffs.findUsersWithOpen(HandoffNeed.SIMPLE_AUTH));
-            for (Long userId : users) {
+            Set<BrowserKey> browsers = handoffs.findOpenOfNeeds(List.of(HandoffNeed.LOGIN, HandoffNeed.SIMPLE_AUTH)).stream().map(keys::of)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+            for (BrowserKey browserKey : browsers) {
+                Long userId = browserKey.userId();
                 Set<String> paymentTabs = handoffs.findOpenTabs(userId, List.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH));
-                int closed = driver.closeLeftLoginTabs(userId, paymentTabs);
+                int closed = driver.closeLeftLoginTabs(browserKey, paymentTabs);
                 if (closed > 0) {
                     log.info("closed left login tabs userId={} count={}", userId, closed);
                 }

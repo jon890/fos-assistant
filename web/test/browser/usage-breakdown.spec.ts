@@ -58,170 +58,172 @@ function breakdown(page: Page, project: string) {
   );
 }
 
-test("묶는 기준을 바꾸면 표가 그 축으로 바뀐다 @both", async ({
+test("사용량은 고른 축으로 묶고 하위 에이전트와 달라진 구간을 표 안에서 보인다 @both", async ({
   page,
 }, testInfo) => {
-  await replaceExecutions(page, [
-    {
-      agentCode: "browser",
-      model: "gpt-breakdown-big",
-      startedAt: thisMonthAt(1),
-      inputTokens: 1_000,
-      outputTokens: 500,
-      contextChars: 7_313,
-      estimatedCostMicros: 14_090_000,
-      actualCostMicros: null,
-    },
-    {
-      agentCode: "browser",
-      model: "gpt-breakdown-small",
-      startedAt: thisMonthAt(2),
-      inputTokens: 100,
-      outputTokens: 50,
-      contextChars: 570,
-      estimatedCostMicros: 60_000,
-      actualCostMicros: null,
-    },
-  ]);
-  await page.goto("/admin/usage");
-
-  const rows = breakdown(page, testInfo.project.name);
-  await expect(rows.getByText("브라우저 비서").first()).toBeVisible();
-  await expect(rows.getByText("gpt-breakdown-big")).toHaveCount(0);
-
-  await page.getByTestId("breakdown-axis").selectOption("model");
-
-  await expect(rows.getByText("gpt-breakdown-big")).toBeVisible();
-  await expect(rows.getByText("gpt-breakdown-small")).toBeVisible();
-});
-
-test("하위 에이전트가 있는 묶음은 건수를 따로 보인다 @both", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(60_000);
-  // 실행을 비우면 앞 검사의 자식 줄은 부모 실행과 이어지지 않아 세어지지 않는다.
-  await replaceExecutions(page, []);
-  const response = await page.request.post("/api/chat/stream", {
-    data: { text: "자식 완료 사건 없음 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-
-  // 토큰이 적힌 줄만 세므로 재조회가 한 주기 돌 때까지 다시 열어 본다.
-  await expect(async () => {
+  await test.step("묶는 기준을 바꾸면 표가 그 축으로 바뀐다", async () => {
+    await replaceExecutions(page, [
+      {
+        agentCode: "browser",
+        model: "gpt-breakdown-big",
+        startedAt: thisMonthAt(1),
+        inputTokens: 1_000,
+        outputTokens: 500,
+        contextChars: 7_313,
+        estimatedCostMicros: 14_090_000,
+        actualCostMicros: null,
+      },
+      {
+        agentCode: "browser",
+        model: "gpt-breakdown-small",
+        startedAt: thisMonthAt(2),
+        inputTokens: 100,
+        outputTokens: 50,
+        contextChars: 570,
+        estimatedCostMicros: 60_000,
+        actualCostMicros: null,
+      },
+    ]);
     await page.goto("/admin/usage");
+
+    const rows = breakdown(page, testInfo.project.name);
+    await expect(rows.getByText("브라우저 비서").first()).toBeVisible();
+    await expect(rows.getByText("gpt-breakdown-big")).toHaveCount(0);
+
+    await page.getByTestId("breakdown-axis").selectOption("model");
+
+    await expect(rows.getByText("gpt-breakdown-big")).toBeVisible();
+    await expect(rows.getByText("gpt-breakdown-small")).toBeVisible();
+  });
+
+  await test.step("하위 에이전트가 있는 묶음은 건수를 따로 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    test.setTimeout(60_000);
+    // 실행을 비우면 앞 검사의 자식 줄은 부모 실행과 이어지지 않아 세어지지 않는다.
+    await replaceExecutions(page, []);
+    const response = await page.request.post("/api/chat/stream", {
+      data: { text: "자식 완료 사건 없음 검사", agentCode: "browser" },
+    });
+    expect(response.ok()).toBeTruthy();
+
+    // 토큰이 적힌 줄만 세므로 재조회가 한 주기 돌 때까지 다시 열어 본다.
+    await expect(async () => {
+      await page.goto("/admin/usage");
+      await expect(
+        breakdown(page, testInfo.project.name).getByText("도우미 1건"),
+      ).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  });
+
+  await test.step("두 폭 모두에서 축별 표가 가로로 넘치지 않는다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await replaceExecutions(page, [
+      {
+        agentCode: "browser",
+        model: "아주-긴-모델-이름-gpt-breakdown-overflow-check",
+        runtimeFingerprint: "8c11aaaa1111",
+        startedAt: thisMonthAt(1),
+        inputTokens: 1_234_567,
+        outputTokens: 987_654,
+        contextChars: 1_234_567,
+        estimatedCostMicros: 14_090_000,
+        actualCostMicros: 14_090_000,
+      },
+      {
+        agentCode: "browser",
+        model: "아주-긴-모델-이름-gpt-breakdown-overflow-other",
+        runtimeFingerprint: "a3f2bbbb2222",
+        startedAt: thisMonthAt(3),
+        inputTokens: 2_345_678,
+        outputTokens: 876_543,
+        contextChars: 2_345_678,
+        estimatedCostMicros: 23_450_000,
+        actualCostMicros: 23_450_000,
+      },
+    ]);
+    await page.goto("/admin/usage");
+    await page.getByTestId("breakdown-axis").selectOption("model");
     await expect(
-      breakdown(page, testInfo.project.name).getByText("도우미 1건"),
-    ).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
-});
+      breakdown(page, testInfo.project.name).getByText("2,345,678").first(),
+    ).toBeVisible();
 
-test("지문이 하나뿐이면 무엇이 달라졌나 절을 그리지 않는다", async ({
-  page,
-}) => {
-  await replaceExecutions(page, [
-    {
-      agentCode: "browser",
-      runtimeFingerprint: "same-fingerprint",
-      startedAt: thisMonthAt(1),
-      inputTokens: 1_000,
-      outputTokens: 500,
-      contextChars: 600,
-      estimatedCostMicros: 50_000,
-      actualCostMicros: null,
-    },
-    {
-      agentCode: "browser",
-      runtimeFingerprint: "same-fingerprint",
-      startedAt: thisMonthAt(2),
-      inputTokens: 1_000,
-      outputTokens: 500,
-      contextChars: 620,
-      estimatedCostMicros: 60_000,
-      actualCostMicros: null,
-    },
-  ]);
-  await page.goto("/admin/usage");
-  await expect(page.getByTestId("breakdown-axis")).toBeVisible();
+    const width = testInfo.project.name === "mobile" ? 390 : 1280;
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  });
 
-  await page.goto("/admin/usage?tab=fingerprints");
-  await expect(
-    page.getByRole("navigation", { name: "사용량 탭" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("fingerprint-section")).toHaveCount(0);
-});
+  await test.step("지문이 하나뿐이면 무엇이 달라졌나 절을 그리지 않는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await replaceExecutions(page, [
+      {
+        agentCode: "browser",
+        runtimeFingerprint: "same-fingerprint",
+        startedAt: thisMonthAt(1),
+        inputTokens: 1_000,
+        outputTokens: 500,
+        contextChars: 600,
+        estimatedCostMicros: 50_000,
+        actualCostMicros: null,
+      },
+      {
+        agentCode: "browser",
+        runtimeFingerprint: "same-fingerprint",
+        startedAt: thisMonthAt(2),
+        inputTokens: 1_000,
+        outputTokens: 500,
+        contextChars: 620,
+        estimatedCostMicros: 60_000,
+        actualCostMicros: null,
+      },
+    ]);
+    await page.goto("/admin/usage");
+    await expect(page.getByTestId("breakdown-axis")).toBeVisible();
 
-test("지문이 둘이면 구간마다 실행당 평균을 보인다", async ({ page }) => {
-  await replaceExecutions(page, [
-    {
-      agentCode: "browser",
-      runtimeFingerprint: "8c11aaaa1111",
-      startedAt: thisMonthAt(1),
-      inputTokens: 1_000,
-      outputTokens: 500,
-      contextChars: 600,
-      estimatedCostMicros: 60_000,
-      actualCostMicros: null,
-    },
-    {
-      agentCode: "browser",
-      runtimeFingerprint: "a3f2bbbb2222",
-      startedAt: thisMonthAt(3),
-      inputTokens: 1_000,
-      outputTokens: 500,
-      contextChars: 900,
-      estimatedCostMicros: 100_000,
-      actualCostMicros: null,
-    },
-  ]);
-  await page.goto("/admin/usage?tab=fingerprints");
+    await page.goto("/admin/usage?tab=fingerprints");
+    await expect(
+      page.getByRole("navigation", { name: "사용량 탭" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("fingerprint-section")).toHaveCount(0);
+  });
 
-  const section = page.getByTestId("fingerprint-section");
-  await expect(
-    section.getByText("설정 구분값 a3f2bbbb…", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    section.getByText("0.1000 USD/실행", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    section.getByText("0.0600 USD/실행", { exact: true }),
-  ).toBeVisible();
-});
+  await test.step("지문이 둘이면 구간마다 실행당 평균을 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await replaceExecutions(page, [
+      {
+        agentCode: "browser",
+        runtimeFingerprint: "8c11aaaa1111",
+        startedAt: thisMonthAt(1),
+        inputTokens: 1_000,
+        outputTokens: 500,
+        contextChars: 600,
+        estimatedCostMicros: 60_000,
+        actualCostMicros: null,
+      },
+      {
+        agentCode: "browser",
+        runtimeFingerprint: "a3f2bbbb2222",
+        startedAt: thisMonthAt(3),
+        inputTokens: 1_000,
+        outputTokens: 500,
+        contextChars: 900,
+        estimatedCostMicros: 100_000,
+        actualCostMicros: null,
+      },
+    ]);
+    await page.goto("/admin/usage?tab=fingerprints");
 
-test("두 폭 모두에서 축별 표가 가로로 넘치지 않는다 @both", async ({
-  page,
-}, testInfo) => {
-  await replaceExecutions(page, [
-    {
-      agentCode: "browser",
-      model: "아주-긴-모델-이름-gpt-breakdown-overflow-check",
-      runtimeFingerprint: "8c11aaaa1111",
-      startedAt: thisMonthAt(1),
-      inputTokens: 1_234_567,
-      outputTokens: 987_654,
-      contextChars: 1_234_567,
-      estimatedCostMicros: 14_090_000,
-      actualCostMicros: 14_090_000,
-    },
-    {
-      agentCode: "browser",
-      model: "아주-긴-모델-이름-gpt-breakdown-overflow-other",
-      runtimeFingerprint: "a3f2bbbb2222",
-      startedAt: thisMonthAt(3),
-      inputTokens: 2_345_678,
-      outputTokens: 876_543,
-      contextChars: 2_345_678,
-      estimatedCostMicros: 23_450_000,
-      actualCostMicros: 23_450_000,
-    },
-  ]);
-  await page.goto("/admin/usage");
-  await page.getByTestId("breakdown-axis").selectOption("model");
-  await expect(
-    breakdown(page, testInfo.project.name).getByText("2,345,678").first(),
-  ).toBeVisible();
-
-  const width = testInfo.project.name === "mobile" ? 390 : 1280;
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(width);
+    const section = page.getByTestId("fingerprint-section");
+    await expect(
+      section.getByText("설정 구분값 a3f2bbbb…", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      section.getByText("0.1000 USD/실행", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      section.getByText("0.0600 USD/실행", { exact: true }),
+    ).toBeVisible();
+  });
 });
