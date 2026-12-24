@@ -2,10 +2,13 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
@@ -21,7 +24,6 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
@@ -32,6 +34,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
 import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -86,7 +89,8 @@ public class ConnectorHandoffs {
     private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-    private final ConnectorActionRoots actionRoots;
+    private final CardPlaceMessages places;
+    private final ExecutionAgentQuery trees;
     private final BrowserLogins logins;
     private final SimpleAuths simpleAuths;
     private final ConnectorActionRepository actionRows;
@@ -94,6 +98,7 @@ public class ConnectorHandoffs {
     private final PurchasePaymentExecutions payments;
     private final ProactiveCheckGuard checkGuard;
     private final HandoffOpenings openings;
+    private final HandoffLoginDisplays displays;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
 
@@ -119,7 +124,7 @@ public class ConnectorHandoffs {
         if (!action.passed() || !action.hermesTool().equals(request.hermesTool())) {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
-        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(actionRoots.ofExecutions(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
+        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
             // 비서 제안 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
             log.info("비서 제안 트리의 넘기기를 적지 않았다 actionId={}", action.id());
             return Optional.empty();
@@ -243,10 +248,10 @@ public class ConnectorHandoffs {
     @Transactional(readOnly = true)
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
-        Map<Long, Long> roots = actionRoots.ofExecutions(open.stream().map(ConnectorAction::originExecutionId).toList());
+        Map<Long, Long> answers = places.answersOrOriginsOf(open, ConnectorAction::originExecutionId);
         Set<Long> reopened = reopenedPayments(open);
         return open.stream().map(action -> {
-            HandoffView view = view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()));
+            HandoffView view = view(action, answers.get(action.originExecutionId()));
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
     }
@@ -269,7 +274,7 @@ public class ConnectorHandoffs {
         // 배포 전에 연 탭은 마침과 그만둠을 열린 카드로 해석한다. 기존 조회는 결과 종류와 범위를 유지한다.
         Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
         var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
-        var roots = actionRoots.ofExecutions(closed.stream().map(ConnectorAction::originExecutionId).toList());
+        var answers = places.answersOrOriginsOf(closed, ConnectorAction::originExecutionId);
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
@@ -278,10 +283,12 @@ public class ConnectorHandoffs {
             };
             String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
+            String site = ServiceConnectArgs.loginSiteOf(action).orElse(null);
+            String label = site == null ? null : LoginSites.name(site);
+            String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
-                null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
-                ServiceConnectArgs.loginSiteOf(action).map(LoginSites::name).orElse(null), reason,
-                action.loginReplacementId(), false);
+                null, null, answers.get(action.originExecutionId()), note, null,
+                label, reason, action.loginReplacementId(), false, LoginCardState.publishedName(shown, label));
         }).toList();
     }
 
@@ -303,6 +310,9 @@ public class ConnectorHandoffs {
         HandoffSite site = HandoffSite.of(action);
         // Control Plane 이 낸 넘기기의 탭 번호는 웹에 보내지 않는다. 사이트 이름을 탭 주소로 정할 것만 남겨 두고 HandoffViewSites 가 이름을 채운 뒤 비운다
         boolean hideTab = ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && !(site instanceof HandoffSite.Tab);
+        HandoffSite.Named named = site instanceof HandoffSite.Named found ? found : null;
+        String label = named == null ? null : LoginSites.name(named.site());
+        String shown = named == null ? null : displays.name(action, named.site());
         return new HandoffView(
             action.publicId(),
             ServiceConnectArgs.connectorOf(action),
@@ -315,7 +325,7 @@ public class ConnectorHandoffs {
             rootExecutionId,
             note(action),
             guide(action),
-            site instanceof HandoffSite.Named named ? LoginSites.name(named.site()) : null);
+            label).withPublishedName(label, shown);
     }
 
 
@@ -398,6 +408,19 @@ public class ConnectorHandoffs {
             return false;
         }
         return finishClosed(action, releaseTab, outcome);
+    }
+
+
+    /**
+     * 일을 그만두거나 놓으면서 열린 넘기기 하나를 닫는다. 결제 묶음에 든 넘기기면 묶음도 함께 정리한다({@link PaymentFlowHooks#abandoned}). 닫은 뒤 이어 갈 실행이
+     * 없을 때만 부른다. 사람이 단추로 마치거나 다른 넘기기가 대신하는 길은 {@link #close} 를 쓴다.
+     *
+     * @return 이 호출이 닫았으면 참
+     */
+    @Transactional
+    public boolean abandon(ConnectorAction action, boolean releaseTab, HandoffOutcome outcome) {
+        PaymentFlowHooks hooks = action.paymentRootId() == null ? null : paymentFlows.getIfAvailable();
+        return hooks == null ? close(action, releaseTab, outcome) : hooks.abandoned(action, releaseTab, outcome);
     }
 
 

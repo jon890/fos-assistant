@@ -491,6 +491,11 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
 
+# 모델의 마지막 답에서 비밀값을 가리는 자리와 그 함수다. 모델이 JSON 으로 답하는 칸의 이름이 여기에 걸리면 서버가 답을 읽지 못한다.
+ANSWER_REDACTION = ("agent/chat_completion_helpers.py", "_assistant_content_for_storage", "redact_assistant_reply")
+ANSWER_REDACTOR = ("agent.redact_phone_policy", "redact_assistant_reply")
+
+
 # fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
 # 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
 FOS_CTX_IMPORTS = {
@@ -669,6 +674,17 @@ MCP_CONNECT_LOGS = (
     ),
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp/handlers.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
+# 알림을 받으면 목록을 다시 읽어 같은 이름의 도구도 새 정의로 바꾼다. 재연결은 이미 등록한 도구의 정의를 바꾸지 않는다.
+MCP_LIST_CHANGED = ("tools/mcp/connection.py", {
+    "_make_message_handler": ("isinstance(payload, globals()['ToolListChangedNotification'])", "self._schedule_tools_refresh()"),
+    "_refresh_tools": ("_paginate_full_list(session.list_tools, 'tools', self.name)",
+                       "_registration._register_server_tools(self.name, self, self._config)"),
+})
+MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/connection.py", "_register_discovered_tools_if_needed", "if self._registered_tool_names:")
+# 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
+MCP_KEEPALIVE_SECONDS = ("tools/mcp/models.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
 # 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
 ACCOUNT_STATUS_VALUES = ("agent/credential_pool/entries.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})

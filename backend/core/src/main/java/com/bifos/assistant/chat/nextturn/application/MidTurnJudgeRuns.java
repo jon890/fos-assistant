@@ -10,16 +10,17 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.model.domain.ModelChoice;
-import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
-import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.MidTurnJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.ModelAskRuns;
+import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.application.port.JudgmentSessionCleanup;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -37,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,7 +66,7 @@ public class MidTurnJudgeRuns {
     private final MidTurnJudgeExecutions judgeExecutions;
     /** 실행 기록은 turn 을 돌리는 쪽과 빈 순환이 있어 부를 때 꺼낸다. */
     private final ObjectProvider<ExecutionRecorder> recorders;
-    private final AgentRuntimes runtimes;
+    private final ModelAskRuns asks;
     private final JudgmentSessionCleanup cleanup;
     private final Clock clock;
     private final BackgroundTasks backgroundTasks;
@@ -94,11 +96,11 @@ public class MidTurnJudgeRuns {
         }
         AgentExecution execution = prepared.execution();
         if (prepared.failure() != null) {
-            failQuietly(execution, prepared.failure());
+            asks.failQuietly(execution, prepared.failure());
             return new MidTurnJudged(MidTurnVerdict.failed(prepared.failure()), execution.id(), elapsed(started));
         }
         Agent judge = prepared.agent();
-        MidTurnVerdict verdict = submit(execution, judge, judge.runtimeTarget(), user, prepared.resolved(), input, listedCards);
+        MidTurnVerdict verdict = submit(execution, judge, user, prepared.resolved(), input, listedCards);
         return new MidTurnJudged(verdict, execution.id(), elapsed(started));
     }
 
@@ -129,19 +131,17 @@ public class MidTurnJudgeRuns {
 
 
     private MidTurnVerdict submit(
-        AgentExecution execution, Agent judge, RuntimeTarget target, CurrentUser user, ResolvedModelTier resolved, String input, Set<String> listedCards) {
+        AgentExecution execution, Agent judge, CurrentUser user, ResolvedModelTier resolved, String input, Set<String> listedCards) {
         ModelChoice choice = resolved.choice();
         ExecutionRecorder recorder = recorders.getObject();
-        String runId = null;
         try {
             if (resolved.category() == null) {
                 modelTiers.requireRunnable(user, judge, choice);
             }
-            RunCommand command = new RunCommand(target, input, instructions(), execution.hermesSessionId(), choice.provider(), choice.model(),
+            RunCommand command = new RunCommand(judge.runtimeTarget(), input, instructions(), execution.hermesSessionId(), choice.provider(), choice.model(),
                 choice.reasoningEffort(), List.of());
-            runId = runtimes.of(target).submit(command);
-            recorder.attachRunId(execution, runId);
-            RunResult result = await(command, runId);
+            RunResult result = asks.run(new ModelAsk(execution, command, RunWait.LOGIN_JUDGMENT, UnfinishedRun.STOP), runId -> {
+            }, waiting -> withinJudgeTimeout(execution, waiting));
             if (!result.succeeded()) {
                 recorder.fail(execution, judge, result, choice, "HERMES_ERROR");
                 return MidTurnVerdict.failed("HERMES_ERROR");
@@ -149,38 +149,36 @@ public class MidTurnJudgeRuns {
             // 답은 실행 줄에 적지 않는다. 사용량과 모델만 남긴다
             recorder.complete(execution, judge, result, choice);
             return MidTurnVerdict.parse(result.output(), listedCards);
-        } catch (TimeoutException ex) {
-            stopRun(target, runId);
-            failQuietly(execution, "TIMEOUT");
+        } catch (JudgeTimedOut ex) {
+            asks.failQuietly(execution, "TIMEOUT");
             return MidTurnVerdict.failed("TIMEOUT");
         } catch (RuntimeException ex) {
-            if (runId != null) {
-                stopRun(target, runId);
-            }
             String code = ex instanceof ApiException api ? api.code().name() : "HERMES_ERROR";
-            failQuietly(execution, code);
+            asks.failQuietly(execution, code);
             log.info("mid-turn judge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return MidTurnVerdict.failed("MODEL_HIDDEN".equals(code) || "MODEL_NOT_CONFIGURED".equals(code) ? code : "HERMES_ERROR");
         } finally {
-            if (runId != null) {
+            if (execution.hermesRunId() != null) {
                 cleanup.purgeNow(execution, judge);
             }
         }
     }
 
 
-    /** 판단 상한 안에서 결과를 기다린다. 넘으면 {@link TimeoutException} 이다. 런타임 쪽 한도(20초)는 그보다 길다. */
-    private RunResult await(RunCommand command, String runId) throws TimeoutException {
-        CompletableFuture<RunResult> waiting = new CompletableFuture<>();
-        backgroundTasks.start("mid-turn-judge-wait-" + runId, () -> {
+    /** 판단 상한 안에서 결과를 기다린다. 넘으면 {@link JudgeTimedOut} 이다. 런타임 쪽 한도(20초)는 그보다 길다. */
+    private RunResult withinJudgeTimeout(AgentExecution execution, Supplier<RunResult> waiting) {
+        CompletableFuture<RunResult> answer = new CompletableFuture<>();
+        backgroundTasks.start("mid-turn-judge-wait-" + execution.hermesRunId(), () -> {
             try {
-                waiting.complete(runtimes.of(command.target()).awaitCompletion(command, runId, RunWait.LOGIN_JUDGMENT));
+                answer.complete(waiting.get());
             } catch (RuntimeException ex) {
-                waiting.completeExceptionally(ex);
+                answer.completeExceptionally(ex);
             }
         });
         try {
-            return waiting.get(properties.current().judgeTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            return answer.get(properties.current().judgeTimeout().toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            throw new JudgeTimedOut(ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while waiting for the judge run", ex);
@@ -190,20 +188,11 @@ public class MidTurnJudgeRuns {
     }
 
 
-    private void stopRun(RuntimeTarget target, String runId) {
-        try {
-            runtimes.of(target).stop(target, runId);
-        } catch (RuntimeException ex) {
-            log.warn("mid-turn judge stop failed kind={}", ex.getClass().getSimpleName());
-        }
-    }
+    /** 판단 상한 안에 답이 오지 않았다. */
+    private static final class JudgeTimedOut extends RuntimeException {
 
-
-    private void failQuietly(AgentExecution execution, String code) {
-        try {
-            recorders.getObject().fail(execution, code);
-        } catch (RuntimeException ex) {
-            log.warn("mid-turn judge row fail failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
+        private JudgeTimedOut(Throwable cause) {
+            super(cause);
         }
     }
 

@@ -19,8 +19,8 @@ class ConnectorOfferValidationTest(ConnectorGateCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.offer = importlib.import_module(cls.plugin.__name__ + ".connector_offer_validation")
-        cls.guard = importlib.import_module(cls.plugin.__name__ + ".connector_guard")
+        cls.offer = importlib.import_module(cls.plugin.__name__ + ".connector.guard.offer_validation")
+        cls.guard = importlib.import_module(cls.plugin.__name__ + ".connector.guard.core")
         cls.prepare = importlib.import_module(cls.plugin.__name__ + ".connector_prepare")
         cls.cases = json.loads((REPO / "test/resources/offer-snapshot-v1.json").read_text())["cases"]
 

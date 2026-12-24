@@ -74,7 +74,7 @@ function RoomHeader({
       {presence === "shown" && face ? (
         <AssistantPresence
           data-testid="header-presence"
-          className="absolute inset-x-16 top-1"
+          className="absolute inset-x-[64px] top-1"
           look={face}
           title={assistantName}
           line={line}

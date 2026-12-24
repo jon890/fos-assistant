@@ -167,7 +167,7 @@ export function ProductOfferCard({
               href={snapshot.compare_url}
               target="_blank"
               rel="noreferrer noopener"
-              className="underline underline-offset-2 hover:text-foreground"
+              className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
               data-testid="product-offer-compare"
             >
               가격비교 보기
@@ -207,15 +207,15 @@ export function ProductOfferCard({
           <li
             key={other.url}
             data-testid="product-offer-other"
-            className="flex min-w-0 items-center justify-between gap-2 text-xs"
+            className="flex min-h-10 min-w-0 items-center justify-between gap-2 text-xs"
           >
             <a
               href={other.url}
               target="_blank"
               rel="noreferrer noopener"
-              className="truncate underline underline-offset-2"
+              className="touch-area min-w-0 underline underline-offset-2"
             >
-              {other.store}
+              <span className="block break-words">{other.store}</span>
             </a>
             <span className="shrink-0 text-muted-foreground">
               {won(other.price_krw)}
@@ -338,14 +338,14 @@ function SellerRow({
       data-testid="product-offer-seller"
       className="space-y-1 rounded-md border border-border p-2"
     >
-      <div className="flex min-w-0 items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <a
           href={seller.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="truncate text-sm underline underline-offset-2"
+          className="touch-area min-w-0 text-sm underline underline-offset-2"
         >
-          {seller.store}
+          <span className="block break-words">{seller.store}</span>
         </a>
         {seller.options_unknown ? (
           <span className="shrink-0 text-xs text-muted-foreground">
@@ -355,6 +355,7 @@ function SellerRow({
           <Button
             type="button"
             size="sm"
+            className="max-w-full whitespace-normal"
             disabled={!open || sending || total === null}
             data-testid="product-offer-choose"
             onClick={onChoose}

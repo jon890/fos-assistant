@@ -61,7 +61,6 @@ import {
 import { regenerateScenario } from "./scenarios/regenerate.ts";
 import { modelSelectionScenario } from "./scenarios/model-selection.ts";
 import { busyScenario } from "./scenarios/busy.ts";
-import { attentionScenario } from "./scenarios/attention.ts";
 import { chatAttachmentScenario } from "./scenarios/chat-attachment.ts";
 import { artifactScenario } from "./scenarios/artifact.ts";
 import {
@@ -208,8 +207,6 @@ const SCENARIOS: readonly Scenario[] = [
   busyScenario,
   // 실패한 turn 을 하나 남기고 가짜 Hermes 의 모양을 v0.23 으로 바꿨다 되돌린다. 사용량 합계를 세는 시나리오 뒤에 둔다.
   hermesV023RestartScenario,
-  // 실패한 turn 을 하나 더 남기므로 사용량 합계를 세는 시나리오 뒤에 둔다.
-  attentionScenario,
   // snapshot 플러그인을 붙인 에이전트를 만들고 지우며 끝에 Control Plane 을 다시 띄운다. turn 을 돌리므로 막힌 provider 보다 앞에 둔다.
   contentSnapshotSaveScenario,
   // 막힌 provider 를 만들어 두고 끝나므로 turn 을 돌리는 시나리오 가운데 마지막에 둔다. 앞 시나리오가 그 막힘에 걸리지 않게 한다.

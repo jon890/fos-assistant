@@ -2,9 +2,10 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
+import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +19,11 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
 
     /** 그 사용자의 버전 기록 가운데 그 까닭으로 시작하고 그 시각부터 남은 것의 수다. 하루 정리의 그날 알림이 코드 단계의 바뀜을 센다. */
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
+
+
+    /** 그 사용자의 그 종류 버전 가운데 까닭이 그 글로 끝나고 그 시각 뒤에 남은 첫 번째 것이다. 합쳐 지운 옛 key 가 어느 문서로 이어졌는지 지문으로 찾는다. */
+    Optional<MemoryRevision> findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithAndChangedAtAfterOrderByChangedAtAscIdMemoryIdAsc(
+        Long ownerUserId, MemoryChangeType changeType, String reason, Instant after);
 
 
     /** 공용 파일을 다른 원문으로 교체한 시각이다. 초기화 때는 이전 원문이 없다. */
@@ -68,11 +74,6 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     /** 지운 때가 {@code before} 이전인데 값이 아직 남은 버전의 기억 번호다. 시간 정리가 확정한다. */
     @Query("select distinct r.id.memoryId from MemoryRevision r where r.erasedAt <= :before and r.storedContent <> ''")
     List<Long> findErasedPendingMemoryIds(@Param("before") Instant before);
-
-
-    /** 그 사용자들이 주인인 버전 가운데 지운 값이 아직 남은 것의 기억 번호다. 관리자 확정이 쓴다. */
-    @Query("select distinct r.id.memoryId from MemoryRevision r where r.ownerUserId in :userIds and r.erasedAt is not null and r.storedContent <> ''")
-    List<Long> findErasedPendingMemoryIdsOf(@Param("userIds") Collection<Long> userIds);
 
 
     /** 사용자 정리 때 그 사용자가 주인이던 변경 이력을 모두 지운다. 그룹 기억의 이력은 주인이 비어 있어 남는다. */

@@ -30,13 +30,17 @@ import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
@@ -54,6 +58,12 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /**
+     * 한 단계도 하지 못했다는 답과 함께 오면 제출 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
+     * 때만 나온다. {@code TAKEN_OVER}, {@code STOPPED}, {@code COVERED} 는 누른 뒤에도 나올 수 있어 넣지 않는다.
+     */
+    private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
+        PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED);
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -396,10 +406,20 @@ public class BrowserPurchaseGrant {
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
         try {
-            var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            PageActResult result;
+            try {
+                result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            } catch (ApiException ex) {
+                // 사람이 쥐고 있다는 거절은 조작을 보내기 전에만 나온다. 누른 뒤 화면을 읽다 나온 것은 여기서 받지 않는다
+                notSent = ex.code() == ErrorCode.BROWSER_HUMAN_HELD;
+                throw ex;
+            }
             dialogs = result.toldDialogs();
-            if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
-                notSent = true;
+            notSent = result.done() == 0 && NOT_PRESSED.contains(result.status());
+            if (notSent && result.status() != PageActStatus.SCREEN_CHANGED) {
+                return outcome(caller, result).orElseThrow();
+            }
+            if (notSent) {
                 if (dialogs.open() != null) {
                     return outcome(caller, result).orElseThrow();
                 }

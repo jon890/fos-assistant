@@ -90,8 +90,8 @@ import {
 } from "../../scripts/lib/gradle-java.ts";
 import {
   LocalApiError,
+  waitForFirstAdmin,
   adminToken,
-  ensureBrowserGateway,
   restoreSandboxDefaults,
 } from "./api.ts";
 import {
@@ -1266,6 +1266,8 @@ function prepare(services: string[] = []): Record<string, string> {
     HERMES_DOCKERFILE_TAG:
       createHash("sha256")
         .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
+        // 이미지에 넣는 Claude Code 의 버전이다. 버전만 바꿔도 이미지를 다시 만든다
+        .update(readFileSync(join(LOCAL_DIR, "claude-code/package.json")))
         .digest("hex")
         .slice(0, 8) + (hermesNeedsRootImage(host) ? "-root" : ""),
     BROWSER_UID: String(host.browserUid),
@@ -1733,20 +1735,11 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   if (hermesStarted || backendStarted)
     await ensureMcpReady(logOffsets, hermesStarted);
   if (services.length === 0 || services.includes("backend") || backendStarted) {
-    const release = acquireLock(
-      "브라우저 중계 서명 비밀 준비",
-      join(PATHS.run, "browser-gateway.lock"),
-    );
     try {
-      if (await ensureBrowserGateway(adminToken()))
-        log("브라우저 중계 서명 비밀을 만들었다");
+      await waitForFirstAdmin(adminToken());
     } catch (error) {
       if (!(error instanceof LocalApiError)) throw error;
-      throw new StackError(
-        `브라우저 중계 서명 비밀 준비 실패. ${error.message}`,
-      );
-    } finally {
-      release();
+      throw new StackError(`첫 관리자 확인 실패. ${error.message}`);
     }
   }
   if (services.length === 0 || services.includes("backend"))

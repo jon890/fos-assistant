@@ -93,7 +93,8 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             return new SimpleAuthResult(REQUESTED);
         }
         try {
-            conversations.post(origin.conversationId(), "저장한 본인 정보로 " + LoginSites.name(verdict.site()) + " 간편인증을 요청했어요");
+            conversations.post(origin.conversationId(),
+                "저장한 본인 정보로 " + LoginSites.withAddress(LoginSites.name(verdict.site()), verdict.site()) + " 간편인증을 요청했어요");
         } catch (RuntimeException ex) {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }

@@ -22,7 +22,6 @@ import {
 import { serverNow } from "@/lib/server-clock";
 import { useAskExpired } from "./use-ask-expired";
 import type { TaskStopOutcome } from "./task-card-menu";
-import { touchTarget } from "./touch-target";
 
 /**
  * 계획 카드가 놓인 자리다. `open` 이면 단추를 누를 수 있고, `streaming` 이면 그 답이 아직 흐르는 중이라 단추를 막는다. `readonly` 는
@@ -225,13 +224,12 @@ function PlanButtons({
 }) {
   if (!onEdit && !onStop && !onStart) return null;
   return (
-    <div className="mt-2 flex flex-wrap justify-end gap-2">
+    <div className="mt-2 flex flex-wrap justify-end gap-x-2 gap-y-3">
       {onEdit ? (
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className={touchTarget}
           disabled={blocked}
           onClick={onEdit}
         >
@@ -243,7 +241,6 @@ function PlanButtons({
           type="button"
           variant="outline"
           size="sm"
-          className={touchTarget}
           disabled={busy}
           onClick={() => void onStop()}
         >
@@ -254,7 +251,6 @@ function PlanButtons({
         <Button
           type="button"
           size="sm"
-          className={touchTarget}
           disabled={blocked || !ready}
           onClick={() => void onStart()}
         >
@@ -397,8 +393,7 @@ function PlanQuestion({
               disabled={disabled}
               onClick={() => onChange(chip)}
               className={cn(
-                touchTarget,
-                "rounded-full border px-3 py-1 text-xs disabled:opacity-50",
+                "touch-area rounded-full border px-3 py-1 text-xs disabled:opacity-50",
                 picked
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-background hover:bg-muted",
@@ -418,7 +413,7 @@ function PlanQuestion({
         disabled={disabled}
         value={typed}
         onChange={(event) => onChange(event.target.value)}
-        className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+        className="h-(--control-height) w-full min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
       />
     </fieldset>
   );
