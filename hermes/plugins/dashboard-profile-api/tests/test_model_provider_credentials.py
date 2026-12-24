@@ -48,6 +48,12 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         super().setUp()
         self.declaration = json.loads(REPO_DECLARATION.read_text(encoding="utf-8"))
         self.provider = self.declaration["hermesProvider"]
+        self.listed = ("claude-haiku-5-5", "claude-sonnet-5-6")
+        self.reader = support.StubModelReader(*self.listed)
+        sources = mock.patch.dict(sys.modules[self.plugin.__name__ + ".model_providers"].MODEL_SOURCES,
+                                  {"claude-code": self.reader})
+        sources.start()
+        self.addCleanup(sources.stop)
         base = pathlib.Path(self.tmp.name).resolve()
         source_root = base / "provider-plugins"
         self.source = source_root / self.declaration["plugin"]
@@ -79,11 +85,20 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         return self.request(PATH, "DELETE", token=token, body=body, full_response=True)
 
     def image_check(self, profile="alice", token="valid"):
-        body = {"profile": profile, "provider": self.provider, "model": self.declaration["models"][0]["id"]}
+        body = {"profile": profile, "provider": self.provider, "model": self.listed[0]}
         return self.request(PATH + "/image-check", "POST", token=token, body=body, full_response=True)
 
     def profile_config(self):
         return yaml.safe_load((self.home / "config.yaml").read_text(encoding="utf-8"))
+
+    def listed_declaration(self):
+        """요청 처리가 내부 함수에 넘기는, 모델 목록을 더한 선언이다."""
+        return sys.modules[self.plugin.__name__ + ".model_providers"]._with_models(self.declaration)
+
+    def vision_models(self):
+        """사진 지원을 표시한 모델이다."""
+        models = self.profile_config().get("providers", {}).get(self.provider, {}).get("models", {})
+        return {name for name, value in models.items() if value.get("supports_vision") is True}
 
     def env(self):
         return (self.home / ".env").read_text(encoding="utf-8")
@@ -129,9 +144,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         login = pathlib.Path(settings["claude_config_dir"])
         self.assertEqual(login.parent, self.home)
         self.assertTrue(login.is_dir())
-        models = self.profile_config()["providers"][self.provider]["models"]
-        self.assertEqual({name for name, value in models.items() if value == {"supports_vision": True}},
-                         {model["id"] for model in self.declaration["models"]})
+        self.assertEqual(self.vision_models(), set(self.listed))
         self.assertEqual(self.profile_config()["model"]["provider"], "openai-codex")
         self.assertIn("OTHER_SETTING=kept\n", self.env())
         self.assertIn("%s=%s\n" % (self.declaration["credential"]["env"], TOKEN), self.env())
@@ -230,43 +243,68 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual(self.delete().body["changed"], False)
         self.assertEqual(self.delete(profile="nobody").body["changed"], False)
 
-    def redeclare_first_model(self, new_id):
-        """선언의 첫 모델 id 를 바꾸고 끝나면 되돌린다. 바꾸기 전 id 를 답한다."""
-        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
-        path = module.DECLARATION_ROOT / self.declaration["id"] / "provider.json"
-        original = path.read_text(encoding="utf-8")
-        self.addCleanup(path.write_text, original, encoding="utf-8")
-        declared = json.loads(original)
-        old_id = declared["models"][0]["id"]
-        declared["models"][0]["id"] = new_id
-        path.write_text(json.dumps(declared), encoding="utf-8")
-        return old_id
-
-    def test_put_drops_models_that_left_the_declaration(self):
-        """선언에서 빠진 모델의 사진 지원 표시는 다음 쓰기가 지우고, 사람이 더한 key 는 남는다"""
+    def test_put_drops_models_that_left_the_list(self):
+        """목록에서 빠진 모델의 사진 지원 표시는 다음 쓰기가 지우고, 사람이 더한 key 는 남는다"""
         self.put()
-        old_id = self.redeclare_first_model("claude-next-1")
-        kept_id = self.declaration["models"][1]["id"]
+        old_id, kept_id = self.listed
+        self.reader.set("claude-next-1", kept_id)
         config = self.profile_config()
         config["providers"][self.provider]["models"][old_id]["context_length"] = 1000
         self.set_config(providers=config["providers"])
 
         self.assertTrue(self.put().body["changed"])
 
-        models = self.profile_config()["providers"][self.provider]["models"]
-        self.assertEqual(models[old_id], {"context_length": 1000})
-        self.assertEqual(models["claude-next-1"], {"supports_vision": True})
-        self.assertEqual(models[kept_id], {"supports_vision": True})
+        self.assertEqual(self.vision_models(), {"claude-next-1", kept_id})
+        self.assertEqual(self.profile_config()["providers"][self.provider]["models"][old_id], {"context_length": 1000})
         self.assertFalse(self.put().body["changed"])
 
-    def test_delete_drops_models_that_left_the_declaration(self):
-        """선언의 모델이 바뀐 뒤 지워도 앞서 쓴 모델 항목이 설정에 남지 않는다"""
-        self.put()
-        self.redeclare_first_model("claude-next-1")
+    def test_delete_drops_models_that_left_the_list(self):
+        """목록의 모델이 바뀐 뒤 지워도 앞서 쓴 모델 항목이 설정에 남지 않는다"""
+        self.put(models=["claude-opus-5-5"])
+        self.reader.set("claude-next-1")
 
         self.assertTrue(self.delete().body["changed"])
 
         self.assertNotIn("providers", self.profile_config())
+
+    def test_put_marks_tier_models_outside_the_list(self):
+        """단계가 쓰는 모델은 목록에 없어도 사진 지원을 표시하고, 단계에서 빠지면 지운다"""
+        self.assertTrue(self.put(models=["claude-opus-5-5", self.listed[0]]).body["changed"])
+        self.assertEqual(self.vision_models(), {"claude-opus-5-5", *self.listed})
+        self.assertFalse(self.put(models=["claude-opus-5-5", self.listed[0]]).body["changed"])
+
+        self.assertTrue(self.put(models=[]).body["changed"])
+        self.assertEqual(self.vision_models(), set(self.listed))
+
+    def test_put_ignores_model_order(self):
+        """단계 모델이나 읽은 목록의 순서만 달라지면 다시 쓰지 않고 changed 를 거짓으로 답한다"""
+        self.reader.set("claude-next-1", "claude-next-2")
+        self.assertTrue(self.put(models=["claude-opus-5-5", "claude-opus-4-1"]).body["changed"])
+
+        self.assertFalse(self.put(models=["claude-opus-4-1", "claude-opus-5-5"]).body["changed"])
+
+        self.reader.set("claude-next-2", "claude-next-1")
+        self.assertFalse(self.put(models=["claude-opus-5-5", "claude-opus-4-1"]).body["changed"])
+
+    def test_put_keeps_marks_while_the_list_is_unread(self):
+        """목록을 읽지 못한 동안 쓴 토큰이 앞서 표시한 모델의 사진 지원을 지우지 않고, 다시 읽으면 빠진 모델만 지운다"""
+        self.put()
+        self.reader.set(read=False)
+
+        self.assertTrue(self.put(revision="r2", models=["claude-opus-5-5"]).body["changed"])
+        self.assertEqual(self.vision_models(), {"claude-opus-5-5", *self.listed})
+
+        self.reader.set("claude-next-1")
+        self.put(revision="r2")
+        self.assertEqual(self.vision_models(), {"claude-next-1"})
+
+    def test_put_rejects_bad_models(self):
+        """모델 이름의 목록이 아닌 값은 거절하고 profile 에 아무것도 쓰지 않는다"""
+        for value in ("claude-opus-5-5", None, [1], [""], ["a\nb"], ["a" * 201], ["a"] * 65):
+            self.assertEqual(self.put(models=value).status_code, 400, value)
+        self.assertNotIn(TOKEN, self.env())
+        body = {"profile": "alice", "provider": self.declaration["id"], "models": []}
+        self.assertEqual(self.request(PATH, "DELETE", token="valid", body=body), 400)
 
     def test_delete_works_after_the_declaration_is_gone(self):
         self.put()
@@ -406,7 +444,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.gateway_answers(None)
 
         def registered(home, provider, changed, stopped):
-            module._delete("alice", self.declaration["id"], self.declaration)
+            module._delete("alice", self.declaration["id"], self.listed_declaration())
             return False
 
         with mock.patch.object(loading, "registered", registered):
@@ -429,7 +467,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.gateway_answers(None)
 
         def registered(home, provider, changed, stopped):
-            module._apply("alice", self.declaration, OTHER_TOKEN, "r2")
+            module._apply("alice", self.listed_declaration(), OTHER_TOKEN, "r2")
             return False
 
         with mock.patch.object(loading, "registered", registered), \
@@ -453,10 +491,10 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
 
         async def scenario():
             lock = asyncio.Lock()
-            await module._put_and_check("alice", self.declaration, TOKEN, "r1", lock)
+            await module._put_and_check("alice", self.listed_declaration(), TOKEN, "r1", lock)
             self.assertTrue(await asyncio.to_thread(replacing.wait, 5))
             async with lock:
-                await asyncio.to_thread(module._delete, "alice", self.declaration["id"], self.declaration)
+                await asyncio.to_thread(module._delete, "alice", self.declaration["id"], self.listed_declaration())
                 deleted.set()
             await loading._CHECKS["alice", self.provider].task
 
@@ -493,9 +531,9 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
 
         async def scenario():
             lock = asyncio.Lock()
-            await module._put_and_check("alice", self.declaration, TOKEN, "r1", lock)
+            await module._put_and_check("alice", self.listed_declaration(), TOKEN, "r1", lock)
             self.assertTrue(await asyncio.to_thread(replacing.wait, 5))
-            await module._delete_and_stop("alice", self.declaration["id"], self.declaration, lock)
+            await module._delete_and_stop("alice", self.declaration["id"], self.listed_declaration(), lock)
             self.assertTrue(await asyncio.to_thread(replaced.wait, 5))
 
         self.put()
@@ -520,7 +558,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         async def scenario():
             lock = asyncio.Lock()
             request = asyncio.create_task(
-                module._delete_and_stop("alice", self.declaration["id"], self.declaration, lock))
+                module._delete_and_stop("alice", self.declaration["id"], self.listed_declaration(), lock))
             self.assertTrue(await asyncio.to_thread(deleting.wait, 5))
             loading.start("alice", self.home, self.provider, False, None, restarted=True)
             check = loading._CHECKS["alice", self.provider]

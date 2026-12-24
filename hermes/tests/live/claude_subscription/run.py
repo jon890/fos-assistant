@@ -24,7 +24,9 @@ import yaml
 
 
 HERMES = Path(__file__).resolve().parents[3]
-DECLARATION = json.loads((HERMES / "model-providers/claude-subscription/provider.json").read_text())
+# 제품은 모델 목록을 설치된 Claude Code 에서 읽어 선언에 더한다. 여기서는 정한 목록을 더한다.
+DECLARATION = {**json.loads((HERMES / "model-providers/claude-subscription/provider.json").read_text()),
+               "models": [{"id": "claude-sonnet-5-6"}, {"id": "claude-opus-5-6"}], "modelsRead": True}
 PROVIDER = DECLARATION["hermesProvider"]
 MODEL = "sonnet"
 REPLY = "fixture reply"
@@ -248,7 +250,7 @@ def check(root, plugin_source, proxy, calls):
     auxiliary_client()
     api = credentials()
     logins = {}
-    failing = ("rate_limit", "billing_error", "authentication_failed")
+    failing = ("rate_limit", "billing_error", "authentication_failed", "model_not_found", "model_unsupported")
     for profile in ("unlinked", "removed", "reserve", "unknown", "configured-vision", "text-mode", "unsupported", "native",
                     "shared", "noplugin", *failing):
         directory = home / "profiles" / profile
@@ -322,9 +324,9 @@ def check(root, plugin_source, proxy, calls):
         unknown = run(live, "unknown")
         assert unknown["status"] == "completed" and REPLY in str(unknown), unknown
         assert turns(logins["unknown"])
-        # 한도, 결제, 인증 실패는 실패로 끝나고 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는다(스펙 REQ7, REQ20).
+        # 한도, 결제, 인증, 모델 거절은 실패로 끝나고 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는다(스펙 REQ7, REQ20).
         external_before_failures = len(calls)
-        for profile, kind in zip(failing, ("QUOTA", "BILLING", "AUTH")):
+        for profile, kind in zip(failing, ("QUOTA", "BILLING", "AUTH", "MODEL_REJECTED", "MODEL_REJECTED")):
             failed = run(live, profile)
             assert failed["status"] == "failed" and failure_kind(failed)[0] == kind, failed
         assert calls[external_before_failures:] == [], calls[external_before_failures:]
