@@ -931,7 +931,7 @@ class BrowserLoginsTest {
 
         LoginCardState refused = logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET).shownOn("example.com"));
 
-        assertThat(refused).as("같은 칸에 까닭만 더한다").isEqualTo(asked.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
+        assertThat(refused).as("같은 칸에 까닭만 더한다").isEqualTo(asked.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED, "naver.com"));
         assertThat(savedValues).isEmpty();
         assertThat(logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET).shownOn("naver.com")).notice()).isEqualTo("saved");
     }

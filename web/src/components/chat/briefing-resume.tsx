@@ -1,5 +1,6 @@
 "use client";
 
+import { AnswerPlaceProvider } from "./answer-links";
 import {
   createContext,
   useCallback,
@@ -38,23 +39,32 @@ export function useResume(): ResumeBriefing | null {
 }
 
 /**
- * 메시지 목록의 답 줄에 넘기는 두 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`)와 아침 브리핑의 [이어 하기] 다
- * (resume-yesterday 설계 「화면(PR2)」). 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
+ * 메시지 목록의 답 줄에 넘기는 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`), 아침 브리핑의 [이어 하기]
+ * (resume-yesterday 설계 「화면(PR2)」), 답 안의 대화 링크가 갈 자리(`AnswerPlaceProvider`)다. 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
  * 단추를 그리지 않는다.
  */
 export function AnswerRowContexts({
   todos,
   resume,
+  conversationId,
+  onOpenPlace,
   children,
 }: {
   todos: Parameters<typeof ResultTodosProvider>[0]["value"];
   resume: ResumeBriefing | null;
+  conversationId: string | null;
+  onOpenPlace(messageId: number): void;
   children: ReactNode;
 }) {
   return (
     <ResultTodosProvider value={todos}>
       <BriefingResumeContext.Provider value={resume}>
-        {children}
+        <AnswerPlaceProvider
+          conversationId={conversationId}
+          onOpen={onOpenPlace}
+        >
+          {children}
+        </AnswerPlaceProvider>
       </BriefingResumeContext.Provider>
     </ResultTodosProvider>
   );
@@ -89,10 +99,8 @@ export function useResumeBriefing(
 /** 선택 카드가 든 답을 받지 않았으면 주변을 받아 열고 그 답과 카드로 간다 */
 function answerOpener(pages: MessagePaging) {
   return (id: number, askIndex: number | null) => {
-    void pages.openMessage({ messageId: id }).then((loaded) => {
-      if (!loaded) return;
-      pages.jumpTo(id);
-      if (askIndex !== null) seekAskCard(id, askIndex);
+    void pages.moveTo({ messageId: id }, { notify: false }).then((result) => {
+      if (result === "moved" && askIndex !== null) seekAskCard(id, askIndex);
     });
   };
 }
