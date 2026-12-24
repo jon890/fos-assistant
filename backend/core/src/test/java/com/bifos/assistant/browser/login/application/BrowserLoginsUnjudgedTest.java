@@ -94,7 +94,7 @@ class BrowserLoginsUnjudgedTest {
     void setUp() {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        cards = BrowserLoginsTest.cards(driver, saved, clock);
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {

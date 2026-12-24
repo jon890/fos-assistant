@@ -13,7 +13,6 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -30,7 +29,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -90,7 +88,6 @@ class McpBrowserPageReadTest {
     private final UserBrowserRevival browsers = mock(UserBrowserRevival.class);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
-    private final EarlierLoginCards earlierLogins = mock(EarlierLoginCards.class);
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
@@ -207,17 +204,14 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("같은 사이트를 다시 열면 앞 대화 차례의 로그인 카드를 먼저 정리하고 남은 로그인 잠금을 확인한다")
-    void checksEarlierCardBeforeLoginHold() {
+    @DisplayName("로그인 잠금이 기다려도 풀리지 않으면 화면을 열지 않고 다시 부르라고 답한다")
+    void heldLoginDoesNotOpenScreen() {
         String url = "https://shop.example.com/";
         BrowserKey browserKey = caller.browserKey();
         when(tabs.loginInProgress(browserKey)).thenReturn(true);
         assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
             .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
         verify(tabs).awaitLoginReleased(browserKey);
-        var order = inOrder(earlierLogins, tabs);
-        order.verify(earlierLogins).siteUsed(execution, url);
-        order.verify(tabs).loginInProgress(browserKey);
         verify(tabs, never()).open(any(), any(), any(), anyBoolean(), any());
     }
 
@@ -1042,7 +1036,7 @@ class McpBrowserPageReadTest {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
-            earlierLogins, loginGuard, TestBrowserScopes.none(),
+            loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages);
     }
 

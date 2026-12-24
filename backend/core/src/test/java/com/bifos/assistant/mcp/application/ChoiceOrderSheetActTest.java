@@ -31,7 +31,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
@@ -111,7 +110,7 @@ class ChoiceOrderSheetActTest {
         var trail = mock(TaskKnowledgeTrail.class);
         var guard = mock(LoginScreenGuard.class);
         var pages = new BrowserWorkPages();
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites, mock(EarlierLoginCards.class),
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages);
         shows(true, "[필수] 결제 대행 서비스 약관 동의");

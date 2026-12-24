@@ -897,12 +897,21 @@ function fakeWindows(
   const session = {
     send: async (
       method: string,
-      params?: { name: string; requestId: string },
+      params?: {
+        name: string;
+        requestId: string;
+        patterns?: { urlPattern: string }[];
+      },
     ) => {
       if (method === "Runtime.addBinding") hooks.onBinding?.(params!.name);
       if (method.startsWith("Fetch."))
+        // 문서 요청을 멈춰 세우는 켜기와, 아무 주소도 멈추지 않는 끄기를 나눠 적는다
         calls.push(
-          params?.requestId ? method + " " + params.requestId : method,
+          params?.requestId
+            ? method + " " + params.requestId
+            : params?.patterns?.[0].urlPattern === "*"
+              ? "guard on"
+              : "guard off",
         );
       return method === "Page.getFrameTree"
         ? { frameTree: { frame: { id: "frame" } } }
@@ -1119,11 +1128,11 @@ test("여는 항목 누르기는 이동을 끊는 장치와 새 창 감시를 �
     afterUrl: URL_NOW,
   });
   assert.deepEqual(calls, [
-    "Fetch.enable",
+    "guard on",
     "watch",
     "click",
     "unwatch",
-    "Fetch.disable",
+    "guard off",
   ]);
 });
 
@@ -1174,10 +1183,10 @@ test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 �
     DeadlineExceeded,
   );
   assert.deepEqual(calls.toSorted(), [
-    "Fetch.disable",
-    "Fetch.enable",
     "click",
     "drop",
+    "guard off",
+    "guard on",
     "unwatch",
     "watch",
   ]);
@@ -3221,7 +3230,9 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
     ],
   );
   assert.equal(events.listenerCount("Runtime.bindingCalled"), 0);
-  assert.equal(events.listenerCount("Fetch.requestPaused"), 0);
+  // 끄기 직전에 시작해 늦게 멈춘 제출에도 답하되, 누르기가 끝난 뒤라 보내지 않는다
+  request("late", "POST", url);
+  assert.equal(calls.at(-1), "Fetch.failRequest late");
 });
 
 test(

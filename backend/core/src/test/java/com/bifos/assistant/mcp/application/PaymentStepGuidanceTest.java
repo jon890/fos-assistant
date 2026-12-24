@@ -46,7 +46,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
@@ -504,7 +503,7 @@ class PaymentStepGuidanceTest {
             var guard = mock(LoginScreenGuard.class);
             var pages = new BrowserWorkPages();
             var requests = mock(BrowserTabRequests.class);
-            tools = new McpBrowserTabTools(control, tabs, requests, sites, frames, null, access, grant, logs, trail, ownedSites, mock(EarlierLoginCards.class), guard,
+            tools = new McpBrowserTabTools(control, tabs, requests, sites, frames, null, access, grant, logs, trail, ownedSites, guard,
                 TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
                 RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages);
             if (state.page == BLOCKED) {

@@ -335,7 +335,8 @@ public class McpTaskKnowledgeWrites {
             return switch (sent) {
                 case STORED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. 그 전에는 이 사용자에게만 돌아온다.");
                 case STORED_NOT_RETURNED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. "
-                    + "이 사용자가 막혔던 글이거나, 관리자가 버린 적이 있거나, 읽은 뒤 공용 절이 바뀌어서 그 전에는 이 사용자에게도 돌아오지 않는다. 그때까지 공용 절을 따른다.");
+                    + "이 사용자가 막혔던 글이거나, 관리자가 버린 적이 있거나, 이 제안의 바탕이 된 공용 절이 지금과 달라서 그 전에는 이 사용자에게도 돌아오지 않는다. 그때까지 공용 절을 따른다. "
+                    + "공용 절이 바뀐 때는 task_knowledge_read 로 지금 절을 읽고도 같은 길이 맞으면 다시 낸다.");
                 case EVALUATION -> Part.done("이 실행의 공용 제안은 저장하지 않았다.");
                 case ALREADY_ACCEPTED -> Part.done("같은 제안이 이미 처리됐다. 지금 공용 절을 따른다.");
                 case NOT_ALLOWED -> Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행은 그 사이트에서 일하지 않았고, 바깥 글을 읽었거나 사용자가 직접 시킨 실행이 아니다.",

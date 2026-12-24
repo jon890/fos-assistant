@@ -51,7 +51,7 @@ const readPage = (
   loginScreen,
 ) => {
   const parts = screenParts();
-  const { visible, selector, labelText, above, holds, topAt, blockOf } = parts;
+  const { visible, selector, above, holds, topAt, blockOf } = parts;
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;

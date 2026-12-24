@@ -107,7 +107,7 @@ test("잘린 JSON, 누락 결과, 기동 실패가 다른 shard 의 실패 집�
     return report();
   });
   assert.deepEqual(
-    failures.map((failure: any) => failure.file),
+    failures.map((failure: { file: string }) => failure.file),
     ["shard-1-setup", "shard-2-setup", "shard-3-setup", "chat.spec.ts"],
   );
   assert.equal(failures[2].error, "Error: 전역 설정 실패");
@@ -127,7 +127,7 @@ test("failure 와 timed_out 만 이슈로 모으고 취소와 건너뜀은 모�
     throw new Error("missing");
   });
   assert.deepEqual(
-    failures.map((failure: any) => failure.file),
+    failures.map((failure: { file: string }) => failure.file),
     ["shard-2-setup", "shard-5-setup"],
   );
   assert.deepEqual(
@@ -198,21 +198,37 @@ test("공개 오류에서 주소, 절대 경로, 인증값, 인용값을 제거�
   assert.throws(() => collectFailures(absolute, "mobile"));
 });
 
+/** 이슈 게시가 GitHub API 에 보내는 본문이다. */
+type LabelBody = { name: string; color: string; description: string };
+type CommentBody = { body: string };
+type IssueBody = { title: string; labels: string[]; body: string };
+
 test("동일 spec 은 열린 이슈에 재발 횟수를 남기고 실행 재시도는 중복 게시하지 않는다", async () => {
-  const issues: any[] = [];
-  const comments: any[] = [];
+  const issues: (IssueBody & { number: number })[] = [];
+  const comments: CommentBody[] = [];
   const posts: string[] = [];
-  let labels: any[] = [];
-  const api = async (method: string, path: string, body?: any) => {
+  let labels: LabelBody[] = [];
+  const api = async (
+    method: string,
+    path: string,
+    body?: LabelBody | CommentBody | IssueBody,
+  ) => {
     if (method === "GET") {
       if (path.includes("/labels?")) return labels;
       if (path.includes("/comments?")) return [...comments];
       return [...issues];
     }
     posts.push(path);
-    if (path.endsWith("/labels")) labels = [body];
-    if (path.endsWith("/comments")) comments.push(body);
+    if (path.endsWith("/labels")) {
+      assert.ok(body && "name" in body);
+      labels = [body];
+    }
+    if (path.endsWith("/comments")) {
+      assert.ok(body && "body" in body);
+      comments.push(body);
+    }
     if (path.endsWith("/issues")) {
+      assert.ok(body && "title" in body);
       const issue = { ...body, number: issues.length + 1 };
       issues.push(issue);
       return issue;
