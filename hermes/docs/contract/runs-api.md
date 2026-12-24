@@ -466,6 +466,10 @@ Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-090
 
 가짜 Hermes 는 허용된 플러그인 도구 호출을 위 모양(`run_id`, `timestamp`, 시작의 인자 `preview`, 완료의 결과 `preview`)으로 흘린다. 완료의 `preview` 는 실제 Hermes 와 다르다. 실제로는 빈 문자열이라, 이 값에 기대는 동작은 가짜 Hermes 테스트를 통과해도 운영에서 돌지 않는다.
 
+### 마지막 답의 비밀값을 가린다
+
+Hermes 는 모델의 마지막 답을 저장하고 돌려주기 전에 `"password": 4` 처럼 비밀값 이름이 붙은 JSON 값을 숫자여도 `"***"` 로 바꾼다([`_assistant_content_for_storage`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/chat_completion_helpers.py#L1542)). 모델이 JSON 으로 답하는 칸에는 `password`, `secret`, `token` 같은 이름을 쓰지 않는다. 도구 인자와 도구 결과의 칸은 이름으로 가리지 않는다. `hermes/tests/contract/test_answer_redaction_contract.py` 와 백엔드의 `ModelAnswerFieldNamesTest` 가 지킨다.
+
 ### session 을 지우는 경로
 
 API server 가 `DELETE /api/sessions/{session_id}` 를 연다([`_handle_delete_session`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server.py#L2622)).

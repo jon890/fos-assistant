@@ -62,9 +62,7 @@ public class StubHermesRunsClient implements HermesRunsClient {
 
     /** 세션 조회가 답할 값이다. 비어 있으면 읽지 못한 것으로 본다. */
     private volatile SessionRuntime sessionRuntime;
-
-    /** 세션 조회가 답하기 직전에 부른다. */
-    private volatile Runnable beforeSessionAnswer = () -> {
+    private volatile Runnable onSessionRuntime = () -> {
     };
 
     private final List<SessionLookup> sessionLookups = new CopyOnWriteArrayList<>();
@@ -160,9 +158,9 @@ public class StubHermesRunsClient implements HermesRunsClient {
     }
 
 
-    /** 세션 조회가 답하기 직전에 이 일을 한다. 조회하는 동안의 트랜잭션이나 그 사이 끝난 실행을 볼 때 쓴다. */
-    public void beforeSessionAnswer(Runnable action) {
-        this.beforeSessionAnswer = action;
+    /** 세션 조회를 받을 때마다 부른 스레드에서 돌린다. */
+    public void onSessionRuntime(Runnable action) {
+        this.onSessionRuntime = action;
     }
 
 
@@ -307,7 +305,7 @@ public class StubHermesRunsClient implements HermesRunsClient {
         beforeAwait = () -> {
         };
         sessionRuntime = null;
-        beforeSessionAnswer = () -> {
+        onSessionRuntime = () -> {
         };
         sessionLookups.clear();
         subagentUsageLookups.clear();
@@ -461,7 +459,7 @@ public class StubHermesRunsClient implements HermesRunsClient {
             sessionRuntimeProfiles.put(sessionId, profileName);
         }
         sessionLookups.add(new SessionLookup(apiBaseUrl, profileName, sessionId));
-        beforeSessionAnswer.run();
+        onSessionRuntime.run();
         return sessionRuntime;
     }
 

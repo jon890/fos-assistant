@@ -31,7 +31,7 @@ export function HeldWaitNote({
         <Link
           data-testid="held-wait-link"
           href={`/chat/${conversationId}`}
-          className="font-medium text-foreground underline underline-offset-2"
+          className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-2"
         >
           그 대화 열기
         </Link>

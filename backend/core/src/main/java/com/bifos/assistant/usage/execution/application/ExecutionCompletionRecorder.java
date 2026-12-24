@@ -11,6 +11,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import java.time.Clock;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -69,6 +70,21 @@ public class ExecutionCompletionRecorder {
         outputs.record(execution, outputText);
         return finish(execution, served, result.usage(),
             () -> execution.markSucceeded(served.provider(), served.model(), clock.instant(), result.sessionId()));
+    }
+
+
+    /**
+     * 끝난 실행을 SUCCEEDED 로 갱신하며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 대화 turn 의 답이 쓴다.
+     *
+     * <p>세션 조회(HTTP)는 트랜잭션을 열기 전에, 새 연결을 쓰는 작업 기록 정리는 커밋한 뒤에 한다. 트랜잭션 안에서 하면 끝나는 turn 마다 DB 연결을
+     * 오래 쥐거나 둘씩 쓴다. 이미 열린 트랜잭션 안에서 부르지 않는다.
+     */
+    public <T> T completeWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        SessionRuntime served = served(execution, agent, result, requested);
+        execution.attachRunId(result.runId());
+        return finishWith(execution, served, result.usage(),
+            () -> execution.markSucceeded(served.provider(), served.model(), clock.instant(), result.sessionId()), together);
     }
 
 
@@ -141,9 +157,28 @@ public class ExecutionCompletionRecorder {
     }
 
 
+    /** 실행을 취소로 남기며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 나머지는 {@link #completeWith} 와 같다. 결과를 받지 못했으면 {@code result} 는 null 이다. */
+    public <T> T cancelWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        if (result == null) {
+            return finishWith(
+                execution, requestedModel(execution), null, () -> execution.markCancelled(clock.instant()), together);
+        }
+        SessionRuntime served = served(execution, agent, result, requested);
+        execution.attachRunId(result.runId());
+        return finishWith(execution, served, result.usage(),
+            () -> execution.markCancelled(served.provider(), served.model(), clock.instant()), together);
+    }
+
+
     /** 이미 적은 토큰을 보존하며 실행을 취소로 남긴다. */
     public AgentExecution cancel(AgentExecution execution) {
         return finish(execution, requestedModel(execution), null, () -> execution.markCancelled(clock.instant()));
+    }
+
+
+    private AgentExecution finish(AgentExecution execution, SessionRuntime served, TokenUsage reported, Runnable mark) {
+        return finishWith(execution, served, reported, mark, Function.identity());
     }
 
 
@@ -156,16 +191,20 @@ public class ExecutionCompletionRecorder {
      * @param served 금액을 셀 provider 와 모델
      * @param reported Hermes 가 준 전체 사용량. 받지 못했으면 null
      * @param mark 종료 상태로 옮기는 일
+     * @param together 저장한 실행을 받아 같은 트랜잭션에서 더 적을 일
      */
-    private AgentExecution finish(AgentExecution execution, SessionRuntime served, TokenUsage reported, Runnable mark) {
-        return finished(transactions.execute(status -> {
+    private <T> T finishWith(
+        AgentExecution execution, SessionRuntime served, TokenUsage reported, Runnable mark, Function<AgentExecution, T> together) {
+        T written = transactions.execute(status -> {
             executions.lockById(execution.id()).ifPresent(locked -> {
                 settlement.close(locked, served.provider(), served.model(), reported);
                 execution.settled(locked.costBasis(), locked.tokens(), locked.cost());
             });
             mark.run();
-            return executions.save(execution);
-        }));
+            return together.apply(executions.save(execution));
+        });
+        finished(execution);
+        return written;
     }
 
 
@@ -179,13 +218,12 @@ public class ExecutionCompletionRecorder {
      * 끝난 실행에서 hook 결과가 오지 않은 작업 기록 줄을 결과 모름으로 채운다(ADR-20261203 / work-log). 새 트랜잭션에서 하고, 실패해도 실행
      * 마무리는 그대로 남긴다. 실행 기록은 실패해도 남긴다.
      */
-    private AgentExecution finished(AgentExecution execution) {
+    private void finished(AgentExecution execution) {
         try {
             workLogs.settleUnfinished(execution.id());
         } catch (RuntimeException ex) {
             log.warn("끝난 실행의 작업 기록 결과를 채우지 못했다 executionId={} reason={}", execution.id(), ex.getClass().getSimpleName());
         }
-        return execution;
     }
 
 
