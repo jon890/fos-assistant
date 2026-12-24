@@ -155,6 +155,13 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /** {@code since} 뒤에 그 사이트의 저장한 로그인으로 로그인을 마쳤는가. 값을 풀지 않고 사이트 기록의 마지막 시각만 본다. */
+    public boolean usedSince(Long userId, String site, Instant since) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().flatMap(row -> row.readHistory().days().stream())
+            .anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
+    }
+
+
     /** 저장한 값이 바뀐 사건이다. 사용과 실패는 값을 바꾸지 않는다. */
     private static final Set<SavedLoginEvent> CHANGES = Set.of(SavedLoginEvent.SAVED, SavedLoginEvent.REPLACED, SavedLoginEvent.DELETED);
 

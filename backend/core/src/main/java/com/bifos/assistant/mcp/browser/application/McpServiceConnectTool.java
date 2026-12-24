@@ -179,7 +179,7 @@ public class McpServiceConnectTool {
         Object site = body.get("site");
         if (tab instanceof String tabId && site instanceof String siteName && !siteName.isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), siteName);
-            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, siteName);
+            runFrames.record(caller.browserKey(), caller.originExecution().treeRootId(), tabId, siteName);
         }
     }
 

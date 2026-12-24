@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -67,15 +68,33 @@ public class LoginCardReopens {
             .filter(found -> found.handoff() != null && found.handoff().need() == HandoffNeed.LOGIN && found.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED)
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
         // 만료, 일 그만두기와 같은 사용자 잠금이라 차례로 처리된다
-        Opened opened = subtasks.locked(user.id(), now -> open(card, now));
-        if (opened == Opened.ALREADY) {
-            return;
+        var opened = new AtomicReference<Opened>();
+        try {
+            subtasks.locked(user.id(), now -> {
+                opened.set(open(card, now));
+                return opened.get();
+            });
+            if (opened.get() == Opened.ALREADY) {
+                return;
+            }
+            // 비서의 카드를 함께 기다리던 하위 작업도 되살아났을 수 있다
+            scheduler.schedule(user.id());
+            if (opened.get() == Opened.ASSISTANT) {
+                continueConversation(user, card);
+            }
+        } catch (RuntimeException ex) {
+            // 이 요청이 연 카드만 되돌린다. "여는 중" 이 남으면 사용자가 다시 누를 수 없다
+            if (opened.get() == Opened.ASSISTANT) {
+                giveBack(card);
+            }
+            throw ex;
         }
-        // 비서의 카드를 함께 기다리던 하위 작업도 되살아났을 수 있다
-        scheduler.schedule(user.id());
-        if (opened == Opened.ASSISTANT) {
-            continueConversation(user, card);
-        }
+    }
+
+
+    /** 이어 가지 못한 카드를 다시 누를 수 있게 되돌린다. */
+    private void giveBack(ConnectorAction card) {
+        move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENABLE);
     }
 
 
@@ -86,7 +105,7 @@ public class LoginCardReopens {
         }
         boolean ofSubtask = states.ofSubtask(observed);
         List<Long> rows = states.rows(observed).stream().map(DelegatedSubtask::id).toList();
-        if (!LoginCardDispatch.REOPENABLE.equals(state) || ofSubtask && rows.isEmpty()) {
+        if (!LoginCardDispatch.REOPENABLE.equals(state) || ofSubtask && rows.isEmpty() || states.siteBlocked(observed)) {
             log.info("login card reopen refused handoffId={} state={}", observed.publicId(), state);
             throw new ApiException(ErrorCode.BROWSER_LOGIN_NOT_REOPENABLE, "the login card cannot be reopened");
         }
@@ -100,16 +119,10 @@ public class LoginCardReopens {
 
     /** 같은 대화에서 카드가 있던 답을 이어 간다. 대화가 답하는 중이거나 배포 중이면 끝날 때까지 미룬다. */
     private void continueConversation(CurrentUser user, ConnectorAction card) {
-        Runnable giveBack = () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENABLE);
         var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.INSTRUCTION,
             () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED), null,
             () -> move(card, LoginCardDispatch.REOPENED, LoginCardDispatch.REOPENABLE));
-        try {
-            continuation.resumeWhenIdle(request, giveBack);
-        } catch (RuntimeException ex) {
-            giveBack.run();
-            throw ex;
-        }
+        continuation.resumeWhenIdle(request, () -> giveBack(card));
     }
 
 

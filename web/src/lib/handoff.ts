@@ -79,6 +79,16 @@ export type Handoff = {
   reopen?: LoginReopen | null;
 };
 
+/** 만든 차례로 놓은 넘기기다. 서버는 최신 것부터 주는데, 대화에서는 오래된 카드가 위에 온다. */
+export function handoffsInOrder<T extends Pick<Handoff, "createdAt">>(
+  handoffs: readonly T[],
+): T[] {
+  // 시각이 같으면 서버 차례의 반대가 만든 차례다.
+  return handoffs
+    .toReversed()
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
+
 /**
  * 사용자가 넘기라고 해서 넘긴 카드의 한 줄(`note`)이다. 새 종류 없이 이 글로 그 카드를 알아본다. Control Plane 의
  * `ControlPlaneApprovals.USER_ASKED_NOTE` 와 같아야 한다.

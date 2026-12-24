@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -220,12 +221,12 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean then, boolean start) {
-        var opened = tabs.navigate(user.id(), url, start);
+        var opened = tabs.navigate(BrowserTurnKeys.browser(origin), url, start);
         if (opened.isEmpty()) {
             return status(BROWSER_STOPPED);
         }
         String tab = opened.get().id();
-        Optional<LoginPage> page = pages.settle(user.id(), tab);
+        Optional<LoginPage> page = pages.settle(BrowserTurnKeys.browser(origin), tab);
         if (page.isPresent()) {
             Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url(), then);
             if (moved.isPresent()) {
@@ -234,14 +235,14 @@ class ServiceConnects implements ServiceConnectRequests {
         }
         Map<String, Object> body;
         // 로그인 화면인지는 모델의 첫 판단이 정한다. 판단이 실패하면 비서가 그 탭을 읽고 로그인 화면이면 알림 도구를 부른다(in-chat-login 설계 「PR9 비서의 로그인 알림」)
-        var check = page.isEmpty() ? null : pages.screen(user.id(), origin.id(), origin.treeRootId(), tab, false);
+        var check = page.isEmpty() ? null : pages.screen(BrowserTurnKeys.browser(origin), origin.id(), origin.treeRootId(), tab, false);
         if (check == null || check.verdict() != ScreenVerdict.LOGIN) {
             connectTabs.remember(user.id(), origin.id(), tab, site, then);
             body = status(NOT_LOGIN_PAGE);
         } else if (!check.https()) {
             body = status(INVALID_URL);
         } else {
-            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then);
+            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then, check.siteBlocked());
             body = status(requested.status());
             if (requested.cardId() != null) {
                 body.put(requested.is(BrowserLoginRequests.SITE_CHANGE_PENDING) ? "cardId" : "handoff_id", requested.cardId().toString());
@@ -270,14 +271,14 @@ class ServiceConnects implements ServiceConnectRequests {
             log.warn("service connect moved check failed kind={}", ex.getClass().getSimpleName());
             body = status(UNAVAILABLE);
         }
-        close(user, tab);
+        close(origin, tab);
         return Optional.of(body);
     }
 
 
     /** 이 연결 요청이 연 탭을 닫는다. 공개 웹이 아닌 주소로 옮겨 간 탭도 닫아야 하므로 일반 닫기(그런 탭을 건너뜀)가 아니라 연 쪽이 회수하는 길을 쓴다. */
-    private void close(CurrentUser user, String tab) {
-        leftTabs.close(user.id(), tab, clock.instant());
+    private void close(AgentExecution origin, String tab) {
+        leftTabs.close(BrowserTurnKeys.browser(origin), tab, clock.instant());
     }
 
 
