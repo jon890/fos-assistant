@@ -893,6 +893,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: DELETE /api/v1/admin/people/{id}/purge-schedule
+  /api/v1/admin/people/{id}/daily-quota:
+    put:
+      tags:
+      - admin
+      operationId: changeDailyQuota
+      description: 공용 계정으로 쓰는 하루 한도를 바꾼다. 다음에 읽을 때부터 새 한도다. 아직 들어온 적이 없는 사람은 400 으로 거절한다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDailyQuotaRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/people/{id}/daily-quota
   /api/v1/admin/quality/checks:
     get:
       tags:
@@ -3610,7 +3643,7 @@ components:
       type: object
       required:
         [id, email, displayName, hermesProfile, enabled, joined, lastLoginAt, lastConversationAt,
-         purgeScheduledAt, evaluation]
+         purgeScheduledAt, evaluation, dailyQuota]
       properties:
         id:
           type: integer
@@ -3639,6 +3672,37 @@ components:
           format: date-time
         evaluation:
           type: boolean
+        dailyQuota:
+          $ref: '#/components/schemas/DailyQuotaView'
+    DailyQuotaView:
+      type: object
+      nullable: true
+      description: 오늘 공용 계정으로 쓴 금액과 하루 한도다. 아직 들어온 적이 없는 사람은 null 이다. 오늘은 서비스 시간대의 0시부터 다음 0시까지다. 금액은 API 가격으로 환산한 백만분의 1달러 단위다
+      required: [usedMicros, limitMicros, defaultLimit, unpricedCount]
+      properties:
+        usedMicros:
+          type: integer
+          format: int64
+        limitMicros:
+          type: integer
+          format: int64
+        defaultLimit:
+          type: boolean
+          description: 관리자가 따로 정하지 않아 서버 설정의 기본값을 쓰면 참이다
+        unpricedCount:
+          type: integer
+          format: int64
+          description: 금액을 확인하지 못해 0원으로 센 실행과 하위 에이전트의 수다
+    ChangeDailyQuotaRequest:
+      type: object
+      required: [limitMicros]
+      properties:
+        limitMicros:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 백만분의 1달러 단위의 하루 한도다. null 이면 서버 설정의 기본값으로 되돌린다
     CatalogRefreshView:
       type: object
       required: [status, refreshedAt]
@@ -4987,7 +5051,7 @@ components:
           $ref: '#/components/schemas/CatalogView'
     ProviderView:
       type: object
-      required: [provider, name, models, reasoning]
+      required: [provider, name, models, reasoning, unpricedModels]
       properties:
         provider:
           type: string
@@ -5002,6 +5066,12 @@ components:
           description: 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원이다. Hermes 가 밝히지 않은 값은 UNKNOWN 이다
           additionalProperties:
             $ref: '#/components/schemas/ReasoningCapability'
+        unpricedModels:
+          type: array
+          nullable: true
+          description: models 가운데 가격을 몰라 하루 한도에서 0원으로 세는 모델이다. 가격표를 읽지 못해 판단할 수 없으면 null 이다
+          items:
+            type: string
     ReasoningCapability:
       type: object
       required: [support, disable]
