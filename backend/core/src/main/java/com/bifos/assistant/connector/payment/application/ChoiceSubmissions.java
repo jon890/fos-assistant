@@ -80,6 +80,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
 
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void requireReady(AgentExecution caller) {
+        offers.approved(caller).ifPresent(approved -> checks.require(caller, approved.choice()));
+    }
+
+
+    @Override
     public String checkOrders(AgentExecution caller) {
         return checks.request(caller);
     }

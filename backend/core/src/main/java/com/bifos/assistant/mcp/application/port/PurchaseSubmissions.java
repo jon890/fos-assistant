@@ -27,17 +27,25 @@ public interface PurchaseSubmissions {
     final class ConfigurationMismatch extends RuntimeException {
     }
 
-    /** 승인한 뒤 주문서를 사람에게 넘겼다. 사람이 거기서 이미 결제했을 수 있어 그 승인으로는 보내지 않는다. */
-    final class HandedAfterApproval extends RuntimeException {
+    /** 승인한 뒤 사람에게 넘긴 화면 때문에 아직 이어 가거나 제출할 수 없다. */
+    abstract sealed class NotReady extends RuntimeException permits HandedAfterApproval, HandoffOpen, OrdersUnchecked {
     }
 
-    /** 승인한 뒤 일반 카드로 넘긴 화면을 사람이 아직 돌려주지 않았다. */
-    final class HandoffOpen extends RuntimeException {
+    /** 마지막 승인보다 나중에 주문서를 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 그 승인으로는 보내지 않는다. */
+    final class HandedAfterApproval extends NotReady {
     }
 
-    /** 승인한 뒤 일반 카드로 넘긴 화면을 돌려받고 주문 내역을 아직 확인하지 않았다. {@link #checkOrders} 로 확인을 시작한다. */
-    final class OrdersUnchecked extends RuntimeException {
+    /** 승인한 뒤 넘긴 화면을 사람이 아직 돌려주지 않았다. */
+    final class HandoffOpen extends NotReady {
     }
+
+    /** 구매를 맡긴 뒤 넘긴 화면을 돌려받고 주문 내역을 아직 확인하지 않았다. {@link #checkOrders} 로 확인을 시작한다. */
+    final class OrdersUnchecked extends NotReady {
+    }
+
+
+    /** 승인한 구매의 화면을 제출 표시 없이 조작해도 되는지 본다. 누르는 단추가 결제 단추인지 서버는 모르므로 {@link #claim} 과 같은 기록을 본다. */
+    void requireReady(AgentExecution caller) throws NotReady;
 
 
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);

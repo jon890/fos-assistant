@@ -935,6 +935,50 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    /** submission 없이 purchase=true 로 같은 단추를 누른다. */
+    private boolean pressWithoutSubmission() {
+        return click(null, false);
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 넘긴 주문서를 돌려받았으면 제출 표시 없이 purchase=true 로 단추를 눌러도 결제를 보내지 않는다")
+    void doesNotPressWithoutSubmissionAfterSheetReturned() {
+        approvedOnTab();
+        wrapped();
+
+        assertThat(pressWithoutSubmission()).isFalse();
+        assertThat(refusal).contains("이미 결제했을 수 있어");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 일반 카드로 넘긴 화면을 돌려받았으면 제출 표시 없는 조작도 내역을 확인한 뒤에만 이어 간다")
+    void checksOrdersBeforePressingWithoutSubmission() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+
+        assertThat(pressWithoutSubmission()).isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(pressWithoutSubmission()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사람이 주문서에서 결제한 뒤 새로 승인한 구매는 제출 표시 없는 준비 조작을 막지 않는다")
+    void newApprovalKeepsPreparing() {
+        wrapped();
+        clock.advance(Duration.ofMinutes(1));
+        approvedOnTab();
+
+        assertThat(pressWithoutSubmission()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
     @Test
     @DisplayName("누르지 못해 서버가 다시 준비한 구매는 새 승인이 아니어서 그 사이 돌려받은 주문서가 있으면 결제하지 않는다")
     void preparingAgainIsNotApproval() {
