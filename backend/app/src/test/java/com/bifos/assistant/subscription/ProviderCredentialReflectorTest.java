@@ -2,6 +2,7 @@ package com.bifos.assistant.subscription;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -23,8 +24,11 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -58,9 +62,16 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,8 +80,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 개인 구독 토큰을 에이전트 profile 에 쓰고 지우는 반영과 맞추기 주기를 본다(Claude 구독 설계 「토큰 반영」, 스펙 REQ4, REQ11, REQ12, REQ13).
@@ -85,6 +96,9 @@ class ProviderCredentialReflectorTest {
     private static final String TOKEN = "sk-ant-oat01-" + "ReflectorSyntheticTokenOnly_abc";
     private static final Instant NOW = Instant.parse("2026-12-03T01:00:00Z");
     private static final ModelProviderCredentialWrite WRITTEN = new ModelProviderCredentialWrite(true, false, null);
+
+    @Autowired
+    ModelSettingStore modelSettings;
 
     @Autowired
     ProviderCredentialStore store;
@@ -151,7 +165,7 @@ class ProviderCredentialReflectorTest {
         when(profiles.putCredential(anyString(), anyString(), anyString(), anyString())).thenReturn(WRITTEN);
         declare(true);
         reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profiles, agents, executions,
-            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false));
+            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false), users, modelSettings);
         owner = user();
         Long other = user();
         first = agent(owner, AgentVisibility.PRIVATE);
@@ -184,6 +198,36 @@ class ProviderCredentialReflectorTest {
         verify(profiles).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
         verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
         assertThat(output.getAll()).doesNotContain(TOKEN.substring(13));
+    }
+
+
+    @Test
+    @DisplayName("새 plugin 의 선언이면 관리자가 단계를 저장한 뒤 토큰과 함께 단계의 모델을 다시 보내고, 토큰이 없는 사용자의 profile 은 건드리지 않는다")
+    void sendsTierModelsAfterAdminSaves() throws Exception {
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
+            PROVIDER, "개인 구독", "개인 구독 이름", "personal-sub-provider", List.of(), List.of(), true, null, null, List.of(),
+            new ModelProviderDeclaration.ModelCatalog(true, "1.0.0", null, null));
+        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
+        when(profiles.putCredential(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn(WRITTEN);
+        saveToken(owner);
+        String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "model-a", null));
+        tiers.set(1, new ModelSetting.Stop(ModelTier.MEDIUM, null, "model-b", "low"));
+        tiers.set(2, new ModelSetting.Stop(ModelTier.HIGH, null, "model-a", "high"));
+        ModelSetting before = modelSettings.read(1L);
+        try {
+            modelSettings.update(1L, current -> current.withPersonal(PROVIDER, new ModelSetting.PersonalCategory(true, tiers)));
+
+            reflector.onPersonalModelsChanged(new PersonalModelsChanged(1L));
+            ((TrackingBackgroundTasks)backgroundTasks).awaitIdle(Duration.ofSeconds(10));
+
+            verify(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision, List.of("model-a", "model-b"));
+            verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
+            verify(profiles, never()).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
+        } finally {
+            modelSettings.update(1L, current -> before);
+        }
     }
 
 
@@ -478,6 +522,202 @@ class ProviderCredentialReflectorTest {
         verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
         verify(profiles).deleteCredential(shared.hermesProfile(), PROVIDER);
         assertThat(store.read(owner).isEmpty()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("두 사용자가 함께 저장해도 서로 다른 에이전트를 네 개까지만 한꺼번에 쓰고, 모두 쓴 뒤에 끝난다")
+    void writesDifferentAgentsTogetherUpToTheLimit() throws Exception {
+        Long other = someoneElses.ownerUserId();
+        for (int added = 0; added < 2; added++) {
+            agent(owner, AgentVisibility.PRIVATE);
+        }
+        for (int added = 0; added < 3; added++) {
+            agent(other, AgentVisibility.PRIVATE);
+        }
+        saveToken(owner);
+        saveToken(other);
+        AtomicInteger running = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        List<String> written = Collections.synchronizedList(new ArrayList<>());
+        // 넷이 함께 들어와야 풀린다. 차례로 쓰면 시간이 다 돼 쓰기가 실패한다.
+        CyclicBarrier four = new CyclicBarrier(4);
+        doAnswer(call -> {
+            most.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                four.await(10, TimeUnit.SECONDS);
+                // 상한이 없으면 나머지 넷이 이 사이에 들어온다.
+                Thread.sleep(100);
+                written.add(call.getArgument(0));
+                return WRITTEN;
+            } finally {
+                running.decrementAndGet();
+            }
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+
+        Thread mine = backgroundTasks.start("test-save-owner", () -> reflector.reflectOwner(owner));
+        Thread theirs = backgroundTasks.start("test-save-other", () -> reflector.reflectOwner(other));
+        mine.join();
+        theirs.join();
+
+        assertThat(most).hasValue(4);
+        assertThat(written).hasSize(8).doesNotHaveDuplicates().doesNotContain(shared.hermesProfile());
+    }
+
+
+    @Test
+    @DisplayName("한 profile 의 쓰기가 실패해도 나머지에는 쓰고 토큰은 입력됨으로 남으며, 다음 맞추기가 실패한 profile 에 다시 쓴다")
+    void failedWriteDoesNotStopOthersAndIsRetried() {
+        saveToken(owner);
+        String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
+        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"))
+            .when(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision);
+
+        reflector.reflectOwner(owner);
+
+        verify(profiles).putCredential(second.hermesProfile(), PROVIDER, TOKEN, revision);
+        assertThat(reflector.appliedRevision(first.id(), PROVIDER)).isNull();
+        assertThat(reflector.appliedRevision(second.id(), PROVIDER)).isEqualTo(revision);
+        assertThat(store.read(owner).find(PROVIDER).orElseThrow().state()).isEqualTo(CredentialState.ACTIVE);
+
+        doReturn(WRITTEN).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+        reflector.reconcileAll();
+        assertThat(reflector.appliedRevision(first.id(), PROVIDER)).isEqualTo(revision);
+    }
+
+
+    @Test
+    @DisplayName("토큰 지우기는 항목을 못 쓰게 바꾸고, profile 사본을 모두 지우고, 마지막에 항목을 지우는 차례를 지킨다")
+    void removalKeepsItsOrder() {
+        saveToken(owner);
+        List<CredentialState> seen = Collections.synchronizedList(new ArrayList<>());
+        doAnswer(call -> {
+            ProviderCredential item = store.read(owner).find(PROVIDER).orElseThrow();
+            assertThat(item.sealed()).isNull();
+            seen.add(item.state());
+            return null;
+        }).when(profiles).deleteCredential(anyString(), anyString());
+
+        store.markRemoving(owner, PROVIDER);
+        reflector.reflectOwner(owner);
+
+        assertThat(seen).containsExactly(CredentialState.REMOVING, CredentialState.REMOVING, CredentialState.REMOVING);
+        assertThat(store.read(owner).find(PROVIDER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("저장이 profile 에 쓰는 도중 토큰을 지우면 마지막에 한 지우기가 남아 모든 사본과 항목이 사라진다")
+    void removalDuringSaveWins() throws Exception {
+        Map<String, String> copies = profileCopies();
+        CountDownLatch writingFirst = new CountDownLatch(1);
+        CountDownLatch secondWritten = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch firstDeleted = new CountDownLatch(1);
+        CountDownLatch secondDeleted = new CountDownLatch(1);
+        saveToken(owner);
+        doAnswer(call -> {
+            if (first.hermesProfile().equals(call.getArgument(0))) {
+                writingFirst.countDown();
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            copies.put(call.getArgument(0), call.getArgument(3));
+            if (second.hermesProfile().equals(call.getArgument(0))) {
+                secondWritten.countDown();
+            }
+            return WRITTEN;
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+        doAnswer(call -> {
+            copies.remove(call.<String>getArgument(0));
+            countDown(call.getArgument(0), firstDeleted, secondDeleted);
+            return null;
+        }).when(profiles).deleteCredential(anyString(), anyString());
+
+        Thread save = backgroundTasks.start("test-save", () -> reflector.reflectOwner(owner));
+        assertThat(writingFirst.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondWritten.await(10, TimeUnit.SECONDS)).isTrue();
+        store.markRemoving(owner, PROVIDER);
+        Thread removal = backgroundTasks.start("test-remove", () -> reflector.reflectOwner(owner));
+        // 지우기가 둘째까지 왔어도, 첫째는 앞선 쓰기가 끝날 때까지 기다린다.
+        assertThat(secondDeleted.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(firstDeleted.await(300, TimeUnit.MILLISECONDS)).isFalse();
+        release.countDown();
+        save.join();
+        removal.join();
+
+        assertThat(copies).isEmpty();
+        assertThat(store.read(owner).find(PROVIDER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("지우기가 profile 사본을 지우는 도중 새 토큰을 저장하면 마지막에 저장한 토큰이 남는다")
+    void saveDuringRemovalWins() throws Exception {
+        Map<String, String> copies = profileCopies();
+        saveToken(owner);
+        reflector.reflectOwner(owner);
+        assertThat(copies).containsOnlyKeys(first.hermesProfile(), second.hermesProfile());
+        CountDownLatch deletingFirst = new CountDownLatch(1);
+        CountDownLatch secondDeleted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch firstWritten = new CountDownLatch(1);
+        CountDownLatch secondWritten = new CountDownLatch(1);
+        doAnswer(call -> {
+            if (first.hermesProfile().equals(call.getArgument(0))) {
+                deletingFirst.countDown();
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            copies.remove(call.<String>getArgument(0));
+            if (second.hermesProfile().equals(call.getArgument(0))) {
+                secondDeleted.countDown();
+            }
+            return null;
+        }).when(profiles).deleteCredential(anyString(), anyString());
+        doAnswer(call -> {
+            copies.put(call.getArgument(0), call.getArgument(3));
+            countDown(call.getArgument(0), firstWritten, secondWritten);
+            return WRITTEN;
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+
+        store.markRemoving(owner, PROVIDER);
+        Thread removal = backgroundTasks.start("test-remove", () -> reflector.reflectOwner(owner));
+        assertThat(deletingFirst.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondDeleted.await(10, TimeUnit.SECONDS)).isTrue();
+        saveToken(owner);
+        String latest = store.read(owner).find(PROVIDER).orElseThrow().revision();
+        Thread save = backgroundTasks.start("test-save", () -> reflector.reflectOwner(owner));
+        // 저장이 둘째까지 왔어도, 첫째는 앞선 지우기가 끝날 때까지 기다린다.
+        assertThat(secondWritten.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(firstWritten.await(300, TimeUnit.MILLISECONDS)).isFalse();
+        release.countDown();
+        removal.join();
+        save.join();
+
+        ProviderCredential current = store.read(owner).find(PROVIDER).orElseThrow();
+        assertThat(current.state()).isEqualTo(CredentialState.ACTIVE);
+        assertThat(current.revision()).isEqualTo(latest);
+        assertThat(copies).containsOnly(Map.entry(first.hermesProfile(), latest), Map.entry(second.hermesProfile(), latest));
+    }
+
+
+    private void countDown(String profile, CountDownLatch forFirst, CountDownLatch forSecond) {
+        if (first.hermesProfile().equals(profile)) {
+            forFirst.countDown();
+        } else if (second.hermesProfile().equals(profile)) {
+            forSecond.countDown();
+        }
+    }
+
+
+    /** 대시보드 plugin 대역이 profile 마다 들고 있는 토큰 번호다. 쓰면 바꾸고 지우면 뺀다. */
+    private Map<String, String> profileCopies() {
+        Map<String, String> copies = new ConcurrentHashMap<>();
+        doAnswer(call -> {
+            copies.put(call.getArgument(0), call.getArgument(3));
+            return WRITTEN;
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+        doAnswer(call -> copies.remove(call.<String>getArgument(0))).when(profiles).deleteCredential(anyString(), anyString());
+        return copies;
     }
 
 

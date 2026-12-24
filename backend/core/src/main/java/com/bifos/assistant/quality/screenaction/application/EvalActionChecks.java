@@ -1,19 +1,15 @@
 package com.bifos.assistant.quality.screenaction.application;
 
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
-import com.bifos.assistant.followup.application.dto.ConfirmCardState;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,7 +19,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
- * 묶음을 읽을 때 차례 동작, 문항 준비, 동작 결과 기대의 칸을 검사한다(docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」, 「문항 준비」).
+ * 묶음을 읽을 때 차례 동작과 문항 준비의 칸을 검사한다(docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」, 「문항 준비」).
  * 틀리면 묶음 읽기와 같은 문구의 {@link IllegalStateException} 으로 기동을 멈춘다.
  */
 @Component
@@ -132,44 +128,6 @@ public class EvalActionChecks {
             if (!valid || !keys.add(item.documentKey())) {
                 throw invalid(name, "question " + question.id() + " prepares task knowledge that the write tool would refuse or repeats a key");
             }
-        }
-    }
-
-
-    /** 동작 결과 판정은 그 결과를 만드는 동작이 문항에 있어야 한다. 없으면 판정이 늘 미달이거나 뜻이 없다. */
-    public void expect(String name, EvalQuestion question, EvalExpect expect) {
-        if (expect.followUpConfirm() != null
-            && Arrays.stream(ConfirmCardState.values()).noneMatch(state -> state.name().equals(expect.followUpConfirm()))) {
-            throw invalid(name, "question " + question.id() + " expects an unknown follow-up confirm state " + expect.followUpConfirm());
-        }
-        if (expect.taskKnowledge() != null && !ARCHIVED.equals(expect.taskKnowledge()) && !MERGED.equals(expect.taskKnowledge())) {
-            throw invalid(name, "question " + question.id() + " expects an unknown task knowledge result " + expect.taskKnowledge());
-        }
-        if (expect.browserOwner() != null && Arrays.stream(BrowserOwner.values()).noneMatch(owner -> owner.name().equals(expect.browserOwner()))) {
-            throw invalid(name, "question " + question.id() + " expects an unknown browser owner " + expect.browserOwner());
-        }
-        // answerIfAsked 도 열린 질문 카드에 답하는 동작을 실행한다.
-        if (question.turns().stream().noneMatch(EvalTurn::answerIfAsked)) {
-            requireAction(name, question, expect.askResumed(), EvalActionType.ASK_ANSWER, "askResumed");
-        }
-        // 다시 시도도 그 줄을 확인한다
-        if (question.turns().stream().noneMatch(turn -> turn.has(EvalActionType.APPROVAL_RETRY))) {
-            requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");
-        }
-        requireAction(name, question, expect.newApprovalCard(), EvalActionType.APPROVAL_RETRY, "newApprovalCard");
-        requireAction(name, question, expect.importedFile(), EvalActionType.WORKSPACE_IMPORT, "importedFile");
-        requireAction(name, question, expect.taskKnowledge() != null, EvalActionType.TASK_KNOWLEDGE_REVIEW, "taskKnowledge");
-        requireAction(name, question, expect.browserOwner() != null, EvalActionType.BROWSER_TAKEOVER, "browserOwner");
-        requireAction(name, question, expect.handoffClosed(), EvalActionType.HANDOFF_FINISH, "handoffClosed");
-        if (!expect.afterActionToolsSucceeded().isEmpty() && question.turns().stream().allMatch(turn -> turn.actions().isEmpty())) {
-            throw invalid(name, "question " + question.id() + " expects afterActionToolsSucceeded without any action");
-        }
-    }
-
-
-    private static void requireAction(String name, EvalQuestion question, boolean expected, EvalActionType type, String field) {
-        if (expected && question.turns().stream().noneMatch(turn -> turn.has(type))) {
-            throw invalid(name, "question " + question.id() + " expects " + field + " without a " + type.key() + " action");
         }
     }
 

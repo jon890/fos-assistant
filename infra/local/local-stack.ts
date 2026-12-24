@@ -15,7 +15,7 @@
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
-// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
+// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 메인 체크아웃에서는 기본 슬롯이고, 연결된 워크트리에서는 멈춘다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -51,6 +51,7 @@ import {
   CODEX_AUTH_ROOT,
   CONTAINER_PREFIX,
   DATA_ROOT,
+  DEFAULT_DATA_ROOT,
   LANGFUSE_PORT,
   NETWORK,
   REST_FILE,
@@ -83,6 +84,7 @@ import {
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   type GradleInvocation,
+  type JavaSearch,
   gradleInvocation,
   JavaNotFoundError,
 } from "../../scripts/lib/gradle-java.ts";
@@ -97,7 +99,6 @@ import {
   catalogMismatch,
   composeEnvText,
   dockerfileHasSdk,
-  fileLength,
   fillSecrets,
   hermesEnvText,
   langfuseEnabled,
@@ -142,6 +143,8 @@ const SANDBOX_NETWORK = `${SLOT.project}-sandbox`;
 const SANDBOX_LABEL = "fos-local-sandbox-slot";
 const COMPOSE_FILE = join(LOCAL_DIR, "compose.yml");
 const COMPOSE_ENV = join(PATHS.run, "compose.env");
+/** `up` 이 쓸 이미지 태그를 compose.env 에 적는 일과 옛 이미지를 지우는 일이 겹치지 않게 하는 잠금 폴더다. 빌드 동안에는 쥐지 않는다. */
+const IMAGE_LOCK = join(dirname(BUILD_LOCK), "local-stack-images.lock");
 const LANGFUSE = langfusePaths(PATHS.langfuse);
 const LANGFUSE_COMPOSE_FILE = join(LOCAL_DIR, "langfuse.yml");
 const LANGFUSE_HERMES_FILE = join(LOCAL_DIR, "langfuse-hermes.yml");
@@ -402,6 +405,186 @@ function imageExists(image: string): boolean {
   return tryRun("docker", ["image", "inspect", image]);
 }
 
+/**
+ * 종류마다 남길 최근 이미지 수다. 여기 없는 이름의 이미지는 지우지 않는다. 쓰는 중인 이미지는 이 수와 상관없이 남는다.
+ * 브랜치마다 바뀌는 web, browser, connectors 는 없어져도 1~2분이면 다시 만들어 최근 셋만 남긴다.
+ * 드물게 바뀌고 한 벌이 수 GB 인 나머지는 지금 것과 바로 앞의 것만 남긴다.
+ */
+export const KEPT_IMAGES: Record<string, number> = {
+  "fos-local-web": 3,
+  "fos-local-browser": 3,
+  "fos-local-connectors": 3,
+  "fos-local-hermes": 2,
+  "fos-local-hermes-base": 2,
+  "fos-local-sandbox": 2,
+};
+
+/** compose.env 의 값이 가리키는 이미지 이름이다. 열쇠는 compose 의 서비스 이름이다. */
+export function stackImages(values: Record<string, string>) {
+  return {
+    "hermes-base": `fos-local-hermes-base:${values.HERMES_TAG}`,
+    hermes: `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
+    browser: values.BROWSER_BASE_IMAGE,
+    "browser-user": values.BROWSER_IMAGE,
+    connectors: `fos-local-connectors:${values.CONNECTORS_TAG}`,
+    sandbox: values.SANDBOX_IMAGE,
+    web: `fos-local-web:${values.WEB_TAG}`,
+  };
+}
+
+export type LocalImage = { name: string; created: number };
+
+/** 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것을 뺀 나머지다. */
+export function staleImages(images: LocalImage[], used: string[]): string[] {
+  return Object.entries(KEPT_IMAGES).flatMap(([kind, keep]) =>
+    images
+      .filter(
+        ({ name }) => name.startsWith(`${kind}:`) && !name.endsWith(":<none>"),
+      )
+      .sort((a, b) => b.created - a.created)
+      .slice(keep)
+      .map(({ name }) => name)
+      .filter((name) => !used.includes(name)),
+  );
+}
+
+/** compose.env 를 적고 이 시간이 지나지 않은 슬롯은 아직 `up` 이 도는 중일 수 있다고 본다. 첫 빌드 30분과 빌드 차례를 기다리는 시간보다 넉넉하게 둔다. */
+const UP_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * 최근에 적은 compose.env 들이 가리키는 이미지다. `up` 은 이미지가 있는지 보기 전에 이 파일을 적으므로,
+ * 막 만들었거나 곧 쓸 이미지가 아직 컨테이너가 없어도 여기 있다.
+ */
+export function recentStackImages(
+  composeEnvs: string[],
+  now = Date.now(),
+): string[] {
+  return composeEnvs.flatMap((file) => {
+    const written = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    if (written === undefined || now - written > UP_WINDOW_MS) return [];
+    const values = Object.fromEntries(
+      parseEnvFile(readFileSync(file, "utf-8")),
+    );
+    return Object.values(stackImages(values)).filter(Boolean);
+  });
+}
+
+/** 모든 슬롯의 compose.env 자리다. */
+function slotComposeEnvs(): string[] {
+  const slots = existsSync(SLOTS_ROOT) ? readdirSync(SLOTS_ROOT) : [];
+  const roots = [DEFAULT_DATA_ROOT, ...slots.map((n) => join(SLOTS_ROOT, n))];
+  return [
+    ...new Set([COMPOSE_ENV, ...roots.map((r) => join(r, "run/compose.env"))]),
+  ];
+}
+
+function localImages(): LocalImage[] {
+  return sh("docker", [
+    "images",
+    "--filter",
+    "reference=fos-local-*",
+    "--format",
+    "{{.Repository}}:{{.Tag}}\t{{.CreatedAt}}",
+  ])
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      // 시각은 "2026-01-02 03:04:05 +0900 KST" 꼴이다. 끝의 시간대 이름은 Date 가 읽지 못해 뺀다
+      const [name, at] = line.split("\t");
+      const created = Date.parse(at.split(" ").slice(0, 3).join(" "));
+      if (Number.isNaN(created))
+        throw new StackError(`이미지를 만든 시각을 읽지 못했다: ${line}`);
+      return { name, created };
+    });
+}
+
+/**
+ * 어느 컨테이너든(멈춘 것도) 쓰는 이미지와, 슬롯의 컨테이너가 나중에 띄울 이미지다.
+ * 브라우저와 실행 공간은 쓸 때 컨테이너를 만들어, 그 전에는 backend 와 docker-proxy 의 환경 변수에만 이름이 있다.
+ */
+function containerImages(): string[] {
+  const containers = sh("docker", [
+    "ps",
+    "-a",
+    "--format",
+    '{{.ID}}\t{{.Image}}\t{{.Label "com.docker.compose.project"}}',
+  ])
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"));
+  const slots = containers
+    // 마지막 줄의 컨테이너에 라벨이 없으면 끝의 빈 칸이 잘려 셋째 값이 없다
+    .filter(([, , project = ""]) => isLocalProject(project))
+    .map(([id]) => id);
+  // 환경 변수에는 비밀값도 있어 이미지 이름 둘만 꺼낸다
+  const later =
+    slots.length === 0
+      ? ""
+      : sh("docker", [
+          "inspect",
+          "--format",
+          '{{range .Config.Env}}{{$e := split . "="}}{{if or (eq (index $e 0) "ASSISTANT_BROWSER_IMAGE") (eq (index $e 0) "SANDBOX_IMAGE")}}{{println (index $e 1)}}{{end}}{{end}}',
+          ...slots,
+        ]);
+  return [
+    ...containers.map(([, image]) => image),
+    ...later.split("\n").filter(Boolean),
+  ];
+}
+
+export type PruneSteps = {
+  locked: (run: () => void) => void;
+  images: () => LocalImage[];
+  used: () => string[];
+  remove: (image: string) => void;
+  log: (message: string) => void;
+};
+
+/** 쓰지 않는 옛 이미지를 지운다. 띄우는 일은 이미 끝났으므로 실패는 한 줄로 알리기만 한다. */
+export function pruneImages(steps: PruneSteps): void {
+  const reason = (error: unknown) =>
+    (error instanceof Error ? error.message : String(error)).replace(
+      /\s+/g,
+      " ",
+    );
+  try {
+    steps.locked(() => {
+      const removed: string[] = [];
+      const failed: string[] = [];
+      let why = "";
+      for (const image of staleImages(steps.images(), steps.used()))
+        try {
+          steps.remove(image);
+          removed.push(image);
+        } catch (error) {
+          failed.push(image);
+          why ||= reason(error);
+        }
+      if (removed.length > 0)
+        steps.log(
+          `쓰지 않는 옛 이미지 ${removed.length}개를 지웠다: ${removed.join(", ")}`,
+        );
+      if (failed.length > 0)
+        steps.log(
+          `옛 이미지 ${failed.length}개를 지우지 못했다. 스택에는 영향이 없다: ${failed.join(", ")}. 첫 까닭: ${why}`,
+        );
+    });
+  } catch (error) {
+    steps.log(
+      `옛 이미지를 정리하지 못했다. 스택에는 영향이 없다: ${reason(error)}`,
+    );
+  }
+}
+
+/** Docker 와 모든 슬롯의 지금 상태를 읽어 정리하는 단계다. 강제 선택지를 쓰지 않아 컨테이너가 쓰는 이미지는 Docker 도 거절한다. */
+export const DOCKER_PRUNE_STEPS: PruneSteps = {
+  locked: (run) => withBuildLock("옛 이미지 정리", run, IMAGE_LOCK),
+  images: localImages,
+  used: () => [...recentStackImages(slotComposeEnvs()), ...containerImages()],
+  remove: (image) => void sh("docker", ["image", "rm", image]),
+  log,
+};
+
 /** 저장소 경로의 지금 내용을 나타내는 짧은 값이다. 커밋한 tree 와 커밋하지 않은 변경을 함께 본다. 이미지 태그로 쓴다. */
 function contentHash(dirs: string[]): string {
   const hash = createHash("sha256");
@@ -439,9 +622,9 @@ function treeHash(dir: string): string {
 }
 
 /** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
-function backendJarGradle(): GradleInvocation {
+export function backendJarGradle(search?: JavaSearch): GradleInvocation {
   try {
-    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"]);
+    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"], search);
   } catch (error) {
     if (!(error instanceof JavaNotFoundError)) throw error;
     throw new StackError(error.message);
@@ -759,19 +942,57 @@ function hermesRunning(): boolean {
   return result.status === 0 && result.stdout.trim() === "true";
 }
 
-/** 이 슬롯 Hermes 컨테이너의 상태 검사 결과(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
+/** 이 슬롯 Hermes 컨테이너의 지금 상태(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
 function hermesHealth(): string {
+  const name = `${CONTAINER_PREFIX}hermes`;
   const result = spawnSync(
     "docker",
     [
       "inspect",
       "-f",
-      "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
-      `${CONTAINER_PREFIX}hermes`,
+      '{{if .State.Health}}{{.State.Health.Status}}{{"\\n"}}{{json .Config.Healthcheck.Test}}{{end}}',
+      name,
     ],
     { encoding: "utf-8" },
   );
-  return result.status === 0 ? result.stdout.trim() : "";
+  const [saved = "", test] =
+    result.status === 0 ? result.stdout.trim().split("\n") : [];
+  if (!test) return saved;
+  const command = (JSON.parse(test) as string[]).slice(1);
+  return currentHealth(
+    saved,
+    () =>
+      spawnSync("docker", ["exec", name, ...command], {
+        stdio: "ignore",
+        timeout: 10_000,
+      }).status === 0,
+    () =>
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        PROBE_GAP_MS,
+      ),
+  );
+}
+
+const PROBE_GAP_MS = 5_000;
+
+/**
+ * 정상이 된 뒤의 상태 검사는 60초마다 돌아, 저장된 healthy 는 이미 고장 난 Hermes 의 것일 수 있다.
+ * 그래서 healthy 면 같은 검사를 지금 한 번 돌린다. 잠깐 답하지 못한 것과 구분하려고 세 번 이어서 실패할 때만 unhealthy 로 본다.
+ */
+export function currentHealth(
+  saved: string,
+  probe: () => boolean,
+  pause: () => void,
+): string {
+  if (saved !== "healthy" || probe()) return saved;
+  for (let retry = 0; retry < 2; retry++) {
+    pause();
+    if (probe()) return saved;
+  }
+  return "unhealthy";
 }
 
 /**
@@ -1058,18 +1279,20 @@ function prepare(services: string[] = []): Record<string, string> {
     .update(readFileSync(join(LOCAL_DIR, "sandbox-proxy.ts")))
     .digest("hex")
     .slice(0, 12);
-  writeFileSync(COMPOSE_ENV, envText(values));
+  writeComposeEnv(values);
+  const images = stackImages(values);
   // 빌드 전용 서비스(브라우저, 플러그인 묶음)는 compose up 이 만들지 않는다. 태그가 없을 때만 만든다
   const buildOnly = [
-    ["hermes-base", `fos-local-hermes-base:${values.HERMES_TAG}`],
-    ["browser", values.BROWSER_BASE_IMAGE],
+    "hermes-base",
+    "browser",
     // 번호를 바꿀 필요가 없으면 두 태그가 같아 만들지 않는다
-    ["browser-user", values.BROWSER_IMAGE],
-    ["connectors", `fos-local-connectors:${values.CONNECTORS_TAG}`],
-    ["sandbox", values.SANDBOX_IMAGE],
+    "browser-user",
+    "connectors",
+    "sandbox",
   ] as const;
   // 잠금을 기다리는 사이 다른 슬롯이 같은 태그를 만들었을 수 있어 잠금 안에서 한 번 더 본다
-  for (const [service, image] of buildOnly)
+  for (const service of buildOnly) {
+    const image = images[service];
     if (!imageExists(image))
       withBuildLock(`build-${service}`, () => {
         if (!imageExists(image))
@@ -1079,13 +1302,24 @@ function prepare(services: string[] = []): Record<string, string> {
             composeArgs(["--profile", "build", "build", service]),
           );
       });
-  values.CONNECTOR_ROOTS = JSON.stringify(
-    installConnectors(`fos-local-connectors:${values.CONNECTORS_TAG}`),
-  );
-  writeFileSync(COMPOSE_ENV, envText(values));
+  }
+  values.CONNECTOR_ROOTS = JSON.stringify(installConnectors(images.connectors));
+  writeComposeEnv(values);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;
+}
+
+/**
+ * compose.env 를 적는다. 이미지가 있는지 보기 전에 불러야 한다. 다른 `up` 의 정리가 먼저면 지운 뒤의 상태를 보고 다시 만들고,
+ * 이쪽이 먼저면 정리가 이 파일을 읽고 그 이미지를 남긴다.
+ */
+function writeComposeEnv(values: Record<string, string>): void {
+  withBuildLock(
+    "이미지 태그 적기",
+    () => writeFileSync(COMPOSE_ENV, envText(values)),
+    IMAGE_LOCK,
+  );
 }
 
 /** compose 의 env 파일 줄이다. JSON 값은 작은따옴표로 감싸 compose 가 그대로 읽게 한다. */
@@ -1126,6 +1360,29 @@ export function fosMcpState(log: string): "connected" | "down" | "unknown" {
 /** up 끝에 Control Plane MCP 가 붙기를 기다리는 단계마다의 상한이다. Hermes 를 한 번 다시 띄우면 그때부터 다시 재므로 최대 약 10분이다. */
 const MCP_READY_MS = 5 * 60_000;
 
+/** 로그를 어디까지 봤는지다. 같은 경로에 새로 만든 파일을 알아보려고 길이와 함께 파일의 식별자를 둔다. */
+export interface LogMark {
+  length: number;
+  id: string;
+}
+
+export function logMark(file: string): LogMark {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat === undefined
+    ? { length: 0, id: "" }
+    : { length: stat.size, id: `${stat.ino}:${stat.birthtimeMs}` };
+}
+
+/** 표시한 뒤 덧붙은 부분이다. Control Plane 이 profile 을 지우고 다시 만들어 파일이 바뀌었으면 처음부터 읽는다. */
+function readSince(file: string, mark: LogMark): string {
+  if (!existsSync(file)) return "";
+  const now = logMark(file);
+  const same = now.id === mark.id && now.length >= mark.length;
+  return readFileSync(file)
+    .subarray(same ? mark.length : 0)
+    .toString("utf-8");
+}
+
 function restartHermes(): void {
   longRun("restart-hermes", "docker", composeArgs(["restart", "hermes"]));
   longRun(
@@ -1144,11 +1401,11 @@ function restartHermes(): void {
  * Hermes 를 다시 띄우지 않은 up(Control Plane 만 다시 만듦)은 연결이 끊기지 않았으면 기록이 없을 수 있어 unknown 을 붙은 것으로 본다.
  */
 export async function ensureMcpReady(
-  offsets: Map<string, number>,
+  offsets: Map<string, LogMark>,
   hermesStarted: boolean,
   deps: {
     restart: () => void;
-    currentOffsets: () => Map<string, number>;
+    currentOffsets: () => Map<string, LogMark>;
     sleep?: (ms: number) => Promise<void>;
     now?: () => number;
     limitMs?: number;
@@ -1164,10 +1421,8 @@ export async function ensureMcpReady(
   let deadline = now() + limitMs;
   const profileOf = (file: string) => file.split("/").at(-3) ?? file;
   for (;;) {
-    const states = [...since].map(([file, offset]) => {
-      const added = existsSync(file)
-        ? readFileSync(file).subarray(offset).toString("utf-8")
-        : "";
+    const states = [...since].map(([file, mark]) => {
+      const added = readSince(file, mark);
       return { file, state: fosMcpState(added) };
     });
     const down = states.filter((s) => s.state === "down").map((s) => s.file);
@@ -1226,8 +1481,13 @@ function runningProjects(): Set<string> {
       '{{.Label "com.docker.compose.project"}}',
     ])
       .split("\n")
-      .filter((name) => name === "fos-local" || name.startsWith("fos-local-")),
+      .filter(isLocalProject),
   );
+}
+
+/** 로컬 스택 슬롯의 compose 프로젝트 이름인지다. */
+function isLocalProject(name: string): boolean {
+  return name === "fos-local" || name.startsWith("fos-local-");
 }
 
 function projectRunning(project: string): boolean {
@@ -1387,24 +1647,18 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
       ]);
     }
     // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
+    const images = stackImages(values);
     const missing = () =>
-      [
-        [
-          "hermes",
-          `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
-        ],
-        ["web", `fos-local-web:${values.WEB_TAG}`],
-      ]
-        .filter(([, image]) => !imageExists(image))
-        .map(([service]) => service);
+      (["hermes", "web"] as const).filter(
+        (service) => !imageExists(images[service]),
+      );
     if (missing().length > 0)
       withBuildLock("build-images", () => {
         const builds = missing();
         if (builds.length > 0)
           longRun("build-images", "docker", composeArgs(["build", ...builds]));
       });
-    const hermesImage = `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`;
-    if (langfuseEnabled(PATHS.langfuse)) startLangfuse(hermesImage);
+    if (langfuseEnabled(PATHS.langfuse)) startLangfuse(images.hermes);
     syncLangfuseProfiles();
     pluginSynced = syncPolicyPluginProfiles(
       join(PATHS.hermesHome, "plugins/dashboard-profile-api"),
@@ -1489,6 +1743,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   const problem = restedModelProblem();
   if (problem)
     throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
+  pruneImages(DOCKER_PRUNE_STEPS);
 }
 
 /** 앞서 실행 공간 없이 켰던 로컬 profile 을 슬롯에서 한 번만 보정한다. */
@@ -1548,7 +1803,7 @@ function routePaths(): RoutePaths {
   return {
     auth: ownFile ? own : join(CODEX_AUTH_ROOT, "auth.json"),
     hermesHome: PATHS.hermesHome,
-    sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
+    sourceHome: dataPaths(resolveSlot("default").dataRoot).hermesHome,
     run: PATHS.run,
     rest: REST_FILE,
   };
@@ -2241,14 +2496,14 @@ function containerStartedAt(name: string): string {
 }
 
 /** 에이전트 profile 마다 agent.log 의 지금 길이다. 다시 띄운 뒤 덧붙은 부분만 읽는다. */
-function agentLogOffsets(): Map<string, number> {
-  const offsets = new Map<string, number>();
+function agentLogOffsets(): Map<string, LogMark> {
+  const offsets = new Map<string, LogMark>();
   const profilesDir = join(PATHS.hermesHome, "profiles");
   if (!existsSync(profilesDir)) return offsets;
   for (const name of readdirSync(profilesDir)) {
     if (!existsSync(join(profilesDir, name, "plugins/fos-ctx"))) continue;
     const file = join(profilesDir, name, "logs/agent.log");
-    offsets.set(file, fileLength(file));
+    offsets.set(file, logMark(file));
   }
   return offsets;
 }
@@ -2258,7 +2513,7 @@ async function langfuse(args: string[]): Promise<number> {
   // Langfuse compose 는 기본 슬롯의 망과 이름, 포트에 붙는다. 다른 슬롯에서 켜면 기본 슬롯의 Langfuse 와 겹친다
   if (SLOT.index !== 0)
     throw new StackError(
-      "Langfuse 는 기본 슬롯만 쓴다. --slot 없이 langfuse 를 부른다",
+      "Langfuse 는 기본 슬롯만 쓴다. --slot default 로 langfuse 를 부른다",
     );
   const takeOver = args.includes("--take-over");
   const [action] = args.filter((arg) => arg !== "--take-over");
@@ -2300,7 +2555,7 @@ async function langfuse(args: string[]): Promise<number> {
 }
 
 const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
-슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
+슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
 데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;

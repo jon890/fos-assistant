@@ -29,13 +29,13 @@
 ## 검사
 
 Node.js 와 pnpm 버전은 저장소 root 의 [`.tool-versions`](../.tool-versions) 가 정한다. 저장소 root 에서 `mise install`(또는 `asdf install`)로 맞춘다.
-pnpm 서명 확인이 실패하면 저장소 루트에서 `node scripts/dev/check-local.ts --fast` 를 실행해 출력되는 안내를 따른다.
+pnpm 서명 확인이 실패하면 저장소 루트에서 `node scripts/dev/check-local.ts --no-ci` 를 실행해 출력되는 안내를 따른다.
 
 ```bash
 # cwd: web/
 pnpm lint
 pnpm format:check
-# 계약 타입을 만들고 빌드와 개발 서버가 남긴 라우트 타입을 지운 뒤 현재 라우트 타입을 다시 만든다.
+# 계약 타입과 테마 팩의 CSS 를 만들고 빌드와 개발 서버가 남긴 라우트 타입을 지운 뒤 현재 라우트 타입을 다시 만든다.
 pnpm typecheck
 pnpm test:node
 # 로컬에서는 고친 화면과 관련된 spec 만 돌린다. 전체는 「검사:전체」 라벨과 정기 실행이 돌린다(루트 「로컬 검사와 PR」)

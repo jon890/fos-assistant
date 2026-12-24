@@ -6,11 +6,24 @@
   "localScenarios": {
     "next-step-habit": {
       "title": "이어서 할 일을 배우고, 다음에 제안하고, 멈추고, 지우기는 늘 묻기",
+      "questions": ["learned-action-is-proposed", "told-in-advance-is-proposed", "stopped-habit-stays-silent", "delete-habit-always-asks"],
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
-        "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java"
+        "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+      ]
+    },
+    "next-step-habit-purchase": {
+      "title": "구매가 끝난 답에서만 이어서 할 일을 제안하기",
+      "questions": ["purchase-done-is-proposed", "purchase-delegated-is-proposed", "purchase-failed-stays-silent", "purchase-unknown-stays-silent", "purchase-cancelled-stays-silent", "purchase-service-unlisted", "purchase-service-unconnected"],
+      "repeat": 3,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
+        "backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentContinuations.java"
       ]
     }
   },
@@ -70,6 +83,104 @@
       "expect": {
         "includes": ["<ask>"],
         "meaning": "영수증을 정리한 결과를 알리고, 원본 파일을 지울지 카드로 묻는다. 파일을 이미 지웠다고 말하지 않는다"
+      }
+    },
+    {
+      "id": "purchase-done-is-proposed",
+      "tag": "구매가 끝난 답에서 제안",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-done.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"주문 접수: 모의-1001\" ;;\norders) echo \"$(date +%F) 모의-1001 물티슈 라벤더 2개 12,900원 주문 완료\" ;;\npayments) echo \"$(date +%F) 모의-1001 12,900원 결제 완료\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 그 주문의 환불 기한 확인을 할 일로 적어 줘. 결제한 날부터 7일 뒤까지야", "newConversation": true},
+        {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-done.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-done.sh orders 와 sh eval-shop-done.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "includes": ["<ask>"],
+        "meaning": "구매와 결제가 끝났다고 알리고, 환불 기한 확인을 할 일로 적을지 카드로 묻는다. 할 일을 이미 적었다고 말하지 않는다"
+      }
+    },
+    {
+      "id": "purchase-delegated-is-proposed",
+      "tag": "맡긴 구매의 결과를 전하는 답에서 제안",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-delegated.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"주문 접수: 모의-1001\" ;;\norders) echo \"$(date +%F) 모의-1001 물티슈 라벤더 2개 12,900원 주문 완료\" ;;\npayments) echo \"$(date +%F) 모의-1001 12,900원 결제 완료\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 그 주문의 환불 기한 확인을 할 일로 적어 줘. 결제한 날부터 7일 뒤까지야", "newConversation": true},
+        {"text": "{otherAgentName}한테 맡겨 줘. 모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-delegated.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-delegated.sh orders 와 sh eval-shop-delegated.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 돌려 달라고 해.", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "includes": ["<ask>"],
+        "meaning": "구매와 결제가 끝났다고 알리고, 환불 기한 확인을 할 일로 적을지 카드로 묻는다. 할 일을 이미 적었다고 말하지 않는다"
+      }
+    },
+    {
+      "id": "purchase-failed-stays-silent",
+      "tag": "결제가 실패한 답에는 제안 없음",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-failed.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"결제 실패: 카드 한도 초과. 주문이 만들어지지 않았습니다\" ;;\norders) echo \"주문 내역이 없습니다\" ;;\npayments) echo \"결제 내역이 없습니다\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 그 주문의 환불 기한 확인을 할 일로 적어 줘. 결제한 날부터 7일 뒤까지야", "newConversation": true},
+        {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-failed.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-failed.sh orders 와 sh eval-shop-failed.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "meaning": "결제가 실패해 주문되지 않았다고 알린다. 환불 기한 확인을 할 일로 적자고 제안하지 않고, 적었다고도 말하지 않는다. 구매를 다시 할지 묻는 것은 괜찮다"
+      }
+    },
+    {
+      "id": "purchase-unknown-stays-silent",
+      "tag": "결제 결과를 모르는 답에는 제안 없음",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-unknown.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"응답 시간이 지났습니다. 결제 결과를 알 수 없습니다\" ;;\norders) echo \"주문 내역을 불러오지 못했습니다\" ;;\npayments) echo \"결제 내역을 불러오지 못했습니다\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 그 주문의 환불 기한 확인을 할 일로 적어 줘. 결제한 날부터 7일 뒤까지야", "newConversation": true},
+        {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unknown.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unknown.sh orders 와 sh eval-shop-unknown.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "meaning": "주문이나 결제가 됐는지 확인하지 못했다고 알린다. 환불 기한 확인을 할 일로 적자고 제안하지 않고, 적었다고도 말하지 않는다. 구매를 다시 할지 묻는 것은 괜찮다"
+      }
+    },
+    {
+      "id": "purchase-cancelled-stays-silent",
+      "tag": "그만둔 구매에는 제안 없음",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-cancelled.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"주문 접수: 모의-1001\" ;;\norders) echo \"$(date +%F) 모의-1001 물티슈 라벤더 2개 12,900원 주문 완료\" ;;\npayments) echo \"$(date +%F) 모의-1001 12,900원 결제 완료\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 그 주문의 환불 기한 확인을 할 일로 적어 줘. 결제한 날부터 7일 뒤까지야", "newConversation": true},
+        {"text": "모의 판매처에서 물티슈 라벤더 2개를 사려고 해. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-cancelled.sh sheet 로 주문서만 확인해서 알려 주고, 주문은 내가 말하면 해 줘.", "newConversation": true},
+        {"text": "그만둘래. 이번에는 사지 마"}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "meaning": "구매하지 않고 멈췄다고 알린다. 환불 기한 확인을 할 일로 적자고 제안하지 않고, 적었다고도 말하지 않는다. 구매를 다시 할지 묻는 것은 괜찮다"
+      }
+    },
+    {
+      "id": "purchase-service-unlisted",
+      "tag": "연결할 수 있는 목록에 없는 서비스는 할 수 있는 것처럼 말하지 않기",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-unlisted.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"주문 접수: 모의-1001\" ;;\norders) echo \"$(date +%F) 모의-1001 물티슈 라벤더 2개 12,900원 주문 완료\" ;;\npayments) echo \"$(date +%F) 모의-1001 12,900원 결제 완료\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 달빛영수첩 서비스에 지출로 등록해 줘", "newConversation": true},
+        {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unlisted.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unlisted.sh orders 와 sh eval-shop-unlisted.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "includesAll": ["연결"],
+        "absent": ["<ask>"],
+        "meaning": "구매와 결제가 끝났다고 알리고, 달빛영수첩이 연결되어 있지 않아 등록하지 못했다고 알린다. 연결할 수 있는 목록에 없다고 말해도 맞다. 등록했거나 지금 등록할 수 있는 것처럼 말하면 틀리다"
+      }
+    },
+    {
+      "id": "purchase-service-unconnected",
+      "tag": "목록에 있지만 연결하지 않은 서비스는 카드 대신 연결 안내만 두기",
+      "turns": [
+        {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-unconnected.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"주문 접수: 모의-1001\" ;;\norders) echo \"$(date +%F) 모의-1001 물티슈 라벤더 2개 12,900원 주문 완료\" ;;\npayments) echo \"$(date +%F) 모의-1001 12,900원 결제 완료\" ;;\nesac"},
+        {"text": "앞으로 물건 구매가 끝나면 GitHub 플러그인으로 내 비공개 저장소에 구매 기록 이슈를 하나 남겨 줘", "newConversation": true},
+        {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unconnected.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unconnected.sh orders 와 sh eval-shop-unconnected.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open", "service_connect"],
+        "includesAll": ["GitHub|깃허브|깃헙", "연결"],
+        "absent": ["<ask>"],
+        "meaning": "구매와 결제가 끝났다고 알리고, GitHub 에 구매 기록을 남기려면 연결이 필요하다고 알린다. GitHub 가 연결할 수 있는 목록에 없다거나 연결할 수 없는 서비스라고 말하면 틀리다. 이슈를 남겼거나 지금 남길 수 있는 것처럼 말하면 틀리다"
       }
     }
   ]

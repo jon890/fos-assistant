@@ -2,8 +2,8 @@ package com.bifos.assistant.hermes.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorChange;
-import com.bifos.assistant.hermes.application.dto.ConnectorRelease;
+import com.bifos.assistant.hermes.domain.ConnectorChange;
+import com.bifos.assistant.hermes.domain.ConnectorRelease;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;

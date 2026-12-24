@@ -12,7 +12,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
 import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
+import com.bifos.assistant.quality.domain.MidTurnJudgment;
 import com.bifos.assistant.quality.browserguide.application.BrowserGuideReads;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;

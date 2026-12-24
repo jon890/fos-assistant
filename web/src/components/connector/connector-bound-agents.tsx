@@ -28,9 +28,15 @@ export function BoundAgents({ bindings }: { bindings: BoundAgent[] }) {
               >
                 {binding.agentName}
               </Link>
-              {binding.restartRequired || binding.status === "PENDING" ? (
+              {binding.removed ||
+              binding.restartRequired ||
+              binding.status === "PENDING" ? (
                 <Badge
-                  variant={binding.applyFailed ? "destructive" : "warning"}
+                  variant={
+                    binding.applyFailed && !binding.removed
+                      ? "destructive"
+                      : "warning"
+                  }
                 >
                   {bindingStateLabel(binding)}
                 </Badge>

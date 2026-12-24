@@ -8,7 +8,7 @@
 | 무엇 | 지금 |
 | --- | --- |
 | 살펴보기 실행 | `ProactiveCheckService.start` 가 점검 대화를 찾거나 만들고, turn 자리를 잡고, `proactive_check` 줄을 저장한 뒤 가상 스레드에서 `ProactiveCheckRun` 을 돌린다. 계기는 `MANUAL`, `SCHEDULED` 다 |
-| 매일 깨우기 | `task` 의 `CHECK` 작업과 `TaskFiring` 이 발화마다 `task_run` 줄을 하나 만든다. 조용한 시간(`ProactiveQuietHours`)은 승인 알림만 생략한다 |
+| 매일 깨우기 | `task` 의 `CHECK` 작업과 `TaskFiring` 이 발화마다 `task_run` 줄을 하나 만든다. 조용한 시간에는 승인 알림을 목록에 남기고 기기로만 보내지 않는다 |
 | 플러그인 선언 | 대시보드 plugin 이 `assistant.json` 을 검증해 카탈로그로 내고, backend 는 `ConnectorManifest` 로 읽는다. 둘 다 서비스 이름을 모른다(rule-65). backend 에는 `gmail` 이 한 번도 나오지 않는다 |
 | 실행 밖 도구 호출 | `POST /api/connectors/<id>/call` 은 확인 도구와 선택지 도구만 인자 없이 부른다. `execute` 는 승인한 호출을 그 profile 의 값으로 한 번 실행한다 |
 | 층 순서 | `proactive` 는 `connector` 보다 아래이고 `task` 는 둘보다 위다(`TopLevelPackageOrder`). 그래서 바인딩과 살펴보기를 함께 쓰는 조정자는 `task` 에 둔다 |
@@ -32,7 +32,7 @@
 | REQ3 | 플러그인 선언 `event_watch.query` 가 분류를 빼는 검색식(`-category:promotions -category:social`)을 갖고, `skip_labels` 가 같은 분류의 라벨을 갖는다. plugin 이 결과에서 그 라벨이 붙은 항목을 한 번 더 뺀다. 남은 항목이 없으면 REQ1 의 「새 항목 없음」 이다 |
 | REQ4 | 새 항목이 있으면 `ProactiveCheckService.startEvent` 가 계기 `EVENT` 로 살펴보기를 연다. (PR3) 메인 에이전트에서도 열린다. 입력에 「새 사건」 절(원천 이름, 새 항목 수, 식별자와 원문 링크 20개까지)을 `<external-data>` 로 감싸 싣고, 지시에 사건 실행 규칙(`EVENT_RULES`)을 더한다. 분야 지침 스킬은 읽게 하지 않고 준비 판정에서도 보지 않는다. 지점과 `seen` 은 `startEvent` 의 `beforeRun` 으로 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 모델은 붙은 플러그인의 읽기 도구로 내용을 읽는다. 플러그인 도구 판정과 읽기 경계는 지금의 살펴보기 트리 그대로이고, (PR3) 그 밖의 도구 판정은 아래 「사건 실행의 도구 판정」 이다 |
 | REQ5 | (PR2) 결과 블록에 새 칸을 두지 않는다. 알릴 메일은 「새로 알릴 것」 으로 판정된 `findings` 가운데 `topicKey` 가 입력의 식별자인 것이다. 사건 실행에서는 입력 밖 식별자의 발견을 새 까닭 `NOT_IN_EVENT` 의 「참고」 로 내린다(`FindingJudgement.withinEvent`). 그래서 답에 보이는 「새로 알릴 것」 과 알림의 수가 같고, 침묵 판정도 같은 수로 한다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알림은 없다. 발견 상한이 5개라 한 실행이 알리는 메일도 5통까지이고 나머지 수는 `summary` 에 쓴다. 하나 이상이면 실행이 끝난 뒤 `EventCheckEnded` 사건을 받은 `EventWatchNotices` 가 알림 `EVENT_CHECK_REPORTED` 한 건(「새 메일 N건 중 M건 확인이 필요해요」, 제목 없음)을 점검 대화로 만든다. 답에 보일 메일 목록과 까닭, 원문 링크는 지시가 `findings` 한 칸씩 쓰게 하고 지금의 `CheckAnswerRenderer` 가 그린다. 제안은 지금의 `suggestions` 저장과 상한을 그대로 쓴다 |
-| REQ6 | (PR2) 실행이 끝난 시각이 서비스 시간대의 22시~07시면 알림을 만들지 않고 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더한다. 알릴 것이 없던 실행도 새 항목 수는 더한다. 07시 뒤 첫 확인에서 알릴 수가 1 이상이면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 만들고 비운다. 다시 연결 알림은 조용한 시간에 내지 않고, 07시 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
+| REQ6 | (PR2) 실행이 끝난 시각이 받는 사람의 조용한 시간이면 알림을 만들지 않고 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더한다. 알릴 것이 없던 실행도 새 항목 수는 더한다. 07시 뒤 첫 확인에서 알릴 수가 1 이상이면 "밤사이 새 메일 N건 중 M건 확인이 필요해요" 한 건을 만들고 비운다. 다시 연결 알림은 조용한 시간에 내지 않고, 07시 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
 | REQ7 | 상태의 `day`(서비스 시간대의 날짜)와 `runs` 로 바인딩마다 하루 사건 실행 수를 센다. 상한 `max-runs-per-day`(기본 12)에 닿으면 그날은 목록을 조회하지 않고 지점을 옮기지 않으며 마지막 결과를 `DAILY_LIMIT` 으로 적는다. 다음 날 첫 확인은 옮기지 않은 지점에서 받아 쌓인 메일을 함께 본다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`, ADR-079)도 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. `TaskFiring` 도 같은 합으로 본다. 화면의 「오늘 상한 도달」 은 PR2 다 |
 | REQ8 | 사건 실행은 승인 방식 none 의 플러그인 읽기와 쓰기를 받는다. 승인이 필요한 쓰기는 거절한다 |
 | REQ9 | 준비 판정은 설정 꺼짐만 보고 실행 중 도구와 권한은 EventToolGuard 및 도구별 판정이 지킨다. 셸 기록과 판정 plugin 확인은 유지한다 |
@@ -174,11 +174,11 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | `failureNotified` | 이번 연속 실패에 다시 연결 알림을 냈는가. 목록을 받으면(`reachable`) 실패 수와 함께 비운다 |
 | `deferred` | 조용한 시간에 미룬 실행 수, 새 항목 수, 알릴 수와 마지막 실행의 점검 대화 번호, 원천 이름과 항목 이름. 이름을 두는 까닭은 아침에 카탈로그를 읽지 못해도 묶음을 내기 위해서다. 아침 묶음을 내면 비운다. 비었으면 null |
 
-`task` 의 `EventWatchNotices` 가 셋을 모두 만든다. 조용한 시간 판정은 `ProactiveQuietHours` 가 서비스 시간대의 22시~07시로 판정한다.
+`task` 의 `EventWatchNotices` 가 셋을 모두 만든다. 조용한 시간은 받는 사람의 설정(`QuietHoursService`)으로 판정하고, 이 문서의 07시는 그 끝 시각이다([알림 설계](../attention/design.md) 의 "조용한 시간").
 
 - `EventCheckEnded` 를 받으면 새 트랜잭션에서 바인딩 줄을 잠그고 끝난 시각이 조용한 시간이면 `deferred` 에 더한다. 아니면 `notifyCount` 가 1 이상일 때 알림을 만든다. 상태 갱신과 알림은 한 트랜잭션이다
 - 확인(`EventWatchPoller.check`)의 맨 앞에서 조용한 시간 밖이고 `deferred` 가 있으면 비우고, 알릴 수가 1 이상이면 아침 묶음 한 건을 만든다. 막혔거나 상한에 닿은 확인에서도 먼저 한다
-- 끄기는 상태를 지우므로, 끄는 트랜잭션에서 지우기 전에 `deferred` 를 조용한 시간과 상관없이 아침 묶음 한 건으로 낸다(리뷰 반영)
+- 끄기는 상태를 지우므로, 끄는 트랜잭션에서 지우기 전에 `deferred` 를 묶음 한 건의 알림 줄로 옮긴다. 조용한 시간이면 그 줄이 끝 시각을 기다린다(2026-12-23)
 - 조회가 실패해 `failed` 를 적는 트랜잭션에서, 실패 수가 정한 횟수 이상이고 `failureNotified` 가 거짓이며 조용한 시간 밖이면 참으로 적고 알림을 만든다
 
 ## 실패와 일관성

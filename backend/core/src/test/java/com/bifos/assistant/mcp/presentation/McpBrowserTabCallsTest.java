@@ -52,6 +52,26 @@ class McpBrowserTabCallsTest {
 
 
     @Test
+    @DisplayName("화면 읽기는 찾을 이름을 글자 그대로 넘기고, 빈 이름과 너무 긴 이름, 모르는 인자는 거절한다")
+    void readTakesFindAsText() {
+        var json = JsonMapper.builder().build();
+        var tools = mock(McpBrowserTabTools.class);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var caller = mock(McpCaller.class);
+        when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
+        var answer = Map.<String, Object>of("isError", false);
+        when(tools.find(caller, "H1.*")).thenReturn(answer);
+        when(tools.read(caller)).thenReturn(answer);
+
+        assertThat(calls.read(caller, json.valueToTree(1), json.valueToTree(Map.of("find", " H1.* ")))).containsEntry("result", answer);
+        assertThat(calls.read(caller, json.valueToTree(2), json.createObjectNode())).containsEntry("result", answer);
+        for (var bad : List.of(Map.of("find", " "), Map.of("find", 3), Map.of("find", "가".repeat(81)), Map.of("name", "H11"), Map.of("find", "H11", "name", "x"))) {
+            assertThat(calls.read(caller, json.valueToTree(3), json.valueToTree(bad))).as(bad.toString()).containsKey("error");
+        }
+    }
+
+
+    @Test
     @DisplayName("결제는 클릭 하나와 읽은 조건만 받고 인증 여부를 생략하면 즉시 결제로 판단하지 않는다")
     void validatesSubmission() {
         var raw = JsonMapper.builder().build().readTree("""

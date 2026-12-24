@@ -29,6 +29,7 @@ export const OPERATIONS = {
   "screen.navigate": "POST",
   "screen.act": "POST",
   "screen.stop": "POST",
+  "screen.dialog": "POST",
   "screen.entry": "POST",
   "screen.stream": "GET",
   "login.open": "POST",
@@ -73,6 +74,8 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.navigate": false,
   "screen.act": false,
   "screen.stop": true,
+  // 답은 한 번만 전한다. 다시 보내면 이어서 뜬 같은 글의 창에 답할 수 있다
+  "screen.dialog": false,
   // 여는 항목 누르기도 한 번 눌린 뒤 다시 보내면 바뀐 화면의 다른 것을 누를 수 있다
   "screen.entry": false,
   "screen.stream": false,

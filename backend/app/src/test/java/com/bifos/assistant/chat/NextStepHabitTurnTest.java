@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -336,6 +337,80 @@ class NextStepHabitTurnTest {
     }
 
 
+    @Test
+    @DisplayName("예약 작업에서 시작한 로그인 뒤 이어 가는 답은 두 번 이어 가도 바깥 서비스를 보기만 하고, 사람 대화에서 시작했으면 기준을 받지 않는다")
+    void loginContinuationKeepsViewOnly() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+
+        Long scheduled = scheduledTurn();
+        assertViewOnly(true);
+        Long next = continueAfterLogin(scheduled);
+        assertViewOnly(true);
+        continueAfterLogin(next);
+        assertViewOnly(true);
+
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+        continueAfterLogin(human);
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 단추로 연 살펴보기의 로그인 뒤 이어 가는 답은 무인 표시가 있어도 보기만 하는 기준을 받지 않는다")
+    void manualCheckContinuationIsNotViewOnly() {
+        stub().willReturn(result("run", "completed", "이어서 확인했다"));
+        AgentExecution manual = executions.save(execution(chief).fromUnattendedWork(true).viewOnly(false).build());
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", manual.id());
+
+        Long next = continueAfterLogin(manual.id());
+        assertViewOnly(false);
+        continueAfterLogin(next);
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("보기만 하는 값이 비어 있는 옛 예약 작업에서 이어 가는 답도 보기만 한다")
+    void continuationOfOldScheduledRunIsViewOnly() {
+        stub().willReturn(result("run", "completed", "이어서 확인했다"));
+        AgentExecution old = executions.save(execution(chief).build());
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", old.id());
+
+        continueAfterLogin(old.id());
+
+        assertViewOnly(true);
+    }
+
+
+    @Test
+    @DisplayName("이어 간 예약 작업이 맡긴 일의 결과를 전하는 답은 보기만 하고, 사용자가 단추로 다시 전하면 기준을 받지 않는다")
+    void delegationResultKeepsViewOnlyUntilUserRetries() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+        AgentExecution continued = executions.findById(continueAfterLogin(scheduledTurn())).orElseThrow();
+        stub().reset();
+        AgentExecution child = execution(worker)
+            .parentExecutionId(continued.id())
+            .rootExecutionId(continued.treeRootId())
+            .delegationKey(UUID.randomUUID().toString())
+            .fromUnattendedWork(true)
+            .viewOnly(true)
+            .build();
+        child.recordOutput("조사 결과");
+
+        deliverTwice(executions.save(child));
+
+        assertThat(stub().received()).extracting(command -> command.instructions().contains(UnattendedInstructions.SECTION))
+            .as("첫 전달과 다시 전달").containsExactly(true, false);
+    }
+
+
+    /** 마지막으로 보낸 지시문에 보기만 하는 기준이 드는지와, 그 실행 줄에 적힌 값이 같은지 본다. */
+    private void assertViewOnly(boolean expected) {
+        assertThat(lastInstructions().contains(UnattendedInstructions.SECTION)).as("지시문에 보기만 하는 기준이 드는지").isEqualTo(expected);
+        assertThat(latest().viewOnly()).as("실행 줄에 적힌 값").isEqualTo(expected);
+    }
+
+
     private Long scheduledTurn() {
         return chat.runScheduledTurn(dad, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
         }).executionId();
@@ -372,7 +447,7 @@ class NextStepHabitTurnTest {
     /** 질문을 올려 따로 돈 일의 결과를 실패로 끝내고 한 번 다시 전한다. 기억을 읽기만 하는 답이 된다. */
     private void promotedTwice(boolean fromUnattendedWork) {
         testResults.offer(conversation.id(),
-            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork));
+            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false));
         deliverTwice(delegated(root, fromUnattendedWork));
     }
 

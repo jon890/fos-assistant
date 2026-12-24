@@ -1,12 +1,14 @@
 package com.bifos.assistant.subscription.application;
 
-import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
 import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
@@ -17,20 +19,27 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +68,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class ProviderCredentialReflector implements AgentProfileCredentials {
 
+    /**
+     * 토큰을 넣거나 지운 요청들이 한꺼번에 맞추는 에이전트 수의 상한이다. 요청이 겹쳐도 합쳐서 이 수를 넘지 않는다.
+     *
+     * <p>시간은 대부분 쓴 뒤 모델 목록을 다시 읽는 데 든다. 상한을 두지 않으면 에이전트가 많은 사용자의 저장 하나가 gateway 에 목록 조회를 한꺼번에 보낸다.
+     */
+    static final int OWNER_REFLECT_SLOTS = 4;
+
     private final ProviderCredentialStore store;
     private final ProviderCredentialRepository credentialRows;
     private final ModelProviderDeclarations declarations;
@@ -70,6 +86,8 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     private final AgentCredentialLocks locks;
     private final BackgroundTasks backgroundTasks;
     private final SubscriptionProperties properties;
+    private final AppUserRepository users;
+    private final ModelSettingStore modelSettings;
 
     /**
      * 에이전트마다, 선언마다 profile 에 반영됐다고 확인한 토큰 번호다(Claude 구독 설계 「인증 실패를 거절로 보는 조건」 1).
@@ -78,6 +96,8 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
      * 비어 있다가 첫 맞추기에서 채운다.
      */
     private final Map<Long, Map<String, String>> applied = new ConcurrentHashMap<>();
+
+    private final Semaphore ownerReflects = new Semaphore(OWNER_REFLECT_SLOTS, true);
 
 
     @Override
@@ -137,7 +157,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             if (value.isEmpty()) {
                 return CredentialRewrite.NOT_WRITTEN;
             }
-            ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), provider, value.get(), credential.get().revision());
+            ModelProviderCredentialWrite answer = put(agent, declaration.get(), value.get(), credential.get().revision());
             if (answer.refused()) {
                 log.warn("실패 뒤 다시 쓰기를 대시보드 plugin 이 거절했다 agent={} provider={} reason={}", agentId, provider, answer.reason());
                 return CredentialRewrite.NOT_WRITTEN;
@@ -262,18 +282,65 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     }
 
 
-    /** 그 사용자가 주인인 에이전트를 모두 맞춘다. 토큰을 넣거나 지운 직후에 부른다. 예외를 내지 않는다. */
+    /** 단계의 모델이 바뀌면 다음 주기를 기다리지 않고 그 그룹의 토큰을 다시 맞춘다. 새 모델에 바로 사진을 보낼 수 있게 한다. */
+    @EventListener
+    public void onPersonalModelsChanged(PersonalModelsChanged event) {
+        backgroundTasks.start("subscription-credential-models-changed", () -> {
+            Set<Long> owners = new HashSet<>(credentialRows.findUserIdsWithCredentials());
+            for (AppUser member : users.findByGroupIdOrderByIdAsc(event.groupId())) {
+                if (!owners.contains(member.id())) {
+                    continue;
+                }
+                try {
+                    reflectOwner(member.id());
+                } catch (RuntimeException ex) {
+                    log.warn("단계의 모델이 바뀐 뒤 개인 구독 토큰을 맞추지 못했다 user={} kind={}", member.id(), ex.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
+
+    /**
+     * 그 사용자가 주인인 에이전트를 모두 맞추고 끝나기를 기다린다. 토큰을 넣거나 지운 직후에 부른다.
+     *
+     * <p>서로 다른 에이전트는 {@link #OWNER_REFLECT_SLOTS} 까지 함께 맞춘다. 같은 에이전트는 {@link AgentCredentialLocks} 의 잠금으로 차례를 지킨다.
+     * 겹친 저장과 지우기는 저마다 잠금 안에서 지금 항목을 다시 읽으므로, 어느 쪽이 나중에 돌아도 마지막에 커밋한 상태를 보낸다.
+     */
     public void reflectOwner(Long userId) {
         Optional<List<ModelProviderDeclaration>> current = declarations.current();
         if (current.isEmpty()) {
             return;
         }
-        Map<Long, Map<String, Result>> outcomes = new HashMap<>();
+        Map<Long, Map<String, Result>> outcomes = new ConcurrentHashMap<>();
         Map<String, ModelProviderDeclaration> providers = providers(current.get(), List.of(userId));
+        List<Thread> workers = new ArrayList<>();
         for (Agent agent : agents.findByOwnerUserIdAndDeletedAtIsNullOrderByIdAsc(userId)) {
-            reflect(agent.id(), providers, outcomes);
+            workers.add(backgroundTasks.start("subscription-credential-reflect-" + agent.id(), () -> reflectInSlot(agent.id(), providers, outcomes)));
+        }
+        try {
+            for (Thread worker : workers) {
+                worker.join();
+            }
+        } catch (InterruptedException ex) {
+            // 띄운 일은 끝까지 돈다. 「지우는 중」 항목의 마무리는 다음 맞추기가 한다.
+            Thread.currentThread().interrupt();
+            return;
         }
         finishRemovals(userId, outcomes);
+    }
+
+
+    private void reflectInSlot(Long agentId, Map<String, ModelProviderDeclaration> providers, Map<Long, Map<String, Result>> outcomes) {
+        ownerReflects.acquireUninterruptibly();
+        try {
+            reflect(agentId, providers, outcomes);
+        } catch (RuntimeException ex) {
+            // 결과를 남기지 않으므로 「지우는 중」 항목은 마무리되지 않고 다음 맞추기가 다시 한다.
+            log.warn("개인 구독 토큰을 profile 에 맞추지 못했다 agent={} kind={}", agentId, ex.getClass().getSimpleName());
+        } finally {
+            ownerReflects.release();
+        }
     }
 
 
@@ -358,7 +425,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             log.warn("개인 구독 토큰을 풀지 못해 쓰지 않는다 agent={} provider={}", agent.id(), declaration.id());
             return Outcome.FAILED;
         }
-        ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), declaration.id(), value.get(), credential.revision());
+        ModelProviderCredentialWrite answer = put(agent, declaration, value.get(), credential.revision());
         if (answer.refused()) {
             log.warn("대시보드 plugin 이 개인 구독 토큰 쓰기를 거절했다 agent={} provider={} reason={}", agent.id(), declaration.id(), answer.reason());
             deleteWhenIdle(agent, declaration.id());
@@ -371,6 +438,27 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             modelOptions.invalidate(agent);
         }
         return Outcome.WRITTEN;
+    }
+
+
+    /** 선언이 모델 목록 칸을 내면 단계가 쓰는 모델도 함께 보낸다. 그 칸이 없는 옛 plugin 은 모르는 칸이 든 요청을 거절한다. */
+    private ModelProviderCredentialWrite put(Agent agent, ModelProviderDeclaration declaration, String value, String revision) {
+        if (declaration.catalog() == null) {
+            return hermes.putCredential(agent.hermesProfile(), declaration.id(), value, revision);
+        }
+        return hermes.putCredential(
+            agent.hermesProfile(), declaration.id(), value, revision, tierModels(agent.ownerUserId(), declaration.id()));
+    }
+
+
+    /** 주인의 그룹이 그 범주의 단계에 정한 모델이다. */
+    private List<String> tierModels(Long ownerUserId, String provider) {
+        ModelSetting.PersonalCategory category = users.findById(ownerUserId)
+            .map(owner -> modelSettings.read(owner.groupId()).personal().get(provider))
+            .orElse(null);
+        return category == null
+            ? List.of()
+            : category.tiers().stream().map(ModelSetting.Stop::model).filter(Objects::nonNull).distinct().toList();
     }
 
 
