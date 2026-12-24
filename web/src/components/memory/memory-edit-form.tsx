@@ -89,7 +89,7 @@ export function MemoryEditForm({
         rows={4}
         className="field-sizing-fixed"
       />
-      <Label className="mt-2 font-normal">
+      <Label className="min-h-11 font-normal">
         <input
           name="alwaysInject"
           type="checkbox"
@@ -98,7 +98,7 @@ export function MemoryEditForm({
         />
         답을 만들 때 항상 함께 넣기
       </Label>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-1 flex gap-2">
         <Button
           type="submit"
           size="sm"

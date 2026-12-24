@@ -256,7 +256,7 @@ function MemoryActions({
 }) {
   const busy = pending !== null;
   return (
-    <div className="mt-3 flex flex-wrap gap-2">
+    <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
       {canEditText ? (
         <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
           고치기

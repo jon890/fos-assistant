@@ -1,8 +1,11 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 39.11.0
+  version: 41.1.0
   description: |
+    41.1.0 은 로그인 카드와 간편 로그인 제공자, 넘기기 목록 응답에 확인한 공개 이름 publicSiteName을 선택 항목으로 추가하고, 카드에는 검증한 파비콘도 선택 항목으로 추가한다. 지금 웹이 그리는 siteName은 이름표나 등록 도메인을 유지한다. 공개 이름은 그 글과 같거나 없으면 생략하고, 로그인 뒤 이어 가는 메시지에는 등록 도메인을 쓴다.
+    41.0.0 은 관리자가 개인 구독 범주에 모델 이름 하나만 추가하거나 지우는 `PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models` 를 더하고, 단계표 저장 요청에서 이름 전체를 보내던 칸 `addedModels` 를 없앤다.
+    40.0.0 은 부르는 화면이 없는 '지금 볼 것' 경로(`/api/v1/attention` 과 그 아래 경로, `/api/v1/admin/attention/metrics`), 첫 반응 시간 경로 `/api/v1/admin/usage/latency`, 기억 지우기 확정 경로 `/api/v1/admin/memory/forget/settle` 과 그 스키마, 오류 code `ATTENTION_ITEM_NOT_FOUND` 를 지웁니다.
     39.11.0 은 보내기와 대기 메시지 요청, 사용자 메시지의 글 경계에 카드 단추가 만든 이어 가기 글을 표시하는 선택 칸 `card` 를 더합니다.
     39.10.0 은 관리자가 개인 구독 범주에 모델 이름을 추가하는 요청 칸 `addedModels` 를 더하고, 범주 응답에 `modelsRead`, `runtimeVersion`, `addedModels` 와 모델의 `source` 를, 단계 응답에 보일 이름 `modelLabel` 을 더한다. 모델의 `efforts` 는 비어 있을 수 있다.
     39.9.0 은 로그인 카드의 제출 요청에 값을 받은 카드의 사이트(site)를 선택 항목으로 추가한다.
@@ -548,6 +551,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-hidden~1candidates'
   /api/v1/admin/model-tiers:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-tiers'
+  /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-tiers~1personal~1{categoryId}~1added-models'
   /api/v1/admin/overview/failures:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1overview~1failures'
   /api/v1/admin/overview/monthly:
