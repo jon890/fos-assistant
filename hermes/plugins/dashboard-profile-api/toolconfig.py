@@ -268,7 +268,13 @@ async def _check_config_update(request):
         from hermes_cli.tools_config import (
             PLATFORMS, _coerce_platform_toolsets_value, _get_platform_tools, _get_plugin_toolset_keys)
         from hermes_cli.web_server_profiles import _config_profile_scope
-        from toolsets import TOOLSETS
+        # Hermes 가 옮긴 모듈이다. 옛 이름의 연결은 v0.27.0 에서 없어진다. 새 이름이 없는 버전에서만 옛 이름을 쓴다.
+        try:
+            from tools.toolsets import TOOLSETS
+        except ModuleNotFoundError as error:
+            if error.name not in ("tools", "tools.toolsets"):
+                raise
+            from toolsets import TOOLSETS
 
         missing = _missing_profile(profile)
         if missing is not None:
