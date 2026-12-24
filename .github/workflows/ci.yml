@@ -937,9 +937,9 @@ jobs:
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
       - run: bun scripts/checks/check-hermes-contract.ts
       # 선언과 profile 틀도 hermes 경로 판정에 들어간다. 정기 실행에서는 경로와 상관없이 돈다.
-      - name: Claude 구독과 이름만 있는 기본 제공자 gateway 실측
+      - name: Claude 구독과 이름만 있는 기본 제공자 gateway, Claude Code 모델 목록 실측
         run: |
-          set -eu
+          set -euo pipefail
           source_root="$(mktemp -d)"
           trap 'rm -rf "$source_root"' EXIT
           hermes_repo="$(PYTHONPATH=hermes/tests python -c 'from hermes_contract import HERMES_REPOSITORY; print(HERMES_REPOSITORY)')"
@@ -965,6 +965,12 @@ jobs:
             ' _ "$(id -un)" "$@"
           }
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
+          # 이미지에 넣는 버전의 실제 Claude Code 가 로그인 없이 아는 모양의 모델 목록을 내는지 본다.
+          claude_version="$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' infra/local/hermes.Dockerfile)"
+          test -n "$claude_version"
+          npm install --prefix "$source_root/claude" "@anthropic-ai/claude-code@$claude_version"
+          offline env PATH="$source_root/claude/node_modules/.bin:$PATH" "$(command -v python)" \
+            hermes/tests/claude_subscription_live/models.py | tee -a "$GITHUB_STEP_SUMMARY"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/unselected_provider_live/run.py
 

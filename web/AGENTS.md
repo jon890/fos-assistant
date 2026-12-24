@@ -15,7 +15,7 @@
 | --- | --- |
 | 서버 라우트와 API 호출 | [rule-55](../docs/code-rules/rule-55.md) |
 | 테마와 Markdown | [rule-56](../docs/code-rules/rule-56.md), [rule-57](../docs/code-rules/rule-57.md) |
-| 화면 문구와 제품 용어 | [rule-58](../docs/code-rules/rule-58.md) |
+| 화면 문구와 제품 용어 | [`web/docs/code-architecture.md`](docs/code-architecture.md#화면-문구와-제품-용어) |
 | import | [rule-59](../docs/code-rules/rule-59.md) |
 | 포맷과 함수 길이 및 기존 위반 | [rule-42](../docs/code-rules/rule-42.md), [rule-43](../docs/code-rules/rule-43.md), [rule-45](../docs/code-rules/rule-45.md) |
 | 브라우저 테스트와 prefetch | [rule-60](../docs/code-rules/rule-60.md), [rule-61](../docs/code-rules/rule-61.md), [rule-62](../docs/code-rules/rule-62.md) |

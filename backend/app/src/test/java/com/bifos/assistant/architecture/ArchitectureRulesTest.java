@@ -21,6 +21,7 @@ import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
@@ -40,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -435,6 +437,20 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("config 패키지에 설정과 Configuration 만 있다")
+    void configHoldsOnlyConfiguration() {
+        ArchitectureRules.CONFIG_HOLDS_ONLY_CONFIGURATION.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("설정 prefix 하나를 두 타입이 선언하지 않는다")
+    void configurationPrefixesAreUnique() {
+        ArchitectureRules.CONFIGURATION_PREFIXES_ARE_UNIQUE.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("application 직하의 클래스 수가 상한을 새로 넘지 않는다")
     void applicationPackageSize() {
         ArchitectureRules.APPLICATION_PACKAGE_SIZE.check(mainClasses);
@@ -480,6 +496,13 @@ class ArchitectureRulesTest {
     @DisplayName("admin 의 엔드포인트가 requireAdmin 을 부른다")
     void adminEndpointsRequireAdmin() {
         ArchitectureRules.ADMIN_ENDPOINTS_REQUIRE_ADMIN.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("관리자 경로를 admin 의 presentation 밖에서 선언하지 않는다")
+    void adminPathsOnlyInAdmin() {
+        ArchitectureRules.ADMIN_PATHS_ONLY_IN_ADMIN.check(mainClasses);
     }
 
 
@@ -634,6 +657,49 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("서버 HTTP 클라이언트가 연결과 응답 timeout 을 정한다")
+    void httpClientsSetTimeouts() {
+        ArchitectureRules.HTTP_CLIENTS_SET_TIMEOUTS.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("timeout 을 하나라도 빠뜨린 HTTP 클라이언트를 거절하고 모두 정한 것은 허용한다")
+    void rejectsHttpClientsWithoutTimeouts() throws IOException {
+        String source = """
+                package com.bifos.assistant.fixture.infra;
+                import java.net.URI;
+                import java.net.http.HttpClient;
+                import java.net.http.HttpRequest;
+                import java.time.Duration;
+                import org.springframework.http.client.SimpleClientHttpRequestFactory;
+                import org.springframework.web.client.RestClient;
+                class %s { Object make() { %s } }
+                """;
+        Map<String, String> bodies = Map.of(
+            "PlainCreate", "return RestClient.create();",
+            "PlainJdk", "return HttpClient.newHttpClient();",
+            "NoFactory", "return RestClient.builder().build();",
+            "NoRead", "var f = new SimpleClientHttpRequestFactory(); f.setConnectTimeout(1); return RestClient.builder().requestFactory(f).build();",
+            "NoConnect", "var f = new SimpleClientHttpRequestFactory(); f.setReadTimeout(1); return RestClient.builder().requestFactory(f).build();",
+            "NoJdkConnect", "return HttpClient.newBuilder().build();",
+            "NoRequest", "return HttpRequest.newBuilder(URI.create(\"http://localhost\")).build();",
+            "GoodRest", "var f = new SimpleClientHttpRequestFactory(); f.setConnectTimeout(1); f.setReadTimeout(1); return RestClient.builder().requestFactory(f).build();",
+            "GoodJdk", "HttpRequest.newBuilder().timeout(Duration.ofSeconds(1)); return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();");
+        Map<String, String> sources = bodies.entrySet().stream().collect(Collectors.toMap(
+            entry -> "com.bifos.assistant.fixture.infra." + entry.getKey(), entry -> source.formatted(entry.getKey(), entry.getValue())));
+
+        JavaClasses fixture = compileFixture(temporary, sources);
+
+        for (String name : bodies.keySet()) {
+            var only = fixture.that(HasName.Predicates.name("com.bifos.assistant.fixture.infra." + name));
+            assertThat(ArchitectureRules.HTTP_CLIENTS_SET_TIMEOUTS.evaluate(only).hasViolation())
+                .as(name).isEqualTo(!name.startsWith("Good"));
+        }
+    }
+
+
+    @Test
     @DisplayName("worklog 밖의 클래스는 작업 기록 저장소와 엔티티 생성을 쓰지 못한다")
     void repositoryStaysInsideWorkLog() {
         noClasses().that().resideOutsideOfPackage("com.bifos.assistant.worklog..")
@@ -662,46 +728,6 @@ class ArchitectureRulesTest {
     void checksMemoryPlacement() {
         ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE.check(mainClasses);
         ArchitectureRules.EMBEDDED_IDS_WITH_ENTITIES.check(mainClasses);
-    }
-
-
-    @Test
-    @DisplayName("운영 루트 전체에서 정리 소유 타입 네 개를 각각 하나 선택하고 raw 규칙을 통과한다")
-    void checksAgentPurgerOwnership() {
-        JavaClasses production = mainClasses;
-        for (String name : AgentPurgerPlacementTest.NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getEnclosingClass().isEmpty() && type.getSimpleName().equals(name))
-                .toList()).as("운영 소유 타입 %s", name).hasSize(1);
-        }
-        ArchitectureRules.AGENT_PURGE_CONTRACT_PLACEMENT.check(production);
-    }
-
-
-    @Test
-    @DisplayName("실제 운영 소스의 관리자 타입 8개가 각각 하나이고 raw 배치 검사를 통과한다")
-    void checksAgentAdminOwnership() {
-        JavaClasses production = mainClasses;
-        assertThat(production.stream()
-            .filter(type -> AgentAdminServicePlacementTest.OWNED_NAMES.contains(type.getSimpleName()))
-            .toList())
-                .hasSize(8);
-        for (String name : AgentAdminServicePlacementTest.OWNED_NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getSimpleName().equals(name))
-                .toList())
-                    .as("운영 타입 %s 의 선택 수", name)
-                    .hasSize(1);
-        }
-        ArchitectureRules.AGENT_ADMIN_APPLICATION_PLACEMENT.check(production);
-        ArchitectureRules.AGENT_ADMIN_HTTP_CONTRACT.check(production);
-    }
-
-
-    @Test
-    @DisplayName("운영 설정 두 타입과 config 역할을 기준 파일 없이 검사한다")
-    void checksAgentPropertiesOwnership() {
-        ArchitectureRules.FEATURE_CONFIG_PLACEMENT.check(mainClasses);
     }
 
 
