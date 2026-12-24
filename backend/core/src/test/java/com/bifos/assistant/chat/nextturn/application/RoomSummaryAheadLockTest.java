@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.nextturn.application;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -77,12 +78,12 @@ class RoomSummaryAheadLockTest {
         order.verify(turns).openBackground(USER_ID, ROOM_ID);
         order.verify(openEnds).any(locked);
         order.verify(turns).close(handle);
-        verify(roomContext, never()).rollIfNewDay(any(), any(), any(), any());
+        verify(roomContext, never()).rollIfNewDay(any(), any(), any(), anyBoolean(), any());
 
         when(openEnds.any(locked)).thenReturn(false);
         ahead.runOnce();
 
-        verify(roomContext).rollIfNewDay(any(), any(), any(), any());
+        verify(roomContext).rollIfNewDay(any(), any(), any(), anyBoolean(), any());
     }
 
 

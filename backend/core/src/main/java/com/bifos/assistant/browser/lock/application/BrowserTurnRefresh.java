@@ -82,7 +82,7 @@ final class BrowserTurnRefresh {
         } else {
             granted = line.promote(now);
         }
-        line.notifyAll();
+        line.wake();
         line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !line.inLine(key));
         keys.forEach(line::forget);
         return new Result(granted, cleanup, expired);

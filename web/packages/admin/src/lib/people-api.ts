@@ -26,3 +26,15 @@ export function setPersonEnabled(
     body: JSON.stringify({ enabled }),
   });
 }
+
+/** 하루 한도를 백만분의 1달러 단위로 바꾼다. null 이면 서버의 기본값으로 되돌린다. */
+export function changeDailyQuota(
+  id: number,
+  limitMicros: number | null,
+): Promise<Response> {
+  return fetch(`/api/admin/people/${id}/daily-quota`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ limitMicros }),
+  });
+}

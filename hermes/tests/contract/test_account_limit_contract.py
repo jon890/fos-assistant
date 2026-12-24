@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """로컬 실제 검증 스택이 공용 모델 계정의 한도를 알아내며 기대는 로그인 파일의 형식이 그대로인지 본다.
 
 `infra/local/model-account/provider-route.ts` 의 `providerStates` 는 모델을 부르지 않고 auth.json 만 읽어 어느 계정을 쓸지 정한다.

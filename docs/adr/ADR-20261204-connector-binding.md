@@ -3,6 +3,7 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
+- **개정(2026-12-24)**: 연결은 기본 비서에 저절로 붙고, 독립 기능 플러그인만 그 기능의 에이전트에 붙는다([ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md)). 사용자가 붙이고 떼는 것은 그 밖의 에이전트다. 맨 아래의 "기본 비서에 연결이 없어" 는 이 개정 전의 전제다.
 - 이전 기록: [ADR-083](archive/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md). 그 ADR 의 바인딩 계약 가운데 지금 코드에 남은 것만 옮겼다.
 - 연결을 등록하고 확인하는 공통 흐름은 [ADR-20261204 / connector-generic-connection](../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), 연결 값을 두는 곳과 실행에 내주는 길은 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md), 붙인 설치가 gateway 에 반영되는 규칙은 [ADR-20261204 / connector-apply](ADR-20261204-connector-apply.md) 가 갖는다.
 - 플러그인이 고르는 바인딩 예외(`single_binding`, `sandbox_required`)는 [ADR-20261008 / connector-binding-guards](ADR-20261008-connector-binding-guards.md), 정의 어긋남의 다시 설치는 [ADR-20261009 / connector-install-drift](ADR-20261009-connector-install-drift.md), 읽은 글이 가는 곳마다의 판정은 [ADR-20261008 / read-data-flow](ADR-20261008-read-data-flow.md) 가 갖는다.
