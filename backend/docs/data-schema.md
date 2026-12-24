@@ -111,6 +111,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `app_user` | `provider_credentials` | 함. 항목마다 `keyId` 와 `sealed` 를 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않아 평문 항목이 없다. 토큰 앞부분이 있어 운영 조회 계정에서도 뺀다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) "토큰 보관") |
 | `app_user` | `push_devices` | 안 함. 모델이 만든 글은 아니지만 웹 푸시 기기의 주소와 인증 값이 있어 운영 조회 계정에서 뺀다. 이 값만으로는 보낼 수 없고 VAPID 비밀 키는 데이터베이스 밖에 있다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)) |
 | `app_user` | `site_notices` | 안 함. 사용자 글이 아니라 로그인 유지와 약관 안내를 보인 사이트의 등록 도메인 목록이다. 어느 사이트에 로그인했는지는 같은 사용자의 저장한 로그인 줄(`browser_saved_login.site`)이 이미 평문으로 갖고 있어 운영 조회 계정에서 가리지 않는다 |
+| `app_user` | `purchase_reach` | 안 함. 사용자 글이 아니라 등록 도메인마다 구매가 이른 단계와 시각이다. 상품과 금액이 없어 운영 조회 계정에서 가리지 않는다. 그룹의 단계를 읽을 때마다 다른 사용자의 키를 열지 않으려고 암호화하지 않는다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) "저장") |
 | `app_user` | `user_profile_text` | 함. 옆 칸 `user_profile_key_id`. AAD 는 `app_user:<id>:user_profile:user:<id>` 다. KEK 가 없는 설치는 평문이다. 켜져 있는데 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 사는 곳, 직업이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장(PR1)") |
 
 **운영 조회 계정의 계약.** 운영자가 데이터베이스를 살피는 계정에는 위 칸의 SELECT 를 주지 않는다.
@@ -135,6 +136,8 @@ Control Plane 이 쓰는 애플리케이션 계정과 운영 조회 계정을 �
 개인 구독 토큰 항목도 같은 까닭으로 `app_user.provider_credentials` 의 JSON 컬럼에 둔다. 사용자 하나와 provider 선언 몇 개의 관계이고 사용자 정리가 사용자 줄과 함께 지운다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) DECISION2).
 
 사이트마다 한 번 보인 안내도 같은 까닭으로 `app_user.site_notices` 의 JSON 컬럼에 둔다. 사용자 하나에 사이트 몇십 개뿐이고 사용자와 수명이 같으며 SQL 로 안을 찾지 않는다([로그인 상태 오래 유지하기 설계](../../docs/features/browser/login-keep/design.md) 의 "사이트마다 한 번의 기록").
+
+맡은 구매가 사이트마다 이른 단계도 같은 까닭으로 `app_user.purchase_reach` 의 JSON 컬럼에 둔다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) DECISION1).
 
 공통 지침의 절별 최근 20 버전 이력도 절과 1:N 이지만 `group_setting` 의 절별 줄(`INSTRUCTION.<열쇠>`) JSON 에 둔다. 버전 수가 20개로 묶여 줄이 끝없이 늘지 않고, 테이블을 늘리지 않는다는 결정(2026-11-01)을 따랐다([공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) DECISION1).
 
@@ -359,6 +362,9 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `site_notices` 는 TEXT NULL 이고 사이트마다 한 번 보인 안내의 JSON 글이다. 비면 보인 안내가 없다.
 모양은 `{"keep":["<등록 도메인>"],"terms":["<등록 도메인>"]}` 이고 읽고 쓰는 일은 `SiteNotices` 와 `SiteNoticeRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 없는 사이트만 더한다. 모르는 칸은 그대로 둔다. 사용자 정리가 줄과 함께 지운다.
+
+`purchase_reach` 는 TEXT NULL 이고 맡은 구매가 사이트마다 가장 멀리 간 단계의 JSON 글이다. 비면 기록이 없다.
+모양은 `{"<등록 도메인>":{"stage","at"}}` 이고 읽고 쓰는 일은 `PurchaseReach` 와 `PurchaseReachRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 뒤 단계일 때만 바꾼다. 읽지 못하는 글은 경고를 남기고 그대로 둔다. 사용자 정리가 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
 
 `push_settings` 는 TEXT NULL 이고 그 사용자의 알림 설정 JSON 글이다. 비면 처음 값(조용한 시간 켜짐, 22:00~07:00)이다.
 모양은 `{"version":1,"quiet":{"enabled","start","end"}}` 이고 시각은 서비스 시간대의 `HH:mm` 이다. 읽고 쓰는 일은 `PushSettingsCodec` 과 `PushSettingsRepository` 가 하고 `AppUser` 는 넣기와 고치기에서 뺀다. 읽지 못하는 글은 경고를 남기고 처음 값으로 본다.
@@ -734,7 +740,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
 
-**`from_unattended_work` 는 사람이 시작하지 않은 일에서 나온 실행인지다.** 예약 작업, 먼저 살펴보기, 하루 정리가 참이고, 하위 실행과 이어 가는 답, 결과 답은 앞 실행의 값을 물려받는다. `unattended` 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는 답도 안다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 곳은 `unattended` 와 트리 루트로 정하는 `AgentExecution.startedFromUnattendedWork` 를 쓴다. 이어서 할 일 습관 문서를 받는지에만 쓰고 도구 판정에는 쓰지 않는다([이어서 할 일 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기").
+**`from_unattended_work` 는 사람이 시작하지 않은 일에서 나온 실행인지다.** 예약 작업, 먼저 살펴보기, 하루 정리가 참이고, 하위 실행과 이어 가는 답, 결과 답은 앞 실행의 값을 물려받는다. `unattended` 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는 답도 안다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 곳은 `unattended` 와 트리 루트로 정하는 `AgentExecution.startedFromUnattendedWork` 를 쓴다. 이어서 할 일 습관 문서를 받는지와 되풀이한 부탁을 셀 때 쓰고 도구 판정에는 쓰지 않는다. 부탁을 셀 때는 거짓인 줄만 세고 빈 줄은 세지 않는다([이어서 할 일 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기", [되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md) 의 "입력").
 
 **`view_only` 는 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인지다.** 예약 작업과 사용자가 없을 때 도는 살펴보기가 참이고, 사용자가 단추로 연 살펴보기(`MANUAL`)와 대화는 거짓이다. 하위 실행, 로그인 뒤 이어 가는 답, 맡긴 일의 결과를 전하는 답은 앞 실행의 값을 물려받고, 사용자가 단추로 결과를 다시 전하면 거짓이다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 `UnattendedOrigins.viewOnly` 가 트리 루트의 `unattended` 로 정한다. 지시문에 보기만 하는 기준을 넣을지에만 쓰고 도구 판정에는 쓰지 않는다([ADR-20261203 / unattended-tools](../../docs/adr/ADR-20261203-unattended-tools.md)).
 
@@ -746,7 +752,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - `task_ended_at` 은 그 일이 끝난 시각이고 `endedAt` 과 같다. 관리자 품질 화면의 주별 집계가 이 칸의 색인으로 찾는다
 - 비어 있으면 판정하지 않았거나 구매 일의 첫 turn 이 아니다. 사람이 없는 실행과 평가 전용 사용자의 일은 판정하지 않는다
 
-**`question_message_id` 는 사람이 보낸 turn 의 질문 메시지 번호다.** 새 질문과 다시 시도의 실행에 있고, 로그인을 마친 뒤 이어 가는 turn 의 실행은 원래 turn 의 질문을 그대로 이어받는다. 예약 작업, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 맡겨서 도는 실행은 비어 있다.
+**`question_message_id` 는 그 실행이 답하는 `USER` 메시지 번호다.** 새 질문과 다시 시도의 실행, `/` 스킬로 맡긴 실행에 있고, 로그인을 마친 뒤 이어 가는 turn 의 실행은 원래 turn 의 질문을 그대로 이어받는다. 예약 작업이 연 turn, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 에이전트가 맡겨서 도는 실행은 비어 있다. 예약 작업의 지시도 `USER` 메시지로 저장되므로, 그 지시를 사용자가 다시 시도한 실행과 예약 작업이 `/` 스킬로 맡긴 실행도 이 칸을 갖는다. 그래서 이 칸이 있다고 사람이 시작한 실행은 아니다. 사람이 시작했는지는 `from_unattended_work` 로 본다.
 기억과 지식 문서의 출처 표시(`UNATTENDED`, `EXTERNAL`)를 이 칸으로 정한다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md)).
 
 - 비어 있을 때만 `ExecutionQuestionRepository` 의 조건부 update 로 채우고 엔티티 저장에서는 빠진다(`updatable = false`). 칸을 채우지 못해도 turn 은 계속하고, 그 실행이 남긴 기억에는 `UNATTENDED` 표시가 붙는다
@@ -1346,7 +1352,7 @@ action을 지우면 실행 내용도 지운다.
 - `report_json` 은 다섯 칸 보고에 더해 다음 살펴보기의 되풀이 판정 재료를 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title` 이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 두 칸이 없는 옛 보고는 `V20261105040320` 이 옛 발견·문제 후보 표에서 채웠다
 - `new_findings`, `reference_findings`, `tree_input_tokens`, `tree_cached_input_tokens`, `tree_output_tokens` 는 읽는 곳이 없어 지웠다(`V20261105040324`). 비용은 `root_execution_id` 로 실행 줄을 합쳐 얻는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md))
 - `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. `PROFILE_SEED` 줄은 사용자 프로필 처음 나누기나 다시 나누기 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`)와 `TASK_SUGGEST` 를 뺀다. `TASK_SUGGEST` 줄은 맡길 일 탭의 비서 제안 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다
-- `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록이고 사용자 데이터 key 로 봉인한다. 지금 적는 모양은 버전 2 (`{"version":2,"cards":[{"id","title","description","evidence","why","offer","goal","steps","category","basis","readIds","readFrom"}],"skipped":[...]}`)다. `description` 은 세 칸(`evidence`, `why`, `offer`)을 붙인 글이고, `readIds`, `readFrom`, `skipped` 는 비서가 적은 읽은 곳 기록이라 대조하지 않는다. 버전 1(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)로 적은 줄도 세 칸 없이 읽는다([맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안"). `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))
+- `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록이고 사용자 데이터 key 로 봉인한다. 지금 적는 모양은 버전 2 (`{"version":2,"cards":[{"id","title","description","evidence","why","offer","goal","steps","category","basis","readIds","readFrom"}],"skipped":[...]}`)다. `description` 은 세 칸(`evidence`, `why`, `offer`)을 붙인 글이고, `readIds`, `readFrom`, `skipped` 는 비서가 적은 읽은 곳 기록이라 대조하지 않는다. 되풀이한 부탁의 예약을 권하는 카드에만 `asks`(그 부탁의 `chat_message` 번호 배열)가 더 있고, 부탁의 글은 적지 않는다([되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md)). 버전 1(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)로 적은 줄도 세 칸 없이 읽는다([맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안"). `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))
 - `target_collection` 은 영역 하나만 보는 하루 정리 실행(`MEMORY_ORGANIZE`, 지금은 신원 실행)의 collection 이다. `target_collections`(JSON 글 배열)는 기본 비서가 받는 영역 전부를 보는 전체 실행이 연 때의 영역 집합이고, 그 줄의 `target_collection` 은 `NULL` 이다. 두 칸이 모두 빈 하루 정리 줄은 아무 영역도 쓰지 못한다. 이 컬럼을 두기 전의 줄은 `target_collection` 하나로 읽는다. 다른 계기의 줄은 둘 다 `NULL` 이다. 실행 하나에 집합 하나라 컬럼으로 둔다. 동작은 [기억](../../docs/features/memory/memory/flow.md) 의 "하루 정리" 가 갖는다
 
 ### knowledge_seed

@@ -262,6 +262,9 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 부르는 쪽은 넘기기 종류와 탭, 알림 본문(`HandoffNotice`)만 정한다. 넘기기를 여는 하위 기능(`action`, `approval`, `handoff`, `browserlock`) 가운데 `action` 이 가장 아래라 여기에 둔다.
 알림 없이 넘기기만 적는 곳은 지금처럼 승인 줄에 직접 적는다. 준비 중 예상 밖 화면의 멈춤 카드, 직접 결제와 결제 뒤 탭 확인, 연결 카드를 로그인 카드로 바꾸기가 그렇다.
 
+넘기기 종류마다 다른 글과 규칙(제목, 마침 글, 그만둔 글, 이어 가는 길, 비서가 스스로 넘길 수 있는지, 플러그인 알림의 탭)은 `connector.action.domain.type.HandoffNeed` 한 표가 갖는다. 다른 클래스는 종류의 묶음을 따로 만들지 않고 이 표의 메서드를 부른다.
+결제 묶음이 어느 넘기기를 닫는지는 결제의 안전 규칙이라 표에 넣지 않고 `connector.approval.domain.PaymentBundleHandoffs` 가 갖는다. 마침 단추(`HandoffButtons`)와 묶음의 상태 전이(`PaymentFlows`)가 함께 읽는다.
+
 대화 카드를 그릴 자리는 `chat.conversation.application` 의 `CardPlaceMessages` 가 정한다. 승인, 넘기기, 상품 고르기, 사이트 변경, 할 일 카드 목록은 카드를 띄운 실행만 넘기고, 아래에 그릴 답을 실행 한 번 읽기로 받는다. 카드 종류를 더할 때 실행 트리를 직접 읽어 자리를 셈하지 않는다.
 대화의 주인 확인은 `ConversationAccess` 가 맡는다. 받은 답 아래나 대화 맨 아래에 카드를 놓는 규칙은 웹의 `web/src/lib/card-list.ts` 가 갖는다.
 

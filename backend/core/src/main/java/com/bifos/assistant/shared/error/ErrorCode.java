@@ -387,6 +387,8 @@ public enum ErrorCode {
     FOLLOW_UP_STATE_CONFLICT(HttpStatus.CONFLICT),
     /** 없는 작업, 남의 작업, 지운 작업을 같은 응답으로 숨긴다(ADR-076). */
     TASK_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 화면이나 도구가 작업을 읽은 뒤 다른 곳에서 그 작업의 내용을 고쳤다. */
+    TASK_STALE(HttpStatus.CONFLICT),
     /** 보관하지 않은 예약 작업이 사용자당 상한에 닿았다(ADR-079). */
     TASK_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */

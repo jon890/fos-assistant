@@ -63,12 +63,12 @@ export function OverviewFailuresCard() {
                   {line.mine ? (
                     <Link
                       href={`/admin/executions/${line.id}`}
-                      className="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-accent"
+                      className="flex min-h-11 items-center rounded-md px-2 py-1 wrap-anywhere hover:bg-accent"
                     >
                       {lineText(line)}
                     </Link>
                   ) : (
-                    <span className="flex min-h-11 items-center px-2 py-1">
+                    <span className="flex min-h-11 items-center px-2 py-1 wrap-anywhere">
                       {lineText(line)}
                     </span>
                   )}
