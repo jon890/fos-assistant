@@ -28,11 +28,12 @@ Control Plane 이 기대는 Hermes 쪽 코드다. Hermes 에 설치하는 plugin
 | `connector/guard/` | 보호 선언과 준비 결과를 검증한다. 서비스 이름을 모르며 실제 지원 제공자와 승인 경로가 없으면 금융을 숨긴다 |
 | `connector/transport/` | 플러그인 MCP 서버에 붙는 연결과 그 진단을 맡는다 |
 
-plugin 폴더 바로 아래에 두는 것은 셋이다.
+plugin 폴더 바로 아래에 두는 것은 둘이다.
 
 - 실행기 `connector_launcher.py` 와 그것이 읽는 모듈. 실행기의 경로는 붙은 연결의 profile 설정에 저장된다.
-- Hermes 를 import 하는 모듈. 계약 테스트(`hermes/tests/contract/`)는 하위 폴더까지 읽어 어디에 두어도 선언에 없는 이름을 잡는다.
 - 바깥의 테스트와 기능 문서가 경로나 모듈 이름으로 읽는 모듈.
+
+Hermes 를 import 하는지는 자리를 정하지 않는다. 계약 테스트(`hermes/tests/contract/`)가 하위 폴더까지 읽어 어디에 두어도 선언에 없는 이름을 잡는다. 전에 그 까닭으로 바로 아래에 둔 모듈은 남아 있지만, 새 모듈은 `connector/` 아래에 둔다.
 
 플러그인 설치와 `policy_hook` 조회도 `fos-ctx` 의 하위 모듈까지 묶음과 비교한다.
 

@@ -137,7 +137,9 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
             refs.length <= MAX_AUTH_APPS + 12 &&
             new Set(refs).size === refs.length &&
             refs.every(
-              (s) => typeof s === "string" && /^e[1-9]\d{0,3}$/.test(s),
+              (s) =>
+                typeof s === "string" &&
+                /^(?:f[1-9]\d{0,5})?e[1-9]\d{0,3}$/.test(s),
             ),
         );
     if (r.appRefs)

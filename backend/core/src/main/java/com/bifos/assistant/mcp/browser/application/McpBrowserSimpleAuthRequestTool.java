@@ -50,7 +50,7 @@ public class McpBrowserSimpleAuthRequestTool {
     public static final String NAME = "browser_simple_auth_request";
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
-    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "previous_settled");
     private static final int MAX_APPS = 12;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");

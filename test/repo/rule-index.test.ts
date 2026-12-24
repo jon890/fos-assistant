@@ -133,8 +133,8 @@ function problemsOf(
         if (!new RegExp(`^## ${section}\\n\\n\\S`, "m").test(body))
           problems.push(`${id}: ${section}이 비어 있다`);
       }
-    } else if (!/^검사: .+\n\n\S/m.test(body)) {
-      // 도구가 모두 막는 규칙은 절을 나누지 않고 까닭과 검사 코드에 없는 예외만 짧게 적는다.
+    } else if (!/^검사: .+\n\n(?:## 까닭\n\n)?[^#\s]/m.test(body)) {
+      // 도구가 모두 막는 규칙은 절을 나누지 않고 까닭과 검사 코드에 없는 예외만 짧게 적는다. 제목 줄은 까닭으로 세지 않는다.
       problems.push(`${id}: 까닭이 비어 있다`);
     }
     for (const [, target] of body.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
@@ -248,7 +248,7 @@ test("모든 ArchRule은 목록에 한 번씩 연결된다", () => {
  * 도구로 지킬 방법을 찾지 못해 리뷰로만 보는 규칙이다. 늘리지 않는다.
  * 새 조건은 있는 규칙에 합치거나 모듈 문서에 둔다(INDEX.md 의 "채택 기준").
  */
-const REVIEW_ONLY = new Set([63, 66]);
+const REVIEW_ONLY = new Set([66]);
 
 /** 검사 칸이 리뷰뿐인 번호다. */
 function reviewOnlyOf(index: string): number[] {
@@ -269,7 +269,7 @@ test("리뷰로만 지키는 규칙은 정해진 번호뿐이고 새로 늘지 �
  * 지금 쓰는 규칙 수의 상한이다. 늘리지 않는다.
  * 새 조건은 있는 규칙에 합친다(INDEX.md 의 "채택 기준"). 규칙을 합치면 이 값도 줄인다.
  */
-const RULE_LIMIT = 33;
+const RULE_LIMIT = 31;
 
 test("지금 쓰는 규칙은 상한을 넘지 않는다", () => {
   const rows = rowsOf(
@@ -464,7 +464,15 @@ test("도구만 연결한 규칙은 절 없이 까닭만 있어도 되지만 비
   const check = (body: string) =>
     problemsOf(HEADER + row, new Map([["rule-1.md", body]]), SOURCE);
   assert.deepEqual(check(`${short}\n회귀를 막는다.\n`), []);
-  assert.match(check(short).join("\n"), /까닭이 비어 있다/);
+  assert.deepEqual(check(`${short}\n## 까닭\n\n회귀를 막는다.\n`), []);
+  // 제목만 있고 내용이 없는 절은 까닭으로 세지 않는다.
+  for (const empty of [
+    "",
+    "\n## 까닭\n",
+    "\n## 까닭\n\n## 이 저장소의 사례\n\n기존 구현을 확인한다.\n",
+    "\n## 이 저장소의 사례\n\n기존 구현을 확인한다.\n",
+  ])
+    assert.match(check(short + empty).join("\n"), /까닭이 비어 있다/);
 });
 
 test("폐지한 번호는 까닭을 적고 지금 쓰는 번호와 겹치지 않는다", () => {

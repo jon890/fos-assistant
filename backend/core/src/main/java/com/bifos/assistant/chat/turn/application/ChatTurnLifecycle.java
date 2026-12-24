@@ -41,6 +41,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -141,7 +142,12 @@ class ChatTurnLifecycle {
         }
         // 사람이 없는 실행은 Hermes 에 보내기 전에 적는다. 도구 판정이 도는 중에 이 값을 읽는다.
         if (TurnIntent.unattended(intent)) {
-            executionMarks.markUnattended(execution.id());
+            try {
+                executionMarks.markUnattended(execution.id());
+            } catch (RuntimeException ex) {
+                chatRunEvents.failBeforeRun(pending, ex);
+                throw ex;
+            }
         }
         return pending;
     }
@@ -157,7 +163,7 @@ class ChatTurnLifecycle {
         try {
             check.started(pending.execution().id(), pending.conversation().hermesRootSessionId());
         } catch (RuntimeException ex) {
-            failBeforeRun(pending, ex);
+            chatRunEvents.failBeforeRun(pending, ex);
             throw ex;
         }
     }
@@ -175,18 +181,11 @@ class ChatTurnLifecycle {
             }
         } catch (RuntimeException ex) {
             if (results.memoryReadOnly()) {
-                failBeforeRun(pending, ex);
+                chatRunEvents.failBeforeRun(pending, ex);
                 throw ex;
             }
             log.warn("전달 시도에 실행 줄을 잇지 못했다 attempt={} executionId={}", results.attempt(), executionId, ex);
         }
-    }
-
-
-    private void failBeforeRun(PendingTurn pending, RuntimeException exception) {
-        String code = exception instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
-        executions.fail(pending.execution(), code);
-        chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
     }
 
 
@@ -211,7 +210,7 @@ class ChatTurnLifecycle {
         Finished finished = saveAnswer(pending, result, requested, notice.text());
         chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
         publishNotice(pending, finished.notice());
-        starterSuggestions.refreshIfStale(pending.user(), pending.agent());
+        starterSuggestions.refreshIfStale(pending.user(), pending.agent(), pending.execution().quotaScope() == QuotaScope.EVALUATION);
         return new ChatTurn(
             pending.conversation().id(),
             pending.conversation().publicId(),

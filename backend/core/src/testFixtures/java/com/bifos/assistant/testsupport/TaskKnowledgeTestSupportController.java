@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
@@ -58,8 +59,8 @@ public class TaskKnowledgeTestSupportController {
     @PostMapping("/proposals")
     public Map<String, Long> propose(@RequestBody ProposalSeed request) {
         var user = current.require();
-        var result = proposals.submitFromExecution(user, -1L, request.site(), request.section(), request.content(), true);
-        if (result != ProposalSubmission.STORED) {
+        var result = proposals.submitFromExecution(user, new ProposalRequest(-1L, null, null, request.site(), request.section(), request.content(), true, true));
+        if (result != ProposalSubmission.STORED && result != ProposalSubmission.STORED_NOT_RETURNED) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "공용 제안을 준비하지 못했다: " + result);
         }
         return Map.of("id", ownProposals.list(user).stream()

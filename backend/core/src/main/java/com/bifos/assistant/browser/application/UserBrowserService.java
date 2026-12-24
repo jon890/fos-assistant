@@ -208,14 +208,14 @@ public class UserBrowserService {
 
 
     /** 진입점({@link UserBrowserRevival#ensureUsable})이 켜 둔 브라우저에 로그인 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. 활동은 열기 전에 기록한다. */
-    public void openScreen(Long userId, UUID card, BrowserEndpoint endpoint, String url, BrowserScreenSink sink) {
+    public void openScreen(Long userId, UUID card, BrowserEndpoint endpoint, BrowserScreenSink sink) {
         UserBrowser browser = browsers.findByUserId(userId)
             .filter(row -> row.status() == UserBrowserStatus.RUNNING && row.id().equals(endpoint.browserId()))
             .filter(row -> row.containerId() != null && row.containerId().equals(endpoint.containerId()))
             .filter(row -> runtime.cdpAddress(row.containerId()).filter(endpoint.cdp()::equals).isPresent())
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser changed before screen open"));
         touch(userId);
-        screens.open(browser.id(), userId, card, new BrowserScreenLink.Target(browser.containerId(), endpoint.cdp()), url, sink);
+        screens.open(browser.id(), userId, card, new BrowserScreenLink.Target(browser.containerId(), endpoint.cdp()), sink);
     }
 
 
