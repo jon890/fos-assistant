@@ -14,6 +14,7 @@ type MemoryView = {
   scope: string;
   alwaysInject: boolean;
   status: string;
+  revision: number;
   omittedFromContext: boolean;
 };
 
@@ -55,7 +56,11 @@ export const memoryScenario: Scenario = {
       await call(context, `/memories/${personal.id}`, {
         method: "PATCH",
         token: context.tokens.dad,
-        body: { content: "수정한 내용", alwaysInject: true },
+        body: {
+          content: "수정한 내용",
+          alwaysInject: true,
+          expectedRevision: personal.revision,
+        },
       }),
       200,
       "개인 Memory 수정",
@@ -106,7 +111,11 @@ export const memoryScenario: Scenario = {
       await call(context, `/memories/${group.id}`, {
         method: "PATCH",
         token: context.tokens.kid,
-        body: { content: "허용 안 됨", alwaysInject: true },
+        body: {
+          content: "허용 안 됨",
+          alwaysInject: true,
+          expectedRevision: group.revision,
+        },
       }),
       403,
       "member 그룹 Memory 수정",
@@ -508,7 +517,11 @@ export const memoryScenario: Scenario = {
           await call(context, `/memories/${filler.id}`, {
             method: "PATCH",
             token: context.tokens.dad,
-            body: { content: "마".repeat(240), alwaysInject: false },
+            body: {
+              content: "마".repeat(240),
+              alwaysInject: false,
+              expectedRevision: filler.revision,
+            },
           }),
           200,
           "색인 예산용 합성 항목 고치기",

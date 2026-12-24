@@ -189,7 +189,7 @@ class TaskServiceTest {
             last = service.create(owner, monthly("작업 " + i, owner));
         }
 
-        TaskDetail updated = service.update(owner, last.task().publicId(), monthly("고친 이름", owner));
+        TaskDetail updated = service.update(owner, last.task().publicId(), monthly("고친 이름", owner), last.task().contentHash());
 
         assertThat(updated.task().title()).isEqualTo("고친 이름");
     }
@@ -219,7 +219,7 @@ class TaskServiceTest {
         UUID taskId = service.create(owner, monthly("내 작업", owner)).task().publicId();
 
         assertCode(() -> service.get(other, taskId), ErrorCode.TASK_NOT_FOUND);
-        assertCode(() -> service.update(other, taskId, monthly("가로채기", other)), ErrorCode.TASK_NOT_FOUND);
+        assertCode(() -> service.update(other, taskId, monthly("가로채기", other), "hash"), ErrorCode.TASK_NOT_FOUND);
         assertCode(() -> service.pause(other, taskId), ErrorCode.TASK_NOT_FOUND);
         assertCode(() -> service.resume(other, taskId), ErrorCode.TASK_NOT_FOUND);
         assertCode(() -> service.archive(other, taskId), ErrorCode.TASK_NOT_FOUND);
@@ -280,13 +280,15 @@ class TaskServiceTest {
         UUID taskId = service.create(owner, cron("매일 9시", agent, "0 9 * * *")).task().publicId();
         clock.set(Instant.parse("2026-10-06T03:00:00Z"));
 
-        TaskDetail renamed = service.update(owner, taskId, cron("새 이름", agent, "0 9 * * *"));
+        TaskDetail renamed = service.update(
+            owner, taskId, cron("새 이름", agent, "0 9 * * *"), service.get(owner, taskId).task().contentHash());
 
         assertThat(renamed.task().title()).isEqualTo("새 이름");
         assertThat(tasks.findById(renamed.task().id()).orElseThrow().nextFireAt())
             .isEqualTo(Instant.parse("2026-10-05T00:00:00Z"));
 
-        TaskDetail moved = service.update(owner, taskId, cron("새 이름", agent, "0 10 * * *"));
+        TaskDetail moved = service.update(
+            owner, taskId, cron("새 이름", agent, "0 10 * * *"), renamed.task().contentHash());
 
         assertThat(tasks.findById(moved.task().id()).orElseThrow().nextFireAt())
             .isEqualTo(Instant.parse("2026-10-07T01:00:00Z"));
@@ -305,14 +307,16 @@ class TaskServiceTest {
         tasks.save(trigger);
         clock.set(Instant.parse("2026-10-05T00:00:00Z"));
 
-        TaskDetail renamed = service.update(owner, created.task().publicId(), once("고친 이름", agent, fireAt));
+        TaskDetail renamed = service.update(
+            owner, created.task().publicId(), once("고친 이름", agent, fireAt), created.task().contentHash());
 
         Task stored = tasks.findById(renamed.task().id()).orElseThrow();
         assertThat(renamed.task().title()).isEqualTo("고친 이름");
         assertThat(stored.nextFireAt()).isNull();
         assertThat(stored.lastFiredAt()).isEqualTo(Instant.parse("2026-10-04T03:00:00Z"));
         assertCode(
-            () -> service.update(owner, created.task().publicId(), once("고친 이름", agent, fireAt.minusHours(1))),
+            () -> service.update(owner, created.task().publicId(), once("고친 이름", agent, fireAt.minusHours(1)),
+                renamed.task().contentHash()),
             ErrorCode.TASK_SCHEDULE_INVALID);
     }
 
@@ -338,7 +342,8 @@ class TaskServiceTest {
         Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
         TaskDetail created = service.create(owner, withTier(cron("단계 작업", agent, "0 9 1 * *"), ModelTier.MEDIUM));
 
-        TaskDetail updated = service.update(owner, created.task().publicId(), cron("단계 작업", agent, "0 9 1 * *"));
+        TaskDetail updated = service.update(
+            owner, created.task().publicId(), cron("단계 작업", agent, "0 9 1 * *"), created.task().contentHash());
 
         assertThat(updated.task().modelTier()).isNull();
         assertThat(tasks.findById(created.task().id()).orElseThrow().modelTier())
@@ -423,7 +428,8 @@ class TaskServiceTest {
                 assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
                 var update = executor.submit(() -> {
                     updating.countDown();
-                    return service.update(owner, task.publicId(), once("고친 이름", agent, fireAt));
+                    return service.update(
+                        owner, task.publicId(), once("고친 이름", agent, fireAt), task.contentHash());
                 });
                 assertThat(updating.await(10, TimeUnit.SECONDS)).isTrue();
                 Thread.sleep(200);

@@ -45,6 +45,9 @@ export type WorkPlan = {
 /** 「고칠게요」 로 보내는 고르던 조건 하나다. 서버의 `PlanChoice` 와 같은 모양이다 */
 export type PlanChoice = { label: string; value: string };
 
+/** 「고칠게요」 로 보낸 글에 딸린 요청 칸이다. 누른 계획의 일 번호와 보낼 때 고르던 조건이다 */
+export type PlanEdit = { planWorkId: number; planChoices: PlanChoice[] };
+
 /** 질문 `key` 마다 화면에서 고르던 값이다. 저장하지 않는다(spec REQ15) */
 export type PlanChoices = Readonly<Record<string, string>>;
 
@@ -261,6 +264,14 @@ export function safePlanChoices(
     rows.push({ label, value: text });
   }
   return rows;
+}
+
+/** 보내기와 대기 저장 라우트가 받은 `planWorkId` 를 읽는다. 칸이 없으면 `undefined`, 양의 정수가 아니면 null 이다 */
+export function safePlanWorkId(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  return Number.isSafeInteger(value) && (value as number) > 0
+    ? (value as number)
+    : null;
 }
 
 type S = components["schemas"];

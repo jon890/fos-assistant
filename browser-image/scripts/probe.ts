@@ -289,17 +289,28 @@ function processes() {
     try { return { pid: Number(pid), cmdline: fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").split("\0").filter(Boolean) }; } catch { return null; }
   }).filter(Boolean);
 }
+const heap = pid => JSON.parse(fs.readFileSync("/tmp/probe-heap-" + pid, "utf8"));
 const service = () => processes().find(item => item.cmdline.some(arg => arg.endsWith("/browser-service/server.ts")));
 function status(pid) {
   const text = fs.readFileSync("/proc/" + pid + "/status", "utf8");
   const field = name => Number((text.match(new RegExp("^" + name + ":\\s+(\\d+)", "m")) || [])[1]);
   return { rss_kb: field("VmRSS"), hwm_kb: field("VmHWM"), threads: field("Threads"),
-    heap_peak: Number(fs.readFileSync("/tmp/probe-heap-" + pid, "utf8")) };
+    heap: heap(pid) };
 }
 let out;
 if (action === "key_present") out = fs.existsSync(path.join(profile, ".fos-service", "key"));
 else if (action === "service") { const item = service(); out = item ? { pid: item.pid, ...status(item.pid) } : null; }
-else if (action === "heap_peak") out = Number(fs.readFileSync("/tmp/probe-heap-" + Number(process.env.PROBE_SERVICE_PID), "utf8"));
+else if (action === "heap") out = heap(Number(process.env.PROBE_SERVICE_PID));
+else if (action === "heap_settled") {
+  // probe-heap.mjs 가 신호를 받아 GC 하고 남은 힙을 적을 때까지 기다린다
+  const pid = service().pid, end = Date.now() + 10000;
+  process.kill(pid, "SIGUSR2");
+  while (heap(pid).settled === null) {
+    if (Date.now() > end) throw new Error("남은 힙을 재지 못했다");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  out = heap(pid).settled;
+}
 else if (action === "stream_leak") out = fs.existsSync("/tmp/probe-stream-leak");
 else if (action === "signal") { const item = service(); if (item) process.kill(item.pid, process.env.PROBE_SIGNAL); out = item ? item.pid : null; }
 else if (action === "listeners") {
@@ -429,6 +440,20 @@ export function logLineProblems(
   return problems;
 }
 
+// 뜬 직후보다 GC 뒤에 남은 힙이 늘어도 되는 크기다. 처음 쓰는 코드와 연결 상태, 다루는 중인 응답이 차지하는 몫에 여유를 더했다.
+// 측정값은 docs/features/browser/browser-service/design.md 의 "검증 전략" 이 갖는다.
+export const HEAP_GROWTH_MB = 8;
+
+/** GC 뒤에 남은 힙의 최대(live)로 상한의 여유를, 뜬 직후(start)와의 차이로 새는 메모리를 본다. 값은 바이트다. */
+export function heapProblems(live: number, start: number): string[] {
+  const problems: string[] = [];
+  if (!(live > 0 && live * 2 <= SERVICE_HEAP_MB * 1024 ** 2))
+    problems.push("서비스 힙 상한이 GC 뒤에 남은 최대 힙의 두 배보다 작다");
+  if (!(start > 0 && live - start <= HEAP_GROWTH_MB * 1024 ** 2))
+    problems.push("GC 뒤에 남은 힙이 뜬 직후보다 허용 넘게 늘었다");
+  return problems;
+}
+
 /** 열쇠 글이 출력에 있는지 본다. base64 와 hex 둘 다 찾는다. */
 export function leaksKey(text: string, key: Buffer): boolean {
   return (
@@ -553,7 +578,7 @@ function main(): number {
       "--ip",
       browserAddress,
       "-e",
-      `NODE_OPTIONS=--require=${profileDir}/probe-heap.cjs`,
+      `NODE_OPTIONS=--import=${profileDir}/probe-heap.mjs`,
       "--cap-drop",
       "ALL",
       "--security-opt",
@@ -737,32 +762,7 @@ function main(): number {
       profileDir,
     ]);
 
-    // 이미지 검사의 서비스만 힙을 표본으로 읽는다. 운영 이미지에는 측정 경로나 포트를 더하지 않는다.
-    const sampler = `if (process.argv[1]?.endsWith("/browser-service/server.ts") || process.argv[1]?.endsWith("/browser-entrypoint.ts")) {
-      const fs = require("node:fs");
-      for (const stream of [process.stdout, process.stderr]) {
-        const write = stream.write.bind(stream);
-        let tail = "";
-        stream.write = (chunk, ...args) => {
-          const text = tail + chunk.toString();
-          if (/probe-private-|probe-display-(name|title|child)|Backspace|probe-dialog/.test(text)) fs.writeFileSync("/tmp/probe-stream-leak", "1");
-          tail = text.slice(-32);
-          return write(chunk, ...args);
-        };
-      }
-    }
-    if (process.argv[1]?.endsWith("/browser-service/server.ts")) {
-      const fs = require("node:fs");
-      const file = "/tmp/probe-heap-" + process.pid;
-      let peak = 0;
-      setInterval(() => {
-        const used = process.memoryUsage().heapUsed;
-        if (used <= peak) return;
-        peak = used;
-        fs.writeFileSync(file + ".new", String(peak));
-        fs.renameSync(file + ".new", file);
-      }, 50).unref();
-    }`;
+    // 이미지 검사의 서비스만 힙을 잰다. 운영 이미지에는 측정 경로나 포트를 더하지 않는다.
     docker(
       [
         "run",
@@ -776,9 +776,11 @@ function main(): number {
         image,
         "-e",
         "require('fs').writeFileSync(process.argv[1],require('fs').readFileSync(0))",
-        profileDir + "/probe-heap.cjs",
+        profileDir + "/probe-heap.mjs",
       ],
-      { input: sampler },
+      {
+        input: readFileSync(new URL("probe-heap.mjs", import.meta.url), "utf8"),
+      },
     );
 
     // 1. 열쇠 파일이 없을 때 서비스가 요청을 거절하는지 본다.
@@ -982,6 +984,7 @@ function main(): number {
       typeof trim.body?.result?.closed !== "number"
     )
       problems.push("signed startup.trim did not succeed");
+    const heapStart: number = inside(identifier, "heap_settled");
     const serviceAtStart = inside(identifier, "service");
     emit({
       service_after_start: serviceAtStart,
@@ -1270,13 +1273,17 @@ function main(): number {
       ),
     );
     emit(reconnected);
-    const peak = inside(identifier, "heap_peak", [
+    const heap = inside(identifier, "heap", [
       "-e",
       `PROBE_SERVICE_PID=${killed}`,
     ]);
-    emit({ heap_peak_bytes: peak, heap_limit_mib: SERVICE_HEAP_MB });
-    if (!(peak > 0 && peak * 2 <= SERVICE_HEAP_MB * 1024 ** 2))
-      problems.push("서비스 힙 상한이 측정한 최대 힙의 두 배보다 작다");
+    emit({
+      heap_live_peak_bytes: heap.live,
+      heap_used_peak_bytes: heap.used,
+      heap_start_bytes: heapStart,
+      heap_limit_mib: SERVICE_HEAP_MB,
+    });
+    problems.push(...heapProblems(heap.live, heapStart));
     const restarted = waitService(key, 15_000);
     const serviceAfter = inside(identifier, "service");
     const tabsAfter = tabs("list");

@@ -88,6 +88,7 @@ function response(): RecommendationResponse {
         companyTierSource: "default" as const,
         companyTierEvidenceUrls: [],
         analysisStatus: "new",
+        pendingReason: "not_selected",
       },
     ],
     analysisSummary: {
@@ -130,7 +131,7 @@ test("추천 JSON과 HTML을 만들고 대기와 부분 실패를 공개 범위 
       outputHtml,
     );
     const html = readFileSync(outputHtml, "utf8");
-    expect(html).toContain("분석 대기 · 1건");
+    expect(html).toContain("분석 대기 · 큐에 뽑히지 않음 1건");
     expect(html).toContain("coupang-careers");
     expect(html).toContain("실패 62건");
     expect(html).toContain("기술 블로그");
@@ -138,6 +139,44 @@ test("추천 JSON과 HTML을 만들고 대기와 부분 실패를 공개 범위 
     expect(html).not.toContain("Tier ");
     expect(html).not.toContain("private-error");
     expect(existsSync(outputJson)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("본문 보완 필요와 큐에 뽑히지 않음을 따로 세고 기준 변경을 만료로 쓰지 않는다", async () => {
+  const directory = mkdtempSync("/tmp/finalize-position.");
+  try {
+    const waiting = response();
+    const [notSelected] = waiting.pendingCandidates;
+    waiting.pendingCandidates = [
+      { ...notSelected!, analysisStatus: "basis_changed" },
+      {
+        ...notSelected!,
+        candidateId: "wanted:3",
+        postingUrl: "https://example.com/jobs/3",
+        pendingReason: "body_missing",
+      },
+    ];
+    waiting.analysisSummary.activeCount = 3;
+    waiting.analysisSummary.pendingCount = 2;
+    const outputHtml = join(directory, "index.html");
+    const result = await finalizeRecommendation(
+      { createRecommendation: async () => waiting },
+      "analysis-1",
+      join(directory, "recommendation.json"),
+      outputHtml,
+    );
+    const html = readFileSync(outputHtml, "utf8");
+    expect(html).toContain("분석 대기 · 큐에 뽑히지 않음 1건");
+    expect(html).toContain("분석 대기 · 본문 보완 필요 1건");
+    expect(html).not.toContain("분석 대기 · 분석 실패");
+    expect(html).toContain("기준 변경");
+    expect(html).not.toContain("분석 만료");
+    expect(html).toContain("https://example.com/jobs/3");
+    expect(result.pendingSummary).toBe(
+      "2건(큐에 뽑히지 않음 1건, 본문 보완 필요 1건)",
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
