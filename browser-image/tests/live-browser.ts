@@ -99,6 +99,8 @@ export class LiveBrowser {
   readonly delays = new Map<string, number>();
   /** 경로마다 다른 주소로 넘길 응답이다. */
   readonly redirects = new Map<string, { status: number; location: string }>();
+  /** 경로마다 응답을 붙잡아 두는 약속이다. */
+  private readonly held = new Map<string, Promise<void>>();
   /** 합성 사이트에 닿은 요청을 `POST /save` 모양으로 순서대로 적는다. */
   readonly requests: string[] = [];
   /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
@@ -112,7 +114,8 @@ export class LiveBrowser {
     this.requests.push(`${request.method} ${path}`);
     this.awaited.get(path)?.();
     setTimeout(
-      () => {
+      async () => {
+        await this.held.get(path);
         const redirect = this.redirects.get(path);
         if (redirect) {
           response.writeHead(redirect.status, { location: redirect.location });
@@ -372,6 +375,16 @@ export class LiveBrowser {
         ws.close();
         await within(closed, () => "원격 화면 끊기");
       },
+    };
+  }
+
+  /** 돌려준 함수를 부를 때까지 그 경로의 응답을 붙잡아 둔다. */
+  hold(path: string): () => void {
+    const gate = Promise.withResolvers<void>();
+    this.held.set(path, gate.promise);
+    return () => {
+      this.held.delete(path);
+      gate.resolve();
     };
   }
 

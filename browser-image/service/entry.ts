@@ -318,6 +318,8 @@ export interface NavigationRequest extends DocumentRequest {
 }
 
 const REDIRECTS = [301, 302, 303, 307, 308];
+/** 리다이렉트 응답을 보낸 뒤 다음 주소의 요청을 기다리는 상한이다. 요청은 바로 온다. 그 사이 이동이 취소되면 오지 않는다. */
+const TURN_MS = 5000;
 
 interface PausedDocument {
   requestId: string;
@@ -325,7 +327,25 @@ interface PausedDocument {
   request: { url: string; method: string; postData?: string };
   responseStatusCode?: number;
   responseErrorReason?: string;
+  responseHeaders?: { name: string; value: string }[];
   redirectedRequestId?: string;
+}
+
+/**
+ * 이 응답 뒤에 다음 문서 요청이 오는가. Location 이 없거나 비었으면 이동이 거기서 끝나고, 카드사 앱을 여는 주소는
+ * 문서를 요청하지 않는다. 읽지 못하는 주소는 놓치지 않게 온다고 본다.
+ */
+function followed(event: PausedDocument): boolean {
+  if (!REDIRECTS.includes(event.responseStatusCode ?? 0)) return false;
+  const location = event.responseHeaders?.find(
+    ({ name }) => name.toLowerCase() === "location",
+  )?.value;
+  if (!location?.trim()) return false;
+  try {
+    return /^https?:$/.test(new URL(location, event.request.url).protocol);
+  } catch {
+    return true;
+  }
 }
 
 /** 장치 하나의 규칙과 셈이다. */
@@ -375,6 +395,10 @@ function answerPaused(
 ): void {
   const { sent, turning } = watch;
   const { requestId, redirectedRequestId: from } = event;
+  const turned = (id: string) => {
+    if (turning.delete(id) && !watch.on && !turning.size)
+      void pauseNothing(session);
+  };
   const answer = (allowed: boolean) =>
     void (
       allowed
@@ -388,8 +412,7 @@ function answerPaused(
     event.responseStatusCode !== undefined ||
     event.responseErrorReason !== undefined
   ) {
-    const redirect = REDIRECTS.includes(event.responseStatusCode ?? 0);
-    if (!redirect) {
+    if (!followed(event)) {
       sent.get(requestId)?.flying.delete(requestId);
       sent.delete(requestId);
     } else if (sent.has(requestId)) {
@@ -397,6 +420,7 @@ function answerPaused(
       if (!watch.on && !turning.size)
         void pauseDocuments(session, "*").catch(() => {});
       turning.add(requestId);
+      setTimeout(() => turned(requestId), TURN_MS).unref();
     }
     return answer(true);
   }
@@ -407,8 +431,7 @@ function answerPaused(
   if (from !== undefined) {
     rule.flying.delete(from);
     sent.delete(from);
-    if (turning.delete(from) && !watch.on && !turning.size)
-      void pauseNothing(session);
+    turned(from);
   }
   const top = event.frameId === rule.top;
   let allowed = false;
@@ -447,11 +470,8 @@ export async function fetchGuard(
   // 멈춘 요청은 감시 세션이 다룬다. 창의 문서는 동작의 세션으로 물어, 답이 없을 때 마감이 끊게 한다
   const fetching = guardSession(session);
   let watching = watches.get(fetching);
-  if (watching) {
-    // 앞 이동이 취소되면 기다리던 요청이 오지 않는다. 남은 것이 다음에 끌 때를 막지 않게 비운다
-    watching.turning.clear();
-    Object.assign(watching, { rule, on: true });
-  } else {
+  if (watching) Object.assign(watching, { rule, on: true });
+  else {
     const made: Watch = { rule, on: true, sent: new Map(), turning: new Set() };
     fetching.on("Fetch.requestPaused", (event) =>
       answerPaused(fetching, made, event),

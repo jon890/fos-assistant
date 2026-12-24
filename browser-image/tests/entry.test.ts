@@ -441,6 +441,7 @@ function fakeSession(fail: string[] = []) {
 }
 const sameSite = (request: DocumentRequest) =>
   entryNavigation(request, SITE, rules);
+const TURN = [{ name: "Location", value: "/next" }];
 const noWindows = async () => async () => 0;
 
 test("문서 요청을 멈춰 세워 승인 주소와 다른 사이트로 가는 이동은 끊고 같은 사이트는 보낸다", async () => {
@@ -512,7 +513,12 @@ test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까
   paused({ requestId: "1", request: hop });
   await guard.stop();
   sent.length = 0;
-  paused({ requestId: "1", request: hop, responseStatusCode: 302 });
+  paused({
+    requestId: "1",
+    request: hop,
+    responseStatusCode: 302,
+    responseHeaders: TURN,
+  });
   // 사람이 연 화면이다
   paused({ requestId: "9", request: { url: AUTHORIZE } });
   paused({ requestId: "2", redirectedRequestId: "1", request: hop });
@@ -525,7 +531,12 @@ test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까
   ]);
   // 다음 장치가 켜져 있어도 앞 이동은 앞 규칙으로 보고 다음 장치의 셈에 넣지 않는다
   const next = await fetchGuard(session, noWindows, () => true);
-  paused({ requestId: "2", request: hop, responseStatusCode: 302 });
+  paused({
+    requestId: "2",
+    request: hop,
+    responseStatusCode: 302,
+    responseHeaders: TURN,
+  });
   paused({
     requestId: "3",
     redirectedRequestId: "2",
@@ -534,6 +545,29 @@ test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까
   assert.equal(sent.at(-1), "Fetch.failRequest 3");
   assert.equal(next.idle(), true);
   assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
+});
+
+test("다음 문서 요청이 오지 않는 리다이렉트는 이동이 끝난 것으로 보고 다시 멈춰 세우지 않는다", async () => {
+  const { session, sent, paused } = fakeSession();
+  const guard = await fetchGuard(session, noWindows, sameSite);
+  const request = { url: "https://www.gov.example.org/hop" };
+  const values = ["ispmobile://pay?id=1", "intent://pay#Intent;end", "", null];
+  for (const [index] of values.entries())
+    paused({ requestId: String(index), request });
+  await guard.stop();
+  sent.length = 0;
+  for (const [index, value] of values.entries())
+    paused({
+      requestId: String(index),
+      request,
+      responseStatusCode: 302,
+      responseHeaders: value === null ? [] : [{ name: "location", value }],
+    });
+  assert.deepEqual(
+    sent,
+    values.map((_, index) => `Fetch.continueRequest ${index}`),
+  );
+  assert.equal(guard.idle(), true);
 });
 
 test("같은 사이트로 시작한 이동이 리다이렉트로 승인 주소에 가면 그 단계에서 끊고, 리다이렉트 사이에는 이동 중으로 본다", async () => {
@@ -550,6 +584,7 @@ test("같은 사이트로 시작한 이동이 리다이렉트로 승인 주소�
     requestId: "1",
     request: { url: "https://www.gov.example.org/hop" },
     responseStatusCode: 302,
+    responseHeaders: TURN,
   });
   assert.equal(guard.idle(), false);
   paused({

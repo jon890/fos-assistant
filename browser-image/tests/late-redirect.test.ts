@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { type ElementCommand, playwrightDriver } from "../service/acts.ts";
-import { BrowserConnection } from "../service/connection.ts";
+import { BrowserConnection, guardSession } from "../service/connection.ts";
 import { fetchGuard, type NavigationRequest } from "../service/entry.ts";
 import { submittableAddress } from "../service/page-read.ts";
 import { paymentNavigation } from "../service/payment-navigation.ts";
@@ -13,10 +13,9 @@ import { screenRows } from "../service/targets.ts";
 import { desk, RULES } from "./dialog-desk.ts";
 import { SHOP, until } from "./live-browser.ts";
 
-/** 이동의 응답이 오기까지 걸리는 시간이다. 누르기의 마감보다 길다. */
-const SLOW_MS = 3500;
-const DEADLINE_MS = 2000;
-const live = { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 };
+/** 저장을 누르는 요청의 마감이다. 응답은 누르기가 끝난 뒤에 보내므로 늘 이만큼 걸린다. */
+const DEADLINE_MS = 5000;
+const live = { skip: !process.env.TEST_CHROMIUM, timeout: 90_000 };
 const noWindows = async () => async () => 0;
 
 /** 저장한 양식을 늦게 결제 주소로 본문째 넘기고(307), `/slow` 도 늦게 결제 주소로 넘기는(302) 합성 판매처다. */
@@ -28,20 +27,22 @@ async function shop(t: TestContext) {
     `<p>혜택 안내</p>${button("다음", "document.querySelector('p').textContent='눌림'")}
     <form method="post" action="/slow-save"><button>저장</button></form>`,
   );
-  for (const path of ["/slow", "/slow-save"]) site.delays.set(path, SLOW_MS);
   site.redirects.set("/slow", { status: 302, location: "/hop" });
   site.redirects.set("/hop", { status: 302, location: "/pay" });
   site.redirects.set("/slow-save", { status: 307, location: "/hop-save" });
   site.redirects.set("/hop-save", { status: 307, location: "/pay" });
   const reached = (path: string) =>
     site.requests.filter((each) => each.endsWith(" " + path)).length;
-  /** 비서가 저장을 누른다. 응답이 오기 전에 누르기가 마감으로 끝난다. */
+  let release = () => {};
+  /** 비서가 저장을 누른다. 응답을 붙잡아 두어 누르기가 마감으로 먼저 끝난다. */
   const save = async () => {
+    release();
+    release = site.hold("/slow-save");
     await tools.fresh();
     assert.equal((await tools.go("offer")).answer.ok, true);
     site.requests.length = 0;
     const seen = (await tools.read()).answer;
-    const { answer, ms } = await tools.act(
+    const { answer } = await tools.act(
       seen,
       ["저장"],
       {},
@@ -49,12 +50,13 @@ async function shop(t: TestContext) {
       DEADLINE_MS,
     );
     assert.equal(reached("/slow-save"), 1, JSON.stringify(answer));
-    assert.equal(reached("/hop-save"), 0, "누르기가 응답보다 먼저 끝난다");
-    assert.ok(ms < SLOW_MS);
     return seen;
   };
-  /** 늦은 응답이 지난 뒤에 결제 주소로 가지 않았고 화면이 멈추지 않고 그대로 답하는지 본다. */
+  /** 붙잡아 둔 응답을 보낸다. */
+  const respond = () => release();
+  /** 늦은 응답을 보낸 뒤에 결제 주소로 가지 않았고 화면이 멈추지 않고 그대로 답하는지 본다. */
   const kept = async () => {
+    respond();
     await until(async () => reached("/hop-save") === 1, 10_000, "넘어간 이동");
     await pause(500);
     assert.equal(reached("/pay"), 0, site.requests.join(", "));
@@ -64,7 +66,7 @@ async function shop(t: TestContext) {
     assert.equal((await tools.go("")).answer.ok, true);
     assert.match(await tools.texts(), /기본 화면/);
   };
-  return { ...tools, site, reached, save, kept };
+  return { ...tools, site, reached, save, respond, kept };
 }
 
 test(
@@ -81,9 +83,12 @@ test(
   "실제 Chromium 에서 응답을 기다리는 사이 비서가 다음 단추를 누르면 앞 이동은 앞 규칙으로 끊고 다음 누르기는 이어서 끝난다",
   live,
   async (t) => {
-    const { save, act, read, reached, kept } = await shop(t);
+    const { save, act, read, reached, respond, kept } = await shop(t);
     const seen = await save();
-    const next = await act(seen, ["다음"], {}, "write", 12_000);
+    const pressing = act(seen, ["다음"], {}, "write", 12_000);
+    await pause(500);
+    respond();
+    const next = await pressing;
     assert.equal(next.answer.result?.done, 1, JSON.stringify(next.answer));
     assert.equal(reached("/hop-save"), 1, "앞 이동의 응답이 온 뒤에 끝난다");
     assert.match((await read()).answer.result!.page.text, /눌림/);
@@ -150,10 +155,12 @@ test(
     await page.goto(SHOP + "offer");
     const rule = ({ url }: NavigationRequest) => submittableAddress(url);
     const first = await fetchGuard(session, noWindows, rule);
+    const release = site.hold("/slow");
     await site.inject(tab, "location.href='/slow'");
     await until(async () => reached("/slow") === 1);
     assert.equal(first.idle(), false);
     await first.stop();
+    release();
     // 창의 문서를 묻는 명령이 이동의 응답 뒤에야 답해, 새 장치는 앞 이동이 끝나야 켜진다
     const next = await fetchGuard(session, noWindows, () => true);
     assert.equal(next.idle(), true, "앞 이동은 다음 장치의 이동이 아니다");
@@ -162,6 +169,60 @@ test(
     assert.equal(reached("/pay"), 0);
     assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
     assert.equal(page.url(), SHOP + "offer");
+  },
+);
+
+test(
+  "실제 Chromium 에서 끼워진 화면의 늦은 리다이렉트도 장치를 끈 뒤와 다음 장치를 켠 동안 모두 앞 규칙으로 끊는다",
+  live,
+  async (t) => {
+    const { page, session, site, reached } = await attach(t);
+    site.pages.set("/framed", `<p>본문</p><iframe src="/slow"></iframe>`);
+    const rule = ({ url }: NavigationRequest) => submittableAddress(url);
+    for (const again of [false, true]) {
+      site.requests.length = 0;
+      const release = site.hold("/slow");
+      const first = await fetchGuard(session, noWindows, rule);
+      await page.goto(SHOP + "framed", { waitUntil: "commit" });
+      await until(async () => reached("/slow") === 1);
+      await first.stop();
+      // 끼워진 화면만 기다리는 동안에는 창이 답해 다음 장치를 켤 수 있다
+      const next = again
+        ? await fetchGuard(session, noWindows, () => true)
+        : undefined;
+      release();
+      await until(async () => reached("/hop") === 1);
+      await pause(500);
+      assert.equal(reached("/pay"), 0, site.requests.join(", "));
+      if (next) assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
+    }
+  },
+);
+
+test(
+  "실제 Chromium 에서 늦은 응답이 카드사 앱 주소이거나 주소가 비어 있으면 그 뒤에 사람이 연 화면을 멈춰 세우지 않는다",
+  live,
+  async (t) => {
+    const { page, session, site, tab, reached } = await attach(t);
+    let paused = 0;
+    guardSession(session).on("Fetch.requestPaused", () => void paused++);
+    for (const location of ["ispmobile://pay?id=1", ""]) {
+      site.redirects.set("/slow", { status: 302, location });
+      await page.goto(SHOP + "offer");
+      site.requests.length = 0;
+      const release = site.hold("/slow");
+      const guard = await fetchGuard(session, noWindows, () => true);
+      await site.inject(tab, "location.href='/slow'");
+      await until(async () => reached("/slow") === 1);
+      await guard.stop();
+      paused = 0;
+      release();
+      await until(async () => paused === 1, 5000, "늦은 응답");
+      await pause(300);
+      await page.goto(SHOP + "pay");
+      assert.equal(reached("/pay"), 1);
+      assert.equal(paused, 1, `가로채기가 남았다(${location})`);
+    }
   },
 );
 
