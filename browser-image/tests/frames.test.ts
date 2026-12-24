@@ -189,7 +189,31 @@ test(
           `<div style="${host}"><x-widget><template shadowrootmode="open"><div>${before}${frame()}</div></template></x-widget></div>`;
         const cover = (size: string) =>
           `<div style="position:fixed;top:0;left:0;${size};z-index:9;background:#fff">안내</div>`;
+        // 덮개와 slot 을 함께 가진 바깥 웹 컴포넌트에 끼워진 화면을 품은 웹 컴포넌트를 넣는다
+        const slotted = (around: string, inner = widget()) =>
+          `<x-shell><template shadowrootmode="open">${around}<div><slot></slot></div></template>${inner}</x-shell>`;
+        const under = `<div style="position:absolute;top:0;left:0;width:300px;height:150px;z-index:-1">바탕</div>`;
+        const small = cover("width:300px;height:150px");
         const cases: [string, string, string | undefined][] = [
+          ["slot 을 감싼 웹 컴포넌트", slotted(""), undefined],
+          ["slot 아래에 깔린 바탕", slotted(under), undefined],
+          [
+            "slot 옆의 전체 덮개",
+            slotted(cover("right:0;bottom:0")),
+            "covered",
+          ],
+          ["slot 옆의 작은 덮개", slotted(small), "covered"],
+          ["slot 옆의 작은 덮개와 바탕", slotted(small + under), "covered"],
+          [
+            "slot 에 바로 넣은 끼워진 화면의 덮개",
+            slotted(small, frame()),
+            "covered",
+          ],
+          [
+            "겹쳐 감싼 웹 컴포넌트의 덮개",
+            slotted(small, slotted("")),
+            "covered",
+          ],
           ["덮개 없음", widget(), undefined],
           ["문서의 전체 덮개", widget() + cover("right:0;bottom:0"), "covered"],
           [
@@ -204,14 +228,21 @@ test(
           ],
           ["접힌 상자", widget("height:0;overflow:hidden"), "folded"],
         ];
-        for (const [name, top, blocked] of cases) {
+        const seen: typeof cases = [];
+        for (const [name, top] of cases) {
           await open(top, { [INNER]: button("안쪽") });
+          const { elements } = await read();
           assert.deepEqual(
-            (await read()).elements.map((row) => [row.label, row.blocked_by]),
-            [["안쪽", blocked]],
+            elements.map((row) => row.label),
+            ["안쪽"],
             name,
           );
+          seen.push([name, top, elements[0].blocked_by]);
         }
+        assert.deepEqual(
+          seen.map(([name, , blocked]) => [name, blocked]),
+          cases.map(([name, , blocked]) => [name, blocked]),
+        );
       },
     );
 

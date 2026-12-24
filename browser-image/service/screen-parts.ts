@@ -178,6 +178,40 @@ export const screenParts = () => {
     return false;
   };
 
+  const near = (node, query) => {
+    for (let each = node; each; each = above(each))
+      if (each.matches(query)) return each;
+    return null;
+  };
+
+  /**
+   * 그 자리에 겹쳐 그려진 요소를 위에서부터 모은다. el 과 다른 트리의 요소는 그것을 품은 웹 컴포넌트로 바뀌어 나오므로, 그 안에서 같은 자리를
+   * 다시 물어 실제 요소로 푼다. 웹 컴포넌트가 slot 으로 받은 요소의 위아래에 자기 요소를 그리면 여러 번 나온다. 나온 차례마다 그 자리의 묶음을 쓴다.
+   */
+  const layersAt = (el, x, y) => {
+    const around = new Set();
+    for (let root = el.getRootNode(); root.host; root = root.host.getRootNode())
+      around.add(root.host);
+    const groups = new Map();
+    const open = (layer) => {
+      const root = layer.shadowRoot;
+      if (!root || around.has(layer)) return [layer];
+      if (!groups.has(layer)) {
+        const found = [];
+        let group = null;
+        for (const node of root.elementsFromPoint(x, y)) {
+          if (node !== layer && node.getRootNode() !== root) group = null;
+          else if (group) group.push(node);
+          else found.push((group = [node]));
+        }
+        groups.set(layer, found);
+      }
+      const group = groups.get(layer).shift() || [layer];
+      return group.flatMap((node) => (node === layer ? [node] : open(node)));
+    };
+    return el.getRootNode().elementsFromPoint(x, y).flatMap(open);
+  };
+
   const wide = (layer) => {
     const box = layer.getBoundingClientRect();
     return (
@@ -313,22 +347,20 @@ export const screenParts = () => {
       up += Math.max(0, roomY - page.scrollTop);
       down += page.scrollTop;
     }
-    // 문서에서 물으면 웹 컴포넌트 안의 요소 대신 그것을 품은 요소가 나온다. 대상과 같은 트리에서 묻는다
-    const tree = el.getRootNode();
-    const hit = tree.elementFromPoint(x, y);
-    if (!hit || holds(el, hit) || hit.closest("label")?.control === el)
-      return "";
+    const layers = layersAt(el, x, y);
+    const hit = layers[0];
+    if (!hit || holds(el, hit) || near(hit, "label")?.control === el) return "";
     // 눌린 요소가 대상을 품은 조상이면 덮은 것이 아니다. 대상이 누르기를 받지 않거나 조상의 꾸밈이 덮은 것이다
     const passive = getComputedStyle(el).pointerEvents === "none";
     if (holds(hit, el)) return passive ? "disabled" : "";
-    if (still || wide(hit) || hit.closest("dialog:modal")) return "covered";
+    if (still || wide(hit) || near(hit, "dialog:modal")) return "covered";
     // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
     if (passive) return "disabled";
     const typed =
       el.matches("select, textarea, input") &&
       !["button", "submit", "reset", "image"].includes(el.type);
     // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다
-    for (const layer of tree.elementsFromPoint(x, y)) {
+    for (const layer of layers) {
       if (holds(layer, el) || holds(el, layer)) break;
       if (wide(layer)) return "covered";
       let float = null;
