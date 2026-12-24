@@ -227,7 +227,8 @@ export const tools: readonly AgentTool[] = [
       "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. " +
       "text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, " +
       "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " +
-      PURCHASE_ACTION + HANDOFF_CARD.trimEnd(),
+      PURCHASE_ACTION +
+      HANDOFF_CARD.trimEnd(),
     inputSchema: {
       type: "object",
       additionalProperties: false,
