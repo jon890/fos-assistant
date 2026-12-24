@@ -77,6 +77,8 @@ CONNECTOR_CALL_LIMIT = 4
 CONNECTOR_EXECUTE_TIMEOUT_SECONDS = 60
 # 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 준비 경로로 부를 때의 한도다.
 CONNECTOR_OFFER_TIMEOUT_SECONDS = 20
+# 금융 준비 도구(`execution_guard.prepare_tool`)를 부를 때의 한도다. Control Plane 의 준비 읽기 제한(17초)보다 짧다.
+CONNECTOR_PREPARE_TIMEOUT_SECONDS = 15
 
 
 # 지금 돌고 있는 호출 수다. 이벤트 루프 하나에서만 바꾸므로 잠금이 필요 없다.
@@ -314,7 +316,7 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
             _run_connector_execute(manifest, hermes_tool, body["args"], env, progress, CONNECTOR_EXECUTE_TIMEOUT_SECONDS,
                                    profile_dir),
             # 상품 고르기 카드는 판매처마다 상품 화면을 차례로 읽는다. fos-ctx 의 판정 대기(25초)와 Control Plane(22초) 안에 든다.
-            (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool) else 2) if prepare
+            (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool) else CONNECTOR_PREPARE_TIMEOUT_SECONDS) if prepare
             else CONNECTOR_EXECUTE_TIMEOUT_SECONDS)
         answer = (_prepare_answer(result, body["args"], manifest, guarded_tool, env) if prepare else
                   None if result is None else _connector_execute_answer(manifest, result))

@@ -23,9 +23,10 @@ from .context import (
 POLICY_URL_ENV = "FOS_CTX_POLICY_URL"
 # 판정을 기다리는 동안 run 의 스레드가 묶인다. 일반 판정은 시도마다 이 시간 안에 답이 없으면 끊는다.
 POLICY_TIMEOUT = 3.0
-# 상품 고르기 카드 도구의 판정은 Control Plane 이 판매처 화면을 다시 읽은 뒤 답한다. 이름 대응의 `offer_tools` 에 있는 호출만 이만큼 기다린다.
-# Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다. Control Plane 의 준비 HTTP(22초)와 대시보드(20초)가 이 안에 든다.
-OFFER_POLICY_TIMEOUT = 25.0
+# 판정 안에서 Control Plane 이 외부 서비스를 읽는 도구는 이만큼 기다린다. 이름 대응의 `offer_tools`(상품 고르기 카드)와
+# `prepare_tools`(승인 카드를 만드는 금융 준비)에 있는 호출이다.
+# Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다. 카드의 준비 HTTP(22초)와 금융 준비 전체의 기한(22초)이 이 안에 든다.
+SLOW_POLICY_TIMEOUT = 25.0
 # 판정에 보내는 인자 글의 UTF-8 바이트 상한이다. Control Plane 은 이보다 작은 글도 크다고 거절하므로,
 # 이 상한은 판정할 수 없는 큰 본문을 보내 Control Plane 이 요청째로 버리는 일을 막는 값이다.
 POLICY_ARGS_MAX_BYTES = 60 * 1024
@@ -36,6 +37,11 @@ MCP_PREFIX = "mcp__"
 CODE_EXECUTION_TOOL = "execute_code"
 POLICY_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구 호출의 사용 정책을 확인하지 못해 막았다. remaining_attempts=0",
                                    "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
+# 금융 준비의 답을 받지 못했다. 서버가 카드를 만들었는지 알 수 없으므로 없다고 단정하지 않게 한다.
+PREPARE_UNKNOWN_MESSAGE = ask_user(
+    "fos-ctx: 승인 요청을 준비한 결과를 제때 받지 못했다. 승인 카드가 만들어졌는지 모른다. 카드가 없다거나 준비에 실패했다고 단정하지 않는다. "
+    "사용자에게 결과를 확인하지 못했고 승인 카드가 이 대화에 늦게 뜰 수 있다고 알린다. 사용자가 카드에서 승인하기 전에는 실행되지 않는다. "
+    "이 turn 에서는 같은 요청을 다시 부르지 않는다.")
 CONTEXT_BLOCK_MESSAGE = ask_user("fos-ctx: 이 도구 호출의 실행 맥락이 없어 막았다.")
 UNKNOWN_SERVER_MESSAGE = ask_user("fos-ctx: 이 연결에 등록되지 않은 도구라 막았다. 다시 부르지 않는다.")
 ARGS_TOO_LARGE_MESSAGE = alternative("fos-ctx: 인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다")
@@ -88,7 +94,7 @@ def read_tool_map(home=None):
         if not isinstance(tools, dict) or not all(
                 isinstance(name, str) and isinstance(tool, str) for name, tool in tools.items()):
             raise ValueError("tool map tools")
-        for key in ("offer_tools", "payment_tools"):
+        for key in ("offer_tools", "prepare_tools", "payment_tools"):
             names = server.get(key, [])
             if not isinstance(names, list) or not all(isinstance(name, str) and name in tools for name in names):
                 raise ValueError("tool map " + key)
@@ -119,7 +125,7 @@ def _post_json(url: str, body: dict, token: str, timeout: float):
 
 def query_policy(url, body, token, timeout):
     """판정 통신만 한 번 더 한다. 긴 상품 판정도 hook 제한 안에서 끝나도록 기한을 공유한다."""
-    deadline = time.monotonic() + OFFER_POLICY_TIMEOUT
+    deadline = time.monotonic() + SLOW_POLICY_TIMEOUT
     for attempt in range(2):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -177,14 +183,21 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
         "args_json": args_json,
         "sig": sign_policy(signing_key(token), tool_name, root, session_id, tool_call_id, args_json),
     }
-    timeout = OFFER_POLICY_TIMEOUT if tool_name in server.get("offer_tools", []) else POLICY_TIMEOUT
+    prepares = tool_name in server.get("prepare_tools", [])
+    timeout = SLOW_POLICY_TIMEOUT if prepares or tool_name in server.get("offer_tools", []) else POLICY_TIMEOUT
     # 다시 받은 허용 답에는 결제 맥락이 없다. 옛 대응 파일에서도 결제 도구를 구분할 수 없으므로 한 번만 묻는다.
     payment_tools = server.get("payment_tools")
-    query = _post_json if payment_tools is None or tool_name in payment_tools or tool is None else query_policy
-    status, answer = query(url, body, token, timeout)
+    # 금융 준비도 한 번만 묻는다. 다시 물으면 앞 요청이 도는 동안 준비가 한 번 더 나가고, 늦게 시작한 준비의 기한이 이 hook 의 대기를 넘는다.
+    once = prepares or payment_tools is None or tool_name in payment_tools or tool is None
+    unanswered = PREPARE_UNKNOWN_MESSAGE if prepares else POLICY_BLOCK_MESSAGE
+    try:
+        status, answer = (_post_json if once else query_policy)(url, body, token, timeout)
+    except (OSError, IncompleteRead) as exc:
+        logger.warning("fos-ctx: 플러그인 정책 질의의 답을 받지 못했다: %s", type(exc).__name__)
+        return _block(unanswered)
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 플러그인 정책 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
-        return _block(POLICY_BLOCK_MESSAGE)
+        return _block(unanswered)
     decision = answer.get("decision")
     if decision == "allow":
         return _allowed_args(server, args, answer)
