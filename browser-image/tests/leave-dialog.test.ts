@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { desk, PRIVATE, RULES } from "../tests/dialog-desk.ts";
-import { type Dialog, Dialogs } from "./dialogs.ts";
-import type { ScreenCdp } from "./stream-cdp.ts";
+import { desk, PRIVATE, RULES } from "./dialog-desk.ts";
+import { type Dialog, Dialogs } from "../service/dialogs.ts";
+import type { ScreenCdp } from "../service/stream-cdp.ts";
 
 test("떠나기 확인의 답은 시작 프로세스가 지금 뜬 beforeunload 에만 전하고, 다른 종류나 지난 창, 사람이 보는 탭에는 전하지 않는다", async () => {
   const dialogs = new Dialogs();
