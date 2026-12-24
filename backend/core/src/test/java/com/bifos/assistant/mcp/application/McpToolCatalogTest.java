@@ -260,7 +260,9 @@ class McpToolCatalogTest {
         var offer = catalog(settings).tools().stream().filter(tool -> PurchaseCandidates.OFFER.equals(tool.get("name"))).findFirst().orElseThrow();
 
         assertThat((String)offer.get("description")).contains("넘을 때만 reason 끝에 한 문장을 더해",
-            "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고, 말하지 않았으면 비운다", "이번 달 예산에 남은 돈을 넣지 않는다");
+            "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고, 말하지 않았으면 비운다", "이번 달 예산의 한도나 남은 돈은 넣지 않는다",
+            "맞는 항목이 없거나 그 항목의 한도가 0 이면 월 예산과 비교한다", "월 예산의 한도도 0 이면 예산 이야기를 하지 않는다",
+            "없으면 한도에서 쓴 돈을 뺀다", "쓴 돈도 없으면 예산 이야기를 하지 않는다");
     }
 
 

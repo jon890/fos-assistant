@@ -79,7 +79,7 @@ class SubtaskPurchaseQuestionTest {
 
     @ParameterizedTest
     @CsvSource({"BUY,false,true", "PREPARE,false,true", "LOOKUP,false,false", ",false,false", "BUY,true,false"})
-    @DisplayName("이번 달 예산 읽기는 사람이 구매나 주문서 준비를 맡긴 일의 지시에만 붙고, 찾기만 맡긴 일과 사람이 시작하지 않은 일에는 붙지 않는다")
+    @DisplayName("이번 달 예산을 직접 한 번 읽는 지시는 사람이 구매나 주문서 준비를 맡긴 일에만 붙고 맡기는 도구를 말하지 않으며, 찾기만 맡긴 일과 사람이 시작하지 않은 일에는 붙지 않는다")
     void readsMonthlyBudgetOnlyWhenBuying(PurchaseScope scope, boolean unattended, boolean attached) {
         DelegatedSubtask row = mock(DelegatedSubtask.class);
         when(row.purchaseScope()).thenReturn(scope);
@@ -88,7 +88,8 @@ class SubtaskPurchaseQuestionTest {
         String input = runner.monthlyBudgetRead(row);
 
         if (attached) {
-            assertThat(input).contains("agent_list", "agent_delegate", "기다리지 않고", "아무것도 쓰거나 고치지 않는다", "예산 이야기 없이 그대로 진행한다");
+            assertThat(input).contains("지금 내 도구에 있으면", "직접 한 번 불러", "아무것도 쓰거나 고치지 않는다", "예산 이야기 없이 그대로 진행한다", "다시 부르지 않는다")
+                .doesNotContain("agent_list", "agent_delegate", "agent_status");
         } else {
             assertThat(input).isEmpty();
         }

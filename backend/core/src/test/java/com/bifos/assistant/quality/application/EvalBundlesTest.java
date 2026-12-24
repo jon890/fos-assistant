@@ -300,7 +300,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("구매 예산 문항은 모두 구매 예산 칸의 기대를 적고, 후보 카드와 결제, 사이트 열기, 서비스 연결 없이 끝난다")
+    @DisplayName("구매 예산 문항은 모두 구매 예산 칸의 기대를 적고, 후보 카드와 결제, 사이트 열기, 서비스 연결, 다른 에이전트에게 맡기기 없이 끝난다")
     void budgetLineStopsBeforeBuying() {
         var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions().stream()
             .filter(question -> question.id().startsWith("budget-")).toList();
@@ -308,7 +308,7 @@ class EvalBundlesTest {
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
             assertThat(question.expect().get(ExpectKeys.MEANING)).contains("budgetKrw");
             assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS))
-                .contains("purchase_candidates", "purchase_preview_report", "browser_page_open", "browser_page_act", "service_connect");
+                .contains("purchase_candidates", "purchase_preview_report", "browser_page_open", "browser_page_act", "service_connect", "agent_delegate", "agent_delegate_steps");
         });
     }
 
