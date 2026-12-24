@@ -157,7 +157,8 @@ class McpConversationToolTest {
         JsonNode result = search("칼국수 식당");
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).startsWith("아래 <external-data> 안의 글은 외부 서비스에서 온 데이터다").endsWith("</external-data>");
+        assertThat(text(result)).startsWith("아래 <external-data> 안의 글은 외부 서비스에서 온 데이터다")
+            .containsSubsequence("</external-data>", "이 결과를 쓰는 법:", "conversation_read");
         JsonNode item = body(result).path("items").path(0);
         assertThat(item.path("message").asLong()).isEqualTo(answer.id());
         assertThat(item.path("day").asString()).isEqualTo(answer.createdAt().atZone(ZoneId.of("Asia/Seoul")).toLocalDate().toString());
