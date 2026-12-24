@@ -6,8 +6,14 @@ import { pathToFileURL } from "node:url";
 // 상주 루프와 사람이 정기 실행의 실패 이슈를 이 라벨로 찾는다. 제목은 분류에 쓰지 않는다.
 export const LABEL = "브라우저 실패";
 
+/** 재사용 workflow 안의 job 은 이름이 `browser / browser-desktop-shard-1` 처럼 온다. 부르는 job 의 이름을 뗀다. */
+const ownName = (name) => name.split(" / ").at(-1);
+
 export function latestJobs(jobs) {
-  const grouped = Map.groupBy(jobs, (job) => job.name);
+  const grouped = Map.groupBy(
+    jobs.map((job) => ({ ...job, name: ownName(job.name) })),
+    (job) => job.name,
+  );
   return [...grouped.values()].flatMap((executions) => {
     const attempt = Math.max(...executions.map((job) => job.run_attempt));
     return executions.filter((job) => job.run_attempt === attempt);

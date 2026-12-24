@@ -69,12 +69,12 @@ class BrowserScreenSessionTest {
 
 
     private void open(String url) {
-        screens.open(1L, 2L, TARGET, url, sink);
+        screens.open(1L, 2L, null, TARGET, url, sink);
     }
 
 
     private void input(Kind kind) {
-        screens.input(2L, new BrowserScreenInput(kind, "accept", 0, 0, 0, "Enter", "합성", URL, 400, 800));
+        screens.input(2L, null, new BrowserScreenInput(kind, "accept", 0, 0, 0, "Enter", "합성", URL, 400, 800));
     }
 
 
@@ -121,7 +121,7 @@ class BrowserScreenSessionTest {
             for (Kind kind : Kind.values()) {
                 input(kind);
             }
-            screens.input(2L, new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 520, 900));
+            screens.input(2L, null, new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 520, 900));
             assertThat(remote.messages("input")).isEmpty();
         }
         assertThat(remote.inputs("resize")).singleElement().satisfies(size -> {
@@ -251,7 +251,7 @@ class BrowserScreenSessionTest {
         assertThat(sink.data("frame")).isEmpty();
         assertThat(remote.messages("input")).isEmpty();
 
-        screens.input(2L, new BrowserScreenInput(Kind.DIALOG, action, 0, 0, 0, null, null, null, 0, 0));
+        screens.input(2L, null, new BrowserScreenInput(Kind.DIALOG, action, 0, 0, 0, null, null, null, 0, 0));
         assertThat(remote.inputs("dialog")).singleElement().satisfies(answer -> {
             assertThat(answer.path("action").asString()).isEqualTo(action);
         });
@@ -275,7 +275,7 @@ class BrowserScreenSessionTest {
             writingFirst.countDown();
             return sink.send("frame", first);
         }).when(slowSink).send("frame", first);
-        screens.open(1L, 2L, TARGET, null, slowSink);
+        screens.open(1L, 2L, null, TARGET, null, slowSink);
         remote.frame(1, "first");
         assertThat(writingFirst.await(5, TimeUnit.SECONDS)).isTrue();
         for (int i = 0; i < 200; i++) {
@@ -505,7 +505,7 @@ class BrowserScreenSessionTest {
         assertThatThrownBy(() -> taking.get(1, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
         assertThat(sink.data("closed")).isEmpty();
         assertThat(usage.inUse(1L)).isFalse();
-        screens.open(1L, 2L, TARGET, null, new RecordingScreenSink());
+        screens.open(1L, 2L, null, TARGET, null, new RecordingScreenSink());
         late.run();
         assertThat(screens.isOpen(1L)).isTrue();
         assertThat(remote.messages("input")).hasSize(2);

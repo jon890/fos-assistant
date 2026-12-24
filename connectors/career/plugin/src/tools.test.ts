@@ -50,11 +50,12 @@ describe("GitHub 프로필 도구", () => {
     });
     expect(result.isError).toBeUndefined();
     const blobs = calls.filter((call) => call.url.endsWith("/git/blobs"));
-    expect(blobs.map((call) => call.body.content)).toEqual([readme, chart]);
+    expect(blobs.map((call) => call.body!.content)).toEqual([readme, chart]);
     const tree = calls.find((call) => call.url.endsWith("/git/trees"));
-    expect(
-      tree!.body.tree.map((entry: { path: string }) => entry.path),
-    ).toEqual(["README.md", "agent-usage.svg"]);
+    expect(tree!.body!.tree!.map((entry) => entry.path)).toEqual([
+      "README.md",
+      "agent-usage.svg",
+    ]);
     expect(
       calls.filter(
         (call) => call.method === "POST" && call.url.endsWith("/git/commits"),
@@ -63,7 +64,7 @@ describe("GitHub 프로필 도구", () => {
     const commit = calls.find(
       (call) => call.method === "POST" && call.url.endsWith("/git/commits"),
     );
-    expect(commit!.body.message).toBe(
+    expect(commit!.body!.message).toBe(
       "docs: 프로필 README 와 사용량 차트를 갱신한다",
     );
     expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
@@ -74,11 +75,18 @@ describe("GitHub 프로필 도구", () => {
   const headB = "b".repeat(40);
   const reviewed = { expectedBranch: "main", expectedHead: headA };
 
+  // 대역 GitHub 이 받은 요청 본문에서 검사가 읽는 칸이다.
+  type GitBody = {
+    content?: string;
+    tree?: { path: string }[];
+    message?: string;
+    parents?: string[];
+  };
   type GhCall = {
     method: string;
     url: string;
     init: RequestInit | undefined;
-    body: any;
+    body: GitBody | undefined;
   };
 
   function connected(
@@ -157,15 +165,13 @@ describe("GitHub 프로필 도구", () => {
       branch: "main",
     });
     const blobs = calls.filter((call) => call.url.endsWith("/git/blobs"));
-    expect(blobs.map((call) => call.body.content)).toEqual([readme]);
+    expect(blobs.map((call) => call.body!.content)).toEqual([readme]);
     const tree = calls.find((call) => call.url.endsWith("/git/trees"));
-    expect(
-      tree!.body.tree.map((entry: { path: string }) => entry.path),
-    ).toEqual(["README.md"]);
+    expect(tree!.body!.tree!.map((entry) => entry.path)).toEqual(["README.md"]);
     const commit = calls.find(
       (call) => call.method === "POST" && call.url.endsWith("/git/commits"),
     );
-    expect(commit!.body.message).toBe("docs: 프로필 README 를 갱신한다");
+    expect(commit!.body!.message).toBe("docs: 프로필 README 를 갱신한다");
     // 사용량 기록을 읽는 곳이 없다. 모든 요청이 GitHub 으로만 간다.
     expect(new Set(calls.map((call) => new URL(call.url).host))).toEqual(
       new Set(["api.github.com"]),
@@ -287,7 +293,7 @@ describe("GitHub 프로필 도구", () => {
     const commit = later.calls.find(
       (call) => call.method === "POST" && call.url.endsWith("/git/commits"),
     );
-    expect(commit!.body.parents).toEqual([headA]);
+    expect(commit!.body!.parents).toEqual([headA]);
     const moved = connected({ head: headB });
     const stale = await moved.tools.call(
       "update_github_profile",

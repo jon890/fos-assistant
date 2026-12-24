@@ -19,10 +19,7 @@ function envLine(name: string): string {
   return lines[0].trim();
 }
 
-const UNIT = CI.slice(
-  CI.indexOf("\n  unit:\n"),
-  CI.indexOf("\n  bun-audit:\n"),
-);
+const UNIT = CI.slice(CI.indexOf("\n  unit:\n"), CI.indexOf("\n  quality:\n"));
 
 test("플러그인 버전 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
   assert.equal(envLine("PLUGIN_BASE"), "PLUGIN_BASE: HEAD^1");

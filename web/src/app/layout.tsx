@@ -46,9 +46,12 @@ export default async function RootLayout({
   const me = await readMe();
   // Auth.js 의 세션 확인은 Control Plane 을 부르지 않는다. 로그인 없이 연 `/privacy` 도 그대로 공개 화면이다.
   const session = await auth();
-  // 첫 HTML 부터 이 기기에서 고른 모양으로 보낸다(docs/features/platform/ui-redesign/design.md 의 "첫 화면").
+  // 첫 HTML 부터 계정에서 고른 모양으로 보낸다. 내 정보를 읽지 못했으면 이 기기의 쿠키를 쓴다(docs/features/platform/ui-redesign/design.md 의 "첫 화면").
   const cookieStore = await cookies();
-  const appearance = readAppearance((name) => cookieStore.get(name)?.value);
+  const appearance = readAppearance(
+    (name) => cookieStore.get(name)?.value,
+    me?.themePack,
+  );
 
   return (
     <html
