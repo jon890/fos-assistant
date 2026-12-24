@@ -62,7 +62,7 @@ public class ProviderLogins {
             }
             if (entry.provider != null) {
                 // 이미 간편 로그인을 따라가는 중이다. 다시 누르지 않고 지금 카드를 읽은 것과 같은 카드를 돌려준다
-                return shown(entry, userId);
+                return BrowserLogins.refusal(entry, shown(entry, userId));
             }
             entry.unfilled = false;
             entry.unpressed = null;

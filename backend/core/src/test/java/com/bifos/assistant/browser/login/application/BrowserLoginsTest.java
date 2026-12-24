@@ -1069,7 +1069,7 @@ class BrowserLoginsTest {
     void pinNeverReplacesPasswordOfCardUsername() {
         UUID key = UUID.randomUUID();
         LoginValues username = values("username", USER);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(username)))
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(username), any()))
             .thenReturn(submittedJudged(LoginStep.UNKNOWN, form("https://nid.naver.com/pw", 2), submitted(LoginStep.USERNAME)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, username));
         Consumer<JsonNode> screen = screenWatch(key);
