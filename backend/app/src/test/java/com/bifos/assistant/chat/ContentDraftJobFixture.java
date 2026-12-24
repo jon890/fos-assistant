@@ -35,9 +35,9 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.people.application.PersonAccessService;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
