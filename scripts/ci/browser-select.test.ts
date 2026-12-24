@@ -218,6 +218,23 @@ test("컨트롤러를 라우트 없이 직접 부르는 화면도 고르고, 부
   ]);
 });
 
+test("조회 조건을 붙여 부르는 화면을 마디 수가 같은 다른 컨트롤러의 화면으로 세지 않는다", () => {
+  const java = (path: string) =>
+    `@RequestMapping("${path}")\nclass AnyController {\n  @GetMapping\n  void read() {}\n}\n`;
+  const screens = files({
+    "web/src/app/budget/page.tsx":
+      "export default function Page() { controlPlane(`/api/v1/budgets/rows${query}`); return <p>이번 달 예산</p>; }\n",
+  });
+  assert.deepEqual(
+    names(selectSpecs(screens, [], [java("/api/v1/budgets/rows")]).specs),
+    ["budget.spec.ts"],
+  );
+  assert.deepEqual(
+    names(selectSpecs(screens, [], [java("/api/v1/budgets/totals")]).specs),
+    [],
+  );
+});
+
 test("지운 화면 파일은 지우기 전의 화면으로 고르고, 관련 spec 이 없으면 이름을 내며, 아무도 쓰지 않던 파일은 넘어간다", () => {
   const before = files({
     "web/src/app/quiet/page.tsx":
