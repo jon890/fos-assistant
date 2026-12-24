@@ -492,7 +492,8 @@ public class McpWorkTools {
                 "description", "사용자 말로 정한 구매 범위다. 찾기와 비교만이면 LOOKUP, 주문서까지만이면 PREPARE, 사 달라고 했으면 BUY 다. "
                     + "외부 화면을 읽기 전에 이 단계로 맡겨 범위를 먼저 정한다. 범위를 넓히려면 사용자에게 다시 묻는다."));
             fields.put("purchase_sites", Map.of("type", "array", "maxItems", PURCHASE_SITES_MAX, "items", Map.of("type", "string"),
-                "description", "BUY 단계에서 사용자가 살 곳으로 말한 사이트의 도메인이다(예: example.com). 사용자가 사이트를 말하지 않았으면 비운다."));
+                "description", "사용자가 살 곳으로 말한 사이트의 도메인이다(예: example.com). purchase_scope 가 BUY 면 꼭 넣는다. 이름만 말했으면 그 사이트의 도메인을 적는다. "
+                    + "task 에 사이트를 적었어도 여기에 다시 적는다. 사용자가 사이트를 말하지 않았으면 빈 배열로 둔다. 비서가 찾아볼 곳으로 떠올린 사이트는 적지 않는다."));
         }
         return Map.of("type", "object", "properties", fields, "required", List.of("key", "name", "agent_code", "task"));
     }

@@ -62,6 +62,7 @@ public class McpPlanTools {
         + "개까지 물을 수 있고(질문마다 key, label, chips " + WorkPlan.MAX_CHIPS + "개까지), 그러면 카드에서 답을 받은 뒤 시작한다. "
         + "login_check 를 true 로 두면 시작하기 전에 정해진 사이트의 로그인을 먼저 받는다. 두지 않아도 하위 작업이 로그인 화면을 만나면 일 카드에서 받는다. "
         + "구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. "
+        + (AgentExecution.LAST_CHOICE_INTAKE ? "BUY 단계에는 사용자가 말한 살 사이트의 도메인을 purchase_sites 에도 꼭 넣고, 비서가 떠올린 사이트는 넣지 않는다. " : "")
         + (AgentExecution.LAST_CHOICE_INTAKE
             ? "구매 한 건은 후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다. 별도 LOOKUP 단계로 나누지 않는다. "
                 + "새 구매는 예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다. 요청하지 않은 상품과 포장 단위를 계획에서 확정하지 않는다. "
