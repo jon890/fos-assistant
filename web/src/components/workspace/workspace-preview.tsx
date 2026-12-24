@@ -135,7 +135,7 @@ export function WorkspacePreview({ path, name, size, wide, onClose }: Props) {
       {title}
       <a
         href={fileUrl(path, true)}
-        className="shrink-0 text-xs text-foreground underline underline-offset-4"
+        className="touch-area shrink-0 text-xs text-foreground underline underline-offset-4"
       >
         내려받기
       </a>

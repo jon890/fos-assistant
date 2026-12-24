@@ -170,7 +170,7 @@ function Files({
               <Link
                 href={href}
                 prefetch={false}
-                className="underline underline-offset-4"
+                className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
               >
                 {title}
               </Link>
@@ -179,7 +179,7 @@ function Files({
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                className="underline underline-offset-4"
+                className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
               >
                 {title}
               </a>

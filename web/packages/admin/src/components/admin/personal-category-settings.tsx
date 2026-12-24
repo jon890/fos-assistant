@@ -73,7 +73,7 @@ export function SharedNameField({ draft, onChange }: DraftProps) {
     <label className="grid gap-1 text-sm">
       공용 범주 이름
       <input
-        className="rounded-md border border-border bg-background px-3 py-2"
+        className="min-h-11 rounded-md border border-border bg-background px-3 py-2"
         value={draft.sharedName}
         maxLength={64}
         onChange={(event) =>
@@ -172,7 +172,7 @@ export function PersonalCategorySettings({ category, onChange }: Props) {
           Hermes 에 {category.categoryName} 구독 provider 가 없어요.
         </Notice>
       ) : null}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={category.enabled}

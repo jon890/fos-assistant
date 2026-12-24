@@ -16,6 +16,7 @@ export function JumpToLatest({
 }) {
   if (!hasNewMessage && !awayFromLatest) return null;
   return (
+    // 승인 카드 같은 대화의 단추 위에 떠 있어, 넓힌 자리가 보이지 않게 덮지 않도록 보이는 크기를 44px 로 둔다.
     <button
       type="button"
       onClick={onClick}
@@ -25,8 +26,8 @@ export function JumpToLatest({
         "absolute bottom-3 left-1/2 -translate-x-1/2",
         "rounded-full border border-border bg-background shadow-float",
         hasNewMessage
-          ? "px-3 py-1.5 text-xs"
-          : "grid size-9 place-items-center text-muted-foreground hover:text-foreground",
+          ? "min-h-11 px-3 py-1.5 text-xs"
+          : "grid size-11 place-items-center text-muted-foreground hover:text-foreground",
       )}
     >
       {hasNewMessage ? (

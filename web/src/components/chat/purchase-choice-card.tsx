@@ -443,7 +443,7 @@ function CardActions({
   const retry = stage === "EXPIRED" && choice.canRetry;
   if (!retry && !choice.canCancel) return null;
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-x-2 gap-y-3">
       {retry ? (
         <Button
           type="button"
@@ -493,7 +493,7 @@ function OptionPicker({
     ),
   );
   return (
-    <div className="space-y-3" data-testid="purchase-choice-options">
+    <div className="space-y-3.5 pb-1" data-testid="purchase-choice-options">
       {groups.map((group) => (
         <fieldset key={group.name} className="min-w-0 space-y-1">
           <legend className="text-xs text-muted-foreground">
@@ -707,7 +707,7 @@ function PriceConfirm({
         금액이 올랐어요. 인증 없이 바로 결제되는 주문이라 이 금액으로 결제할지
         골라 주세요.
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button
           type="button"
           size="sm"
