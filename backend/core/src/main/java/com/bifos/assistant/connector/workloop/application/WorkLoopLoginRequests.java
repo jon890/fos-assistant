@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
@@ -311,7 +312,20 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (protectedScreen(user.id()) || loginWaits.move(user.id(), targets, replacement.publicId(), replacement.originExecutionId()) != targets.size()) {
             return false;
         }
-        return handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED,
-            replacement.publicId()) == 1 && handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+        // 진행 기록은 카드를 마무리하며 지워지므로 먼저 읽는다
+        boolean remembered = logins.siteBlocked(earlier.publicId(), user.id());
+        if (handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED, replacement.publicId()) != 1) {
+            return false;
+        }
+        keepBlocked(user, earlier, replacement, remembered);
+        return handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+    }
+
+
+    /** 사이트가 막은 로그인을 새 카드가 대신해도 막힘을 잃지 않는다. 앞 카드를 닫은 뒤에 읽어, 닫기 직전에 적힌 막힘도 본다. */
+    private void keepBlocked(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement, boolean remembered) {
+        if (remembered || LoginCardDispatch.BLOCKED.equals(handoffRows.loginDispatch(earlier.id()))) {
+            handoffRows.blockLogin(replacement.publicId(), user.id());
+        }
     }
 }
