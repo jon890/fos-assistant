@@ -711,41 +711,29 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
-function installConnectors(image: string): Record<string, { root: string }> {
+/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. */
+function installConnectors(image: string): void {
   const marker = join(PATHS.connectors, ".image");
-  if (!existsSync(marker) || readFileSync(marker, "utf-8") !== image) {
-    const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
-    const id = sh("docker", ["create", image, "/none"]);
-    try {
-      sh("docker", ["cp", `${id}:/bundle/.`, staging]);
-    } finally {
-      tryRun("docker", ["rm", "-f", id]);
-    }
-    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
-    mkdirSync(PATHS.connectors, { recursive: true });
-    for (const entry of readdirSync(PATHS.connectors))
-      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
-    cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
-      recursive: true,
-    });
-    rmSync(staging, { recursive: true, force: true });
-    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
-    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
-    removeSandboxContainers();
-    writeFileSync(marker, image);
+  if (existsSync(marker) && readFileSync(marker, "utf-8") === image) return;
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
+  const id = sh("docker", ["create", image, "/none"]);
+  try {
+    sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+  } finally {
+    tryRun("docker", ["rm", "-f", id]);
   }
-  const roots: Record<string, { root: string }> = {};
-  for (const name of readdirSync(PATHS.connectors)) {
-    const declaration = join(PATHS.connectors, name, "assistant.json");
-    if (!existsSync(declaration)) continue;
-    const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {
-      operator_env?: unknown[];
-    };
-    if ((parsed.operator_env ?? []).length > 0) continue;
-    roots[name] = { root: `/data/connectors/${name}` };
-  }
-  return roots;
+  // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+  mkdirSync(PATHS.connectors, { recursive: true });
+  for (const entry of readdirSync(PATHS.connectors))
+    rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+  cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
+    recursive: true,
+  });
+  rmSync(staging, { recursive: true, force: true });
+  // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+  // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+  removeSandboxContainers();
+  writeFileSync(marker, image);
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
@@ -1286,7 +1274,6 @@ function prepare(services: string[] = []): Record<string, string> {
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
-    CONNECTOR_ROOTS: "{}",
   };
   values.SANDBOX_POLICY = JSON.stringify(
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
@@ -1320,8 +1307,7 @@ function prepare(services: string[] = []): Record<string, string> {
           );
       });
   }
-  values.CONNECTOR_ROOTS = JSON.stringify(installConnectors(images.connectors));
-  writeComposeEnv(values);
+  installConnectors(images.connectors);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;
