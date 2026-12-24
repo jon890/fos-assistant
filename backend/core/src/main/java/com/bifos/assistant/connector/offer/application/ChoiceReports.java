@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.offer.application;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Combination;
+import com.bifos.assistant.connector.offer.domain.LastChoice.CombinationMismatch;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Comparison;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Preferred;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Recommendation;
@@ -27,6 +29,8 @@ final class ChoiceReports {
     static final int CARDS_MAX = 20;
     /** 카드마다 포인트를 쓰지 않을 때, 기본값만큼 쓸 때와 모두 쓸 때를 읽어도 남는 수다. 넘는 줄은 버린다. */
     static final int REWARDS_MAX = 60;
+    /** 적립과 같은 조합을 담는다. 합계가 빠진 채 고르지 않게 넘으면 보고를 받지 않는다. */
+    static final int COMBINATIONS_MAX = 60;
 
 
     static List<Candidate> candidates(JsonNode source) {
@@ -93,6 +97,9 @@ final class ChoiceReports {
         /** 저장한 카드와 비교해 버린 값을 모두 적은 문장이다. 버린 것이 없으면 빈 문자열이다. */
         String unsaved(LastChoice saved, boolean buying) {
             List<String> parts = new ArrayList<>(dropped);
+            if (!terms.combinations().isEmpty() && saved.terms().combinations().isEmpty()) {
+                parts.add(buying ? "combinations 전체(주문 합계나 구성을 확인하지 못했다)" : "combinations 전체(주문서 준비만 맡긴 일에는 결제수단을 고르지 않는다)");
+            }
             if (saved.price() == null) {
                 if (!terms.rewards().isEmpty()) {
                     parts.add("rewards 전체(주문 합계나 구성을 확인하지 못했다)");
@@ -122,10 +129,10 @@ final class ChoiceReports {
             var sent = terms.preferred();
             var kept = saved.terms().preferred();
             if (sent.pointsKrw() != null && kept.pointsKrw() == null) {
-                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘는다)");
+                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘거나 그 카드와 함께 쓸 수 없다)");
             }
             if (sent.cardId() != null && kept.cardId() == null) {
-                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없다)");
+                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없거나 사람이 고른 카드가 cards 에 없다)");
             }
             if (sent.reason() != null && kept.reason() == null) {
                 parts.add("preferred.reason(버린 값의 까닭이다)");
@@ -137,7 +144,7 @@ final class ChoiceReports {
 
     static ReadTerms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent");
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "combinations", "consent");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
@@ -153,8 +160,29 @@ final class ChoiceReports {
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
             report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason,
-            rewards, preferred(report, cards, dropped));
+            rewards, preferred(report, cards, dropped), combinations(report, cards));
         return new ReadTerms(terms, lines, dropped);
+    }
+
+
+    /** 조합의 합계로 구매를 맡긴다. 표시만 하는 적립과 달리 한 줄이라도 틀리면 보고를 받지 않고 고쳐 보내게 한다. */
+    private static List<Combination> combinations(JsonNode report, List<Card> cards) {
+        if (!given(report, "combinations")) {
+            return List.of();
+        }
+        try {
+            List<Combination> rows = new ArrayList<>();
+            for (JsonNode row : array(report, "combinations", COMBINATIONS_MAX)) {
+                fields(row, "card", "pointsKrw", "discountKrw", "orderTotalKrw", "unavailableReason");
+                UUID card = given(row, "card") ? listed(row.get("card"), cards) : null;
+                require(card != null || !given(row, "card"));
+                rows.add(new Combination(card, givenNumber(row, "pointsKrw"), givenNumber(row, "discountKrw"), givenNumber(row, "orderTotalKrw"),
+                    givenText(row, "unavailableReason")));
+            }
+            return rows;
+        } catch (IllegalArgumentException ex) {
+            throw new CombinationMismatch();
+        }
     }
 
 

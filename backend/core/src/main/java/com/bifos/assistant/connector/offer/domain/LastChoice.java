@@ -6,17 +6,23 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다. */
+/**
+ * 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다.
+ *
+ * @param asked 사람이 합계를 읽어 달라고 고른 카드. 조회마다 카드 번호를 새로 만들어 이름으로 다시 찾는다. 조회가 끝나면 지운다
+ */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
     Price price, String intent, Change change, Instant resumeAt, Tab tab, boolean reopening,
-    List<ChoiceConsent> consents) {
+    List<ChoiceConsent> consents, Card asked) {
 
 
     /** 한 카드에 남기는 소식 받기 동의 기록의 한도다. 넘으면 새 동의를 받지 않는다. */
@@ -33,17 +39,17 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public LastChoice reopen(Instant now, Instant deadline) {
         require("BUY".equals(intent) && now.isBefore(deadline));
-        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true, consents);
+        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true, consents, null);
     }
 
 
     public LastChoice consumed() {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, null);
     }
 
 
     public LastChoice prepareAgain(Instant now, boolean retry) {
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry, consents);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry, consents, null);
     }
 
 
@@ -53,7 +59,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 동의 기록만 바꾼다. 비서가 받은 조회 번호로 이어서 보고할 수 있게 개정은 올리지 않는다. */
     public LastChoice withConsents(List<ChoiceConsent> next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, next);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, next, asked);
     }
 
 
@@ -82,7 +88,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public LastChoice withTab(Tab next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening, consents);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening, consents, asked);
     }
 
 
@@ -112,7 +118,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
-
     /** 모델이 추천한 후보와 옵션, 표시할 이유 한 줄이다. 사람의 선택과 별도로 저장한다. */
     public record Recommendation(String candidateId, List<String> optionIds, String reason) {
         public Recommendation {
@@ -121,6 +126,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             optionIds = List.copyOf(optionIds);
         }
     }
+
 
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.
@@ -273,6 +279,41 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
     /**
+     * 한 카드와 포인트 조합에서 읽은 결과다. 합계를 읽었거나 함께 쓸 수 없는 조합이다. 맞는 줄이 없는 조합은 합계를 모른다.
+     *
+     * @param cardId 없으면 어느 카드로 결제해도, 카드 없이 포인트로 전액을 내도 같은 줄이다
+     * @param pointsKrw 그때 쓰는 포인트. 없으면 1원 이상 쓰는 모든 금액이다
+     * @param orderTotalKrw 이 조합의 할인을 뺀, 포인트를 빼기 전 주문 합계
+     */
+    public record Combination(UUID cardId, Long pointsKrw, Long discountKrw, Long orderTotalKrw, String unavailableReason) {
+        public Combination {
+            boolean read = discountKrw != null && orderTotalKrw != null;
+            boolean unavailable = discountKrw == null && orderTotalKrw == null && unavailableReason != null;
+            if (read == unavailable || read && unavailableReason != null || negative(pointsKrw) || negative(discountKrw) || negative(orderTotalKrw)) {
+                throw new CombinationMismatch();
+            }
+            if (unavailable) {
+                text(unavailableReason);
+            }
+        }
+
+
+        private static boolean negative(Long value) {
+            return value != null && value < 0;
+        }
+
+
+        boolean available() {
+            return orderTotalKrw != null;
+        }
+
+
+        private boolean covers(UUID card, long points) {
+            return Objects.equals(cardId, card) && (pointsKrw == null ? points > 0 : pointsKrw == points);
+        }
+    }
+
+    /**
      * 비서가 이번 말과 기억으로 정한 기본값이다. 사람의 선택이나 구매 승인이 아니다.
      *
      * @param pointsKrw 미리 채울 포인트. 정하지 않았으면 null
@@ -290,18 +331,20 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public record Terms(Long shippingKrw, Long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
         Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready, Long orderSubtotalKrw, Long orderTotalKrw,
-        Integer quantity, List<String> options, String failureReason, List<Reward> rewards, Preferred preferred) {
+        Integer quantity, List<String> options, String failureReason, List<Reward> rewards, Preferred preferred,
+        List<Combination> combinations) {
 
         /** 적립과 기본값을 받기 전 모양이다. */
         public Terms(Long shippingKrw, Long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
             Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready, Long orderSubtotalKrw, Long orderTotalKrw,
             Integer quantity, List<String> options, String failureReason) {
             this(shippingKrw, discountKrw, destination, pointsSupported, balanceKrw, usableKrw, cardsSupported, cards, ready, orderSubtotalKrw,
-                orderTotalKrw, quantity, options, failureReason, null, null);
+                orderTotalKrw, quantity, options, failureReason, null, null, null);
         }
 
 
         public Terms {
+            combinations = combinations == null ? List.of() : List.copyOf(combinations);
             rewards = rewards == null ? List.of() : List.copyOf(rewards);
             cards = List.copyOf(cards);
             options = options == null ? null : List.copyOf(options);
@@ -322,6 +365,39 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             }
             require((cardsSupported || cards.isEmpty()) && cards.stream().map(Card::id).distinct().count() == cards.size()
                 && cards.stream().map(Card::label).distinct().count() == cards.size());
+            if (shippingKrw != null && discountKrw != null && orderSubtotalKrw != null && orderTotalKrw != null) {
+                long points = balanceKrw == null || usableKrw == null ? 0 : Math.min(orderTotalKrw, Math.min(balanceKrw, usableKrw));
+                long gross = Math.addExact(orderSubtotalKrw, shippingKrw);
+                var known = cards;
+                if (combinations.stream().anyMatch(row -> !fits(row, known, gross, points))
+                    || combinations.stream().map(row -> Arrays.asList(row.cardId(), row.pointsKrw())).distinct().count() != combinations.size()) {
+                    throw new CombinationMismatch();
+                }
+            }
+        }
+
+
+        /** 할인만 다르고 상품 합계와 배송비는 같아야 한다. 포인트로 전액을 내면 카드가 없어야 한다. 함께 쓸 수 없다고 읽은 줄은 금액이 없어 카드만 본다. */
+        private static boolean fits(Combination row, List<Card> cards, long gross, long points) {
+            boolean listed = row.cardId() == null || cards.stream().anyMatch(card -> card.id().equals(row.cardId()));
+            return listed && (!row.available() || gross - row.discountKrw() == row.orderTotalKrw()
+                && (row.pointsKrw() == null || row.pointsKrw() <= points && (row.cardId() == null ? row.pointsKrw() <= row.orderTotalKrw() : row.pointsKrw() < row.orderTotalKrw())));
+        }
+
+
+        /**
+         * 이 카드와 포인트에 맞는 줄이다. 카드의 줄이 카드 없는 줄보다, 같은 포인트의 줄이 모든 포인트의 줄보다 먼저다. 없으면 합계를 모르는 조합이다.
+         * 카드 없이 읽은 합계를 포인트로 모두 내면 카드의 할인을 받지 않으므로 그 줄을 쓴다.
+         */
+        public Optional<Combination> combinationOf(UUID cardId, long points) {
+            var whole = row(null, points).filter(row -> row.available() && row.orderTotalKrw() == points);
+            return whole.or(() -> row(cardId, points).or(() -> row(null, points)).filter(row -> !row.available() || points < row.orderTotalKrw()));
+        }
+
+
+        private Optional<Combination> row(UUID cardId, long points) {
+            return combinations.stream().filter(row -> row.covers(cardId, points))
+                .min(Comparator.comparing(row -> row.pointsKrw() == null));
         }
 
 
@@ -335,7 +411,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
-        /** 이 조회의 카드, 포인트 한도와 주문 합계에 맞지 않는 적립 줄과 기본값만 버린다. 합계를 모르면 맞는지 볼 수 없어 모두 버린다. */
+        /** 이 조회의 카드, 포인트 한도와 주문 합계에 맞지 않는 적립 줄과 기본값만 버린다. 합계를 모르면 맞는지 볼 수 없어 모두 버린다. 조합은 구매를 맡긴 일에만 쓴다. */
         Terms checked(Long total, boolean buying) {
             var kept = new LinkedHashMap<List<Object>, Reward>();
             if (total != null) {
@@ -343,13 +419,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                     && (row.expectedRewardKrw() == null || row.expectedRewardKrw() <= total))
                     .forEach(row -> kept.putIfAbsent(Arrays.asList(row.cardId(), row.pointsKrw()), row));
             }
-            return with(List.copyOf(kept.values()), total == null || !buying ? null : checkedDefault(total));
+            return with(List.copyOf(kept.values()), total == null || !buying ? null : checkedDefault(total), total == null || !buying ? List.of() : combinations);
         }
 
 
-        private Terms with(List<Reward> rows, Preferred chosen) {
+        private Terms with(List<Reward> rows, Preferred chosen, List<Combination> read) {
             return new Terms(shippingKrw, discountKrw, destination, pointsSupported, balanceKrw, usableKrw, cardsSupported, cards, ready, orderSubtotalKrw,
-                orderTotalKrw, quantity, options, failureReason, rows, chosen);
+                orderTotalKrw, quantity, options, failureReason, rows, chosen, read);
         }
 
 
@@ -386,13 +462,17 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public static final class ComparisonMismatch extends IllegalArgumentException {
     }
 
+    /** 카드와 포인트 조합의 모양이나 합계가 틀렸거나, 같은 보고에 없는 카드이거나, 같은 조합이 두 번 있다. */
+    public static final class CombinationMismatch extends IllegalArgumentException {
+    }
+
     /** 카드 이름에 숫자나 허용하지 않는 기호가 있거나 끝 네 자리가 네 숫자가 아니다. 카드 번호가 이름에 섞여 저장되지 않게 막는다. */
     public static final class CardNameMismatch extends IllegalArgumentException {
     }
 
 
     public static LastChoice open(Instant expiry) {
-        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false, List.of());
+        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false, List.of(), null);
     }
 
 
@@ -404,18 +484,20 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
                 Instant deadline = optionsOpened ? expiresAt : now.plus(Duration.ofMinutes(30));
-                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false, consents);
+                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false, consents, null);
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }
         candidate.subtotal(item);
         UUID cardId = item.cardId();
+        Card card = null;
         if (item.pointsKrw() > 0 || cardId != null) {
             require(terms != null && terms.completeTotal() && price != null && matchesConfiguration(listing, terms.quantity(), terms.options())
                 && selection.sameItem(item) && item.pointsKrw() <= terms.limit(price.orderTotalKrw())
-                && (cardId == null || terms.cards().stream().anyMatch(card -> card.id().equals(cardId))));
+                && (cardId == null || terms.cards().stream().anyMatch(row -> row.id().equals(cardId))));
+            card = terms.cards().stream().filter(row -> row.id().equals(cardId)).findFirst().orElse(null);
         }
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false, consents);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false, consents, card);
     }
 
 
@@ -428,26 +510,69 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         Terms checked = read.checked(total, "BUY".equals(listing.scope()));
         if (total == null) {
             Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
-            return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, null, null, null, null, tab, false, consents);
+            return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, null, null, null, null, tab, false, consents, null);
         }
-        Preferred preferred = checked.preferred();
-        long points = preferred != null && preferred.pointsKrw() != null ? preferred.pointsKrw()
-            : selection.pointsKrw() <= checked.limit(total) ? selection.pointsKrw() : 0;
-        // 포인트로 전액을 내면 카드가 필요 없다. 비운 카드를 고른 까닭도 화면의 값과 어긋나므로 함께 버린다.
-        if (preferred != null && preferred.cardId() != null && points == total) {
-            checked = checked.with(checked.rewards(), new Preferred(null, preferred.pointsKrw(), null, false));
-        }
+        Preferred preferred = settled(checked, asking(checked), total);
+        checked = checked.with(checked.rewards(), preferred, checked.combinations());
         // 기본값은 카드를 미리 채울 뿐이다. intent 는 사람이 마지막 단추를 누를 때만 생긴다.
-        UUID cardId = checked.preferred() == null ? null : checked.preferred().cardId();
-        Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, cardId);
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total - points), null, null, null, tab, false, consents);
+        Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(),
+            preferred == null || preferred.pointsKrw() == null ? 0 : preferred.pointsKrw(), preferred == null ? null : preferred.cardId());
+        // 고른 조합의 합계는 마지막 선택 때 정한다. 여기서는 카드 할인과 포인트를 쓰지 않은 합계만 둔다.
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total), null, null, null, tab, false, consents, null);
+    }
+
+
+    /** 사람이 합계를 읽어 달라고 고른 카드와 포인트는 비서의 기본값보다 먼저다. 그 카드가 목록에서 사라졌으면 다른 카드를 대신 고르지 않는다. */
+    private Preferred asking(Terms read) {
+        Preferred preferred = read.preferred();
+        if (asked == null && selection.pointsKrw() == 0) {
+            return preferred;
+        }
+        long points = selection.pointsKrw() <= read.limit(read.orderTotalKrw()) ? selection.pointsKrw() : 0;
+        if (asked == null) {
+            return new Preferred(preferred == null ? null : preferred.cardId(), points, null, preferred != null && preferred.leaveCardEmpty());
+        }
+        UUID cardId = read.cards().stream().filter(card -> card.label().equals(asked.label())).map(Card::id).findFirst().orElse(null);
+        return new Preferred(cardId, points, null, cardId == null);
+    }
+
+
+    /** 카드와 함께 쓸 수 없는 포인트는 비우고, 포인트로 전액을 내면 카드를 비운다. 비운 값을 고른 까닭도 화면의 값과 어긋나므로 함께 버린다. */
+    private static Preferred settled(Terms read, Preferred preferred, long total) {
+        if (preferred == null || preferred.pointsKrw() == null || preferred.pointsKrw() > total) {
+            return preferred;
+        }
+        long points = preferred.pointsKrw();
+        var row = read.combinationOf(preferred.cardId(), points).orElse(null);
+        if (row != null && !row.available() && points > 0) {
+            return new Preferred(preferred.cardId(), null, null, preferred.leaveCardEmpty());
+        }
+        boolean whole = row != null && row.available() && row.orderTotalKrw() == points;
+        return whole && preferred.cardId() != null ? new Preferred(null, points, null, false) : preferred;
+    }
+
+
+    /** 미리 골라 둔 카드와 포인트의 합계나 함께 쓸 수 없는 까닭을 읽었는가. 카드를 고르지 않았으면 어느 카드라도 하나를 읽어야 한다. */
+    public boolean quoted() {
+        return terms.combinationOf(selection.cardId(), selection.pointsKrw()).isPresent()
+            || selection.cardId() == null && terms.cards().stream().anyMatch(card -> terms.combinationOf(card.id(), selection.pointsKrw()).isPresent());
     }
 
 
     public boolean selectable(Listing listing) {
         return terms != null && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
-            && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
-            && ("PREPARE".equals(listing.scope()) || price.orderTotalKrw() == terms.limit(price.orderTotalKrw()) || !terms.cards().isEmpty());
+            && ("PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row)));
+    }
+
+
+    private boolean payable(Listing listing, Combination row) {
+        return row.available() && within(listing, row.orderTotalKrw()) && (!terms.cards().isEmpty() || row.orderTotalKrw() == 0
+            || row.orderTotalKrw() <= terms.limit(price.orderTotalKrw()) && row.covers(null, row.orderTotalKrw()));
+    }
+
+
+    private static boolean within(Listing listing, long total) {
+        return listing.budgetKrw() == null || total <= listing.budgetKrw();
     }
 
 
@@ -466,17 +591,20 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public LastChoice choose(Listing listing, Selection item, String requested, Instant now) {
         require(selectable(listing) && now.isBefore(expiresAt) && selection.sameItem(item) && listing.scope().equals(requested));
+        require(item.pointsKrw() <= terms.limit(price.orderTotalKrw()));
         long total = price.orderTotalKrw();
-        require(item.pointsKrw() <= terms.limit(total));
-        long charge = total - item.pointsKrw();
         if ("PREPARE".equals(requested)) {
             require(item.pointsKrw() == 0 && item.cardId() == null);
         } else {
-            require(charge == 0 ? item.cardId() == null : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId())));
+            // 읽지 않은 조합의 합계를 다른 조합에서 셈하지 않는다. 읽은 조합의 합계로만 맡긴다.
+            total = terms.combinationOf(item.cardId(), item.pointsKrw()).map(Combination::orderTotalKrw).orElseThrow(IllegalArgumentException::new);
+            require(within(listing, total) && (total == item.pointsKrw() ? item.cardId() == null
+                : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId()))));
         }
+        long charge = total - item.pointsKrw();
         // 선택 기한 막바지에 맡겨도 주문서 작성과 금액 확인, 제출 전에 기한이 지나지 않게 맡긴 때부터 다시 센다. 앞당기지는 않는다.
         Instant deadline = later(expiresAt, now.plus(CHECKOUT_WINDOW));
-        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents);
+        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents, null);
     }
 
 
@@ -492,7 +620,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return this;
         }
         boolean pending = Boolean.FALSE.equals(humanConfirms) && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening, consents);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening, consents, null);
     }
 
 
@@ -505,7 +633,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept), accept ? now : null, tab, reopening, consents);
+            new Change(change.before(), change.after(), false, !accept), accept ? now : null, tab, reopening, consents, null);
     }
 
 
