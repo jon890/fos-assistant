@@ -5,8 +5,8 @@
 
 from __future__ import annotations
 
-from .connector_remote import REMOTE_ENV_NAME_RE, REMOTE_GLOBAL_ENV, REMOTE_GLOBAL_PREFIXES
-from .connector_schema import REMOTE_HEADER_VALUE_RE
+from ..transport.remote import REMOTE_ENV_NAME_RE, REMOTE_GLOBAL_ENV, REMOTE_GLOBAL_PREFIXES
+from ...connector_schema import REMOTE_HEADER_VALUE_RE
 
 # 카탈로그의 schema 값이다. `assistant.json` 은 이 값을 선언하지 못한다. 도구 정책을 선언하지 않고, 모든 도구를 호출마다 승인받는다.
 STANDARD_SCHEMA = 3

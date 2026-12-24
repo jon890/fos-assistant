@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-from .common import BASE_ENV_KEYS
+from ...common import BASE_ENV_KEYS
 
-from .connector_schema import (
+from ...connector_schema import (
     OWNER_ATTACHMENTS_ENV_RE,
     OWNER_BROWSER_LOGIN_URL_MAX_CHARS,
 )

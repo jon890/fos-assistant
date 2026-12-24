@@ -1,7 +1,7 @@
 """플러그인 소유 기록과 도구 이름 대응, profile 파일의 공통 규칙이다."""
 
 from __future__ import annotations
-from .connector_guard import _binding_guard
+from .connector.guard.core import _binding_guard
 
 import json
 import os
@@ -25,8 +25,8 @@ from .connector_policy import (
     _hermes_tool_name,
 )
 
-from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts
-from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
+from .connector.binding.launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts
+from .connector.transport.remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
 
 from .connector_schema import (
     BIND_MODE,

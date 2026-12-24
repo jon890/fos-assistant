@@ -6,9 +6,9 @@ import os
 import pathlib
 
 from .common import _warn_once, logger
-from .connector_guard import _strict_json
+from .connector.guard.core import _strict_json
 from .connector_schema import CONNECTOR_AGENT_ROOT_ENV, CONNECTOR_COMMAND_ENV, CONNECTOR_ID_RE, CONNECTOR_ROOTS_ENV
-from .connector_remote import _portable_remote_server
+from .connector.transport.remote import _portable_remote_server
 
 
 def _connector_roots() -> dict[str, dict]:

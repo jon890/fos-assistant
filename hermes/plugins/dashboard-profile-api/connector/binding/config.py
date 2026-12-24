@@ -1,7 +1,7 @@
 """일반 에이전트의 profile 에 플러그인을 붙이거나 뗀다."""
 
 from __future__ import annotations
-from .connector_guard import _binding_guard
+from ..guard.core import _binding_guard
 
 import ast
 import json
@@ -9,7 +9,7 @@ import os
 import pathlib
 import time
 
-from .common import (
+from ...common import (
     BASE_ENV_KEYS,
     CONTROL_PLANE_MCP,
     _env_line,
@@ -17,26 +17,26 @@ from .common import (
     logger,
 )
 
-from .connector_agent_skills import _bind_skill_names
-from .connector_launch import _relay_server
-from .connector_remote import _is_remote, _is_remote_relay, _remote_relay_server
-from .connector_manifest import (
+from ..declaration.agent_skills import _bind_skill_names
+from .launch import _relay_server
+from ..transport.remote import _is_remote, _is_remote_relay, _remote_relay_server
+from ...connector_manifest import (
     _connector_manifest,
     _connector_roots,
     _entry_mode,
 )
 
-from .connector_schema import (
+from ...connector_schema import (
     BIND_MODE,
     CONNECTOR_STATE,
     OWNER_ATTACHMENTS_VALUE_RE,
     OWNER_OUTPUT_VALUE_RE,
 )
 
-from .connector_binding_write import _write_binding_files
-from .connector_cycle import CONNECTOR_CYCLE, _cycle_bytes, _cycle_elapsed, _cycle_marks, _cycle_now, _server_off
-from .sandbox_connector_mount import _requires_plugin_root, _sandbox_binding_terminal
-from .connector_state import (
+from .write import _write_binding_files
+from .cycle import CONNECTOR_CYCLE, _cycle_bytes, _cycle_elapsed, _cycle_marks, _cycle_now, _server_off
+from ...sandbox_connector_mount import _requires_plugin_root, _sandbox_binding_terminal
+from ...connector_state import (
     CONNECTOR_DETACHED,
     CONNECTOR_TOOL_MAP,
     POLICY_PLUGIN,
@@ -56,15 +56,15 @@ from .connector_state import (
     _tool_map_bytes,
 )
 
-from .connector_status import (
+from ...connector_status import (
     _policy_plugin_enabled,
 )
 
-from .profiles import (
+from ...profiles import (
     _profile_plugin_files,
 )
 
-from .connector_output import (
+from .output import (
     _sandbox_remove_connector_output,
 )
 

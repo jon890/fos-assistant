@@ -6,7 +6,7 @@ cron 은 칸이 다섯인지만 본다. 뜻은 Control Plane 이 작업을 만�
 
 import re
 
-from .common import logger
+from ...common import logger
 
 TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 TASK_MAX = 3

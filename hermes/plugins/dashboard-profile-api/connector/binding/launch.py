@@ -12,11 +12,11 @@ import os
 import pathlib
 import sys
 
-from .connector_schema import VAULT_ID_RE
+from ...connector_schema import VAULT_ID_RE
 
 
 # 실행기 스크립트다. 이 plugin 디렉터리 안에 있다.
-LAUNCHER_SCRIPT = pathlib.Path(__file__).resolve().parent / "connector_launcher.py"
+LAUNCHER_SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "connector_launcher.py"
 # python 을 격리 모드로 연다. `PYTHON` env, 사용자 site, 스크립트 디렉터리를 import 경로에 넣지 않는다.
 LAUNCHER_PYTHON_FLAG = "-I"
 LAUNCHER_ARGS_SEPARATOR = "--"

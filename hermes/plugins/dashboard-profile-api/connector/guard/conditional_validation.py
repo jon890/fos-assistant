@@ -130,7 +130,7 @@ def _path(value, path):
 
 def _normalization(model, args, changes):
     """표기 정규화 기록을 본다. 만들기에서 모델이 만료일을 빼면 준비가 넣은 기본값이 목록 맨 끝에 있다(spec DECISION32)."""
-    from .connector_guard_validation import _same_json
+    from ...connector_guard_validation import _same_json
     expected = []
     for path in PATHS:
         before, after = _path(model, path), _path(args, path)
@@ -158,7 +158,7 @@ def validate_conditional_prepare(payload, original_args, operation, scope, conse
 
     consents 는 manifest 의 consent_args 다. 만들기의 동의 참은 거기 선언한 칸이어야 받고, 카드의 동의 경고는 공통 검사가 본다.
     """
-    from .connector_guard_validation import _same_json
+    from ...connector_guard_validation import _same_json
     args, summary = payload['executionArgs'], payload['summary']
     _keys(summary, SUMMARY, {"display"})
     _keys(scope, {'account_seq'})
