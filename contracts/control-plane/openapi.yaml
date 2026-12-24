@@ -545,6 +545,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-hidden~1candidates'
   /api/v1/admin/model-tiers:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-tiers'
+  /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-tiers~1personal~1{categoryId}~1added-models'
   /api/v1/admin/overview/failures:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1overview~1failures'
   /api/v1/admin/overview/monthly:
