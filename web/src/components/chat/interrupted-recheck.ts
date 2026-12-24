@@ -18,7 +18,7 @@ type RecheckOptions = {
   wait?: (ms: number) => Promise<void>;
 };
 
-const waitFor = (ms: number) =>
+export const waitFor = (ms: number) =>
   new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 /**

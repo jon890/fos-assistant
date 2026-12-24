@@ -11,7 +11,7 @@ import {
   type SiteChoice,
 } from "@/lib/site-change";
 import { optionClass } from "./ask-option";
-import { AskCardFooter } from "./ask-card-parts";
+import { AnsweredText } from "./ask-answered";
 import { useDeadlineClock } from "./use-ask-expired";
 import { useCardRead } from "./use-card-read";
 
@@ -162,12 +162,9 @@ function SiteChangeCard({
         ))}
       </div>
       {choice && (
-        <AskCardFooter
-          state="answered"
-          answered={[[labels[choice]]]}
-          closedText=""
-          error={null}
-        />
+        <div data-testid="ask-answered">
+          <AnsweredText answered={[[labels[choice]]]} />
+        </div>
       )}
       {card.state === "EXPIRED" ? (
         <p className="text-muted-foreground">
@@ -178,7 +175,7 @@ function SiteChangeCard({
       )}
       {replacement && (
         <a
-          className="w-fit text-primary underline"
+          className="touch-area w-fit text-primary underline"
           href={`#site-change-${replacement}`}
         >
           새 선택 카드로 이동

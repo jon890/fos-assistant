@@ -56,7 +56,7 @@ public class ConnectorAnsweredStuckCards implements AnsweredStuckCards {
                 .filter(action -> Objects.equals(action.userId(), caller.userId()) && answerable(action)
                     && repliedSince(caller.userId(), conversationId, action))
                 .map(action -> {
-                    action.handoff().closeByReply(clock.instant());
+                    action.closeHandoffByReply(clock.instant());
                     return true;
                 }).orElse(false)));
             if (closed) {

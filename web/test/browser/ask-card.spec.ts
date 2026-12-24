@@ -55,20 +55,16 @@ test("답 끝의 질문을 카드로 그리고, 한 줄을 누르면 그 카드�
   await expect(page.getByTestId("assistant-message")).toHaveCount(2);
   await expect(summary).toHaveCount(0);
   await expect(card.getByTestId("ask-submit")).toHaveCount(0);
-  await expect(card.getByRole("radio", { name: "행복담" })).toBeDisabled();
-  await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
-  await expect(card.getByRole("checkbox", { name: "국밥" })).toBeChecked();
-  await expect(card.getByRole("checkbox", { name: "직접 입력" })).toBeChecked();
-  await expect(card).toContainText("만두");
+  await expect(card.getByTestId("ask-answered")).toContainText(
+    "행복담 / 국밥, 만두",
+  );
+  await expect(card.locator("input")).toHaveCount(0);
 
   await page.reload();
   const restored = page.getByTestId("ask-card");
-  await expect(restored.getByRole("radio", { name: "행복담" })).toBeChecked();
-  await expect(restored.getByRole("checkbox", { name: "국밥" })).toBeChecked();
-  await expect(
-    restored.getByRole("checkbox", { name: "직접 입력" }),
-  ).toBeChecked();
-  await expect(restored).toContainText("만두");
+  await expect(restored.getByTestId("ask-answered")).toContainText(
+    "행복담 / 국밥, 만두",
+  );
 });
 
 test("대기 줄이 멈춘 동안 고른 카드의 답은 입력창 글처럼 대기 말풍선이 된다", async ({
@@ -275,9 +271,8 @@ test("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하�
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toHaveCount(0);
   await expect(card.getByTestId("ask-submit")).toHaveCount(0);
-  await expect(card.getByRole("radio", { name: "행복담" })).toBeDisabled();
-  await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
-  await expect(card.getByRole("checkbox", { name: "국밥" })).toBeChecked();
+  await expect(card.getByTestId("ask-answered")).toContainText("행복담 / 국밥");
+  await expect(card.locator("input")).toHaveCount(0);
   await expect(draft).toHaveValue("이어 쓸 글");
   expect(conversationIdOf(page.url())).toBe(conversationId);
   expect(sends).toBe(1);
@@ -515,9 +510,11 @@ test.describe("360px 의 선택 카드 모양", () => {
   });
 });
 
-test("빠른 답 카드는 누르면 바로 보내고 답한 카드는 고른 것만 강조한다", async ({
+test("빠른 답 카드는 누르면 바로 보내고 답한 카드는 한 줄로 줄며, 누르면 누를 수 없는 원래 질문을 펼친다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
   const card = await askWith(page, ASK_QUICK_PROBE);
   await card.getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
@@ -532,18 +529,33 @@ test("빠른 답 카드는 누르면 바로 보내고 답한 카드는 고른 �
   const answeredLine = answered.getByTestId("ask-answered");
   await expect(answeredLine).toContainText("선택했어요");
   await expect(answeredLine).toContainText("비빔밥");
-  const picked = answered
-    .getByTestId("ask-option")
-    .filter({ hasText: "비빔밥" });
-  await expect(picked).toHaveAttribute("aria-pressed", "true");
-  await expect(picked).toHaveCSS("opacity", "1");
-  const other = answered
-    .getByTestId("ask-option")
-    .filter({ hasText: "돈가스" });
-  await expect(other).toHaveAttribute("aria-pressed", "false");
-  await expect(other).toHaveCSS("opacity", "0.75");
-  for (const option of await answered.getByTestId("ask-option").all())
-    await expect(option).toBeDisabled();
+  await expect(answered.getByTestId("ask-answered-name")).toHaveText("점심");
+  // 원래 질문과 선택지는 접혀 있고, 카드는 누를 수 있는 높이의 한 줄이다.
+  await expect(answered.getByText("무엇을 먹을까?")).toHaveCount(0);
+  const folded = await answered.boundingBox();
+  expect(folded?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect(folded?.height ?? 0).toBeLessThanOrEqual(56);
+  await page.screenshot({ path: testInfo.outputPath("ask-answered.png") });
+
+  await answeredLine.click();
+  await expect(answeredLine).toHaveAttribute("aria-expanded", "true");
+  await expect(answered.getByText("무엇을 먹을까?")).toBeVisible();
+  const past = answered.getByTestId("ask-past-option");
+  await expect(past.filter({ hasText: "비빔밥" })).toHaveAttribute(
+    "data-chosen",
+    "true",
+  );
+  await expect(past.filter({ hasText: "돈가스" })).toHaveAttribute(
+    "data-chosen",
+    "false",
+  );
+  // 펼친 선택지는 글이다. 누를 것은 접는 줄 하나뿐이다.
+  await expect(answered.getByRole("button")).toHaveCount(1);
+  await expect(answered.locator("input, label, fieldset")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("ask-answered-open.png") });
+
+  await answeredLine.click();
+  await expect(past).toHaveCount(0);
 });
 
 test("카드와 사용자 답 사이에 알림 줄이 끼어도 답한 카드로 보인다", async ({

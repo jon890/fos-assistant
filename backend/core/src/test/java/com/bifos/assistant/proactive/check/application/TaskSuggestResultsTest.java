@@ -33,6 +33,6 @@ class TaskSuggestResultsTest {
 
     private static SuggestedCard card(List<String> readIds) {
         return new SuggestedCard("0".repeat(32), "제목", "설명", "근거", "까닭", "할 일", "목표", List.of("하나", "둘"), "life", "knowledge:a",
-            readIds, "읽은 곳");
+            readIds, "읽은 곳", List.of());
     }
 }

@@ -50,6 +50,14 @@ test("로컬 검증 스택은 예전 위치처럼 무거운 job 을 건너뛰고
   assert.deepEqual(running(["infra/other/example.yml"]), JOBS);
 });
 
+test("로컬 Hermes 이미지의 Dockerfile 이나 Claude Code 버전을 바꾸면 그 파일을 읽는 hermes 검사를 돌린다", () => {
+  for (const file of [
+    "infra/local/hermes.Dockerfile",
+    "infra/local/claude-code/package.json",
+  ])
+    assert.deepEqual(running([file]), ["hermes"], file);
+});
+
 test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", () => {
   const docs = [
     "docs/adr/INDEX.md",
@@ -66,9 +74,9 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "backend/AGENTS.md",
     "web/docs/code-architecture.md",
     "web/AGENTS.md",
-    ".github/workflows/architecture-audit-prompt.txt",
+    ".github/prompts/architecture-audit.md",
     ".github/workflows/claude-review.yml",
-    ".github/workflows/claude-review-prompt.txt",
+    ".github/prompts/claude-review.md",
     ".github/workflows/pr-size.yml",
     "scripts/pr/pr-size.mjs",
     "scripts/dev/check-local.ts",
@@ -101,6 +109,10 @@ test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무�
   );
   // 묶음에 들어가는 대시보드 plugin 묶음 빌더는 여전히 hermes 검사의 입력이다.
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
+});
+
+test("테스트용 mcp SDK 버전을 적은 파일을 바꾸면 그 버전을 비교하는 hermes 검사를 돌린다", () => {
+  assert.deepEqual(running(["scripts/dev/check-local-actions.ts"]), ["hermes"]);
 });
 
 test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리지 않는다", () => {
@@ -165,11 +177,11 @@ test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 unit 검사 �
   assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
 });
 
-test("공용 playbook 이력 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
+test("공용 playbook 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
   assert.deepEqual(
     running([
-      "playbook-history/browser/PLAYBOOK.md",
-      "playbook-history/example-org/references/flow.md",
+      "playbook/browser/PLAYBOOK.md",
+      "playbook/example-org/references/flow.md",
     ]),
     [],
   );
@@ -328,6 +340,9 @@ test("모듈 안의 설정과 의존 목록도 모듈 코드로 본다", () => {
 
 test("job 이 부르는 스크립트는 그 job 을 돌린다", () => {
   assert.deepEqual(jobsFor("scripts/checks/check-mysql-migration.ts"), [
+    "backend",
+  ]);
+  assert.deepEqual(jobsFor("scripts/dev/check-login-icon-image.ts"), [
     "backend",
   ]);
   assert.deepEqual(jobsFor("scripts/ci/check-connector-package.ts"), [
@@ -697,8 +712,11 @@ test("CI 는 PR 열기, 새 커밋, Ready 전환에서 실행하며, 라벨과 D
     group,
     /github\.event\.pull_request\.number, github\.event\.pull_request\.head\.sha/,
   );
-  assert.doesNotMatch(group, /cancel-in-progress/);
-  // 같은 커밋이라도 Ready 실행은 Draft 실행이 끝나기를 기다리지 않는다.
+  // 같은 커밋의 실행은 어느 이벤트가 먼저 와도 한 묶음이고 뒤 실행이 앞 실행을 취소한다. main push 는 취소하지 않는다.
+  assert.match(
+    group,
+    /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m,
+  );
   const expression = /\$\{\{\n([\s\S]*?)\}\}/.exec(group)![1];
   const key = (action: string, sha = "a") =>
     new Function("github", "format", `return (${expression.trim()});`)(
@@ -711,7 +729,7 @@ test("CI 는 PR 열기, 새 커밋, Ready 전환에서 실행하며, 라벨과 D
     );
   assert.equal(key("opened"), "7-a");
   assert.equal(key("synchronize", "b"), "7-b");
-  assert.equal(key("ready_for_review"), "7-a-ready");
+  assert.equal(key("ready_for_review"), key("synchronize"));
 });
 
 test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과 Draft 여부로 돌릴 검사를 정한다", () => {
@@ -1040,7 +1058,7 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   assert.doesNotMatch(body, /checks: write|continue-on-error/);
   for (const { flag, works } of REQUIRED) {
     if (!flag) continue;
-    assert.ok([...JOBS, PURE_OUTPUT].includes(flag), flag);
+    assert.ok([...JOBS, PURE_OUTPUT, "browser-related"].includes(flag), flag);
     for (const work of works) {
       if (work === "quality") continue;
       // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
@@ -1359,6 +1377,38 @@ test("브랜치 보호의 나머지 필수 검사 이름은 식을 풀지 않아
       name,
     );
   }
+});
+
+test("Ready PR 만 관련 브라우저 테스트를 고르고, 전체 검사 라벨이 있으면 고르지 않으며, 못 고른 화면 파일이 있으면 실패한다", () => {
+  const jobs = workflowJobs();
+  const changes = jobs.get("changes")!;
+  const condition = /id: related\n +if: >-\n +(.+)\n +(.+)\n/.exec(changes);
+  assert.equal(
+    `${condition?.[1]} ${condition?.[2]}`,
+    "github.event_name == 'pull_request' && steps.paths.outputs.light != 'true' && steps.pr-label.outputs.full != 'true'",
+  );
+  // PR 밖의 실행에서도 판정 값이 비지 않아야 required 가 건너뜀을 통과로 본다.
+  assert.ok(
+    changes.includes(
+      "browser-related: ${{ steps.related.outputs.run || 'false' }}",
+    ),
+  );
+  const body = jobs.get("browser-related")!;
+  const guard = /run: \|\n((?: {10}.*\n)+)/.exec(body)![1];
+  const status = (missed: string) =>
+    spawnSync("bash", ["-e", "-c", guard], {
+      env: { ...process.env, MISSED: missed },
+      encoding: "utf8",
+    });
+  assert.equal(status("").status, 0);
+  const failed = status("web/src/lib/alone.ts");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /alone\.ts.*검사:전체/);
+  // 고른 목록이 비었는데 Playwright 를 부르면 모든 spec 이 돈다.
+  assert.match(
+    body,
+    /\[ "\$\{#specs\[@\]\}" -gt 0 \]\n +pnpm test:browser "\$\{specs\[@\]\}"/,
+  );
 });
 
 test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control Plane 없이 test:browser:pure 만 부른다", () => {

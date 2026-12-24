@@ -132,7 +132,10 @@ export function StarterPrompts({
     <div className="mx-auto mb-auto min-h-32 w-full max-w-3xl pt-3 sm:min-h-24">
       {pending ? (
         // 뼈대는 낭독기에서 숨겨져 있다. 읽는 중이라는 것은 status 안의 글로 알린다.
-        <div role="status" className="flex flex-wrap justify-center gap-2">
+        <div
+          role="status"
+          className="flex flex-wrap justify-center gap-x-2 gap-y-3"
+        >
           <span className="sr-only">추천 질문을 읽는 중</span>
           <Skeleton className="h-8 w-40 rounded-full" />
           <Skeleton className="h-8 w-32 rounded-full" />
@@ -141,7 +144,7 @@ export function StarterPrompts({
       ) : prompts.length > 0 ? (
         <ul
           aria-label="추천 질문"
-          className="flex flex-wrap justify-center gap-2"
+          className="flex flex-wrap justify-center gap-x-2 gap-y-3"
         >
           {prompts.map((prompt, index) => (
             <li key={index} className="max-w-full">
@@ -151,7 +154,7 @@ export function StarterPrompts({
                 onClick={() => onPrompt(prompt)}
                 // 긴 주소처럼 끊을 자리가 없는 글도 단추 폭 안에서 줄을 바꾼다. 단추가 inline-flex 라 최소 폭 계산에도 들어가야 해 anywhere 를 쓴다.
                 className={cn(
-                  "h-auto max-w-full justify-start whitespace-normal text-left wrap-anywhere",
+                  "touch-area h-auto max-w-full justify-start whitespace-normal text-left wrap-anywhere",
                   "rounded-full px-3 py-1.5 font-normal",
                 )}
               >
