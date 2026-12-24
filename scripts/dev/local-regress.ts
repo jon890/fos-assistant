@@ -725,15 +725,20 @@ async function ensureEvaluationUser(
 const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
   "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
   "gasang-securities": { key: "placeholder" },
+  "gasang-ledger": { key: "placeholder" },
 };
 /** 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다. */
 const BINDING_WAIT_MS = 5 * 60_000;
 
-/** 두 연결을 모은 담당의 이름과 소개다. 기본 비서가 맡길 곳을 고를 때 읽는다. */
-const ATTACHED_AGENT = {
+/** 연결을 모은 담당의 이름과 소개다. 기본 비서가 맡길 곳을 고를 때 읽는다. */
+const INVEST_AGENT = {
   name: "투자 담당",
   description:
     "회사 찾기, 가격 반영 확인, 적정 가치 계산, 배운 것 남기기까지 맡아요",
+};
+const LEDGER_AGENT = {
+  name: "가계부 담당",
+  description: "결제 내역을 가계부에 넣는 일을 맡아요",
 };
 
 /**
@@ -767,6 +772,9 @@ export async function attachConnectors(
     );
   const before = new Set(await codes());
   const created = async () => (await codes()).filter((it) => !before.has(it));
+  const introduction = connectors.includes("gasang-ledger")
+    ? LEDGER_AGENT
+    : INVEST_AGENT;
   const attached: string[] = [];
   const detach = async () => {
     for (const id of attached.splice(0))
@@ -790,7 +798,7 @@ export async function attachConnectors(
       await send("PUT", `/agents/${agent}/connections/${id}`);
       for (const code of added) await send("DELETE", `/agents/${code}`);
     }
-    await send("PATCH", `/agents/${agent}/introduction`, ATTACHED_AGENT);
+    await send("PATCH", `/agents/${agent}/introduction`, introduction);
     for (let waited = 0; ; waited += POLL_MS) {
       // 컴퓨터가 바쁘면 Hermes 가 늦어 503 이 온다. 읽지 못했으면 준비 전으로 보고 다시 읽는다
       const response = await request(

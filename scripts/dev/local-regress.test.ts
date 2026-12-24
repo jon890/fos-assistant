@@ -1473,6 +1473,28 @@ test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나�
   assert.ok(calls.includes("DELETE /connections/gasang-securities"));
 });
 
+test("가계부 시나리오에서는 담당을 투자 담당이 아니라 가계부 담당으로 소개한다", async () => {
+  const agents = new Set(["primary"]);
+  const names: unknown[] = [];
+  await attachConnectors(
+    () => "token",
+    ["gasang-ledger"],
+    async (_token, method, route, body) => {
+      if (method === "GET" && route === "/agents")
+        return Response.json([...agents].map((code) => ({ code })));
+      if (method === "GET")
+        return Response.json({
+          connections: [{ connectorId: "gasang-ledger", status: "READY" }],
+        });
+      if (method === "POST") agents.add("ledger-agent");
+      if (method === "PATCH") names.push((body as { name: string }).name);
+      return new Response(null, { status: 204 });
+    },
+    async () => undefined,
+  );
+  assert.deepEqual(names, ["가계부 담당"]);
+});
+
 test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
   await assert.rejects(
     attachConnectors(
