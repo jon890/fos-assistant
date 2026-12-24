@@ -2,6 +2,7 @@
 // 창이 떠 있으면 렌더러가 답하지 않아 읽기와 누르기가 마감까지 멈춘다.
 // alert 는 답이 하나뿐이라 닫고 글을 결과에 담는다. 나머지는 무엇을 고르든 사이트에 답하는 일이라 닫지 않고 곧바로 끝낸다.
 // 취소도 답이다. "주문을 취소할까요?" 처럼 취소가 무엇을 뜻하는지는 사이트마다 다르다.
+// beforeunload 는 답의 뜻이 늘 같지만 떠날지는 비서가 정한다. 여기서는 두 답이 무엇을 하는지만 알린다.
 
 import { setTimeout as pause } from "node:timers/promises";
 import type { ActDriver } from "./acts.ts";
@@ -11,6 +12,10 @@ import { ScreenFailure } from "./sites.ts";
 
 /** 동작 하나가 닫는 alert 의 상한이다. 닫을 때마다 다시 띄우는 화면은 사람에게 넘긴다. */
 export const MAX_ALERTS = 5;
+
+/** 떠나기 확인의 글이다. Chromium 은 이 창의 글을 비워 보내고 사이트는 글을 정할 수 없어, 두 답이 무엇을 하는지를 대신 적는다. */
+const LEAVE_MESSAGE =
+  "지금 화면을 떠날지 묻는 창이다. 확인하면 화면을 떠나고 저장하지 않은 입력이 사라진다. 취소하면 이 화면에 남고 입력도 그대로 있다.";
 
 /** 다른 탭에 창이 떠 있을 때 고른 탭이 이만큼 답하지 않으면 그 창에 막힌 것으로 본다. 멈추지 않은 렌더러는 몇 ms 안에 답한다. */
 const SILENT_MS = 1000;
@@ -34,7 +39,7 @@ export interface OtherTabs {
   leads?: boolean;
 }
 
-/** 결과에 담는 창이다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
+/** 결과에 담는 창이다. 떠나기 확인이 아니면 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
 export type DialogView = { kind: string; message: string };
 
 const view = ({ kind, message }: Dialog): DialogView => ({ kind, message });
@@ -192,7 +197,12 @@ export class DialogGuard {
         dialog.kind !== "alert" ||
         this.closed.length + this.closing.size >= MAX_ALERTS
       ) {
-        this.leave(id, dialog);
+        this.leave(
+          id,
+          dialog.kind === "beforeunload"
+            ? { ...dialog, message: LEAVE_MESSAGE }
+            : dialog,
+        );
         continue;
       }
       this.closing.set(dialog.id, { tabId: id, dialog });

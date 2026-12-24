@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.browserlock.application;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -46,6 +47,7 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     private final ObjectProvider<SubtaskOfferWaits> offers;
     private final DelegatedAskRepository asks;
     private final ConnectorCatalogCache catalog;
+    private final CardBrowserKeys keys;
 
 
     @Override
@@ -66,11 +68,7 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
         }
         return handoffs.findOpenHandoffsSince(userId, charge.startedAt()).stream()
             .filter(card -> humanCards.charges(card, charge.startedAt(), charge.activeAt()))
-            .findFirst().map(card -> {
-                String key = Optional.ofNullable(card.originExecutionId()).flatMap(executions::findById)
-                    .map(BrowserTurnKeys::of).orElseGet(() -> BrowserTurnKeys.action(card.publicId()));
-                return new HandoffSeat(key, card.conversationId(), card.handoff().at());
-            });
+            .findFirst().map(card -> new HandoffSeat(keys.of(card).work(), card.conversationId(), card.handoff().at()));
     }
 
 
