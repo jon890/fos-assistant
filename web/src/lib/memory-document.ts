@@ -38,10 +38,3 @@ export function updateDocument(
     },
   );
 }
-
-/** 문서도 `Memory` 의 한 줄이라 지우는 길은 기억과 같다. */
-export function deleteDocument(id: number): Promise<DocumentResult<null>> {
-  return memoryRequest(`/api/memories/${id}`, "문서를 지우지 못했어요.", {
-    method: "DELETE",
-  });
-}

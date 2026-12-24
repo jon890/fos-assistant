@@ -178,7 +178,7 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("비서가 찾은 링크에만 「비서가 찾음」 이 붙고 사용자가 보낸 링크와 옛 응답에는 없다", async ({
+test("비서가 찾은 링크에만 「비서가 찾음」 이 붙고 사용자가 보낸 링크와 그 칸이 없는 그림에는 없다", async ({
   page,
 }) => {
   const sent = "https://shop.example.com/goods/1";
@@ -188,7 +188,7 @@ test("비서가 찾은 링크에만 「비서가 찾음」 이 붙고 사용자�
       sourceLinks: [sent, found],
       foundSourceLinks: [found],
     }),
-    image("옛 응답 그림", { sourceLinks: [found] }),
+    image("칸이 없는 그림", { sourceLinks: [found] }),
   ]);
 
   const images = page
