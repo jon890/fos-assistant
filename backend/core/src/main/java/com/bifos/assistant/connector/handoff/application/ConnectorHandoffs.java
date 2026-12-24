@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -95,6 +96,7 @@ public class ConnectorHandoffs {
     private final ProactiveCheckGuard checkGuard;
     private final HandoffOpenings openings;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final LoginReopens reopens;
 
 
     /**
@@ -276,12 +278,13 @@ public class ConnectorHandoffs {
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
-            String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
+            LoginReopen reopen = reopens.of(action);
+            String note = "LOGIN_EXPIRED".equals(reason) && reopen == null ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
                 ServiceConnectArgs.loginSiteOf(action).map(LoginSites::name).orElse(null), reason,
-                action.loginReplacementId(), false);
+                action.loginReplacementId(), false, reopen);
         }).toList();
     }
 

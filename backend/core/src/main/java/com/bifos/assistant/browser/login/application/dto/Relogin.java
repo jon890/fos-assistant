@@ -17,11 +17,12 @@ import java.util.List;
  * @param step 끝난 단계. 카드가 이어받을 때 보인다
  * @param progress 카드가 이어받을 때 다음 판정에 넘길 진행
  * @param tab 카드가 이어받을 로그인 탭. 없으면 null 이고, 있으면 부르는 쪽이 카드에 넘기거나 닫아야 한다
+ * @param siteBlocked 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았는가. 카드가 이어받으면 그 카드에 남긴다
  * @param tries 해 본 방식들의 차례와 결과(설계 「PR9 저장한 방식으로 바로 로그인」). 부르는 쪽이 대화의 알림 줄을 남긴다
  */
 public record Relogin(
     ReloginOutcome outcome, SavedLoginReason reason, boolean alert, String site, LoginStep step, LoginForm.Progress progress, LoginTab tab,
-    List<ReloginTry> tries) {
+    boolean siteBlocked, List<ReloginTry> tries) {
 
     public Relogin {
         tries = tries == null ? List.of() : List.copyOf(tries);
@@ -31,7 +32,7 @@ public record Relogin(
     /** 방식을 하나도 해 보지 않은 결과다. */
     public Relogin(ReloginOutcome outcome, SavedLoginReason reason, boolean alert, String site, LoginStep step, LoginForm.Progress progress,
         LoginTab tab) {
-        this(outcome, reason, alert, site, step, progress, tab, List.of());
+        this(outcome, reason, alert, site, step, progress, tab, false, List.of());
     }
 
 
@@ -54,7 +55,7 @@ public record Relogin(
 
     /** 남은 로그인 탭을 뺀 결과다. 같은 시도를 기다린 다른 부르는 쪽에 준다. */
     public Relogin withoutTab() {
-        return new Relogin(outcome, reason, false, site, step, progress, null, tries);
+        return new Relogin(outcome, reason, false, site, step, progress, null, siteBlocked, tries);
     }
 
 
@@ -68,7 +69,13 @@ public record Relogin(
 
     /** 해 본 방식들을 바꾼 결과다. */
     public Relogin withTries(List<ReloginTry> all) {
-        return new Relogin(outcome, reason, alert, site, step, progress, tab, all);
+        return new Relogin(outcome, reason, alert, site, step, progress, tab, siteBlocked, all);
+    }
+
+
+    /** 사이트가 로그인을 막았다고 표시한 결과다. */
+    public Relogin withSiteBlocked() {
+        return new Relogin(outcome, reason, alert, site, step, progress, tab, true, tries);
     }
 
 

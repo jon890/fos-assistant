@@ -10,6 +10,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -175,6 +178,32 @@ class HandoffLoginContinuationTest {
         verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), notice));
         verify(notices).post(CONVERSATION_ID, notice);
         verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("다시 연 카드는 루트 실행이 생기기 전에 실패하면 되돌리고 카드에서 다시 열라고 알리며, 실행이 생긴 뒤의 실패는 되돌리지 않는다")
+    void givesCardBackOnlyBeforeExecutionStarts() {
+        for (boolean started : List.of(false, true)) {
+            clearInvocations(tasks, notices);
+            when(close.getAsBoolean()).thenReturn(true);
+            Runnable notStarted = mock(Runnable.class);
+            doAnswer(call -> {
+                if (started) {
+                    call.<Consumer<ChatEvent>>getArgument(5).accept(ChatEvent.started(null, 42L, null));
+                }
+                throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed");
+            }).when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
+
+            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "다시 연 글", close, null, notStarted));
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            verify(tasks).start(anyString(), task.capture());
+            task.getValue().run();
+
+            verify(notStarted, times(started ? 0 : 1)).run();
+            verify(notices).post(CONVERSATION_ID, started ? "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요."
+                : "로그인을 다시 열지 못했어요. 로그인 카드에서 다시 열어 주세요.");
+        }
     }
 
 

@@ -32,6 +32,15 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("executionId") Long executionId);
 
 
+    /** 다른 실행이 띄운 그 로그인 카드를 기다리다 만료로 끝난 줄이다. */
+    @Query("""
+        select s from DelegatedSubtask s where s.userId = :userId and s.status = LOGIN_EXPIRED
+        and s.loginWaitHandoffId = :handoffId and s.loginWaitExecutionId = :executionId
+        """)
+    List<DelegatedSubtask> loginExpiredFollowers(@Param("userId") Long userId, @Param("handoffId") UUID handoffId,
+        @Param("executionId") Long executionId);
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from DelegatedSubtask s where s.id = :id and s.userId = :userId")
     Optional<DelegatedSubtask> lockForPurchase(@Param("id") Long id, @Param("userId") Long userId);
@@ -212,6 +221,37 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             """)
     int skipForLoginExpiry(@Param("id") Long id, @Param("observedAt") Instant observedAt,
         @Param("expiredSubtaskId") Long expiredSubtaskId, @Param("now") Instant now);
+
+
+    /**
+     * 로그인 만료로 끝난 줄을 앞에 다시 줄 세운다. 세션과 보고, 구매를 맡긴 범위, 기다리던 로그인 카드 번호는 둔다. 카드 번호는 이어 가는 글을 찾는 데 쓰고 새 실행이
+     * 붙을 때 비운다. 일을 그만뒀으면 바꾸지 않는다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now, s.endedAt = null,
+                s.loginExpiredSubtaskId = null
+            where s.id = :id and s.userId = :userId and s.status = 'LOGIN_EXPIRED' and s.workStoppedAt is null
+            """)
+    int reopenLoginExpired(@Param("id") Long id, @Param("userId") Long userId, @Param("now") Instant now);
+
+
+    /** 그 줄의 로그인 만료 때문에 못 함으로 끝난 뒤 줄만 다시 기다리게 한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.updatedAt = :now, s.endedAt = null, s.loginExpiredSubtaskId = null
+            where s.workId = :workId and s.status = 'SKIPPED' and s.loginExpiredSubtaskId = :expiredSubtaskId
+            """)
+    int restoreSkippedByLoginExpiry(@Param("workId") Long workId, @Param("expiredSubtaskId") Long expiredSubtaskId, @Param("now") Instant now);
+
+
+    /** 되살린 줄이 있는 일의 마무리를 지운다. 모두 끝나면 마무리와 결과 답을 다시 정한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.workFinishedAt = null, s.workFinishReason = null, s.startFailurePending = false
+            where s.workId = :workId and s.workFinishedAt is not null
+            """)
+    int clearWorkFinished(@Param("workId") Long workId);
 
 
     /** 같은 사이트의 새 로그인 카드가 현재 기다림을 이어 받을 때만 참조를 옮긴다. */

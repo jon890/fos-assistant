@@ -1,5 +1,6 @@
 package com.bifos.assistant.shared.contract;
 
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -86,6 +87,7 @@ class ChatWorkEnumContractTest {
             Map.entry("DeliveryStatus", DeliveryStatus.class),
             Map.entry("SubtaskStatus", SubtaskStatus.class),
             Map.entry("LoginButtonUse", ButtonUse.class),
+            Map.entry("LoginReopenView", LoginReopen.class),
             Map.entry("FinishedKindView", FinishedKind.class),
             Map.entry("FinishedStateView", FinishedState.class),
             Map.entry("WorkTreeKindView", WorkTreeKind.class),

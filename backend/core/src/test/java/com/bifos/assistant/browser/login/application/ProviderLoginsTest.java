@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserWorkPages;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -207,7 +208,7 @@ class ProviderLoginsTest {
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
+        cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()), mock(LoginCardBlocks.class));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());

@@ -396,6 +396,38 @@ class LoginPagesTest {
     }
 
 
+    @Test
+    @DisplayName("카드를 내기 전에 모델이 막힌 화면이라 했으면 같은 화면일 때만 막힘으로 답하고, 이때 모델을 다시 부르지 않는다")
+    void remembersBlockedScreen() {
+        String url = "https://login.example.com/";
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "비정상적인 접근입니다")));
+        assertThat(pages.siteBlocked(USER, "T1", "example.com")).as("판단한 적이 없다").isFalse();
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
+        pages.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true);
+
+        assertThat(pages.siteBlocked(USER, "T1", "example.com")).isTrue();
+        assertThat(pages.siteBlocked(USER, "T1", null)).isTrue();
+        assertThat(pages.siteBlocked(USER, "T1", "other.com")).as("카드의 사이트가 아니다").isFalse();
+        assertThat(judge.runs).hasSize(1);
+
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "로그인")));
+        assertThat(pages.siteBlocked(USER, "T1", "example.com")).as("화면이 바뀌었다").isFalse();
+        when(elements.digest(USER, "T1", List.of())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        assertThat(pages.siteBlocked(USER, "T1", "example.com")).as("읽지 못해도 카드 요청을 막지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("막히지 않은 로그인 화면은 막힘으로 기억하지 않는다")
+    void ordinaryLoginIsNotBlocked() {
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
+        pages.screen(USER, ORIGIN, ROOT, "T1", false);
+
+        assertThat(pages.siteBlocked(USER, "T1", null)).isFalse();
+    }
+
+
     private static LoginScreenDigest screen(String url, String text) {
         return new LoginScreenDigest(url, "제목", 1, List.of(new LoginScreenDigest.Text(0, text)),
             List.of(new LoginScreenDigest.Element(1, "button", "", "", "확인")), List.of());

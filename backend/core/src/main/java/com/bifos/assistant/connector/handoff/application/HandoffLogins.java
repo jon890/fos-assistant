@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -266,7 +267,9 @@ public class HandoffLogins implements LoginCardSignals {
         if (open.isEmpty()) {
             return;
         }
-        boolean recorded = open.get().loginDispatch() != null;
+        // 막힘 표시는 로그인을 확인한 기록이 아니다. 막혔던 카드도 사람이 원격 화면에서 마치면 보통 카드처럼 닫는다
+        String dispatch = open.get().loginDispatch();
+        boolean recorded = dispatch != null && !LoginCardDispatch.BLOCKED.equals(dispatch);
         if (recorded && !turns.claimConfirmed(handoffId, userId)) {
             return;
         }

@@ -160,6 +160,28 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOfSubtask(@Param("subtaskId") Long subtaskId);
 
 
+    /** 그 하위 작업의 실행이 띄웠거나 그 하위 작업이 기다리던, 시간이 지나 닫힌 로그인 카드다. 새것부터다. */
+    @Query("""
+            select a from ConnectorAction a, DelegatedSubtask s
+            where s.id = :subtaskId and a.userId = s.userId and a.conversationId = s.conversationId
+              and a.handoff.need = LOGIN and a.handoff.outcome = LOGIN_EXPIRED
+              and (a.publicId = s.loginWaitHandoffId
+                or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = s.id))
+            order by a.id desc
+            """)
+    List<ConnectorAction> findExpiredLogins(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업이 기다리는, 다른 실행이 띄운 로그인 카드의 공개 번호다. 없으면 null 이다. */
+    @Query("select s.loginWaitHandoffId from DelegatedSubtask s where s.id = :subtaskId")
+    UUID waitingLogin(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업이 멈췄다가 마지막으로 다시 줄 선 시각이다. 다시 줄 선 적이 없으면 null 이다. */
+    @Query("select s.resumedAt from DelegatedSubtask s where s.id = :subtaskId")
+    Instant subtaskResumedAt(@Param("subtaskId") Long subtaskId);
+
+
     /** 그 하위 작업의 실행이 만든 승인 줄의 공개 번호다. 엔티티를 읽지 않아, 뒤이어 잠그는 조회가 옛 값을 쓰지 않는다. */
     @Query("""
             select a.publicId from ConnectorAction a
@@ -317,9 +339,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     @Query("""
         update ConnectorAction a set a.loginDispatch = 'CONFIRMED'
         where a.publicId = :card and a.userId = :owner and a.handoff.need = LOGIN
-        and a.handoff.closedAt is null and a.loginDispatch is null
+        and a.handoff.closedAt is null and (a.loginDispatch is null or a.loginDispatch = 'BLOCKED')
         """)
     int confirmLogin(@Param("card") UUID card, @Param("owner") Long owner);
+
+
+    /** 사이트가 로그인을 막았다는 표시를 열린 카드에 남긴다. 성공을 먼저 확인했거나 이미 표시한 카드는 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'BLOCKED'
+        where a.publicId = :card and a.userId = :owner and a.handoff.need = LOGIN
+        and a.handoff.closedAt is null and a.loginDispatch is null
+        """)
+    int blockLogin(@Param("card") UUID card, @Param("owner") Long owner);
 
 
     @Modifying(clearAutomatically = true)
@@ -361,10 +393,46 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
         and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
         and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))
-        and a.loginDispatch is null
+        and (a.loginDispatch is null or a.loginDispatch = 'BLOCKED')
         """)
     int closeLogin(@Param("id") Long id, @Param("userId") Long userId, @Param("observedAt") Instant observedAt, @Param("now") Instant now,
         @Param("outcome") HandoffOutcome outcome, @Param("replacementId") UUID replacementId);
+
+
+    /**
+     * 시간이 지난 로그인 카드를 닫으면서 다시 열 수 있는지를 함께 남긴다. 조건은 {@link #closeLogin} 과 같다. 이미 남긴 막힘 표시는 바꾸지 않는다.
+     *
+     * @param dispatch 막힘 표시가 없을 때 남길 값. {@code REOPENABLE} 이나, 줄에 적지 못한 막힘을 대신 남기는 {@code BLOCKED} 다
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = LOGIN_EXPIRED,
+            a.loginDispatch = coalesce(a.loginDispatch, :dispatch)
+        where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
+        and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
+        and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))
+        and (a.loginDispatch is null or a.loginDispatch = 'BLOCKED')
+        """)
+    int expireLogin(@Param("id") Long id, @Param("userId") Long userId, @Param("observedAt") Instant observedAt, @Param("now") Instant now,
+        @Param("dispatch") String dispatch);
+
+
+    /** 시간이 지나 닫힌 카드의 다시 열기 상태를 앞 상태일 때만 바꾼다. 함께 누른 요청 가운데 하나만 1을 받는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = :next where a.id = :id
+        and a.handoff.need = LOGIN and a.handoff.closedAt is not null and a.handoff.outcome = LOGIN_EXPIRED and a.loginDispatch = :expected
+        """)
+    int moveReopen(@Param("id") Long id, @Param("expected") String expected, @Param("next") String next);
+
+
+    /** 기다리던 이어 가기는 메모리에만 있어 서버가 다시 뜨면 사라진다. 기동할 때 다시 누를 수 있게 되돌린다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'REOPENABLE' where a.handoff.need = LOGIN
+        and a.handoff.closedAt is not null and a.handoff.outcome = LOGIN_EXPIRED and a.loginDispatch = 'REOPENING'
+        """)
+    int recoverReopening();
 
 
     /** 카드 자리에 결과 한 줄을 남길 닫힌 로그인이다. 카드 없이 같은 실행이 이어 간 다시 로그인({@code RELOGGED})은 넣지 않는다. */

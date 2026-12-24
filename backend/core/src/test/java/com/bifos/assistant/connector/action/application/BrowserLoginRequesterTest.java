@@ -167,7 +167,7 @@ class BrowserLoginRequesterTest {
     @DisplayName("저장한 제공자로 바로 로그인하거나 다른 방식으로 넘어가도 알림 줄을 남기지 않는다")
     void directLoginWithoutNotice() {
         Relogin direct = new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null,
-            List.of(ReloginTry.siteValues(ReloginTry.Result.NEXT), new ReloginTry("google.com", "Google", ReloginTry.Result.DONE)));
+            false, List.of(ReloginTry.siteValues(ReloginTry.Result.NEXT), new ReloginTry("google.com", "Google", ReloginTry.Result.DONE)));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(direct);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
@@ -175,7 +175,7 @@ class BrowserLoginRequesterTest {
         verify(conversations, never()).post(anyLong(), anyString());
 
         Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.HUMAN, null, null,
-            List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP)));
+            false, List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP)));
         when(relogin.attempt(OWNER.id(), "TAB2", ORIGIN)).thenReturn(stopped);
         requester.requestLogin(OWNER, ORIGIN, "TAB2", null);
 
@@ -738,6 +738,30 @@ class BrowserLoginRequesterTest {
         verify(relogin, never()).attempt(anyLong(), anyString(), any());
         verify(relogin, never()).attemptAtLoginUrl(anyLong(), anyString(), any());
         verify(pages, never()).screen(anyLong(), anyLong(), any(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("카드를 내기 전 판단에서 막힌 화면이면 판단 전 카드와 지금 화면의 카드 모두에 막힘을 남긴다")
+    void blockedFirstScreenMarksNewCard() {
+        when(relogin.worthTrying(OWNER.id(), "example.org")).thenReturn(false);
+        when(pages.siteBlocked(OWNER.id(), "TAB1", "example.org")).thenReturn(true);
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.org", null);
+        verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
+
+        when(relogin.attemptRequested(OWNER.id(), "TAB2", ORIGIN)).thenReturn(Relogin.skipped("example.org"));
+        when(pages.siteBlocked(OWNER.id(), "TAB2", null)).thenReturn(true);
+        requester.requestLogin(OWNER, ORIGIN, "TAB2", null, true);
+        verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
+    }
+
+
+    @Test
+    @DisplayName("카드를 내기 전 판단이 막힘이 아니면 새 카드에 막힘을 남기지 않는다")
+    void ordinaryFirstScreenDoesNotMarkCard() {
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.org", null);
+
+        verify(logins, never()).siteBlocked(any(), anyLong());
     }
 
 

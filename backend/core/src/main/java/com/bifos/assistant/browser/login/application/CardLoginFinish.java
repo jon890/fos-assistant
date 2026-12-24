@@ -99,6 +99,12 @@ public class CardLoginFinish {
     }
 
 
+    /** 그 주인의 그 넘기기에서 사이트가 로그인을 막았다고 판단한 기록이 있는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
+    public boolean siteBlocked(Long userId, UUID key) {
+        return logins.entry(userId, key).filter(entry -> entry.siteBlocked.get()).isPresent();
+    }
+
+
     /** 그 주인의 그 넘기기 카드 로그인이 끝났는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
     public boolean loggedIn(Long userId, UUID key) {
         return logins.entry(userId, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();

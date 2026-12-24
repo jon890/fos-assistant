@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -58,7 +59,10 @@ public class LoginCardExpirySweep {
 
     @EventListener(ApplicationReadyEvent.class)
     public void afterStart() {
-        transactions.executeWithoutResult(tx -> handoffs.recoverConfirmedLogins());
+        transactions.executeWithoutResult(tx -> {
+            handoffs.recoverConfirmedLogins();
+            handoffs.recoverReopening();
+        });
         sweep();
     }
 
@@ -105,13 +109,15 @@ public class LoginCardExpirySweep {
             return false;
         }
         try {
-            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(action.userId(), action.publicId())) {
+            if (LoginCardDispatch.CONFIRMED.equals(action.loginDispatch()) || loginFinish.loggedIn(action.userId(), action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
             if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
                 return false;
             }
+            // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
+            String dispatch = loginFinish.siteBlocked(action.userId(), action.publicId()) ? LoginCardDispatch.BLOCKED : LoginCardDispatch.REOPENABLE;
             Boolean closed;
             try {
                 closed = subtasks.locked(action.userId(), now -> {
@@ -122,7 +128,10 @@ public class LoginCardExpirySweep {
                     }
                     HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
                         ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
-                    if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
+                    int changed = outcome == HandoffOutcome.INVALID
+                        ? handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null)
+                        : handoffs.expireLogin(action.id(), action.userId(), action.loginActivityAt(), now, dispatch);
+                    if (changed == 0) {
                         return false;
                     }
                     if (result == LoginExpiryResult.EXPIRED && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {

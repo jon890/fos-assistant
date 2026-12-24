@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -54,7 +55,7 @@ class LoginCardExpirySweepTest {
     void rollsBackStaleExpiry() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
+        when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.STALE_ACTIVE);
         transactionRunsImmediately();
@@ -72,7 +73,7 @@ class LoginCardExpirySweepTest {
     void expiresInactiveLoginCard() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
+        when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
         transactionRunsImmediately();
@@ -86,6 +87,26 @@ class LoginCardExpirySweepTest {
 
 
     @Test
+    @DisplayName("만료로 닫을 때 진행 기록에 막힘이 남아 있으면 BLOCKED 로, 아니면 다시 열 수 있게 REOPENABLE 로 닫는다")
+    void closesWithReopenState() {
+        transactionRunsImmediately();
+        for (boolean blocked : new boolean[] {true, false}) {
+            ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+            UUID card = action.publicId();
+            when(gate.enterExpiry(action.userId())).thenReturn(true);
+            when(finishes.siteBlocked(7L, card)).thenReturn(blocked);
+            when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+            when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
+            when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
+
+            assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isTrue();
+
+            verify(handoffs).expireLogin(anyLong(), anyLong(), any(), any(), eq(blocked ? "BLOCKED" : "REOPENABLE"));
+        }
+    }
+
+
+    @Test
     @DisplayName("사람이 브라우저를 조작 중이면 기한이 지나도 로그인 카드와 맡긴 일을 닫지 않는다")
     void keepsCardWhileHumanUsesBrowser() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
@@ -94,7 +115,7 @@ class LoginCardExpirySweepTest {
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 
-        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verify(handoffs, never()).expireLogin(anyLong(), anyLong(), any(), any(), any());
         verifyNoExpirySideEffects();
     }
 
@@ -108,7 +129,7 @@ class LoginCardExpirySweepTest {
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 
-        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verify(handoffs, never()).expireLogin(anyLong(), anyLong(), any(), any(), any());
         verifyNoExpirySideEffects();
     }
 

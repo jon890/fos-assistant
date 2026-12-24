@@ -1818,6 +1818,35 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen:
+    post:
+      tags:
+      - chat
+      operationId: loginReopen
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 다시 열었거나, 이미 여는 중이거나, 이미 다시 열었다
+        4XX:
+          description: 요청이 거절됐다. 막힌 카드이거나 이어 갈 일이 없으면 409(BROWSER_LOGIN_NOT_REOPENABLE), 그 대화의 시간이 지나 닫힌 로그인 카드가 아니면 404 다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen
+      description: 시간이 지나 닫힌 로그인 카드(closedReason 이 LOGIN_EXPIRED)를 다시 열어 멈춘 일을 이어 간다. 본문이 없다. 여러 번 보내도 한 번만 이어 간다. 닫힌 카드는 그대로 두고, 로그인이 필요하면 새 카드가 뜬다
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
     post:
       tags:
@@ -3779,6 +3808,11 @@ components:
           - BROWSER
           - LOGIN
           description: LOGIN 은 로그인 만료로 끝나 다시 요청해야 하는 줄이다. 시간 지남 줄의 까닭이다. BROWSER 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖에는 null 이다
+        expiredLogin:
+          description: 로그인 기한이 지나 끝난 줄(timedOut 이 LOGIN)의 로그인 카드다. 그 밖에는 null 이거나 칸이 없다
+          oneOf:
+          - $ref: '#/components/schemas/ExpiredLoginView'
+          - {type: string, nullable: true, enum: [null]}
     TaskCardProgress:
       type: object
       required: [text, toolName, connector]
@@ -5433,6 +5467,29 @@ components:
         message:
           type: string
           nullable: true
+    LoginReopenView:
+      type: string
+      description: AVAILABLE 은 다시 열 수 있고, OPENING 은 눌렀고 대화가 비기를 기다리며, REOPENED 는 다시 열어 이어 갔고, BLOCKED 는 사이트가 로그인을 막아 다시 열지 않는다
+      enum:
+      - AVAILABLE
+      - OPENING
+      - REOPENED
+      - BLOCKED
+    ExpiredLoginView:
+      type: object
+      required: [handoffId, siteName, reopen]
+      properties:
+        handoffId:
+          type: string
+          format: uuid
+        siteName:
+          type: string
+          nullable: true
+          description: 닫힌 로그인 카드의 사이트 이름이다. 모르면 null 이다
+        reopen:
+          oneOf:
+          - $ref: '#/components/schemas/LoginReopenView'
+          - {type: string, nullable: true, enum: [null]}
     HandoffView:
       type: object
       required: [handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide, siteName]
@@ -5492,6 +5549,11 @@ components:
         reopened:
           type: boolean
           description: 만료된 결제 인증 화면 대신 새로 띄운 화면인지다. 확인 안내가 note 를 쓰는 인증 넘기기에서도 새로 띄운 까닭을 알리는 데 쓴다. 다시 연 주문서는 note 의 글로 알린다. 없으면 거짓으로 본다
+        reopen:
+          description: 시간이 지나 닫힌 로그인 카드의 다시 열기 상태다. 다시 열 수 없는 카드와 열린 카드는 null 이거나 칸이 없다
+          oneOf:
+          - $ref: '#/components/schemas/LoginReopenView'
+          - {type: string, nullable: true, enum: [null]}
         guide:
           type: string
           nullable: true

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -14,6 +15,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -134,7 +136,7 @@ class BrowserLoginsTest {
 
     /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, LoginWaits waits) {
-        return new LoginCards(driver, saved, waits);
+        return new LoginCards(driver, saved, waits, mock(LoginCardBlocks.class));
     }
 
 
@@ -1051,6 +1053,24 @@ class BrowserLoginsTest {
 
         verify(driver).close(eq(OWNER), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
         assertThat(released).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 있든 없든 이어받는 카드에 막힘을 남긴다")
+    void adoptMarksBlockedCard() {
+        LoginCardBlocks blocks = mock(LoginCardBlocks.class);
+        LoginCards cards = new LoginCards(driver, saved, waits, blocks);
+        UUID card = UUID.randomUUID();
+
+        cards.siteBlocked(card, OWNER);
+        verify(blocks).blocked(card, OWNER);
+
+        doThrow(new IllegalStateException("db")).when(blocks).blocked(any(), anyLong());
+        LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-12T00:00:00Z"));
+        entry.card = card;
+        cards.siteBlocked(entry);
+        assertThat(entry.siteBlocked).as("적지 못하면 만료 점검이 볼 표시가 남는다").isTrue();
     }
 
 

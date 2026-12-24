@@ -71,7 +71,7 @@ public class LoginPages {
     private final Map<String, ReadableFields> fieldJudgments = new ConcurrentHashMap<>();
 
 
-    private record Remembered(ScreenVerdict verdict, Instant at) {
+    private record Remembered(ScreenVerdict verdict, boolean siteBlocked, Instant at) {
     }
 
     private record RunCalls(int count, Instant lastAt) {
@@ -187,7 +187,7 @@ public class LoginPages {
     private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
-        String key = userId + "\n" + tab + "\n" + loginRequested + "\n" + digest.fingerprint();
+        String key = key(userId, tab, loginRequested, digest);
         Remembered known = judged.get(key);
         if (known != null) {
             return known.verdict();
@@ -206,7 +206,7 @@ public class LoginPages {
                 Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
                 if (judgment.isPresent()) {
                     verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
-                    judged.put(key, new Remembered(verdict, clock.instant()));
+                    judged.put(key, new Remembered(verdict, judgment.get().login() && judgment.get().blocked(), clock.instant()));
                 }
             }
         } catch (RuntimeException ex) {
@@ -217,6 +217,37 @@ public class LoginPages {
             running.remove(key, mine);
         }
         return verdict;
+    }
+
+
+    /**
+     * 그 탭의 지금 화면을 앞에서 판단한 모델이 사이트가 로그인을 막았다고 보았는가. 도구가 카드를 내기 전에 한 판단을 새 카드에 남길 때 쓴다
+     * (docs/features/browser/login-card-reopen/design.md 의 "사이트가 막은 카드"). 모델을 부르지 않는다. 판단한 적이 없거나, 화면이 그 뒤 바뀌었거나, 읽지
+     * 못하면 거짓이다.
+     *
+     * @param site 카드의 사이트. 탭이 다른 사이트로 옮겨 갔으면 거짓이다. null 이면 보지 않는다
+     */
+    public boolean siteBlocked(Long userId, String tab, String site) {
+        try {
+            return elements.digest(userId, tab, List.of())
+                .filter(digest -> site == null || site.equals(LoginSites.site(digest.host()).orElse(digest.host())))
+                .filter(digest -> remembersBlocked(key(userId, tab, true, digest)) || remembersBlocked(key(userId, tab, false, digest)))
+                .isPresent();
+        } catch (RuntimeException ex) {
+            log.debug("login screen read failed cause={}", FailureCause.trace(ex));
+            return false;
+        }
+    }
+
+
+    private boolean remembersBlocked(String key) {
+        Remembered known = judged.get(key);
+        return known != null && known.siteBlocked() && !known.at().isBefore(clock.instant().minus(JUDGED_FOR));
+    }
+
+
+    private static String key(Long userId, String tab, boolean loginRequested, LoginScreenDigest digest) {
+        return userId + "\n" + tab + "\n" + loginRequested + "\n" + digest.fingerprint();
     }
 
 

@@ -116,11 +116,11 @@ class HandoffReloginsTest {
     @DisplayName("저장한 제공자로 바로 로그인하면 카드 없이 이어 가고, 다른 방식도 실패하면 카드를 띄운다")
     void directLoginWithoutNotice() {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null,
-            List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))));
+            false, List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))));
         assertThat(relogins.run(action, true, Instant.now())).isTrue();
 
         Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null, null,
-            List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.STOP)));
+            false, List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.STOP)));
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(stopped);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         relogins.run(action, true, Instant.now());

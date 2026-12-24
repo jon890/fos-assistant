@@ -35,7 +35,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -237,8 +236,7 @@ public class BrowserRelogin {
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
             return Relogin.skipped(site);
         }
-        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
-        boolean blockedSite = blocked.test(form.url());
+        boolean blockedSite = BrowserTabControl.nonPublicAddress(form.url());
         if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site)) {
             if (siteRow == null) {
                 // 저장한 적 없는 사이트다. 꺼낼 사이트 값이 없으니 막은 꺼내기로 알리지 않고 카드로 간다
@@ -264,6 +262,22 @@ public class BrowserRelogin {
             // 제공자 등록 도메인 없이 기억한 옛 방식이다. 판단이 같은 제공자 단추를 찾게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();
         }
+        Runnable started = () -> {
+            if (originKey != null) {
+                origins.put(originKey, now);
+            }
+            countAttempt(userId, site);
+        };
+        Relogin result = judgedWays(base, tab, siteRow, atLoginUrl, started);
+        return base.siteBlocked.get() ? result.withSiteBlocked() : result;
+    }
+
+
+    /** 멈춘 탭이 로그인 화면인지 판단하고, 맞으면 정한 차례대로 방식을 해 본다. */
+    private Relogin judgedWays(LoginEntry base, String tab, ReloginOrder.Row siteRow, boolean atLoginUrl, Runnable started) {
+        Long userId = base.userId;
+        String site = base.site;
+        LoginMethod known = siteRow == null ? null : siteRow.method();
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
         Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
         if (judged.map(JudgeSlot.Result::judgment).filter(found -> SavedLoginFill.needsSiteButton(base, found)
@@ -299,19 +313,13 @@ public class BrowserRelogin {
         List<String> providerSites = remembered.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
         List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null
             || SavedLoginFill.opensSiteLogin(base, judgment), remembered,
-            savedLogins.rows(userId, providerSites), provider -> blocked.test("https://" + provider + "/"));
+            savedLogins.rows(userId, providerSites), provider -> BrowserTabControl.nonPublicAddress("https://" + provider + "/"));
         if (ways.isEmpty()) {
             if (atLoginUrl && !buttons.isEmpty()) {
                 return new Relogin(ReloginOutcome.PROVIDER_CHOICE, null, false, site, LoginStep.CREDENTIALS, null, null);
             }
             return Relogin.skipped(site);
         }
-        Runnable started = () -> {
-            if (originKey != null) {
-                origins.put(originKey, now);
-            }
-            countAttempt(userId, site);
-        };
         return tryWays(base, tab, ways, started);
     }
 
@@ -371,6 +379,7 @@ public class BrowserRelogin {
         entry.progress = base.progress;
         entry.remembered = base.remembered;
         entry.savedSiteLogin = base.savedSiteLogin;
+        entry.siteBlocked = base.siteBlocked;
         entry.shown = base.shown;
         entry.shownTab = base.shownTab;
         return entry;

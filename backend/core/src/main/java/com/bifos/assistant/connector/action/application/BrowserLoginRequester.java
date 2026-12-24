@@ -153,7 +153,8 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
             if (!untried || relogin.siteSaved(user.id(), site)) {
-                return markRequested(user, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result));
+                return markBlocked(user, tabId, site,
+                    markRequested(user, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result)));
             }
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
@@ -162,12 +163,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
             logins.unjudged(next.publicId(), user.id(), site);
             logins.loginRequested(next.publicId(), user.id());
-            return new LoginCardResult(REQUESTED, next.publicId());
+            return markBlocked(user, tabId, site, new LoginCardResult(REQUESTED, next.publicId()));
         }
         if (open.isPresent() && touch(open.get(), cleaned)) {
             logins.loginRequested(open.get().publicId(), user.id());
             waitOn(user, tabId, site, open.get().handoff().tab());
-            return new LoginCardResult(REQUESTED, open.get().publicId());
+            return markBlocked(user, tabId, site, new LoginCardResult(REQUESTED, open.get().publicId()));
         }
         Optional<ConnectorAction> leader = openCard(user, origin, tabId, site, false);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, loginArgs(site), cleaned,
@@ -175,12 +176,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (leader.isPresent()) {
             follow(user, written, leader.get(), tabId, site);
             logins.loginRequested(written.publicId(), user.id());
-            return new LoginCardResult(REQUESTED, written.publicId());
+            return markBlocked(user, tabId, site, new LoginCardResult(REQUESTED, written.publicId()));
         }
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
         logins.unjudged(written.publicId(), user.id(), site);
         logins.loginRequested(written.publicId(), user.id());
-        return new LoginCardResult(REQUESTED, written.publicId());
+        return markBlocked(user, tabId, site, new LoginCardResult(REQUESTED, written.publicId()));
     }
 
 
@@ -337,8 +338,20 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
         }
         Relogin result = loginRequested ? relogin.attemptRequested(user.id(), tabId, origin.id()) : relogin.attempt(user.id(), tabId, origin.id());
-        LoginCardResult requested = settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result);
+        LoginCardResult requested = markBlocked(user, tabId, null, settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result));
         return loginRequested ? markRequested(user, requested) : requested;
+    }
+
+
+    /**
+     * 도구가 카드를 내기 전에 한 판단이 사이트가 막은 화면이었으면 카드에 남긴다. 값을 넣거나 화면을 열지 않고 만료되는 카드는 카드 쪽의 판단이 없어, 여기서
+     * 남기지 않으면 막힌 카드에 "다시 열기" 가 보인다(docs/features/browser/login-card-reopen/design.md 의 "사이트가 막은 카드").
+     */
+    private LoginCardResult markBlocked(CurrentUser user, String tabId, String site, LoginCardResult requested) {
+        if (REQUESTED.equals(requested.status()) && requested.cardId() != null && pages.siteBlocked(user.id(), tabId, site)) {
+            logins.siteBlocked(requested.cardId(), user.id());
+        }
+        return requested;
     }
 
 

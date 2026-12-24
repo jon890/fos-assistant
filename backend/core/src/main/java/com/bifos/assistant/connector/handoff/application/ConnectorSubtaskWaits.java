@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -328,7 +329,32 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(handoff.need().done());
         }
+        if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
+            return reopened(action, subtaskId) ? Optional.of(LoginReopens.INSTRUCTION) : Optional.empty();
+        }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
+    }
+
+
+    /**
+     * 이 줄이 만료된 그 카드의 "다시 열기" 로 다시 줄 섰는가. 카드가 닫힌 뒤 다시 줄 선 줄에서만 본다. 비서의 카드를 함께 기다리던 줄은 비서가 이어 가기 전에
+     * 시작하거나, 비서가 이어 가지 못해 카드가 {@code REOPENABLE} 로 돌아간 뒤에 시작할 수 있다. 그 줄은 만료로 끝났다가 다시 열기로만 되살아나므로, 기다리던
+     * 카드 번호가 남아 있으면 카드의 지금 값과 관계없이 다시 연 것이다.
+     */
+    private boolean reopened(ConnectorAction card, Long subtaskId) {
+        String dispatch = card.loginDispatch();
+        if (dispatch == null) {
+            return false;
+        }
+        Instant resumedAt = actions.subtaskResumedAt(subtaskId);
+        if (resumedAt == null || resumedAt.isBefore(card.handoff().closedAt())) {
+            return false;
+        }
+        return switch (dispatch) {
+            case LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED -> true;
+            case LoginCardDispatch.REOPENABLE -> card.publicId().equals(actions.waitingLogin(subtaskId));
+            default -> false;
+        };
     }
 
 
