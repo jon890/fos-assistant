@@ -11,7 +11,6 @@ import {
   isIneligibleEmployment,
   isNonTargetTitle,
   isTargetRole,
-  norm,
 } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
