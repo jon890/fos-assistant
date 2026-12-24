@@ -183,7 +183,8 @@ class DelegationTargetsInstructionsTest {
 
         assertThat(instructions.section(DAD, 10L))
             .contains("그 기록에 남길지 답의 마지막에 한 번 묻는다", "답하기 전에는 저장을 맡기지 않는다",
-                "이미 남겨 달라고 했거나 이 대화에서 남기지 않겠다고 했으면 묻지 않는다");
+                "이미 남겨 달라고 했거나 이 대화에서 남기지 않겠다고 했으면 묻지 않는다",
+                "남길 것은 두세 문장 요약과 자료의 링크다", "표나 목록의 항목을 하나씩 적어 넘기지 않는다");
     }
 
 
