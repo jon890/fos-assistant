@@ -1,12 +1,12 @@
 # 타임트리와 구글 캘린더를 함께 읽고 쓰기 기술 설계
 
-스펙: [`spec.md`](spec.md). 구글 캘린더의 연결과 읽기(PR1)를 구현했고 쓰기(PR2)와 비서 지침(PR3)은 아직이다.
+스펙: [`spec.md`](spec.md). 구글 캘린더의 연결과 읽기(PR1), 쓰기와 지우기(PR2)를 구현했고 비서 지침(PR3)은 아직이다.
 
 서버는 일정을 읽고 쓰는 길과 안전 경계만 준다. 어느 캘린더에 넣을지, 무엇이 비슷한 일정인지, 두 일정이 같은 것인지는 비서가 정한다.
 
 ## 지금 흐름
 
-이 기능을 만들기 전의 흐름이다. PR1 뒤에는 구글 일정 읽기만 플러그인으로 간다.
+이 기능을 만들기 전의 흐름이다. PR2 뒤에는 구글 일정이 플러그인으로 가고, 어디에 넣을지 정하는 지침은 아직 없다.
 구글 캘린더 플러그인이 없어 두 캘린더가 모두 사이트 로그인과 화면 조작으로 간다. 어디에 넣을지 정하는 지침이 없어 사용자가 말하거나 비서가 그때그때 고른다.
 
 ```mermaid
@@ -229,11 +229,11 @@ flowchart TD
 | `owned_sites` | 적지 않는다(스펙 DECISION14) |
 
 권한 두 개는 구글 API 명세에서 읽기와 쓰기를 모두 하는 데 고른 가장 작은 조합이다. `calendar.events` 하나로는 캘린더 목록을 읽지 못한다. 공유받은 캘린더에도 쓰므로(스펙 DECISION19) 내 소유 캘린더로 좁힌 권한은 쓰지 않는다.
-읽기만 있는 PR1 부터 `calendar.events` 를 받는다. `calendar.events.readonly` 로 시작하면 PR2 를 배포할 때 연결한 사용자가 모두 다시 연결해야 한다. 그동안 쓰지 못하게 막는 것은 서버의 허용 목록이다. PR1 의 목록에는 `GET` 셋만 있다.
+읽기만 있는 PR1 부터 `calendar.events` 를 받는다. `calendar.events.readonly` 로 시작하면 PR2 를 배포할 때 연결한 사용자가 모두 다시 연결해야 한다.
 
 ### 도구
 
-모두 승인은 `none` 이다. 쓰기 도구는 `WRITE`, `outbound: false`, `attended_only: true` 이고 부를 때마다 구글에 참석자 알림을 보내지 않도록(`sendUpdates=none`) 요청한다. 적지 않으면 구글이 바깥 참석자에게 알리기 때문이다.
+승인 카드는 어느 도구에도 뜨지 않는다. 쓰기 도구는 `WRITE`, `outbound: false`, `attended_only: true` 이고 `approval` 은 적지 않는다(선언 규칙이 `WRITE` 의 `none` 을 받지 않고, 일반 쓰기는 선언과 상관없이 카드 없이 실행한다). 지우기와 되살리기는 플러그인 규칙대로 `grant: false` 도 적는다. 쓰기는 부를 때마다 구글에 참석자 알림을 보내지 않도록(`sendUpdates=none`) 요청한다. 적지 않으면 구글이 바깥 참석자에게 알리기 때문이다.
 
 | 도구 | 위험도 | 하는 일 |
 | --- | --- | --- |
@@ -251,9 +251,23 @@ flowchart TD
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
 | `list_google_calendars` | 없다 | `calendars`(`id`, `name`, `primary`, `owned`, `writable`, `busy_only`), `truncated` |
-| `list_google_calendar_events` | `start_date`, `end_date`(필수, 마지막 날 포함, 366일까지), `query`, `calendar_ids`(비우면 모두), `max_results`(기본 100, 최대 250) | `events`(`id`, `calendar_id`, `calendar`, `title`, `start`, `end`, `all_day` 와 있을 때만 `location`, `recurring`, `busy_only`, `shows_as_free`, `type`, `has_other_guests`, `my_response`), `unread`(`calendar_id`, `calendar`, `reason`), `truncated` |
+| `list_google_calendar_events` | `start_date`, `end_date`(필수, 마지막 날 포함, 366일까지), `query`, `calendar_ids`(비우면 모두), `max_results`(기본 100, 최대 250) | `events`(`id`, `etag`, `calendar_id`, `calendar`, `title`, `start`, `end`, `all_day` 와 있을 때만 `location`, `recurring`, `busy_only`, `shows_as_free`, `type`, `has_other_guests`, `my_response`), `unread`(`calendar_id`, `calendar`, `reason`), `truncated` |
 | `get_google_calendar_event` | `calendar_id`, `event_id` | 목록의 칸과 `deleted`, `whole_series`, `memo`, `memo_truncated`, `guests`, `guests_truncated`, `link` |
 
+쓰기 도구의 인자와 결과:
+
+| 도구 | 인자 | 결과 |
+| --- | --- | --- |
+| `create_google_calendar_event` | `calendar_id`, `title`, `start`, `end`(필수), `location`, `memo` | `created`, `verified`, `event`. 이미 있으면 `created: false` 와 있는 일정 |
+| `update_google_calendar_event` | 대상 다섯, `new_title`, `new_start`, `new_end`, `new_location`, `new_memo`, `clear_fields`(`location`, `memo`) | `updated`, `verified`, `before`, `event` |
+| `move_google_calendar_event` | 대상 다섯, `to_calendar_id` | `moved`, `verified`, `from_calendar`, `event` |
+| `delete_google_calendar_event` | 대상 다섯 | `deleted`, `verified`, `event`(지우기 전 값과 지운 뒤의 `etag`) |
+| `restore_google_calendar_event` | 대상 다섯 | `restored`, `verified`, `event` |
+
+대상 다섯은 `calendar_id`, `event_id`, `etag`, `title`, `start` 다. 조회 결과의 값을 그대로 넣는다.
+
+- **빈 칸.** 고치기의 빈 글은 "말하지 않음" 이다. 모델이 쓰지 않는 칸을 빈 글로 채워도 장소와 메모가 지워지지 않게, 비울 때는 `clear_fields` 에 적는다
+- **새 시작만 받으면** 길이를 그대로 두고 끝도 함께 옮긴다. 종일과 시간 있는 일정을 서로 바꿀 때는 끝도 받는다
 - **버전 값.** 일정을 돌려주는 도구는 쓰기 도구까지 모두 지금의 `etag` 를 함께 준다. 등록하자마자 옮기거나 지운 것을 되살릴 때 다시 조회하지 않아도 된다. 고치기, 옮기기, 지우기, 되살리기는 `etag` 를 필수 인자로 받는다
 - **읽지 못한 캘린더.** 일부만 실패하면 나머지 일정과 `unread` 를 돌려주고, 고른 캘린더가 모두 실패하면 빈 목록이 아니라 오류다. 시간만 공개된 캘린더는 낱말로 찾을 수 없으므로 `query` 가 있으면 `unread` 에 `busy_only_cannot_search` 로 넣는다. 도구 호출 하나의 전체 시간 상한이 지나면 남은 캘린더도 `unread` 다
 - **바쁨.** 시간만 공개된 캘린더의 일정과, 공유받은 캘린더에서 주인이 비공개로 둔 일정은 제목 없이 `busy_only` 로 준다
@@ -277,7 +291,13 @@ flowchart TD
 3. 반복 일정 전체를 가리키는 ID 는 거절한다. 그날 것의 ID 만 받는다
 4. 다른 참석자가 있는 일정은 거절하고 링크를 돌려준다(스펙 DECISION18)
 5. 생일이나 Gmail 이 만든 일정처럼 보통 일정이 아닌 것은 거절한다
-6. 쓴 뒤 다시 읽어 확인한다. 답을 받지 못했을 때도 다시 읽어 됐는지 본다
+6. 구글이 412 로 답하면 그 사이에 일정이 바뀐 것이다. 다시 읽어 달라진 칸을 알리고, 새 `etag` 로 다시 보내지 않는다
+7. 쓴 뒤 다시 읽어 확인한다. 답을 받지 못했을 때도 다시 읽어, 바라던 값이면 됐다고 보고 아니면 `GOOGLE_CALENDAR_WRITE_UNKNOWN` 이다
+
+`GOOGLE_CALENDAR_TARGET_CHANGED` 의 오류 객체는 `changed`(칸, 전, 뒤)와 `event`(지금 일정)를 함께 준다. 1번에서 걸리면 서버는 비서가 읽은 제목과 시작만 알므로 `changed` 에는 그 둘과 지웠는지만 나오고, 끝이나 장소가 바뀐 것은 비서가 `event` 를 앞서 읽은 값과 견줘 안다. 6번에서 걸리면 서버가 직전에 읽은 값이 있어 모든 칸을 견준다.
+4번과 5번의 오류 객체는 `reason` 과 `link` 를 준다.
+
+**맡길 때.** 비서가 "구글 캘린더 담당" 에게 고치기나 지우기를 맡기면 대상 다섯을 함께 넘기고, 담당은 찾은 일정마다 다섯을 돌려준다. 제목만 넘기면 담당이 다시 찾아 새 `etag` 를 쓰므로, 사용자가 본 뒤에 바뀐 것을 알 수 없다. 플러그인 스킬이 이 규칙을 갖는다. 사용자와 대화하는 비서는 이 스킬을 받지 않으므로 PR3 의 공통 지침에도 적는다.
 
 되살리기는 지운 일정의 상태를 되돌리는 요청이다. 명세는 지운 일정이 언젠가 사라진다고 적으므로, 내용이 남아 있지 않으면 새로 만들지 않고 휴지통 안내로 끝낸다.
 
@@ -330,7 +350,7 @@ flowchart TD
 | PR | 층 | 담는 것 |
 | --- | --- | --- |
 | PR1 구글 캘린더 연결과 읽기 | `connectors/` | 새 플러그인의 골격과 조회 도구 셋, 연결 안내, 스킬, 테스트. 묶음 빌드와 서비스 중립 검사의 등록 자리, `docs/privacy.md`, 연결 단추 스펙의 운영 요청, 플러그인 README 와 루트 README 두 파일 |
-| PR2 구글 캘린더 쓰기와 지우기 | `connectors/` | 쓰기 도구 다섯과 검사, 스킬의 쓰기 절, 테스트, 바뀐 점 조각. `connectors/README.md` 의 지우기 규칙에 일정 예외, 그 까닭을 적은 ADR |
+| PR2 구글 캘린더 쓰기와 지우기 | `connectors/` | 쓰기 도구 다섯과 검사, 스킬의 쓰기 절, 테스트, 바뀐 점 조각. `connectors/README.md` 의 지우기 규칙에 일정 예외. 그 까닭을 적은 ADR 은 아직 쓰지 않았다 |
 | PR3 두 캘린더를 함께 보고 고르는 지침 | `backend/` | 비서 공통 지침 한 구역과 테스트. 이 기능 README 의 상태를 구현됨으로 |
 | (PR 아님) 타임트리 작업 지식 | 관리자 기능 | 읽기, 등록, 고치기, 지우기, 약관 절. PR2 와 나란히 준비하고 PR3 의 로컬 검증 전에 넣는다 |
 
