@@ -22,6 +22,7 @@ import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import { handoffCloseError } from "@/lib/handoff-retry";
 import { closedLoginLines } from "@/lib/closed-login";
 import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
+import { CardDock, CardSlot, DockedCard } from "./card-dock";
 import { ClosedLogin } from "./closed-login";
 import { HandoffCard } from "./handoff-list";
 import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
@@ -105,7 +106,9 @@ export function useConversationHandoffs({
   const watches = useHandoffWatches();
   const [loginRevision, setLoginRevision] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // 로그인 카드의 상태를 넘기기 번호별로 둔다. 응답이 끝나 카드의 자리가 바뀌어 새로 그려져도 마지막 상태와 제출 응답을 이어받는다
+  // 로그인과 연결 카드는 한 곳에서 그리고 자리만 옮긴다. 자리가 바뀌어도 넣던 값과 열린 입력창이 남는다
+  const [dock] = useState(() => new CardDock());
+  // 로그인 카드의 상태를 넘기기 번호별로 둔다. 그릴 자리가 없어 지워졌다 새로 그려져도 마지막 상태와 제출 응답을 이어받는다
   const [loginShares, setLoginShares] = useState<Record<string, LoginShare>>(
     {},
   );
@@ -395,47 +398,53 @@ export function useConversationHandoffs({
   const closed = (current?.handoffs ?? []).filter(
     (item) => item.closedReason && !leavingNow.has(item.handoffId),
   );
-  const loginCards = logins.map((handoff) => ({
+  const loginSlots = logins.map((handoff) => ({
     handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
     card: !conversationId ? null : (
-      <FoldAway
-        key={handoff.handoffId}
-        leaving={leavingNow.has(handoff.handoffId)}
-        onGone={() => gone(handoff.handoffId)}
-      >
-        <InChatHandoffCard
-          conversationId={conversationId}
-          handoff={handoff}
-          jump={
-            loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null
-          }
-          jumpFromNotice={Boolean(
-            entry && handoff.handoffId === latest?.handoffId,
-          )}
-          screenOpen={handoff.handoffId === loginScreen}
-          shared={{
-            value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,
-            patch: (patch) => patchLogin(handoff.handoffId, patch),
-          }}
-          error={
-            loginError?.id === handoff.handoffId
-              ? loginError.message
-              : undefined
-          }
-          onErrorClear={() =>
-            setLoginError((previous) =>
-              previous?.id === handoff.handoffId ? null : previous,
-            )
-          }
-          onScreenChange={(open) =>
-            setLoginScreen(open ? handoff.handoffId : null)
-          }
-          onDone={done}
-        />
-      </FoldAway>
+      <CardSlot key={handoff.handoffId} dock={dock} id={handoff.handoffId} />
     ),
   }));
+  const dockedLogins = logins.map((handoff) =>
+    !conversationId ? null : (
+      <DockedCard key={handoff.handoffId} dock={dock} id={handoff.handoffId}>
+        <FoldAway
+          leaving={leavingNow.has(handoff.handoffId)}
+          onGone={() => gone(handoff.handoffId)}
+        >
+          <InChatHandoffCard
+            conversationId={conversationId}
+            handoff={handoff}
+            jump={
+              loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null
+            }
+            jumpFromNotice={Boolean(
+              entry && handoff.handoffId === latest?.handoffId,
+            )}
+            screenOpen={handoff.handoffId === loginScreen}
+            shared={{
+              value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,
+              patch: (patch) => patchLogin(handoff.handoffId, patch),
+            }}
+            error={
+              loginError?.id === handoff.handoffId
+                ? loginError.message
+                : undefined
+            }
+            onErrorClear={() =>
+              setLoginError((previous) =>
+                previous?.id === handoff.handoffId ? null : previous,
+              )
+            }
+            onScreenChange={(open) =>
+              setLoginScreen(open ? handoff.handoffId : null)
+            }
+            onDone={done}
+          />
+        </FoldAway>
+      </DockedCard>
+    ),
+  );
   return {
     /** 이 대화의 넘기기 목록을 한 번이라도 성공해 읽었는지다. 알림 진입이 넘기기 카드까지 그려진 뒤 맨 위 카드를 찾으려고 쓴다 */
     ready,
@@ -451,7 +460,9 @@ export function useConversationHandoffs({
       closedLoginLines(closed, id).map((item) => (
         <ClosedLogin key={item.handoffId} handoff={item} />
       )),
-    ...loginCardSlots(loginCards, attached, shownAnswers),
+    ...loginCardSlots(loginSlots, attached, shownAnswers),
+    /** 로그인과 연결 카드다. 대화 화면이 늘 같은 곳에 두어야 카드가 자리를 옮겨도 새로 만들어지지 않는다 */
+    dockedLogins,
     resumes: resumes.resumes,
     open,
     done,
