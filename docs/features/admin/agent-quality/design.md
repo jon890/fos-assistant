@@ -228,13 +228,13 @@ sequenceDiagram
 ### 평가 환경 오류
 
 평가 비서 profile 의 Control Plane MCP 연결이 끊긴 채 돈 실패는 에이전트 품질이 아니라 평가 환경의 문제다(스펙 DECISION44).
-Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못하면 쉬게 두고(parked) 그 서버의 도구를 등록에서 뺀다. 5분마다 다시 시도한다. 그동안 모델은 `tool_search` 만 부르고 Control Plane 도구를 하나도 부르지 못한다. 2026-11-24 같은 커밋을 두 번 배포해 Control Plane 이 다시 뜬 뒤 평가 profile 의 연결이 8분 쉬었고, 그 사이 돈 묶음 평가가 이렇게 실패했다.
+Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못하면 쉬게 두고(parked) 그 서버의 도구를 등록에서 뺀다. 5분 뒤 다시 시도하고, 실패할 때마다 간격을 1시간까지 늘린다. 그동안 모델은 `tool_search` 만 부르고 Control Plane 도구를 하나도 부르지 못한다. 2026-11-24 같은 커밋을 두 번 배포해 Control Plane 이 다시 뜬 뒤 평가 profile 의 연결이 8분 쉬었고, 그 사이 돈 묶음 평가가 이렇게 실패했다.
 
 **연결이 살아 있는지는 Control Plane 이 받은 `/mcp` 요청으로 판단한다(`mcp.application.McpConnectionLiveness`).** 토큰 인증 필터(`AgentTokenAuthenticationFilter`)가 인증한 `/mcp` 요청마다 토큰의 profile 과 시각을 메모리에 적는다. profile plugin 의 hook 이 부르는 다른 경로는 MCP 연결과 상관없어 적지 않는다.
 
 - Hermes 는 원격 MCP 연결에 기본 180초마다 keepalive 를 보낸다. 이 서버는 `ping` 을 모르는 메서드로 답하므로 Hermes 는 그 연결의 keepalive 를 `tools/list` 로 바꾼다. 다시 연결할 때도 `initialize` 와 `tools/list` 를 부른다.
 - 그래서 마지막 요청이 10분 안이면 살아 있다고 본다. 도구 호출이 도는 동안 keepalive 를 한 번 건너뛸 수 있어 간격이 360초까지 벌어지는 것을 받는다.
-- 기록은 프로세스 메모리에만 있다. 이 서버는 MCP session 을 두지 않아, Control Plane 이 다시 떠도 Hermes 는 그것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬 뒤 4분(keepalive 180초에 여유)은 기록이 없어도 끊겼는지 알 수 없다.
+- 기록은 프로세스 메모리에만 있다. 이 서버는 MCP session 을 저장하지 않고 모르는 값도 받아, Control Plane 이 다시 떠도 Hermes 는 그것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬 뒤 4분(keepalive 180초에 여유)은 기록이 없어도 끊겼는지 알 수 없다.
 
 **판정은 문항의 시작과 끝에서 연결을 보고(`ControlPlaneConnection`), 통과하지 못한 문항에만 적용한다.** 둘 중 하나라도 끊겼으면 까닭을 `ENVIRONMENT` 로 바꾼다.
 
@@ -244,7 +244,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 - 평가 비서가 없어 Hermes 를 부르지 않은 실패는 연결과 상관없어 판정하지 않는다.
 - 한계: Control Plane 재기동 없이 Hermes 쪽에서만 끊기면 마지막 요청 뒤 10분 동안은 살아 있다고 본다.
 - 한계: 배포가 `/mcp` 인증을 깨는 회귀(401, 403)도 요청 기록이 없어 같은 환경 오류가 된다. 그래서 알림과 화면은 「품질 문제가 아니다」 라고 단정하지 않고 「연결이 없었다. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 보라」 고 적는다.
-- 한계: 재기동 때 이미 쉬던 연결이 4분을 기다리는 사이 Hermes 의 5분 주기 재시도로 되살아나면, 도구 없이 돈 문항이 품질 실패로 남는다.
+- 한계: 재기동 때 이미 쉬던 연결이 4분을 기다리는 사이 Hermes 의 재시도로 되살아나면, 도구 없이 돈 문항이 품질 실패로 남는다.
 
 | 대상 | 처리 |
 | --- | --- |
@@ -319,6 +319,8 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 ### 묶음 파일
 
 `backend/core/src/main/resources/quality/bundles/<묶음 id>.json` 하나가 묶음 하나다. 읽는 자리는 설정 `assistant.quality.bundle-location`(기본 `classpath*:quality/bundles/`)이고, e2e 는 테스트 묶음 폴더로 바꾼다. 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다(REQ5). 기동 때 모두 읽어 형식을 검사하고, 틀린 파일이 있으면 기동을 멈춘다. 저장소 테스트가 같은 검사를 CI 에서 돌린다.
+
+부르면 안 되는 도구(`noTools`, `lastTurnNoTools`)는 실행 기록에 남는 이름으로 적는다. 짧은 이름으로 적은 플러그인 도구나 없어진 도구는 불러도 위반으로 잡히지 않으므로, [금지 목록 검사](../../../../scripts/dev/eval-tool-names.test.ts)가 등록하는 곳에 없는 이름을 거절한다. 다른 저장소가 갖는 플러그인의 도구를 금지하려면 그 플러그인의 `assistant.json` 과 `.mcp.json` 사본의 자리를 검사에 더한다.
 
 | 칸 | 뜻 |
 | --- | --- |

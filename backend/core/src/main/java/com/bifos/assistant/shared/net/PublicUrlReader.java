@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * 공개 주소 하나를 넘겨주기(redirect)를 따라 연다(ADR-20261120 / link-image-source).
@@ -42,9 +43,19 @@ public final class PublicUrlReader {
      * @throws PublicUrlRejectedException 검사에 걸렸거나 연결, 넘겨주기를 따라가지 못했다
      */
     public Opened open(URI start, Map<String, String> headers, int redirectsUsed, SocketCancellation cancellation) throws IOException {
+        return open(start, headers, redirectsUsed, cancellation, ignored -> true);
+    }
+
+
+    /** 부르는 기능이 정한 주소 경계를 최초 요청과 넘겨주기마다 이름 풀이 전에 확인한다. */
+    public Opened open(URI start, Map<String, String> headers, int redirectsUsed, SocketCancellation cancellation,
+        Predicate<URI> allowed) throws IOException {
         URI current = start;
         int redirects = redirectsUsed;
         while (true) {
+            if (!allowed.test(current)) {
+                throw PublicUrlRejectedException.refused("destination", current == null ? null : current.getHost());
+            }
             PinnedResponse response = request(current, headers, cancellation);
             if (!REDIRECTS.contains(response.status())) {
                 return new Opened(current, response, redirects);

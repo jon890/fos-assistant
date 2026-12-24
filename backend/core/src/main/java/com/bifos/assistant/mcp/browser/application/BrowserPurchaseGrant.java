@@ -36,7 +36,10 @@ import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import java.time.Instant;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -63,6 +66,12 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /**
+     * 한 단계도 하지 못했다는 답과 함께 오면 제출이나 확인 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
+     * 때만 나온다. {@code TAKEN_OVER}, {@code STOPPED}, {@code COVERED} 는 누른 뒤에도 나올 수 있어 넣지 않는다.
+     */
+    private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
+        PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED);
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -103,9 +112,6 @@ public class BrowserPurchaseGrant {
         + "결제를 마치려면 사람이 할 일이 남은 화면이면 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘기고, 아니면 주문 내역으로 결과를 확인한다." + PAGE_CONFIRM;
     /** 결제를 확정하는 확인 창을 아직 수락할 수 있는 실행이다. 승인한 제출 한 번이 수락 한 번을 준다. */
     private final Set<Long> confirmable = new LinkedHashSet<>();
-    /** 누르기를 보내지 않았거나 다른 요소에 가려 대상이 눌리지 않은 것이 확실한 결과다. */
-    private static final Set<PageActStatus> UNTOUCHED = Set.of(PageActStatus.PAGE_CHANGED, PageActStatus.COVERED, PageActStatus.NOT_LOGGED,
-        PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB, PageActStatus.NON_PUBLIC_ADDRESS);
 
 
     /**
@@ -149,7 +155,7 @@ public class BrowserPurchaseGrant {
 
 
     private boolean paymentOpened(McpCaller caller, ScreenRead sheet, Bound grant, String openedTab, Set<String> tabsBefore) {
-        boolean alone = SubmittedPayment.alone(tabsBefore, tabs.openedBy(caller.user().id(), grant.tab()).orElse(null));
+        boolean alone = SubmittedPayment.alone(tabsBefore, tabs.openedBy(caller.browserKey(), grant.tab()).orElse(null));
         return paymentOpened(caller, sheet, grant, openedTab, tabsBefore, alone);
     }
 
@@ -165,7 +171,7 @@ public class BrowserPurchaseGrant {
         }
         ledAway.remove(execution);
         windowsClaimed.remove(execution);
-        payments.put(execution, new SubmittedPayment(prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
+        payments.put(execution, new SubmittedPayment(caller.browserKey(), prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
             sheet.documentOpened(), sheet.read().site(), openedTab == null ? grant.tab() : openedTab, tabsBefore, alone, grant.since()));
         if (payments.size() > 1024) {
             Long oldest = payments.keySet().iterator().next();
@@ -177,13 +183,15 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 이 실행이 보낸 제출이다. 사용자나 맡은 일이 다르면 빈 값이라 다른 사람이나 다른 하위 작업의 결제 창에 값을 넣지 못한다. */
+    private synchronized Optional<SubmittedPayment> submitted(McpCaller caller) {
+        return Optional.ofNullable(payments.get(caller.executionId())).filter(payment -> payment.browser().equals(caller.browserKey()));
+    }
+
+
     /** 이 실행의 승인한 제출이 결과를 기다리는 중이면 그 제출이다. */
     private Optional<SubmittedPayment> waitingPayment(McpCaller caller) {
-        SubmittedPayment payment;
-        synchronized (this) {
-            payment = payments.get(caller.executionId());
-        }
-        return Optional.ofNullable(payment).filter(each -> usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution()));
+        return submitted(caller).filter(each -> usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution()));
     }
 
 
@@ -191,7 +199,7 @@ public class BrowserPurchaseGrant {
     public boolean submittedTab(McpCaller caller, String tab) {
         // 광고나 알림 탭이 따로 열리고 결제는 주문서의 탭에서 이어지기도 한다
         return waitingPayment(caller).filter(payment -> Stream.of(payment.tab(), payment.sheetTab()).distinct()
-            .anyMatch(each -> each.equals(tab) || tabs.directlyOpenedBy(caller.user().id(), tab, each))).isPresent();
+            .anyMatch(each -> each.equals(tab) || tabs.directlyOpenedBy(caller.browserKey(), tab, each))).isPresent();
     }
 
 
@@ -209,9 +217,9 @@ public class BrowserPurchaseGrant {
                 return Optional.empty();
             }
         }
-        boolean child = !screen.tabId().equals(payment.tab()) && tabs.directlyOpenedBy(caller.user().id(), screen.tabId(), payment.tab());
-        Instant now = tabs.screenSince(caller.user().id()).orElse(null);
-        return payment.paymentDocument(screen.tabId(), child, tabs.openedBy(caller.user().id(), payment.sheetTab()).orElse(null), screen.documentOpened(), screen.read().site(), now)
+        boolean child = !screen.tabId().equals(payment.tab()) && tabs.directlyOpenedBy(caller.browserKey(), screen.tabId(), payment.tab());
+        Instant now = tabs.screenSince(caller.browserKey()).orElse(null);
+        return payment.paymentDocument(screen.tabId(), child, tabs.openedBy(caller.browserKey(), payment.sheetTab()).orElse(null), screen.documentOpened(), screen.read().site(), now)
             ? Optional.of(payment.identitySite()) : Optional.empty();
     }
 
@@ -222,8 +230,7 @@ public class BrowserPurchaseGrant {
      * @return 본인 정보를 저장한 사이트. 다른 호출이 이미 잡았거나 창을 마쳤으면 빈 값이다
      */
     public synchronized Optional<String> claimPaymentWindow(McpCaller caller) {
-        SubmittedPayment payment = payments.get(caller.executionId());
-        return payment != null && windowsClaimed.add(caller.executionId()) ? Optional.of(payment.identitySite()) : Optional.empty();
+        return submitted(caller).filter(payment -> windowsClaimed.add(caller.executionId())).map(SubmittedPayment::identitySite);
     }
 
 
@@ -279,7 +286,7 @@ public class BrowserPurchaseGrant {
     /** 확인 창에 막힌 지금 탭이 사람이 승인해 맡긴 주문서이거나 그 승인한 제출이 연 결제 창인가. 이런 탭의 창에만 비서가 답한다. */
     public boolean answersDialog(McpCaller caller, String tab) {
         return usesChoice(caller) && attended(caller) && (submittedTab(caller, tab)
-            || tabs.screenSince(caller.user().id()).filter(since -> preparation.assigned(caller.originExecution(), tab, since)).isPresent());
+            || tabs.screenSince(caller.browserKey()).filter(since -> preparation.assigned(caller.originExecution(), tab, since)).isPresent());
     }
 
 
@@ -300,11 +307,11 @@ public class BrowserPurchaseGrant {
      * @param refs 누를 요소
      */
     public ScreenRead confirmationRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, List<String> refs) {
-        var since = tabs.screenSince(caller.user().id());
+        var since = tabs.screenSince(caller.browserKey());
         if (since.isEmpty() || !submittedTab(caller, screen.tabId()) || stale(caller, screen, refs)) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs());
         }
-        var next = tabs.readAssigned(caller.user().id(), caller.browserTabScope(), sites, screen.tabId(), since.get());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, screen.tabId(), since.get());
         boolean same = screen.tabId().equals(next.tabId()) && screen.read().document().equals(next.read().document())
             && refs.stream().allMatch(ref -> sameName(screen.read(), next.read(), ref));
         return (same ? next : ScreenRead.failed(PageReadStatus.PAGE_CHANGED)).with(screen.dialogs().and(next.dialogs()));
@@ -321,7 +328,7 @@ public class BrowserPurchaseGrant {
     public PurchaseActOutcome confirm(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log) {
         var screen = view.seen();
         var refs = steps.stream().map(PageStep::ref).toList();
-        var since = tabs.screenSince(caller.user().id());
+        var since = tabs.screenSince(caller.browserKey());
         if (since.isEmpty() || refs.size() != 1 || screen.read().authenticationRequired()
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
@@ -337,12 +344,19 @@ public class BrowserPurchaseGrant {
             // 확인은 승인한 제출 한 번에 한 번이다. 이미 썼으면 다시 제출한 것과 같은 답을 준다
             return checkingOrders(caller).orElseGet(this::pageChanged);
         }
-        var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, since.get(), window ? null : BrowserScreenLink.FOLLOW);
-        if (result.done() == 0 && (result.status() == PageActStatus.SCREEN_CHANGED || UNTOUCHED.contains(result.status()) && result.dialogs().open() == null)) {
+        var result = acts.assigned(caller.browserKey(), view, screen.read().screen(refs), steps, log, since.get(), window ? null : BrowserScreenLink.FOLLOW);
+        // 덮은 요소를 알린 답은 브라우저 서비스가 마지막 시도까지 대상을 누르지 못했다고 본 것이다. 창이 떠 있으면 누르기가 띄운 것일 수 있어 돌리지 않는다
+        boolean covered = result.done() == 0 && result.status() == PageActStatus.COVERED && result.dialogs().open() == null;
+        if (notPressed(result) || covered) {
             // 눌리지 않은 것이 확실할 때만 한 번을 쓰지 않은 것으로 돌린다. 눌렀는지 모르면 쓴 것으로 본다
             allowConfirmation(caller);
         }
         return outcome(caller, result).orElseThrow();
+    }
+
+
+    private static boolean notPressed(PageActResult result) {
+        return result.done() == 0 && NOT_PRESSED.contains(result.status());
     }
 
 
@@ -382,7 +396,7 @@ public class BrowserPurchaseGrant {
         if (!usesChoice(caller) || screen == null || screen.read().status() != PageReadStatus.OK || !attended(caller)) {
             return Optional.empty();
         }
-        return tabs.screenSince(caller.user().id()).flatMap(since -> preparation.bind(caller.originExecution(), screen.tabId(), since, screen.read().document(), initial));
+        return tabs.screenSince(caller.browserKey()).flatMap(since -> preparation.bind(caller.originExecution(), screen.tabId(), since, screen.read().document(), initial));
     }
 
 
@@ -392,7 +406,7 @@ public class BrowserPurchaseGrant {
             return screen;
         }
         var grant = bound.get();
-        var next = tabs.readAssigned(caller.user().id(), caller.browserTabScope(), sites, grant.tab(), grant.since());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since());
         if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs().and(next.dialogs()));
         }
@@ -544,7 +558,7 @@ public class BrowserPurchaseGrant {
         synchronized (this) {
             current = assigned.get(caller.executionId());
         }
-        return current != null && tabs.directlyOpenedBy(caller.user().id(), screen.tabId(), current.tab())
+        return current != null && tabs.directlyOpenedBy(caller.browserKey(), screen.tabId(), current.tab())
             ? PaymentHandoffAccess.ALLOWED : PaymentHandoffAccess.SCREEN_CHANGED;
     }
 
@@ -553,7 +567,7 @@ public class BrowserPurchaseGrant {
     private boolean grantedElsewhere(McpCaller caller, String tabId) {
         Long user = caller.user().id();
         var scope = caller.browserTabScope();
-        var open = tabs.list(user, scope);
+        var open = tabs.list(caller.browserKey(), scope);
         return !open.running() || open.tabs().stream().filter(tab -> !tab.id().equals(tabId))
             .anyMatch(tab -> grants.find(user, scope, tab.id()).isPresent()
                 || preparation.active(user) && preparation.find(user, scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
@@ -587,7 +601,7 @@ public class BrowserPurchaseGrant {
             }
         }
         var scope = bound.plugin() && bound.tab().equals(bound.grantTab()) ? caller.browserTabScope() : null;
-        PageActResult result = acts.shop(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, log, scope);
+        PageActResult result = acts.shop(caller.browserKey(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, log, scope);
         if (result.done() > 0
             && (result.status() == PageActStatus.DONE || result.status() == PageActStatus.STOPPED || result.status() == PageActStatus.COVERED)) {
             String next = result.openedTabId() == null ? bound.tab() : result.openedTabId();
@@ -615,7 +629,7 @@ public class BrowserPurchaseGrant {
             return pageChanged();
         }
         preparation.moving(caller.originExecution(), grant);
-        var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since(), null);
+        var result = acts.assigned(caller.browserKey(), view, read.screen(refs), steps, log, grant.since(), null);
         String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
         preparation.moved(caller.originExecution(), grant, next);
         var outcome = outcome(caller, result).orElseThrow();
@@ -647,7 +661,7 @@ public class BrowserPurchaseGrant {
             return Optional.empty();
         }
         synchronized (this) {
-            boolean confirm = confirmable.contains(caller.executionId()) && payments.containsKey(caller.executionId());
+            boolean confirm = confirmable.contains(caller.executionId()) && submitted(caller).isPresent();
             return Optional.of(checking(resources, windowsToFinish.contains(caller.executionId()), confirm));
         }
     }
@@ -690,6 +704,8 @@ public class BrowserPurchaseGrant {
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return pageChanged();
         }
+        // 제출을 기록하기 전에 읽는다. 여기서 실패하면 누르지 않았고 기록도 남지 않는다
+        Set<String> tabsBefore = tabs.tabIds(caller.browserKey()).orElse(null);
         Optional<PurchaseSubmissions.Claim> claim;
         try {
             claim = submissions.claim(caller.originExecution(), grant, order);
@@ -704,14 +720,23 @@ public class BrowserPurchaseGrant {
         boolean fillable = false;
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
-        Set<String> tabsBefore = tabs.tabIds(caller.user().id()).orElse(null);
         // 이번 응답을 잃으면 앞 제출의 기록으로 판단하지 않게 먼저 지운다
         forgetSubmission(caller);
         try {
-            var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since(), BrowserScreenLink.SUBMIT);
+            PageActResult result;
+            try {
+                result = acts.assigned(caller.browserKey(), view, screen.read().screen(refs), steps, log, grant.since(), BrowserScreenLink.SUBMIT);
+            } catch (ApiException ex) {
+                // 사람이 쥐고 있다는 거절은 조작을 보내기 전에만 나온다. 누른 뒤 화면을 읽다 나온 것은 여기서 받지 않는다
+                notSent = ex.code() == ErrorCode.BROWSER_HUMAN_HELD;
+                throw ex;
+            }
             dialogs = result.toldDialogs();
-            if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
-                notSent = true;
+            notSent = notPressed(result);
+            if (notSent && result.status() != PageActStatus.SCREEN_CHANGED) {
+                return outcome(caller, result).orElseThrow();
+            }
+            if (notSent) {
                 if (dialogs.open() != null) {
                     return outcome(caller, result).orElseThrow();
                 }
@@ -729,7 +754,7 @@ public class BrowserPurchaseGrant {
                 var read = after.apply(next);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 if (!fillable && read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
-                    && tabs.screenSince(caller.user().id()).filter(grant.since()::equals).isPresent()) {
+                    && tabs.screenSince(caller.browserKey()).filter(grant.since()::equals).isPresent()) {
                     verify = next;
                 }
             }
@@ -948,7 +973,7 @@ public class BrowserPurchaseGrant {
         }
         String url;
         try {
-            url = tabs.list(userId, scope).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
+            url = tabs.list(caller.browserKey(), scope).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
         } catch (RuntimeException ex) {
             log.warn("구매 탭 주소를 읽지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return Optional.of(pageChanged());
@@ -985,8 +1010,8 @@ public class BrowserPurchaseGrant {
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
         PageActResult result = grant.get().preparation()
-            ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
-            : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
+            ? acts.prepareCheckout(caller.browserKey(), view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
+            : acts.act(caller.browserKey(), view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
         return outcome(caller, result);
     }
 
@@ -1052,7 +1077,7 @@ public class BrowserPurchaseGrant {
         // 창에서 멈춘 구매 맡김은 새 실행으로 이어진다. 앞 실행이 맡은 탭을 모르므로 구매 계획의 하위 작업인지도 본다
         return restrictFreeClick(caller, tabId, url)
             || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId())
-            || preparation.afterPurchase(caller.originExecution(), tabs.screenSince(caller.user().id()).orElse(null));
+            || preparation.afterPurchase(caller.originExecution(), tabs.screenSince(caller.browserKey()).orElse(null));
     }
 
 

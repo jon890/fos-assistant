@@ -118,18 +118,19 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
         List<SentParts.Part> parts = nextBatch().stream()
             .filter(item -> !item.carried())
             .map(item -> new SentParts.Part(
-                item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment())))
+                item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment()),
+                item.card() ? true : null))
             .toList();
         return parts.isEmpty() ? null : new SentParts(parts);
     }
 
 
-    public String planChoicesSection() {
+    public String planEditSection() {
         List<PendingMessage> batch = nextBatch();
         StringBuilder section = new StringBuilder();
         for (int index = 0; index < batch.size(); index++) {
             String heading = batch.size() == 1 ? "" : " (보낸 글 " + (index + 1) + ")";
-            section.append(PlanChoice.section(batch.get(index).planChoices(), heading));
+            section.append(batch.get(index).planEdit().section(heading));
         }
         return section.toString();
     }
@@ -198,13 +199,21 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
     /** {@link #append(String, Instant, Long)} 와 같고, 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목을 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume) {
-        return append(content, now, replyMessageId, resume, List.of());
+        return append(content, now, replyMessageId, resume, PlanEdit.NONE);
     }
 
 
-    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices) {
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit) {
+        return append(content, now, replyMessageId, resume, planEdit, false);
+    }
+
+
+    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
+        boolean card) {
         List<PendingMessage> next = new ArrayList<>(items);
-        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planChoices));
+        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit);
+        next.add(card ? added.asCard() : added);
         return new PendingMessages(held, next);
     }
 

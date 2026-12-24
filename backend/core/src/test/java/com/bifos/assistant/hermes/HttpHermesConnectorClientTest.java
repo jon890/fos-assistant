@@ -22,20 +22,20 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.SkippedSkill;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
-import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldGuide;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.domain.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1234,9 +1234,9 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("환경 변수 쓰기와 지우기는 profile 범위의 JSON 으로 보내고 재시작 필요 여부를 유지한다")
+    @DisplayName("환경 변수 쓰기는 profile 범위의 JSON 으로 보내고 재시작 필요 여부를 유지한다")
     @Test
-    void envWritesAndDeletesUseProfileScopedJsonAndPreserveRestart() {
+    void envWritesUseProfileScopedJsonAndPreserveRestart() {
         server.expect(requestTo(BASE + "/api/env"))
             .andExpect(method(HttpMethod.PUT))
             .andExpect(
@@ -1244,24 +1244,7 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess(
                 "{\"profile\":\"user-demo\",\"key\":\"DEMO_TOKEN\",\"restart_required\":true}",
                 MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/env"))
-            .andExpect(method(HttpMethod.DELETE))
-            .andExpect(content().json("{\"profile\":\"user-demo\",\"key\":\"DEMO_TOKEN\"}"))
-            .andRespond(withSuccess(
-                "{\"profile\":\"user-demo\",\"key\":\"DEMO_TOKEN\",\"restart_required\":true}",
-                MediaType.APPLICATION_JSON));
         assertThat(client.putEnv(PROFILE, "DEMO_TOKEN", "test-secret")).isTrue();
-        assertThat(client.deleteEnv(PROFILE, "DEMO_TOKEN")).isTrue();
-        server.verify();
-    }
-
-
-    @DisplayName("없는 환경 변수를 지우면 오류 본문이 있어도 실패하지 않고 지운 것이 없다고 답한다")
-    @Test
-    void missingEnvIsIdempotentEvenWithAnErrorBody() {
-        server.expect(requestTo(BASE + "/api/env"))
-            .andRespond(withStatus(HttpStatus.NOT_FOUND).body("missing key").contentType(MediaType.TEXT_PLAIN));
-        assertThat(client.deleteEnv(PROFILE, "DEMO_SCOPE")).isFalse();
         server.verify();
     }
 
@@ -1343,7 +1326,7 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess(
                 "{\"profile\":\"another-user\",\"key\":\"DEMO_TOKEN\",\"restart_required\":false}",
                 MediaType.APPLICATION_JSON));
-        assertThatThrownBy(() -> client.deleteEnv(PROFILE, "DEMO_TOKEN")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> client.putEnv(PROFILE, "DEMO_TOKEN", "test-secret")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> client.putEnv(PROFILE, "DEMO_TOKEN", "test-secret"))
             .isInstanceOf(IllegalStateException.class);
         server.verify();

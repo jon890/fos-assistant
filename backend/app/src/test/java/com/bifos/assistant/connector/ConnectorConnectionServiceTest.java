@@ -51,14 +51,14 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.Connect
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.config.RemovedConnectors;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -891,7 +891,6 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot disconnected = service.disconnect(user, DEMO);
 
-        verify(connector, never()).deleteEnv(anyString(), anyString());
         verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(service.read(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);

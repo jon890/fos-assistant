@@ -17,6 +17,8 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -42,11 +44,13 @@ class McpPurchaseDialogToolTest {
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final McpPurchaseDialogTool tool = new McpPurchaseDialogTool(browser, tabs, purchase);
     private final McpCaller caller = mock(McpCaller.class);
+    private static final BrowserKey BROWSER = BrowserKeys.browser(7L);
 
 
     @BeforeEach
     void setUp() {
         when(caller.user()).thenReturn(new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER));
+        when(caller.browserKey()).thenReturn(BROWSER);
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.empty());
         when(purchase.answersDialog(caller, "PAY")).thenReturn(true);
         when(tabs.answerDialog(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
@@ -79,7 +83,7 @@ class McpPurchaseDialogToolTest {
     void extendsPaymentTime() {
         assertThat(call("결제 가능 시간이 1분 남았습니다. 5분 연장하시겠습니까?", true, false)).contains("accepted", "browser_page_read");
 
-        verify(tabs).answerDialog(eq(7L), any(), any(), eq("PAY"), eq(EXTEND), eq(true));
+        verify(tabs).answerDialog(eq(BROWSER), any(), any(), eq("PAY"), eq(EXTEND), eq(true));
         verify(purchase, never()).claimConfirmation(any());
     }
 

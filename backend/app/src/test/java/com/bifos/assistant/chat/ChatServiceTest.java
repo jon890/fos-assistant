@@ -40,6 +40,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -499,6 +500,27 @@ class ChatServiceTest {
                     assertThat(message.role()).isEqualTo(MessageRole.ASSISTANT);
                     assertThat(message.senderUserId()).isNull();
                 });
+    }
+
+
+    @Test
+    @DisplayName("카드 단추가 보낸 글은 Hermes 에 그대로 가고 저장한 질문에 카드 표시가 남는다")
+    void keepsCardContinuationMarkOnSavedQuestion() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        String text = "[네이버] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
+
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, true, event -> {
+        });
+
+        assertThat(stub().received().getFirst().input()).endsWith(text);
+        ChatMessage question = messages.findAll().stream()
+            .filter(message -> message.role() == MessageRole.USER)
+            .findFirst()
+            .orElseThrow();
+        assertThat(question.content()).isEqualTo(text);
+        assertThat(question.sentParts().parts()).singleElement()
+            .satisfies(part -> assertThat(part.card()).isTrue());
     }
 
 

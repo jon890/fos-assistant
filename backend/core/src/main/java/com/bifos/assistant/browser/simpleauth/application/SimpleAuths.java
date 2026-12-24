@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
@@ -74,6 +75,7 @@ public class SimpleAuths {
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
     private static final class Entry {
+        private final BrowserKey browserKey;
         private final Long userId;
         private final String site;
         private final SimpleAuthPlan plan;
@@ -100,8 +102,9 @@ public class SimpleAuths {
         private String notice;
 
 
-        private Entry(Long userId, String site, SimpleAuthPlan plan, Instant now) {
-            this.userId = userId;
+        private Entry(BrowserKey browserKey, String site, SimpleAuthPlan plan, Instant now) {
+            this.browserKey = browserKey;
+            this.userId = browserKey.userId();
             this.site = site;
             this.plan = plan;
             this.retainedAt = now;
@@ -124,13 +127,13 @@ public class SimpleAuths {
      * @param key 넘기기 공개 번호
      * @throws ApiException 닫힌 카드면 {@code CONVERSATION_NOT_FOUND}
      */
-    public SimpleAuthCardState view(Long userId, UUID key, String site, SimpleAuthPlan plan) {
+    public SimpleAuthCardState view(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan) {
         if (closed.containsKey(key)) {
             throw closedCard();
         }
         Entry entry = entries.get(key);
-        if (entry == null || !Objects.equals(entry.userId, userId)) {
-            return SimpleAuthAsks.form(site, plan, null, true, identities.target(userId, site).filter(target -> target.loginHost().equals(plan.host())).isPresent(), null);
+        if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
+            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isPresent(), null);
         }
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 마지막으로 알던 단계를 돌려준다
@@ -156,13 +159,13 @@ public class SimpleAuths {
      * @throws ApiException 닫힌 카드면 {@code CONVERSATION_NOT_FOUND}, 같은 카드에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 고를 칸의 값이 선택지에
      * 없으면 {@code VALIDATION_FAILED}
      */
-    public SimpleAuthCardState submit(Long userId, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId) {
+    public SimpleAuthCardState submit(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId) {
         try {
             if (closed.containsKey(key)) {
                 throw closedCard();
             }
-            Entry entry = entries.computeIfAbsent(key, ignored -> new Entry(userId, site, plan, clock.instant()));
-            if (!Objects.equals(entry.userId, userId) || !entry.lock.tryLock()) {
+            Entry entry = entries.computeIfAbsent(key, ignored -> new Entry(browserKey, site, plan, clock.instant()));
+            if (!Objects.equals(entry.userId, browserKey.userId()) || !entry.lock.tryLock()) {
                 throw BrowserLogins.busy();
             }
             try {
@@ -197,12 +200,12 @@ public class SimpleAuths {
      *
      * @return 요청했으면 참. 카드는 승인 기다림으로 뜬다
      */
-    public boolean auto(Long userId, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
-        if (identities.target(userId, site).filter(target -> target.loginHost().equals(plan.host())).isEmpty()) {
+    public boolean auto(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
+        if (identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isEmpty()) {
             return false;
         }
         try {
-            return submit(userId, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId).step() == Step.APPROVAL;
+            return submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId).step() == Step.APPROVAL;
         } catch (RuntimeException ex) {
             log.warn("saved identity auto request failed kind={}", ex.getClass().getSimpleName());
             return false;
@@ -247,19 +250,19 @@ public class SimpleAuths {
             }
             boolean usedSaved = opened.isPresent() && (kinds.stream().anyMatch(kind -> given.get(kind).isEmpty()) || given.get(SimpleAuthValues.APP).isEmpty());
             boolean fresh = !given.fields().isEmpty();
-            Optional<LoginTab> tab = driver.open(entry.userId, stuckTab).filter(open -> {
+            Optional<LoginTab> tab = driver.open(entry.browserKey, stuckTab).filter(open -> {
                 if (open.loginHost().equals(plan.host())) {
                     return true;
                 }
                 // 새로 연 문서가 다른 호스트로 옮겨 갔다. 값을 넣지 않고 닫는다
-                driver.close(entry.userId, open.tab(), Set.of());
+                driver.close(entry.browserKey, open.tab(), Set.of());
                 open.release().close();
                 return false;
             });
             // 인증 탭이 로그인 잠금을 쥔 뒤에 시도를 잡는다. 잠금이 있으면 끊기가 거절되므로, 여기서 쓸 수 있는 줄이면 넣는 동안 끊기지 않는다
             if (usedSaved && tab.isPresent() && !reserved(entry)) {
                 // 꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
-                release(entry.userId, tab.get(), true);
+                release(entry.browserKey, tab.get(), true);
                 identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
                 entry.missing = null;
                 entry.appMissing = true;
@@ -269,7 +272,7 @@ public class SimpleAuths {
             Optional<SimpleAuthRequested> requested = tab.flatMap(open -> requestOn(entry, open, app.get(), merged));
             if (requested.isEmpty()) {
                 // 새 문서에서 같은 화면을 만들지 못했다. 값을 넣지 않았거나 비웠고, 멈춘 탭의 원격 화면에서 사람이 한다
-                tab.ifPresent(open -> release(entry.userId, open, true));
+                tab.ifPresent(open -> release(entry.browserKey, open, true));
                 entry.step = Step.SCREEN;
                 entry.stuckTab = stuckTab;
                 finishSaved(entry, usedSaved, opened, false);
@@ -309,7 +312,7 @@ public class SimpleAuths {
 
     private Optional<SimpleAuthRequested> requestOn(Entry entry, LoginTab tab, String app, SimpleAuthValues values) {
         try {
-            return screens.request(entry.userId, tab, entry.plan, app, values);
+            return screens.request(entry.browserKey, tab, entry.plan, app, values);
         } catch (RuntimeException ex) {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
@@ -335,7 +338,7 @@ public class SimpleAuths {
     private void check(UUID key, Entry entry) {
         SimpleAuthWatch watch;
         try {
-            watch = screens.watch(entry.userId, entry.tab, entry.plan, entry.requested);
+            watch = screens.watch(entry.browserKey, entry.tab, entry.plan, entry.requested);
         } catch (RuntimeException ex) {
             log.warn("simple auth watch failed kind={}", ex.getClass().getSimpleName());
             watch = SimpleAuthWatch.WAITING;
@@ -365,7 +368,7 @@ public class SimpleAuths {
             entry.wipe();
             entry.notice = outcome == null ? null : outcome.notice().orElse(null);
             recordEnd(entry, true);
-            release(entry.userId, entry.tab, false);
+            release(entry.browserKey, entry.tab, false);
             entry.tab = null;
         }
         log.info("simple auth finished site={} outcome={}", entry.site, outcome);
@@ -378,7 +381,7 @@ public class SimpleAuths {
         entry.notice = "expired";
         entry.wipe();
         recordEnd(entry, false);
-        release(entry.userId, entry.tab, true);
+        release(entry.browserKey, entry.tab, true);
         entry.tab = null;
     }
 
@@ -406,9 +409,9 @@ public class SimpleAuths {
 
 
     /** 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫는다. 던지지 않는다. */
-    private void release(Long userId, LoginTab tab, boolean close) {
+    private void release(BrowserKey browserKey, LoginTab tab, boolean close) {
         try {
-            if (close && !screens.clearAndClose(userId, tab)) {
+            if (close && !screens.clearAndClose(browserKey, tab)) {
                 log.warn("simple auth tab close not confirmed");
             }
         } catch (RuntimeException ex) {
@@ -498,8 +501,8 @@ public class SimpleAuths {
 
 
     /** 사람이 이 카드에서 마지막으로 제출한 시각이다. */
-    public Optional<Instant> humanActivityAt(Long userId, UUID key) {
-        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).map(entry -> entry.humanActivityAt);
+    public Optional<Instant> humanActivityAt(BrowserKey browserKey, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, browserKey.userId())).map(entry -> entry.humanActivityAt);
     }
 
 

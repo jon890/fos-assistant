@@ -1,10 +1,10 @@
 # 답 중 보낸 글의 의도를 판단하는 판정 전용 profile 의 틀이다(docs/features/chat/mid-turn-message/design.md 의 「판정 profile」).
-# Control Plane 이 처음 판단할 때 대시보드 plugin 의 생성 감싸기에 kind: judge 를 보내 만든다. 모델은 만들 때 정한 값을 남긴다.
+# Control Plane 이 처음 판단할 때 대시보드 plugin 의 생성 감싸기에 kind: judge 를 보내 만든다. 실행마다 Control Plane 이 모델을 적어 보낸다.
 # 판단마다 새 session 으로 글만 받고, 도구, 기억, 스킬, MCP 를 쓰지 않는다.
 # 기본 제공자를 이름만 있는 fos-unselected 로 두는 까닭은 에이전트 profile 틀과 같다.
 model:
-  default: __MODEL__
-  provider: __PROVIDER__
+  default: fos-unselected
+  provider: fos-unselected
 providers:
   fos-unselected:
     # 듣는 곳이 없는 주소다. 모델 요청이 이리로 나가면 안 된다.
@@ -21,6 +21,10 @@ memory:
   memory_enabled: false
   user_profile_enabled: false
 mcp_servers: {}
+# 답 뒤에 혼자 도는 되돌아보기 호출을 끈다. 적지 않으면 켜진다.
+auxiliary:
+  background_review:
+    enabled: false
 agent:
   # x_search 는 어느 복합 toolset 에도 없어, 이 profile 범위에 xAI key 가 보이면 Hermes 가 따로 켠다. 판정 profile 이 늘 도구 없이 돌도록 끈다.
   disabled_toolsets: [memory, session_search, skills, context_engine, x_search]

@@ -38,10 +38,10 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserServiceGate implements BrowserServiceLink {
 
-    // 합성 문항 전용 동작과 확인 창 답하기가 없는 이미지로도 새로 켜거나 일반 자동 조작을 할 수 있다.
+    // 합성 문항과 사이트 표시, 확인 창 답하기 동작이 없는 이미지로도 새로 켜거나 일반 자동 조작을 할 수 있다.
     private static final Set<ServiceOperation> STARTUP = Set.copyOf(EnumSet.complementOf(
         EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_TOOL, ServiceOperation.EVALUATION_CLOSE,
-            ServiceOperation.SCREEN_DIALOG)));
+            ServiceOperation.LOGIN_SITE_DISPLAY, ServiceOperation.SCREEN_DIALOG)));
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
         BrowserUse.AUTOMATION, automation(),
         BrowserUse.HUMAN_SCREEN, Set.of(ServiceOperation.SCREEN_STREAM),

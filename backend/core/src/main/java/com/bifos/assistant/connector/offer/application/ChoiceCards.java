@@ -188,7 +188,9 @@ class ChoiceCards {
                 unsettled.forEach(consent -> consents.addObject().put("consentId", consent.id().toString()).put("store", consent.store())
                     .put("coupon", consent.coupon()).put("state", consent.state().name()));
             }
-            instruction = "결제나 포인트 사용 없이 이 구성의 조건만 읽고 purchase_preview_report로 보고한다. 실제 주문 수량을 읽고, 확인한 옵션을 받은 options 이름에 대응시켜 보고한다. "
+            instruction = "결제나 포인트 사용 없이 이 구성의 조건만 읽고 purchase_preview_report로 보고한다. "
+                + "이 판매처에 광고 알림 동의만으로 받는 쿠폰이 있으면 도구 설명의 consent 순서대로 먼저 받는다. consents에 있는 동의는 화면에 단추가 남아 있어도 다시 시도하거나 누르지 않고, 결과만 확인해 그 번호로 갱신한다. "
+                + "실제 주문 수량을 읽고, 확인한 옵션을 받은 options 이름에 대응시켜 보고한다. "
                 + "선택과 일치하는지 확인하고 맞지 않으면 바로잡아 다시 읽는다. 실제 할인 전 상품 합계와 포인트 차감 전 주문 합계를 모두 읽어 후보 가격에서 할인 금액을 두 번 빼지 않는다. 읽지 못한 금액은 비우고 ready=false와 failureReason으로 보고한다."
                 + ("BUY".equals(listing.scope()) ? " 보고하기 전에 이번 요청과 기억에서 결제 카드 순서와 포인트 선호를 찾아 도구 설명대로 preferred를 정하고, 읽은 적립은 rewards로 보낸다. 카드나 포인트를 대화로 묻지 않는다." : "");
         } else {

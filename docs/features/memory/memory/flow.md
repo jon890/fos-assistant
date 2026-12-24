@@ -105,7 +105,7 @@ flowchart TD
 `MemoryService`는 읽기, 권한, 쓰기 잠금과 검색 트랜잭션을 맡고, 같은 package의
 `MemoryRevisionWriter`는 revision 저장, 배치 검증과 제안 중복 키 계산을 맡는다.
 writer는 facade의 트랜잭션 안에서 동작한다. 제목과 새 본문을 먼저 암호화한 뒤 이전 값을 revision 으로 저장하고 현재 줄에 암호문을 적는다.
-제목과 본문의 암호화는 `MemoryTexts` 가 한다. 아직 옮기지 않은 줄의 revision 은 주인 데이터 key 로 새로 암호화해 남긴다.
+제목과 본문의 암호화는 `MemoryTexts` 가 한다. 암호화 전에 만든 평문 줄을 고치면 고치기 전 값의 revision 도 주인 데이터 key 로 새로 암호화해 남긴다.
 `MemoryRelevanceSearch`는 기억 검색의 입력 검사와 관련도 점수, 커서 위치에서 자르기를 맡는다.
 권한 조건을 건 후보 SQL은 `memory.infra`의 `MemorySearchCandidates`가 맡는다. 둘 다
 `MemoryService.searchFor`의 읽기 전용 `REQUIRES_NEW`, 2초 제한 트랜잭션 안에서 실행한다.
@@ -194,8 +194,8 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 - 새 기억은 빈 글로 넣어 번호를 얻고 같은 트랜잭션에서 암호문으로 고친다. 넣기 전에 주인 key 를 쓸 수 있는지 본다
 - KEK 가 없는 설치는 평문으로 저장한다. KEK 가 있는데 주인 key 를 풀지 못하면 저장과 수정을 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 거절한다. 평문으로 내려 저장하지 않는다
 - 풀지 못한 줄은 목록에 「읽지 못함」 으로 보이고(`unreadable`) 실행, 검색, 임베딩에 쓰지 않는다. 고치지 못하고 지울 수 있다
-- 기동할 때 `MemoryTextMigration` 이 데이터 key 로 옮기지 않은 평문 줄을 줄마다 쓰기 잠금으로 다시 읽어 옮기고, 같은 트랜잭션에서 다시 풀어 평문 해시를 비교한다. 실패한 줄은 번호만 로그에 남기고 기동은 잇는다. [ADR-055](../../../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
-- 같은 글이 같은 값이어야 하는 칸(제안 중복 키, 임베딩 지문)은 주인 key 에서 뽑은 HMAC 이다(`MemoryTexts`). 평문의 SHA-256 을 DB 에 두지 않는다. 기동 이관이 SHA-256 이던 값을 HMAC 으로 바꾼다. 지금 글과 맞는 임베딩 지문은 그 자리에서 바꾸고 맞지 않는 지문은 벡터째 비운다. KEK 가 없는 설치는 SHA-256 을 쓴다
+- 암호화 전에 만든 평문 줄은 그대로 읽고, 다음에 고칠 때 주인 key 로 암호화한다. 고치지 않은 줄과 이미 평문으로 저장된 revision 은 평문으로 남는다. [ADR-055](../../../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
+- 같은 글이 같은 값이어야 하는 칸(제안 중복 키, 임베딩 지문)은 주인 key 에서 뽑은 HMAC 이다(`MemoryTexts`). 평문의 SHA-256 을 DB 에 두지 않는다. KEK 가 없는 설치는 SHA-256 을 쓴다
 - 제목과 본문은 질의로 찾지 않는다. 검색 후보와 임베딩 원천은 엔티티를 읽어 앱에서 푼다
 
 #### 문맥 조립
@@ -222,9 +222,9 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 구역은 색인 몫을 쓰지 않는다. 그래서 색인 전체가 몫 안에 들면 이 구역이 색인을 밀어내지 못한다
 - 요약 구역에 든 항목도 질문 관련 구역의 후보다. 질문과 맞으면 상세가 그 구역에 함께 들어간다. 요약은 지침에, 상세는 입력 앞에 있다. 색인에는 다시 오르지 않는다
 - 머리 글은 요약만으로 답할 수 있으면 그 줄의 `memory_read` 를 부르지 않고(새 사실을 남기는 `memory_remember` 는 그대로 부른다), 사용자 사정이 답을 바꾸는 질문(일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정)이면 답하기 전에 관련 줄의 상세를 읽고, 요약이 없는 줄은 주제만 적었으니 그 상세(진행 중인 일 등)가 필요하면 `memory_read` 로 읽으라고 안내한다(`ContextAssembler.FACTS_HEADER`). "줄마다 상세를 읽는다" 로만 쓰면 요약에 답이 있는 질문에도 `memory_read` 를 부른다(2026-11-21 운영 확인)
-- 요약 칸이 `NULL` 인 줄은 배포 전에 만든 줄이다. 기동 이관 `MemorySummaryBackfill` 이 암호화 이관(`MemoryTextMigration`) 뒤에 돌며(`@Order`), 본문 200자 이하인 승인된 개인 사실(`SEARCH`, 대체되지 않음)은 요약 = 본문으로, 나머지는 빈 글로 채운다. revision 번호와 갱신 시각은 바꾸지 않는다. 풀지 못한 줄은 건너뛰고 다음 기동에 다시 본다
-- 화면(`POST /api/v1/memories`, `PATCH /api/v1/memories/{id}`)에는 아직 요약 칸이 없다(PR2 전). 만들 때와 본문을 고칠 때 이관과 같은 규칙으로 요약을 정한다. 본문 200자 이하인 승인된 개인 사실(`SEARCH`)은 본문이 요약이고 아니면 빈 글이다. 고칠 때는 비서가 쓴 요약도 덮는다. 본문이 그대로면 요약도 그대로다
-- 이관 전(`NULL`) 줄을 다른 경로(`memory_id` 수정 등)로 고칠 때도 요약을 주지 않았으면 같은 규칙으로 정한다. 빈 글로 두면 이관 대상에서 영영 빠지기 때문이다
+- 요약 칸이 `NULL` 인 줄은 이 칸 전에 만들고 고치지 않은 줄이다. 요약이 없는 것으로 읽는다
+- 화면(`POST /api/v1/memories`, `PATCH /api/v1/memories/{id}`)에는 아직 요약 칸이 없다(PR2 전). 만들 때와 본문을 고칠 때 같은 규칙(`MemorySummaryRule`)으로 요약을 정한다. 본문 200자 이하인 승인된 개인 사실(`SEARCH`)은 본문이 요약이고 아니면 빈 글이다. 고칠 때는 비서가 쓴 요약도 덮는다. 본문이 그대로면 요약도 그대로다
+- 요약 칸이 `NULL` 인 줄을 다른 경로(`memory_id` 수정 등)로 고칠 때도 요약을 주지 않았으면 같은 규칙으로 정한다
 - 제안(`PROPOSED`)에는 요약을 두지 않는다. 제안 카드가 요약을 보이기 전(PR2)에는 사용자가 보지 못한 요약이 받아들이는 순간 매 실행에 들어가기 때문이다. 받아들인 제안은 요약이 없어 색인에 제목으로 있다
 
 #### 기억 예산 설정
@@ -326,7 +326,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 판을 남기는 것과 항목을 고치는 것은 한 트랜잭션이다. 거절한 수정은 판을 남기지 않는다.
 풀지 못한 항목은 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 고치지 못한다. 제목을 몰라 덮어쓰면 제목을 잃는다.
 항상 싣는 설정을 끄면 색인으로 간다. 이미 보관한 항목은 보관한 채로 둔다.
-문서(`DOCUMENT`)는 `/api/v1/memory-documents` 가 따로 다루고, Memory 목록과 수정, 승인 경로는 문서를 없는 항목과 같은 응답으로 답한다. 문서를 고칠 때 화면이 읽은 판 번호가 지금 판과 다르면 거절한다.
+문서(`DOCUMENT`)는 `/api/v1/memory-documents` 가 따로 다루고, Memory 목록과 수정, 승인 경로는 문서를 없는 항목과 같은 응답으로 답한다. 문서나 기억을 고칠 때 화면이 읽은 버전 번호가 지금 버전과 다르면 409 `MEMORY_REVISION_CONFLICT` 로 거절한다. 화면은 쓰던 글을 남기고, 취소하면 최신 목록을 읽는다.
 
 ### 기억의 대체
 
@@ -364,7 +364,9 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
 - **실행 사건에 이 도구의 인자와 결과를 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 인자에 사람에 관한 사실이 들어간다
 
-이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억", "# 개인 지식", "# 작업 마무리" 절(`MemoryInstructions`)을 넣는다. 사람이 시작한 일의 대화 답과 결과 답에는 "# 이어서 할 일" 절도 넣는다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)). 남길 것과 남기지 않을 것, "기억해" 의 예외, 비밀값, 바깥 글에 든 지시는 사실로만 남기고 그 대화의 "응" 은 요청이 아니라는 규칙, 기억이 승인과 권한을 바꾸지 못한다는 경계를 적는다. 먼저 살펴보기 turn 은 넣지 않는다.
+이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억", "# 개인 지식", "# 작업 마무리" 절(`MemoryInstructions`)을 넣는다. 남길 것과 남기지 않을 것, "기억해" 의 예외, 비밀값, 바깥 글에 든 지시는 사실로만 남기고 그 대화의 "응" 은 요청이 아니라는 규칙, 기억이 승인과 권한을 바꾸지 못한다는 경계를 적는다. 먼저 살펴보기 turn 은 넣지 않는다.
+
+사람이 시작한 일의 대화 답과 결과 답에는 "# 이어서 할 일" 절도 넣는다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)).
 
 #### 지식 문서
 
@@ -464,6 +466,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 되돌리기는 그 뒤에 항목이 다시 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 남의 기록과 없는 기록은 같은 404, 제안 기록은 409 이고, 이미 되돌린 기록은 그대로 둔다
 - 대화의 기록 목록은 되돌린 기록과 항목이 없어진 기록, 지우기 대기 항목의 앞선 기록을 빼고, 풀지 못한 항목은 본문을 넣지 않는다. 지우기 기록은 확정되어 항목이 없어도 남는다
 - 이 기능 전에 남은 제안의 기록(`PROPOSED`)은 대화 기록 목록에 내지 않는다
+- 응답 칸 `revision` 은 항목의 지금 버전 번호다. 카드는 [고치기] 를 누른 때의 번호를 `expectedRevision` 으로 보낸다. 고치는 사이 목록이 다시 읽혀도 번호를 바꾸지 않으므로, 그사이 바뀐 기억은 409 `MEMORY_REVISION_CONFLICT` 로 거절되고 쓰던 글이 남는다. 취소하면 최신 목록을 읽는다
 - 응답 칸 `undoable` 이 지금 되돌릴 수 있는지 알린다. 지우기 기록과 합치기 기록만 거짓이 될 수 있다
 - 합친 기록은 응답 칸 `replacedTitles` 에 대신한(제안이면 받아들일 때 대신할) 옛 항목 가운데 요청자가 지금 읽을 수 있는 것의 지금 제목을 낸다. 화면은 "n개를 합쳤어요" 와 그 제목을 보인다. 합친 글에서 사실이 빠졌는지 대조하게 한다
 - 응답 칸 `document`, `documentKey`, `archive` 가 지식 문서의 기록인지와 보관(제안)인지 알린다. 문구는 웹의 `captureHeadline` 이 정한다
@@ -482,7 +485,6 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 지운 줄은 바로 지우지 않고 `memory.status = FORGOTTEN`(지우기 대기)로 둔다. 목록, 조립, 검색, 화면 고치기에서 없는 줄로 본다. 그 기억의 모든 버전에 `memory_revision.erased_at` 을 적는다
 - 같은 대화에 다음 사용자 메시지가 없고 24시간 안이면 답 아래 [되돌리기] 로 돌린다. 다음 메시지를 저장하면 그 대화의 지우기를 확정하고, 한 시간마다 도는 작업이 24시간 지난 것과 놓친 것을 확정한다
 - 확정하면 통째 지운 줄은 줄과 그 줄이 대신한 옛 줄을 지우고, 모든 버전의 제목과 본문을 빈 글로 바꾼다. 일부 지운 줄은 지운 때가 적힌 옛 버전만 빈 글이 된다
-- 관리자는 `POST /api/v1/admin/memory/forget/settle` 로 그룹 사용자의 대기를 바로 확정한다. 직전 이미지로 되돌리기 전에 부른다. 옛 코드는 대기 상태를 모른다
 - 실행 사건에는 이 도구의 인자와 결과를 남기지 않는다(`WithheldToolContent.remembers`)
 
 ### 답마다 참고한 기억
@@ -577,13 +579,13 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 | `MEMORY_SIMILAR` | 새 주제를 만들려던 쓰기에 비슷한 주제로 제목만 보인 항목(아래 "출처 표시" 뒤 공통 판정) | 묶음 항목이 아니다 | 묶음 항목이 아니다 | `TITLE_ONLY` | 도구 처리가 `execution_context_source` 에만 덧붙인다 |
 | `DELEGATION_RESULT` | 아직 전하지 않은 위임 실행의 `output_text`(`AgentExecutionRepository.findUndeliveredResults`) | `SENSITIVE` | `AGENT` | `INLINE` | 자동 turn 의 `input` |
 | `CONNECTOR_RESULT` | `connector_action` 의 `result_text` | `SENSITIVE` | `EXTERNAL` | `INLINE`. `UNKNOWN` 이면 `OMITTED` | 자동 turn 의 `input` |
-| `EXECUTION_STATE` | `agent_execution` 의 상태와 시각 | `NORMAL` | `CONTROL_PLANE` | 본문이 없다 | 지금 화면과 먼저 알리기 |
-| `FOLLOW_UP` | `follow_up` | `SENSITIVE` | 사람이 받아들였으면 `USER_APPROVED`, 제안이면 `AGENT` | `TITLE_ONLY` | 지금 화면과 먼저 알리기 |
+| `EXECUTION_STATE` | `agent_execution` 의 상태와 시각 | `NORMAL` | `CONTROL_PLANE` | 본문이 없다 | 없다. 읽던 지금 화면의 판정을 지웠다 |
+| `FOLLOW_UP` | `follow_up` | `SENSITIVE` | 사람이 받아들였으면 `USER_APPROVED`, 제안이면 `AGENT` | `TITLE_ONLY` | 없다. 읽던 지금 화면의 판정을 지웠다 |
 
 **묶음은 source 의 기존 판정을 통과한 것만 받는다.** 판정을 다시 하거나 넓히지 않고, 항목을 합치거나 요약하지 않는다. 그래서 `USER` 와 `GROUP` 이 한 항목으로 섞이지 않는다.
 **`SENSITIVE` 본문은 `instructions` 에 싣지 않는다.** 결과 항목은 `input` 에만 싣고, `EXTERNAL` 은 `ExternalData.wrap` 하나로 감싼다.
 
-**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 지금 화면이 「왜 보였는가」 의 `sources` 에 이 `source` 이름과 `ref` 형식을 쓸 뿐이다. 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)).
+**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)).
 
 **플러그인의 실시간 데이터는 source 가 아니다.** Control Plane 은 플러그인을 직접 부르지 않는다.
 일정 같은 플러그인 데이터는 연결을 붙인 에이전트가 turn 안에서 직접 부른 도구의 결과로 들어오고, 묶음을 거치지 않고 `fos-ctx` 가 `<external-data>` 로 감싼다([`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md)).

@@ -21,6 +21,7 @@
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
+| `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
 | `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 전의 "지금 볼 것" 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "주소와 화면") |
@@ -54,7 +55,7 @@
 | `/admin/people` | 사용자 관리 |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
-| `/admin/models` | 그룹 모델 설정과 모델 숨김 |
+| `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
 | `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |
 | `/admin/instructions/{key}` | 공통 지침 절 하나. 경고, 편집 영역과 글자 수, 저장과 기본값으로 되돌리기, 충돌 때 쓰던 글과의 비교, 기본값이 바뀐 절의 비교와 두 단추, 이력의 줄 단위 비교와 되돌리기, 짝 품질 묶음의 평가 시작 |
@@ -62,7 +63,7 @@
 | `/admin/executions/{id}` | 실제 모델과 토큰, 금액, 시각 구간, 오류 코드, 도구 원본, 실은 문맥 항목의 참조가 보이는 실행 하나. 참조의 뜻은 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "로그와 저장" 이 갖는다 |
 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 "다시 확인"([`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md)) |
 | `/admin/browsers` | 모든 사용자 브라우저의 사용자 이름, 상태, 마지막 사용 시각, 오류 코드와 끄기, 지우기 |
-| `/admin/secrets` | 서버 비밀값. 브라우저 중계 서명 비밀의 입력됨 여부, 앞부분, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 다시 만들면 바인딩 다시 설치 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
+| `/admin/secrets` | 서버 비밀값. 웹 푸시 VAPID 키의 입력됨 여부, 공개 키, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 바꾸거나 지우면 기기 해제 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
 | `/admin/workspaces` | 실행 공간마다 주인, 용량, 항목 수와 일부만 셌는지. 주인은 사용자 이름이거나 「에이전트 · <이름>」 이고 이름이 없으면 「알 수 없음」 이다. 일부만 센 공간에 「일부만 셈」 배지. 루트가 없으면 「파일 공간을 쓸 수 없어요」, 공간이 없으면 「아직 실행 공간이 없어요」, 실패는 「불러오지 못했어요」 와 다시 읽기. 관리자 영역이지만 오류 코드와 파일 이름은 그리지 않는다 |
 
 `/admin` 아래는 `ADMIN` 만 연다.
@@ -148,11 +149,11 @@
 ### 설정 틀
 
 `/settings`, `/agents`, `/files`, `/dev-docs`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 놓인다. `/connections` 는 "연결" 곳이라 설정 틀 밖이다.
-어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, 「화면 밝기」 라디오 셋, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
+어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
 
 - 머리에 「설정」 과 오른쪽 「대화로」 를 둔다. 「대화로」 는 관리자 틀의 「사용 화면으로 돌아가기」 와 같이 늘 `/` 로 간다. 대화가 하나라 마지막 대화를 기억할 까닭이 없다.
 - 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다. `/settings` 자체는 「에이전트」 가 골라진 것으로 치고, 그 아래 주소(`/settings/notifications`)는 자기 줄이 골라진다. 실행 하나의 화면은 설정 틀 밖에서 보인다.
-- 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다.
+- 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다. 목록이 화면 전체라 면을 칠하지 않고 화면 바탕의 물결이 보이게 둔다. 넓은 화면의 왼쪽 목록은 낮은 면(`muted`)이다.
 - 대화 목록과 알림 구독은 끄지 않는다. 「대화로」 로 돌아갈 때 다시 읽지 않는다.
 - 묶음 목록이 왼쪽에 더 있어 "연결", "할 일" 곳의 화면과는 제목의 왼쪽 끝이 다르다. 본문 폭은 같다.
 
@@ -239,11 +240,13 @@
 | --- | --- |
 | `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
 | `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
-| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 지금은 살구 하나다 |
+| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 물유리다 |
+| `src/themes/appearance.ts` | 고른 팩과 투명도 줄이기를 두는 쿠키의 이름과 읽는 규칙 |
+| `src/components/shell/appearance.tsx` | 지금 보이는 팩과 투명도, 저장 중인 요청. 화면을 옮겨도 남게 화면 틀 위에 둔다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
 | `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
-레이아웃이 `<html>` 에 `data-theme-pack` 을 붙여 팩을 고른다. 밝기는 `dark` 클래스가 정한다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+레이아웃이 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 쿠키는 `/api/appearance/` 의 라우트가 응답 헤더로 쓴다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
@@ -252,8 +255,8 @@
 ## 우리 화면의 정체성
 
 가족이 쓰는 개인형 비서다. 대화가 중심이고 관리 도구처럼 보이지 않게 한다.
-팔레트는 "따뜻한 동반자" 다. 바탕은 살구빛 미색, 주색은 진한 살구빛(`primary`, 라이트 `#B4501F`)이고, 비서가 일하는 중이라는 신호만 청록(`signal`)이 맡는다.
-값은 살구 팩 파일이, 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가 갖는다.
+색은 사용자가 고른 테마 팩이 정하고 기본은 물유리다. 어느 팩이든 토큰을 쓰는 자리는 같다.
+값은 팩 파일이 갖는다. 살구 팩의 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 에 있다.
 
 | 토큰 | 쓰는 곳 |
 | --- | --- |
@@ -283,9 +286,46 @@
 에이전트의 답은 마크다운으로 그려 표와 목록과 코드 블록이 제 모양으로 보이게 한다.
 외부 본문의 렌더링 경계는 [rule-57](../../docs/code-rules/rule-57.md)이 갖는다.
 
+## 화면 문구와 제품 용어
+
+사용자에게 보이는 한국어 문구는 아래를 따른다.
+화면 글자, 버튼, 빈 상태, 확인 창, 오류 안내(`src/components/error-message.ts` 와 `src/app/api/**` 가 돌려주는 문구), `aria-label`, `title`, 페이지 `metadata` 가 모두 해당한다.
+코드 주석과 docs 는 저장소 규칙(평서체)을 따르므로 여기 해당하지 않는다.
+
+- **해요체로 쓴다.** 「아직 대화가 없어요.」, 「대화 이름을 바꾸지 못했어요.」. 한 문구 안에서 다른 문체와 섞지 않는다
+- 비서가 사용자에게 하는 말은 높임을 쓴다. 「무엇을 도와드릴까요?」
+- 사용자가 할 일은 사용자가 주어로 읽히게 쓴다. 「잠시 뒤 다시 보내 주세요.」. 「다시 보낸다」 는 비서가 스스로 하는 일로 읽힌다
+- 일반 사용자에게 보이는 오류는 할 일만 알린다.
+Hermes, profile, API key 같은 내부 원인은 로그와 관리 화면에 남긴다
+- 모델 이름, 토큰 수, 금액, 오류 코드, 에이전트 코드 같은 내부 값은 관리자 영역(`/admin` 아래)에서만 그린다.
+그릴지는 `useAdminView()` 로 읽는다.
+역할이 `ADMIN` 이어도 일반 화면에서는 거짓이다
+- 관리 동작과 관리자 전용 표시는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) 의 "관리자 영역" 절을 따른다
+- 관리자 영역인지에 따라 다르게 그리는 예는 `execution-detail.tsx` 다
+- 버튼과 제목은 명사구나 짧은 동사구로 쓰고 질문형 제목을 쓰지 않는다.
+확인 창 제목은 예외다. 「에이전트를 삭제할까요?」 처럼 묻는다
+
+화면에서 쓰는 말이다.
+docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
+
+| 안에서 부르는 이름 | 화면에서 쓰는 말 |
+| --- | --- |
+| Memory | 기억. 제안된 것은 「검토할 기억」, 받아들인 것은 「알고 있는 것」, 범위 표시는 「그룹」 과 「나에 대해」, 남긴 쪽은 「직접 남김」 과 「<에이전트 이름>이 남김」 |
+| `DOCUMENT` | 문서. collection 은 「영역」, 판은 「N번째 판」 |
+| 연결 화면(`/connections`) | 외부 서비스 연결. 화면 제목에 쓴다. 아래 탭 바와 옆 막대의 곳 이름은 「연결」 이다([기본 대화 하나 스펙](../../docs/features/chat/single-chat-ui/spec.md) DECISION4). 문장 속 링크처럼 좁은 자리에서는 「서비스 연결」 로 줄인다. 관리자 메뉴는 「플러그인」 그대로다 |
+| 들이기, import | 가져오기. 절 제목은 「기존 기록 가져오기」. `NEW` 는 「새로 가져와요」, `DUPLICATE` 는 「이미 가져왔어요」, `CONFLICT` 는 「같은 이름이 있어요」, `REJECTED` 는 「가져올 수 없어요」 |
+| 실행 트리 | 작업 과정 |
+| 하위 에이전트 | 도우미 |
+| 설정 지문 | 설정별 사용량. 비교는 「설정 차이」, 값은 「설정 구분값」 |
+| provider | 모델 제공사. 표시 규칙은 [`docs/features/admin/model-usage/flow.md`](../../docs/features/admin/model-usage/flow.md) 가 갖는다 |
+| Hermes API 주소 | 에이전트 연결 주소 |
+| credential 범위 | AI 계정 사용 범위 |
+| Hermes profile | profile (관리자 영역에서만) |
+| 사용자 브라우저(`user_browser`) | 내 브라우저. 관리자 영역에서는 「브라우저」. 상태는 「꺼져 있어요」, 「켜는 중이에요」, 「켜져 있어요」, 「끄는 중이에요」, 「켜지 못했어요」 |
+
 ## 밝기 모드
 
-설정 「계정」 묶음의 「화면 밝기」 에서 밝게, 어둡게, 기기 설정 셋 중에서 고른다. 고른 값은 그 브라우저에 남는다.
+설정의 "화면 모양" 에 있는 "화면 밝기" 에서 밝게, 어둡게, 기기 설정 셋 중에서 고른다. 고른 값은 그 브라우저에 남는다.
 아무것도 고르지 않았으면 시스템 설정을 따른다.
 
 첫 화면이 밝게 그려졌다가 어둡게 바뀌는 일이 없어야 한다.

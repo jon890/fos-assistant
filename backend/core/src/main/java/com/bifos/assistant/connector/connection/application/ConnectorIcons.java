@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

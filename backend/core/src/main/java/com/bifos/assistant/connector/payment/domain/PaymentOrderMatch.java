@@ -185,9 +185,10 @@ public final class PaymentOrderMatch {
      * 판정 모델에 줄 이 결제의 기대값이다. 첫 제출 시각({@code since})과, 이번 결제로 들어갔을 수 있는 주문들이다. 인증 묶음은 승인값마다, 주문서 묶음은 처음과
      * 지금 주문서 요약, 마지막 선택은 시도마다 하나다.
      *
+     * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
      * @param zone 시각을 사람이 읽는 시간대로 적는 서비스 시간대
      */
-    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, ZoneId zone) {
+    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, ZoneId zone) {
         List<Map<String, Object>> orders = new ArrayList<>();
         // 목록의 자리로 번호를 매긴다. 판정 답의 matchedOrder 가 이 번호다
         switch (flow.kind()) {
@@ -208,6 +209,9 @@ public final class PaymentOrderMatch {
         }
         for (int i = 0; i < orders.size(); i++) {
             orders.get(i).put("order", i + 1);
+            if (i < sites.attempts().size() && !sites.attempts().get(i).isEmpty()) {
+                orders.get(i).put("site", sites.attempts().get(i));
+            }
         }
         Map<String, Object> expected = new LinkedHashMap<>();
         expected.put("kind", flow.kind().name());

@@ -1,12 +1,14 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.user.application.SiteNotices;
 import java.util.ArrayList;
@@ -27,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 유지를 켠 사이트 가운데 사용자에게 처음인 사이트만 사이트마다 한 줄로 붙이고, 같은 트랜잭션에서 사용자 줄의 {@code site_notices.keep} 에 적는다. 사람이
  * 없는 실행이면 약관으로 AI 접속을 금지한 사이트의 안내도 같은 방식으로 붙이고 {@code site_notices.terms} 에 적는다.
  *
- * <p>범위는 시간이 아니라 실행으로 정한다. 대부분은 이번 실행 하나이고, 로그인 이어 가기는 카드를 띄운 실행을, 하위 작업 결과 전달은 결과를 전하는 실행을
- * 더한다. 예약 작업의 "알릴 것 없음" 답에는 붙이지 않고 적지도 않는다.
+ * <p>범위는 시간이 아니라 실행으로 정한다. 대부분은 이번 실행 하나이고, 로그인 이어 가기는 카드를 띄운 실행을, 맡긴 결과 전달은 결과를 낸 실행을
+ * 더한다. 일의 결과를 전하거나 바로 받아 간 답은 그 일의 모든 하위 작업 실행을 더한다. 예약 작업의 "알릴 것 없음" 답에는 붙이지 않고 적지도 않는다.
  */
 @Slf4j
 @Service
@@ -44,6 +46,8 @@ public class AnswerSiteNotices {
     private final TaskKnowledgeTrail visits;
     private final ServicePlaybooks playbooks;
     private final PurchaseRequests purchases;
+    private final ResultDeliveryReads deliveries;
+    private final SubtaskExecutionRepository subtaskExecutions;
 
 
     /**
@@ -85,7 +89,8 @@ public class AnswerSiteNotices {
         }
         List<String> lines = new ArrayList<>();
         for (String site : notices.addKeep(userId, sites)) {
-            lines.add(LoginSites.name(site) + KEEP_LINE);
+            // 이 줄은 비서 답에 저장되고 답장 인용으로 모델에 다시 들어간다. 사이트가 밝힌 이름은 넣지 않는다.
+            lines.add(LoginSites.withAddress(LoginSites.name(site), site) + KEEP_LINE);
         }
         return lines;
     }
@@ -127,13 +132,17 @@ public class AnswerSiteNotices {
 
 
     /** 이 답이 결과를 전하는 실행이다(설계 「답 끝 안내 줄」 의 범위 표). */
-    static Set<Long> scope(TurnIntent intent, Long executionId) {
+    private Set<Long> scope(TurnIntent intent, Long executionId) {
         Set<Long> scope = new LinkedHashSet<>();
         scope.add(executionId);
         if (intent instanceof TurnIntent.LoginContinuation continuation && continuation.originExecutionId() != null) {
             scope.add(continuation.originExecutionId());
         }
         scope.addAll(OpenWorkInstructions.deliveredExecutions(intent));
+        if (intent instanceof TurnIntent.DelegationResults) {
+            deliveries.workOfAttempt(executionId).map(subtaskExecutions::findWorkRunIds).ifPresent(scope::addAll);
+        }
+        scope.addAll(subtaskExecutions.findReceivedWorkRunIds(executionId));
         return scope;
     }
 }

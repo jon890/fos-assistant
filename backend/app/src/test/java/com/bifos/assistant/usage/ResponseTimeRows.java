@@ -124,6 +124,20 @@ final class ResponseTimeRows {
     }
 
 
+    /** 걸린 시간이 있는 끝난 도구 줄이다. {@code durationMs} 가 null 이면 시간을 모르는 호출이다. */
+    void toolTime(Long executionId, Long durationMs, String errorType) {
+        tool(executionId, "TOOL_COMPLETED", "terminal", null, errorType, null);
+        Integer sequence = jdbc.queryForObject("SELECT MAX(sequence) FROM execution_event WHERE execution_id = ?", Integer.class, executionId);
+        jdbc.update("UPDATE execution_event SET duration_ms = ? WHERE execution_id = ? AND sequence = ?", durationMs, executionId, sequence);
+    }
+
+
+    /** 이미 적은 왕복 줄에 추론, 캐시 쓰기 토큰과 도구 설명 읽기 수를 적는다. */
+    void extras(Long executionId, int sequence, String json) {
+        jdbc.update("UPDATE execution_event SET detail = ? WHERE execution_id = ? AND sequence = ?", json, executionId, -sequence);
+    }
+
+
     /** 이미 묶음에 넣은 사람이 보낸 turn 이다. 시각은 시작부터의 초로 준다. 빈 시각은 음수로 준다. */
     Long settled(Long userId, String kind, String tier, int seqAll, Integer seqTier, Instant startedAt, long displaySeconds,
         long answerSeconds, long doneSeconds, String outcome, String prepJson) {

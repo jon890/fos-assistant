@@ -64,6 +64,7 @@ export function useConversationSend({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
+    card = false,
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
     if (
@@ -110,6 +111,19 @@ export function useConversationSend({
         senderName: null,
         attachments,
         reply,
+        // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다
+        ...(card
+          ? {
+              parts: [
+                {
+                  pendingId: 0,
+                  length: text.length,
+                  sentAt: new Date().toISOString(),
+                  card,
+                },
+              ],
+            }
+          : {}),
       },
     ]);
     const restoreFailedMessage = () => {
@@ -221,9 +235,7 @@ export function useConversationSend({
       if (
         code === "CONVERSATION_BUSY" &&
         goneDropper.ids().length === 0 &&
-        (!reply ||
-          reply.cardAnswer === true ||
-          reply.planChoices !== undefined) &&
+        (!reply || reply.cardAnswer === true || reply.planEdit !== undefined) &&
         conversationIdRef.current !== null
       ) {
         // 띄운 말풍선은 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 뺀다. 말풍선이 사라졌다 다시 생기지 않는다(instant-bubble 스펙 DECISION18).
@@ -239,7 +251,9 @@ export function useConversationSend({
             queueSourceOf(replacementText),
             adopt,
             reply ? reply.messageId : null,
-            reply?.planChoices?.(),
+            reply?.planEdit?.(),
+            undefined,
+            card,
           )
         ) {
           queuedInstead = true;
@@ -317,10 +331,9 @@ export function useConversationSend({
             agentCode,
             attachmentIds: goneDropper.ids(),
             reply: reply ? replyRequestOf(reply) : null,
-            // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
-            ...(reply?.planChoices === undefined
-              ? {}
-              : { planChoices: reply.planChoices() }),
+            // 계획 카드의 「고칠게요」 를 누른 계획의 일 번호와 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
+            ...reply?.planEdit?.(),
+            ...(card ? { card } : {}),
           });
         } catch {
           // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.

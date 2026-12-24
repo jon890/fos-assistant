@@ -3,10 +3,17 @@ package com.bifos.assistant.proactive.check.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 아침 브리핑 지시가 새 소식을 다음 일로 잇는 질문을 쓰기로 바꾸지 않는지 본다. */
 class ProactiveCheckInstructionsTest {
@@ -50,6 +57,16 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
+    @DisplayName("멈춘 일이 있으면 브리핑 지시는 자리의 주소를 사용자에게 보이는 줄에 그대로 옮기라고 한다")
+    void briefingCopiesAddressIntoTheNote() {
+        Stop stop = new Stop("r1", "장보기", "네이버 (naver.com) 로그인", Instant.EPOCH, true, List.of("action:r1"), "action:r1", 1L, null);
+        String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY.withStops(List.of(stop)));
+
+        assertThat(rules).contains("멈춘 자리에 이름과 주소가 함께 있으면 그 괄호 안의 주소도 note 에 그대로 옮겨 적고, 주소만 있으면 주소만 적는다.");
+    }
+
+
+    @Test
     @DisplayName("제안 지시의 예시 블록은 서버 해석으로 읽혀 카드가 남는다. 예시가 옛 꼴이면 모델이 따라 써 모든 카드가 버려진다")
     void suggestExampleBlockParses() {
         String rules = ProactiveCheckInstructions.TASK_SUGGEST_RULES;
@@ -63,6 +80,51 @@ class ProactiveCheckInstructionsTest {
             assertThat(card.readIds()).isNotEmpty();
         });
         assertThat(read.skipped()).isNotEmpty();
+    }
+
+
+    @Test
+    @DisplayName("예약 카드 지시의 예시 카드는 서버 해석으로 읽혀 부탁 번호 셋이 남고 근거 칸은 비어 있어도 받는다")
+    void repeatExampleCardParses() {
+        String rules = ProactiveCheckInstructions.REPEAT_RULES;
+        String example = rules.substring(rules.lastIndexOf('\n') + 1);
+
+        SuggestionBlock.Read read = SuggestionBlock.read("<task-suggestions>{\"cards\": [" + example + "]}</task-suggestions>", Set.of("life"));
+
+        assertThat(read.dropped()).isEmpty();
+        assertThat(read.cards()).singleElement().satisfies(card -> {
+            assertThat(card.asks()).hasSize(3);
+            assertThat(card.title()).endsWith("둘까요?");
+            assertThat(card.goal()).contains("매주 월요일 아침 8시", "예약 작업을 만들어 줘");
+        });
+    }
+
+
+    @Test
+    @DisplayName("예약 카드 품질 묶음의 고르기 문항은 실제 지시 글을 그대로 담는다. 지시를 고치면 문항도 함께 고쳐야 같은 판단을 본다")
+    void repeatBundleCarriesCurrentRules() throws IOException {
+        try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/repeat-schedule.json")) {
+            List<String> picks = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
+                .filter(question -> question.path("tag").asString().equals("예약 카드 고르기"))
+                .map(question -> question.path("turns").get(0).path("text").asString())
+                .toList();
+
+            assertThat(picks).isNotEmpty().allSatisfy(text -> assertThat(text).contains(ProactiveCheckInstructions.REPEAT_RULES));
+        }
+    }
+
+
+    @Test
+    @DisplayName("예약 카드 지시는 지난 부탁이 있을 때만 붙고, 없으면 비서 제안 지시는 예전 글 그대로다")
+    void repeatRulesOnlyWithAsks() {
+        SuggestContext none = SuggestContext.EMPTY;
+        SuggestContext.Ask ask = new SuggestContext.Ask(1L, Instant.parse("2026-12-14T00:00:00Z"), "할 일 정리해 줘");
+        SuggestContext some = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(),
+            new SuggestContext.Repeats(List.of(ask), List.of(), List.of()));
+
+        assertThat(ProactiveCheckInstructions.taskSuggest(none)).isEqualTo(ProactiveCheckInstructions.TASK_SUGGEST_RULES);
+        assertThat(ProactiveCheckInstructions.taskSuggest(some)).startsWith(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+            .endsWith(ProactiveCheckInstructions.REPEAT_RULES);
     }
 
 
@@ -109,7 +171,7 @@ class ProactiveCheckInstructionsTest {
     @Test
     @DisplayName("제안 지시에는 특정 서비스나 사이트 이름을 조건으로 적지 않는다")
     void suggestRulesNameNoService() {
-        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES.toLowerCase())
+        assertThat((ProactiveCheckInstructions.TASK_SUGGEST_RULES + ProactiveCheckInstructions.REPEAT_RULES).toLowerCase())
             .doesNotContain("gmail", "naver", "네이버", "coupang", "쿠팡", "kakao", "카카오");
     }
 }

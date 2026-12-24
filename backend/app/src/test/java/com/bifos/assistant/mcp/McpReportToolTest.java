@@ -197,6 +197,22 @@ class McpReportToolTest {
 
 
     @Test
+    @DisplayName("site_blocked 를 true 로 보고하면 다시 실행하지 않고 실패로 끝낸다")
+    void siteBlockedReportEndsWithoutRetry() throws Exception {
+        DelegatedSubtask line = runningLine();
+        ObjectNode arguments = json.createObjectNode().put("summary", "사용 권한이 없다는 화면만 나왔어요").put("achieved", false).put("site_blocked", true);
+        result(call("agent_report", arguments, targetToken, line.runtimeSessionId(), line.runtimeSessionId()));
+        release.countDown();
+
+        awaitTrue(() -> subtasks.findById(line.id()).orElseThrow().status().terminal(), "하위 작업이 끝난다");
+        DelegatedSubtask ended = subtasks.findById(line.id()).orElseThrow();
+        assertThat(ended.status()).isEqualTo(SubtaskStatus.FAILED);
+        assertThat(ended.retryCount()).isZero();
+        assertThat(ended.currentExecutionId()).isEqualTo(line.currentExecutionId());
+    }
+
+
+    @Test
     @DisplayName("단계 보고는 steps 와 칸의 단계 종류를 저장하고, 도구 정의가 두 칸을 선택 칸으로 낸다")
     void savesStepReport() throws Exception {
         DelegatedSubtask line = runningLine();
@@ -212,7 +228,7 @@ class McpReportToolTest {
         assertThat(report.steps()).isTrue();
         assertThat(report.fields()).extracting(SubtaskReport.Field::stage).containsExactly("find", "pick", null);
         var schema = (Map<?, ?>)McpReportTool.definition().get("inputSchema");
-        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved");
+        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked");
         assertThat(((List<?>)schema.get("required")).stream().map(Object::toString).toList()).containsExactly("summary");
     }
 

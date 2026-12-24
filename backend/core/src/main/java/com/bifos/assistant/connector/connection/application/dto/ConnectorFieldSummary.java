@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
 
 /**
  * 화면이 입력 칸을 그리는 데 쓰는 선언이다.

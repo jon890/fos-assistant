@@ -49,13 +49,16 @@ def _failure_kind(error: BaseException) -> str:
 
     예외 메시지와 인자는 칸 값이나 설정 파일의 줄을 담을 수 있어 넣지 않는다.
     자리는 이 plugin 파일 가운데 예외에 가장 가까운 프레임이고, 그런 프레임이 없으면 가장 안쪽 프레임이다.
+    plugin 파일은 plugin 폴더 기준 경로로 적는다. 하위 패키지의 파일 이름이 서로 같을 수 있다.
     던지지 않은 예외는 자리가 없어 종류만 낸다.
     """
     frames = [(frame.f_code.co_filename, line) for frame, line in traceback.walk_tb(error.__traceback__)]
-    own = [item for item in frames if os.path.dirname(os.path.realpath(item[0])) == str(PLUGIN_DIR)]
+    root = str(PLUGIN_DIR) + os.sep
+    own = [(path[len(root):], line) for path, line in ((os.path.realpath(name), line) for name, line in frames)
+           if path.startswith(root)]
     found = (own or frames or [None])[-1]
     kind = type(error).__name__
-    return kind if found is None else "%s@%s:%d" % (kind, os.path.basename(found[0]), found[1])
+    return kind if found is None else "%s@%s:%d" % (kind, found[0] if own else os.path.basename(found[0]), found[1])
 
 
 def _warn_once(check: str, error: BaseException) -> None:
@@ -153,6 +156,43 @@ def _atomic_private_write(path: pathlib.Path, value: bytes) -> None:
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def _rewrite_profile_configs(label: str, convert) -> dict:
+    """기동 때 모든 profile 의 `config.yaml` 을 `convert(이름, 설정)` 이 돌려준 설정으로 맞춘다. 수를 담은 dict 를 돌려준다.
+
+    `register` 가 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않는다. 값이 같으면 파일을 쓰지 않는다.
+    예외를 밖으로 내지 않는다. 다루지 못한 profile 은 세고 나머지와 기동은 이어 간다.
+    """
+    counts = {"changed": 0, "kept": 0, "unreadable": 0}
+    try:
+        import yaml
+        from hermes_cli.profiles import get_profile_dir, list_profile_names
+
+        names = sorted(list_profile_names())
+    except Exception as error:
+        logger.warning("dashboard-profile-api: %s: profile 목록을 읽지 못했다: %s", label, type(error).__name__)
+        return counts
+    for name in names:
+        try:
+            path = get_profile_dir(name) / "config.yaml"
+            if path.is_symlink() or not path.is_file():
+                continue
+            saved = yaml.safe_load(path.read_bytes()) or {}
+            if not isinstance(saved, dict):
+                raise ValueError("profile 설정이 객체가 아니다")
+            updated = convert(name, saved)
+            if updated == saved:
+                counts["kept"] += 1
+                continue
+            _atomic_private_write(path, yaml.safe_dump(updated, sort_keys=False, allow_unicode=True).encode())
+            counts["changed"] += 1
+        except Exception as error:
+            logger.warning("dashboard-profile-api: %s: profile 설정을 다루지 못했다: %s", label, type(error).__name__)
+            counts["unreadable"] += 1
+    logger.info("dashboard-profile-api: %s: 바꿈 %d, 그대로 %d, 읽지 못함 %d",
+                label, counts["changed"], counts["kept"], counts["unreadable"])
+    return counts
 
 
 def _env_line_key(line: str) -> str:

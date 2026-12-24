@@ -22,7 +22,6 @@ import {
   TooltipButton,
 } from "@/components/ui/tooltip-button";
 import { taskMenu, type TaskCard, type TaskCardState } from "@/lib/task-card";
-import { touchTarget } from "./touch-target";
 
 /**
  * 그만두기를 부른 결과다. 성공이면 그 카드 안에 보일 한 줄(없으면 null)과 그 뒤 카드가 보일 상태, 실패면 확인 창에 보일 글이다. 카드는 그 상태인
@@ -79,11 +78,7 @@ export function TaskCardMenu({
       {/* 모달로 두면 열린 동안 body 의 pointer-events 가 꺼져 바깥을 누른 첫 클릭이 그 자리에 닿지 않는다(대화 메뉴와 같다). */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <TooltipButton
-            ref={trigger}
-            label="맡긴 일 메뉴"
-            className={touchTarget}
-          >
+          <TooltipButton ref={trigger} label="맡긴 일 메뉴">
             <Ellipsis aria-hidden="true" />
           </TooltipButton>
         </DropdownMenuTrigger>

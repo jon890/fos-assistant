@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.simpleauth.application;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 
@@ -60,6 +61,7 @@ public class SavedIdentities {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final SavedLoginWorkLogs workLogs;
+    private final LoginSiteDisplays displays;
 
 
     /**
@@ -231,10 +233,10 @@ public class SavedIdentities {
         for (BrowserSavedLogin row : rows) {
             List<SavedLoginList.History> history = SavedLoginList.History.of(row.readHistory(), now);
             if (row.hasValues()) {
-                items.add(new SavedLoginList.Item(row.site(), LoginSites.name(row.site()), SavedLoginKind.SIMPLE_AUTH, "", row.savedAt(), row.lastUsedAt(),
-                    row.status(), row.enabled(), history, null, show ? shown(row) : null));
+                items.add(new SavedLoginList.Item(row.site(), displays.name(row.site(), row.loginHost()), SavedLoginKind.SIMPLE_AUTH, "", row.savedAt(),
+                    row.lastUsedAt(), row.status(), row.enabled(), history, null, show ? shown(row) : null));
             } else {
-                deleted.add(new SavedLoginList.Deleted(row.site(), LoginSites.name(row.site()), SavedLoginKind.SIMPLE_AUTH, row.enabled(), history,
+                deleted.add(new SavedLoginList.Deleted(row.site(), displays.name(row.site(), row.loginHost()), SavedLoginKind.SIMPLE_AUTH, row.enabled(), history,
                     row.cookieClearPending()));
             }
         }

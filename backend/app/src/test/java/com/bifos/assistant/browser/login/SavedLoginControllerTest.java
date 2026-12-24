@@ -2,6 +2,10 @@ package com.bifos.assistant.browser.login;
 
 import com.bifos.assistant.shared.error.ApiException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
@@ -295,7 +299,7 @@ class SavedLoginControllerTest {
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
             new SavedLoginProperties(false, false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, loginHold, cookies, browserService));
+            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())
@@ -596,7 +600,8 @@ class SavedLoginControllerTest {
 
 
     private SavedIdentities identities(SavedLogins service) {
-        return new SavedIdentities(service, cipher, repository, clock, new TransactionTemplate(transactions), workLogs);
+        return new SavedIdentities(service, cipher, repository, clock, new TransactionTemplate(transactions), workLogs,
+            new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
     }
 
 

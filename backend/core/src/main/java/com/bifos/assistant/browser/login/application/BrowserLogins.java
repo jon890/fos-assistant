@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
@@ -33,9 +34,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -77,29 +83,29 @@ public class BrowserLogins {
 
 
     /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. */
-    public void unjudged(UUID key, Long userId, String site) {
-        cards.markUnjudged(key, userId, site);
+    public void unjudged(UUID key, BrowserKey browserKey, String site) {
+        cards.markUnjudged(key, browserKey, site);
     }
 
 
     /** 비서가 로그인을 요청해 적은 넘기기다. 그 카드의 진행 기록도 같은 맥락으로 판단한다. */
-    public void loginRequested(UUID key, Long userId) {
-        requestedKeys.put(key, userId);
+    public void loginRequested(UUID key, BrowserKey browserKey) {
+        requestedKeys.put(key, browserKey.userId());
         // 이미 열린 카드를 다시 쓰면 진행 기록이 있을 수 있다
-        Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).ifPresent(entry -> entry.loginRequested = true);
+        Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, browserKey.userId())).ifPresent(entry -> entry.loginRequested = true);
     }
 
 
-    private LoginEntry newEntry(UUID key, Long userId) {
-        LoginEntry entry = new LoginEntry(userId, clock.instant());
-        entry.loginRequested = Objects.equals(requestedKeys.get(key), userId);
+    private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
+        LoginEntry entry = new LoginEntry(browserKey, clock.instant());
+        entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
         return entry;
     }
 
 
     /** 판단을 부를 실행 없이 카드를 읽는다. 판정 식 카드다. */
-    public LoginCardState view(Long userId, UUID key, String stuckTab) {
-        return view(userId, key, stuckTab, null);
+    public LoginCardState view(BrowserKey browserKey, UUID key, String stuckTab) {
+        return view(browserKey, key, stuckTab, null);
     }
 
 
@@ -112,15 +118,15 @@ public class BrowserLogins {
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
-    public LoginCardState view(Long userId, UUID key, String stuckTab, Long origin) {
-        Optional<LoginCardState> basic = cards.unjudgedCard(userId, key, stuckTab, closed.containsKey(key), entries.get(key));
+    public LoginCardState view(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        Optional<LoginCardState> basic = cards.unjudgedCard(browserKey, key, stuckTab, closed.containsKey(key), entries.get(key));
         if (basic.isPresent()) {
             return basic.get();
         }
         LoginEntry entry = origin == null || closed.containsKey(key) ? entries.get(key)
-            : entries.computeIfAbsent(key, ignored -> newEntry(key, userId));
-        if (entry == null || !Objects.equals(entry.userId, userId)) {
-            return cards.fresh(userId, stuckTab);
+            : entries.computeIfAbsent(key, ignored -> newEntry(key, browserKey));
+        if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
+            return cards.fresh(browserKey, stuckTab);
         }
         String pressed = entry.pressedKind;
         if (pressed != null && !entry.ended && !closed.containsKey(key)) {
@@ -133,7 +139,11 @@ public class BrowserLogins {
                 throw busy(entry, "view_closed");
             }
             return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).or(() -> LoginCards.preparing(entry))
-                .orElseThrow(() -> busy(entry, "view_locked"));
+                .map(card -> notDone(entry, card)).orElseThrow(() -> busy(entry, "view_locked"));
+        }
+        if (replaced(key, entry)) {
+            entry.lock.unlock();
+            return view(browserKey, key, stuckTab, origin);
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -142,13 +152,13 @@ public class BrowserLogins {
             entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? LoginCards.state(entry, null)
-                    : unpressed(entry, cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false)));
+                    : unpressed(entry, cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(browserKey, stuckTab), false)));
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
                 return LoginCards.reenter(entry);
             }
-            LoginCardState card = viewTab(entry, userId);
+            LoginCardState card = viewTab(entry, browserKey);
             // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
             entry.viewed = card;
             return card;
@@ -159,24 +169,24 @@ public class BrowserLogins {
 
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
-    LoginCardState viewTab(LoginEntry entry, Long userId) {
-        return viewTab(entry, userId, false);
+    LoginCardState viewTab(LoginEntry entry, BrowserKey browserKey) {
+        return viewTab(entry, browserKey, false);
     }
 
 
     /** 로그인을 낸 뒤의 뒤 따라가기가 보는 {@link #viewTab} 이다. 앞서 시작한 판단의 결과를 다음 읽기에서 적용한다. */
-    LoginCardState followTab(LoginEntry entry, Long userId) {
-        return viewTab(entry, userId, true);
+    LoginCardState followTab(LoginEntry entry, BrowserKey browserKey) {
+        return viewTab(entry, browserKey, true);
     }
 
 
-    private LoginCardState viewTab(LoginEntry entry, Long userId, boolean judgeNow) {
+    private LoginCardState viewTab(LoginEntry entry, BrowserKey browserKey, boolean judgeNow) {
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
             entry.step = LoginStep.UNKNOWN;
             return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
         }
-        Judged judged = steps.settle(entry, driver.judge(userId, entry.judgedTab(), entry.progress));
+        Judged judged = steps.settle(entry, driver.judge(browserKey, entry.judgedTab(), entry.progress));
         // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), settle(entry, judged));
@@ -184,14 +194,89 @@ public class BrowserLogins {
             return state;
         }
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
-        LoginCardState formState = offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
+        LoginCardState formState = offer ? cards.offer(browserKey, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
         String judgedTab = entry.judgedTab().tab();
         state = judgeNow ? judging.cardNow(entry, judgedTab, formState) : judging.card(entry, judgedTab, formState, false);
+        observeSiteDisplay(entry, state);
         // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
         watchWorking(entry, false);
-        LoginCardState card = judgedEnd(entry, state);
+        LoginCardState card = judgeNow ? judgedEnd(entry, state) : readEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
-        return unpressed(entry, unfilled(entry, card));
+        return notDone(entry, unpressed(entry, unfilled(entry, card)));
+    }
+
+
+    /**
+     * 기다리다 돌아간 「다 했어요」 의 확인이 늦게 끝났는데 로그인이 끝나지 않은 뒤의 카드면 {@code not_done} 안내를 단다. 끝난 카드와 화면을 아직 읽는 카드에는
+     * 달지 않는다. 확인이 실패했을 뿐 로그인은 됐을 수 있어, 다시 읽은 결과가 끝이 아닐 때 단다.
+     */
+    private static LoginCardState notDone(LoginEntry entry, LoginCardState state) {
+        return entry.notDone && !entry.finished && state.step() != LoginStep.DONE && state.step() != LoginStep.JUDGING ? state.withHint(LoginCardMarks.NOT_DONE) : state;
+    }
+
+
+    /** 기다리다 돌아간 「다 했어요」 의 확인이 로그인의 끝이 아니었거나 실패했다. 다음 카드 읽기부터 안내를 단다. */
+    public void markNotDone(BrowserKey browserKey, UUID key) {
+        entry(browserKey, key).filter(entry -> !entry.finished).ifPresent(entry -> entry.notDone = true);
+    }
+
+
+    private void observeSiteDisplay(LoginEntry entry, LoginCardState card) {
+        LoginTab tab = entry.judgedTab();
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (tab == null || entry.progress.submitted().isPresent() || entry.screenHeld || !LoginPages.readable(judgment)) {
+            return;
+        }
+        String site = card.provider() == null ? card.site() : card.provider().site();
+        if (site == null || !LoginSites.belongs(tab.loginHost(), site)) {
+            return;
+        }
+        CompletableFuture<?> read = driver.noteJudgedScreen(entry.browserKey, tab.tab(), site, tab.loginHost(), judgment);
+        if (read != null) {
+            entry.siteDisplayReads.putIfAbsent(tab.loginHost(), read);
+        }
+    }
+
+
+    /** 첫 카드가 이미 예약한 공개 확인만 로그인 잠금 밖에서 잠깐 기다린다. */
+    public void awaitSiteDisplay(Long userId, UUID key, String host) {
+        if (host == null) {
+            return;
+        }
+        LoginEntry entry = entries.get(key);
+        CompletableFuture<?> read = entry != null && Objects.equals(entry.userId, userId) ? entry.siteDisplayReads.get(host) : null;
+        if (read == null) {
+            read = driver.judgedDisplay(host);
+        }
+        if (read == null) {
+            return;
+        }
+        try {
+            read.get(SiteDisplayRefresh.CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unavailable) {
+            // 지금 보관한 표시로 카드를 연다.
+        }
+    }
+
+
+    /** 그 호스트의 공개 확인이 아직 끝나지 않았는가. */
+    public boolean displayPending(String host) {
+        CompletableFuture<?> read = driver.judgedDisplay(host);
+        return read != null && !read.isDone();
+    }
+
+
+    /** 그 카드에 연결한 전용 탭의 확인된 호스트다. 연결을 확인할 수 없으면 빈 값이다. */
+    public String displayHost(Long userId, UUID key, String site, boolean provider) {
+        LoginEntry entry = entries.get(key);
+        if (entry == null || !Objects.equals(entry.userId, userId)) {
+            return null;
+        }
+        ProviderStage stage = entry.provider;
+        LoginTab tab = provider ? stage == null ? null : stage.account : entry.tab;
+        return tab == null ? null : LoginSites.site(tab.loginHost()).filter(site::equals).map(ignored -> tab.loginHost()).orElse(null);
     }
 
 
@@ -234,6 +319,21 @@ public class BrowserLogins {
 
 
     /**
+     * 카드 읽기가 본 끝이다. 원격 화면을 열었고 저장할 값이 남지 않았으면 「다 했어요」 와 같은 규칙({@link LoginCards#screenDone})으로 값을 다시 묻거나 저장 없이
+     * 끝낸다. 저장한 값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
+     */
+    private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
+        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.savedValuesSite == null && entry.captured.get() == null) {
+            entry.dropDoubted();
+            if (entry.password == null) {
+                return cards.screenDone(entry, new Judged(LoginStep.DONE, null, entry.progress, false), this::finish);
+            }
+        }
+        return judgedEnd(entry, state);
+    }
+
+
+    /**
      * 판단이 끝이라고 본 카드면 받은 값의 저장을 확정하고 기억한 작업 주소로 돌아간다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 작업
      * 탭을 다시 열어 판단을 뒤집지 않는다. 돌아간 뒤 비서의 다음 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
@@ -250,16 +350,16 @@ public class BrowserLogins {
      * 받은 값을 칸에 넣고 제출한 뒤 다음 단계를 돌려주고 값을 지운다. 처음이면 새 로그인 탭을 연다. 값을 받은 카드의 사이트({@link LoginValues#shownSite()})가
      * 지금 로그인 탭의 사이트와 다르면 넣지 않고 지금 사이트의 카드를 돌려준다. 겹치거나 사람이 쥐고 있으면 {@link ApiException} 이다.
      */
-    public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values) {
-        return submit(userId, key, stuckTab, values, null);
+    public LoginCardState submit(BrowserKey browserKey, UUID key, String stuckTab, LoginValues values) {
+        return submit(browserKey, key, stuckTab, values, null);
     }
 
 
     /** 판단을 그 넘기기를 낸 실행({@code origin})으로 돌리는 제출이다. "판단 전" 넘기기의 첫 제출은 이 실행으로 로그인 탭을 판단한다. */
-    public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values, Long origin) {
+    public LoginCardState submit(BrowserKey browserKey, UUID key, String stuckTab, LoginValues values, Long origin) {
         try {
             // 카드가 닫힌 뒤 늦게 온 요청이면 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
-            LoginEntry entry = lockedLoginEntry(userId, key);
+            LoginEntry entry = lockedLoginEntry(browserKey, key);
             try {
                 // 카드 제출이 서버에 닿았는지 로그로 알 수 있게 칸 이름만 남긴다. 값은 남기지 않는다
                 log.info("login card submit site={}, step={}, fields={}, shownSite={}", entry.site, entry.step, new TreeSet<>(values.fields()),
@@ -268,15 +368,15 @@ public class BrowserLogins {
                 entry.recordHumanActivity(clock.instant());
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
-                Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, userId) : Optional.empty();
+                Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, browserKey) : Optional.empty();
                 if (shown.isPresent()) {
                     entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
                     entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
                     int before = entry.presses;
-                    return collapse(entry, before, pressedKind(values), cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get()));
+                    return collapse(entry, before, pressedKind(values), cards.firstSubmit(this, judging, entry, browserKey, stuckTab, values, shown.get()));
                 }
                 int before = entry.presses;
-                return collapse(entry, before, pressedKind(values), submitLocked(entry, userId, stuckTab, values));
+                return collapse(entry, before, pressedKind(values), submitLocked(entry, browserKey, stuckTab, values));
             } finally {
                 entry.oneTime = List.of();
                 entry.submitting = false;
@@ -289,28 +389,28 @@ public class BrowserLogins {
     }
 
 
-    private LoginCardState submitLocked(LoginEntry entry, Long userId, String stuckTab, LoginValues values) {
+    private LoginCardState submitLocked(LoginEntry entry, BrowserKey browserKey, String stuckTab, LoginValues values) {
         if (entry.finished) {
             return LoginCards.state(entry, null);
         }
-        if (entry.tab == null && !entry.reenter && !cards.openTab(entry, userId, stuckTab)) {
+        if (entry.tab == null && !entry.reenter && !cards.openTab(entry, browserKey, stuckTab)) {
             entry.step = LoginStep.UNKNOWN;
             // 사람이 값을 냈으므로 앞서 단추를 누르지 못한 안내는 탭을 열지 못해도 지운다
             entry.unpressed = null;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
         if (values.shownSite().filter(shown -> LoginCards.elsewhere(entry, shown)).isPresent()) {
-            return refuse(entry, userId);
+            return refuse(entry, browserKey);
         }
         if (entry.reenter) {
-            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
+            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고, 앞서 다른 화면에 낸 값의 줄과 호스트가 아니라 마친 화면의 것으로 저장한다
             cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
             values.get("password").ifPresent(entry::usePassword);
             finish(entry);
             return LoginCards.state(entry, null);
         }
-        return fillAndApply(entry, userId, values);
+        return fillAndApply(entry, browserKey, values);
     }
 
 
@@ -318,26 +418,26 @@ public class BrowserLogins {
      * 값을 받은 카드가 보이던 사이트가 지금 로그인 탭의 사이트가 아니다. 넣거나 저장하지 않고 지금 사이트의 카드를 보인다. 카드를 읽다 서버가 이어 가기 단추를 눌러도
      * 값을 확인했다고 접지 않는다. 요청의 값은 {@link #submit} 이 지운다.
      */
-    LoginCardState refuse(LoginEntry entry, Long userId) {
+    LoginCardState refuse(LoginEntry entry, BrowserKey browserKey) {
         log.info("login card submit refused reason=site_changed site={}", LoginCards.shownSite(entry));
         entry.refused = true;
-        return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, userId);
+        return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, browserKey);
     }
 
 
     /** 받은 값을 넣고 제출한 뒤의 판정으로 단계를 정한다. 실제로 넣고 제출한 아이디와 비밀번호만 저장 후보로 둔다. */
-    LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues values) {
-        return fillAndApply(entry, userId, values, true);
+    LoginCardState fillAndApply(LoginEntry entry, BrowserKey browserKey, LoginValues values) {
+        return fillAndApply(entry, browserKey, values, true);
     }
 
 
-    /** {@link #fillAndApply(LoginEntry, Long, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
-    private LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues given, boolean holdGiven) {
+    /** {@link #fillAndApply(LoginEntry, BrowserKey, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
+    private LoginCardState fillAndApply(LoginEntry entry, BrowserKey browserKey, LoginValues given, boolean holdGiven) {
         Optional<Joined> joined = joinCredentials(entry, given);
         LoginValues values = joined.map(found -> given.plus(found.values())).orElse(given);
         boolean hold = holdGiven && joined.map(found -> !found.saved()).orElse(true);
         try {
-            return fillAndApplyJoined(entry, userId, values, hold);
+            return fillAndApplyJoined(entry, browserKey, values, hold);
         } finally {
             joined.ifPresent(found -> found.values().wipe());
         }
@@ -386,7 +486,7 @@ public class BrowserLogins {
     }
 
 
-    private LoginCardState fillAndApplyJoined(LoginEntry entry, Long userId, LoginValues values, boolean hold) {
+    private LoginCardState fillAndApplyJoined(LoginEntry entry, BrowserKey browserKey, LoginValues values, boolean hold) {
         boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
         String submittedSite = entry.workingSite();
         Set<String> filledBefore = entry.lastFilled;
@@ -400,8 +500,8 @@ public class BrowserLogins {
         String filledSite = entry.workingSite();
         String filledHost = entry.working().loginHost();
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> entry.provider != null && entry.provider.backOnSite()
-            ? driver.fill(userId, entry.working(), entry.progress, values, filledSite)
-            : driver.fill(userId, entry.working(), entry.progress, values));
+            ? driver.fill(browserKey, entry.working(), entry.progress, values, filledSite)
+            : driver.fill(browserKey, entry.working(), entry.progress, values));
         entry.shown = null;
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
@@ -414,6 +514,17 @@ public class BrowserLogins {
         // 값을 넣지 못했으면 카드를 접지 않고 칸과 안내를 그대로 보인다(collapse). 까닭은 LoginFill 이 로그에 남긴다
         entry.unfilled = !judged.submitted();
         if (judged.submitted()) {
+            if (credentials) {
+                // 앞서 원격 화면에서 받은 값은 이번에 넣은 값보다 오래됐다. 뒤에 끝을 볼 때 이번 값을 덮지 않게 먼저 거둔다
+                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> {
+                    if (hold) {
+                        cards.holdCaptured(entry, got);
+                    } else {
+                        got.wipe();
+                    }
+                });
+                entry.valuesRenewed();
+            }
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             if (hold && credentials) {
                 // 앞서 쥔 후보가 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
@@ -477,7 +588,7 @@ public class BrowserLogins {
         }
         if (entry.tab != null && entry.watch == null && entry.dialogWatch == null) {
             String tab = entry.working().tab();
-            entry.dialogWatch = watcher.dialogs(entry.userId, entry.working(), entry, open -> driver.dialog(tab, open));
+            entry.dialogWatch = watcher.dialogs(entry.browserKey, entry.working(), entry, open -> driver.dialog(tab, open));
         }
     }
 
@@ -552,14 +663,14 @@ public class BrowserLogins {
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
-    public LoginCardState screen(Long userId, UUID key, String stuckTab) {
-        return screen(userId, key, stuckTab, null);
+    public LoginCardState screen(BrowserKey browserKey, UUID key, String stuckTab) {
+        return screen(browserKey, key, stuckTab, null);
     }
 
 
     /** 판단을 그 넘기기를 낸 실행({@code origin})으로 돌리는 원격 화면 열기다. 「다 했어요」 뒤의 판단이 이 실행으로 돈다. */
-    public LoginCardState screen(Long userId, UUID key, String stuckTab, Long origin) {
-        LoginEntry entry = lockedLoginEntry(userId, key);
+    public LoginCardState screen(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        LoginEntry entry = lockedLoginEntry(browserKey, key);
         try {
             entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
             if (entry.finished) {
@@ -571,19 +682,23 @@ public class BrowserLogins {
             log.info("login screen taken by person site={}, step={}", entry.site, entry.step);
             // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
+            entry.forgetCleared();
             entry.unpressed = null;
+            entry.notDone = false;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.recordHumanActivity(clock.instant());
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
-            cards.takeUnjudged(key, userId);
-            cards.noteScreen(entry, userId, stuckTab);
-            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
+            cards.takeUnjudged(key, browserKey);
+            cards.noteScreen(entry, browserKey, stuckTab);
+            if (entry.tab == null && !cards.openTab(entry, browserKey, stuckTab)) {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             entry.screenHeld = true;
             boolean first = entry.watch == null;
             entry.refreshWatch = () -> watchWorking(entry, false);
             watchWorking(entry, true);
+            // 앞 감지가 받아 둔 값을 옮긴 뒤에 적는다. 이번 화면에서 낸 값이 아니다
+            entry.screenOpened();
             if (first) {
                 keepBeforeScreen(entry);
             }
@@ -622,7 +737,7 @@ public class BrowserLogins {
             entry.watch = () -> {
             };
         } else {
-            entry.watch = watcher.watch(entry.userId, tab, values -> entry.capture(values, clock.instant(), site, host));
+            entry.watch = watcher.watch(entry.browserKey, tab, values -> entry.capture(values, clock.instant(), site, host));
         }
         entry.watchKey = key;
     }
@@ -654,14 +769,16 @@ public class BrowserLogins {
      * 카드(값 받기, 사람 할 일)를 다시 보이고 받은 값은 저장하지 않는다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이지만 값을
      * 받지 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다.
      *
-     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
+     * <p>다른 요청이나 뒤 따라가기가 그 로그인을 판단하는 중이면 거절하지 않고 끝나기를 기다린다. 그사이 로그인이 끝났으면 그 끝을 돌려준다.
+     *
+     * @throws ApiException {@link LoginEntry#SETTLE_WAIT} 을 기다려도 앞선 판단이 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
-    public LoginCardState done(Long userId, UUID key) {
+    public LoginCardState done(BrowserKey browserKey, UUID key) {
         LoginEntry entry = entries.get(key);
-        if (entry == null || !Objects.equals(entry.userId, userId) || entry.watch == null) {
+        if (entry == null || !Objects.equals(entry.userId, browserKey.userId()) || entry.watch == null) {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
-        if (entry.pressedKind != null || !entry.lockSoon()) {
+        if (!entry.lockSettled(LoginEntry.SETTLE_WAIT)) {
             throw busy(entry, "done");
         }
         try {
@@ -671,11 +788,12 @@ public class BrowserLogins {
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
+            entry.notDone = false;
             // 받은 값은 판정이 끝난 뒤에 꺼낸다. 판정이 예외(사람 잠금 등)로 끝나거나 탭을 읽지 못하면 값을 그대로 두고 다시 누르게 한다.
             // 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면으로 끝을 본다
             // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 판단이 고른 유지 단추를 누른다(login-keep 스펙 REQ4)
             judging.autoAfterScreen(entry);
-            Judged judged = steps.settle(entry, driver.judge(userId, entry.judgedTab(), LoginForm.Progress.FRESH));
+            Judged judged = steps.settle(entry, driver.judge(browserKey, entry.judgedTab(), LoginForm.Progress.FRESH));
             // 사이트 자체 로그인과 간편 로그인 모두 판단할 탭의 판단으로 끝을 본다(flow.md 「로그인 고리」)
             Optional<JudgeStatus> status = judging.statusOn(entry, entry.judgedTab().tab());
             if (status.isEmpty()) {
@@ -699,14 +817,48 @@ public class BrowserLogins {
     }
 
 
+    /** 「다 했어요」 를 처리하는 동안의 카드다. 잠금 없이 읽고, 진행 기록이 없으면 사이트 이름 없이 돌려준다. */
+    public LoginCardState finishing(BrowserKey browserKey, UUID key) {
+        return entry(browserKey, key).map(entry -> LoginCards.state(entry, null))
+            .orElseGet(() -> new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), null, null)).asWorking(LoginCardMarks.REQUEST)
+            .withHint(LoginCardMarks.CHECKING);
+    }
+
+
+    /**
+     * 다른 기록으로 바뀐 기록을 정리한다. 바뀐 기록은 {@link #expire} 와 {@link #end} 가 보지 않는다. 그 기록을 쓰던 요청이 있으면 끝난 뒤 받아 둔 값을
+     * 지우고, 그 요청이 연 로그인 탭이 있으면 닫고 로그인 잠금을 놓는다. 다른 진행 기록의 잠금을 쥔 채 부르지 않는다.
+     */
+    private void dropReplaced(LoginEntry entry) {
+        entry.lock.lock();
+        try {
+            if (entry.tab != null) {
+                // 이 기록을 찾아 둔 요청이 닫은 탭을 쓰지 않게 한다
+                entry.ended = true;
+                cleanup.close(entry, ALL_FIELDS, driver, steps);
+            }
+        } finally {
+            entry.wipe();
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 찾은 뒤 잠금을 잡는 사이 만료가 뺐거나 다시 로그인이 바꾼 기록인가. 참이면 잠금을 놓고 기록을 다시 찾는다. 카드가 닫힌 것은 아니다. {@link #end} 가
+     * 닫힌 표시를 먼저 두고 기록을 빼므로 기록을 먼저 본다.
+     */
+    private boolean replaced(UUID key, LoginEntry entry) {
+        return entries.get(key) != entry && !closed.containsKey(key);
+    }
+
+
     /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
-    public void adopt(UUID key, Long userId, Relogin result) {
+    public void adopt(UUID key, BrowserKey browserKey, Relogin result) {
         if (result.tab() == null) {
             return;
         }
-        // 카드를 읽기만 하며 만든 빈 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다
-        Optional.ofNullable(entries.get(key)).filter(found -> found.tab == null && !found.finished).ifPresent(found -> entries.remove(key, found));
-        LoginEntry entry = taken(userId, result.tab());
+        LoginEntry entry = taken(browserKey, result.tab());
         entry.tab = result.tab();
         entry.site = result.site();
         entry.progress = result.progress();
@@ -714,20 +866,35 @@ public class BrowserLogins {
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
         // 카드가 이어받은 뒤의 판단은 실행이 끝난 뒤라 사용자의 예비 자리에서 센다
         entry.child = false;
-        if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
+        if (closed.containsKey(key)) {
             cleanup.close(entry, ALL_FIELDS, driver, steps);
             return;
         }
-        // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
-        if (closed.containsKey(key) && entries.remove(key, entry)) {
-            cleanup.close(entry, ALL_FIELDS, driver, steps);
+        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다. 빼고 넣는 사이에 카드 읽기가 빈 기록을 만들지 못하게
+        // 한 번에 바꾼다
+        AtomicReference<LoginEntry> before = new AtomicReference<>();
+        LoginEntry registered = entries.compute(key, (ignored, found) -> {
+            if (found != null && (found.tab != null || found.finished)) {
+                return found;
+            }
+            before.set(found);
+            return entry;
+        });
+        try {
+            // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
+            if (registered != entry || closed.containsKey(key) && entries.remove(key, entry)) {
+                cleanup.close(entry, ALL_FIELDS, driver, steps);
+            }
+        } finally {
+            // 앞 기록을 쓰던 요청이 끝나기를 기다릴 수 있어 새 기록을 등록한 뒤에 정리한다
+            Optional.ofNullable(before.get()).ifPresent(this::dropReplaced);
         }
     }
 
 
     /** 다시 로그인이 카드에 넘기지 않는 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    public void dispose(Long userId, LoginTab tab) {
-        cleanup.close(taken(userId, tab), ALL_FIELDS, driver, steps);
+    public void dispose(BrowserKey browserKey, LoginTab tab) {
+        cleanup.close(taken(browserKey, tab), ALL_FIELDS, driver, steps);
     }
 
 
@@ -744,9 +911,9 @@ public class BrowserLogins {
 
 
     /** 맡긴 진행 기록을 꺼낸다. 없으면 그 로그인 탭만 가진 새 기록이다. */
-    private LoginEntry taken(Long userId, LoginTab tab) {
-        LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, userId))
-            .orElseGet(() -> new LoginEntry(userId, clock.instant()));
+    private LoginEntry taken(BrowserKey browserKey, LoginTab tab) {
+        LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, browserKey.userId()))
+            .orElseGet(() -> new LoginEntry(browserKey, clock.instant()));
         entry.tab = tab;
         return entry;
     }
@@ -781,9 +948,10 @@ public class BrowserLogins {
             }
             if (!confirmed) {
                 cleanup.close(entry, ALL_FIELDS, driver, steps);
-                if (entry.unsaved) {
-                    // 원격 화면으로 로그인을 마쳤지만 저장할 값이 없어 저장 없이 끝냈다. 끝이니 저장과 상관없이 작업 주소로 돌아간다(flow.md 「로그인 고리」 의 경로 표)
-                    cards.reloadStuck(entry.userId, entry.site, entry.tab, true);
+                if (entry.unsaved || done && entry.reenter) {
+                    judging.ended(entry);
+                    // 원격 화면으로 로그인을 마쳤지만 저장할 값이 없거나 다시 넣지 않아 저장 없이 끝냈다. 끝이니 저장과 상관없이 작업 주소로 돌아간다(flow.md 「로그인 고리」 의 경로 표)
+                    cards.reloadStuck(entry.browserKey, entry.site, entry.tab, true);
                 }
             }
         } finally {
@@ -802,8 +970,10 @@ public class BrowserLogins {
             if ((entry.retainedAt.isBefore(cutoff) || entry.valuesOutlived(cutoff)) && entry.lock.tryLock()) {
                 try {
                     if (entry.retainedAt.isBefore(cutoff) && entry.tab == null && !entry.finished) {
-                        // 카드를 읽기만 하며 만든 빈 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다
+                        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다. 탭을 열지 못한
+                        // 기록은 받아 둔 값을 쥐고 있을 수 있고, 빼고 나면 다시 점검하지 않으므로 여기서 지운다
                         entries.remove(key, entry);
+                        entry.wipe();
                     } else if (entry.retainedAt.isBefore(cutoff)) {
                         end(key, false);
                     } else if (entry.valuesOutlived(cutoff)) {
@@ -827,15 +997,13 @@ public class BrowserLogins {
     boolean confirmApproval(LoginEntry entry) {
         if (entry.provider != null) {
             // 간편 로그인은 판단할 탭(살아 있는 가장 새 탭이나 돌아온 탭)을 먼저 고른다
-            steps.settle(entry, driver.judge(entry.userId, entry.judgedTab(), entry.progress));
+            steps.settle(entry, driver.judge(entry.browserKey, entry.judgedTab(), entry.progress));
         }
         boolean ended = judging.statusOn(entry, entry.judgedTab().tab()).filter(JudgeStatus.DONE::equals).isPresent();
         if (!ended) {
             log.info("card login not finished on human done site={}", entry.site);
             return false;
         }
-        // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 끝을 본 뒤 저장 후보로 옮긴다
-        Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
         finishWithWork(entry);
         return true;
     }
@@ -843,26 +1011,29 @@ public class BrowserLogins {
 
     /** 끝을 본 로그인을 저장하고 로그인 탭을 닫은 뒤 기억한 작업 주소로 돌아간다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     private void finishWithWork(LoginEntry entry) {
+        // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 저장 후보로 옮긴다. 카드 읽기가 끝을 봐도 카드로 낸 앞선 값이 아니라 마지막에 낸 값을 저장한다
+        Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+        entry.dropDoubted();
         entry.step = LoginStep.DONE;
         finish(entry, true);
     }
 
 
     /** 그 넘기기의 카드가 로그인하는 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. 열린 카드를 이어받을지 정할 때 쓴다. */
-    public Optional<String> site(Long userId, UUID key) {
-        return entry(userId, key).map(entry -> entry.site).filter(site -> site != null && !site.isEmpty());
+    public Optional<String> site(BrowserKey browserKey, UUID key) {
+        return entry(browserKey, key).map(entry -> entry.site).filter(site -> site != null && !site.isEmpty());
     }
 
 
     /** 사람이 그 카드를 마지막으로 조작한 시각이다. 로그인 카드가 사람 차지인 10분을 센다(browser-lock 설계). */
-    public Optional<Instant> humanActivityAt(Long userId, UUID key) {
-        return entry(userId, key).map(entry -> entry.humanActivityAt);
+    public Optional<Instant> humanActivityAt(BrowserKey browserKey, UUID key) {
+        return entry(browserKey, key).map(entry -> entry.humanActivityAt);
     }
 
 
     /** 주인의 진행 기록이다. 승인 카드의 단추와 다시 요청({@link LoginApprovals})이 잠근 뒤 쓴다. */
-    Optional<LoginEntry> entry(Long userId, UUID key) {
-        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId));
+    Optional<LoginEntry> entry(BrowserKey browserKey, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, browserKey.userId()));
     }
 
 
@@ -875,6 +1046,7 @@ public class BrowserLogins {
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. */
     private void finish(LoginEntry entry, boolean reloadStuck) {
         entry.finished = true;
+        judging.ended(entry);
         // 원격 화면에서 사람이 유지 선택을 켠 채 제출했으면 켠 사이트다. 꺼서 냈거나 켜 둔 선택이 없었으면 세지 않는다
         if (Boolean.TRUE.equals(entry.keptByScreen)) {
             entry.keptSites.add(entry.workingSite());
@@ -887,17 +1059,22 @@ public class BrowserLogins {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();
             cleanup.close(entry, Set.of(), driver, steps);
-            cards.reloadStuck(entry.userId, entry.site, entry.tab, reloadStuck);
+            cards.reloadStuck(entry.browserKey, entry.site, entry.tab, reloadStuck);
         }
         log.info("card login finished site={} outcome={}", entry.site, outcome);
     }
 
 
     /** 그 넘기기의 기록을 만들거나 찾아 잠근다. 닫힌 넘기기면 기록을 빼고 {@code CONVERSATION_NOT_FOUND} 다. 부르는 쪽이 잠금을 푼다. */
-    LoginEntry lockedLoginEntry(Long userId, UUID key) {
-        LoginEntry entry = entries.computeIfAbsent(key, ignored -> newEntry(key, userId));
-        if (!Objects.equals(entry.userId, userId) || !entry.lockSoon()) {
+    LoginEntry lockedLoginEntry(BrowserKey browserKey, UUID key) {
+        LoginEntry entry = entries.computeIfAbsent(key, ignored -> newEntry(key, browserKey));
+        if (!Objects.equals(entry.userId, browserKey.userId()) || !entry.lockSoon()) {
             throw busy(entry, "locked");
+        }
+        if (replaced(key, entry)) {
+            // 기다리는 사이 빠진 기록에 값을 받으면 만료와 닫기가 보지 못해 남는다. 지금 기록으로 다시 잡는다
+            entry.lock.unlock();
+            return lockedLoginEntry(browserKey, key);
         }
         if (closed.containsKey(key) || entry.ended) {
             entries.remove(key, entry);

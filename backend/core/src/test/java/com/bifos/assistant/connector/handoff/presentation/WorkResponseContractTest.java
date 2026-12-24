@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
@@ -89,6 +95,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  */
 class WorkResponseContractTest {
 
+    private static HandoffLoginDisplays loginDisplays() {
+        HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
+        when(displays.decorate(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        return displays;
+    }
+
+
     private static final UUID CONVERSATION = UUID.randomUUID();
     private static final UUID HANDOFF = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-12-09T00:00:00Z");
@@ -120,8 +133,10 @@ class WorkResponseContractTest {
         when(conversation.id()).thenReturn(10L);
         when(access.requireOwn(any(CurrentUser.class), any(UUID.class))).thenReturn(conversation);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
-                currentUser, Clock.systemUTC()),
+            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
+                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
+                mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
+                currentUser, Clock.systemUTC(), loginDisplays()),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),
             new ArtifactVaultController(null, currentUser, access, autoVault, null, null))
@@ -285,7 +300,7 @@ class WorkResponseContractTest {
             List.of(new WorkPlan.Question("budget", "예산", List.of("1만 원"))), List.of("주소"),
             List.of(new WorkPlanView.Step(8L, "주문", "두유를 주문한다"), new WorkPlanView.Step(9L, "확인", null)));
         return new TaskCardView(null, 4L, TaskCardState.PLAN, AGENT, NOW, List.of(HANDOFF), List.of(), 5L, null, progress, 7L, 6L, true,
-            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일", NOW, 12L);
+            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일", NOW, 12L, 11L);
     }
 
 

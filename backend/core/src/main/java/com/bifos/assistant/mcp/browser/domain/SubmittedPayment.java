@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.domain;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.time.Instant;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Set;
  * 승인한 결제 단추를 누른 순간의 기록이다. 그 뒤 화면이 이 제출로 새로 생긴 결제 문서인지 판단한다. 주문서에는 "결제하기" 와 주문자의 휴대폰 번호 칸이 함께 있어, 주문서를
  * 결제 창으로 잘못 보면 본인 정보를 넣고 결제를 한 번 더 누른다. 확실하지 않으면 결제 문서가 아니라고 본다.
  *
+ * @param browser 그 제출을 맡은 일의 브라우저. 사용자와 일이 모두 같은 호출만 이 기록을 쓴다
  * @param identitySite 본인 정보를 저장한 사이트
  * @param sheetTab 결제 단추를 누른 주문서의 탭
  * @param sheetDocument 그 주문서가 열린 시각
@@ -18,8 +20,8 @@ import java.util.Set;
  * @param alone 제출한 직후 새로 열린 탭이 하나 이하였는가. 여럿이거나 세지 못했으면 거짓이다
  * @param since 브라우저가 그 화면으로 켜진 시각. 사람이 화면을 가져갔다 돌려주면 달라진다
  */
-public record SubmittedPayment(String identitySite, String sheetTab, String sheetDocument, String sheetSite, String tab, Set<String> tabsBefore,
-    boolean alone, Instant since) {
+public record SubmittedPayment(BrowserKey browser, String identitySite, String sheetTab, String sheetDocument, String sheetSite, String tab,
+    Set<String> tabsBefore, boolean alone, Instant since) {
 
     /**
      * 제출하기 전에 없던 탭을 주문서가 하나 이하로 열었는가. 광고와 결제 창이 함께 열리면 어느 것이 결제 창인지 알 수 없다.

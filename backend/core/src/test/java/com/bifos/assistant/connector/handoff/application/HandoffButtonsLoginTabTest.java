@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -61,7 +63,7 @@ class HandoffButtonsLoginTabTest {
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
         mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
-        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class));
+        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */
@@ -77,8 +79,9 @@ class HandoffButtonsLoginTabTest {
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
-        when(tabs.gone(7L, "TAB1", AT)).thenReturn(true);
-        when(siteNames.of(action)).thenReturn("네이버");
+        when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(true);
+        when(siteNames.shown(action)).thenReturn("네이버 (naver.com)");
+        when(siteNames.reference(action)).thenReturn("naver.com");
         when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenReturn(true);
         // 비서 turn 의 카드다. 모의 객체의 기본값 0 은 하위 작업 번호로 읽힌다
         when(subtaskExecutions.findSubtaskId(501L)).thenReturn(null);
@@ -111,7 +114,7 @@ class HandoffButtonsLoginTabTest {
         when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
         when(continuation.resume(any())).thenAnswer(call -> {
             var request = call.getArgument(0, LoginContinuationRequest.class);
-            assertThat(request.text()).contains(reason);
+            assertThat(request.text()).startsWith("[naver.com]").contains(reason).doesNotContain("네이버");
             assertThat(request.close().getAsBoolean()).isTrue();
             return HandoffCloseResult.RESUMED;
         });
@@ -127,7 +130,7 @@ class HandoffButtonsLoginTabTest {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
-        when(tabs.gone(7L, "TAB1", AT)).thenReturn(false);
+        when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(false);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
         verify(continuation, never()).resume(any());
@@ -138,7 +141,7 @@ class HandoffButtonsLoginTabTest {
     @DisplayName("서버가 로그인 마침을 확인했으면 탭이 없어도 실패로 닫지 않고 같은 답을 이어 간다")
     void confirmedLoginContinuesWithoutTab() {
         UUID id = goneLoginCard();
-        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(logins.loggedIn(browser(7L), id)).thenReturn(true);
         when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
@@ -153,7 +156,7 @@ class HandoffButtonsLoginTabTest {
     @DisplayName("돌려주기가 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
     void giveBackDefersLoginContinuation() {
         UUID id = goneLoginCard();
-        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(logins.loggedIn(browser(7L), id)).thenReturn(true);
         when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
 

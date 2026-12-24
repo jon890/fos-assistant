@@ -18,11 +18,13 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.taskcatalog.application.dto.EvaluationSuggestion;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestTargetPick;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestionStart;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import com.bifos.assistant.taskcatalog.config.TaskSuggestProperties;
 import com.bifos.assistant.usecase.domain.UseCaseCategories;
+import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -64,6 +66,7 @@ public class SuggestionCards {
     private final LiveProperties<TaskSuggestProperties> properties;
     private final TaskSuggestResults results;
     private final CatalogBasisLedger bases;
+    private final RepeatAskFacts repeatAsks;
     private final ResumeCards resumeCards;
     private final FinishedWorkService finishedWork;
     private final SuggestTargets targets;
@@ -145,14 +148,7 @@ public class SuggestionCards {
             return false;
         }
         try (Admission admission = admitted.get()) {
-            Optional<SuggestTargetPick> picked = targets.of(user);
-            if (picked.isEmpty()) {
-                log.info("기본 비서가 없거나 판정 plugin 이 없어 비서 제안을 열지 않았다 userId={}", user.id());
-                return false;
-            }
-            checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user));
-            log.info("비서 제안을 열었다 userId={} delegates={}", user.id(), picked.get().delegates().size());
-            return true;
+            return launch(user);
         } catch (ApiException ex) {
             log.info("비서 제안을 열지 못했다 userId={} code={}", user.id(), ex.code());
             return false;
@@ -160,6 +156,48 @@ public class SuggestionCards {
             log.warn("비서 제안을 열지 못했다 userId={}", user.id(), ex);
             return false;
         }
+    }
+
+
+    /** 기본 비서와 맡길 곳을 골라 비서 제안 실행을 연다. 고르지 못하면 열지 않고 거짓이다. */
+    private boolean launch(CurrentUser user) {
+        Optional<SuggestTargetPick> picked = targets.of(user);
+        if (picked.isEmpty()) {
+            log.info("기본 비서가 없거나 판정 plugin 이 없어 비서 제안을 열지 않았다 userId={}", user.id());
+            return false;
+        }
+        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user));
+        log.info("비서 제안을 열었다 userId={} delegates={}", user.id(), picked.get().delegates().size());
+        return true;
+    }
+
+
+    /**
+     * 평가 전용 사용자의 비서 제안을 지금 한 번 연다(docs/features/admin/scenario-checks/flow.md 의 "비서 제안 발화"). 입력과 실행은 {@link #open} 과 같고, 켜기 설정과
+     * 하루 한 번 제한만 보지 않는다. 앞 평가가 남긴 끝난 제안 줄은 열기 전에 지운다.
+     *
+     * @return 연 살펴보기 줄 번호. 배포 중이거나 기본 비서를 쓸 수 없으면 비어 있다
+     * @throws IllegalArgumentException 평가 전용 사용자가 아니다. 이때 아무 줄도 지우지 않는다
+     * @throws ApiException 앞 실행이 아직 돌거나 사용자 자리가 없다
+     */
+    public Optional<Long> openEvaluation(CurrentUser user) {
+        if (users.findById(user.id()).filter(AppUser::evaluation).isEmpty()) {
+            throw new IllegalArgumentException("only the evaluation user can fire an evaluation suggestion");
+        }
+        Optional<Admission> admitted = intake.admitAuto();
+        if (admitted.isEmpty()) {
+            return Optional.empty();
+        }
+        try (Admission admission = admitted.get()) {
+            results.forgetEnded(user.id());
+            return launch(user) ? today(user.id()).map(ProactiveCheck::id) : Optional.empty();
+        }
+    }
+
+
+    /** {@link #openEvaluation} 이 연 실행의 지금 상태다. 줄이 없으면 비어 있다. */
+    public Optional<EvaluationSuggestion> pollEvaluation(Long checkId) {
+        return results.find(checkId).map(check -> new EvaluationSuggestion(check.status(), check.outcome(), check.conversationId(), results.cardsOf(check)));
     }
 
 
@@ -238,7 +276,7 @@ public class SuggestionCards {
     }
 
 
-    /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. */
+    /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 뺀다. */
     private SuggestContext context(CurrentUser user) {
         Instant now = clock.instant();
         List<String> openWorks = quietly(() -> resumeCards.names(user), "이어서 하기", user.id());
@@ -250,14 +288,15 @@ public class SuggestionCards {
         List<SuggestContext.PastCard> past = new ArrayList<>();
         for (ProactiveCheck check : results.since(user.id(), now.minus(PAST)).reversed()) {
             if (check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS) {
-                results.cardsOf(check).forEach(card -> past.add(
+                results.cardsOf(check).stream().filter(card -> !card.repeat()).forEach(card -> past.add(
                     new SuggestContext.PastCard(card.title(), card.basis(), CatalogBasisLedger.state(controls.get(card.id())))));
             }
         }
         List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
-        return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories);
+        return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories,
+            repeatAsks.of(user, now, controls));
     }
 
 

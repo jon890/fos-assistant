@@ -1,14 +1,16 @@
 package com.bifos.assistant.admin.model.presentation;
 
+import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
+import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.Collections;
@@ -131,11 +133,14 @@ public final class ModelAdminDtos {
         Map<String, @NotNull @Valid PersonalCategoryRequest> personal) {
     }
 
+    /** 모델 이름 하나를 추가하거나 지우는 요청이다. */
+    public record ChangeAddedModelRequest(@NotNull AddedModelChange change, @NotBlank String model) {
+    }
+
     public record PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers) {
 
         PersonalCategoryInput toInput() {
-            return new PersonalCategoryInput(
-                enabled, tiers.stream().map(ModelTierDefinitionRequest::toTier).toList());
+            return new PersonalCategoryInput(enabled, tiers.stream().map(ModelTierDefinitionRequest::toTier).toList());
         }
     }
 }

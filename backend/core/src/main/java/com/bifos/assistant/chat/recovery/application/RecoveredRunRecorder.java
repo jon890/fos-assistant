@@ -10,15 +10,17 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.artifact.application.ArtifactAutoVault;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.recovery.application.dto.RecoveredRunKind;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
@@ -82,6 +84,7 @@ public class RecoveredRunRecorder {
     private final ConversationEventHub hub;
     private final ApplicationEventPublisher events;
     private final ResultDeliveryRecorder resultDeliveries;
+    private final ResultDeliveryReads deliveryReads;
     private final TurnSteers steers;
     /** 답을 그대로 남기면 안 되는 turn 을 가린다. 구현이 없으면 모든 답을 남긴다. */
     private final List<RecoveredAnswerGuard> answerGuards;
@@ -92,17 +95,24 @@ public class RecoveredRunRecorder {
     /**
      * 끝난 결과를 적는다. 이미 끝난 줄이면 거짓이다.
      *
-     * <p>실행 줄을 잠근 채 {@link ExecutionRecorder} 가 실제로 돈 모델을 알려고 Hermes 세션 조회를 한 번 부를 수
-     * 있다. 한 실행에 한 번이고 {@code hermes.read-timeout} 안에 끝난다.
+     * <p>실제로 돈 모델을 알려고 Hermes 세션을 한 번 조회할 수 있다. 실행 줄을 잠그기 전에 끝내고, 잠근 뒤에 아직 {@code RUNNING} 인지 다시
+     * 본다. 이미 끝난 줄이면 조회하지 않는다.
      *
      * <p>적다가 예외가 나면 그 트랜잭션에서 적은 것이 모두 되돌아가고 예외가 그대로 올라간다. 줄이
      * {@code RUNNING} 으로 남으므로 부르는 쪽이 다시 적을 수 있다.
      */
     public boolean settle(Long executionId, RunResult result) {
+        AgentExecution seen = executionRepository.findById(executionId).orElse(null);
+        if (seen == null || seen.status() != ExecutionStatus.RUNNING) {
+            return false;
+        }
+        Optional<SessionRuntime> served = agents.findById(seen.agentId())
+            .map(agent -> executions.served(
+                seen, agent, result, ModelChoice.stored(seen.provider(), seen.model(), seen.reasoningEffort())));
         boolean finished = finishOnce(
             executionId,
-            row -> agents.findById(row.agentId())
-                .map(agent -> settleLocked(row, agent, result))
+            row -> served
+                .map(runtime -> settleLocked(row, result, runtime))
                 .orElseGet(() -> failLocked(row, ORPHANED)));
         if (finished) {
             settleSteer(executionId, result);
@@ -192,26 +202,25 @@ public class RecoveredRunRecorder {
     }
 
 
-    private Written settleLocked(AgentExecution row, Agent agent, RunResult result) {
+    private Written settleLocked(AgentExecution row, RunResult result, SessionRuntime served) {
         RecoveredRunKind kind = kindOf(row);
-        ModelChoice requested = ModelChoice.stored(row.provider(), row.model(), row.reasoningEffort());
         if (kind == RecoveredRunKind.CHAT_TURN) {
-            return settleChatTurn(row, agent, result, requested);
+            return settleChatTurn(row, result, served);
         }
         if (kind == RecoveredRunKind.DELEGATION) {
-            return settleDelegation(row, agent, result, requested);
+            return settleDelegation(row, result, served);
         }
         if (result.succeeded()) {
-            AgentExecution saved = executions.complete(row, agent, result, requested);
+            AgentExecution saved = executions.completeServed(row, result, served, null);
             return new Written(saved, kind, ExecutionEventType.RUN_COMPLETED, null, null, null);
         }
         if (isCancelled(result)) {
-            AgentExecution saved = executions.cancel(row, agent, result, requested);
+            AgentExecution saved = executions.cancelServed(row, result, served, null);
             return new Written(
                 saved, kind, ExecutionEventType.RUN_CANCELLED, null, null, null);
         }
         String code = errorCodeOf(result);
-        AgentExecution saved = executions.fail(row, agent, result, requested, code);
+        AgentExecution saved = executions.failServed(row, result, served, code, null);
         return new Written(saved, kind, ExecutionEventType.RUN_FAILED, code, null, null);
     }
 
@@ -228,10 +237,16 @@ public class RecoveredRunRecorder {
     }
 
 
-    private Written settleChatTurn(AgentExecution row, Agent agent, RunResult result, ModelChoice requested) {
+    private Written settleChatTurn(AgentExecution row, RunResult result, SessionRuntime served) {
         Conversation conversation = liveConversation(row);
+        if (failsWithoutAnswer(row, result)) {
+            String code = ErrorCode.EMPTY_ANSWER.name();
+            AgentExecution saved = executions.failServed(row, result, served, code, null);
+            ChatEvent notice = conversation == null ? null : ChatEvent.error(code, "the agent finished without an answer");
+            return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
+        }
         if (result.succeeded()) {
-            AgentExecution saved = executions.complete(row, agent, result, requested);
+            AgentExecution saved = executions.completeServed(row, result, served, null);
             if (conversation == null) {
                 return new Written(
                     saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_COMPLETED, null, null, null);
@@ -247,7 +262,7 @@ public class RecoveredRunRecorder {
                 ChatEvent.done(conversation.publicId(), messageId, saved.id()));
         }
         if (isCancelled(result)) {
-            AgentExecution saved = executions.cancel(row, agent, result, requested);
+            AgentExecution saved = executions.cancelServed(row, result, served, null);
             if (conversation == null) {
                 return new Written(
                     saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_CANCELLED, null, null, null);
@@ -267,23 +282,32 @@ public class RecoveredRunRecorder {
                 ChatEvent.stopped(conversation.publicId(), messageId, saved.id()));
         }
         String code = errorCodeOf(result);
-        AgentExecution saved = executions.fail(row, agent, result, requested, code);
+        AgentExecution saved = executions.failServed(row, result, served, code, null);
         ChatEvent notice = conversation == null ? null : failureNotice(result);
         return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
     }
 
 
-    private Written settleDelegation(AgentExecution row, Agent agent, RunResult result, ModelChoice requested) {
+    /**
+     * 사람이 연 turn 이 답 없이 성공으로 끝났는가. 보통 turn 은 한 번 다시 묻고도 비면 실패로 남긴다(answer-quality 스펙 REQ21). 여기서는 다시 물을 turn 이
+     * 없어 바로 실패로 적고, 질문을 다시 시도할 수 있게 한다. 사람이 없는 실행과, 끼우지 못한 글이 돌아와 다음 차례를 여는 turn 은 보통 때처럼 성공으로 둔다.
+     */
+    private static boolean failsWithoutAnswer(AgentExecution row, RunResult result) {
+        return result.succeededWithoutAnswer() && !row.unattended() && blankToNull(result.pendingSteer()) == null;
+    }
+
+
+    private Written settleDelegation(AgentExecution row, RunResult result, SessionRuntime served) {
         if (result.succeeded()) {
-            AgentExecution saved = executions.complete(row, agent, result, requested, delegationOutput.clip(result.output()));
+            AgentExecution saved = executions.completeServed(row, result, served, delegationOutput.clip(result.output()));
             return new Written(saved, RecoveredRunKind.DELEGATION, ExecutionEventType.RUN_COMPLETED, null, null, null);
         }
         if (isCancelled(result)) {
-            AgentExecution saved = executions.cancel(row, agent, result, requested, delegationOutput.partial(result.output()));
+            AgentExecution saved = executions.cancelServed(row, result, served, delegationOutput.partial(result.output()));
             return new Written(saved, RecoveredRunKind.DELEGATION, ExecutionEventType.RUN_CANCELLED, null, null, null);
         }
         String code = errorCodeOf(result);
-        AgentExecution saved = executions.fail(row, agent, result, requested, code);
+        AgentExecution saved = executions.failServed(row, result, served, code, null);
         return new Written(saved, RecoveredRunKind.DELEGATION, ExecutionEventType.RUN_FAILED, code, null, null);
     }
 
@@ -317,8 +341,9 @@ public class RecoveredRunRecorder {
      * 돌려준다. 그 답은 검사하지 않은 글이기 때문이다. 답이 비었어도 그 줄은 남긴다. 가드가 빈 글을 주면 답도 알림 줄도 남기지 않고
      * null 이다. 사용자에게 바로 알리지 않는 자동 실행 살펴보기 turn 이다.
      *
-     * <p>그 밖의 turn 이 취소로 끝났고 답이 비었으면 아무것도 남기지 않고 null 이다.
+     * <p>예약 작업이 연 turn 이면 보통 때처럼 답 끝의 알림용 요약 줄을 떼고 남긴다(알림 스펙 DECISION25).
      *
+     * <p>그 밖의 turn 이 취소로 끝났고 답이 비었으면 아무것도 남기지 않고 null 이다.
      */
     private Long saveAnswer(AgentExecution row, String answer) {
         if (messages.existsByExecutionId(row.id())) {
@@ -337,10 +362,20 @@ public class RecoveredRunRecorder {
             return messages.save(ChatMessage.fromSystem(conversationId, notice.get(), now))
                 .id();
         }
-        if (row.status() == ExecutionStatus.CANCELLED && (answer == null || answer.isBlank())) {
+        String text = isScheduledTurn(row) ? NoticeSummary.split(answer).text() : answer;
+        if (row.status() == ExecutionStatus.CANCELLED && (text == null || text.isBlank())) {
             return null;
         }
-        return messages.save(ChatMessage.fromAssistant(conversationId, answer, row.id(), now)).id();
+        return messages.save(ChatMessage.fromAssistant(conversationId, text, row.id(), now)).id();
+    }
+
+
+    /**
+     * 예약 작업이 연 turn 인가. 예약 발화는 끝날 때에야 실행 번호를 적어 발화 줄로는 찾지 못한다. 사람이 없는 대화 turn 은 예약 작업, 먼저 살펴보기, 결과
+     * 전달뿐이고 살펴보기는 {@link RecoveredAnswerGuard} 가 먼저 가리므로, 결과 전달이 아니면 예약 작업이다.
+     */
+    private boolean isScheduledTurn(AgentExecution row) {
+        return row.unattended() && !deliveryReads.isDeliveryTurn(row.id());
     }
 
 

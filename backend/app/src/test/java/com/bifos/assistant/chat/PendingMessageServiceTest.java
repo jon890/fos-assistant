@@ -19,9 +19,11 @@ import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
@@ -234,6 +236,19 @@ class PendingMessageServiceTest {
         assertThat(user.messageId()).isEqualTo(history.get(2).id());
         assertThat(user.conversationId()).isEqualTo(conversation.publicId());
         assertThat(user.parts()).as("user 사건의 경계").isEqualTo(expectedParts);
+    }
+
+
+    @Test
+    @DisplayName("대기 줄에 둔 카드 글의 표시는 저장한 JSON 을 다시 읽어도 남고, 함께 보내는 조각에도 그 글에만 붙는다")
+    void keepsCardMarkThroughStoredQueue() {
+        PendingMessages queue = PendingMessages.EMPTY
+            .append("사람이 쓴 글", Instant.parse("2026-12-03T01:00:00Z"))
+            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, true);
+
+        PendingMessages read = PendingMessageStore.decode(PendingMessageStore.encode(queue));
+
+        assertThat(read.questionParts().parts()).extracting(SentParts.Part::card).containsExactly(null, true);
     }
 
 

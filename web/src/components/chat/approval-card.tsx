@@ -131,7 +131,7 @@ function ApprovalArgsView({ action }: { action: ConnectorAction }) {
       ) : null}
       {fold && more > 0 ? (
         <details data-testid="approval-args-more" className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+          <summary className="touch-area cursor-pointer text-muted-foreground hover:text-foreground">
             자세히 ({more}개)
           </summary>
           <div className="mt-2 flex flex-col gap-2">

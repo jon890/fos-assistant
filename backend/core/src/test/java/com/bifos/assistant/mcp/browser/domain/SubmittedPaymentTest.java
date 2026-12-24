@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -17,7 +18,7 @@ class SubmittedPaymentTest {
 
 
     private static SubmittedPayment submitted(String openedTab, Set<String> before) {
-        return new SubmittedPayment("shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, true, SINCE);
+        return new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, true, SINCE);
     }
 
 
@@ -68,7 +69,7 @@ class SubmittedPaymentTest {
         for (String tab : List.of("AD", "POPUP")) {
             assertThat(submitted(tab, before).paymentDocument(tab, false, Set.of("AD", "POPUP"), "2", PAY, SINCE)).as(tab).isFalse();
         }
-        var several = new SubmittedPayment("shop-example.com", "SHEET", "1", SHOP, "AD", before, false, SINCE);
+        var several = new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, "AD", before, false, SINCE);
         assertThat(several.paymentDocument("AD", false, Set.of("AD"), "2", PAY, SINCE)).as("결제 창이 닫히고 광고만 남았다").isFalse();
     }
 }

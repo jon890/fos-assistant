@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -8,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -42,8 +42,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 /**
  * 카드 상태를 판단으로 바꾸는 흐름을 본다. 판단을 띄우지 못한 때(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」), 2단계 인증 요청
@@ -60,7 +64,7 @@ class LoginJudgingTest {
     @DisplayName("판단을 뒤에서 띄우지 못하면 그 화면을 판단 실패로 끝내 진행 중으로 남기지 않고 큰 화면 단추 카드를 보인다")
     void launchFailureEndsTheSlot() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
         BackgroundTasks refused = new BackgroundTasks() {
             @Override
             public Thread start(String name, Runnable task) {
@@ -75,7 +79,7 @@ class LoginJudgingTest {
         };
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.empty()), mock(LoginCards.class), refused, JudgeDoubles.accountPicks(),
             mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
-        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         entry.judgeOrigin = 11L;
         LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of("password"), null, "T1");
 
@@ -93,21 +97,21 @@ class LoginJudgingTest {
         LoginScreens elements = JudgeDoubles.screens();
         LoginCards cards = mock(LoginCards.class);
         // 선택지 붙이기는 이 검사의 대상이 아니라 받은 카드를 그대로 돌려준다
-        when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         int[] calls = {0};
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             calls[0]++;
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
-        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         entry.judgeOrigin = 11L;
         LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of("password"), null, "T1");
 
         for (int i = 0; i < JudgeSlot.MAX_CALLS; i++) {
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen(i)));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen(i)));
             assertThat(judging.card(entry, "T1", form, true).step()).isEqualTo(LoginStep.CREDENTIALS);
         }
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen(JudgeSlot.MAX_CALLS)));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen(JudgeSlot.MAX_CALLS)));
         LoginCardState limited = judging.card(entry, "T1", form, true);
 
         assertThat(calls[0]).isEqualTo(JudgeSlot.MAX_CALLS);
@@ -134,7 +138,7 @@ class LoginJudgingTest {
     /** 판단 답을 그대로 돌려주는 판단과 받은 카드를 그대로 돌려주는 카드 붙이기로 만든 판단 연결이다. */
     private static LoginJudging judging(LoginScreens elements, String answer) {
         LoginCards cards = mock(LoginCards.class);
-        when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
             mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
@@ -151,8 +155,8 @@ class LoginJudgingTest {
     /** 그 판단 답과 운전기로 유지 화면을 판단하는 판단 연결이다. */
     private static LoginJudging keepJudging(LoginScreens elements, String answer, BrowserLoginDriver driver) {
         LoginCards cards = mock(LoginCards.class);
-        when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(keepScreen()));
+        when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(keepScreen()));
         return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
             driver, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
@@ -272,7 +276,7 @@ class LoginJudgingTest {
         keepJudging(JudgeDoubles.screens(), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2, \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}", driver).autoAfterScreen(entry);
 
         assertThat(entry.keptSites).containsExactly("example.com");
-        verify(driver).settle(7L, "T1");
+        verify(driver).settle(browser(7L), "T1");
 
         BrowserLoginDriver unused = mock(BrowserLoginDriver.class);
         LoginEntry done = keepEntry(false);
@@ -284,7 +288,7 @@ class LoginJudgingTest {
 
     /** 로그인 탭 T1 을 연 진행 기록이다. {@code submitted} 면 그 흐름에서 우리가 값을 제출했다. */
     private static LoginEntry entry(boolean submitted) {
-        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         entry.judgeOrigin = 11L;
         entry.tab = new LoginTab("T1", "login.example.com", null);
         if (submitted) {
@@ -304,8 +308,8 @@ class LoginJudgingTest {
     @DisplayName("판단이 인증번호 요청 단추를 스스로 누를 단추로 고르면 제출 뒤 한 번만 누르고, 그 뒤 카드는 그 단추를 다시 보내기로 남긴다")
     void pressesAutoCodeRequestOnce() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginJudging judging = judging(elements,
             "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
         LoginEntry entry = entry(true);
@@ -313,7 +317,7 @@ class LoginJudgingTest {
         assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.JUDGING);
         LoginCardState card = judging.card(entry, "T1", form(), true);
 
-        verify(elements, times(1)).attempt(eq(7L), any(), eq(new LoginScreenDigest.Doc(null, 5.0)), argThat(element -> element.n() == 2));
+        verify(elements, times(1)).attempt(eq(browser(7L)), any(), eq(new LoginScreenDigest.Doc(null, 5.0)), argThat(element -> element.n() == 2));
         assertThat(card.step()).isEqualTo(LoginStep.CODE);
         assertThat(card.fields()).containsExactly("code");
         assertThat(card.codeRequests()).singleElement().satisfies(request -> {
@@ -328,11 +332,11 @@ class LoginJudgingTest {
     @DisplayName("판단이 스스로 누를 단추를 고르지 않으면 요청 단추가 하나여도 서버가 누르지 않고 사람이 고르게 보인다")
     void singleCodeRequestWithoutAutoIsNotPressed() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}").card(entry(true), "T1", form(), true);
 
-        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(any(), any(), any(), any());
         assertThat(card.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isFalse());
     }
 
@@ -342,21 +346,21 @@ class LoginJudgingTest {
     void codeRequestIsPressedOncePerSubmit() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
         LoginScreens elements = JudgeDoubles.screens();
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginJudging judging = judging(elements, answer);
         LoginEntry entry = entry(true);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
         judging.card(entry, "T1", form(), true);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://login.example.com/verify2", 9)));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true, "https://login.example.com/verify2", 9)));
         LoginCardState next = judging.card(entry, "T1", form(), true);
 
-        verify(elements, times(1)).attempt(anyLong(), any(), any(), any());
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
         assertThat(next.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isTrue());
 
         LoginScreens before = JudgeDoubles.screens();
-        when(before.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        when(before.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
         judging(before, answer).card(entry(false), "T1", form(), true);
-        verify(before, never()).attempt(anyLong(), any(), any(), any());
+        verify(before, never()).attempt(any(), any(), any(), any());
     }
 
 
@@ -370,18 +374,18 @@ class LoginJudgingTest {
         screen.screenHeld = true;
         for (LoginEntry entry : List.of(taken, screen)) {
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             judging(elements, answer).card(entry, "T1", form(), true);
-            verify(elements, never()).attempt(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(any(), any(), any(), any());
         }
         LoginScreenDigest.Element disabled = new LoginScreenDigest.Element(2, "button", "", "", "계속", "", "", "", -1, "", true, 0);
         LoginScreenDigest.Element away = new LoginScreenDigest.Element(2, "a", "", "", "계속", "", "", "", -1, "ads.other.net", false, 0);
         for (LoginScreenDigest.Element element : List.of(disabled, away)) {
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/next", "확인", 5, List.of(),
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/next", "확인", 5, List.of(),
                 List.of(element), List.of())));
             judging(elements, answer).card(entry(true), "T1", form(), true);
-            verify(elements, never()).attempt(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(any(), any(), any(), any());
         }
     }
 
@@ -397,12 +401,12 @@ class LoginJudgingTest {
         for (LoginScreenDigest digest : List.of(labeled, inside)) {
             for (String stage : List.of("\"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]", "\"stage\": \"human\"")) {
                 LoginScreens elements = JudgeDoubles.screens();
-                when(elements.digest(7L, "T1")).thenReturn(Optional.of(digest));
+                when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(digest));
 
                 judging(elements, "{\"login\": true, " + stage + ", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}")
                     .card(entry(true), "T1", form(), true);
 
-                verify(elements, never()).attempt(anyLong(), any(), any(), any());
+                verify(elements, never()).attempt(any(), any(), any(), any());
             }
         }
     }
@@ -413,17 +417,17 @@ class LoginJudgingTest {
     void rememberedAccountWithConsentIsNotPressed() {
         for (String line : List.of("이용약관에 동의합니다", "최근 사용한 계정")) {
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
+            when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.of(new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
                 List.of(new LoginScreenDigest.Text(0, "김철수", 2), new LoginScreenDigest.Text(1, line, 2)),
                 List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of())));
-            doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+            doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
             List<String> inputs = new ArrayList<>();
 
             rememberingJudging(elements, inputs, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
                 + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
 
             assertThat(inputs).singleElement().satisfies(input -> assertThat(input).as("전에 고른 계정과 맞는 단추다").contains("\"rememberedAccount\":2"));
-            verify(elements, times(line.contains("동의") ? 0 : 1)).attempt(anyLong(), any(), any(), any());
+            verify(elements, times(line.contains("동의") ? 0 : 1)).attempt(any(), any(), any(), any());
         }
     }
 
@@ -434,11 +438,11 @@ class LoginJudgingTest {
         LoginScreens elements = JudgeDoubles.screens();
         LoginScreenDigest before = new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
             List.of(new LoginScreenDigest.Text(0, "김철수", 2)), List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
-        when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(before), Optional.of(codeScreen(true)));
+        when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.of(before), Optional.of(codeScreen(true)));
         LoginCardState card = rememberingJudging(elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
             + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
-        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(any(), any(), any(), any());
     }
 
 
@@ -466,9 +470,9 @@ class LoginJudgingTest {
     @DisplayName("간편 로그인이 원래 사이트의 서비스 도메인(wanted.jobs 의 wanted.co.kr)으로 돌아온 화면의 \"계속\" 은 제공자 화면으로 보지 않고 누른다")
     void serviceDomainIsOriginalSite() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://www.wanted.co.kr/welcome", "확인", 5, List.of(),
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://www.wanted.co.kr/welcome", "확인", 5, List.of(),
             List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of())));
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginEntry returned = providerEntry();
         returned.site = "wanted.jobs";
         returned.provider.returned = returned.tab;
@@ -476,7 +480,7 @@ class LoginJudgingTest {
         judging(elements, "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2, \"service\": \"site\"}")
             .card(returned, "T1", form(), true);
 
-        verify(elements).attempt(eq(7L), any(), any(), argThat(element -> element.n() == 2));
+        verify(elements).attempt(eq(browser(7L)), any(), any(), argThat(element -> element.n() == 2));
     }
 
 
@@ -490,21 +494,21 @@ class LoginJudgingTest {
             List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
         for (String service : List.of("\"provider\"", "\"site\"", "null")) {
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(provider));
+            when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.of(provider));
             LoginEntry entry = providerEntry();
 
             judging(elements, human + service + "}").card(entry, "ACC1", form(), true);
 
-            verify(elements, never()).attempt(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(any(), any(), any(), any());
         }
 
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(site));
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(site));
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginEntry returned = providerEntry();
         returned.provider.returned = returned.tab;
         judging(elements, human + "\"site\"}").card(returned, "T1", form(), true);
-        verify(elements).attempt(eq(7L), any(), any(), argThat(element -> element.n() == 2));
+        verify(elements).attempt(eq(browser(7L)), any(), any(), argThat(element -> element.n() == 2));
     }
 
 
@@ -528,11 +532,11 @@ class LoginJudgingTest {
             entry.provider.returned = entry.tab;
             entry.valuesSite = submitted;
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-            doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
+            doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
             judging(elements, "{\"login\":true,\"stage\":\"code\",\"code\":1,\"codeRequests\":[2],"
                 + "\"buttons\":[{\"n\":2,\"use\":\"continue\"}],\"auto\":2}").card(entry, "T1", form(), true);
-            verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).attempt(anyLong(), any(), any(), any());
+            verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).attempt(any(), any(), any(), any());
         }
     }
 
@@ -543,14 +547,14 @@ class LoginJudgingTest {
         String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
         for (LoginScreenDigest digest : List.of(codeScreen(false), codeScreen(true, "https://verify.other.net/code", 5))) {
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(digest));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(digest));
             judging(elements, answer).card(entry(true), "T1", form(), true);
-            verify(elements, never()).attempt(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(any(), any(), any(), any());
         }
 
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginEntry entry = entry(true);
         judging(elements, answer).card(entry, "T1", form(), true);
         assertThat(entry.requestedAt).as("요청으로 세어 같은 제출에서 다시 누르지 않는다").isEqualTo(entry.submits);
@@ -561,14 +565,14 @@ class LoginJudgingTest {
     @DisplayName("전에 고른 계정이 아니면 판단이 스스로 누를 단추로 골라도 누르지 않고 카드에서 고르게 한다")
     void unknownAccountIsAsked() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(accountScreen()));
 
         LoginCardState card = judging(elements,
             "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2], \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}").card(entry(true),
                 "T1", form(), true);
 
         assertThat(card.step()).isEqualTo(LoginStep.ACCOUNT);
-        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(any(), any(), any(), any());
     }
 
 
@@ -590,13 +594,13 @@ class LoginJudgingTest {
     void consentIsNeverAutoPressed() {
         for (String stage : List.of("\"stage\": \"consent\"", "\"stage\": \"account\", \"accounts\": [2]")) {
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             String answer = "{\"login\": true, " + stage + ", \"consent\": {\"items\": [0], \"allow\": 3}, "
                 + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}, {\"n\": 3, \"use\": \"continue\"}], \"auto\": 2}";
 
             assertThat(judging(elements, answer).card(entry(true), "T1", form(), true).step()).isIn(LoginStep.CONSENT, LoginStep.ACCOUNT);
 
-            verify(elements, never()).attempt(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(any(), any(), any(), any());
         }
     }
 
@@ -605,7 +609,7 @@ class LoginJudgingTest {
     @DisplayName("로그인 화면이 아니라는 답의 카드는 판단이 쓴 한 줄을 보인다")
     void notLoginShowsJudgmentMessage() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
 
         LoginCardState card = judging(elements, "{\"login\": false, \"done\": false, \"message\": \"화면에서 로그인됐는지 확인해 주세요\"}").card(entry(true), "T1",
             form(), true);
@@ -619,7 +623,7 @@ class LoginJudgingTest {
     @DisplayName("고를 단추의 화면 글에 넣은 아이디가 들었으면 그 자리를 가려 보인다")
     void choiceLabelHidesHeldValue() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/link", "연결", 5, List.of(),
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/link", "연결", 5, List.of(),
             List.of(new LoginScreenDigest.Element(2, "button", "", "", "me@example.com 계정으로 로그인")), List.of())));
         LoginEntry entry = entry(true);
         entry.username = "me@example.com".getBytes(StandardCharsets.UTF_8);
@@ -635,7 +639,7 @@ class LoginJudgingTest {
     @DisplayName("제공자 화면의 유지 질문은 로그인 끝이 아니고, 스스로 누를 단추가 없으면 사람이 할 일의 카드다")
     void providerKeepAskIsNotTheEnd() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(keepScreen()));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(keepScreen()));
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"keep_ask\", \"service\": \"provider\", \"keep\": null}").card(entry(true), "T1",
             form(), true);
@@ -648,7 +652,7 @@ class LoginJudgingTest {
     @DisplayName("제출 뒤 판단이 끝이라고 보면 끝 확인 없이 끝이고, 아무것도 넣지 않은 화면의 끝은 비서가 잘못 알린 로그인 화면 아님이다")
     void doneIsDecidedByJudgmentOnly() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
         LoginCards cards = mock(LoginCards.class);
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of("{\"login\": true, \"stage\": \"done\"}")), cards,
             JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
@@ -668,7 +672,7 @@ class LoginJudgingTest {
             List.of(new LoginScreenDigest.Text(0, "fos-test-saved 계정의 비밀번호")), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")),
             List.of());
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
         List<String> inputs = new ArrayList<>();
         LoginCards cards = mock(LoginCards.class);
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
@@ -690,7 +694,7 @@ class LoginJudgingTest {
             List.of(new LoginScreenDigest.Text(0, "입력한 인증번호 482913 은 사용할 수 없어요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")),
             List.of());
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
         List<Runnable> later = new ArrayList<>();
         BackgroundTasks deferred = new BackgroundTasks() {
             @Override
@@ -729,7 +733,7 @@ class LoginJudgingTest {
             List.of(new LoginScreenDigest.Text(0, "입력한 답 seoul-elementary 가 맞지 않아요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "답")),
             List.of());
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             inputs.add(run.input());
@@ -752,11 +756,11 @@ class LoginJudgingTest {
                 new LoginScreenDigest.Element(2, "input", "text", "", "글자"), new LoginScreenDigest.Element(3, "button", "", "", "다른 그림"),
                 new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")),
             List.of());
-        String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 4, \"password\": 5, "
+        String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 4, \"passwordField\": 5, "
             + "\"captcha\": {\"image\": 100000, \"field\": 2, \"refresh\": 3}}";
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
-        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
+        when(elements.capture(any(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
 
         LoginCardState card = judging(elements, answer).card(entry(false), "T1", form(), true);
 
@@ -765,7 +769,7 @@ class LoginJudgingTest {
         assertThat(card.captcha().image()).isEqualTo("data:image/png;base64,AAAA");
         assertThat(card.captcha().refresh()).isNotNull();
 
-        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
+        when(elements.capture(any(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
         assertThat(judging(elements, answer).card(entry(false), "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
     }
 
@@ -774,13 +778,13 @@ class LoginJudgingTest {
     @DisplayName("요청 단추가 둘 이상이면 누르지 않고 카드에 단추를 보여 사람이 고르게 한다")
     void showsSeveralCodeRequests() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
         LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
         LoginEntry entry = entry(true);
 
         LoginCardState card = judging.card(entry, "T1", form(), true);
 
-        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(any(), any(), any(), any());
         assertThat(card.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("문자로 받기", "메일로 받기");
         assertThat(card.codeRequests()).noneMatch(LoginCardState.CodeRequest::resend);
         assertThat(entry.actions).hasSize(2);
@@ -793,7 +797,7 @@ class LoginJudgingTest {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
             List.of(new LoginScreenDigest.Text(0, "처음 다닌 학교는?")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "답")), List.of());
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 1}").card(entry(true), "T1",
             form(), true);
@@ -820,8 +824,8 @@ class LoginJudgingTest {
     @DisplayName("그림 글자는 서버가 자른 그림과 글자 칸, 다른 그림 단추의 카드이고, 판단 입력에는 그림이 없다")
     void captchaCard() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
-        when(elements.capture(eq(7L), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(captchaScreen()));
+        when(elements.capture(eq(browser(7L)), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         List<String> inputs = new ArrayList<>();
         LoginCards cards = mock(LoginCards.class);
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
@@ -844,8 +848,8 @@ class LoginJudgingTest {
     @DisplayName("그림에 대한 질문형 보안문자는 판단이 옮긴 물음 한 줄을 카드의 사이트 문구로 보인다")
     void captchaCardCarriesAskedLine() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
-        when(elements.capture(eq(7L), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(captchaScreen()));
+        when(elements.capture(eq(browser(7L)), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2, \"refresh\": null},"
             + " \"message\": \"영수증에서 가장 비싼 물건의 개당 가격을 넣어 주세요\"}";
 
@@ -865,8 +869,8 @@ class LoginJudgingTest {
             List.of(new LoginScreenDigest.Text(0, echoed), new LoginScreenDigest.Text(1, "질".repeat(300))),
             List.of(new LoginScreenDigest.Element(1, "img", "", "", "captcha.png"), new LoginScreenDigest.Element(2, "input", "text", "", "정답")), List.of());
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
-        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
+        when(elements.capture(any(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
 
         LoginCardState echoedQuestion = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 2}")
             .card(heldEntry(), "T1", form(), true);
@@ -897,17 +901,17 @@ class LoginJudgingTest {
     void captchaWithoutPictureIsUnknown() {
         String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2}}";
         LoginScreens big = JudgeDoubles.screens();
-        when(big.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
-        when(big.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
+        when(big.digest(browser(7L), "T1")).thenReturn(Optional.of(captchaScreen()));
+        when(big.capture(any(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
         assertThat(judging(big, answer).card(entry(true), "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
 
         LoginScreens stuck = JudgeDoubles.screens();
-        when(stuck.digest(7L, "STUCK")).thenReturn(Optional.of(captchaScreen()));
-        when(stuck.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
-        LoginEntry noTab = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        when(stuck.digest(browser(7L), "STUCK")).thenReturn(Optional.of(captchaScreen()));
+        when(stuck.capture(any(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        LoginEntry noTab = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         noTab.judgeOrigin = 11L;
         assertThat(judging(stuck, answer).card(noTab, "STUCK", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
-        verify(stuck, never()).capture(anyLong(), anyString(), anyDouble(), any());
+        verify(stuck, never()).capture(any(), anyString(), anyDouble(), any());
     }
 
 
@@ -921,7 +925,7 @@ class LoginJudgingTest {
     @DisplayName("방금 선택한 계정이 같은 문서에 남아 있으면 계정 카드를 다시 열지 않고 다음 화면을 기다린다")
     void staleAccountCard() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(accountScreen()));
         LoginEntry entry = entry(true);
         entry.humanPressed = new LoginEntry.Pressed("T1", 9, 1, "홍길동", System.nanoTime());
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}")
@@ -939,7 +943,7 @@ class LoginJudgingTest {
             LoginEntry entry = entry(true);
             entry.humanPressed = pressed;
             LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(accountScreen()));
             LoginCardState card = judging(elements, "{\"login\":true,\"stage\":\"account\",\"accounts\":[1,2]}").card(entry, "T1", form(), true);
             assertThat(card.step()).isEqualTo(LoginStep.ACCOUNT);
             assertThat(entry.humanPressed).isNull();
@@ -976,7 +980,7 @@ class LoginJudgingTest {
     @DisplayName("동의 안내가 함께 있는 계정 고르기는 항목 목록과 안내 글을 보이고 허용 단추는 항목에서 빼며, 서버는 아무것도 누르지 않는다")
     void accountCardWithConsentNotice() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(accountScreen()));
         LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2, 3], "
             + "\"consent\": {\"items\": [5], \"allow\": 3}}");
         LoginEntry entry = entry(true);
@@ -988,7 +992,7 @@ class LoginJudgingTest {
         assertThat(card.accounts()).extracting(LoginCardState.Account::texts).containsExactly(List.of("홍길동", "a@example.com"), List.of("김철수"));
         assertThat(card.consent().items()).containsExactly("이름과 이메일을 공유합니다");
         assertThat(card.consent().allow()).isNull();
-        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(any(), any(), any(), any());
     }
 
 
@@ -996,7 +1000,7 @@ class LoginJudgingTest {
     @DisplayName("멈춘 탭에서 본 동의와 계정 고르기 화면은 누를 곳이 없어 큰 화면 단추의 UNKNOWN 카드다")
     void consentOnStuckTabIsUnknown() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "STUCK")).thenReturn(Optional.of(accountScreen()));
+        when(elements.digest(browser(7L), "STUCK")).thenReturn(Optional.of(accountScreen()));
         LoginEntry entry = entry(false);
         LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.HUMAN, List.of(), null, "STUCK");
 
@@ -1014,7 +1018,7 @@ class LoginJudgingTest {
     @DisplayName("동의 화면에 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다")
     void consentWithoutAllowIsUnknown() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(accountScreen()));
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": [5]}}")
             .card(entry(true), "T1", new LoginCardState("example.com", "example.com", LoginStep.HUMAN, List.of(), null, "T1"), true);
@@ -1030,8 +1034,8 @@ class LoginJudgingTest {
         LoginScreenDigest digest = new LoginScreenDigest("https://accounts.idp-example.com/choose", "계정 선택", 9,
             List.of(new LoginScreenDigest.Text(0, "홍길동", 1), new LoginScreenDigest.Text(1, "a@example.com", 1), new LoginScreenDigest.Text(2, "김철수", 2)),
             List.of(new LoginScreenDigest.Element(1, "div", "", "link", "홍길동"), new LoginScreenDigest.Element(2, "div", "", "link", "김철수")), List.of());
-        when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(digest));
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+        when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.of(digest));
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = rememberingJudging(elements, inputs, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
             + "\"accounts\": [1, 2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
@@ -1044,7 +1048,7 @@ class LoginJudgingTest {
 
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
         assertThat(inputs).singleElement().satisfies(input -> assertThat(input).contains("\"rememberedAccount\":2"));
-        verify(elements).attempt(eq(7L), eq(stage.account), any(), eq(new LoginScreenDigest.Element(2, "div", "", "link", "김철수")));
+        verify(elements).attempt(eq(browser(7L)), eq(stage.account), any(), eq(new LoginScreenDigest.Element(2, "div", "", "link", "김철수")));
         assertThat(entry.shown).isNull();
         assertThat(entry.presses).as("서버가 누른 뒤의 화면은 오른 누르기 차례의 키로 새로 판단한다").isEqualTo(1);
         assertThat(stage.chosenAccount).isEqualTo(rememberedAccount());
@@ -1056,9 +1060,9 @@ class LoginJudgingTest {
     @DisplayName("판단이 실패한 화면은 바뀌지 않아도 다음 읽기에서 다시 판단해 비밀번호 칸을 보이고, 세 번 모두 실패하면 큰 화면 열기로 둔다")
     void failedScreenIsJudgedAgain() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
-        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 9}",
-            "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}"));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
+        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 9}",
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of(answers.removeFirst())), mock(LoginCards.class), JudgeDoubles.NOW,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = entry(true);
@@ -1087,8 +1091,8 @@ class LoginJudgingTest {
     @DisplayName("요청 안에서 바로 판단하는 길도 첫 답이 거절되면 다음 부름에서 둘째 답을 받고, 세 번 실패하면 더 부르지 않고 실패를 돌려준다")
     void nowJudgesFailedScreenAgain() {
         int[] calls = {0};
-        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 9}",
-            "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}"));
+        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 9}",
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}"));
         LoginJudging judging = judgingNow(run -> {
             calls[0]++;
             return Optional.of(answers.removeFirst());
@@ -1123,7 +1127,7 @@ class LoginJudgingTest {
     @DisplayName("실패한 화면을 뒤에서 다시 판단하는 동안에는 같은 문서의 지나간 계정 고르기 카드 대신 화면을 읽는 중으로 보인다")
     void retryDoesNotShowPassedCard() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
         List<Runnable> waiting = new ArrayList<>();
         BackgroundTasks later = new BackgroundTasks() {
             @Override
@@ -1162,7 +1166,7 @@ class LoginJudgingTest {
     @DisplayName("같은 화면이 15초 넘게 넘어가는 중이면 큰 화면 열기를 유지하고 판단을 더 부르지 않으며, 화면이 바뀌거나 사람이 마쳤다고 하면 새로 본다")
     void movingTimeoutStaysUntilScreenChanges() {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
         int[] calls = {0};
         String[] answer = {"{\"login\": false, \"moving\": true}"};
         TestClock clock = new TestClock();
@@ -1185,7 +1189,7 @@ class LoginJudgingTest {
         }
         assertThat(calls[0]).as("같은 화면의 판단을 더 부르지 않는다").isEqualTo(atLimit);
 
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen(2)));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen(2)));
         assertThat(judging.card(entry, "T1", form(), true).step()).as("바뀐 화면은 처음부터 기다린다").isEqualTo(LoginStep.JUDGING);
         clock.advance(LoginJudging.MOVING_LIMIT.plusSeconds(1));
         assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
@@ -1197,7 +1201,7 @@ class LoginJudgingTest {
 
     /** 다시 판단을 부를 수 있는 진행 기록이다. */
     private static LoginEntry againEntry() {
-        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         entry.judgeOrigin = 11L;
         entry.site = "example.com";
         return entry;
@@ -1210,7 +1214,7 @@ class LoginJudgingTest {
         int[] calls = {0};
         LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             calls[0]++;
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = againEntry();
@@ -1231,7 +1235,7 @@ class LoginJudgingTest {
         List<String> order = Collections.synchronizedList(new ArrayList<>());
         LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             order.add("again");
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = againEntry();
@@ -1261,7 +1265,7 @@ class LoginJudgingTest {
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             inputs.add(run.input());
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         // 아이디를 넣자 사이트가 그 아이디로 만든 이메일 추천 글을 칸 밖에 보인 화면이다
@@ -1273,5 +1277,319 @@ class LoginJudgingTest {
 
         assertThat(inputs).hasSize(1);
         assertThat(inputs.getFirst()).doesNotContain("fos-test-typed-user").contains("blockedBefore");
+    }
+
+
+    /** 1초마다 글과 끼워진 화면 문서가 바뀌는 광고가 있는 로그인 화면을 카드로 읽는다. 판단은 뒤에서 돌아 읽기 사이에 끝난다. */
+    private static final class AdScreen {
+        private static final List<LoginScreenDigest.Element> FORM = List.of(new LoginScreenDigest.Element(1, "input", "email", "", "아이디"),
+            new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(3, "button", "submit", "", "로그인"));
+        private final TestClock clock = new TestClock();
+        private final LoginScreens elements = JudgeDoubles.screens();
+        private final List<Runnable> waiting = new ArrayList<>();
+        private final LoginEntry entry = entry(false);
+        private final LoginJudging judging;
+        /** 읽을 때마다 바뀌는 광고의 차례다. 음수면 광고가 멈춘 화면이다. */
+        private int ad;
+        private double origin = 1;
+        private int calls;
+        private List<LoginScreenDigest.Element> form = FORM;
+        /** 최상위 문서의 광고 링크 수가 이만큼 읽을 때마다 바뀌어 뒤 단추의 번호가 밀린다. 0 이면 밀리지 않는다. */
+        private int shiftEvery;
+        private Optional<String> answer = Optional.of("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}");
+
+
+        AdScreen() {
+            clock.set(Instant.parse("2026-12-23T00:00:00Z"));
+            LoginCards cards = mock(LoginCards.class);
+            when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+            when(elements.digest(browser(7L), "T1")).thenAnswer(call -> Optional.of(digest()));
+            BackgroundTasks later = new BackgroundTasks() {
+                @Override
+                public Thread start(String name, Runnable task) {
+                    waiting.add(task);
+                    return Thread.currentThread();
+                }
+
+
+                @Override
+                public Thread unstarted(String name, Runnable task) {
+                    return Thread.ofVirtual().unstarted(task);
+                }
+            };
+            judging = new LoginJudging(elements, new LoginJudge(run -> {
+                calls++;
+                // 판단은 그때 화면의 요청 단추 번호를 고른다
+                Matcher button = Pattern.compile("\"n\":(\\d+),\"tag\":\"button\"").matcher(run.input());
+                return button.find() ? answer.map(text -> text.replace("BUTTON", button.group(1))) : answer;
+            }), cards, later, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+            entry.site = "example.com";
+        }
+
+
+        private LoginScreenDigest digest() {
+            int turn = ad < 0 ? 0 : ad++;
+            int shown = shiftEvery == 0 ? turn : turn / shiftEvery;
+            return new LoginScreenDigest("https://login.example.com/login", "로그인", origin,
+                List.of(new LoginScreenDigest.Text(0, "광고 " + "가".repeat(shown + 1))), shiftEvery == 0 ? form : codeForm(1 + shown % 3), List.of(),
+                List.of(new LoginScreenDigest.Inner(1, "ad", "https://ad.example.com/", 10 + shown)));
+        }
+
+
+        /** 인증번호 칸과 요청 단추 사이에 광고 링크가 {@code links} 개 있는 화면이다. */
+        private static List<LoginScreenDigest.Element> codeForm(int links) {
+            List<LoginScreenDigest.Element> found = new ArrayList<>();
+            found.add(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호", "one-time-code", "otp", "", -1, "", false));
+            for (int n = 2; n < 2 + links; n++) {
+                found.add(new LoginScreenDigest.Element(n, "a", "", "", "광고"));
+            }
+            found.add(new LoginScreenDigest.Element(2 + links, "button", "submit", "", "인증번호 받기"));
+            return found;
+        }
+
+
+        /** 광고가 멈춘 동안 요청 단추가 있는 인증번호 카드를 연다. */
+        private void openCodeCard() {
+            ad = -1;
+            form = codeForm(0);
+            answer = Optional.of("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [BUTTON]}");
+            assertThat(read(5, 1)).endsWith(LoginStep.CODE);
+            assertThat(calls).isEqualTo(1);
+            ad = 0;
+        }
+
+
+        /** 판단 호출을 {@code left} 번만 남긴다. */
+        private void leaveCalls(int left) {
+            for (int i = 0; entry.judges.begin("쓴 호출 " + i, clock.instant(), false) == JudgeSlot.Start.STARTED; i++) {
+                entry.judges.end("쓴 호출 " + i, new JudgeSlot.Result(null, digest(), clock.instant()));
+            }
+            assertThat(entry.judges.limited()).isTrue();
+            for (int i = 0; i < left; i++) {
+                String returned = "되돌린 호출 " + i;
+                entry.judges.end(returned, new JudgeSlot.Result(null, digest(), clock.instant()));
+                entry.judges.again(returned);
+            }
+        }
+
+
+        /** 1초 간격으로 카드를 읽는다. 판단은 {@code judgeSeconds} 번 읽는 동안 돈다. 읽을 때마다 보인 단계를 돌려준다. */
+        private List<LoginStep> read(int seconds, int judgeSeconds) {
+            List<LoginStep> seen = new ArrayList<>();
+            int running = 0;
+            for (int i = 0; i < seconds; i++) {
+                seen.add(judging.card(entry, "T1", form(), false).step());
+                clock.advance(Duration.ofSeconds(1));
+                if (!waiting.isEmpty() && ++running >= judgeSeconds) {
+                    waiting.removeFirst().run();
+                    running = 0;
+                }
+            }
+            return seen;
+        }
+
+
+        /** 판단이 시작될 때까지 읽는다. 판단은 아직 끝나지 않았다. */
+        private void readUntilJudging() {
+            for (int i = 0; i < 10 && waiting.isEmpty(); i++) {
+                read(1, 9);
+            }
+            assertThat(waiting).as("바뀌는 화면도 판단을 시작한다").hasSize(1);
+        }
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면의 광고가 1초마다 바뀌어도 처음 카드가 10초 안에 아이디와 비밀번호 칸을 보인다")
+    void churningLoginScreenOpensCard() {
+        AdScreen screen = new AdScreen();
+
+        List<LoginStep> seen = screen.read(10, 4);
+
+        assertThat(seen).startsWith(LoginStep.JUDGING).endsWith(LoginStep.CREDENTIALS);
+    }
+
+
+    @Test
+    @DisplayName("광고가 계속 바뀌는 로그인 화면에서 카드를 3분 열어 두어도 판단은 한 번이고 칸이 사라지지 않는다")
+    void churningScreenKeepsCardWithoutMoreCalls() {
+        AdScreen screen = new AdScreen();
+        screen.read(10, 4);
+
+        List<LoginStep> seen = screen.read(180, 4);
+
+        assertThat(seen).containsOnly(LoginStep.CREDENTIALS);
+        assertThat(screen.calls).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("광고가 바뀌는 화면을 판단하는 사이 인증번호 칸이 새로 뜨면 늦게 온 로그인 칸 답을 버리고 새 화면을 판단한다")
+    void churningAnswerForPassedFormIsDropped() {
+        AdScreen screen = new AdScreen();
+        screen.readUntilJudging();
+        screen.form = List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호", "one-time-code", "otp", "", -1, "", false));
+        screen.waiting.removeFirst().run();
+        screen.answer = Optional.of("{\"login\": true, \"stage\": \"code\", \"code\": 1}");
+
+        List<LoginStep> seen = screen.read(12, 4);
+
+        assertThat(seen).doesNotContain(LoginStep.CREDENTIALS).endsWith(LoginStep.CODE);
+        assertThat(screen.calls).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("광고가 바뀌는 화면을 판단하는 사이 문서가 바뀌면 늦게 온 답을 버리고 새 문서를 판단한다")
+    void churningAnswerForPassedDocumentIsDropped() {
+        AdScreen screen = new AdScreen();
+        screen.readUntilJudging();
+        screen.origin = 2;
+        screen.waiting.removeFirst().run();
+
+        assertThat(screen.read(1, 4)).containsExactly(LoginStep.JUDGING);
+        assertThat(screen.read(12, 4)).endsWith(LoginStep.CREDENTIALS);
+        assertThat(screen.calls).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("카드를 보인 뒤 광고가 바뀌는 같은 문서에서 로그인 칸이 인증번호 칸으로 바뀌면 새 화면을 판단해 인증번호 카드로 바꾼다")
+    void churningScreenChangesStage() {
+        AdScreen screen = new AdScreen();
+        screen.read(10, 4);
+        screen.form = List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호", "one-time-code", "otp", "", -1, "", false));
+        screen.answer = Optional.of("{\"login\": true, \"stage\": \"code\", \"code\": 1}");
+
+        assertThat(screen.read(12, 4)).endsWith(LoginStep.CODE);
+        assertThat(screen.calls).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("광고가 바뀌는 화면의 판단이 세 번 실패하면 큰 화면 단추로 두고 판단을 더 부르지 않는다")
+    void churningFailuresStop() {
+        AdScreen screen = new AdScreen();
+        screen.answer = Optional.empty();
+
+        List<LoginStep> seen = screen.read(60, 2);
+
+        assertThat(seen).endsWith(LoginStep.UNKNOWN);
+        assertThat(screen.calls).isEqualTo(JudgeSlot.MAX_FAILURES);
+    }
+
+
+    @Test
+    @DisplayName("광고가 바뀌는 화면이 15초 넘게 넘어가는 중이면 큰 화면 단추로 두고 판단을 더 부르지 않는다")
+    void churningMovingScreenStops() {
+        AdScreen screen = new AdScreen();
+        screen.answer = Optional.of("{\"login\": false, \"moving\": true}");
+        assertThat(screen.read(40, 2)).endsWith(LoginStep.UNKNOWN);
+        int calls = screen.calls;
+
+        assertThat(screen.read(60, 2)).containsOnly(LoginStep.UNKNOWN);
+        assertThat(screen.calls).isEqualTo(calls);
+    }
+
+
+    @Test
+    @DisplayName("움직이지 않는 로그인 화면은 1초 그대로인 것을 보고 바로 판단하고 한 번만 부른다")
+    void stillScreenStartsAfterOneSecond() {
+        AdScreen screen = new AdScreen();
+        screen.ad = -1;
+
+        assertThat(screen.read(3, 1)).containsExactly(LoginStep.JUDGING, LoginStep.JUDGING, LoginStep.CREDENTIALS);
+        assertThat(screen.read(30, 1)).containsOnly(LoginStep.CREDENTIALS);
+        assertThat(screen.calls).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("인증번호 카드를 연 뒤 광고 링크 수가 1초마다 바뀌어 단추 번호가 밀려도 3분 동안 칸이 남고 판단은 몇 번만 부른다")
+    void shiftingButtonsKeepCodeCardWithFewCalls() {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.shiftEvery = 1;
+
+        assertThat(screen.read(180, 4)).containsOnly(LoginStep.CODE);
+        assertThat(screen.calls).isBetween(2, 8);
+    }
+
+
+    @Test
+    @DisplayName("단추 번호가 3초마다 밀려 판단 상한에 닿아도 같은 문서의 인증번호 칸이 그대로면 보이던 카드를 남긴다")
+    void limitKeepsShownCodeCard() {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.shiftEvery = 3;
+
+        assertThat(screen.read(300, 1)).containsOnly(LoginStep.CODE);
+        assertThat(screen.calls).isLessThanOrEqualTo(JudgeSlot.MAX_CALLS);
+    }
+
+
+    @Test
+    @DisplayName("판단 상한에 닿은 뒤 문서가 바뀌면 지난 화면의 카드를 남기지 않고 큰 화면 단추로 둔다")
+    void limitDropsCardOfPassedDocument() {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.leaveCalls(0);
+        screen.shiftEvery = 1;
+        assertThat(screen.read(5, 1)).as("같은 문서면 남긴다").containsOnly(LoginStep.CODE);
+
+        screen.origin = 2;
+
+        assertThat(screen.read(5, 1)).containsOnly(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("판단 상한에 닿은 뒤 휴대폰 승인 화면이 같은 문서에서 다른 화면으로 바뀌면 승인 카드를 남기지 않고 큰 화면 단추로 둔다")
+    void limitDropsCardWithoutInputs() {
+        AdScreen screen = new AdScreen();
+        screen.ad = -1;
+        screen.form = List.of(new LoginScreenDigest.Element(1, "button", "submit", "", "다시 요청"));
+        screen.answer = Optional.of("{\"login\": true, \"stage\": \"approval\"}");
+        assertThat(screen.read(5, 1)).endsWith(LoginStep.HUMAN);
+        screen.leaveCalls(0);
+
+        screen.form = List.of(new LoginScreenDigest.Element(1, "button", "submit", "", "이 기기 등록"));
+
+        assertThat(screen.read(5, 1)).containsOnly(LoginStep.UNKNOWN);
+    }
+
+
+    @ParameterizedTest(name = "광고 바뀜={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("판단 상한을 채우는 마지막 판단이 실패해도 인증번호 칸이 그대로면 보이던 카드를 남긴다")
+    void lastFailedCallKeepsCodeCard(boolean moving) {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.leaveCalls(1);
+        screen.answer = Optional.empty();
+        if (moving) {
+            screen.shiftEvery = 1;
+        } else {
+            screen.ad = -1;
+            screen.form = AdScreen.codeForm(1);
+        }
+
+        List<LoginStep> seen = screen.read(60, 2);
+
+        assertThat(screen.calls).isEqualTo(2);
+        assertThat(seen).endsWith(LoginStep.CODE, LoginStep.CODE).doesNotContain(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("인증번호 카드를 연 뒤 단추 번호가 밀리는 화면의 판단이 이어서 실패해도 보이던 카드를 남긴다")
+    void repeatedFailuresKeepCodeCard() {
+        AdScreen screen = new AdScreen();
+        screen.openCodeCard();
+        screen.shiftEvery = 1;
+        screen.answer = Optional.empty();
+
+        assertThat(screen.read(180, 2)).containsOnly(LoginStep.CODE);
+        assertThat(screen.calls).isGreaterThan(JudgeSlot.MAX_FAILURES);
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
@@ -97,14 +98,14 @@ public class BrowserPageActs {
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException 서비스에 닿지 못했다. 단계가 실제로 됐을 수 있다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
-    public PageActResult actApproved(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, stop, Authority.CARD, actLog, List.of()), null, null);
+    public PageActResult actApproved(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
+        return act(browserKey, view, new Approved(screen, steps, stop, Authority.CARD, actLog, List.of()), null, null);
     }
 
 
     /** 별도의 승인이나 구매 허락이 없는 도구 실행이다. */
-    public PageActResult act(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, stop, Authority.TOOL, actLog, List.of()), null, null);
+    public PageActResult act(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
+        return act(browserKey, view, new Approved(screen, steps, stop, Authority.TOOL, actLog, List.of()), null, null);
     }
 
 
@@ -112,21 +113,21 @@ public class BrowserPageActs {
      * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 사람 몫 단추는 누르지 않는다. 비밀 칸에는 넣지 않는다. 구매 허락을 쓰면 보내기 전에 같은 범위의 구매 탭이고 주소가 판정 때와 같은지 확인한다.
      * 각 단계는 다른 화면 조작과 같이 조작 요청 전에 작업 기록을 남긴다.
      */
-    public PageActResult act(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
+    public PageActResult act(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
         String expectedUrl, PageActLog actLog, BrowserTabScope purchaseScope) {
-        return act(userId, view, new Approved(screen, steps, stop, purchaseScope == null ? Authority.TOOL : Authority.PURCHASE, actLog, List.of()), expectedUrl, purchaseScope);
+        return act(browserKey, view, new Approved(screen, steps, stop, purchaseScope == null ? Authority.TOOL : Authority.PURCHASE, actLog, List.of()), expectedUrl, purchaseScope);
     }
 
 
     /** 사람이 시작한 대화에서 방금 본 상품 화면의 옵션 선택과 주문서 이동만 허용한다. */
-    public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog) {
-        return shop(userId, view, screen, steps, actLog, null);
+    public PageActResult shop(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog) {
+        return shop(browserKey, view, screen, steps, actLog, null);
     }
 
 
     /** 플러그인이 넘긴 구매 탭은 전송 직전에도 그 대화와 하위 작업에 속하는지 검사한다. */
-    public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog, BrowserTabScope purchaseScope) {
-        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), purchaseScope);
+    public PageActResult shop(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog, BrowserTabScope purchaseScope) {
+        return act(browserKey, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), purchaseScope);
     }
 
 
@@ -135,48 +136,48 @@ public class BrowserPageActs {
      *
      * @param moment 결제를 제출하는 누르기면 {@link BrowserScreenLink#SUBMIT}, 제출한 뒤 새로 뜬 창의 확인이면 {@link BrowserScreenLink#FOLLOW} 다. 다른 조작에서는 null 이다
      */
-    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since, String moment) {
-        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of(), moment), view.seen().documentUrl(), null, since);
+    public PageActResult assigned(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since, String moment) {
+        return act(browserKey, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of(), moment), view.seen().documentUrl(), null, since);
     }
 
 
     /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
-    public PageActResult confirmPayment(Long userId, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
+    public PageActResult confirmPayment(BrowserKey browserKey, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
         var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
-        return act(userId, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+        return act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
     }
 
 
     /** 결제 뒤 정리 중인 넘긴 탭에서 별도 판단과 일치한 거절 단추 하나만 누른다. */
-    public PageActResult dismissPaymentPopup(Long userId, PageActScreen view, String ref, PageActLog actLog, BrowserTabScope scope) {
+    public PageActResult dismissPaymentPopup(BrowserKey browserKey, PageActScreen view, String ref, PageActLog actLog, BrowserTabScope scope) {
         ScreenRead seen = Objects.requireNonNull(view.seen());
         var command = new Approved(seen.read().screen(List.of(ref)), List.of(PageStep.click(ref)), false, Authority.PAYMENT_DISMISS, actLog, List.of());
-        return act(userId, view, command, seen.documentUrl(), Objects.requireNonNull(scope));
+        return act(browserKey, view, command, seen.documentUrl(), Objects.requireNonNull(scope));
     }
 
 
     /** 검증한 주문서 주소로만 읽기 이동한다. 링크를 눌러 사이트의 클릭 처리기를 실행하지 않는다. */
-    public PageActResult prepareCheckout(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop,
+    public PageActResult prepareCheckout(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, boolean stop,
         String expectedUrl, List<String> checkoutPages, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, stop, Authority.PREPARATION, actLog, List.copyOf(checkoutPages)), expectedUrl, null);
+        return act(browserKey, view, new Approved(screen, steps, stop, Authority.PREPARATION, actLog, List.copyOf(checkoutPages)), expectedUrl, null);
     }
 
 
-    private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope) {
-        return act(userId, view, approved, expectedUrl, purchaseScope, null);
+    private PageActResult act(BrowserKey browserKey, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope) {
+        return act(browserKey, view, approved, expectedUrl, purchaseScope, null);
     }
 
 
-    private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope, Instant since) {
+    private PageActResult act(BrowserKey browserKey, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope, Instant since) {
         Objects.requireNonNull(approved.actLog(), "page act log");
-        requireNotHeld(userId);
-        Optional<RunningBrowser> running = tabs.running(userId);
+        requireNotHeld(browserKey);
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return new PageActResult(PageActStatus.BROWSER_STOPPED, 0);
         }
         RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(userId, purchaseScope, view.ownedSites());
+            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(browserKey, purchaseScope, view.ownedSites());
             String tabId = seen.tabId();
             if (seen.connectorId() != null || seen.read().status() != PageReadStatus.OK) {
                 return new PageActResult(switch (seen.read().status()) {
@@ -195,7 +196,7 @@ public class BrowserPageActs {
             }
             // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창도 보호 대상에 들어간다
             // 결제 확정은 결과의 글을 비서에게 전하지 않으므로 알림창을 닫지 않고 사람이 보게 남긴다
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, purchaseScope, view.ownedSites())
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, purchaseScope, view.ownedSites())
                 .map(each -> approved.authority() == Authority.PAYMENT_CONFIRM ? each : each.closingAlerts());
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), tabId)) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
@@ -203,7 +204,7 @@ public class BrowserPageActs {
             if (purchaseScope != null || expectedUrl != null) {
                 List<CdpTarget> pages = targets.windows(browser.target());
                 Optional<CdpTarget> page = purchaseScope == null ? pages.stream().filter(each -> each.id().equals(tabId)).findFirst()
-                    : tabs.purchaseTarget(userId, browser, pages, tabId, purchaseScope);
+                    : tabs.purchaseTarget(browserKey, browser, pages, tabId, purchaseScope);
                 if (page.isEmpty()) {
                     return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
                 }
@@ -214,15 +215,15 @@ public class BrowserPageActs {
             if (since != null && !since.equals(browser.browser().screenSince())) {
                 return notSent("screen_since", tabId);
             }
-            PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
+            PageActResult result = run(browserKey, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
                 expectedUrl == null && purchaseScope == null);
-            browsers.touch(userId);
+            browsers.touch(browserKey.userId());
             return result;
         }
     }
 
 
-    private PageActResult run(Long userId, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, Approved approved,
+    private PageActResult run(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, Approved approved,
         List<OwnedSite> ownedSites, boolean ordinary) {
         String tabId = seen.tabId();
         PageRead read = seen.read();
@@ -241,11 +242,11 @@ public class BrowserPageActs {
             return notSent(sendable.isEmpty() ? "no_sendable_step" : "too_large", tabId);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
-            : send(userId, browser, seen, rules, sending, approved.actLog(), ownedSites);
+            : send(browserKey, browser, seen, rules, sending, approved.actLog(), ownedSites);
         if (result.status() != PageActStatus.DONE) {
             return result;
         }
-        if (owners.human(userId)) {
+        if (owners.human(browserKey.userId())) {
             return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
         if (sending.size() < steps.size()) {
@@ -380,7 +381,7 @@ public class BrowserPageActs {
      *
      * @return 다 했으면 {@link PageActStatus#DONE}. 넘길지와 남은 단계는 부르는 쪽이 본다
      */
-    private PageActResult send(Long userId, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps,
+    private PageActResult send(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps,
         PageActLog actLog, List<OwnedSite> ownedSites) {
         String tabId = seen.tabId();
         List<Long> lines = new ArrayList<>();
@@ -393,7 +394,7 @@ public class BrowserPageActs {
                 return new PageActResult(PageActStatus.NOT_LOGGED, 0, tabId);
             }
         }
-        Sent sent = exchange(userId, browser, seen, rules, steps);
+        Sent sent = exchange(browserKey, browser, seen, rules, steps);
         if (sent.taken() && !(sent.reply() instanceof BrowserScreenLink.Done<Acted>)) {
             // 멈춤을 보낸 뒤 답을 받지 못했거나 거절됐다. 거절이면 아무것도 하지 않았고, 답이 없으면 어디까지 했는지 모른다
             settle(lines, 0, sent.reply() instanceof BrowserScreenLink.Refused<Acted> ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
@@ -467,7 +468,7 @@ public class BrowserPageActs {
      * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
-    private Sent exchange(Long userId, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
+    private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
         Long browserId = browser.browser().id();
         BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
         String actId = UUID.randomUUID().toString();
@@ -478,7 +479,7 @@ public class BrowserPageActs {
                     background.start("browser-act-stop", () -> stop(target, actId));
                 }
             })) {
-            if (taken.get() || owners.human(userId)) {
+            if (taken.get() || owners.human(browserKey.userId())) {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
             BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
@@ -510,26 +511,26 @@ public class BrowserPageActs {
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
-    public PageClick click(Long userId, PageActScreen view, String ref, Predicate<String> owned) {
-        return click(userId, view, ref, owned, false);
+    public PageClick click(BrowserKey browserKey, PageActScreen view, String ref, Predicate<String> owned) {
+        return click(browserKey, view, ref, owned, false);
     }
 
 
     /**
-     * {@link #click(Long, PageActScreen, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다.
+     * {@link #click(BrowserKey, PageActScreen, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다.
      * 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)가 쓴다. 탭과 선택지 모양, 정할 수 없는 단추와 제자리 링크를 누르되 이름이 쓰기 낱말을 담으면 받지 않는다. 넓힌
      * 누르기는 링크도 옮기지 않고 요소를 누르며, 단계에 넓힌 표시를 보내 서비스가 누르기 직전에 넓힌 누르기 종류를 다시 보게 한다(briefing-personalization 설계
      * 「브리핑 트리의 브라우저 경계(PR3)」). 넓힌 표시를 모르는 옛 서비스는 그 누르기를 받지 않는다.
      */
-    public PageClick click(Long userId, PageActScreen view, String ref, Predicate<String> owned, boolean wide) {
-        requireNotHeld(userId);
-        Optional<RunningBrowser> running = tabs.running(userId);
+    public PageClick click(BrowserKey browserKey, PageActScreen view, String ref, Predicate<String> owned, boolean wide) {
+        requireNotHeld(browserKey);
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return new PageClick(PageClick.Status.BROWSER_STOPPED, "");
         }
         RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(userId, null, view.ownedSites());
+            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(browserKey, null, view.ownedSites());
             PageRead read = seen.read();
             if (seen.connectorId() != null) {
                 return new PageClick(PageClick.Status.OWNED_SITE, "");
@@ -593,7 +594,7 @@ public class BrowserPageActs {
             } else {
                 step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, true, false);
             }
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, null, view.ownedSites()).map(BrowserScreenLink.Rules::closingAlerts);
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, null, view.ownedSites()).map(BrowserScreenLink.Rules::closingAlerts);
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
@@ -601,12 +602,12 @@ public class BrowserPageActs {
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
-            Sent sent = exchange(userId, browser, seen, rules.get(), List.of(step));
+            Sent sent = exchange(browserKey, browser, seen, rules.get(), List.of(step));
             PageClick.Status status = BrowserScreenReplies.clicked(sent, seen, step, view.ownedSites(), owned);
-            if (status == PageClick.Status.CLICKED && owners.human(userId)) {
+            if (status == PageClick.Status.CLICKED && owners.human(browserKey.userId())) {
                 status = PageClick.Status.TAKEN_OVER;
             }
-            browsers.touch(userId);
+            browsers.touch(browserKey.userId());
             BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
             return new PageClick(status, site, dialogs, dialogs.open() != null
                 && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty(),
@@ -634,8 +635,8 @@ public class BrowserPageActs {
     }
 
 
-    private void requireNotHeld(Long userId) {
-        if (owners.human(userId)) {
+    private void requireNotHeld(BrowserKey browserKey) {
+        if (owners.human(browserKey.userId())) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

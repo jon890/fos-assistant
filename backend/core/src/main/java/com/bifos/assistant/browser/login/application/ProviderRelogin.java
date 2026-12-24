@@ -45,6 +45,7 @@ public class ProviderRelogin {
     private final BrowserLogins logins;
     private final SavedLoginFill fill;
     private final SavedLogins savedLogins;
+    private final LoginSiteDisplays displays;
 
 
     /**
@@ -60,7 +61,7 @@ public class ProviderRelogin {
         Long userId = entry.userId;
         String site = entry.site;
         started.run();
-        Optional<LoginTab> opened = driver.open(userId, tab);
+        Optional<LoginTab> opened = driver.open(entry.browserKey, tab);
         if (opened.isEmpty()) {
             fill.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return stopped(new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null), chosen);
@@ -78,7 +79,7 @@ public class ProviderRelogin {
             fill.record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return stopped(Relogin.blocked(site, SavedLoginReason.NOT_LOGIN_PAGE, true), chosen);
         }
-        entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         List<LoginMethod.Option> options = LoginJudging.offered(entry, entry.shown).stream().map(OfferedProvider::option).toList();
         return pressed(entry, chosen, options);
     }
@@ -101,9 +102,11 @@ public class ProviderRelogin {
             logins.discard(entry);
             fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.METHOD_MISSING, false, entry.site, LoginStep.UNKNOWN, null, null)
-                .tried(tried(chosen, ReloginTry.Result.NEXT));
+                .tried(tried(chosen, null, ReloginTry.Result.NEXT));
         }
         Judged judged = pressed.get();
+        LoginTab account = entry.provider == null ? null : entry.provider.account;
+        String providerHost = account == null ? null : account.loginHost();
         entry.step = judged.step();
         entry.progress = judged.progress();
         if (judged.step() == LoginStep.DONE) {
@@ -111,14 +114,14 @@ public class ProviderRelogin {
             savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.provider.accountTyped || entry.submits > 0));
             fill.reportKept(entry);
             // 판단이 끝을 봤다. 사람이 가져가지 않았으면 일반 다시 로그인처럼 기억한 작업 주소로 돌아간다
-            if (!entry.taken.getAsBoolean() && !driver.resumeWork(userId, entry.tab)) {
+            if (!entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("provider relogin work page not resumed site={}", entry.site);
             }
             logins.discard(entry);
             fill.record(userId, entry.site, SavedLoginEvent.USED, null);
             log.info("provider relogin finished site={}", entry.site);
             return new Relogin(ReloginOutcome.DONE, null, false, entry.site, LoginStep.DONE, judged.progress(), null)
-                .tried(tried(chosen, ReloginTry.Result.DONE));
+                .tried(tried(chosen, providerHost, ReloginTry.Result.DONE));
         }
         // 계정 사이트가 거부했으면 그 까닭을 남긴다. 글 없이 돌아옴은 사이트 줄의 값을 쓴 시도가 아니라 사이트 줄의 상태를 바꾸는 까닭으로 남기지 않는다
         fill.record(userId, entry.site, SavedLoginEvent.FAILED,
@@ -129,7 +132,7 @@ public class ProviderRelogin {
             ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
         log.info("provider relogin did not finish site={} step={} next={}", entry.site, judged.step(), kind == ReloginTry.Result.NEXT);
         return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, entry.site, judged.step(), judged.progress(), entry.tab)
-            .tried(tried(chosen, kind));
+            .tried(tried(chosen, providerHost, kind));
     }
 
 
@@ -144,12 +147,12 @@ public class ProviderRelogin {
     }
 
 
-    private static Relogin stopped(Relogin result, LoginMethod.Option chosen) {
-        return result.tried(tried(chosen, ReloginTry.Result.STOP));
+    private Relogin stopped(Relogin result, LoginMethod.Option chosen) {
+        return result.tried(tried(chosen, null, ReloginTry.Result.STOP));
     }
 
 
-    private static ReloginTry tried(LoginMethod.Option chosen, ReloginTry.Result result) {
-        return new ReloginTry(chosen.site(), chosen.site() == null ? chosen.name() : LoginSites.name(chosen.site()), result);
+    private ReloginTry tried(LoginMethod.Option chosen, String host, ReloginTry.Result result) {
+        return new ReloginTry(chosen.site(), chosen.site() == null ? chosen.name() : displays.name(chosen.site(), host), result);
     }
 }

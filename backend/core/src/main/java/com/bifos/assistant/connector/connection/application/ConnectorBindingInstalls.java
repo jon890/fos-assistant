@@ -23,7 +23,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindVal
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -69,7 +69,7 @@ public class ConnectorBindingInstalls {
      * Control Plane 에 닿는 주소는 브라우저 중계 설정 하나라, 토큰 통로와 같이 그 호스트에 경로만 바꿔 붙인다. 설정이 비었거나 모양이 다르면 빈
      * 값이고, 그때 값이 있는 로컬 플러그인은 설치하지 않는다.
      */
-    public Optional<String> valuesUrl() {
+    private Optional<String> valuesUrl() {
         String gateway = browser.current().gatewayBaseUrl();
         if (gateway == null || !gateway.endsWith(BROWSER_PATH)) {
             return Optional.empty();
@@ -101,7 +101,7 @@ public class ConnectorBindingInstalls {
     /**
      * 값의 자리다. 값이 암호문 칸에 있고 대시보드가 방식을 알려 줬으면 로컬은 값 받기 주소, 칸 있는 원격은 Control Plane 중계 주소, 칸 없는 원격은
      * 푼 값(빈 값)이다. 아니면 null 이라 {@code bind.vault} 만 보내고, 보관 파일로 설치하지 않는 대시보드가 400 으로 거절해 설치 실패로 남는다
-     * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」, 「PR3 원격 중계」, 「PR3c 구현 개정」).
+     * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」, 「PR3 원격 중계」).
      *
      * @throws IllegalStateException 값 받기 주소나 중계 주소를 만들 수 없거나 암호문을 풀지 못했다. 설치하지 않는다
      */

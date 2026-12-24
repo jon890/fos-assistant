@@ -16,8 +16,8 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.List;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.when;

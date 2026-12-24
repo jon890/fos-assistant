@@ -26,6 +26,11 @@ on:
 permissions:
   contents: read
 
+# 도는 게시 하나와 가장 새 게시 하나만 남는다. 태그를 다는 도중에 끊기지 않게 도는 것은 취소하지 않는다.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   IMAGE_PREFIX: ghcr.io/jon890/fos-assistant
 
@@ -34,14 +39,15 @@ jobs:
   # 검사를 여기서 다시 돌리지 않고 그 실행을 기다린다. 운영 배포도 그 실행을 읽는다. 빌드를 기다림과 겹쳐
   # CI 가 끝난 뒤 빌드를 시작하던 때보다 bundle 태그가 빨리 붙는다(2026-12-04). 기다림이 한도 안에 끝나지 않거나
   # CI 가 통과하지 못하면 까닭과 실행 주소를 남기고 실패하고, 올린 digest 에는 증명도 태그도 붙지 않는다.
+  # CI 가 더 새 commit 에 밀려 취소됐으면 이 실행도 스스로 취소한다. 실패로 남기지 않는다.
   publish:
     runs-on: ubuntu-latest
     # 빌드 약 4분, CI 기다림 한도 50분, 증명과 태그 약 1분.
     timeout-minutes: 60
-    # 레지스트리 쓰기와 출처 증명 권한은 이 job 에만 준다. actions: read 는 CI 실행을 읽는다.
+    # 레지스트리 쓰기와 출처 증명 권한은 이 job 에만 준다. actions: write 는 CI 실행을 읽고, 밀려난 CI 를 다시 돌리거나 이 실행을 취소한다.
     permissions:
       contents: read
-      actions: read
+      actions: write
       packages: write
       id-token: write
       attestations: write
@@ -49,6 +55,15 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      # 차례를 기다리는 동안 CI 가 이미 취소되거나 실패했으면 빌드하지 않고 끝낸다.
+      - name: 빌드 전에 CI 결과 보기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/wait-ci.ts --before-build
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -92,12 +107,8 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
           python-version-file: .tool-versions
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
       # hermes/bundle.sh 가 profile 틀을 읽을 때 쓴다.
-      - run: python -m pip install 'PyYAML==6.0.3'
+      - run: python -m pip install 'PyYAML==6.0.4'
       - name: 배포 묶음 채우기
         env:
           BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}

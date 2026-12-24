@@ -14,11 +14,13 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -27,6 +29,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -63,14 +66,14 @@ class ConnectorAnsweredStuckCardsTest {
 
     private ConnectorAction stuckWaiting() {
         UUID id = UUID.randomUUID();
-        ConnectorAction action = mock(ConnectorAction.class);
-        ActionWaiting waiting = mock(ActionWaiting.class);
-        when(waiting.step()).thenReturn(ActionWaiting.AGENT);
-        ActionHandoff handoff = ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", SHOWN);
-        when(action.publicId()).thenReturn(id);
-        when(action.userId()).thenReturn(OWNER);
-        when(action.waiting()).thenReturn(waiting);
-        when(action.handoff()).thenReturn(handoff);
+        ConnectorAction action = ConnectorAction.decided(OWNER, ControlPlaneActions.CONNECTOR_ID, 1L, caller(),
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_PAGE_ACT), ControlPlaneActions.BROWSER_PAGE_ACT,
+            ControlPlaneActions.DECISION, false, "action", "args", SHOWN);
+        ReflectionTestUtils.setField(action, "publicId", id);
+        action.awaitApproval(SHOWN.plusSeconds(60));
+        action.beginExecution(SHOWN);
+        action.awaitHuman(ActionWaiting.AGENT, Duration.ofMinutes(5), SHOWN);
+        action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", SHOWN));
         when(actions.findLatestInScope(OWNER, CONVERSATION, ActionStatus.WAITING, null)).thenReturn(List.of(action));
         when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(action));
         return action;

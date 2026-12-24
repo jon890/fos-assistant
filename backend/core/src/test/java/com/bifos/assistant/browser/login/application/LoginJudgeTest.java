@@ -48,7 +48,7 @@ class LoginJudgeTest {
     @Test
     @DisplayName("쥔 값을 가린 요약을 감싸 보내고 확인한 판단을 돌려준다")
     void sendsMaskedWrappedDigest() {
-        Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2}")
+        Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2}")
             .judge(ask(11L, List.of("fos-test-user", "fos-test-secret-P1")), SCREEN);
 
         assertThat(judged).map(LoginJudgment::stage).contains(JudgeStage.CREDENTIALS);
@@ -85,6 +85,65 @@ class LoginJudgeTest {
 
         assertThat(runs.getFirst().input()).contains("\"loginRequested\":true", "\"savedSiteLogin\":true");
         assertThat(runs.getFirst().instructions()).contains("`human` 으로 두지 않고 아래 `savedSiteLogin` 지침을 먼저 따른다");
+    }
+
+
+    private static LoginJudgeAsk first(String remembered) {
+        return new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, remembered, List.of());
+    }
+
+
+    @Test
+    @DisplayName("맥락 칸이 없는 첫 물음의 지시문에는 그 칸의 규칙과 구간 표시가 없고, 공개 화면의 로그인 링크는 로그인 화면이 아니라는 기준이 있다")
+    void leavesOutRulesOfAbsentContext() {
+        judge(null).judgeScreen(first(null), SCREEN);
+
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
+            "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "{{")
+            .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
+    }
+
+
+    @Test
+    @DisplayName("맥락 칸이 있으면 그 칸의 규칙만 지시문에 넣고 구간 표시는 보내지 않는다")
+    void addsRulesOfGivenContext() {
+        Map<LoginJudgeAsk, String> rules = Map.of(
+            first(null).withLoginRequested(), "로그인 진입 단추를 열어 달라고",
+            first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
+            first("간편 로그인"), "`rememberedProvider` 가 있으면",
+            first(null).withRememberedAccount(2), "`rememberedAccount` 가 있으면",
+            first(null).withProviderReturned(true), "`providerReturned` 가 true",
+            first(null).withBlocked(Map.of("reason", "element_missing")), "`blockedBefore` 가 있으면");
+
+        rules.forEach((ask, rule) -> {
+            String instructions = LoginJudge.instructions(ask);
+            assertThat(instructions).doesNotContain("{{");
+            assertThat(rules.values()).filteredOn(instructions::contains).as(rule).containsExactly(rule);
+        });
+    }
+
+
+    @Test
+    @DisplayName("저장한 자체 로그인이 있으면 로그인 단추만 있는 공개 화면에서도 그 단추를 고르라는 규칙이 첫 물음 기준보다 먼저라고 알린다")
+    void savedSiteLoginComesBeforeFirstQuestionRule() {
+        String rule = "`savedSiteLogin` 이 true 이면 이 지침이 위의 `first` 물음 기준보다 먼저다";
+
+        assertThat(LoginJudge.instructions(first(null).withSavedSiteLogin(true))).contains(rule);
+        assertThat(LoginJudge.instructions(first(null))).doesNotContain(rule);
+    }
+
+
+    @Test
+    @DisplayName("전에 고른 계정이 없어도 계정이 하나뿐인 화면을 대신 누르지 말라는 규칙이 지시문에 남는다")
+    void singleAccountRuleStaysWithoutRememberedAccount() {
+        assertThat(LoginJudge.instructions(first(null))).contains("`rememberedAccount` 가 없으면 계정이 하나뿐이어도");
+    }
+
+
+    @Test
+    @DisplayName("인증 방법을 고르거나 휴대폰 승인을 기다리는 화면은 넣을 칸이 없어도 로그인 화면이라고 알린다")
+    void methodChoiceAndApprovalAreLoginScreens() {
+        assertThat(LoginJudge.instructions(first(null))).contains("본인 인증의 방법을 고르게 하는 화면", "승인을 기다리는 화면도 넣을 칸이 없어도");
     }
 
 
@@ -147,7 +206,7 @@ class LoginJudgeTest {
         assertThat(judge("{}").judge(ask(null, List.of()), SCREEN)).isEmpty();
         assertThat(runs).isEmpty();
         assertThat(judge(null).judge(ask(11L, List.of()), SCREEN)).isEmpty();
-        assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 2}").judge(ask(11L, List.of()), SCREEN)).isEmpty();
+        assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2}").judge(ask(11L, List.of()), SCREEN)).isEmpty();
         assertThat(new LoginJudge(run -> {
             throw new IllegalStateException("fos-test-secret");
         }).judge(ask(11L, List.of()), SCREEN)).isEmpty();
@@ -158,9 +217,9 @@ class LoginJudgeTest {
     @DisplayName("답이 확인을 지나지 못하면 거절된 칸의 이름을 로그에 남기고, 답 글은 남기지 않는다")
     void logsRejectedFieldOnly() {
         try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
-            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"message\": \"fos-test-answer\"}").judge(ask(11L, List.of()), SCREEN);
+            judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2, \"message\": \"fos-test-answer\"}").judge(ask(11L, List.of()), SCREEN);
 
-            assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("failure=answer, rejected=password").doesNotContain("fos-test-answer");
+            assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("failure=answer, rejected=passwordField").doesNotContain("fos-test-answer");
         }
     }
 
@@ -169,9 +228,9 @@ class LoginJudgeTest {
     @DisplayName("판단을 받아도 화면과 맞지 않아 뺀 후보 칸의 이름을 로그에 남기고, 뺀 번호와 글은 남기지 않으며, 뺀 것이 없으면 비운다")
     void logsDroppedFieldNames() {
         try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
-            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2, \"accounts\": [4711], "
+            judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2, \"accounts\": [4711], "
                 + "\"buttons\": [{\"n\": 1, \"use\": \"secret\"}, {\"n\": \"fos-test-answer\"}]}").judge(ask(11L, List.of()), SCREEN);
-            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2, \"buttons\": [2], \"resend\": null}")
+            judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2, \"buttons\": [2], \"resend\": null}")
                 .judge(ask(11L, List.of()), SCREEN);
 
             assertThat(logs.messages(Level.INFO)).hasSize(2);
@@ -222,7 +281,7 @@ class LoginJudgeTest {
         elements.add(new LoginScreenDigest.Element(3, "button", "button", "", "Google로 계속"));
         IntStream.range(10, 150).forEach(n -> elements.add(new LoginScreenDigest.Element(n, "a", "", "", "메뉴 " + n)));
         LoginScreenDigest screen = new LoginScreenDigest(SCREEN.url(), "", 1, SCREEN.texts(), elements, List.of());
-        String answer = "{\"login\":true,\"stage\":\"credentials\",\"password\":1,\"providers\":[{\"n\":3,\"site\":\"google.com\"}]}";
+        String answer = "{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"providers\":[{\"n\":3,\"site\":\"google.com\"}]}";
 
         Optional<LoginJudgment> judged = judge(answer).judge(ask(11L, List.of()), screen);
 
@@ -248,7 +307,7 @@ class LoginJudgeTest {
     @Test
     @DisplayName("요소를 덜어 판단한 답이 값을 넣거나 누르는 단계면 덜어 낸 칸이 있을 수 있어 쓰지 않고 판단 실패다")
     void trimmedFillingAnswerIsDropped() {
-        assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2}").judge(ask(11L, List.of()), bigScreen()))
+        assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2}").judge(ask(11L, List.of()), bigScreen()))
             .isEmpty();
         assertThat(judge("{\"login\": true, \"stage\": \"approval\", \"guide\": [0]}").judge(ask(11L, List.of()), bigScreen())).isEmpty();
         assertThat(runs).as("판단은 불렀다").hasSize(2);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
@@ -59,7 +60,7 @@ public class LoginCards {
     private final Map<UUID, Unjudged> unjudged = new ConcurrentHashMap<>();
 
 
-    private record Unjudged(Long userId, String site) {
+    private record Unjudged(BrowserKey browserKey, String site) {
     }
 
 
@@ -70,7 +71,7 @@ public class LoginCards {
     private final Map<String, HumanTab> humanTabs = new ConcurrentHashMap<>();
 
 
-    private record HumanTab(Long userId, String message, String method, Instant at) {
+    private record HumanTab(BrowserKey browserKey, String message, String method, Instant at) {
     }
 
 
@@ -80,13 +81,13 @@ public class LoginCards {
      *
      * @param site 비서가 준 주소의 등록 도메인. 카드의 사이트 이름이다
      */
-    void markUnjudged(UUID key, Long userId, String site) {
-        unjudged.put(key, new Unjudged(userId, site));
+    void markUnjudged(UUID key, BrowserKey browserKey, String site) {
+        unjudged.put(key, new Unjudged(browserKey, site));
     }
 
 
     /** 그 탭의 판단을 적는다. 사람이 풀어야 하는 화면이면 무엇이 떴는지와 함께 두고, 아니면 앞 표시를 뺀다. */
-    void judged(Long userId, String tab, LoginJudgment judgment) {
+    void judged(BrowserKey browserKey, String tab, LoginJudgment judgment) {
         if (tab == null) {
             return;
         }
@@ -94,7 +95,7 @@ public class LoginCards {
             Instant now = waits.now();
             humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
             // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 판단은 이미 넣은 값을 가린 요약으로 했다
-            humanTabs.put(tab, new HumanTab(userId, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
+            humanTabs.put(tab, new HumanTab(browserKey, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
                 LoginScreenDigest.siteMessage(judgment.method(), List.of()).orElse(null), now));
         } else if (judgment != null) {
             humanTabs.remove(tab);
@@ -115,13 +116,13 @@ public class LoginCards {
      *
      * @param entry 그 넘기기의 진행 기록. 없으면 {@code null}
      */
-    Optional<LoginCardState> unjudgedCard(Long userId, UUID key, String stuckTab, boolean closed, LoginEntry entry) {
+    Optional<LoginCardState> unjudgedCard(BrowserKey browserKey, UUID key, String stuckTab, boolean closed, LoginEntry entry) {
         Unjudged waiting = unjudged.get(key);
-        if (waiting == null || !Objects.equals(waiting.userId(), userId) || closed || entry != null && (entry.tab != null || entry.finished)) {
+        if (waiting == null || !Objects.equals(waiting.browserKey().userId(), browserKey.userId()) || closed || entry != null && (entry.tab != null || entry.finished)) {
             return Optional.empty();
         }
         HumanTab human = stuckTab == null ? null : humanTabs.get(stuckTab);
-        if (human != null && Objects.equals(human.userId(), userId) && !human.at().isBefore(waits.now().minus(BrowserLogins.LIFETIME))) {
+        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId()) && !human.at().isBefore(waits.now().minus(BrowserLogins.LIFETIME))) {
             // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
             return Optional.of(human(waiting.site(), stuckTab, human.message(), human.method()));
         }
@@ -131,9 +132,9 @@ public class LoginCards {
 
 
     /** "판단 전" 이면 그 표시를 빼고 기본 칸 카드에 보인 사이트를 돌려준다. 아니면 빈 값이다. 다른 사용자의 표시는 건드리지 않는다. */
-    Optional<String> takeUnjudged(UUID key, Long userId) {
+    Optional<String> takeUnjudged(UUID key, BrowserKey browserKey) {
         Unjudged waiting = unjudged.get(key);
-        boolean taken = waiting != null && Objects.equals(waiting.userId(), userId) && unjudged.remove(key, waiting);
+        boolean taken = waiting != null && Objects.equals(waiting.browserKey().userId(), browserKey.userId()) && unjudged.remove(key, waiting);
         return taken ? Optional.of(waiting.site()) : Optional.empty();
     }
 
@@ -158,10 +159,10 @@ public class LoginCards {
      * @param judging 로그인 탭을 판단하는 일. 판단이 이 카드 상태를 쓰므로 빈으로 받지 않고 부르는 쪽이 넘긴다
      * @param shownSite 기본 칸 카드에 보인 사이트. 연 로그인 탭의 등록 도메인이 다르면 받은 값을 쓰지 않는다
      */
-    LoginCardState firstSubmit(BrowserLogins logins, LoginJudging judging, LoginEntry entry, Long userId, String stuckTab, LoginValues values,
+    LoginCardState firstSubmit(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey, String stuckTab, LoginValues values,
         String shownSite) {
         entry.hold(values, values.shownSite().orElse(shownSite));
-        if (!openTab(entry, userId, stuckTab)) {
+        if (!openTab(entry, browserKey, stuckTab)) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
@@ -169,13 +170,13 @@ public class LoginCards {
             // 로그인 주소가 다른 등록 도메인의 로그인 화면(외부 SSO 등)으로 옮겨 갔다. 카드에 보인 사이트로 받은 값을 그 도메인에 넣거나 저장하지 않고
             // 지우며, 새 사이트의 카드를 보인다
             entry.dropHeld();
-            return logins.refuse(entry, userId);
+            return logins.refuse(entry, browserKey);
         }
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
-        judged(userId, tab, judgment);
-        judged(userId, stuckTab, judgment);
+        judged(browserKey, tab, judgment);
+        judged(browserKey, stuckTab, judgment);
         if (judgment == null) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);
@@ -204,22 +205,22 @@ public class LoginCards {
         boolean credentials = judgment.stage() == JudgeStage.CREDENTIALS && judgment.captcha() == null;
         String site = entry.workingSite();
         if (credentials && judgment.username() != null && judgment.password() != null && entry.holds(site, "username") && entry.holds(site, "password")) {
-            return fillHeld(logins, entry, userId, "username", "password");
+            return fillHeld(logins, entry, browserKey, "username", "password");
         }
         if (credentials && judgment.username() != null && judgment.password() == null && entry.holds(site, "username")) {
-            LoginCardState state = fillHeld(logins, entry, userId, "username");
+            LoginCardState state = fillHeld(logins, entry, browserKey, "username");
             if (!entry.finished && entry.holds(entry.workingSite(), "password") && entry.progress.submitted().isPresent() && state.step() == LoginStep.JUDGING) {
                 // 아이디 뒤 화면의 판단이 뒤에서 돈다. 새 판단을 부르지 않고 그 판단이 끝나기를 기다려 카드를 다시 만든다
                 judging.nowOn(entry, entry.working().tab());
-                state = logins.viewTab(entry, userId);
+                state = logins.viewTab(entry, browserKey);
             }
             if (!entry.finished && entry.holds(entry.workingSite(), "password") && entry.progress.submitted().isPresent() && state.fields().equals(List.of("password"))) {
                 // 아이디를 먼저 받는 사이트다. 다음 화면의 비밀번호 칸에 받은 비밀번호를 넣는다
-                state = fillHeld(logins, entry, userId, "password");
+                state = fillHeld(logins, entry, browserKey, "password");
             }
             return state;
         }
-        return logins.viewTab(entry, userId);
+        return logins.viewTab(entry, browserKey);
     }
 
 
@@ -254,10 +255,10 @@ public class LoginCards {
 
 
     /** 쥔 값 가운데 고른 칸을 넣고 제출한다. 넣은 값은 {@link BrowserLogins#fillAndApply} 가 저장 후보로 옮기고, 넘긴 복사본은 넣은 뒤 지운다. */
-    private static LoginCardState fillHeld(BrowserLogins logins, LoginEntry entry, Long userId, String... kinds) {
+    private static LoginCardState fillHeld(BrowserLogins logins, LoginEntry entry, BrowserKey browserKey, String... kinds) {
         LoginValues values = entry.heldCopy(entry.workingSite(), kinds).orElseThrow();
         try {
-            return logins.fillAndApply(entry, userId, values);
+            return logins.fillAndApply(entry, browserKey, values);
         } finally {
             values.wipe();
         }
@@ -265,14 +266,14 @@ public class LoginCards {
 
 
     /** 로그인 잠금을 잡고 새 로그인 탭을 열어 기록에 둔다. 다른 사이트의 카드로 받아 쥔 값이 있으면 지운다. 열지 못하면 거짓이다. */
-    boolean openTab(LoginEntry entry, Long userId, String stuckTab) {
-        Optional<LoginTab> opened = driver.open(userId, stuckTab);
+    boolean openTab(LoginEntry entry, BrowserKey browserKey, String stuckTab) {
+        Optional<LoginTab> opened = driver.open(browserKey, stuckTab);
         if (opened.isEmpty()) {
             return false;
         }
         entry.tab = opened.get();
         entry.site = LoginSites.site(entry.tab.loginHost()).orElse(entry.tab.loginHost());
-        entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         entry.heldFor(entry.site);
         return true;
     }
@@ -394,7 +395,7 @@ public class LoginCards {
                 && !entry.passwordFromHeld && entry.username != null && entry.username.length > 0 && entry.password != null) {
                 Optional.ofNullable(entry.providerValues).ifPresent(LoginEntry.Captured::wipe);
                 entry.providerValues = new LoginEntry.Captured(entry.valuesSite, valuesHost(entry),
-                    new LoginCredentials(entry.username.clone(), entry.password.clone()));
+                    new LoginCredentials(entry.username.clone(), entry.password.clone()), null);
             }
             for (byte[] value : new byte[][] {entry.username, entry.password}) {
                 if (value != null) {
@@ -420,6 +421,7 @@ public class LoginCards {
                 entry.username = LoginEntry.replace(entry.username, got.values().username());
             }
             entry.usePassword(got.values().password());
+            entry.valuesRenewed();
             if (entry.provider != null && entry.provider.returned != null && !site.equals(entry.provider.accountSite)) {
                 entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
             }
@@ -430,8 +432,8 @@ public class LoginCards {
 
 
     /** 진행 기록 없이 멈춘 탭을 판정한 카드다. 아직 제출하지 않은 로그인 화면이면 기억한 간편 로그인을 더한다. */
-    LoginCardState fresh(Long userId, String stuckTab) {
-        Optional<LoginForm> form = driver.inspect(userId, stuckTab);
+    LoginCardState fresh(BrowserKey browserKey, String stuckTab) {
+        Optional<LoginForm> form = driver.inspect(browserKey, stuckTab);
         if (form.isEmpty()) {
             return new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
@@ -439,7 +441,7 @@ public class LoginCards {
         String site = LoginSites.site(host).orElse(host);
         LoginStep step = form.get().step(LoginForm.Progress.FRESH);
         LoginCardState state = new LoginCardState(site, LoginSites.name(site), step, form.get().cardFields(step), null, stuckTab);
-        return offer(userId, site, state, form.get(), false, List.of(), false);
+        return offer(browserKey, site, state, form.get(), false, List.of(), false);
     }
 
 
@@ -457,7 +459,7 @@ public class LoginCards {
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
         entry.step = LoginStep.DONE;
         entry.finished = true;
-        waits.reload(entry.userId, entry.site, state.tab());
+        waits.reload(entry.browserKey, entry.site, state.tab());
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
@@ -468,12 +470,12 @@ public class LoginCards {
      * 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로
      * 본다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 둔다. 던지지 않는다.
      */
-    void reloadStuck(Long userId, String site, LoginTab tab, boolean reloadStuck) {
+    void reloadStuck(BrowserKey browserKey, String site, LoginTab tab, boolean reloadStuck) {
         String stuck = tab == null ? null : tab.stuckTab();
-        if (reloadStuck && stuck != null && !driver.resumeWork(userId, tab)) {
+        if (reloadStuck && stuck != null && !driver.resumeWork(browserKey, tab)) {
             log.info("card login could not return to the work page site={}", site);
         }
-        waits.reload(userId, site, stuck);
+        waits.reload(browserKey, site, stuck);
     }
 
 
@@ -484,10 +486,10 @@ public class LoginCards {
      * @param found 카드에 보인 판단의 간편 로그인 선택지
      * @param ignoreMethod 기억한 방식과 같은 글의 단추를 이 흐름에서 찾지 못했다. 방식을 모르는 것처럼 선택지를 다시 보인다(스펙 REQ21)
      */
-    LoginCardState offer(Long userId, String site, LoginCardState state, LoginForm form, boolean submitted, List<LoginCardState.Choice> found,
+    LoginCardState offer(BrowserKey browserKey, String site, LoginCardState state, LoginForm form, boolean submitted, List<LoginCardState.Choice> found,
         boolean ignoreMethod) {
         boolean screenStep = state.step() == LoginStep.CREDENTIALS || state.step() == LoginStep.USERNAME || (!submitted && form.fields().isEmpty());
-        return screenStep ? offer(userId, site, state, form.url(), found, ignoreMethod) : state;
+        return screenStep ? offer(browserKey, site, state, form.url(), found, ignoreMethod) : state;
     }
 
 
@@ -499,11 +501,11 @@ public class LoginCards {
      * @param found 판단이 고른 간편 로그인 선택지
      * @param ignoreMethod 기억한 방식과 같은 글의 단추를 이 흐름에서 찾지 못했다. 방식을 모르는 것처럼 선택지를 다시 보인다(스펙 REQ21)
      */
-    LoginCardState offer(Long userId, String site, LoginCardState state, String url, List<LoginCardState.Choice> found, boolean ignoreMethod) {
+    LoginCardState offer(BrowserKey browserKey, String site, LoginCardState state, String url, List<LoginCardState.Choice> found, boolean ignoreMethod) {
         if (BrowserTabControl.nonPublicAddress(url)) {
             return state;
         }
-        Optional<LoginMethod> method = savedLogins.method(userId, site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
+        Optional<LoginMethod> method = savedLogins.method(browserKey.userId(), site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
         if (method.isPresent()) {
             LoginMethod known = method.get();
             if (known.kind() == LoginMethod.Kind.PROVIDER) {
@@ -550,9 +552,9 @@ public class LoginCards {
      * 원격 화면을 여는 때에 카드가 넣을 칸을 찾지 못한 화면이었는지 적어 둔다. 카드로 아무것도 넣지 않고 처음 여는 화면만 본다. 판단이 정한 단계가 없으면 판정 식
      * 카드로 본다.
      */
-    void noteScreen(LoginEntry entry, Long userId, String stuckTab) {
+    void noteScreen(LoginEntry entry, BrowserKey browserKey, String stuckTab) {
         if (entry.tab == null && entry.watch == null) {
-            LoginStep shown = entry.step != null ? entry.step : fresh(userId, stuckTab).step();
+            LoginStep shown = entry.step != null ? entry.step : fresh(browserKey, stuckTab).step();
             entry.screenWithoutFields = shown == LoginStep.UNKNOWN;
         }
     }
@@ -685,6 +687,7 @@ public class LoginCards {
             throw BrowserLogins.busy();
         }
         boolean saveable = savedLogins.available();
+        entry.dropDoubted();
         LoginEntry.Captured got = entry.captured.getAndSet(null);
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();

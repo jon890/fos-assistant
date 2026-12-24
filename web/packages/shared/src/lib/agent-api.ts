@@ -73,12 +73,14 @@ export function fetchAgentTools(
   return fetch(toolsPath(code, admin), { cache: "no-store" });
 }
 
-export function saveAgentTools(
+/** 도구 하나만 켜거나 끈다. 화면이 든 옛 목록으로 다른 도구를 되돌리지 않는다. */
+export function setToolEnabled(
   code: string,
   admin: boolean,
-  enabled: string[],
+  name: string,
+  enabled: boolean,
 ): Promise<Response> {
-  return fetch(toolsPath(code, admin), {
+  return fetch(`${toolsPath(code, admin)}/${name}/enabled`, {
     method: "PUT",
     headers: JSON_HEADERS,
     body: JSON.stringify({ enabled }),
