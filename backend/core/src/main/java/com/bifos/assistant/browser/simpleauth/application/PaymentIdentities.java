@@ -83,7 +83,7 @@ public class PaymentIdentities {
         AtomicReference<Long> workLog = new AtomicReference<>();
         PaymentIdentityOutcome outcome = PaymentIdentityOutcome.UNSURE;
         try {
-            outcome = screens.requestPayment(browserKey, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null),
+            outcome = screens.requestPayment(browserKey, window.tab(), window.document(), window.since(), new SimpleAuthRequest(List.of(), asked, submit, null),
                 () -> opened(userId, executionId, site, kinds, workLog));
             return outcome;
         } finally {

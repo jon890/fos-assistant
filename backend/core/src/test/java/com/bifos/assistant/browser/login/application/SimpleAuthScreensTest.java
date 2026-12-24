@@ -7,11 +7,18 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
@@ -58,6 +65,7 @@ class SimpleAuthScreensTest {
     private static final Long OWNER = 7L;
     private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String PAGE = "https://auth.example.com/simple";
+    private static final Instant SINCE = Instant.parse("2026-12-05T00:00:00Z");
     private static final String TAB = "AUTH1";
     private static final String NAME = "가짜이름";
     private static final String PHONE = "01000001234";
@@ -79,6 +87,12 @@ class SimpleAuthScreensTest {
     /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
     private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserScreenLink screenLink = mock(BrowserScreenLink.class);
+    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserOwnership owners = mock(BrowserOwnership.class);
+    /** 회수 감시에 지금 등록된 멈춤이다. 사람이 가져가면 부른다. */
+    private final List<Runnable> watching = new ArrayList<>();
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label, int form) {
@@ -121,15 +135,27 @@ class SimpleAuthScreensTest {
 
     @BeforeEach
     void setUp() {
-        BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.screenSince(browser(OWNER))).thenReturn(Optional.of(SINCE));
+        when(holds.watch(eq(11L), any())).thenAnswer(call -> {
+            Runnable stop = call.getArgument(1);
+            watching.add(stop);
+            return (BrowserUsageHandle)() -> watching.remove(stop);
+        });
+        when(screenLink.stop(any(), any())).thenReturn(new BrowserScreenLink.Done<>(null));
+        BackgroundTasks background = mock(BackgroundTasks.class);
+        when(background.start(any(), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        });
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
             new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, mock(SiteDisplayRefresh.class));
-        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service);
+        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service, tabs, screenLink, holds, owners,
+            background);
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
         service.handler = this::answer;
     }
@@ -554,7 +580,7 @@ class SimpleAuthScreensTest {
             return Map.of("submitted", true);
         };
 
-        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
 
         assertThat(typed).containsExactlyInAnyOrder(PHONE, "900101");
         assertThat(sent).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "payment").containsEntry("tabId", TAB)
@@ -571,18 +597,18 @@ class SimpleAuthScreensTest {
             return paymentValues();
         };
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "password", "생년월일", 0), button(2, "결제 요청"));
-        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "text", "인증번호", 0));
-        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), input(2, "text", "이름", 0));
-        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
         String judged = String.valueOf(origin);
         origin = origin + 1;
-        assertThat(screens.requestPayment(browser(OWNER), TAB, judged, paymentRequest(), opening)).as("결제 문서로 확인한 뒤 다른 문서로 바뀌었다")
+        assertThat(screens.requestPayment(browser(OWNER), TAB, judged, SINCE, paymentRequest(), opening)).as("결제 문서로 확인한 뒤 다른 문서로 바뀌었다")
             .isEqualTo(PaymentIdentityOutcome.UNREADABLE);
         url = "http://auth.example.com/simple";
-        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
 
         assertThat(opened).isEmpty();
     }
@@ -602,14 +628,98 @@ class SimpleAuthScreensTest {
             throw new BrowserLoginLink.Refused(code.get());
         };
 
-        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         assertThat(sends).isEmpty();
         for (String refused : List.of("timeout", "page_changed", "invalid_login_request")) {
             sends.clear();
             code.set(refused);
-            assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), paymentRequest(), SimpleAuthScreensTest::paymentValues)).as(refused)
+            assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), SimpleAuthScreensTest::paymentValues)).as(refused)
                 .isEqualTo(PaymentIdentityOutcome.UNSURE);
             assertThat(sends).as(refused).hasSize(1);
         }
+    }
+
+
+    /** 사람이 「직접 할게요」 로 가져간다. */
+    private void takeOver() {
+        when(owners.human(OWNER)).thenReturn(true);
+        List.copyOf(watching).forEach(Runnable::run);
+    }
+
+
+    @Test
+    @DisplayName("화면을 읽는 동안 사람이 브라우저를 가져갔으면 저장한 값을 꺼내지 않고 결제 창에 아무것도 보내지 않는다")
+    void doesNotOpenValuesAfterHumanTookBrowser() {
+        elements = paymentElements();
+        var opened = new ArrayList<String>();
+        var sends = countSends(() -> {
+        });
+        var answering = service.handler;
+        service.handler = (action, request) -> {
+            takeOver();
+            return answering.apply(action, request);
+        };
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), () -> {
+            opened.add("opened");
+            return paymentValues();
+        })).isEqualTo(PaymentIdentityOutcome.TAKEN);
+        assertThat(opened).isEmpty();
+        assertThat(sends).isEmpty();
+        assertThat(watching).as("끝나면 감시를 뺀다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("값을 꺼낸 뒤 보내기 직전에 사람이 가져갔거나, 가져갔다 이미 돌려줬으면 보내지 않고 꺼낸 값을 지운다")
+    void doesNotSendWhenHumanTookBrowserBeforeSending() {
+        elements = paymentElements();
+        var sends = countSends(() -> {
+        });
+        for (Runnable taking : List.<Runnable>of(this::takeOver,
+            () -> when(tabs.screenSince(browser(OWNER))).thenReturn(Optional.of(SINCE.plusSeconds(5))))) {
+            when(owners.human(OWNER)).thenReturn(false);
+            when(tabs.screenSince(browser(OWNER))).thenReturn(Optional.of(SINCE));
+            byte[] phone = PHONE.getBytes(StandardCharsets.UTF_8);
+
+            assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), () -> {
+                taking.run();
+                return Optional.of(new SimpleAuthValues(Map.of("phone", phone, "birth", "900101".getBytes(StandardCharsets.UTF_8))));
+            })).isEqualTo(PaymentIdentityOutcome.TAKEN);
+            assertThat(phone).containsOnly((byte)0);
+        }
+        assertThat(sends).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보낸 뒤 사람이 가져가면 그 요청의 번호로 멈춤을 보내고, 서비스가 눌렀다고 답해도 요청됐는지 모르는 것으로 본다")
+    void stopsAndIsUnsureWhenHumanTakesBrowserWhileSending() {
+        elements = paymentElements();
+        var sends = countSends(this::takeOver);
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), SimpleAuthScreensTest::paymentValues))
+            .isEqualTo(PaymentIdentityOutcome.UNSURE);
+        assertThat(sends).singleElement().satisfies(actId -> verify(screenLink).stop(any(), eq(actId)));
+    }
+
+
+    private static List<LoginScreenDigest.Element> paymentElements() {
+        return List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+    }
+
+
+    /** 결제 창에 보낸 요청마다 그 번호를 모은다. 서비스는 눌렀다고 답한다. */
+    private List<String> countSends(Runnable whileSending) {
+        var sends = new ArrayList<String>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sends.add(String.valueOf(request.get("actId")));
+            whileSending.run();
+            return Map.of("submitted", true);
+        };
+        return sends;
     }
 }

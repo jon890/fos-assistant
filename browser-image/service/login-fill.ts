@@ -260,6 +260,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   const r = page.request;
   const auth = r.purpose !== "login";
   let kept;
+  page.proceed();
   await page.session.send("Page.bringToFront");
   if (r.purpose === "auth") await prepareAuth(page);
   else {
@@ -316,7 +317,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
           values.take(field.kind),
           async () => {
             await page.command(target, "focused");
-            page.signal.throwIfAborted();
+            page.proceed();
           },
         );
       }

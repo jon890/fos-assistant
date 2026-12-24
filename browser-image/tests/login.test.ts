@@ -1010,7 +1010,8 @@ test(
       isLogin: (id: string) => dedicated && id === tabId,
       session: async (id: string) => (id === tabId ? { page, session } : null),
     };
-    const login = new LoginService(windows);
+    let taken = (_actId: string) => false;
+    const login = new LoginService(windows, (actId) => taken(actId));
     const server = createService({
       key,
       allowed: "127.0.0.1",
@@ -2178,6 +2179,36 @@ test(
             [1, false],
           );
         } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "사람이 브라우저를 가져가 그 번호로 멈추면 결제 창에 넣던 칸을 비우고 요청 단추를 누르지 않는다",
+      async () => {
+        dedicated = false;
+        let checks = 0;
+        const fillStoppingAt = async (at: number) => {
+          const request = { ...(await paymentPlan()), actId: "act-1" };
+          checks = 0;
+          taken = (actId) => actId === "act-1" && ++checks >= at;
+          return call("auth", request);
+        };
+        try {
+          assert.equal((await fillStoppingAt(Infinity)).submitted, true);
+          // 마지막 확인은 요청 단추를 누르기 직전이다
+          const last = checks;
+          assert.ok(last > phone.length + samples[3].length);
+          for (const at of [1, 5, last]) {
+            assert.equal((await fillStoppingAt(at)).code, "page_changed");
+            assert.deepEqual(await inputs(), [at === 1 ? "010" : "", ""]);
+            assert.equal(await page.evaluate(() => window.sent), undefined);
+          }
+          const request = await paymentPlan();
+          for (const actId of ["", "a b", 1])
+            assert.equal((await call("auth", { ...request, actId })).ok, false);
+        } finally {
+          taken = () => false;
           dedicated = true;
         }
       },

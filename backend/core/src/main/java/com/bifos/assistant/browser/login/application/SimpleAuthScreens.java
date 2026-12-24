@@ -1,7 +1,11 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
@@ -21,6 +25,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 import com.bifos.assistant.shared.error.FailureCause;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -30,7 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +69,11 @@ public class SimpleAuthScreens {
     private final SimpleAuthOpeners openers;
     private final LoginReads reads;
     private final BrowserLoginLink service;
+    private final BrowserTabControl tabs;
+    private final BrowserScreenLink screenLink;
+    private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
+    private final BackgroundTasks background;
 
 
     /**
@@ -311,15 +323,35 @@ public class SimpleAuthScreens {
      * 승인한 구매가 연 결제 창에 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누른다. 사이트가 연 그 창에 결제 세션이 있어 새 로그인 창을 열지 않는다. 적은 칸과
      * 단추를 다시 읽어 확인한 뒤에만 값을 꺼내고, 비밀번호 칸이나 적지 않은 글자 칸이 있으면 꺼내지 않는다. 보낸 뒤의 실패는 눌렀는지 모르므로 다시 보내지 않는다.
      *
+     * <p>비서의 다른 화면 조작처럼 「직접 할게요」 회수 감시에 멈춤을 등록하고, 값을 꺼내기 직전과 보내기 직전에 사람이 가져갔는지 다시 본다. 가져갔으면 보내지 않고,
+     * 보낸 뒤 가져가면 이 요청의 번호로 멈춤을 보내고 요청됐는지 모르는 것으로 본다.
+     *
      * @param document 부른 쪽이 결제 문서로 확인한 문서가 열린 시각. 지금 문서와 다르면 값을 꺼내지 않는다. 그 뒤 문서가 바뀌면 서비스가 누르기 직전까지 거절한다
+     * @param since 부른 쪽이 결제 문서로 확인한 화면이 켜진 시각. 사람이 가져갔다 돌려주면 지금 시각과 달라져 값을 꺼내지 않는다
      * @param request 앱과 여는 항목 없이 칸과 요청 단추만 적은 요소
      * @param opening 확인을 지난 뒤 넣을 값을 꺼낸다. 여기서 받은 값은 지운다
      */
-    public PaymentIdentityOutcome requestPayment(BrowserKey browserKey, String tab, String document, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening) {
+    public PaymentIdentityOutcome requestPayment(BrowserKey browserKey, String tab, String document, Instant since, SimpleAuthRequest request,
+        Supplier<Optional<SimpleAuthValues>> opening) {
+        RunningBrowser browser = tabs.running(browserKey).orElse(null);
+        if (browser == null) {
+            return PaymentIdentityOutcome.UNREADABLE;
+        }
+        Target container = new Target(browser.browser().containerId(), browser.cdp());
+        String actId = UUID.randomUUID().toString();
         AtomicBoolean sent = new AtomicBoolean();
-        try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab)) {
-            return driver.onService(browserKey, target -> requestPayment(target, tab, document, request, opening, sent))
+        AtomicBoolean taken = new AtomicBoolean();
+        BooleanSupplier human = () -> taken.get() || owners.human(browserKey.userId()) || since == null
+            || !tabs.screenSince(browserKey).equals(Optional.of(since));
+        try (BrowserUsageHandle held = driver.agentHold(browserKey, tab);
+            BrowserUsageHandle watched = holds.watch(browser.browser().id(), () -> {
+                if (taken.compareAndSet(false, true)) {
+                    background.start("payment-identity-stop", () -> stop(container, actId));
+                }
+            })) {
+            PaymentIdentityOutcome outcome = driver.onService(browserKey, target -> requestPayment(target, tab, document, actId, request, human, opening, sent))
                 .orElseGet(() -> sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE);
+            return sent.get() && taken.get() ? PaymentIdentityOutcome.UNSURE : outcome;
         } catch (RuntimeException ex) {
             log.info("payment identity request failed sent={} kind={}", sent.get(), ex.getClass().getSimpleName());
             return sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE;
@@ -327,8 +359,19 @@ public class SimpleAuthScreens {
     }
 
 
-    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening,
-        AtomicBoolean sent) {
+    private void stop(Target target, String actId) {
+        try {
+            if (!(screenLink.stop(target, actId) instanceof BrowserScreenLink.Done<Void>)) {
+                log.warn("payment identity stop was not delivered");
+            }
+        } catch (RuntimeException ex) {
+            log.warn("payment identity stop failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, String actId, SimpleAuthRequest request, BooleanSupplier human,
+        Supplier<Optional<SimpleAuthValues>> opening, AtomicBoolean sent) {
         List<String> refs = new ArrayList<>(request.fields().stream().map(SimpleAuthRequest.Field::ref).toList());
         refs.add(request.submit());
         if (request.fields().isEmpty() || new HashSet<>(refs).size() != refs.size()) {
@@ -363,6 +406,9 @@ public class SimpleAuthScreens {
         if (refused.isPresent()) {
             return refused.get().kind() == SimpleAuthVerdict.Kind.INVALID ? PaymentIdentityOutcome.INVALID : PaymentIdentityOutcome.UNFIT;
         }
+        if (human.getAsBoolean()) {
+            return PaymentIdentityOutcome.TAKEN;
+        }
         Optional<SimpleAuthValues> values = opening.get();
         if (values.isEmpty()) {
             return PaymentIdentityOutcome.NO_IDENTITY;
@@ -377,11 +423,14 @@ public class SimpleAuthScreens {
                 fields.add(each);
                 filled.put(field.kind(), LoginFill.chars(values.get().get(field.kind()).orElseThrow()));
             }
+            if (human.getAsBoolean()) {
+                return PaymentIdentityOutcome.TAKEN;
+            }
             // 값을 다 채우면 스스로 요청하는 사이트는 요청이 갔어도 page_changed 로 답할 수 있다. code 로 나누지 않고 보낸 뒤의 실패는 모두 모른다고 본다
             sent.set(true);
             JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, Map.of("tabId", tab, "purpose", "payment",
                 "site", LoginReads.site(digest.host()), "host", digest.host(), "documents", screen.documents(), "frameId", button.frameId(),
-                "submit", button.request(), "fields", fields, "values", filled));
+                "submit", button.request(), "fields", fields, "values", filled, "actId", actId));
             return answer.path("submitted").asBoolean(false) ? PaymentIdentityOutcome.REQUESTED : PaymentIdentityOutcome.UNSURE;
         } finally {
             filled.values().forEach(chars -> Arrays.fill(chars, '\0'));

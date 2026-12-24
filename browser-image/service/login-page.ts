@@ -198,6 +198,7 @@ export class LoginPage {
   readonly request: LoginRequest;
   readonly keeping: Set<string>;
   readonly drop: () => Promise<void>;
+  private readonly taken: () => boolean;
   docs: Doc[] = [];
   private truncated = false;
   constructor(
@@ -206,12 +207,19 @@ export class LoginPage {
     r: LoginRequest,
     keeping: Set<string>,
     drop: () => Promise<void>,
+    taken: () => boolean = () => false,
   ) {
     this.session = session;
     this.signal = signal;
     this.request = r;
     this.keeping = keeping;
     this.drop = drop;
+    this.taken = taken;
+  }
+  /** 입력을 보내기 직전에 부른다. 마감이 지났거나 사람이 브라우저를 가져갔으면 더 보내지 않는다. */
+  proceed() {
+    this.signal.throwIfAborted();
+    check(!this.taken());
   }
   get top() {
     return this.docs[0];
@@ -484,7 +492,7 @@ export class LoginPage {
   /** @param pressing 누르는 명령을 보내기 직전에 부른다. 부른 뒤의 실패는 눌렸는지 알 수 없다 */
   async click(el: ElementInfo, located?: Point, pressing?: () => void) {
     const point = await this.point(el, false, located);
-    this.signal.throwIfAborted();
+    this.proceed();
     pressing?.();
     await this.session.send("Input.dispatchMouseEvent", {
       ...point,
