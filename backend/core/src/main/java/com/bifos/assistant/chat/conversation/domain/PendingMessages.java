@@ -74,6 +74,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 지금 여는 차례의 실행 번호를 기다리는 글을 뺀 줄이다. 그 글은 줄에 남아 번호가 생긴 뒤 판단을 받는다. */
+    public PendingMessages withoutAwaitingRun() {
+        return new PendingMessages(held, items.stream().filter(item -> !item.awaitsRun()).toList());
+    }
+
+
     /** 상한을 세는 글의 수다. 말풍선이 이미 있는 글은 세지 않는다(ADR-20261116 / run-steer). */
     public int countable() {
         return (int)items.stream().filter(item -> !item.carried()).count();
@@ -230,6 +236,26 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public PendingMessages withJudgment(Long id, PendingJudgment judgment, Long executionId, Instant since) {
         return new PendingMessages(
             held, items.stream().map(item -> item.id().equals(id) ? item.withJudgment(judgment, executionId, since) : item).toList());
+    }
+
+
+    /** 처음 판단을 맡길 때만 글을 받은 시점의 제출 상태를 적는다. */
+    public PendingMessages withJudgment(Long id, PendingJudgment judgment, Long executionId, Instant since, boolean beforeRun) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.withJudgment(judgment, executionId, since, beforeRun) : item).toList());
+    }
+
+
+    /** 그 글을 자동으로 보내지 않는 보통 글로 두고 멈춘 앞 질문의 실행 번호를 남긴다. 없는 번호면 그대로다. */
+    public PendingMessages keepingStoppedQuestion(Long id, Long executionId, boolean direct) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.keepingStoppedQuestion(executionId, direct) : item).toList());
+    }
+
+
+    public PendingMessages stoppingThenSend(Long id, Long executionId, Instant since, boolean direct) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.stoppingThenSend(executionId, since, direct) : item).toList());
     }
 
 

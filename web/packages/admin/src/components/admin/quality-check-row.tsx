@@ -5,6 +5,8 @@ import { ChevronRight } from "lucide-react";
 import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { formatElapsed, formatWhen } from "@fos/shared/lib/format.ts";
+import { tierModelLine } from "@fos/shared/lib/model-tiers.ts";
+import { providerLabel } from "@fos/shared/lib/provider-label.ts";
 import {
   FEATURE_LABELS,
   REASON_LABELS,
@@ -34,6 +36,14 @@ const FEATURE_STATUS: Record<QualityFeatureResult["status"], string> = {
   PASSED: "통과",
   FAILED: "실패",
   TIMED_OUT: "시간 초과",
+  SKIPPED: "건너뜀",
+};
+
+const FEATURE_TONE: Record<QualityFeatureResult["status"], string> = {
+  PASSED: "text-success",
+  FAILED: "text-destructive",
+  TIMED_OUT: "text-destructive",
+  SKIPPED: "text-muted-foreground",
 };
 
 const TRIGGER: Record<QualityCheck["trigger"], string> = {
@@ -41,9 +51,20 @@ const TRIGGER: Record<QualityCheck["trigger"], string> = {
   ADMIN: "다시 확인",
 };
 
+/** 실제로 돈 모델을 한 줄로 만든다. 모델을 정하지 않은 확인은 비어 있어 null 이다. */
+function servedLine(result: QualityFeatureResult): string | null {
+  const names = (result.servedModels ?? []).map(
+    (served) =>
+      tierModelLine(served) ??
+      providerLabel(served.provider) ??
+      "이름을 알 수 없는 모델",
+  );
+  return names.length === 0 ? null : [...new Set(names)].join(", ");
+}
+
 /** 기능 하나의 결과 줄이다. 실패한 기능은 남겨 둔 평가 대화의 실행 트리로 잇는다. 30일이 지나 비워진 줄은 링크가 없다. */
 function FeatureLine({ result }: { result: QualityFeatureResult }) {
-  const passed = result.status === "PASSED";
+  const served = servedLine(result);
   return (
     <li
       data-testid="quality-feature"
@@ -53,12 +74,17 @@ function FeatureLine({ result }: { result: QualityFeatureResult }) {
         <span className="font-medium">
           {FEATURE_LABELS[result.feature] ?? result.feature}
         </span>
-        <span className={passed ? "text-success" : "text-destructive"}>
+        <span className={FEATURE_TONE[result.status]}>
           {` · ${FEATURE_STATUS[result.status]}`}
         </span>
         {result.reasonCode ? (
           <span className="block text-muted-foreground">
             {REASON_LABELS[result.reasonCode] ?? result.reasonCode}
+          </span>
+        ) : null}
+        {served ? (
+          <span className="block break-all text-muted-foreground">
+            {`실제로 돈 모델: ${served}`}
           </span>
         ) : null}
       </span>

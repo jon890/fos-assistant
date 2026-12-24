@@ -38,6 +38,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.PlanPreviewInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -165,6 +166,13 @@ public class ChatTurnRunner {
         Consumer<ChatEvent> onEvent,
         boolean streaming,
         TurnHandle existingHandle) {
+        return runTurn(user, routed, text, intent, onEvent, streaming, existingHandle, "");
+    }
+
+
+    ChatTurn runTurn(
+        CurrentUser user, Routed routed, String text, TurnIntent intent, Consumer<ChatEvent> onEvent, boolean streaming,
+        TurnHandle existingHandle, String stoppedQuestion) {
         Instant requestReceivedAt = routed.requestReceivedAt();
         Conversation conversation = routed.conversation();
         List<Long> attachmentIds = routed.attached().stream().map(ChatAttachment::id).toList();
@@ -172,6 +180,7 @@ public class ChatTurnRunner {
         boolean closesHandle = existingHandle == null;
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         try {
+            turns.markIntent(handle, intent);
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
             String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
@@ -192,7 +201,7 @@ public class ChatTurnRunner {
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
             ReplySection reply = replyInput.section(user, conversation.id(), routed.reply(), partRepliesOf(intent, text), resumesOf(intent));
             AgentInput agentInput = attachments.agentInput(
-                conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
+                conversation.id(), routed.attached(), stoppedQuestion + reply.text() + asked, reply.extras(), reply.labels());
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
@@ -208,7 +217,7 @@ public class ChatTurnRunner {
             String input = workFolder.preamble(conversation, user.id(), routed.agent(), noWorkFolder) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
-            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
+            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork);
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
@@ -219,6 +228,8 @@ public class ChatTurnRunner {
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
+            boolean viewOnly = viewOnly(intent);
+            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
             timing.stop(PrepPart.CONTEXT);
@@ -228,7 +239,8 @@ public class ChatTurnRunner {
                 context.instructionsHash(),
                 context.omittedItems(),
                 sourceRefs(context, intent),
-                fromUnattendedWork);
+                fromUnattendedWork,
+                viewOnly);
 
             StartedModelExecution<PendingTurn> started;
             try {
@@ -263,7 +275,6 @@ public class ChatTurnRunner {
             responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
             steers.turnStarted(handle, pending.execution().id());
-            turns.markIntent(handle, intent);
             if (intent instanceof TurnIntent.ProactiveCheck proactive) {
                 chatTurnLifecycle.startCheck(proactive.check(), pending);
             }
@@ -276,6 +287,7 @@ public class ChatTurnRunner {
 
             // [이어 하기] 로 보낸 글의 turn 이면 Hermes 로 보내기 전에 루트 실행을 알린다. 웹 서비스 읽기 turn 의 브라우저 범위가 이 번호로 정해진다
             replyInput.resumeStarted(user, conversation.id(), resumesOf(intent), pending.execution().id());
+            steers.awaitEarlyJudgments(handle);
             if (turns.isStopConfirmed(handle)
                 || turns.shouldStopBeforeSubmit(pending.execution().id())) {
                 return chatTurnStopper.stoppedTurn(handle, pending, null, choice, startedAt);
@@ -302,6 +314,9 @@ public class ChatTurnRunner {
                     }
                 }
                 runId = chatRunEvents.submit(pending);
+                if (runId == null) {
+                    return chatTurnStopper.stoppedTurn(handle, pending, null, choice, startedAt);
+                }
                 // Hermes 가 입력을 받은 뒤에 전했다고 적는다. 보내기 전에 멈추거나 실패하면 다음 메시지에 다시 넣는다
                 deliveryInput.markCarried(conversation.id(), carried);
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
@@ -357,7 +372,8 @@ public class ChatTurnRunner {
     /** 개인 구독 범주 실행의 실패면 그 종류의 안내를 대화에 남긴다(Claude 구독 설계 「실패 분류」). */
     private void noticePersonalFailure(
         Conversation conversation, StartedModelExecution<PendingTurn> started, PendingTurn pending, RunResult result) {
-        personalFailures.handle(started, pending.agent().id(), result).ifPresent(text -> notices.post(conversation.id(), text));
+        personalFailures.handle(started, pending.agent().id(), pending.execution().id(), result)
+            .ifPresent(text -> notices.post(conversation.id(), text));
     }
 
 
@@ -375,6 +391,23 @@ public class ChatTurnRunner {
             case TurnIntent.Scheduled ignored -> true;
             case TurnIntent.ProactiveCheck ignored -> true;
             case TurnIntent.StopReply ignored -> true;
+        };
+    }
+
+
+    /**
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 로그인 뒤 이어 가는 답과
+     * 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
+     */
+    private boolean viewOnly(TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.Fresh ignored -> false;
+            case TurnIntent.RetryQuestion ignored -> false;
+            case TurnIntent.StopReply ignored -> false;
+            case TurnIntent.DelegationResults results -> results.viewOnly();
+            case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
+            case TurnIntent.Scheduled ignored -> true;
+            case TurnIntent.ProactiveCheck proactive -> proactive.check().viewOnly();
         };
     }
 
@@ -470,10 +503,10 @@ public class ChatTurnRunner {
     static List<ContextSourceRef> sourceRefs(AssembledContext context, TurnIntent intent) {
         if (!(intent instanceof TurnIntent.DelegationResults results)
             || results.items().isEmpty()) {
-            return ContextSourceRefs.of(context);
+            return context.sourceRefs();
         }
-        List<ContextSourceRef> refs = new ArrayList<>(ContextSourceRefs.of(context));
-        refs.addAll(ContextSourceRefs.of(results.items()));
+        List<ContextSourceRef> refs = new ArrayList<>(context.sourceRefs());
+        results.items().forEach(item -> refs.add(item.sourceRef()));
         return refs;
     }
 

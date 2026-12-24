@@ -123,8 +123,9 @@ v0.23.5 의 실제 gateway 로 확인했다(2026-12-23).
 - 폴더 시각이 묵은 뒤에도 잃을 수 있다. 컴퓨터가 바쁘면 먼저 시작한 조회가 몇 초 뒤에 끝나면서 빈 결과를 반영한다. 등록된 것을 본 뒤에도 간격을 두고 다시 봐야 한다
 - 실행 중인 대화는 `<root>/runtime/provider-plugins` 의 고정 사본에서 코드를 읽어, 등록이 남아 있으면 폴더를 바꿔도 끝까지 답했다. 모델을 여러 번 부르는 대화 도중 등록이 사라지면 다음 호출이 실패할 수 있다
 - 실행을 시작하는 도중 등록이 사라지면 공통 연결 실패 글 대신 `OpenAI.__init__() got an unexpected keyword argument 'command'` 로 끝나기도 한다. 다른 모델이 답하지는 않는다
+- gateway 를 다시 띄우기만 해도 잃는다. 뜰 때 플러그인을 처음 읽는 조회가 겹치기 때문이다. 토큰을 저장한 profile 5개를 두고 4번 다시 띄우며 profile 마다 모델 목록 조회 둘을 겹쳤더니 20건 가운데 8건이 잃었고, 약 35초 뒤에도 돌아오지 않았다. 겹치는 조회가 없으면 3번 모두 잃지 않았다
 
-대시보드 plugin 과 fos-ctx 가 이 확인과 다시 읽히기를 맡는다([fos-ctx README](../../plugins/fos-ctx/README.md) 의 "provider 등록 확인에 답한다"). `hermes/tests/claude_subscription_live/registration.py` 가 실제 gateway 로 다시 재는 검사다. Hermes 가 이 겹침을 고치면 확인을 없앨 수 있다.
+대시보드 plugin 은 토큰을 저장할 때와 gateway 가 새로 뜬 것을 볼 때 확인한다. 대시보드 plugin 과 fos-ctx 가 이 확인과 다시 읽히기를 맡는다([fos-ctx README](../../plugins/fos-ctx/README.md) 의 "provider 등록 확인에 답한다"). `hermes/tests/claude_subscription_live/registration.py` 가 실제 gateway 로 다시 재는 검사다. Hermes 가 이 겹침을 고치면 확인을 없앨 수 있다.
 
 ### API server
 

@@ -11,4 +11,13 @@ public interface AgentTokenRepository extends JpaRepository<AgentToken, Long> {
 
     /** 그 profile 에 묶였고 아직 폐기하지 않은 토큰이다. */
     List<AgentToken> findByProfileNameAndRevokedAtIsNull(String profileName);
+
+
+    boolean existsByProfileNameAndLabel(String profileName, String label);
+
+
+    List<AgentToken> findByProfileNameAndLabel(String profileName, String label);
+
+
+    boolean existsByProfileNameAndRevokedAtIsNull(String profileName);
 }

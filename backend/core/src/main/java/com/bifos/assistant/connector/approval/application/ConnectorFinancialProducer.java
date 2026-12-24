@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionReadContext;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
@@ -71,7 +71,6 @@ import java.util.function.Consumer;
 import tools.jackson.databind.node.ObjectNode;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -116,13 +115,14 @@ class ConnectorFinancialProducer {
     private final FinancialDigest digest;
     private final TextCipher cipher;
     private final ConnectorActionBodies bodies;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final LiveProperties<ConnectorPolicyProperties> properties;
+    private final ConnectorActionSignals signals;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
     private final CheckNotificationPolicy checkNotifications;
     private final DecisionFeedbackRecorder feedback;
-    private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final OfferApprovals offers;
@@ -269,17 +269,17 @@ class ConnectorFinancialProducer {
                         FeedbackEventType.APPROVED, FeedbackActor.USER, action.decidedAt()).conversation(action.conversationId())
                         .originExecution(owner.id()).version(action.argsSha256()));
                 }
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                signals.publishAfterCommit(List.of(action));
                 return action;
             }
-            if (action.conversationId() != null && checkNotifications.allows(owner, now)) {
+            if (action.conversationId() != null && checkNotifications.allows(owner)) {
                 String title = ConnectorActionView.titleOf(ConnectorToolPolicies.find(manifest, toolName));
                 conversations.publicIdOf(action.conversationId()).ifPresent(id -> notifications.notify(action.userId(),
                     NotificationKind.APPROVAL_REQUESTED, ConnectorActionSignals.APPROVAL_REQUESTED_TITLE,
                     NoticeBody.label("「" + title + "」"), new NotificationTarget(NotificationTargetType.CONVERSATION, id),
                     action.publicId()));
             }
-            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+            signals.publishAfterCommit(List.of(action));
             feedback.record(FeedbackEntry.of(action.userId(), FeedbackSubjectType.CONNECTOR_ACTION, action.publicId(),
                 FeedbackEventType.SURFACED, FeedbackActor.AGENT, now).conversation(action.conversationId())
                 .originExecution(action.originExecutionId()).version(action.argsSha256()));
@@ -327,7 +327,7 @@ class ConnectorFinancialProducer {
 
 
     private ConnectorManifest manifest(String connector) {
-        return ConnectorManifests.find(hermes, connector).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.MANIFEST));
+        return connectorManifests.find(connector).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.MANIFEST));
     }
 
 

@@ -6,7 +6,9 @@
 
 ## 처음 띄우기
 
-맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git, PyYAML 이 있는 `python3` 가 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+저장소의 스크립트는 `.tool-versions` 와 메이저가 같은 JDK 를 찾아(`JAVA_HOME`, mise 와 asdf 설치, PATH, 운영체제의 JDK 자리 순) Gradle 에 `-Dorg.gradle.java.home` 으로 넘긴다. 사용자 전역 Gradle 설정이 다른 Java 를 고정해도 저장소의 Java 로 돌고, 맞는 JDK 가 없으면 Gradle 을 부르지 않고 안내한다. `./gradlew` 를 직접 부를 때는 해당하지 않는다.
+PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설치 방법을 알리고 멈춘다(`python3 -m pip install --user pyyaml`, 거절하면 `brew install pyyaml` 이나 `sudo apt install python3-yaml`).
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
@@ -98,7 +100,7 @@ Hermes 는 전용 Unix 소켓으로 [Docker 중계](sandbox-proxy.ts)를 부른�
 
 ## 슬롯
 
-스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다루고, 없으면 기본 슬롯이다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
+스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다룬다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
 
 ```bash
 node infra/local/local-stack.ts --slot a up
@@ -106,6 +108,18 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date --repeat 3
 node infra/local/local-stack.ts --slot a down
 node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MySQL 볼륨, 데이터 자리, 번호를 지운다
 ```
+
+이름을 주지 않았을 때는 명령을 부른 파일이 어느 체크아웃에 있는지로 정한다.
+
+| 파일이 있는 체크아웃 | 이름이 없을 때 | 기본 슬롯을 쓰는 법 |
+| --- | --- | --- |
+| 메인 체크아웃 | 기본 슬롯을 쓴다 | 이름 없이 부르거나 `--slot default` |
+| git 의 연결된 워크트리 | 요청을 보내기 전에 멈추고 고르는 방법을 알린다 | `--slot default` |
+
+- 환경 변수 `FOS_LOCAL_SLOT` 으로도 같은 이름을 준다. `--slot` 이 먼저다. 이름 자리가 비어 있으면(`--slot ""`) 어느 체크아웃에서나 멈춘다.
+- [`api.ts`](api.ts) 나 [`config.ts`](config.ts) 를 import 하는 스크립트도 같다. `node <스크립트> --slot a` 처럼 부르면 그 슬롯의 주소와 토큰을 쓴다. 전용 슬롯을 검증하던 스크립트가 이름을 빠뜨려 사용자가 쓰는 기본 슬롯에 예약을 만든 뒤로 이렇게 한다.
+- 이 문서에서 `--slot` 이 없는 명령은 메인 체크아웃에서 부르는 꼴이다. 워크트리에서는 `--slot` 을 붙인다.
+- `config.ts` 를 불러오는 테스트는 [`test-slot.ts`](test-slot.ts) 를 맨 앞에 import 한다. 빠뜨리면 워크트리에서 테스트가 멈춘다.
 
 | 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
 | --- | --- | --- |
@@ -118,10 +132,15 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
 - 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
 - Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯의 web 은 Google 칸에 자리표시자를 받아 뜨고, 화면은 아래 "로그인된 화면 열기" 로 연다. 사람이 Google 로 로그인해야 할 때만 기본 슬롯을 쓴다.
+- `up` 은 슬롯을 띄운 워크트리, 브랜치, 시각을 데이터 자리의 `run/owner.json` 에 적는다. 메인 체크아웃도 워크트리 하나로 본다. 컨테이너가 돌고 있고, 적힌 워크트리가 지금과 다르며 그 폴더가 남아 있으면 누가 쓰는지와 `--slot` 으로 전용 슬롯을 쓰는 법을 알리고 멈춘다. 그 작업이 끝난 것을 확인했을 때만 `up --take-over` 로 이어받는다. `reset-db` 와 `langfuse up|down` 도 DB 를 비우거나 켜짐 표식을 바꾸기 전에 같은 검사를 하고 `--take-over` 를 받는다. `down` 은 표시를 지운다. 같은 워크트리의 `up` 은 그대로 된다. 이 검사가 없는 옛 코드의 `up` 은 막지 못한다.
+- `down` 과 `remove` 는 `web`, `backend`, `hermes` 를 멈춘 뒤 브라우저와 실행 공간 컨테이너를 지우고 compose 를 내린다. 브라우저가 망에 붙은 채 내리면 망이 남아 번호를 다시 쓰는 슬롯과 대역이 겹친다. 그래도 망이 남으면 붙어 있는 컨테이너 이름을 알리고 실패한다.
 - 새 슬롯 번호를 잡을 때 다른 Docker 망이 이미 쓰는 대역의 번호는 건너뛴다. 이미 잡은 번호는 바꾸지 않고, 남은 망도 지우지 않는다.
 - 플러그인 묶음이 바뀐 `up` 은 그 슬롯의 실행 공간 컨테이너를 내린다. 다음에 쓸 때 새 설치본을 붙여 다시 만들어진다. 작업 파일은 남는다.
 - Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
+- `up` 은 성공한 뒤 쓰지 않는 옛 `fos-local-*` 이미지를 지우고 이름을 알린다. 종류마다 최근 것을 남기고, 남길 수는 `local-stack.ts` 의 `KEPT_IMAGES` 가 갖는다. 아래 이미지는 그 수와 상관없이 남긴다. 지우지 못해도 `up` 은 성공으로 끝난다.
+  - 어느 컨테이너든(멈춘 것도) 쓰는 이미지와, 슬롯의 Control Plane 과 docker-proxy 가 나중에 띄울 브라우저, 실행 공간 이미지
+  - 최근 6시간 안에 적은 `run/compose.env` 가 가리키는 이미지. `up` 은 이미지가 있는지 보기 전에 이 파일을 적어서, 막 만들어 아직 컨테이너가 없는 이미지도 여기 있다. 파일을 적는 일과 정리는 잠금 `~/.local/share/fos-assistant/local-stack-images.lock` 으로 겹치지 않는다. 이 잠금이 없는 옛 코드의 `up` 은 정리하는 몇 초 사이에 겹칠 수 있고, 그때 이미지가 없다고 실패하면 다시 돌린다
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
 - `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
 - 띄울 서비스에 Hermes 가 들고 돌고 있는 Hermes 가 unhealthy 면 `up` 은 Hermes 를 먼저 멈추고 위처럼 소켓을 지운 뒤 띄운다. 컨테이너 안에서 gateway 만 끝나면(메모리 부족에 따른 감시 종료 등) 소켓이 남아, 다시 뜬 gateway 가 `gateway session bootstrap control listener unavailable` 로 실패했다. 그 컨테이너를 다시 만들어도 같은 소켓 때문에 실패했다(2026-12-16 실측). `status` 는 Hermes 가 unhealthy 면 이 까닭을 함께 알린다.

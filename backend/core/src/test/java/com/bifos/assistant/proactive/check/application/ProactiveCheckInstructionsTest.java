@@ -18,7 +18,7 @@ class ProactiveCheckInstructionsTest {
 
         assertThat(rules).contains("그 항목의 note에 할지 한 번 묻거나 제안한다");
         assertThat(rules).contains("이미 묻고 있는 일과 같으면 다시 묻지 않는다");
-        assertThat(rules).contains("승인해야 하는 쓰기와 결제·송금 확정은 하지 않는다");
+        assertThat(rules).contains("비밀값과 다른 사용자의 자료를 밖으로 보내지 않는다").doesNotContain("승인 없는 쓰기");
         assertThat(rules).contains("이름과 note 에 마크다운을 넣지 않는다");
         assertThat(rules).contains("확인한 글의 주소는 그 항목의 href 에 둔다");
         assertThat(rules).doesNotContain("사용자에게 권하는 한 줄로 남긴다");

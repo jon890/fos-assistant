@@ -76,6 +76,7 @@ import org.junit.jupiter.api.Test;
 class McpBrowserActGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
+    private static final Order ORDER = new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
     private static final PageDialog CONFIRM = new PageDialog("confirm", "주문할까요?");
     private static final PageRead READ = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
         List.of(Map.of("ref", "e1", "kind", "button", "label", "장바구니 담기", "delegatable", true)), false, "S1");
@@ -239,6 +240,58 @@ class McpBrowserActGrantTest {
 
 
     @Test
+    @DisplayName("결제 결과를 기다리는 동안 화면이 바뀐 뒤 다시 제출하거나 구매 조작을 하면 새 번호를 권하지 않고 주문 내역부터 확인하게 한다")
+    void checkingOrdersComesBeforeScreenComparison() {
+        delegatable();
+        awaitingPayment();
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(eq(caller), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.stale(eq(caller), any(), any())).thenReturn(true);
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T1", READ, null)).thenReturn(new ScreenRead("T1", READ, null))
+            .thenReturn(new ScreenRead("T1", READ, null).with(closed("결제에 실패했습니다")));
+
+        for (var result : List.of(tools.submit(caller, steps, ORDER), tools.purchase(caller, steps))) {
+            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.toString()).contains("checking_orders", "주문 내역을 확인하기 전에는 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
+                .doesNotContain("page_changed", "새 ref 로 조작한다", "승인한 상품 화면을 다시 읽고");
+        }
+        assertThat(tools.submit(caller, steps, ORDER).toString()).as("닫은 알림창의 글도 남긴다")
+            .contains("checking_orders", "결제에 실패했습니다").doesNotContain("새 ref 로 조작한다");
+        verify(purchase, never()).submit(any(), any(), any(), any(), any(), any());
+        verify(purchase, never()).delegated(any(), any(), any(), any());
+        verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("결제 결과를 기다리는 동안 일반 조작과 누르기가 거절되면 다시 읽기를 안내하되 결제 단추는 다시 누르지 말라고 한다")
+    void plainRefusalWhileCheckingWarnsAboutPaying() {
+        awaitingPayment();
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.empty());
+
+        for (var result : List.of(tools.act(caller, steps, false), tools.click(caller, "e1"))) {
+            assertThat(result.toString()).contains("page_changed", "새 ref 로도 결제나 주문 단추를 다시 누르지 않는다");
+        }
+        verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("기다리는 결제가 없으면 화면이 바뀐 제출과 일반 조작의 거절 안내는 그대로 다시 읽고 새 번호로 조작하라고 한다")
+    void refusalsStayTheSameWithoutPendingPayment() {
+        delegatable();
+        when(purchase.stale(eq(caller), any(), any())).thenReturn(true);
+        when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.empty());
+        var usual = new McpBrowserActPlan(RESOURCES).readFailure(PageReadStatus.PAGE_CHANGED);
+
+        assertThat(tools.submit(caller, steps, ORDER)).isEqualTo(usual);
+        assertThat(tools.act(caller, steps, false)).isEqualTo(usual);
+        assertThat(tools.click(caller, "e1")).isEqualTo(usual);
+    }
+
+
+    @Test
     @DisplayName("허락 조건을 어기면 카드 없이 실패 결과로 까닭을 돌려준다")
     void refusedActIsError() {
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log), eq(false)))
@@ -292,6 +345,23 @@ class McpBrowserActGrantTest {
 
 
     @Test
+    @DisplayName("마지막 선택으로 맡은 구매 탭의 단일 조작은 다시 찾은 번호로 확인하고, 구매 조작에는 비서가 읽은 번호를 그대로 넘긴다")
+    void choiceTabFindsCurrentRef() {
+        delegatable();
+        screenOn("T1", new PageRead(PageReadStatus.OK, "tickets.example.test", "", "", false,
+            List.of(Map.of("ref", "e3", "kind", "link", "label", "인원/좌석 선택", "delegatable", true)), false, "S1"));
+        when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
+        when(purchase.choiceTab(caller)).thenReturn(true);
+        when(purchase.available(eq(caller), any())).thenReturn(true);
+        when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.of(new ObservedClick("e3", true)));
+        when(purchase.delegated(eq(caller), any(), eq(List.of(PageStep.click("e1"))), any())).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done")));
+
+        assertThat(tools.purchase(caller, List.of(PageStep.click("e1"))).get("isError")).isEqualTo(false);
+        verify(purchase, never()).stale(any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("구매 제한 탭의 클릭과 단일 조작은 현재 번호로 다시 찾지 않고 엄격하게 대조한다")
     void restrictedTabUsesStrictObservation() {
         when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
@@ -335,6 +405,13 @@ class McpBrowserActGrantTest {
 
         assertThat(act).contains("tab_crashed", "browser_page_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
         assertThat(click).contains("tab_crashed", "browser_page_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
+    }
+
+
+    /** 앞서 보낸 결제의 결과를 주문 내역으로 확인하는 중으로 둔다. */
+    private void awaitingPayment() {
+        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true,
+            Map.of("status", "checking_orders", "message", RESOURCES.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE)))));
     }
 
 

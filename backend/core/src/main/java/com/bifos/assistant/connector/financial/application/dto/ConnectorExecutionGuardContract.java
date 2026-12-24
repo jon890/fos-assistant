@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.financial.application.dto;
 
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

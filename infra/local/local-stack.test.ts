@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+
+import "./test-slot.ts";
+import {
+  backendJarGradle,
+  KEPT_IMAGES,
+  parseUpArgs,
+  pruneImages,
+  pyYamlProblem,
+  readSlotOwner,
+  recentStackImages,
+  slotOwnerProblem,
+  staleImages,
+  startClaimed,
+  tearDown,
+  type PruneSteps,
+  type TearDownSteps,
+} from "./local-stack.ts";
+
+function folder(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), "local-stack-owner-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function steps(calls: string[], left?: string[]): TearDownSteps {
+  return {
+    stopCreators: () => calls.push("stop"),
+    removeBrowsers: () => calls.push("browsers"),
+    removeSandboxes: () => calls.push("sandboxes"),
+    composeDown: () => calls.push("compose-down"),
+    leftoverNetwork: () => left,
+  };
+}
+
+const owner = { branch: "feat/a", since: "2026-12-23T01:00:00.000Z" };
+
+test("슬롯을 내릴 때 브라우저와 실행 공간을 지운 뒤에 compose 를 내린다", () => {
+  const calls: string[] = [];
+  tearDown("fos-local-x", steps(calls));
+  assert.deepEqual(calls, ["stop", "browsers", "sandboxes", "compose-down"]);
+});
+
+test("내린 뒤에도 슬롯의 망이 남으면 붙어 있는 컨테이너 이름을 알리고 실패한다", () => {
+  assert.throws(
+    () => tearDown("fos-local-x", steps([], ["fos-browser-1"])),
+    /fos-local-x 이 남았다.*fos-browser-1/,
+  );
+});
+
+test("다른 워크트리가 돌리고 있는 슬롯은 누가 쓰는지와 전용 슬롯 방법을 알리고 막는다", (t) => {
+  const other = folder(t);
+  const problem = slotOwnerProblem(
+    { ...owner, worktree: other },
+    { worktree: folder(t), running: true, slot: "default" },
+  );
+  assert.ok(problem);
+  assert.ok(problem.includes(other));
+  assert.match(problem, /feat\/a.*2026-12-23 10:00:00 KST/);
+  assert.match(problem, /--slot <이름>/);
+  assert.match(problem, /--take-over/);
+});
+
+test("같은 워크트리, 내려간 슬롯, 지운 워크트리, 표시 없는 슬롯은 막지 않는다", (t) => {
+  const mine = folder(t);
+  const other = folder(t);
+  const up = { worktree: mine, running: true, slot: "a" };
+  assert.equal(slotOwnerProblem({ ...owner, worktree: mine }, up), undefined);
+  assert.equal(
+    slotOwnerProblem({ ...owner, worktree: other }, { ...up, running: false }),
+    undefined,
+  );
+  assert.equal(
+    slotOwnerProblem({ ...owner, worktree: join(other, "gone") }, up),
+    undefined,
+  );
+  assert.equal(slotOwnerProblem(undefined, up), undefined);
+});
+
+test("슬롯 소유 표시가 없거나 깨졌으면 없는 것으로 읽는다", (t) => {
+  const file = join(folder(t), "owner.json");
+  assert.equal(readSlotOwner(file), undefined);
+  writeFileSync(file, "{broken");
+  assert.equal(readSlotOwner(file), undefined);
+  writeFileSync(file, '{"worktree":"/w"}');
+  assert.equal(readSlotOwner(file), undefined);
+});
+
+test("up 의 --take-over 는 서비스 이름과 섞여도 옵션으로 읽는다", () => {
+  assert.deepEqual(parseUpArgs(["--take-over", "backend", "--no-deps"]), {
+    services: ["backend"],
+    noDeps: true,
+    takeOver: true,
+  });
+  assert.equal(parseUpArgs([]).takeOver, undefined);
+});
+
+test("PyYAML 이 없으면 설치 방법을 알리고, 있으면 그냥 지나간다", () => {
+  assert.match(pyYamlProblem(() => false) ?? "", /PyYAML.*pip install/);
+  assert.equal(
+    pyYamlProblem(() => true),
+    undefined,
+  );
+});
+
+test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 슬롯은 검사부터 잠금 안에서 한다", () => {
+  const calls: string[] = [];
+  const steps = (running: boolean, claim: () => void) => ({
+    running,
+    locked: (run: () => void) => {
+      calls.push("lock");
+      run();
+      calls.push("unlock");
+    },
+    claim,
+    work: () => calls.push("work"),
+  });
+  startClaimed(steps(false, () => calls.push("claim")));
+  assert.deepEqual(calls.splice(0), ["lock", "claim", "work", "unlock"]);
+  startClaimed(steps(true, () => calls.push("claim")));
+  assert.deepEqual(calls.splice(0), ["claim", "work"]);
+  assert.throws(
+    () =>
+      startClaimed(
+        steps(true, () => {
+          throw new Error("다른 워크트리");
+        }),
+      ),
+    /다른 워크트리/,
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("Control Plane jar 는 셸과 사용자 Gradle 설정이 다른 Java 를 가리켜도 저장소가 정한 Java 로 만들고, 없으면 부르기 전에 멈춘다", (t) => {
+  const dir = folder(t);
+  const jdk = (name: string, version: string) => {
+    const home = join(dir, "system", name);
+    mkdirSync(join(home, "bin"), { recursive: true });
+    writeFileSync(join(home, "bin/javac"), "");
+    writeFileSync(join(home, "release"), `JAVA_VERSION="${version}"\n`);
+    return home;
+  };
+  const tools = readFileSync(
+    join(import.meta.dirname, "../../.tool-versions"),
+    "utf-8",
+  );
+  const major = /^java \D*(\d+)/m.exec(tools)?.[1];
+  assert.ok(major);
+  const search = {
+    env: { PATH: "", JAVA_HOME: jdk("other", "8.0.1") },
+    homeDir: join(dir, "home"),
+    systemDirs: [join(dir, "system")],
+  };
+  assert.throws(() => backendJarGradle(search), /JDK 를 찾지 못했다/);
+  const wanted = jdk("wanted", `${major}.0.1`);
+  const gradle = backendJarGradle(search);
+  // 명령 줄의 값만 사용자 전역 설정의 org.gradle.java.home 을 이긴다
+  assert.equal(gradle.args[0], `-Dorg.gradle.java.home=${wanted}`);
+  assert.equal(gradle.env.JAVA_HOME, wanted);
+});
+
+/** 번호가 클수록 나중에 만든 web 이미지 `count` 개다. */
+function webImages(count: number) {
+  return Array.from({ length: count }, (_, at) => ({
+    name: `fos-local-web:${at}`,
+    created: at,
+  }));
+}
+
+const KEPT_WEB = KEPT_IMAGES["fos-local-web"];
+
+test("옛 이미지 정리는 종류마다 최근에 만든 것을 남기고 나머지만 고른다", () => {
+  const base = { name: "fos-local-hermes-base:a", created: 0 };
+  assert.deepEqual(staleImages([base, ...webImages(KEPT_WEB + 2)], []), [
+    "fos-local-web:1",
+    "fos-local-web:0",
+  ]);
+  assert.deepEqual(staleImages(webImages(KEPT_WEB), []), []);
+});
+
+test("컨테이너가 쓰는 이미지는 오래됐어도 지울 목록에 넣지 않는다", () => {
+  assert.deepEqual(
+    staleImages(webImages(KEPT_WEB + 2), ["fos-local-web:0", "mysql:8.4"]),
+    ["fos-local-web:1"],
+  );
+});
+
+test("로컬 스택이 만들지 않은 이름의 이미지와 태그 없는 이미지는 아무리 많아도 고르지 않는다", () => {
+  const others = ["mysql:", "fos-local-webhook:", "x/fos-local-web:"];
+  const images = others.flatMap((prefix) =>
+    webImages(KEPT_WEB + 2).map(({ created }) => ({
+      name: `${prefix}${created}`,
+      created,
+    })),
+  );
+  const untagged = Array.from({ length: KEPT_WEB + 2 }, (_, created) => ({
+    name: "fos-local-web:<none>",
+    created,
+  }));
+  assert.deepEqual(staleImages([...images, ...untagged], []), []);
+});
+
+test("다른 up 이 막 만들어 아직 컨테이너가 없는 이미지는 그 슬롯의 compose.env 를 보고 남기고, 오래전에 적은 파일은 보지 않는다", (t) => {
+  const file = join(folder(t), "compose.env");
+  writeFileSync(
+    file,
+    "WEB_TAG=0\nHERMES_TAG=h\nHERMES_DOCKERFILE_TAG=d\nBROWSER_IMAGE=fos-local-browser:b\n",
+  );
+  const used = recentStackImages([file, `${file}.missing`]);
+  for (const name of [
+    "fos-local-web:0",
+    "fos-local-hermes-base:h",
+    "fos-local-hermes:h-d",
+    "fos-local-browser:b",
+  ])
+    assert.ok(used.includes(name), name);
+  assert.deepEqual(staleImages(webImages(KEPT_WEB + 1), used), []);
+  const yesterday = Date.now() / 1000 - 24 * 60 * 60;
+  utimesSync(file, yesterday, yesterday);
+  assert.deepEqual(recentStackImages([file]), []);
+});
+
+function pruneSteps(calls: string[], steps: Partial<PruneSteps>): PruneSteps {
+  return {
+    locked: (run) => {
+      calls.push("lock");
+      run();
+      calls.push("unlock");
+    },
+    images: () => webImages(KEPT_WEB + 2),
+    used: () => {
+      calls.push("used");
+      return [];
+    },
+    remove: (image) => calls.push(`rm ${image}`),
+    log: (message) => calls.push(`log ${message}`),
+    ...steps,
+  };
+}
+
+test("쓰는 이미지를 읽는 일부터 지우는 일까지 잠금 하나 안에서 해서 다른 up 이 그 사이에 쓸 이미지를 정하지 못한다", () => {
+  const calls: string[] = [];
+  pruneImages(pruneSteps(calls, { log: () => {} }));
+  assert.deepEqual(calls, [
+    "lock",
+    "used",
+    "rm fos-local-web:1",
+    "rm fos-local-web:0",
+    "unlock",
+  ]);
+});
+
+test("이미지 삭제나 목록 읽기가 실패해도 up 을 실패시키지 않고 한 줄로 알리며, 나머지 이미지는 계속 지운다", () => {
+  const calls: string[] = [];
+  pruneImages(
+    pruneSteps(calls, {
+      remove: (image) => {
+        if (image.endsWith(":1")) throw new Error("exit 1\nconflict");
+      },
+    }),
+  );
+  const logs = calls.filter((call) => call.startsWith("log "));
+  assert.equal(logs.length, 2);
+  assert.match(logs[0], /1개를 지웠다: fos-local-web:0$/);
+  assert.match(
+    logs[1],
+    /지우지 못했다.*fos-local-web:1\. 첫 까닭: exit 1 conflict$/,
+  );
+
+  calls.length = 0;
+  pruneImages(
+    pruneSteps(calls, {
+      used: () => {
+        throw new Error("docker 가 답하지 않는다");
+      },
+    }),
+  );
+  assert.deepEqual(calls, [
+    "lock",
+    "log 옛 이미지를 정리하지 못했다. 스택에는 영향이 없다: docker 가 답하지 않는다",
+  ]);
+});

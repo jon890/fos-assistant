@@ -41,6 +41,14 @@ function fixture() {
     put(script, readFileSync(join(repo, script), "utf8"));
   }
   put(
+    "scripts/lib/gradle-java.ts",
+    readFileSync(join(repo, "scripts/lib/gradle-java.ts"), "utf8"),
+  );
+  // gradlew 대역에 넘길 Java 다. 이 머신에 설치한 JDK 에 기대지 않는다.
+  put(".tool-versions", "java temurin-25.0.0\n");
+  put("jdk/bin/javac", "");
+  put("jdk/release", 'JAVA_VERSION="25"\n');
+  put(
     "scripts/ci/ci-paths.mjs",
     readFileSync(join(repo, "scripts/ci/ci-paths.mjs"), "utf8"),
   );
@@ -69,7 +77,7 @@ function fixture() {
   git("commit", "-m", "baseline");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "-b", "topic");
-  const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
+  const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).filter((a)=>!a.startsWith('-Dorg.gradle.java.home=')).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
   for (const name of ["node", "npm", "pnpm", "bun", "python3", "gradlew"])
     put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
   // 맥의 실제 대기열에 줄을 서지 않게 orch 가 없는 머신처럼 만든다.
@@ -85,6 +93,7 @@ function fixture() {
           ...process.env,
           PATH: `${join(root, "bin")}:${process.env.PATH}`,
           COMMAND_LOG: log,
+          JAVA_HOME: join(root, "jdk"),
         },
       },
     );
@@ -105,7 +114,7 @@ function fixture() {
 test("빠른 검사는 변경이 없으면 purge와 커넥터 설치를 건너뛰고 가벼운 단계를 한 번만 돈다", () => {
   const f = fixture();
   try {
-    const { output, commands } = f.check("--fast");
+    const { output, commands } = f.check("--no-ci");
     assert.ok(output.includes("purge-classification: 변경이 없어 건너뛴다."));
     assert.ok(!output.includes("검사하는 사이 파일이 바뀌어"));
     assert.equal(output.match(/^public-safe/gm)?.length, 1);
@@ -138,7 +147,7 @@ test("커밋·stage·수정·새 파일·삭제된 purge 입력은 대상 테스
         else writeFileSync(target, "changed");
         if (["committed", "staged"].includes(state)) f.git("add", name);
         if (state === "committed") f.git("commit", "-m", "change");
-        const { output, commands } = f.check("--fast");
+        const { output, commands } = f.check("--no-ci");
         assert.ok(output.includes("purge-classification"));
         assert.deepEqual(
           commands.filter((command) => command.startsWith("gradlew test")),
@@ -157,7 +166,7 @@ test("비교 기준이 없으면 purge 검사를 보수적으로 돌린다", () 
   const f = fixture();
   try {
     f.git("update-ref", "-d", "refs/remotes/origin/main");
-    const { output, commands } = f.check("--fast");
+    const { output, commands } = f.check("--no-ci");
     assert.ok(output.includes("비교 기준을 구할 수 없어"));
     assert.ok(
       commands.includes("gradlew test --tests *PurgeClassificationTest"),

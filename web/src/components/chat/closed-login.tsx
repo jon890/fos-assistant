@@ -1,4 +1,4 @@
-import { CircleCheck, CircleMinus, Clock } from "lucide-react";
+import { CircleMinus, Clock } from "lucide-react";
 import { closedLoginText } from "@/lib/closed-login";
 import type { Handoff } from "@/lib/handoff";
 
@@ -6,26 +6,14 @@ import type { Handoff } from "@/lib/handoff";
 export function ClosedLogin({ handoff }: { handoff: Handoff }) {
   const text = closedLoginText(handoff);
   if (text === null) return null;
-  const done = handoff.closedReason === "DONE";
-  const Icon = done
-    ? CircleCheck
-    : handoff.closedReason === "LOGIN_EXPIRED"
-      ? Clock
-      : CircleMinus;
+  const Icon = handoff.closedReason === "LOGIN_EXPIRED" ? Clock : CircleMinus;
   return (
     <p
       data-testid="closed-login"
       data-closed-reason={handoff.closedReason}
       className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"
     >
-      <Icon
-        aria-hidden="true"
-        className={
-          done
-            ? "mt-0.5 size-4 shrink-0 text-success"
-            : "mt-0.5 size-4 shrink-0"
-        }
-      />
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <span className="min-w-0 break-words">{text}</span>
     </p>
   );

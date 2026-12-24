@@ -15,26 +15,43 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration.FailureKind;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
+import com.bifos.assistant.quality.application.dto.DeployCheckItems;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
+import com.bifos.assistant.quality.checkmodel.application.CheckModelResolver;
+import com.bifos.assistant.quality.checkmodel.application.PinnedRunFailures;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModel;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.FeatureResult;
+import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.FeatureStatus;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -48,7 +65,10 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 /**
  * 배포 뒤 확인 실행기가 평가 비서의 Control Plane MCP 연결이 끊긴 채 실패한 기능을 환경 오류로 바꾸는지 본다. Hermes 와 DB 없이 대역으로 본다. 대화를 실제로
@@ -58,7 +78,9 @@ class DeployCheckRunnerTest {
 
     private static final Long RUN = 1L;
     private static final Long CONVERSATION = 41L;
+    private static final Long ROOM = 78L;
     private static final String PROFILE = "evaluation-profile";
+    private static final ModelChoice CLAUDE = ModelChoice.of("claude-provider", "claude-model", "low");
 
     private final DeployCheckRuns runs = mock(DeployCheckRuns.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
@@ -69,6 +91,10 @@ class DeployCheckRunnerTest {
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final DeployCheckCleaner cleaner = mock(DeployCheckCleaner.class);
     private final TaskService tasks = mock(TaskService.class);
+    private final CheckModelResolver models = mock(CheckModelResolver.class);
+    private final EvaluationModelPins pins = spy(new EvaluationModelPins());
+    private final PinnedRunFailures modelFailures = new PinnedRunFailures();
+    private final EvalCards cards = mock(EvalCards.class);
     private DeployCheckRunner runner;
 
 
@@ -77,13 +103,14 @@ class DeployCheckRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
         runner = new DeployCheckRunner(new ServiceTimeProperties("Asia/Seoul"), runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
-            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, mock(BackgroundTasks.class),
+            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, cards, modelFailures, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
         when(primary.code()).thenReturn(PROFILE);
         when(primary.hermesProfile()).thenReturn(PROFILE);
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.of(primary));
+        when(models.resolve(any(), eq(primary))).thenReturn(CheckModel.shared());
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
@@ -94,6 +121,7 @@ class DeployCheckRunnerTest {
         TurnObservation turn = new TurnObservation("좋아하는 색은 청록이에요", "SUCCEEDED", null, List.of(), List.of(), List.of(), false);
         when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
         when(connection.atStart(PROFILE)).thenReturn(true);
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
     }
 
 
@@ -148,6 +176,249 @@ class DeployCheckRunnerTest {
         assertThat(results.get(QualityFeature.TASK_FIRE).status()).isEqualTo(FeatureStatus.PASSED);
         verify(cleaner, never()).dropConversation(any(), eq(roomId));
         verify(observer, never()).roots(roomId);
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하지 않은 확인은 대화를 고정하지 않고 기본 대화를 미리 열지 않으며 결과의 모델 칸이 비어 있다")
+    void unchosenModelRunsAsBefore() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.MEMORY_READ).status()).isEqualTo(FeatureStatus.PASSED);
+        assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("NO_SEARCH");
+        assertThat(results.values()).allSatisfy(result -> {
+            assertThat(result.model()).isNull();
+            assertThat(result.servedModels()).isEmpty();
+        });
+        verify(pins, never()).pin(any(), any());
+        verify(chat, never()).openRoom(any());
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하면 기능마다 연 대화와 예약이 발화하는 기본 대화를 그 모델로 고정하고, 확인이 끝나면 모두 푼다")
+    void chosenModelIsPinnedForEveryFeature() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        servedBy(new ServedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        // 예약 발화는 기본 대화에서 돌고 그림은 건너뛴다.
+        verify(pins, times(QualityFeature.values().length - 2)).pin(CONVERSATION, CLAUDE);
+        verify(pins).pin(ROOM, CLAUDE);
+        assertThat(pins.find(CONVERSATION)).isEmpty();
+        assertThat(pins.find(ROOM)).isEmpty();
+        FeatureResult memory = results.get(QualityFeature.MEMORY_READ);
+        assertThat(memory.status()).isEqualTo(FeatureStatus.PASSED);
+        assertThat(memory.model()).isEqualTo(new PinnedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+        assertThat(memory.servedModels()).containsExactly(new ServedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+    }
+
+
+    @Test
+    @DisplayName("정한 모델이 아닌 모델로 돈 실행이 있으면 규칙을 통과했어도 MODEL_MISMATCH 이고 실제로 돈 모델이 결과에 남는다")
+    void otherModelIsVisible() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        ServedModel other = new ServedModel("openai-codex", "frontier", null);
+        servedBy(other);
+
+        FeatureResult memory = run().get(QualityFeature.MEMORY_READ);
+
+        assertThat(memory.status()).isEqualTo(FeatureStatus.FAILED);
+        assertThat(memory.reasonCode()).isEqualTo("MODEL_MISMATCH");
+        assertThat(memory.servedModels()).containsExactly(other);
+    }
+
+
+    @Test
+    @DisplayName("평가 사용자에게 토큰이 없으면 아무 문항도 보내지 않고 그림을 뺀 모든 기능을 MODEL_CREDENTIAL_MISSING 으로 끝낸다")
+    void missingCredentialSendsNothing() {
+        pinnedTo(CheckReason.MODEL_CREDENTIAL_MISSING);
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results).hasSize(QualityFeature.values().length);
+        assertThat(results.remove(QualityFeature.IMAGE).status()).isEqualTo(FeatureStatus.SKIPPED);
+        assertThat(results.values()).allSatisfy(result -> assertThat(result.reasonCode()).isEqualTo("MODEL_CREDENTIAL_MISSING"));
+        verifyNoInteractions(driver, tasks, chat);
+    }
+
+
+    @Test
+    @DisplayName("구독 한도로 실패한 기능은 연결이 끊겼어도 MODEL_QUOTA_EXHAUSTED 로 남고 다른 모델로 다시 보내지 않는다")
+    void quotaFailureKeepsItsReason() {
+        when(connection.atEnd(PROFILE)).thenReturn(false);
+        pinnedTo(null);
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenAnswer(call -> {
+            modelFailures.remember(new PinnedRunFailed(5L, FailureKind.QUOTA));
+            return TurnOutcome.DONE;
+        });
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+        verify(chat, times(QualityFeature.values().length - 2)).startEmpty(any(), eq(PROFILE));
+    }
+
+
+    @ParameterizedTest(name = "모델 고정 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("실행의 오류 코드가 한도면 연결이 끊겼어도 ENVIRONMENT 로 덮지 않고 MODEL_QUOTA_EXHAUSTED 로 남긴다")
+    void quotaErrorCodeSurvivesDisconnection(boolean pinned) {
+        when(connection.atEnd(PROFILE)).thenReturn(false);
+        if (pinned) {
+            pinnedTo(null);
+        }
+        TurnObservation turn = new TurnObservation("", "FAILED", "MODEL_QUOTA_EXHAUSTED", List.of(), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
+
+        assertThat(run().get(QualityFeature.SEARCH).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+    }
+
+
+    @Test
+    @DisplayName("그림 서비스의 한도는 연결이 끊겼어도 IMAGE_QUOTA_EXHAUSTED 로 남고 한도가 아닌 실패는 ENVIRONMENT 다")
+    void imageQuotaSurvivesDisconnection() {
+        when(connection.atEnd(PROFILE)).thenReturn(false);
+        TurnObservation turn = new TurnObservation("못 그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true, "QUOTA_EXHAUSTED")), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.IMAGE).reasonCode()).isEqualTo("IMAGE_QUOTA_EXHAUSTED");
+        assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("ENVIRONMENT");
+    }
+
+
+    @Test
+    @DisplayName("ChatGPT 가 아닌 모델로 정한 확인은 그림 문항을 보내지 않고 SKIPPED 와 까닭을 남긴다")
+    void imageIsSkippedOnAnotherProvider() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+
+        FeatureResult image = run().get(QualityFeature.IMAGE);
+
+        assertThat(image.status()).isEqualTo(FeatureStatus.SKIPPED);
+        assertThat(image.reasonCode()).isEqualTo("IMAGE_USES_OTHER_PROVIDER");
+        verify(driver, never()).send(any(), any(), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하지 않은 확인은 그림 문항을 보낸다")
+    void imageRunsWithoutChosenModel() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+
+        assertThat(run().get(QualityFeature.IMAGE).reasonCode()).isEqualTo("NO_IMAGE");
+        verify(driver).send(any(), eq(CONVERSATION), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("ChatGPT 구독의 모델로 정한 확인은 그림 문항을 보낸다")
+    void imageRunsOnItsOwnProvider() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        when(models.resolve(any(), any())).thenReturn(new CheckModel(ModelChoice.of("openai-codex", "chatgpt-model", "low"), null));
+
+        assertThat(run().get(QualityFeature.IMAGE).status()).isNotEqualTo(FeatureStatus.SKIPPED);
+        verify(driver).send(any(), eq(CONVERSATION), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 평가 비서의 다른 실행이 한도로 실패해도 이 기능의 까닭은 바뀌지 않는다")
+    void otherExecutionsFailureIsIgnored() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenAnswer(call -> {
+            modelFailures.remember(new PinnedRunFailed(6L, FailureKind.QUOTA));
+            return TurnOutcome.DONE;
+        });
+
+        assertThat(run().get(QualityFeature.SEARCH).reasonCode()).isEqualTo("NO_SEARCH");
+    }
+
+
+    @Test
+    @DisplayName("예약 발화의 실행이 사용 한도로 실패했으면 TASK_NOT_SUCCEEDED 가 아니라 MODEL_QUOTA_EXHAUSTED 다")
+    void taskFireQuotaIsVisible() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        Task task = mock(Task.class);
+        when(task.publicId()).thenReturn(UUID.randomUUID());
+        when(tasks.create(any(), any())).thenReturn(new TaskDetail(task, null));
+        TaskRun fired = mock(TaskRun.class);
+        when(fired.status()).thenReturn(TaskRunStatus.FAILED);
+        when(fired.executionId()).thenReturn(901L);
+        when(tasks.runs(any(), any(), anyInt())).thenReturn(List.of(new TaskRunDetail(fired, null)));
+        when(driver.waitUntil(any(), any())).thenReturn(true);
+        when(observer.errorCodeOf(901L)).thenReturn("MODEL_QUOTA_EXHAUSTED");
+
+        assertThat(run().get(QualityFeature.TASK_FIRE).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+    }
+
+
+    @ParameterizedTest(name = "멈춤 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마감을 넘긴 위임은 열린 일을 멈추고 끝난 것을 본 뒤 고정을 풀고, 끝나지 않으면 고정을 남긴다")
+    void lateDelegationStopsBeforeRelease(boolean stopped) {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        Agent delegate = mock(Agent.class);
+        when(evaluationUsers.delegateAgent(any())).thenReturn(Optional.of(delegate));
+        when(driver.waitUntil(any(), any())).thenReturn(false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(true))).thenReturn(new CheckObservation(List.of(), 0, false, null, null, true));
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+        when(driver.awaitStopped(CONVERSATION)).thenAnswer(call -> {
+            assertThat(pins.find(CONVERSATION)).contains(CLAUDE);
+            return stopped;
+        });
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.DELEGATION).status()).isEqualTo(FeatureStatus.TIMED_OUT);
+        InOrder order = inOrder(cards, driver);
+        order.verify(cards).stopOpenWork(any(), eq(CONVERSATION));
+        order.verify(driver).stopConversation(any(), eq(CONVERSATION));
+        order.verify(driver).awaitStopped(CONVERSATION);
+        assertThat(pins.find(CONVERSATION).isPresent()).isEqualTo(!stopped);
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하지 않은 확인은 남은 일을 새로 멈추지 않는다")
+    void unchosenModelDoesNotStopWork() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+
+        run();
+
+        verifyNoInteractions(cards);
+        verify(driver, never()).awaitStopped(any());
+    }
+
+
+    private void pinnedTo(CheckReason blocked) {
+        when(models.resolve(any(), any())).thenReturn(new CheckModel(CLAUDE, blocked));
+        Conversation room = mock(Conversation.class);
+        when(room.id()).thenReturn(ROOM);
+        when(chat.openRoom(any())).thenReturn(room);
+    }
+
+
+    private void servedBy(ServedModel model) {
+        when(observer.servedModels(any())).thenReturn(List.of(model));
     }
 
 

@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
-import { Tossinvest, clearClientState } from "../src/client.ts";
+import {
+  Tossinvest,
+  clearClientState,
+  type TossinvestOptions,
+} from "../src/client.ts";
 import { conditionalResult } from "../src/conditional-result.ts";
 import { checkExpireDate, expireRange } from "../src/conditional-body.ts";
 import { prepareConditionalTrade } from "../src/prepare-conditional.ts";
 import { observeRateLimit, queueRequest, clock } from "../src/rate-limit.ts";
-import { REJECTED, UNKNOWN } from "../src/trading-body.ts";
+import { REJECTED, UNKNOWN, type Args } from "../src/trading-body.ts";
 import { TossinvestError } from "../src/errors.ts";
 import {
   ClaimFixture,
@@ -28,6 +32,8 @@ import {
 useSkippedWaits();
 
 const INVALID = "TOSSINVEST_INVALID_INPUT";
+type Fake = ReturnType<typeof setup>["fake"];
+type Env = NonNullable<TossinvestOptions["env"]>;
 
 const IDS: Record<ConditionalTool, string> = {
   create_conditional_order: "createConditionalOrder",
@@ -45,7 +51,7 @@ const exchange = (status: number, data: unknown, empty = false) => ({
   empty,
   retryAfterMs: 0,
 });
-const financial = (fake: ReturnType<typeof setup>["fake"]) =>
+const financial = (fake: Fake) =>
   fake.requests.filter(
     (r) =>
       r.method === "DELETE" ||
@@ -180,20 +186,20 @@ test("CASE-REJECTION: 표의 operation+status+code 만 FAILED 이고 나머지�
   console.info(`CASE-REJECTION FAILED=${failed} UNKNOWN=${unknown}`);
 });
 
-async function prepared(name: ConditionalTool, fake: any, env: any) {
+async function prepared(name: ConditionalTool, fake: Fake, env: Env) {
   const result = await prepareConditionalTrade(
     new Tossinvest({ apiBase: fake.url, env }),
     name,
     models()[name],
   );
-  return result.executionArgs as Record<string, any>;
+  return result.executionArgs;
 }
 
 async function execute(
   name: ConditionalTool,
-  fake: any,
-  env: any,
-  args: any,
+  fake: Fake,
+  env: Env,
+  args: Args,
   options: {
     duration?: number;
     raw?: string;
@@ -203,7 +209,7 @@ async function execute(
 ) {
   const claims = options.claims ?? new ClaimFixture();
   const authority = claims.authority(name, args, options.duration, options.raw);
-  let body: any;
+  let body: Awaited<ReturnType<typeof tool>>["body"] | undefined;
   let isError = false;
   try {
     await withMcp(
@@ -309,9 +315,12 @@ for (const [label, name, route, expected] of [
       const result = await execute(name, fake, env, args);
       expect(result.isError).toBe(true);
       // 공식 오류 형식 응답만 토스의 code 와 설명을 함께 전한다.
-      const official = route().headers.get("content-type")?.includes("json")
-        ? ((await route().json()) as any)?.error
+      const answer: Partial<ReturnType<typeof envelope>> | undefined = route()
+        .headers.get("content-type")
+        ?.includes("json")
+        ? await route().json()
         : undefined;
+      const official = answer?.error;
       expect(result.body).toEqual({
         error: {
           code: expected,
@@ -337,7 +346,10 @@ test("전송 뒤 본문 끊김: UNKNOWN, 목적지 POST 1회·재전송 0회", a
   try {
     const args = await prepared(name, fake, env);
     fake.on("POST", PATHS[name][1], { result: { conditionalOrderId: "n" } });
-    globalThis.fetch = (async (input: any, init: any) => {
+    globalThis.fetch = (async (
+      input: Parameters<typeof fetch>[0],
+      init: Parameters<typeof fetch>[1],
+    ) => {
       const response = await fetchOriginal(input, init);
       if (!String(input).endsWith(PATHS[name][1])) return response;
       return new Response(
@@ -358,11 +370,19 @@ test("전송 뒤 본문 끊김: UNKNOWN, 목적지 POST 1회·재전송 0회", a
   }
 });
 
+/** 승인한 뒤 실행 직전에 바꿔 넣는 값이다. */
+interface ClaimChange {
+  args: Args;
+  env?: Env;
+  raw?: string;
+  duration?: number;
+}
+
 for (const [label, name, change] of [
   [
     "원문과 다른 인자",
     "create_conditional_order",
-    (args: any) => ({
+    (args: Args): ClaimChange => ({
       args: { ...args, quantity: "3" },
       raw: JSON.stringify(args),
     }),
@@ -370,19 +390,22 @@ for (const [label, name, change] of [
   [
     "계좌 env 변경",
     "create_conditional_order",
-    (args: any) => ({ args, env: { TOSSINVEST_ACCOUNT_SEQ: "7" } }),
+    (args: Args): ClaimChange => ({
+      args,
+      env: { TOSSINVEST_ACCOUNT_SEQ: "7" },
+    }),
   ],
   [
     "만료한 ticket",
     "cancel_conditional_order",
-    (args: any) => ({ args, duration: -50 }),
+    (args: Args): ClaimChange => ({ args, duration: -50 }),
   ],
 ] as const) {
   test(`claim 전 거절 ${label}: claim 0회·금융 0회`, async () => {
     const { fake, env } = setup(name);
     try {
       const args = await prepared(name, fake, env);
-      const changed = change(args) as any;
+      const changed = change(args);
       const result = await execute(
         name,
         fake,
@@ -552,7 +575,7 @@ for (const [label, name, after] of [
   [
     "원주문 상태 변화",
     "modify_conditional_order",
-    (fake: any) =>
+    (fake: Fake) =>
       fake.on("GET", "/api/v1/conditional-orders/cond-1", {
         result: { ...originals.modify_conditional_order, status: "PAUSED" },
       }),
@@ -560,7 +583,7 @@ for (const [label, name, after] of [
   [
     "원주문 null→부재",
     "cancel_conditional_order",
-    (fake: any) => {
+    (fake: Fake) => {
       const { second, ...rest } = originals.cancel_conditional_order;
       fake.on("GET", "/api/v1/conditional-orders/cond-1", {
         result: { ...rest, second: { ...second, triggeredOrderId: undefined } },
@@ -570,7 +593,7 @@ for (const [label, name, after] of [
   [
     "OCO 현재가 이탈",
     "create_conditional_order",
-    (fake: any) =>
+    (fake: Fake) =>
       fake.on("GET", "/api/v1/prices", {
         result: [
           { symbol: "ABC", timestamp: null, lastPrice: "110", currency: "USD" },
@@ -696,30 +719,32 @@ for (const stage of ["fetch", "본문 읽기"] as const) {
 for (const [label, change] of [
   [
     "cold auth 지연",
-    (fake: any) => {
+    (fake: Fake) => {
       clearClientState(fake.url);
-      const original = fake.routes.get("POST /oauth2/token");
-      fake.routes.set("POST /oauth2/token", async (request: any) => {
+      const original = fake.routes.get("POST /oauth2/token")!;
+      fake.routes.set("POST /oauth2/token", async (request) => {
         await sleep(1200);
-        return original(request);
+        return typeof original === "function"
+          ? original(request)
+          : original.clone();
       });
     },
   ],
   [
     "cold auth 429",
-    (fake: any) => {
+    (fake: Fake) => {
       clearClientState(fake.url);
       fake.on("POST", "/oauth2/token", { error: "slow_down" }, 429);
     },
   ],
   [
     "READ 429 두 번",
-    (fake: any) =>
+    (fake: Fake) =>
       fake.on("GET", "/api/v1/stocks", envelope("rate-limited"), 429),
   ],
   [
     "1 MiB 초과 응답",
-    (fake: any) =>
+    (fake: Fake) =>
       fake.routes.set(
         "GET /api/v1/accounts",
         () =>
@@ -783,15 +808,15 @@ test("만료일을 뺀 만들기는 기본 만료일을 넣고 정규화 끝에 
   const name = "create_conditional_order";
   const { fake, env } = setup(name);
   try {
-    const { expireDate: _omitted, ...model } = models()[name] as any;
+    const { expireDate: _omitted, ...model } = models()[name];
     const prepared = await prepareConditionalTrade(
       new Tossinvest({ apiBase: fake.url, env }),
       name,
       model,
     );
     const { limit } = expireRange();
-    const args = prepared.executionArgs as any;
-    const summary = prepared.summary as any;
+    const args = prepared.executionArgs;
+    const summary = prepared.summary;
     expect(args.expireDate).toBe(limit);
     expect(summary.expireDate).toBe(limit);
     expect(summary.normalization.at(-1)).toEqual({
@@ -806,13 +831,13 @@ test("만료일을 뺀 만들기는 기본 만료일을 넣고 정규화 끝에 
       ref: "expireDate",
     });
     expect(
-      summary.display.rows.filter((row: any) => row.label.includes("만료일")),
+      summary.display.rows.filter((row) => row.label.includes("만료일")),
     ).toHaveLength(1);
     // 만료일을 말한 만들기는 기본값 기록이 없다.
     const said = await prepared_(name, fake, env);
     expect(
-      (said.summary as any).normalization.some(
-        (change: any) => change.field === "expireDate",
+      said.summary.normalization.some(
+        (change) => change.field === "expireDate",
       ),
     ).toBe(false);
   } finally {
@@ -829,9 +854,9 @@ test("고액 동의 참 만들기는 동의 경고를 카드에 넣고 승인한
       name,
       { ...models()[name], confirmHighValueOrder: true },
     );
-    const args = prepared.executionArgs as any;
+    const args = prepared.executionArgs;
     expect(args.confirmHighValueOrder).toBe(true);
-    expect((prepared.summary as any).display.notices).toContainEqual({
+    expect(prepared.summary.display.notices).toContainEqual({
       tone: "warning",
       text: "1억원 이상 주문 동의를 함께 보내요",
       consent: "confirmHighValueOrder",
@@ -845,7 +870,7 @@ test("고액 동의 참 만들기는 동의 경고를 카드에 넣고 승인한
     expect(sent).toHaveLength(1);
     expect(JSON.parse(sent[0]!.body).confirmHighValueOrder).toBe(true);
     // 동의 없는 준비는 원문에 칸이 없고 본문은 거짓이다.
-    const plain = (await prepared_(name, fake, env)).executionArgs as any;
+    const plain = (await prepared_(name, fake, env)).executionArgs;
     expect(Object.hasOwn(plain, "confirmHighValueOrder")).toBe(false);
     expect(
       (await prepared_(name, fake, env)).summary.display.notices,
@@ -855,12 +880,12 @@ test("고액 동의 참 만들기는 동의 경고를 카드에 넣고 승인한
   }
 });
 
-async function prepared_(name: ConditionalTool, fake: any, env: any) {
-  return (await prepareConditionalTrade(
+async function prepared_(name: ConditionalTool, fake: Fake, env: Env) {
+  return prepareConditionalTrade(
     new Tossinvest({ apiBase: fake.url, env }),
     name,
     models()[name],
-  )) as any;
+  );
 }
 
 test("모든 표기가 바뀌고 만료일을 뺀 두 조건 만들기도 표시 행이 16개를 넘지 않는다", async () => {
@@ -868,8 +893,8 @@ test("모든 표기가 바뀌고 만료일을 뺀 두 조건 만들기도 표시
   const { fake, env } = setup(name);
   try {
     // 종목, 수량, 두 조건의 감시가와 주문가 여섯 칸이 모두 바뀐다.
-    const { expireDate: _omitted, ...base } = models()[name] as any;
-    const prepared = (await prepareConditionalTrade(
+    const { expireDate: _omitted, ...base } = models()[name];
+    const prepared = await prepareConditionalTrade(
       new Tossinvest({ apiBase: fake.url, env }),
       name,
       {
@@ -881,7 +906,7 @@ test("모든 표기가 바뀌고 만료일을 뺀 두 조건 만들기도 표시
         },
         second: { orderSide: "SELL", triggerPrice: "090", orderPrice: "90.0" },
       },
-    )) as any;
+    );
     expect(prepared.summary.normalization).toHaveLength(7);
     expect(prepared.summary.display.rows.length).toBeLessThanOrEqual(16);
   } finally {

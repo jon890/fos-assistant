@@ -37,6 +37,9 @@ public class GroupSetting {
     /** 관리자가 그룹 전체의 「내 브라우저」 에이전트 조작을 껐는지 담는 설정 종류다. 줄이 없으면 허용이다. */
     public static final String BROWSER_AGENT_CONTROL = "BROWSER_AGENT_CONTROL";
 
+    /** 배포 뒤 확인이 돌 개인 구독 범주와 단계를 담는 설정 종류다. 줄이 없거나 두 칸이 비었으면 공용 단계로 돈다. */
+    public static final String DEPLOY_CHECK_MODEL = "DEPLOY_CHECK_MODEL";
+
     /**
      * 그룹이 고친 공통 지침 절의 설정 종류 접두어다. 뒤에 절 열쇠를 붙여 절마다 줄 하나를 둔다. 줄이 없는 절은 코드의 기본값을 쓴다
      * ({@code docs/features/admin/shared-instructions/design.md} 의 「저장」).

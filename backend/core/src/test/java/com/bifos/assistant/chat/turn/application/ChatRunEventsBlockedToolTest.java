@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -39,6 +42,9 @@ class ChatRunEventsBlockedToolTest {
 
     private final BrowserToolSites sites = new BrowserToolSites();
     private final ConversationAccess conversations = mock(ConversationAccess.class);
+    private final LostRunRelease release = mock(LostRunRelease.class);
+    private final ExecutionRecorder executions = mock(ExecutionRecorder.class);
+    private final TurnCancellation turns = mock(TurnCancellation.class);
     @SuppressWarnings("unchecked")
     private final ChatRunEvents events = new ChatRunEvents(
         mock(AgentConnectorBindings.class),
@@ -47,18 +53,34 @@ class ChatRunEventsBlockedToolTest {
         mock(AgentRuntimes.class),
         sites,
         conversations,
-        mock(LostRunRelease.class),
+        release,
         (LiveProperties<HermesProperties>)mock(LiveProperties.class),
-        mock(ExecutionRecorder.class),
+        executions,
         mock(ExecutionEventRecorder.class),
         mock(LiveRunEvents.class),
         mock(ExecutionEventRepository.class),
-        mock(TurnCancellation.class),
+        turns,
         mock(UserExecutionLimiter.class),
         mock(BackgroundTasks.class),
         DeployIntakeTestSupport.receiving(),
         mock(TurnResponseTimes.class),
         mock(TurnSteers.class));
+
+
+    @Test
+    @DisplayName("제출 준비 중 취소되면 실행을 보내지 않고 제출 시각도 기록하지 않는다")
+    void stopsDuringPreparation() {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(17L);
+        PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
+        doAnswer(call -> {
+            when(turns.shouldStopBeforeSubmit(17L)).thenReturn(true);
+            return null;
+        }).when(release).beforeSubmit(null);
+
+        assertThat(events.submit(pending)).isNull();
+        verify(executions, never()).markSubmitted(execution);
+    }
 
 
     @Test

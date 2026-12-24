@@ -308,7 +308,8 @@ public class ExecutionEvent {
     /**
      * plugin 의 도구 기록을 이 완료 줄에 옮긴다.
      *
-     * <p>걸린 시간은 사건 시각으로 계산한 값이 없을 때만 채운다(스펙 run-trace DECISION5). 오류 칸은 값이 있을 때만 바꾼다.
+     * <p>걸린 시간은 사건 시각으로 계산한 값이 없을 때만 채운다(스펙 run-trace DECISION5). 오류 칸은 값이 있을 때만 바꾼다. 오류 요약은
+     * 비었을 때만 채워, 서버가 먼저 적은 거절한 까닭의 코드를 plugin 기록이 덮지 않게 한다.
      */
     public void recordToolTrace(Long traceDurationMs, String traceErrorType, String traceErrorSummary) {
         if (durationMs == null && traceDurationMs != null && traceDurationMs >= 0) {
@@ -321,7 +322,7 @@ public class ExecutionEvent {
         if (traceErrorType != null) {
             errorType = traceErrorType.length() <= ERROR_TYPE_LIMIT ? traceErrorType : traceErrorType.substring(0, ERROR_TYPE_LIMIT);
         }
-        if (traceErrorSummary != null) {
+        if (errorSummary == null && traceErrorSummary != null) {
             errorSummary = traceErrorSummary.length() <= ERROR_SUMMARY_LIMIT
                 ? traceErrorSummary
                 : traceErrorSummary.substring(0, ERROR_SUMMARY_LIMIT);

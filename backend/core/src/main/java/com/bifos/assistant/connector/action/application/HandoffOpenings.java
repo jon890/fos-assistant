@@ -14,7 +14,6 @@ import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,10 +38,10 @@ import org.springframework.stereotype.Component;
 public class HandoffOpenings {
 
     private final ConnectorActionRepository actions;
+    private final ConnectorActionSignals signals;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
     private final BrowserHumanHold holds;
-    private final ApplicationEventPublisher events;
 
 
     /**
@@ -65,7 +64,7 @@ public class HandoffOpenings {
         if (!notice.silent() && action.conversationId() != null) {
             notify(action, notice);
         }
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
     }
 
 
@@ -74,7 +73,7 @@ public class HandoffOpenings {
         if (!notice.silent() && action.conversationId() != null && !announced(action)) {
             notify(action, notice);
         }
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
     }
 
 

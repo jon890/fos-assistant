@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -383,10 +385,10 @@ public class DelegatedAsks implements WaitingAsksSource {
      * 답을 적고 알림을 읽음으로 바꾼다. 그만두기와 같은 사용자 잠금의 트랜잭션에서 하위 작업 상태를 본 뒤 적으므로, 그만둔 뒤에는 답이 적히지 않는다. 두 창에서
      * 함께 답해도 조건부 갱신으로 하나만 적힌다(rule-68). 잠금을 놓기 전에 커밋한다.
      *
-     * @param fromUnattendedWork 답을 넘긴 실행이 사람이 시작하지 않은 일에서 나왔는가. 참이면 이어 갈 하위 작업 줄과 그 뒤에 이어지는 줄에 함께 적는다. 사람이 카드에서 답하면 거짓이다
+     * @param replier 답을 넘긴 실행의 출처. 참인 값을 이어 갈 하위 작업 줄과 그 뒤에 이어지는 줄에 함께 적는다. 사람이 카드에서 답하면 둘 다 거짓이다
      * @throws ApiException 그 하위 작업이 끝났거나 고쳐 다시 줄 섰으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
-    public void answer(Long userId, DelegatedAskRow row, AskContent answered, boolean fromUnattendedWork) {
+    public void answer(Long userId, DelegatedAskRow row, AskContent answered, RunOrigin replier) {
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
             // 호출자가 질문을 읽고 잠금을 얻는 사이에 실패하거나 이미 답했을 수 있다.
             DelegatedAskRow current = find(row.getSubtaskId(), row.getExecutionId())
@@ -404,9 +406,15 @@ public class DelegatedAsks implements WaitingAsksSource {
                 throw new ApiException(ErrorCode.ASK_CLOSED, "this question has ended");
             }
             deferredNotices.resolve(userId, current);
-            if (fromUnattendedWork) {
+            if (replier.fromUnattendedWork() || replier.viewOnly()) {
                 // 뒤 줄은 이 답으로 만든 결과를 받아 돌므로 다시 하기와 같이 함께 적는다
-                subtasks.markUnattendedEdit(SubtaskOrder.withDependents(subtasks.findByWorkIdOrderBySeqAsc(subtask.workId()), subtask.id()));
+                Set<Long> followers = Set.copyOf(SubtaskOrder.withDependents(subtasks.findByWorkIdOrderBySeqAsc(subtask.workId()), subtask.id()));
+                if (replier.fromUnattendedWork()) {
+                    subtasks.markUnattendedEdit(followers);
+                }
+                if (replier.viewOnly()) {
+                    subtasks.markViewOnlyEdit(followers);
+                }
             }
             return null;
         }));
@@ -473,9 +481,15 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         conversations.findById(execution.conversationId()).ifPresent(conversation -> {
             String title = agents.findById(execution.agentId()).map(Agent::name).orElse("맡은 에이전트");
-            notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title,
-                NoticeBody.model(content.questions().getFirst().title()), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
-                DeferredAskNotices.individualSource(execution.id()));
+            NoticeBody body = NoticeBody.model(content.questions().getFirst().title());
+            NotificationTarget target = new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId());
+            UUID source = DeferredAskNotices.individualSource(execution.id());
+            if (notificationPolicy.sendsAfterQuiet(execution)) {
+                // 저장한 바로 뒤에 조용한 시간이 시작돼도 이 질문의 푸시는 사라지지 않는다
+                notifications.notifyAfterQuiet(execution.userId(), NotificationKind.DELEGATED_QUESTION, title, body, target, source);
+            } else {
+                notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title, body, target, source);
+            }
             asks.markNotified(execution.id(), now);
         });
     }

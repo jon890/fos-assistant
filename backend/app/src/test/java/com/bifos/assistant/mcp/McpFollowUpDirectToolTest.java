@@ -80,6 +80,7 @@ class McpFollowUpDirectToolTest {
     private static final String TITLE = "병원 예약 4471";
     private static final String OTHER_TITLE = "약 타기 2290";
     private static final String OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
+    private static final String HABIT_CHECK = "공통 지침의 이어서 할 일 절에 비춰 본다";
 
     @LocalServerPort
     int port;
@@ -177,7 +178,7 @@ class McpFollowUpDirectToolTest {
 
         JsonNode result = call(PROPOSE, requested(TITLE));
 
-        assertThat(text(result)).isEqualTo(OPENED);
+        assertThat(text(result)).startsWith(OPENED).contains(HABIT_CHECK);
         assertThat(isError(result)).isFalse();
         FollowUp row = onlyRow();
         assertThat(row.status()).isEqualTo(FollowUpStatus.OPEN);
@@ -206,7 +207,7 @@ class McpFollowUpDirectToolTest {
 
         JsonNode result = call(PROPOSE, requested(TITLE));
 
-        assertThat(text(result)).isEqualTo(OPENED);
+        assertThat(text(result)).startsWith(OPENED).contains(HABIT_CHECK);
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
     }
 
@@ -238,6 +239,26 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("예약 작업의 지시를 사람이 다시 시도한 답은 할 일을 바로 적어도 이어서 할 일 절을 보라는 말을 받지 않는다")
+    void retriedScheduledQuestionGetsNoHabitCheck() throws Exception {
+        askedByHuman();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+
+        assertThat(text(call(PROPOSE, requested(TITLE)))).isEqualTo(OPENED);
+    }
+
+
+    @Test
+    @DisplayName("질문을 올려 따로 도는 하위 작업은 사람의 질문에 연결돼 있어도 이어서 할 일 절을 보라는 말을 받지 않는다")
+    void subtaskRunGetsNoHabitCheck() throws Exception {
+        askedByHuman();
+        jdbc.update("UPDATE agent_execution SET subtask_id = 4471 WHERE id = ?", run.id());
+
+        assertThat(text(call(PROPOSE, requested(TITLE)))).doesNotContain(HABIT_CHECK);
+    }
+
+
+    @Test
     @DisplayName("사람의 질문도 예약 작업도 아닌 실행과 맡긴 실행의 할 일은 제안으로 남는다")
     void proposesFromOtherRuns() throws Exception {
         call(PROPOSE, requested(TITLE));
@@ -258,7 +279,7 @@ class McpFollowUpDirectToolTest {
             .build());
         deliveryWriter.markUnattended(child.id());
 
-        call(PROPOSE, requested("맡긴 실행의 할 일 4471"), childRoot);
+        assertThat(text(call(PROPOSE, requested("맡긴 실행의 할 일 4471"), childRoot))).as("맡긴 하위 실행").doesNotContain(HABIT_CHECK);
 
         assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.PROPOSED);
     }
@@ -275,7 +296,7 @@ class McpFollowUpDirectToolTest {
             check.attachRoot(run.id(), root);
             ProactiveCheck saved = checks.save(check);
             try {
-                call(PROPOSE, requested(TITLE + writesAllowed));
+                assertThat(text(call(PROPOSE, requested(TITLE + writesAllowed)))).as("먼저 살펴보기").doesNotContain(HABIT_CHECK);
                 JsonNode done = call(DONE, json.createObjectNode().put("follow_up", "이미 챙기는 일 4471"));
 
                 assertThat(isError(done)).isTrue();
@@ -685,7 +706,7 @@ class McpFollowUpDirectToolTest {
             release.countDown();
             screen.get();
 
-            assertThat(text(agent.get())).isEqualTo(OPENED);
+            assertThat(text(agent.get())).startsWith(OPENED).contains(HABIT_CHECK);
         }
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.REJECTED, FollowUpStatus.OPEN);
     }
@@ -722,7 +743,7 @@ class McpFollowUpDirectToolTest {
         assertThat(isError(done)).as(text(done)).isFalse();
         assertThat(text(done)).contains("\"status\":\"done\"");
         JsonNode proposed = call(PROPOSE, requested(OTHER_TITLE), today);
-        assertThat(text(proposed)).as("그저께 바깥 글은 오늘 적기를 막지 않는다").isEqualTo(OPENED);
+        assertThat(text(proposed)).as("그저께 바깥 글은 오늘 적기를 막지 않는다").startsWith(OPENED).contains(HABIT_CHECK);
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
     }
 
@@ -790,7 +811,7 @@ class McpFollowUpDirectToolTest {
      */
     private String openFollowUpAndRoomDays() throws Exception {
         askedByHuman();
-        assertThat(text(call(PROPOSE, requested(TITLE)))).isEqualTo(OPENED);
+        assertThat(text(call(PROPOSE, requested(TITLE)))).startsWith(OPENED).contains(HABIT_CHECK);
         room = conversations.save(Conversation.startedForRoom(dad.id(), "기본 대화", agent.id(), Instant.now().minusSeconds(259_200)));
         dayBefore = McpCallSigner.newRoot();
         yesterday = McpCallSigner.newRoot();
@@ -854,7 +875,7 @@ class McpFollowUpDirectToolTest {
         assertThat(cardEvents()).isEqualTo(1);
         JsonNode proposed = call(PROPOSE, requested(OTHER_TITLE), today);
         assertThat(isError(proposed)).as(text(proposed)).isFalse();
-        assertThat(text(proposed)).isNotEqualTo(OPENED);
+        assertThat(text(proposed)).doesNotStartWith(OPENED);
         assertThat(rows()).as("앞의 할 일은 그대로 챙기는 중이고 새 할 일은 제안이다")
             .extracting(FollowUp::status).containsExactly(FollowUpStatus.OPEN, FollowUpStatus.PROPOSED);
     }

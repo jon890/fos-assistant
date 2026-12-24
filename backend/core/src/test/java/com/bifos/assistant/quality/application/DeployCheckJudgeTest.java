@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ChildObservation;
 import com.bifos.assistant.quality.application.dto.FeatureVerdict;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.domain.type.FeatureStatus;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
@@ -38,6 +38,52 @@ class DeployCheckJudgeTest {
     private static void assertVerdict(FeatureVerdict verdict, FeatureStatus status, String reason) {
         assertThat(verdict.status()).isEqualTo(status);
         assertThat(verdict.reasonCode()).isEqualTo(reason);
+    }
+
+
+    @Test
+    @DisplayName("실행이 모델 사용 한도로 실패했으면 RUN_FAILED 가 아니라 MODEL_QUOTA_EXHAUSTED 다")
+    void modelQuotaIsNotAPlainFailure() {
+        TurnObservation quota = new TurnObservation("", "FAILED", "MODEL_QUOTA_EXHAUSTED", List.of(), List.of(), List.of(), false);
+        TurnObservation other = new TurnObservation("", "FAILED", "FAILED", List.of(), List.of(), List.of(), false);
+
+        assertVerdict(judge.judge(QualityFeature.SEARCH, of(quota)), FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.SEARCH, of(other)), FeatureStatus.FAILED, "RUN_FAILED");
+    }
+
+
+    @Test
+    @DisplayName("하위 실행이나 예약 발화만 한도로 실패해도 MODEL_QUOTA_EXHAUSTED 이고, 다른 실패는 전과 같다")
+    void childAndTaskQuotaIsVisible() {
+        assertVerdict(judge.judge(QualityFeature.DELEGATION, of(childFailedWith("MODEL_QUOTA_EXHAUSTED"))), FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.DELEGATION, of(childFailedWith("FAILED"))), FeatureStatus.FAILED, "CHILD_FAILED");
+        assertVerdict(judge.judge(QualityFeature.TASK_FIRE, new CheckObservation(List.of(), 0, false, "FAILED", 31L, "MODEL_QUOTA_EXHAUSTED", false)),
+            FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.TASK_FIRE, new CheckObservation(List.of(), 0, false, "FAILED", 31L, "FAILED", false)),
+            FeatureStatus.FAILED, "TASK_NOT_SUCCEEDED");
+    }
+
+
+    private static TurnObservation childFailedWith(String errorCode) {
+        return new TurnObservation("맡겼다", "SUCCEEDED", null, List.of(), List.of(new ChildObservation(true, "FAILED", errorCode)), List.of(), false);
+    }
+
+
+    @Test
+    @DisplayName("그림 도구가 서비스 한도로 실패했으면 까닭은 IMAGE_QUOTA_EXHAUSTED 이고, 다른 실패면 NO_IMAGE 그대로다")
+    void imageQuotaIsNotABrokenFeature() {
+        TurnObservation quota = new TurnObservation("못 그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true, "QUOTA_EXHAUSTED")), List.of(), List.of(), false);
+        TurnObservation broken = new TurnObservation("못 그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true)), List.of(), List.of(), false);
+        TurnObservation lost = new TurnObservation("그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true, "QUOTA_EXHAUSTED"), new ToolObservation("image_generate", false)),
+            List.of(), List.of(), false);
+
+        assertVerdict(judge.judge(QualityFeature.IMAGE, of(quota)), FeatureStatus.FAILED, "IMAGE_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.IMAGE, of(broken)), FeatureStatus.FAILED, "NO_IMAGE");
+        // 한도 뒤 다시 그려 도구는 성공했는데 결과물이 없으면 우리 쪽 고장이다
+        assertVerdict(judge.judge(QualityFeature.IMAGE, of(lost)), FeatureStatus.FAILED, "NO_IMAGE");
     }
 
 

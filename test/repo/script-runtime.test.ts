@@ -20,7 +20,6 @@ test("Python 파일은 Hermes runtime·plugin과 그 테스트, 스킬 묶음의
       (file) =>
         existsSync(new URL(`../../${file}`, import.meta.url)) &&
         !/^hermes\/(plugins|runtime|tests)\//.test(file) &&
-        !/^hermes\/skill-packages\/[a-z0-9-]+\/scripts\//.test(file) &&
         file !== "connectors/career/scripts/agent-usage/agent_usage.py",
     ),
     [],

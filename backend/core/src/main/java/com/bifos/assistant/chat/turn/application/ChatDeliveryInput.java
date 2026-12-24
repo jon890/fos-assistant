@@ -13,12 +13,12 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.turn.application.dto.CarriedResults;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
-import com.bifos.assistant.context.application.ResultHeader;
+import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -267,7 +267,8 @@ class ChatDeliveryInput {
         }
         // 처음 전할 때와 다시 전할 때가 모두 여기를 지난다. 결과마다 그것을 만든 실행의 값을 읽고 하나라도 참이면 참이다
         boolean fromUnattendedWork = origins.anyFromUnattendedWork(results) || extras.stream().anyMatch(AutoTurnResult::fromUnattendedWork);
-        return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly), fromUnattendedWork);
+        return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly), fromUnattendedWork,
+            origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly));
     }
 
 

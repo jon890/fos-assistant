@@ -88,6 +88,10 @@ test("인자 스키마의 상한이 limits 의 값이다", () => {
     );
   }
   assert.equal(
+    properties(tool("browser_page_read").inputSchema).find.maxLength,
+    limits.find,
+  );
+  assert.equal(
     properties(tool("browser_page_open").inputSchema).url.maxLength,
     limits.url,
   );

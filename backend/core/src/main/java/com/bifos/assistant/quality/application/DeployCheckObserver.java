@@ -15,9 +15,10 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ChildObservation;
-import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.MidTurnJudgment;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -57,6 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
 class DeployCheckObserver {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 그림 서비스가 한도에 걸렸을 때 도구가 남기는 실패 요약이다. */
+    private static final Pattern QUOTA = Pattern.compile("\\bHTTP 429\\b|usage_limit_reached|quota", Pattern.CASE_INSENSITIVE);
 
     private final AgentExecutionRepository executions;
     private final ConversationRootExecutions rootExecutions;
@@ -82,6 +86,12 @@ class DeployCheckObserver {
         return rootIds.isEmpty() ? List.of() : executions.findByRootExecutionIdIn(rootIds).stream()
             .filter(execution -> !rootIds.contains(execution.id()))
             .toList();
+    }
+
+
+    /** 그 실행 줄의 오류 코드다. 줄이 없거나 실패하지 않았으면 null 이다. */
+    String errorCodeOf(Long executionId) {
+        return executionId == null ? null : executions.findById(executionId).map(AgentExecution::errorCode).orElse(null);
     }
 
 
@@ -113,7 +123,25 @@ class DeployCheckObserver {
             String status = event.detail() == null ? null : event.detail().split(" ", 2)[0];
             return new ToolObservation(name, Boolean.TRUE.equals(event.failed()), status);
         }
+        if (DeployCheckJudge.IMAGE_GENERATE.equals(name) && Boolean.TRUE.equals(event.failed()) && quotaExhausted(event.errorSummary())) {
+            return new ToolObservation(name, true, DeployCheckJudge.QUOTA_EXHAUSTED);
+        }
         return new ToolObservation(event.toolName(), Boolean.TRUE.equals(event.failed()));
+    }
+
+
+    /** 도구의 실패 요약이 서비스 한도를 말하는가. 요약 글은 결과에 남기지 않는다. */
+    private static boolean quotaExhausted(String errorSummary) {
+        return errorSummary != null && QUOTA.matcher(errorSummary).find();
+    }
+
+
+    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 답 중 글 판단은 뺀다. */
+    List<ServedModel> servedModels(List<AgentExecution> tree) {
+        List<Long> ids = tree.stream().map(AgentExecution::id).toList();
+        return ids.isEmpty()
+            ? List.of()
+            : EvalUsageReader.count(tree, events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids)).served();
     }
 
 
@@ -194,6 +222,10 @@ class DeployCheckObserver {
         // 줄만 서고 실행이 아직 없는 하위 작업도 있으므로 마무리하지 않은 일이 있으면 끝나지 않았다
         if (lines.stream().anyMatch(line -> line.workFinishedAt() == null && line.workStoppedAt() == null
             && (line.status() != SubtaskStatus.PLANNED || line.startRequestedAt() != null))) {
+            return false;
+        }
+        // 실행을 만들기 전에 실패한 일은 실행 줄이 없어 아래 조건에 보이지 않는다. 그 까닭을 전하는 자동 turn 이 아직 남았다
+        if (lines.stream().anyMatch(line -> line.startFailurePending() && line.workStoppedAt() == null)) {
             return false;
         }
         if (delegated.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)) {
@@ -300,7 +332,7 @@ class DeployCheckObserver {
                 .toList();
             List<ChildObservation> children = descendants.stream()
                 .filter(execution -> root.id().equals(execution.parentExecutionId()))
-                .map(execution -> new ChildObservation(execution.delegationKey() != null, execution.status().name()))
+                .map(execution -> new ChildObservation(execution.delegationKey() != null, execution.status().name(), execution.errorCode()))
                 .toList();
             ChatMessage answer = answers.get(root.id());
             List<String> kinds = answer == null ? List.of() : artifacts.getOrDefault(answer.id(), List.of()).stream()
