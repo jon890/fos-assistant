@@ -23,6 +23,7 @@ import { SLOT } from "./config.ts";
 import {
   SUBSCRIPTION,
   categoryToEnable,
+  listedSonnet,
   readyForSubscription,
   shareSubscription,
   sourceToken,
@@ -58,7 +59,8 @@ export const LOCAL_PROVIDERS: readonly LocalProvider[] = [
 ];
 
 export type ProviderState =
-  | { kind: "ready" }
+  /** `model` 은 LOCAL_PROVIDERS 의 모델 대신 쓸 모델이다. 개인 구독은 슬롯의 모델 목록에서 찾은 Sonnet 을 쓴다. */
+  | { kind: "ready"; model?: string }
   /** 로그인이 없거나 끊겨 다시 로그인해야 한다. */
   | { kind: "login" }
   | { kind: "limited"; until: number }
@@ -130,13 +132,19 @@ export function providerStates(
   now: number,
   subscribed = false,
   rested: Rested = {},
+  subscriptionModel?: string,
 ): Map<string, ProviderState> {
   return new Map(
     LOCAL_PROVIDERS.map(({ provider }): [string, ProviderState] => {
       if (rested[provider] !== undefined)
         return [provider, { kind: "rested", since: rested[provider] }];
       if (provider === SUBSCRIPTION.provider)
-        return [provider, { kind: subscribed ? "ready" : "login" }];
+        return [
+          provider,
+          subscribed
+            ? { kind: "ready", model: subscriptionModel }
+            : { kind: "login" },
+        ];
       const entries = auth.credential_pool?.[provider] ?? [];
       if (entries.length === 0)
         return [
@@ -162,6 +170,18 @@ export function providerStates(
       ];
     }),
   );
+}
+
+/** 앞선 차례의 쓸 수 있는 provider 와 거기서 쓸 모델이다. 없으면 undefined 다. */
+function activeProvider(
+  states: Map<string, ProviderState>,
+): LocalProvider | undefined {
+  for (const it of LOCAL_PROVIDERS) {
+    const state = states.get(it.provider);
+    if (state?.kind === "ready")
+      return { ...it, model: state.model ?? it.model };
+  }
+  return undefined;
 }
 
 /** 바꾸기 전 값과 우리가 쓴 값이다. 지금 값이 쓴 값과 같을 때만 되돌려, 그 사이 사람이 고친 값을 지우지 않는다. */
@@ -198,9 +218,7 @@ export function routeModel(
   const before = kept?.before ?? current;
   const state = states.get(before.provider);
   if (!state || state.kind === "ready") return { model: before };
-  const next = LOCAL_PROVIDERS.find(
-    (it) => states.get(it.provider)?.kind === "ready",
-  );
+  const next = activeProvider(states);
   if (!next) return { model: current, replaced: kept };
   const written = write(next);
   return { model: written, replaced: { before, written: [written] } };
@@ -258,6 +276,8 @@ export type RouteState = {
   held?: { table: string; until: number };
   /** 구독 토큰을 넣은 계정과 그 값의 해시다. 값은 남기지 않는다. */
   shared?: Record<string, string>;
+  /** 슬롯의 모델 목록에서 마지막으로 찾은 개인 구독의 Sonnet 이다. */
+  subscriptionModel?: string;
   /** 참이면 설정이나 단계표를 쓰기 시작했고 맞추기를 끝내지 못했다. `notice` 가 지금 상태를 말하지 않는다. */
   dirty?: boolean;
   /** 마지막으로 남긴 로그 줄이다. 같은 줄을 주기마다 되풀이하지 않으려고 둔다. */
@@ -333,10 +353,10 @@ const kst = new Intl.DateTimeFormat("sv-SE", {
 
 /** status 와 로그에 쓸 한 줄이다. 어느 provider 와 모델로 도는지와 그 까닭을 담는다. */
 export function describeRoute(states: Map<string, ProviderState>): string {
+  const active = activeProvider(states);
   const at = LOCAL_PROVIDERS.findIndex(
-    (it) => states.get(it.provider)?.kind === "ready",
+    (it) => it.provider === active?.provider,
   );
-  const active = LOCAL_PROVIDERS[at];
   // 지금 쓰는 것보다 앞선 provider 를 왜 쓰지 못하는지만 적는다
   const reason = LOCAL_PROVIDERS.slice(0, active ? at : undefined)
     .flatMap(({ provider, label, login }) => {
@@ -370,8 +390,7 @@ export function describeRoute(states: Map<string, ProviderState>): string {
 
 /** 지금 Claude 구독으로 도는 차례인지다. */
 export const usesSubscription = (states: Map<string, ProviderState>) =>
-  LOCAL_PROVIDERS.find((it) => states.get(it.provider)?.kind === "ready")
-    ?.provider === SUBSCRIPTION.provider;
+  activeProvider(states)?.provider === SUBSCRIPTION.provider;
 
 const routeNotice = (states: Map<string, ProviderState>) =>
   `모델 provider: ${describeRoute(states)}`;
@@ -404,6 +423,7 @@ export function readStates(
     now,
     sourceToken(paths.sourceHome) !== undefined,
     rested,
+    readRoute(paths).subscriptionModel,
   );
 }
 
@@ -535,18 +555,15 @@ export function routeConfigs(
     if (!current) continue;
     // 바꾼 동안 만든 profile 은 바꾼 root 설정을 물려받는다. root 의 원래 값으로 되돌려야 한다
     const record = state.files[name] ?? state.files["config.yaml"];
-    // 토큰을 받지 못한 profile 은 Claude 로 보내지 않는다. root 에서 물려받았으면 원래 모델로 돌린다
-    const ready = readyForSubscription(hermesHome, name);
-    const routed: { model: Model; replaced?: Replaced } =
-      !ready && current.provider === SUBSCRIPTION.provider && record
-        ? { model: record.before }
-        : routeModel(
-            current,
-            record,
-            ready
-              ? states
-              : new Map(states).set(SUBSCRIPTION.provider, { kind: "login" }),
-          );
+    // 토큰을 받지 못한 profile 은 Claude 로 바꾸지 않는다. root 에서 물려받았으면 원래 모델을 쓸 수 있을 때 돌린다.
+    // 쓸 수 없는 모델로 돌리면, 토큰이 몇 초 뒤에 오는 새 에이전트의 첫 실행이 로그인 없는 계정으로 가서 실패한다
+    const routed = routeModel(
+      current,
+      record,
+      readyForSubscription(hermesHome, name)
+        ? states
+        : new Map(states).set(SUBSCRIPTION.provider, { kind: "login" }),
+    );
     if (routed.replaced) kept[name] = routed.replaced;
     if (same(routed.model, current)) continue;
     texts[name] = { from: text, to: withModelSection(text, routed.model) };
@@ -593,7 +610,6 @@ export async function syncRoute(
     evaluation = evaluationToken,
   }: RouteOptions,
 ): Promise<void> {
-  const states = readStates(paths);
   const state = readRoute(paths);
   const save = () => writeRoute(paths, state);
   const auth = admin();
@@ -614,6 +630,11 @@ export async function syncRoute(
     };
   };
   const view = await readView();
+  // 목록을 읽지 못한 주기에는 앞서 찾은 모델을 그대로 쓴다
+  state.subscriptionModel =
+    listedSonnet(view.personal) ?? state.subscriptionModel;
+  save();
+  const states = readStates(paths);
   const tableOf = (it: typeof view) =>
     JSON.stringify([it.tiers, it.groupDefaultTier]);
   /**

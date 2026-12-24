@@ -10,7 +10,8 @@ import java.util.Optional;
  * 진행 기록 하나의 판단 자리다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 호출 수, 설계 DECISION36).
  *
  * <p>같은 지문은 한 번만 판단하고, 한 번에 하나만 돌며, 모두 {@link #MAX_CALLS} 번까지다. 뒤에서 시작하는 판단은 지문을 처음 본 뒤
- * {@link #STEADY} 동안 그대로일 때만 시작해, 돌아가는 배너 글처럼 잠깐 바뀐 화면에 호출을 쓰지 않는다. 판단 실패도 결과로 남기되, 다음 읽기가
+ * {@link #STEADY} 동안 그대로일 때만 시작해, 돌아가는 배너 글처럼 잠깐 바뀐 화면에 호출을 쓰지 않는다. 광고처럼 지문이 끝없이 바뀌는 화면은 로그인에 쓰는 칸이
+ * {@link #CHANGING} 동안 그대로면 시작한다({@link #beginChanging}). 판단 실패도 결과로 남기되, 다음 읽기가
  * {@link #retry} 로 지우면 같은 지문을 {@link #MAX_FAILURES} 번까지 다시 판단한다. 여러 요청 스레드가 함께 부르므로 모든 메서드가 이 객체로 잠근다.
  */
 public final class JudgeSlot {
@@ -19,6 +20,8 @@ public final class JudgeSlot {
     /** 같은 지문의 판단이 실패할 수 있는 횟수다. 여기까지 실패하면 그 실패를 결과로 두고 다시 부르지 않는다. */
     public static final int MAX_FAILURES = 3;
     public static final Duration STEADY = Duration.ofSeconds(1);
+    /** 지문이 계속 바뀌는 화면에서 로그인에 쓰는 칸이 그대로여야 하는 시간이다. 화면이 그려지는 중에 판단하지 않게 {@link #STEADY} 보다 길다. */
+    public static final Duration CHANGING = Duration.ofSeconds(3);
     /**
      * 지문별 마지막 결과다. 호출마다 하나를 적으므로 호출 상한을 넘지 않는다. 판단을 얻은 결과는 {@link #forget} 과 {@link #again} 이 지울 때까지 남아 같은
      * 지문을 다시 부르지 않고, 실패한 결과는 {@link #retry} 가 {@link #MAX_FAILURES} 번까지 지워 다시 판단하게 한다.
@@ -32,6 +35,13 @@ public final class JudgeSlot {
     private int returned;
     private String seen;
     private Instant seenAt;
+    /** 지문이 계속 바뀌는 동안 그대로인 로그인 칸의 열쇠와 그것을 처음 본 시각이다. */
+    private String form;
+    private Instant formAt;
+    /** 카드를 보인 채 바뀌는 화면을 다시 판단한 로그인 칸의 열쇠, 그 횟수, 마지막으로 시작한 시각이다. */
+    private String repeated;
+    private int repeats;
+    private Instant repeatedAt;
 
 
     /**
@@ -101,6 +111,31 @@ public final class JudgeSlot {
         running = print;
         calls++;
         return Start.STARTED;
+    }
+
+
+    /**
+     * 뒤에서 시작하는 판단의 자리를 잡는다. 지문이 {@link #STEADY} 동안 그대로이거나, 지문은 계속 바뀌어도 {@code formPrint} 가 {@link #CHANGING} 동안
+     * 그대로면 잡는다. 카드가 보이는데 단추 번호만 밀려 같은 칸을 되풀이해 판단하면 그 간격을 두 배씩 늘려, 카드를 열어 둔 동안 호출 상한을 다 쓰지 않는다.
+     *
+     * @param formPrint 로그인에 쓰는 칸의 열쇠({@link LoginScreenDigest#formPrint}). 지문이 그대로일 때만 판단하려면 null 이다
+     * @param shown 보인 카드가 같은 문서의 같은 로그인 칸을 판단한 것인가. 참이면 되풀이하는 간격을 늘린다
+     */
+    public synchronized Start beginChanging(String print, String formPrint, boolean shown, Instant now) {
+        if (formPrint == null || !formPrint.equals(form)) {
+            form = formPrint;
+            formAt = now;
+        }
+        boolean repeating = shown && formPrint != null && formPrint.equals(repeated);
+        boolean waited = formPrint != null && Duration.between(formAt, now).compareTo(CHANGING) >= 0
+            && (!repeating || Duration.between(repeatedAt, now).compareTo(CHANGING.multipliedBy(1L << repeats)) >= 0);
+        Start start = begin(print, now, !waited);
+        if (start == Start.STARTED && shown && formPrint != null) {
+            repeats = repeating ? repeats + 1 : 1;
+            repeated = formPrint;
+            repeatedAt = now;
+        }
+        return start;
     }
 
 
