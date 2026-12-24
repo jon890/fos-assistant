@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.RunningDelegationQueries;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,7 @@ public class SteerLedger implements TurnSteerLedger {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final RunningDelegationQueries delegations;
+    private final UnattendedOrigins origins;
     private final AgentExecutionRepository executions;
 
 
@@ -75,8 +77,9 @@ public class SteerLedger implements TurnSteerLedger {
             } else {
                 markStopped(delivered, settlement);
             }
+            boolean evaluation = origins.evaluation(rootExecutionId);
             List<PendingMessages.Carried> carried = chosen.stream()
-                .map(message -> new PendingMessages.Carried(message.id(), message.content()))
+                .map(message -> new PendingMessages.Carried(message.id(), message.content(), evaluation))
                 .toList();
             pendingMessages.change(conversationId, queue -> {
                 PendingMessages prepended = queue.prependCarried(carried, clock.instant());
@@ -365,7 +368,7 @@ public class SteerLedger implements TurnSteerLedger {
             ChatMessage message = messages.save(ChatMessage.fromSteer(
                 conversation.id(), userId, text, executionId, SteerState.UNCONFIRMED, null, clock.instant()));
             pendingMessages.change(conversation.id(), queue -> queue
-                .prependCarried(List.of(new PendingMessages.Carried(message.id(), text)), clock.instant())
+                .prependCarried(List.of(new PendingMessages.Carried(message.id(), text, origins.evaluation(executionId))), clock.instant())
                 .withHeld(true));
             return message;
         });

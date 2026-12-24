@@ -116,8 +116,8 @@ class UserBrowserControllerTest {
 
 
     @Test
-    @DisplayName("만들고 켜고 끄고 지우는 동안 상태와 유휴 시간을 돌려준다")
-    void createsStartsStopsAndDeletes() throws Exception {
+    @DisplayName("없을 때, 꺼져 있을 때, 켜져 있을 때와 지운 뒤의 상태와 유휴 시간을 돌려준다")
+    void showsStatusAndDeletes() throws Exception {
         MockMvc mvc = mvc(true);
 
         mvc.perform(get("/api/v1/browser"))
@@ -126,37 +126,23 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$.exists").value(false))
             .andExpect(jsonPath("$.idleTimeoutSeconds").value(600))
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser"))
+        browsers.create(MEMBER.id());
+        mvc.perform(get("/api/v1/browser"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.exists").value(true))
             .andExpect(jsonPath("$.status").value("STOPPED"))
             .andExpect(jsonPath("$.lastError").isEmpty())
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser"))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_EXISTS.name()))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/start"))
+        browsers.start(MEMBER.id());
+        mvc.perform(get("/api/v1/browser"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("RUNNING"))
             .andExpect(jsonPath("$.startedAt").isNotEmpty())
             .andExpect(jsonPath("$.lastActiveAt").isNotEmpty())
             .andExpect(matchesContract("browser"));
-        mvc.perform(get("/api/v1/browser"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("RUNNING"))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/stop"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("STOPPED"))
-            .andExpect(matchesContract("browser"));
         mvc.perform(delete("/api/v1/browser")).andExpect(status().isNoContent())
             .andExpect(matchesContract("browser"));
         mvc.perform(get("/api/v1/browser")).andExpect(jsonPath("$.exists").value(false))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/start"))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_NOT_FOUND.name()))
             .andExpect(matchesContract("browser"));
     }
 
@@ -207,11 +193,9 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$.exists").doesNotExist())
             .andExpect(jsonPath("$.status").doesNotExist())
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser"))
+        mvc.perform(post("/api/v1/browser/takeover"))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_DISABLED.name()))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/start")).andExpect(status().isServiceUnavailable())
             .andExpect(matchesContract("browser"));
     }
 
@@ -225,7 +209,8 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$.exists").value(false))
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk())
+        browsers.create(MEMBER.id());
+        mvc.perform(get("/api/v1/browser")).andExpect(status().isOk())
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(jsonPath("$.agentControl.adminAllowed").value(true))
             .andExpect(jsonPath("$.owner.owner").value("NONE"))
@@ -285,8 +270,8 @@ class UserBrowserControllerTest {
     @DisplayName("관리자는 모든 브라우저를 사용자 이름과 함께 보고 번호로 끄고 지운다")
     void letsAdminListStopAndDelete() throws Exception {
         MockMvc mvc = mvc(true);
-        mvc.perform(post("/api/v1/browser"));
-        mvc.perform(post("/api/v1/browser/start"));
+        browsers.create(MEMBER.id());
+        browsers.start(MEMBER.id());
         Long id = repository.findByUserId(MEMBER.id()).orElseThrow().id();
         signIn(ADMIN);
 
@@ -312,11 +297,12 @@ class UserBrowserControllerTest {
 
 
     private final BrowserHandovers holds = mock(BrowserHandovers.class);
+    private UserBrowserService browsers;
 
 
     private MockMvc mvc(boolean enabled) {
         BrowserRuntime runtime = runtime();
-        UserBrowserService service = UserBrowserServiceTestFactory.create(
+        browsers = UserBrowserServiceTestFactory.create(
             repository,
             runtime,
             profiles(),
@@ -329,18 +315,18 @@ class UserBrowserControllerTest {
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");
-        BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
+        BrowserAgentControl control = new BrowserAgentControl(browsers, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
             new UserBrowserController(
-                service,
+                browsers,
                 currentUser,
                 holds,
                 control,
                 new SseShutdown(),
-                UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class)),
+                UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class)),
                 TestBrowserOwners.nobody(),
                 mock(BrowserScreenCards.class)),
-            new UserBrowserAdminController(service, names, currentUser, control))
+            new UserBrowserAdminController(browsers, names, currentUser, control))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

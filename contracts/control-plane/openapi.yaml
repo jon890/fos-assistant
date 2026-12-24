@@ -429,10 +429,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
-  /api/v1/browser/start:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1start'
-  /api/v1/browser/stop:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1stop'
   /api/v1/browser/takeover:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:
@@ -577,6 +573,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people'
   /api/v1/admin/people/{id}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}'
+  /api/v1/admin/people/{id}/daily-quota:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1daily-quota'
   /api/v1/admin/people/{id}/purge-preview:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-preview'
   /api/v1/admin/people/{id}/purge-schedule:

@@ -17,17 +17,12 @@ export type BrowserOwner = NonNullable<BrowserView["owner"]>;
 
 export {
   agentControlSwitch,
-  browserAction,
-  browserCanStart,
-  browserFailureNote,
-  browserStatusView,
-  failedToStop,
   fetchBrowser,
   finishHandoff,
   giveBackBrowser,
+  logOutBrowser,
   openBrowserScreen,
   sendScreenInput,
   setAgentControl,
   takeOverBrowser,
-  type BrowserAction,
 } from "@fos/shared/lib/browser-api.ts";

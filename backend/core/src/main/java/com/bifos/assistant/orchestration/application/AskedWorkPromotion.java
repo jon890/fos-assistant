@@ -11,6 +11,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.List;
@@ -62,7 +63,7 @@ class AskedWorkPromotion {
             name = WorkViews.clip(name + " · " + task.lines().findFirst().orElse(""), WorkDelegations.NAME_MAX_CHARS);
         }
         DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(top.userId(), top.conversationId(), top.agentId(),
-            top.id(), name, task, top.hermesSessionId(), top.startedAt()));
+            top.id(), name, task, top.hermesSessionId(), top.startedAt()).inEvaluation(top.quotaScope() == QuotaScope.EVALUATION));
         row.joinWork(row.id());
         texts.seal(row);
         List<Long> ids = DelegationRuns.idsUnder(top.id(), tree).stream().sorted().toList();
