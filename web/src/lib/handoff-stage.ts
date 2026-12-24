@@ -27,7 +27,7 @@ const STAGE_TEXT: Record<
   PAYMENT: { text: "결제해 주세요", join: "에서" },
   PAYMENT_AUTH: { text: "결제 인증을 마쳐 주세요", join: "에서" },
   TAB_CHECK: { text: "열린 탭을 확인해 주세요", join: "에" },
-  HUMAN_STEP: { text: "마지막 단계를 직접 해 주세요", join: "에서" },
+  HUMAN_STEP: { text: "마지막 단추를 직접 눌러 주세요", join: "에서" },
 };
 
 /** 정해 둔 글이다. 예: 「<사이트>에서 사람 확인 칸을 눌러 주세요」, 「<사이트>에서 결제해 주세요」. 이름이 없으면 글만 쓴다. */
@@ -54,7 +54,7 @@ export function handoffSiteName(handoff: Handoff): string | null {
 const STAGE_KIND: Record<HandoffNeed, string> = {
   LOGIN: "로그인",
   CAPTCHA: "보안 확인",
-  DEVICE_CHECK: "기기 인증",
+  DEVICE_CHECK: "본인 인증",
   BOT_CHECK: "사람 확인",
   UNEXPECTED_PAGE: "화면 확인",
   HUMAN_BROWSER: "직접 쓰기",
@@ -63,7 +63,7 @@ const STAGE_KIND: Record<HandoffNeed, string> = {
   PAYMENT: "결제",
   PAYMENT_AUTH: "결제 인증",
   TAB_CHECK: "탭 확인",
-  HUMAN_STEP: "마지막 단계",
+  HUMAN_STEP: "마지막 단추",
 };
 
 /** 넘기기 종류의 짧은 이름이다. 예: 「보안 확인」. */

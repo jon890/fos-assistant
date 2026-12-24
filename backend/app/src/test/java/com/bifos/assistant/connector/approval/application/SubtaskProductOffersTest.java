@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -90,6 +92,10 @@ import tools.jackson.databind.node.ObjectNode;
  * 하위 작업 실행으로 만든다.
  */
 class SubtaskProductOffersTest extends FinancialConnectorTestBase {
+    @Autowired
+    PurchasePreparationGrants preparation;
+    @Autowired
+    SubtaskOfferWaits offerWaits;
     @Autowired
     ConnectorPolicyService publicPolicy;
     @Autowired
@@ -361,6 +367,35 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("오른 금액을 다시 확인받는 구매 카드는 그 화면을 연 브라우저에서만 사람을 기다리는 것이고, 확인했거나 기한이 지나면 아니다")
+    void raisedPriceWaitsForPerson() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        clock.set(clock.instant().plus(Duration.ofMinutes(29)));
+        var chosen = offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        // 카드를 띄운 뒤 브라우저가 다시 켜졌고, 그 브라우저의 화면에서 금액을 대조한다.
+        clock.advance(Duration.ofMinutes(2));
+        Instant screen = clock.instant();
+        assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
+
+        Instant now = clock.instant();
+        clock.set(chosen.lastChoice().expiresAt());
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("기한이 지난 카드").isFalse();
+        clock.set(now);
+        offers.confirmPrice(user, id, 5, true);
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
+    }
+
+
+    @Test
     @DisplayName("맡긴 뒤 다시 골라도 새 카드는 처음 선택 기한을 물려받아, 맡기기와 다시 고르기를 되풀이해 카드 수명을 늘리지 못한다")
     void reselectKeepsSelectionDeadline() {
         clock.set(clock.instant());
@@ -536,6 +571,56 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(choice.conditions().leaveCardEmpty()).isTrue();
         assertThat(choice.conditions().defaultReason()).isNull();
         assertThat(choice.conditions().rewards()).isNull();
+    }
+
+
+    /** 두 명이 보면 60,000원인 예매를 비서가 보고한 후보 값과 결제 예상액이다. */
+    private static ObjectNode movieForTwo(long priceKrw, long expectedTotalKrw) {
+        var listing = (ObjectNode)JSON.readTree("""
+            {"quantity":2,"candidates":[{"id":"movie","title":"합성 영화 19:30","store":"합성극장","url":"https://example.com/movie","available":true,"options":[]}]}
+            """);
+        ((ObjectNode)listing.path("candidates").get(0)).put("priceKrw", priceKrw);
+        listing.putArray("comparisons").addObject().put("title", "합성 영화 19:30").put("candidateId", "movie").put("expectedTotalKrw", expectedTotalKrw);
+        return listing;
+    }
+
+
+    @Test
+    @DisplayName("비서가 두 명 값을 이미 곱해 보내면 카드를 만들지 않고 한 명 값으로 고치게 하며, 고친 60,000원이 카드와 승인한 금액에 한 번만 곱해져 남는다")
+    void multipliesPeopleOnce() {
+        var caller = withChoice("BUY");
+        assertThat(candidates.receive(caller, movieForTwo(60000, 60000))).contains("후보 movie", "120000원", "60000원", "priceKrw", "expectedTotalKrw", "다시 보고");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+        assertThat(candidates.receive(caller, movieForTwo(30000, 60000))).contains("사람이 고를 카드");
+
+        var listed = onlyCard();
+        var candidate = listed.lastChoice().candidates().getFirst();
+        assertThat(candidate.priceKrw() * listed.lastChoice().quantity()).isEqualTo(60000);
+        assertThat(listed.lastChoice().comparisons().getFirst().expectedTotalKrw()).isEqualTo(60000);
+        UUID id = listed.offerId();
+        offers.preview(user, id, 1, new LastChoice.Selection("movie", List.of(), 2, 0, null));
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
+            .put("revision", data.path("revision").longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("orderSubtotalKrw", 60000)
+            .put("orderTotalKrw", 60000).put("quantity", 2).put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
+        report.putArray("options");
+        report.putArray("cards").add(familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var ready = onlyCard().lastChoice();
+        assertThat(ready.orderTotalKrw()).isEqualTo(60000);
+        var approved = offers.commitChoice(user, id, ready.revision(),
+            new LastChoice.Selection("movie", List.of(), 2, 0, ready.conditions().cards().getFirst().id()), ChoiceIntent.BUY).lastChoice();
+        assertThat(approved.orderTotalKrw()).isEqualTo(60000);
+        assertThat(approved.chargeKrw()).isEqualTo(60000);
+    }
+
+
+    @Test
+    @DisplayName("비서가 결제 예상액에 한 명 값만 적으면 카드를 만들지 않고 두 명 전체 금액으로 고치게 한다")
+    void refusesTotalForOnePerson() {
+        assertThat(candidates.receive(withChoice("BUY"), movieForTwo(30000, 30000))).contains("priceKrw", "expectedTotalKrw", "다시 보고");
+        assertThat(offers.list(user, conversationId())).isEmpty();
     }
 
 

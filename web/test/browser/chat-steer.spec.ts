@@ -259,6 +259,62 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
   await expect(page.getByTestId("no-answer")).toHaveCount(0);
 });
 
+for (const { name, resume } of [
+  {
+    name: "보내기를 누르면",
+    resume: async (page: Page) => {
+      await page.getByTestId("pending-release").click();
+      return ["창가로"];
+    },
+  },
+  {
+    name: "입력창에서 새 글을 보내면 그 글과 함께",
+    resume: async (page: Page) => {
+      await sendText(page, "이어 붙인 글");
+      return ["창가로", "이어 붙인 글"];
+    },
+  },
+])
+  test(`그만해 글로 멈추면 기다리던 다른 글은 멈춰 뒀어요로 남고 ${name} 다음 차례로 간다`, async ({
+    page,
+    hermes,
+  }) => {
+    await beginHeldSteerTurn(page, hermes);
+    await expect(page.getByTestId("assistant-message")).toContainText(
+      STEER_PROBE,
+    );
+    await sendText(page, "창가로");
+    await expect(page.getByTestId("queued-line")).toContainText(
+      "답이 끝나면 할게요",
+    );
+    const stop = `그만해${STOP_MARK}`;
+    await sendText(page, stop);
+
+    const release = page.getByTestId("pending-release");
+    await expect(release).toBeVisible({ timeout: 30_000 });
+    await expect(release).toHaveAccessibleName("멈춘 메시지 보내기");
+    await expect(page.getByTestId("queued-status")).toContainText(
+      "멈춰 뒀어요",
+    );
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "보내기 취소" })).toHaveCount(
+      1,
+    );
+    await expect(
+      composer(page).getByRole("button", { name: "중지" }),
+    ).toHaveCount(0);
+
+    const sent = await resume(page);
+    await expect(page.getByTestId("user-message").locator("p")).toHaveText(
+      [STEER_PROBE, stop, ...sent],
+      { timeout: 30_000 },
+    );
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+  });
+
 test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 다음 차례를 열며, 그 말풍선 아래에 「멈췄어요」 가 남는다", async ({
   page,
   hermes,
