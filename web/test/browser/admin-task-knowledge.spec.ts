@@ -2,7 +2,7 @@ import { expect, setSession, test } from "./fixtures.ts";
 import {
   clickAndWaitForResponse,
   openAdminMenu,
-  seedTaskKnowledge,
+  seedTaskProposal,
 } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 
@@ -141,79 +141,49 @@ test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 
   ).toBe(403);
 });
 
-test("기억 화면에서 개인정보를 뺀 요령을 올리고 관리자가 대상 파일에 반영한다", async ({
+test("관리자는 대상 절이 바뀐 제안을 표시로 알아보고 지금 원문에 반영하면 낸 사람의 기억 화면에서 사라진다", async ({
   page,
 }, testInfo) => {
-  const response = await page.request.post("/api/chat", {
-    data: { text: "작업 지식 제안 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  const { conversationId } = (await response.json()) as {
-    conversationId: string;
-  };
-  const suffix = `${testInfo.project.name} ${testInfo.repeatEachIndex}`;
-  const title = `접근 요령 ${suffix}`;
+  const content = `접근 화면에서 메뉴를 확인한다. ${testInfo.project.name} ${testInfo.repeatEachIndex}`;
   const original = await (await page.request.get(FILE)).json();
-  const content = `접근 화면에서 메뉴를 확인한다. ${suffix}`;
-  const id = await seedTaskKnowledge(
-    TEST_EMAIL,
-    conversationId,
-    title,
-    "연락처 010-1234-5678로 확인한다.",
-    {
-      site: "naver-shopping",
-      section: "access",
-    },
-  );
+  const id = await seedTaskProposal(TEST_EMAIL, {
+    site: "naver-shopping",
+    section: "access",
+    content,
+  });
   try {
-    await page.goto("/memory?knowledge");
-    const row = page.getByRole("listitem").filter({
-      has: page.getByRole("button", { name: title, exact: true }),
-    });
-    const propose = row.getByRole("button", { name: "공용으로 제안" });
-    await row.getByRole("button", { name: title, exact: true }).click();
-    const proposePath = new RegExp(`^/api/task-knowledge/${id}/propose$`);
-    const refusal = page.waitForResponse(
-      (reply) =>
-        reply.request().method() === "POST" &&
-        proposePath.test(new URL(reply.url()).pathname),
-    );
-    await propose.click();
-    expect((await refusal).status()).toBe(422);
-    await expect(row.getByRole("alert")).toContainText("개인정보");
-    await row.getByRole("button", { name: "고치기" }).click();
-    await row.getByRole("textbox", { name: "요령 내용" }).fill(content);
-    await clickAndWaitForResponse(
-      page,
-      row.getByRole("button", { name: "저장", exact: true }),
-      "PATCH",
-      new RegExp(`^/api/task-knowledge/${id}$`),
-    );
-    const submitted = await clickAndWaitForResponse(
-      page,
-      propose,
-      "POST",
-      proposePath,
-    );
-    expect(submitted.status()).toBe(204);
-    await expect(row.getByRole("status")).toContainText("관리자가 검토해요");
-
     await page.goto("/admin/task-knowledge");
     await page.getByRole("tab", { name: "공용 제안" }).click();
-    await page
+    const listed = page
       .getByRole("region", { name: "naver-shopping" })
-      .getByRole("button", { name: /access.*1명/ })
-      .click();
+      .getByRole("button", { name: /access.*1명/ });
+    await expect(listed).toBeVisible();
+    await expect(listed).not.toContainText("대상 절이 바뀜");
+
+    // 제안한 뒤 다른 관리자가 같은 절을 고친다.
+    const changed = original.content.replace(
+      /(\{#access\}\n)/,
+      "$1\n다른 관리자가 이 절을 고쳤다.\n",
+    );
+    expect(changed).not.toBe(original.content);
+    const edited = await page.request.patch(FILE, {
+      data: { expectedRevision: original.revision, content: changed },
+    });
+    expect(edited.ok()).toBeTruthy();
+    await page.getByRole("button", { name: "목록 다시 읽기" }).click();
+    await expect(listed).toContainText("대상 절이 바뀜");
+    await listed.click();
     const review = page.getByRole("region", { name: "공용 제안 검토" });
+    await expect(review).toContainText("제안한 뒤 대상 절이 바뀌었어요.");
     await expect(review.getByText(content, { exact: true })).toBeVisible();
     const editor = review.getByRole("textbox", { name: "Markdown 원문" });
-    await expect(editor).toHaveValue(original.content);
-    await editor.fill(`${original.content}\n${content}\n`);
+    await expect(editor).toHaveValue(changed);
+    await editor.fill(`${changed}\n${content}\n`);
     const applied = await clickAndWaitForResponse(
       page,
       review.getByRole("button", { name: "반영하고 저장" }),
       "POST",
-      /^\/api\/admin\/task-knowledge\/proposals\/\d+\/accept$/,
+      new RegExp(`^/api/admin/task-knowledge/proposals/${id}/accept$`),
     );
     expect(applied.status()).toBe(204);
     await expect(page.getByRole("status")).toHaveText(
@@ -222,6 +192,12 @@ test("기억 화면에서 개인정보를 뺀 요령을 올리고 관리자가 �
     expect((await (await page.request.get(FILE)).json()).content).toContain(
       content,
     );
+
+    await page.goto("/memory?knowledge");
+    await expect(
+      page.getByRole("link", { name: "작업 지식", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText(/검토 전 제안/)).toHaveCount(0);
   } finally {
     const current = await (await page.request.get(FILE)).json();
     if (current.content !== original.content) {
@@ -232,7 +208,8 @@ test("기억 화면에서 개인정보를 뺀 요령을 올리고 관리자가 �
         },
       });
     }
-    await page.request.delete(`/api/task-knowledge/${id}`);
+    // 반영까지 갔으면 이미 닫혀 404 다.
+    await page.request.delete(`/api/task-knowledge/proposals/${id}`);
   }
 });
 
@@ -355,6 +332,7 @@ test("공용 요령은 공통을 맨 앞에 두고 겹친 줄과 저장 충돌�
       proposerCount: 1,
       rejectedBefore: false,
       rejectedReason: null,
+      sectionChanged: false,
     });
     await page.route("**/api/admin/task-knowledge/proposals", (route) =>
       route.fulfill({

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { Tossinvest } from "../src/client.ts";
 import { strictJson, sha256 } from "../src/execution-guard.ts";
+import type { JsonObject } from "../src/values.ts";
 import { queueRequest } from "../src/rate-limit.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import { UNKNOWN } from "../src/trading-body.ts";
@@ -106,7 +107,7 @@ for (const mode of [
   test(`SDK ${mode}: 금융 POST/DELETE 0회, 권한 env 폐기`, async () => {
     const { fake, claims, env } = setup();
     try {
-      const args: Record<string, any> = create();
+      const args: JsonObject = create();
       const approved = { ...args };
       if (mode !== "no-approval")
         Object.assign(
@@ -166,9 +167,9 @@ for (const mode of [
     try {
       const args = create();
       const auth = claims.authority("create_order", args);
-      const payload = claims.issued.get(auth.FOS_APPROVAL_TICKET);
+      const payload = claims.issued.get(auth.FOS_APPROVAL_TICKET)!;
       claims.respond = () => {
-        const response: any = {
+        const response: JsonObject = {
           v: 1,
           allowed: true,
           ticketId: payload.ticketId,
@@ -249,11 +250,9 @@ for (const field of ["price", "quantity", "status", "filledQuantity"]) {
         expected_order: expected,
       };
       Object.assign(env, claims.authority("modify_order", args));
-      const changed: any = {
-        ...original,
-        execution: { ...original.execution },
-      };
-      if (field === "filledQuantity") changed.execution.filledQuantity = "1";
+      const execution = { ...original.execution };
+      const changed: JsonObject = { ...original, execution };
+      if (field === "filledQuantity") execution.filledQuantity = "1";
       else changed[field] = field === "status" ? "FILLED" : "11";
       fake.on("GET", "/api/v1/orders/old", { result: changed });
       await withMcp(
@@ -279,7 +278,7 @@ for (const phase of ["GET", "auth", "quota"]) {
     const { fake, claims, env } = setup();
     let queued: Promise<unknown> | undefined;
     try {
-      let args: Record<string, any> = create();
+      let args: JsonObject = create();
       let name = "create_order";
       if (phase === "GET") {
         name = "modify_order";
@@ -399,7 +398,10 @@ for (const failure of [
           }),
         );
       else
-        globalThis.fetch = (async (input: any, init: any) => {
+        globalThis.fetch = (async (
+          input: string | URL | Request,
+          init?: RequestInit,
+        ) => {
           const response = await fetchOriginal(input, init);
           if (String(input) === fake.url + "/api/v1/orders")
             return {
@@ -484,7 +486,10 @@ test("DELETE 단일전송 transport의 합성 204·불량204: 조건주문 도�
     // 불량204는 실제 socket 응답의 본문 읽기를 대체한다. 목적지에는 DELETE 한 번이 먼저 도착한다.
     const fetchOriginal = globalThis.fetch;
     try {
-      globalThis.fetch = (async (input: any, init: any) => {
+      globalThis.fetch = (async (
+        input: string | URL | Request,
+        init?: RequestInit,
+      ) => {
         const response = await fetchOriginal(input, init);
         if (String(input).endsWith(path))
           return {
@@ -545,8 +550,8 @@ test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 �
       upstream: true,
     });
     expect(
-      Object.entries(manifest.tools)
-        .filter(([, policy]: [string, any]) => policy.risk !== "READ")
+      Object.entries<{ risk: string }>(manifest.tools)
+        .filter(([, policy]) => policy.risk !== "READ")
         .map(([name]) => name)
         .sort(),
     ).toEqual([

@@ -214,12 +214,7 @@ public final class EvalActionTrail {
     }
 
 
-    /**
-     * 정리 후보 단추 하나다.
-     *
-     * @param target 합칠 곳. 보관이면 null
-     * @param content 합친 본문. 보관이면 null
-     */
-    public record Review(String action, Long item, Long target, String content) {
+    /** 정리 후보 단추 하나다. */
+    public record Review(String action, Long item) {
     }
 }

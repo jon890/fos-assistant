@@ -19,6 +19,8 @@ export function captureHeadline(capture: MemoryCapture): string {
       : "지웠어요";
   }
   if (capture.taskKnowledge) {
+    if (capture.kind === "ARCHIVED")
+      return `${capture.title} 요령을 보관했어요`;
     return `${capture.title} 요령을 ${capture.kind === "UPDATED" ? "고쳤어요" : "남겼어요"}`;
   }
   const replacing = (capture.replacedTitles ?? []).length > 0;

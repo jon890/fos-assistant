@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { latestJobs } from "./browser-ci.mjs";
 import {
-  BACKEND_JOBS,
-  BROWSER_SHARDS,
   REQUIRED,
   SHARDS,
   combined,
@@ -27,15 +26,13 @@ const flags = (value: string) =>
   );
 const allRan: Needs = {
   changes: { result: "success", outputs: flags("true") },
-  ...Object.fromEntries(BACKEND_JOBS.map((name) => [name, ran()])),
+  backend: ran(),
   unit: ran(),
   "browser-pure": ran(),
   "browser-related": ran(),
-  "e2e-tests": ran(),
-  "browser-backend": ran(),
-  ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran()])),
-  "hermes-connectors": ran(),
-  "hermes-python": ran(),
+  e2e: ran(),
+  browser: ran(),
+  hermes: ran(),
   quality: { result: "success", outputs: { "web-result": "success" } },
 };
 
@@ -59,7 +56,7 @@ test("함께 도는 작업은 모두 성공하거나 모두 생략됐을 때만 
 
 test("돌린 job 이 모두 성공하면 모든 필수 검사가 통과하고, 하나만 실패하면 그 이름만 실패한다", () => {
   assert.ok(judge(allRan).every((verdict) => verdict.pass));
-  const failed = judge({ ...allRan, "hermes-python": ran("failure") });
+  const failed = judge({ ...allRan, hermes: ran("failure") });
   assert.deepEqual(
     failed.filter((verdict) => !verdict.pass).map((verdict) => verdict.name),
     ["hermes"],
@@ -83,7 +80,7 @@ test("건너뛰기로 한 검사는 생략만 통과다. 판정 job 이 실패�
   );
   // 건너뛰기로 했는데 돌았으면 판정과 실행이 어긋난 것이다.
   assert.equal(
-    judge({ ...skipped, [BACKEND_JOBS[0]]: ran() }).find(
+    judge({ ...skipped, backend: ran() }).find(
       (verdict) => verdict.name === "backend",
     )!.pass,
     false,
@@ -92,15 +89,17 @@ test("건너뛰기로 한 검사는 생략만 통과다. 판정 job 이 실패�
 
 test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 성공해야 통과한다", () => {
   const shards = (project: string, failing = 0) =>
-    Array.from({ length: SHARDS }, (_, index) => ({
-      name: `browser-${project}-shard-${index + 1}`,
+    Array.from({ length: SHARDS[project] }, (_, index) => ({
+      name: `browser / browser-${project}-shard-${index + 1}`,
       run_attempt: 1,
       conclusion: index + 1 === failing ? "failure" : "success",
     }));
-  const verdicts = withShards(judge(allRan), allRan, [
-    ...shards("mobile"),
-    ...shards("desktop", 3),
-  ]);
+  const verdicts = withShards(
+    judge(allRan),
+    allRan,
+    // 재사용 workflow 안의 job 은 부르는 job 의 이름이 앞에 붙어 온다.
+    latestJobs([...shards("mobile"), ...shards("desktop", SHARDS.desktop)]),
+  );
   const browser = verdicts.filter((verdict) =>
     ["browser-mobile", "browser-desktop"].includes(verdict.name),
   );
@@ -118,8 +117,7 @@ test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 
       result: "success",
       outputs: { ...flags("true"), browser: "false" },
     },
-    "browser-backend": ran("skipped"),
-    ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran("skipped")])),
+    browser: ran("skipped"),
   };
   assert.ok(
     withShards(judge(notRun), notRun, []).every((verdict) => verdict.pass),
@@ -164,8 +162,7 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
       result: "success",
       outputs: { ...flags("true"), browser: "false" },
     },
-    "browser-backend": ran("skipped"),
-    ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran("skipped")])),
+    browser: ran("skipped"),
   };
   const run = (name: string, needs: Needs) => {
     const summary = join(dir, name);
@@ -188,11 +185,11 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
     for (const { name } of REQUIRED)
       assert.match(ok.stdout, new RegExp(`^통과 ${name}:`, "m"));
     for (const result of ["failure", "cancelled", "skipped"]) {
-      const failed = run(result, { ...fast, [BACKEND_JOBS[0]]: ran(result) });
+      const failed = run(result, { ...fast, backend: ran(result) });
       assert.equal(failed.status, 1, result);
       assert.match(
         failed.stdout,
-        new RegExp(`^실패 backend: .*${BACKEND_JOBS[0]}=${result}`, "m"),
+        new RegExp(`^실패 backend: .*backend=${result}`, "m"),
       );
       assert.match(failed.stdout, /^통과 hermes:/m);
       assert.match(failed.summary, /\| backend \| 실패 \| .*\|/);

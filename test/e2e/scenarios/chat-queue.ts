@@ -14,7 +14,7 @@ import {
   type Context,
   type Scenario,
 } from "../harness.ts";
-import { steerFlow } from "./chat-steer.ts";
+import { midTurn, steerFlow } from "./chat-steer.ts";
 import {
   awaitStatus,
   callTool,
@@ -31,6 +31,8 @@ export const CHAT_QUEUE_PROFILE = "chat-queue-group";
 
 const QUEUE_AGENT_CODE = "queue-order";
 const TURN_TIMEOUT_MS = 15_000;
+/** 가짜 Hermes 의 판정이 순수한 중지로 답하는 글이다. */
+const STOP_TEXT = "그만해 [[judge:stop]]";
 
 type Message = {
   id: number;
@@ -84,20 +86,6 @@ export async function pendingOf(
     200,
     "대기 줄 조회",
   ).json<PendingQueue>();
-}
-
-async function awaitHeld(
-  context: Context,
-  conversationId: string,
-): Promise<PendingQueue> {
-  const deadline = Date.now() + 10_000;
-  let last: PendingQueue | undefined;
-  while (Date.now() < deadline) {
-    last = await pendingOf(context, conversationId);
-    if (last.held) return last;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return fail(`대기 줄이 10초 안에 멈추지 않았다: ${JSON.stringify(last)}`);
 }
 
 export async function enqueue(
@@ -278,7 +266,7 @@ export const chatQueueScenario: Scenario = {
         "취소한 글이 대화에 들어갔다",
       );
 
-      step("중지하면 대기 줄을 멈춰 두고 보내기를 눌러야 간다");
+      step("중지하면 대기하던 글이 다음 turn 으로 한 번만 저절로 간다");
       const third = await holdTurn(
         context,
         "중지 검사 첫 글",
@@ -303,33 +291,7 @@ export const chatQueueScenario: Scenario = {
         10_000,
         "중지 뒤 스트림이 끝나지 않았다",
       );
-      const held = await awaitHeld(context, conversationId);
-      expect(
-        held.items.length === 1,
-        `멈춘 대기 줄이 한 줄이 아니다: ${JSON.stringify(held)}`,
-      );
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-      messages = await messagesOf(context, conversationId);
-      expect(
-        !messages.some(
-          (message) =>
-            message.role === "USER" && message.content === "멈춘 뒤 보낼 글",
-        ),
-        "멈춘 대기 줄의 글이 저절로 보내졌다",
-      );
-      expectStatus(
-        await call(
-          context,
-          `/chat/conversations/${conversationId}/pending/send`,
-          {
-            method: "POST",
-            token: context.tokens.dad,
-          },
-        ),
-        202,
-        "멈춘 대기 줄 보내기",
-      );
-      await awaitMessages(
+      messages = await awaitMessages(
         context,
         conversationId,
         (list) => {
@@ -345,7 +307,19 @@ export const chatQueueScenario: Scenario = {
           );
         },
         TURN_TIMEOUT_MS,
-        "보내기 뒤 turn",
+        "중지 뒤 저절로 이어진 turn",
+      );
+      expect(
+        messages.filter(
+          (message) =>
+            message.role === "USER" && message.content === "멈춘 뒤 보낼 글",
+        ).length === 1,
+        "중지 뒤 대기하던 글이 한 번만 가지 않았다",
+      );
+      const drained = await pendingOf(context, conversationId);
+      expect(
+        !drained.held && drained.items.length === 0,
+        `중지 뒤 대기 줄이 비지 않았다: ${JSON.stringify(drained)}`,
       );
 
       step("대기 줄은 다섯 줄까지이고 남의 대화에서는 보이지 않는다");
@@ -530,28 +504,49 @@ export const chatQueueRestartScenario: Scenario = {
     context.hermes.clearBlockedProviders();
 
     try {
-      step("중지로 멈춘 대기 줄을 가진 대화를 만든다");
+      // 중지 단추로 멈추면 대기하던 글이 저절로 간다. "그만해" 글로 멈춰야 먼저 기다리던 글이 멈춘 줄에 남는다(mid-turn-message 스펙 DECISION5).
+      step("그만해 글로 멈춘 대기 줄을 가진 대화를 만든다");
       const stoppedTurn = await holdTurn(context, "멈출 대화 첫 글", "dad");
       const stoppedConversation = stoppedTurn.started.conversationId!;
       await enqueue(context, stoppedConversation, "멈춰 둘 글");
-      expectStatus(
-        await call(
+      await midTurn(context, true);
+      try {
+        expectStatus(
+          await call(
+            context,
+            `/chat/conversations/${stoppedConversation}/pending`,
+            {
+              method: "POST",
+              token: context.tokens.dad,
+              body: { text: STOP_TEXT, steer: true },
+            },
+          ),
+          201,
+          "그만해 글 보내기",
+        );
+        await within(
+          stoppedTurn.turn.completed,
+          10_000,
+          "그만해 글로 스트림이 끝나지 않았다",
+        );
+        // 이 행까지 저장된 뒤에 메시지 수를 센다.
+        await awaitMessages(
           context,
-          `/chat/executions/${stoppedTurn.started.executionId}/stop`,
-          {
-            method: "POST",
-            token: context.tokens.dad,
-          },
-        ),
-        202,
-        "멈출 대화 turn 중지",
+          stoppedConversation,
+          (list) => list.at(-1)?.content === STOP_TEXT,
+          10_000,
+          "멈췄어요 행",
+        );
+      } finally {
+        await midTurn(context, false);
+      }
+      const heldBefore = await pendingOf(context, stoppedConversation);
+      expect(
+        heldBefore.held &&
+          heldBefore.items.length === 1 &&
+          heldBefore.items[0]!.text === "멈춰 둘 글",
+        `그만해 글로 멈춘 대기 줄이 다르다: ${JSON.stringify(heldBefore)}`,
       );
-      await within(
-        stoppedTurn.turn.completed,
-        10_000,
-        "중지 뒤 스트림이 끝나지 않았다",
-      );
-      await awaitHeld(context, stoppedConversation);
       const stoppedBefore = (await messagesOf(context, stoppedConversation))
         .length;
 
@@ -604,7 +599,9 @@ export const chatQueueRestartScenario: Scenario = {
       step("멈춘 대화의 대기 줄은 그대로 멈춰 있다");
       const stillHeld = await pendingOf(context, stoppedConversation);
       expect(
-        stillHeld.held && stillHeld.items.length === 1,
+        stillHeld.held &&
+          stillHeld.items.length === 1 &&
+          stillHeld.items[0]!.id === heldBefore.items[0]!.id,
         `멈춘 대기 줄이 달라졌다: ${JSON.stringify(stillHeld)}`,
       );
       const after = await messagesOf(context, stoppedConversation);

@@ -57,6 +57,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
@@ -70,6 +71,9 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
@@ -318,6 +322,26 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.act(caller, "T1", steps, true).toString()).contains("넘기기 카드", "\"done\":0");
         verify(requests).handOff(user, 31L, "T1");
+    }
+
+
+    @ParameterizedTest(name = "카드를 새로 띄움={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("이미 마쳤거나 그만둔 구매라 넘긴 카드를 닫았으면 카드를 띄웠다고 하지 않고 넘기기 거절로 답한다")
+    void refusedPaymentHandoffIsNotReportedAsHandedOff(boolean requested) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(requests.handOff(user, 31L, "T1")).thenReturn(requested);
+        when(payments.humanStep(7L, 31L, "T1")).thenReturn(Optional.of("주문서를 다시 넘기지 않는다."));
+        when(caller.originExecution().id()).thenReturn(31L);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).purchaseResult(requests, caller, "T1",
+            new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1)));
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.").doesNotContain("handed_off\"");
     }
 
 

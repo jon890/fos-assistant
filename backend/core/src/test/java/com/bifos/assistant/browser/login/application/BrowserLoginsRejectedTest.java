@@ -45,6 +45,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -172,7 +173,7 @@ class BrowserLoginsRejectedTest {
         logins.view(browser(OWNER), key, STUCK, ORIGIN);
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(after));
         judge.answer.set(answer);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any())).thenAnswer(call -> {
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any())).thenAnswer(call -> {
             LoginValues values = call.getArgument(3);
             for (String kind : List.of("username", "password")) {
                 values.get(kind).ifPresent(value -> filled.add(kind + "=" + new String(value, StandardCharsets.UTF_8)));
@@ -420,7 +421,7 @@ class BrowserLoginsRejectedTest {
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(5, null, false)));
         judge.answer.set(PASSWORD_ONLY);
         LoginValues entered = values("username", USER);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 5, "password"), submitted(), true));
 
         LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN));
@@ -477,12 +478,14 @@ class BrowserLoginsRejectedTest {
         when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
         judge.answer.set(CREDENTIALS);
+        logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
 
         LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
 
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.fields()).containsExactly("username", "password");
         assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().refusedReason).as("사람이 다시 해 보기를 눌렀으면 앞 거절의 까닭은 사라진다").isNull();
     }
 
 
@@ -580,5 +583,29 @@ class BrowserLoginsRejectedTest {
         logins.markNotDone(browser(OWNER), key);
         assertThat(submitted(key, screen(6, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요")).hint()).isNull();
         assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).hint()).as("다시 낸 뒤의 카드 읽기").isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 요청이 처리 중일 때 읽은 카드에도 「다 했어요」 가 끝나지 않았다는 안내와 값을 넣지 않은 까닭이 함께 붙는다")
+    void lockedReadKeepsNotDoneAndRefusedReason() {
+        UUID key = UUID.randomUUID();
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        LoginCardState refused = logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET).shownOn("example.com"), ORIGIN);
+        assertThat(refused.refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(refused.hint()).isNull();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        logins.markNotDone(browser(OWNER), key);
+
+        LoginCardState read;
+        entry.lock.lock();
+        try {
+            read = CompletableFuture.supplyAsync(() -> logins.view(browser(OWNER), key, STUCK, ORIGIN)).join();
+        } finally {
+            entry.lock.unlock();
+        }
+
+        assertThat(read.hint()).isEqualTo(LoginCardMarks.NOT_DONE);
+        assertThat(read.refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
     }
 }
