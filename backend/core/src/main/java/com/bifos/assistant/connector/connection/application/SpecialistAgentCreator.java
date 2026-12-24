@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -70,9 +71,9 @@ public class SpecialistAgentCreator {
      * 독립 기능 플러그인의 연결이 준비됐고 어느 에이전트에도 붙지 않았으면 그 기능의 에이전트에 붙인다. 어느 플러그인이 여기 오는지와 부르는 때는
      * {@link ConnectionAttachments} 가 정한다.
      *
-     * <p>연결을 끊을 때 붙어 있던 에이전트가 남아 있으면 그 에이전트에 다시 붙이고, 없을 때만 「<서비스> 담당」 을 만든다. 끊었다 다시 연결할
-     * 때마다 에이전트가 늘지 않게 하려는 것이다. 여럿이면 서버가 만든 에이전트가 먼저다. 사용자가 일부러 뗀 에이전트에는 붙이지 않는다. 다시 붙이지
-     * 못하면 새로 만들지 않고 실패로 돌려준다.
+     * <p>끊었다 다시 연결했고 원래 에이전트가 남아 있으면 그 에이전트에 붙이고, 없을 때만 「<서비스> 담당」 을 만든다. 끊었다 다시 연결할 때마다
+     * 에이전트가 늘지 않게 하려는 것이다. 다시 붙이지 못하면 새로 만들지 않고 실패로 돌려준다. 연결을 둔 채 사용자가 직접 떼어 붙은 곳이 없으면
+     * 만들지도 붙이지도 않는다.
      *
      * <p>같은 연결로 두 길이 거의 같이 불려도 둘이 생기지 않게 JVM 잠금 안에서 바인딩을 다시 읽고 만든다. 외부 호출 동안 DB 잠금을 쥐지
      * 않는다. 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
@@ -89,10 +90,13 @@ public class SpecialistAgentCreator {
             if (!unbound) {
                 return AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND);
             }
-            Optional<Agent> former = formerAgent(user, connectorId);
-            if (former.isPresent()) {
-                bindingService.bind(user, former.get().code(), connectorId);
-                return AutoSpecialistResult.attached(former.get().code(), former.get().name());
+            if (detachedByOwner(user, connectorId).isPresent()) {
+                return AutoSpecialistResult.skipped(AutoSpecialistResult.DETACHED_BY_OWNER);
+            }
+            Optional<Agent> home = remembered(user, connectorId, ConnectorConnection::homeAgent);
+            if (home.isPresent()) {
+                bindingService.bind(user, home.get().code(), connectorId);
+                return AutoSpecialistResult.attached(home.get().code(), home.get().name());
             }
             ConnectorManifest manifest = connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
             String name = SpecialistIntroductions.name(manifest.title());
@@ -119,18 +123,20 @@ public class SpecialistAgentCreator {
     }
 
 
-    /** 연결을 끊을 때 붙어 있던 에이전트 가운데 지금도 붙일 수 있는 첫째다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
-    private Optional<Agent> formerAgent(CurrentUser user, String connectorId) {
-        List<Long> former = connections.findByUserIdAndConnectorId(user.id(), connectorId)
-            .map(ConnectorConnection::formerAgents)
-            .orElse(List.of());
+    /** 사용자가 직접 떼어 이 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 그 에이전트를 지웠으면 빈 값이고, 그때는 새로 만들 수 있다. */
+    Optional<Agent> detachedByOwner(CurrentUser user, String connectorId) {
+        return remembered(user, connectorId, ConnectorConnection::detachedAgent);
+    }
+
+
+    /** 연결이 기억하는 에이전트가 지금도 붙일 수 있으면 그 에이전트다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
+    private Optional<Agent> remembered(CurrentUser user, String connectorId, Function<ConnectorConnection, Optional<Long>> recorded) {
         Long primary = primaryAgents.of(user).map(Agent::id).orElse(null);
-        return former.stream()
+        return connections.findByUserIdAndConnectorId(user.id(), connectorId)
+            .flatMap(recorded)
             .filter(id -> !id.equals(primary))
-            .map(agents::findById)
-            .flatMap(Optional::stream)
-            .filter(agent -> !agent.isDeleted() && user.id().equals(agent.ownerUserId()) && agent.visibility() == AgentVisibility.PRIVATE)
-            .findFirst();
+            .flatMap(agents::findById)
+            .filter(agent -> !agent.isDeleted() && user.id().equals(agent.ownerUserId()) && agent.visibility() == AgentVisibility.PRIVATE);
     }
 
 

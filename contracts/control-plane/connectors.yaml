@@ -895,7 +895,7 @@ components:
         reason:
           type: string
           nullable: true
-          description: 건너뛰면 NOT_READY 나 ALREADY_BOUND, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
+          description: 건너뛰면 NOT_READY, ALREADY_BOUND, DETACHED_BY_OWNER(사용자가 직접 떼어 저절로 붙이지 않음) 가운데 하나, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
     BoundAgentView:
       type: object
       required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills]

@@ -74,8 +74,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 인자 | 없음. `_fos_ctx` 를 뗀 뒤 키가 남으면 인자 오류다(`agent_list` 와 같다) |
-| 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `reason`(까닭이 있을 때만), `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(서버가 붙이거나 반영하는 중이라 기다리면 된다. 기본 비서에 아직 붙지 않은 보통 플러그인도 여기 든다), `stopped`(다시 붙이기를 멈췄거나 반영이 실패했다. 기다려도 붙지 않는다. 독립 기능이 자기 에이전트에 붙지 못한 것도 여기 든다), `none`(안 붙음. 저절로 붙지도 않는다) 중 하나다([`connector.md`](../../connectors/connector/flow.md)) |
-| `link` | `/connections/{id}`. 이 실행의 에이전트가 요청자가 주인인 비공개 에이전트면 `?agent=<code>` 를 붙인다(DECISION22) |
+| 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `reason`(까닭이 있을 때만), `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(서버가 붙이거나 반영하는 중이라 기다리면 된다. 기본 비서에 아직 붙지 않은 보통 플러그인도 여기 든다), `stopped`(다시 붙이기를 멈췄거나 반영이 실패했다. 기다려도 붙지 않는다. 독립 기능이 자기 에이전트에 붙지 못한 것도 여기 든다), `none`(안 붙음. 저절로 붙지도 않는다. 사용자가 직접 뗀 독립 기능이면 `reason` 에 까닭을, `link` 에 그 에이전트 화면을 준다) 중 하나다([`connector.md`](../../connectors/connector/flow.md)) |
+| `link` | `/connections/{id}`. 사용자가 직접 뗀 독립 기능이면 다시 붙이는 화면인 `/agents/{code}` 다 |
 | 넣지 않는 것 | 설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩, 사용 불가 항목(카탈로그에서 빠진 연결) |
 | 먼저 살펴보기 | 읽기 도구를 받는다 |
 | 원본 | `ConnectorConnectionService.catalog(user)`. 이 실행의 에이전트는 `McpCaller.originExecution()` 의 에이전트다 |

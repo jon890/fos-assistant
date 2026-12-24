@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
  * {@code connector_list} 가 돌려줄 플러그인 목록을 연결 화면의 카탈로그에서 만든다(스펙 service-concepts REQ5, DECISION22).
  *
  * <p>설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩은 넣지 않는다. 카탈로그에서 빠진 내 연결(쓸 수 없는 항목)도 넣지 않는다.
- * 링크는 그 서비스의 연결 화면이고 에이전트 번호를 붙이지 않는다. 연결을 마치면 서버가 기본 비서에, 독립 기능이면 그 기능의 에이전트에 붙인다
+ * 링크는 그 서비스의 연결 화면이고 에이전트 번호를 붙이지 않는다. 사용자가 직접 뗀 독립 기능만 다시 붙일 수 있는 에이전트 화면을 준다. 연결을 마치면 서버가 기본 비서에, 독립 기능이면 그 기능의 에이전트에 붙인다
  * (docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
  *
  * <p>붙은 상태는 넷이다. 기다리면 쓸 수 있게 되는 것({@code pending})과 사람이 손대야 하는 것({@code stopped})을 나눠, 멈춘 연결을 두고 몇 분
@@ -35,8 +35,8 @@ public class ConnectorListings implements ConnectorListing {
     static final String READY = "ready";
     static final String PENDING = "pending";
     static final String STOPPED = "stopped";
-    /** 붙인 설치의 자동 반영이 실패했을 때의 까닭이다. 관리자에게는 이미 알렸다. */
-    private static final String APPLY_FAILED = "붙였지만 반영하지 못했다. 관리자에게 알렸다";
+    /** 붙인 설치의 자동 반영이 실패했고 더 시도하지 않을 때의 까닭이다. */
+    private static final String APPLY_FAILED = "붙였지만 반영하지 못했다. 관리자가 확인해야 한다";
     private static final String NOT_ATTACHED = "서버가 이 연결을 에이전트에 붙이지 못했다";
 
     private final ConnectorConnectionService connections;
@@ -45,11 +45,20 @@ public class ConnectorListings implements ConnectorListing {
     private final ConnectionAttachments attachments;
 
 
-    /** 붙은 상태와, 멈췄거나 붙을 수 없으면 그 까닭이다. 까닭이 없으면 null 이다. */
-    private record Standing(String state, String reason) {
+    /**
+     * 붙은 상태와, 멈췄거나 붙을 수 없으면 그 까닭이다. 까닭이 없으면 null 이다.
+     *
+     * @param link 연결 화면 말고 다른 곳에서 풀어야 할 때의 화면 주소. 없으면 null
+     */
+    private record Standing(String state, String reason, String link) {
+
+        Standing(String state, String reason) {
+            this(state, reason, null);
+        }
+
 
         static Standing of(String state) {
-            return new Standing(state, null);
+            return new Standing(state, null, null);
         }
     }
 
@@ -75,7 +84,7 @@ public class ConnectorListings implements ConnectorListing {
         if (standing.reason() != null) {
             item.put("reason", standing.reason());
         }
-        item.put("link", "/connections/" + summary.id());
+        item.put("link", standing.link() == null ? "/connections/" + summary.id() : standing.link());
         return item;
     }
 
@@ -109,23 +118,31 @@ public class ConnectorListings implements ConnectorListing {
         if (own.status() == BindingStatus.READY && !own.restartRequired()) {
             return Standing.of(READY);
         }
+        // 첫 설치가 실패한 줄은 기본 비서에서 몇 번 더 붙여 본다. 그 한 번의 실패로도 반영 실패 표시가 서므로 이쪽을 먼저 본다.
+        if (own.installStalled() && kept) {
+            return waitingUnlessStopped(user, connectorId);
+        }
         if (own.applyFailed()) {
             return new Standing(STOPPED, APPLY_FAILED);
         }
-        if (!own.installStalled()) {
-            return Standing.of(PENDING);
-        }
-        return kept ? waitingUnlessStopped(user, connectorId) : new Standing(STOPPED, NOT_ATTACHED);
+        return own.installStalled() ? new Standing(STOPPED, NOT_ATTACHED) : Standing.of(PENDING);
     }
 
 
-    /** 독립 기능은 자기 에이전트가 쓴다. 붙은 곳이 없거나 모두 멈췄으면 저절로 다시 붙지 않는다. */
+    /** 독립 기능은 자기 에이전트가 쓴다. 붙은 곳이 없거나 모두 멈췄으면 저절로 다시 붙지 않는다. 사용자가 직접 뗀 것은 멈춘 것이 아니다. */
     private Standing ownAgentStanding(CurrentUser user, ConnectorSummary summary) {
         if (summary.bindings().stream().anyMatch(binding -> !binding.applyFailed() && !binding.installStalled())) {
             return Standing.of(NONE);
         }
         if (summary.bindings().stream().anyMatch(BoundAgentSummary::applyFailed)) {
             return new Standing(STOPPED, APPLY_FAILED);
+        }
+        if (summary.bindings().isEmpty()) {
+            Optional<Agent> detached = attachments.detachedByOwner(user, summary.id());
+            if (detached.isPresent()) {
+                return new Standing(NONE, "사용자가 「" + detached.get().name() + "」에서 직접 뗐다. 다시 쓰려면 그 에이전트 화면의 「이 에이전트가 쓰는 연결」에서 붙인다",
+                    "/agents/" + detached.get().code());
+            }
         }
         return new Standing(STOPPED, stoppedReason(user, summary.id()).orElse(NOT_ATTACHED));
     }

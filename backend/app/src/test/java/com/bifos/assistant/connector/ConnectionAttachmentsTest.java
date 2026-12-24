@@ -19,6 +19,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.ConnectorListings;
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -111,6 +112,9 @@ class ConnectionAttachmentsTest {
         null, true);
     @Autowired
     ConnectionAttachments attachments;
+
+    @Autowired
+    ConnectorListings listings;
 
     @Autowired
     AgentLifecycleService lifecycle;
@@ -269,36 +273,77 @@ class ConnectionAttachmentsTest {
             bindingService.bind(owner, mine.code(), SHELL);
         }
 
-        connectionService.disconnect(owner, SHELL);
         lifecycle.delete(owner, made);
+        connectionService.disconnect(owner, SHELL);
         connect(owner, SHELL);
-        assertThat(attachments.attachReady(owner, SHELL).agentCode()).as("만든 에이전트를 지웠으면 함께 쓰던 에이전트에 붙는다")
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).as("만든 에이전트를 지운 뒤에도 쓰던 에이전트가 있었으면 거기에 붙는다")
             .isEqualTo(mine.code());
+        assertThat(agentCount(owner)).isEqualTo(2);
     }
 
 
     @Test
-    @DisplayName("사용자가 일부러 뗀 에이전트에는 다시 연결해도 붙이지 않고, 끊을 때까지 쓰던 다른 에이전트에 붙인다")
-    void reconnectSkipsAgentDetachedByOwner() {
+    @DisplayName("사용자가 직접 떼어 붙은 곳이 없으면 연결을 다시 확인해도 만들거나 붙이지 않고 비서에게 까닭과 에이전트 화면을 주며, 끊었다 다시 연결하면 원래 에이전트에 붙는다")
+    void detachedByOwnerStaysDetachedUntilReconnected() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+
+        bindingService.unbind(owner, made, SHELL);
+        for (int i = 0; i < 2; i++) {
+            assertThat(attachments.attachReady(owner, SHELL))
+                .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.DETACHED_BY_OWNER));
+        }
+        assertThat(agentCount(owner)).isEqualTo(2);
+        assertThat(attachments.stopped(owner, SHELL)).as("멈춘 것이 아니다").isEmpty();
+        assertThat(listings.list(owner, primary.id())).filteredOn(item -> SHELL.equals(item.get("id"))).singleElement()
+            .satisfies(item -> assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/" + made)
+                .hasEntrySatisfying("reason", reason -> assertThat((String)reason).contains("직접 뗐다")));
+
+        connectionService.disconnect(owner, SHELL);
+        connect(owner, SHELL);
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(made);
+        assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("원래 에이전트에서 직접 뗀 뒤 다른 에이전트로 쓰다가 연결을 끊었다 다시 연결해도 원래 에이전트에 붙는다")
+    void reconnectReturnsToHomeAgentEvenAfterOwnerDetachedIt() {
         CurrentUser owner = member();
         primary(owner);
         Agent mine = plainAgent(owner, "내가 만든 에이전트");
         connect(owner, SHELL);
         String made = attachments.attachReady(owner, SHELL).agentCode();
         bindingService.bind(owner, mine.code(), SHELL);
+        bindingService.unbind(owner, made, SHELL);
+
+        assertThat(attachments.attachReady(owner, SHELL)).as("다른 에이전트가 쓰고 있다")
+            .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
         connectionService.disconnect(owner, SHELL);
         connect(owner, SHELL);
-        attachments.attachReady(owner, SHELL);
-        bindingService.bind(owner, mine.code(), SHELL);
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(made);
+        assertThat(bindingsOf(mine)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("직접 뗀 뒤 다시 붙이면 뗀 기록이 지워지고, 뗀 에이전트를 지우면 다시 확인할 때 새로 만든다")
+    void detachRecordEndsWhenAttachedAgainOrAgentDeleted() {
+        CurrentUser owner = member();
+        primary(owner);
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+        bindingService.bind(owner, made, SHELL);
+        assertThat(attachments.detachedByOwner(owner, SHELL)).isEmpty();
 
         bindingService.unbind(owner, made, SHELL);
-        connectionService.disconnect(owner, SHELL);
-        connect(owner, SHELL);
-        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(mine.code());
-
-        bindingService.unbind(owner, mine.code(), SHELL);
-        String fresh = attachments.attachReady(owner, SHELL).agentCode();
-        assertThat(fresh).as("둘 다 일부러 뗐으면 새로 만든다").isNotIn(made, mine.code());
+        lifecycle.delete(owner, made);
+        AutoSpecialistResult replaced = attachments.attachReady(owner, SHELL);
+        assertThat(replaced.status()).isEqualTo(Status.ATTACHED);
+        assertThat(replaced.agentCode()).isNotEqualTo(made);
     }
 
 

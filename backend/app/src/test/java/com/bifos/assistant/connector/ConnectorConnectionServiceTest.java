@@ -871,8 +871,8 @@ class ConnectorConnectionServiceTest {
         var kept = MAPPER.readTree(fieldsColumn(user, DEMO));
         assertThat(kept.path("values").isEmpty()).isTrue();
         assertThat(kept.path("secretPrefixes").isEmpty()).isTrue();
-        assertThat(stored(user).formerAgents()).as("다시 연결할 때 쓰려고 뗀 에이전트 번호만 남긴다")
-            .containsExactlyInAnyOrder(ordinary.id(), other.id());
+        assertThat(stored(user).homeAgent()).as("다시 연결할 때 붙일 에이전트 번호만 남긴다")
+            .hasValueSatisfying(home -> assertThat(home).isIn(ordinary.id(), other.id()));
         assertThat(stored(user).vaultStored()).isFalse();
         assertThat(agentEnabled(ordinary)).as("일반 에이전트").isTrue();
         assertThat(agentEnabled(other)).as("다른 에이전트도 켜진 채로 남는다").isTrue();

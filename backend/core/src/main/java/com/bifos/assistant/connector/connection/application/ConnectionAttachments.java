@@ -142,6 +142,12 @@ public class ConnectionAttachments {
     }
 
 
+    /** 사용자가 직접 떼어 독립 기능 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 서버는 이 연결을 저절로 붙이지 않는다. */
+    public Optional<Agent> detachedByOwner(CurrentUser user, String connectorId) {
+        return specialists.detachedByOwner(user, connectorId);
+    }
+
+
     /** 서버가 기본 비서에 붙여 두는 플러그인인가. 카탈로그에서 빠진 플러그인은 다시 붙이지 않으므로 거짓이다. */
     public boolean keptOnPrimary(String connectorId) {
         return manifests.find(connectorId).filter(manifest -> !manifest.needsShell()).isPresent();

@@ -125,25 +125,29 @@ class ConnectorConnectionTest {
 
 
     @Test
-    @DisplayName("끊을 때 떨어진 에이전트는 JSON 왕복 뒤에도 만든 에이전트가 앞, 나머지는 최근 순서로 남고, 직접 뗀 에이전트는 빠진다")
+    @DisplayName("원래 에이전트와 사용자가 직접 뗀 기록은 JSON 왕복 뒤에도 남고, 연결을 끊으면 직접 뗀 기록만 지워진다")
     void remembersAgentsAcrossReconnect() {
         ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
         ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);
         connection.connected(FIELDS, LATER);
 
         connection.agentMade(12L);
-        connection.leftByDisconnect(11L);
-        connection.leftByDisconnect(12L);
-        connection.leftByDisconnect(13L);
-        connection.leftByDisconnect(11L);
+        connection.detachedByOwner(11L);
+        assertThat(connection.homeAgent()).as("만든 에이전트가 원래 에이전트다").contains(12L);
+        assertThat(connection.detachedAgent()).contains(11L);
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(connection.fields()))).isEqualTo(connection.fields());
+        connection.connected(FIELDS, LATER);
+        assertThat(connection.detachedAgent()).as("끊지 않고 값만 다시 넣으면 남는다").contains(11L);
+
         connection.disconnected(LATER);
         connection.connected(FIELDS, LATER);
+        assertThat(connection.homeAgent()).contains(12L);
+        assertThat(connection.detachedAgent()).isEmpty();
 
-        assertThat(connection.formerAgents()).containsExactly(12L, 11L, 13L);
-        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(connection.fields()))).isEqualTo(connection.fields());
-
-        connection.detachedByOwner(12L);
-        assertThat(connection.formerAgents()).containsExactly(11L, 13L);
+        connection.agentDeleted(12L);
+        connection.leftByDisconnect(13L);
+        connection.leftByDisconnect(14L);
+        assertThat(connection.homeAgent()).as("원래 에이전트를 지우면 끊을 때 처음 떨어진 에이전트가 잇는다").contains(13L);
     }
 
 
@@ -153,11 +157,11 @@ class ConnectorConnectionTest {
         ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
         String empty = converter.convertToDatabaseColumn(new ConnectionFields(Map.of("scope", ""), Map.of()));
         ConnectionFields full = new ConnectionFields(
-            Map.of("scope", "x".repeat(ConnectorConnection.FIELDS_LENGTH - empty.length())), Map.of(), ConnectionAuth.MANUAL, List.of(11L), 11L);
+            Map.of("scope", "x".repeat(ConnectorConnection.FIELDS_LENGTH - empty.length())), Map.of(), ConnectionAuth.MANUAL, 11L, 11L);
 
         String stored = converter.convertToDatabaseColumn(full);
 
-        assertThat(stored).hasSize(ConnectorConnection.FIELDS_LENGTH).doesNotContain("formerAgents", "madeAgent");
+        assertThat(stored).hasSize(ConnectorConnection.FIELDS_LENGTH).doesNotContain("homeAgent", "detachedAgent");
     }
 
 

@@ -5,14 +5,11 @@ import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -30,8 +27,8 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
     private static final String METHOD = "method";
     private static final String PROVIDER = "provider";
     private static final String RECONNECT_REQUIRED = "reconnectRequired";
-    private static final String FORMER_AGENTS = "formerAgents";
-    private static final String MADE_AGENT = "madeAgent";
+    private static final String HOME_AGENT = "homeAgent";
+    private static final String DETACHED_AGENT = "detachedAgent";
 
 
     @Override
@@ -49,15 +46,14 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
             root.putObject(AUTH).put(METHOD, "manual").put(RECONNECT_REQUIRED, true);
         }
         String column = MAPPER.writeValueAsString(root);
-        if (fields.formerAgents().isEmpty() && fields.madeAgent() == null) {
+        if (fields.homeAgent() == null && fields.detachedAgent() == null) {
             return column;
         }
-        if (!fields.formerAgents().isEmpty()) {
-            ArrayNode former = root.putArray(FORMER_AGENTS);
-            fields.formerAgents().forEach(former::add);
+        if (fields.homeAgent() != null) {
+            root.put(HOME_AGENT, fields.homeAgent());
         }
-        if (fields.madeAgent() != null) {
-            root.put(MADE_AGENT, fields.madeAgent());
+        if (fields.detachedAgent() != null) {
+            root.put(DETACHED_AGENT, fields.detachedAgent());
         }
         String remembered = MAPPER.writeValueAsString(root);
         // 칸 값이 이미 열을 채웠으면 붙었던 에이전트의 기록을 버린다. 그 기록 때문에 연결을 저장하지 못하면 안 된다.
@@ -73,7 +69,7 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
         try {
             JsonNode root = MAPPER.readTree(column);
             return new ConnectionFields(texts(root.get(VALUES)), texts(root.get(SECRET_PREFIXES)), auth(root.get(AUTH)),
-                numbers(root.get(FORMER_AGENTS)), root.hasNonNull(MADE_AGENT) ? root.get(MADE_AGENT).longValue() : null);
+                number(root.get(HOME_AGENT)), number(root.get(DETACHED_AGENT)));
         } catch (JacksonException ex) {
             // 열의 원문에는 사용자가 넣은 값이 있으므로 예외에 싣지 않는다.
             throw new IllegalStateException("connector_connection.fields is not valid JSON");
@@ -97,16 +93,8 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
     }
 
 
-    private static List<Long> numbers(JsonNode node) {
-        List<Long> result = new ArrayList<>();
-        if (node == null || node.isNull()) {
-            return result;
-        }
-        if (!node.isArray()) {
-            throw new IllegalStateException("connector_connection.fields.formerAgents has an unexpected shape");
-        }
-        node.forEach(value -> result.add(value.longValue()));
-        return result;
+    private static Long number(JsonNode node) {
+        return node == null || node.isNull() ? null : node.longValue();
     }
 
 

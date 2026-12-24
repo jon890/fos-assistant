@@ -107,6 +107,37 @@ class ConnectorListingsTest {
 
 
     @Test
+    @DisplayName("첫 설치가 한 번 실패해 반영 실패 표시가 있어도, 기본 비서에 다시 붙여 볼 횟수가 남았으면 기다리는 중으로 준다")
+    void failedFirstInstallStillWaitsWhileRetriesRemain() {
+        primary();
+        when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.READY, true,
+            List.of(new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, true, false, List.of(), true)))));
+
+        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "pending").doesNotContainKey("reason");
+
+        when(attachments.stopped(OWNER, "calendar"))
+            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
+        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "stopped").containsKey("reason");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 직접 뗀 독립 기능은 멈춤이 아니라 안 붙음이고, 뗀 에이전트의 이름과 다시 붙이는 화면을 준다")
+    void ownerDetachedShellPluginPointsToItsAgent() {
+        primary();
+        Agent detached = Agent.of("career-agent", "커리어 담당", "profile", "http://hermes.invalid", CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER.id());
+        when(attachments.detachedByOwner(OWNER, "career")).thenReturn(Optional.of(detached));
+        when(connections.catalog(OWNER)).thenReturn(List.of(shell("career", List.of())));
+
+        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+
+        assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/career-agent");
+        assertThat((String)item.get("reason")).contains("커리어 담당", "직접 뗐다").doesNotContain("붙이지 못했다");
+    }
+
+
+    @Test
     @DisplayName("비서가 아닌 에이전트에는 저절로 붙지 않으므로 기다리는 중이라고 하지 않고, 설치가 끊긴 줄은 멈춤으로 준다")
     void otherAgentNeverWaitsForAutomaticAttach() {
         agent(AgentVisibility.PRIVATE, OWNER.id());
