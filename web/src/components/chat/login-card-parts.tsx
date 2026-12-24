@@ -12,9 +12,9 @@ import { ServiceIcon } from "./service-icon";
  * 모양은 docs/features/browser/in-chat-login/design.md 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  */
 
-/** 서비스 색 단추다. 로그인, 확인, 로그인을 마쳤어요처럼 카드의 주 단추에 쓴다. */
+/** 서비스 색 단추다. 로그인, 확인, 로그인을 마쳤어요처럼 카드의 주 단추에 쓴다. 긴 도메인이 들어가면 줄을 바꾼다. */
 export const BRAND_BUTTON =
-  "h-12 w-full rounded-xl bg-(--mark) text-base font-bold text-(--mark-fg) hover:bg-(--mark) hover:brightness-95 active:bg-(--mark) focus-visible:ring-(--mark-ring)/40";
+  "h-auto min-h-12 w-full rounded-xl py-2 whitespace-normal wrap-anywhere bg-(--mark) text-base font-bold text-(--mark-fg) hover:bg-(--mark) hover:brightness-95 active:bg-(--mark) focus-visible:ring-(--mark-ring)/40";
 
 /** 카드의 큰 보조 단추다. 간편 로그인과 승인 화면의 단추에 쓴다. */
 export const LARGE_OUTLINE =
@@ -40,7 +40,7 @@ function IconTile({
   );
 }
 
-/** 펼친 카드의 머리 띠다. 서비스 색 바탕에 아이콘, 제목, 작은 줄을 둔다. */
+/** 펼친 카드의 머리 띠다. 서비스 색 바탕에 아이콘, 제목, 작은 줄을 둔다. 제목은 도메인의 끝이 가려지지 않게 자르지 않고 줄을 바꾼다. */
 export function LoginBand({
   mark,
   title,
@@ -57,7 +57,7 @@ export function LoginBand({
     >
       <IconTile mark={mark} />
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-lg font-bold">{title}</h3>
+        <h3 className="text-lg font-bold wrap-anywhere">{title}</h3>
         {sub ? <p className="truncate text-sm opacity-90">{sub}</p> : null}
       </div>
     </div>
@@ -90,7 +90,7 @@ export function LoginCollapsed({
       >
         <IconTile mark={mark} className="size-12" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-lg font-bold">{title}</span>
+          <span className="block text-lg font-bold wrap-anywhere">{title}</span>
           <span className="block truncate text-sm opacity-90">{sub}</span>
         </span>
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card/25">
@@ -145,7 +145,7 @@ export function LoginLine({
         <ServiceIcon mark={mark} className="size-8" />
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-base font-bold">{title}</p>
+        <p className="text-base font-bold wrap-anywhere">{title}</p>
         {sub ? (
           <p
             data-testid="login-card-text"

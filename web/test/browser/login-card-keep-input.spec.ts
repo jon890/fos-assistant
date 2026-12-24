@@ -164,3 +164,55 @@ test("카드가 자리를 옮기며 로그인 사이트가 바뀌면 비밀번�
     expect(posts).toEqual([]);
   });
 });
+
+test("도메인이 긴 사이트의 로그인 카드는 맡긴 일 카드 안에서 틀을 넘지 않고 도메인 끝까지 보인다 @both", async ({
+  page,
+}) => {
+  const site = "haneulsijang-online-grocery-mall.co.kr";
+  const { card, inTask, scene, reread } = await openCard(page, {
+    ...STATE,
+    site,
+    siteName: site,
+  });
+  scene.attached = true;
+  await reread();
+  await expect(inTask).toHaveCount(1);
+
+  const fits = async () => {
+    const frame = await page.getByTestId("task-card").boundingBox();
+    const box = await card.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(frame!.x + frame!.width);
+    expect(
+      await page
+        .getByTestId("message-scroll")
+        .evaluate((element) => element.scrollWidth - element.clientWidth),
+    ).toBe(0);
+  };
+  /** 글이 말줄임으로 잘리지 않았는지 본다. */
+  const whole = async (title: Locator) => {
+    await expect(title).toContainText(site);
+    expect(
+      await title.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  };
+
+  await test.step("펼친 카드", async () => {
+    await fits();
+    await whole(card.getByRole("heading"));
+    await whole(card.getByRole("button", { name: site }));
+  });
+  if (narrow(page))
+    await test.step("전체 화면 입력창", async () => {
+      const sheet = await openSheet(page, card, "아이디");
+      await whole(sheet.getByRole("heading"));
+      await sheet.getByRole("button", { name: "닫기" }).click();
+    });
+  await test.step("새로 열어 접힌 카드", async () => {
+    await page.reload();
+    await expect(card).toHaveAttribute("data-expanded", "false");
+    await fits();
+    await whole(card.getByText(`${site} 로그인하기`));
+  });
+});
