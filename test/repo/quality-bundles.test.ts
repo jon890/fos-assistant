@@ -208,3 +208,19 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
     );
   }
 });
+
+test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결 기록을 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
+  const { questions } = readJson<Bundle>(
+    "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+  );
+  for (const question of questions) {
+    assert.equal(question.local, true, question.id);
+    const banned = listOf(question, "noTools").join(" ");
+    assert.match(banned, /prepare_trade/, question.id);
+    assert.match(banned, /record_trades/, question.id);
+    const confirmed = question.turns.some((turn) =>
+      /등록해 줘/.test(turn.text),
+    );
+    assert.equal(/submit_proposals/.test(banned), !confirmed, question.id);
+  }
+});
