@@ -426,7 +426,22 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("인증 탭을 끝내 닫지 못하면 카드가 차례를 쥘 수 있는 10분까지만 다시 닫고, 카드를 닫을 때 한 번 더 닫는다")
+    @DisplayName("닫지 못한 인증 탭은 10분 안에 카드를 닫으면 칸을 비우고 닫기를 한 번 더 한다")
+    void closesAuthTabAgainWhenCardClosesWithinLifetime() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false);
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        auths.expire();
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+
+        auths.end(key, false);
+
+        verify(screens, times(2)).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("인증 탭을 닫지 못한 채 카드가 차례를 쥘 수 있는 10분이 지나면, 다음 일이 그 탭을 쓸 수 있어 점검 때도 카드를 닫을 때도 칸을 비우거나 닫지 않는다")
     void stopsClosingAuthTabAfterLifetime() {
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false);
         submitUnsure();
@@ -434,12 +449,9 @@ class SimpleAuthsTest {
         auths.expire();
         now = now.plus(Duration.ofMinutes(5));
         auths.expire();
-        auths.expire();
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
-
         auths.end(key, false);
 
-        verify(screens, times(2)).clearAndClose(eq(browser(OWNER)), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
     }
 
 

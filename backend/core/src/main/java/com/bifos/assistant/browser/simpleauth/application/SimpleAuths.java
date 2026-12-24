@@ -466,8 +466,16 @@ public class SimpleAuths {
     }
 
 
-    /** 닫힌 것을 확인하지 못한 인증 탭을 다시 닫는다. 잠금을 쥔 쪽이 부른다. 던지지 않는다. */
+    /**
+     * 닫힌 것을 확인하지 못한 인증 탭의 칸을 비우고 다시 닫는다. 카드가 차례를 쥘 수 있는 {@link #LIFETIME} 이 지나면 다음 일이 그 탭을 쓰고 있을 수 있어
+     * 건드리지 않는다. 잠금을 쥔 쪽이 부른다. 던지지 않는다.
+     *
+     * @return 이번에 닫았는가
+     */
     private boolean closeAgain(Entry entry) {
+        if (entry.unclosed == null || !entry.retainedAt.plus(LIFETIME).isAfter(clock.instant())) {
+            return false;
+        }
         try {
             if (screens.clearAndClose(entry.browserKey, entry.unclosed)) {
                 entry.unclosed = null;
@@ -545,9 +553,7 @@ public class SimpleAuths {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
                 expire(entry);
             }
-            if (entry.unclosed != null) {
-                closeAgain(entry);
-            }
+            closeAgain(entry);
         } finally {
             entry.wipe();
             entry.lock.unlock();
@@ -574,7 +580,7 @@ public class SimpleAuths {
                 } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
                     // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
                     entries.remove(key, entry);
-                } else if (entry.unclosed != null && entry.retainedAt.plus(LIFETIME).isAfter(now) && closeAgain(entry)) {
+                } else if (closeAgain(entry)) {
                     freed.add(entry.userId);
                 }
             } finally {
