@@ -78,6 +78,7 @@ from .env import _check_env_update
 from .skill_list import _with_skill_owners
 from .profiles import (
     _check_profile_create,
+    _disable_credential_copy,
     _check_skill_toggle,
     _check_skills_list,
     _delete_check,
@@ -251,6 +252,7 @@ def _install_gate() -> bool:
             before = _profile_names()
             if before is None:
                 return _rejected("profile 목록을 읽지 못해 만들지 않았다", 500)
+            await _disable_credential_copy(request)
 
         try:
             response = await call_next(request)

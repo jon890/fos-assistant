@@ -106,14 +106,14 @@ v0.21.0 의 `hermes_cli/web_routers/profiles.py` 와 `hermes_cli/web_models.py` 
 
 본문은 `name` 하나가 필수이고 나머지는 선택이다.
 `clone_from`, `clone_all`, `no_skills`, `description`, `provider`, `model`,
-`mcp_servers`, `keep_skills`, `hub_skills` 를 받는다.
+`mcp_servers`, `keep_skills`, `hub_skills`, `mirror_credentials` 를 받는다.
 핸들러는 `hermes_cli/profiles.py` 의 `create_profile` 을 부른다.
 
 `clone_from` 없이 만들면 아래를 한다.
 
 - profile 디렉터리와 하위 디렉터리를 만든다
-- `config.yaml` 에 기본 모델 설정을 쓴다
-- `.env` 를 주석 세 줄만 담아 mode 600 으로 만든다
+- `mirror_credentials` 가 참(기본값)이면 대시보드 profile 의 `.env`, 음성 설정, 기본 모델을 복사한다. `.env` 는 통째로 복사한 뒤 메신저 채널과 API server 이름만 뺀다
+- `mirror_credentials` 가 거짓이면 `.env` 에 주석만 두고 기본 모델을 쓰지 않는다. 공용 로그인은 두 경우 모두 루트의 `auth.json` 을 읽는다
 - `SOUL.md` 에 기본 내용을 쓴다
 - 번들 스킬을 심는다. `no_skills` 를 true 로 주면 건너뛴다
 - 이름이 겹치지 않으면 실행 wrapper 를 만든다
@@ -122,6 +122,11 @@ v0.21.0 의 `hermes_cli/web_routers/profiles.py` 와 `hermes_cli/web_models.py` 
 **Control Plane 은 `no_skills` 를 true 로 보낸다.**
 번들 스킬이 심기고 `skills` toolset 이 열리면 그 설명이 입력에 실린다.
 그 profile 이 쓰는 스킬은 ["스킬을 profile 에 붙이는 방법"](skills.md#스킬을-profile-에-붙이는-방법) 대로 따로 붙인다.
+
+**dashboard plugin 은 `mirror_credentials: false` 를 넣는다.**
+Control Plane 이 보내는 본문은 그대로이고 plugin 이 처리기에 넘기기 직전에 더한다. 기본 모델은 설정 틀이 직접 쓴다.
+함께 써야 하는 key 만 운영 허용 목록에 이름으로 적는다([운영 값](../../README.md)). 기본은 비어 있다.
+v0.23.6 과 v1.0.8 의 소스로 확인했다. 이미 만든 profile 에 복사된 key 는 이 변경으로 지워지지 않는다.
 
 **CLI 의 `--no-alias` 에 해당하는 본문 필드가 없다.**
 API 로 만들면 wrapper 가 함께 생긴다.
@@ -164,7 +169,7 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 | --- | --- |
 | 생성된 profile 판별 | `hermes_cli.profiles.list_profile_names` 의 생성 전후 차이 |
 | profile 문맥 선택 | `hermes_constants.set_hermes_home_override` 와 `reset_hermes_home_override`. 대시보드 `_profile_scope` 와 같은 방식 |
-| 설정 저장 | `hermes_cli.config.save_config`. 원래 `model` 블록을 남기고 나머지 설정에 template 을 적용한다 |
+| 설정 저장 | `hermes_cli.config.save_config`. 기본 모델을 포함해 template 을 그대로 쓴다 |
 | 실제 API 도구 계산 | `hermes_cli.tools_config._get_platform_tools(config, "api_server")` |
 | 실패한 생성 정리 | `hermes_cli.profiles.delete_profile(name, yes=True)` |
 
@@ -172,8 +177,8 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 단계별 세부와 금지 toolset 목록은 `hermes/plugins/dashboard-profile-api/profiles.py` 가 갖는다.
 
 1. 생성 전 목록을 읽는다. 읽지 못하면 생성 처리기를 부르지 않고 500 을 돌려준다.
-2. 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
-3. 새 이름이 정확히 하나인지 확인한다.
+2. 본문에 `mirror_credentials: false` 를 넣고 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
+3. 새 이름이 정확히 하나이고 그 profile 에 복사된 key 나 로그인 파일이 없는지 확인한다.
 4. 그 profile 문맥에서 본문의 MCP 토큰을 `.env` 에 쓴 뒤 설정 template 과 `.no-bundled-skills` 표식, profile plugin 을 쓴다.
 5. `_get_platform_tools` 로 계산해 금지 toolset 이 없는지 확인한 뒤 관리 표식을 쓴다.
 6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다.
