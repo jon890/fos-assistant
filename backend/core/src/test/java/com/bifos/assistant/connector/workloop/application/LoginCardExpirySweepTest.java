@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,6 +19,7 @@ import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
@@ -46,8 +48,10 @@ class LoginCardExpirySweepTest {
     private final ReloginGate gate = mock(ReloginGate.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final Subtasks subtasks = mock(Subtasks.class);
+    private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);
+    private final HandoffLogins logins = mock(HandoffLogins.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
-        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks, cardKeys());
+        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys());
 
 
     @Test
@@ -111,6 +115,93 @@ class LoginCardExpirySweepTest {
 
         verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
         verifyNoExpirySideEffects();
+    }
+
+
+    @Test
+    @DisplayName("다시 찾기를 누른 일의 로그인 카드는 수명이 남아도 새 검색이 대신한 것으로 닫고, 맡긴 일을 시간 지남으로 끝내지 않는다")
+    void retriedCardIsSuperseded() {
+        ConnectorAction action = action(NOW.minusSeconds(60));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.retried(action)).thenReturn(true);
+        transactionRunsImmediately();
+
+        sweep.closeRetried(action);
+
+        verify(closer).finishClosed(action, true, HandoffOutcome.SUPERSEDED);
+        verify(expirations, never()).expire(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 값을 내는 중이면 다시 찾기를 눌러도 닫지 않고 다음 점검으로 미룬다")
+    void retriedCardWaitsForRunningLogin() {
+        ConnectorAction action = action(NOW.minusSeconds(60));
+        when(gate.enterExpiry(action.userId())).thenReturn(false);
+        when(expirations.retried(action)).thenReturn(true);
+
+        sweep.closeRetried(action);
+
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verifyNoExpirySideEffects();
+    }
+
+
+    @Test
+    @DisplayName("로그인 값을 내 접힌 카드의 결과를 따라가는 동안에는 다시 찾기를 눌러도 닫지 않고, 카드가 펼쳐진 다음 점검에서 닫는다")
+    void retriedCardWaitsForFollowedLogin() {
+        ConnectorAction action = action(NOW.minusSeconds(60));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.retried(action)).thenReturn(true);
+        when(finishes.inProgress(browser(action.userId()), action.publicId())).thenReturn(true);
+        transactionRunsImmediately();
+
+        sweep.closeRetried(action);
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verifyNoExpirySideEffects();
+
+        when(finishes.inProgress(browser(action.userId()), action.publicId())).thenReturn(false);
+        sweep.closeRetried(action);
+        verify(closer).finishClosed(action, true, HandoffOutcome.SUPERSEDED);
+    }
+
+
+    @Test
+    @DisplayName("점검하는 사이 로그인이 끝나면 다시 찾기를 눌렀어도 대신한 것으로 닫지 않고, 다음 점검에서 마친 것으로 닫는다")
+    void retriedCardFinishedDuringSweepIsKept() {
+        ConnectorAction action = action(NOW.minusSeconds(60));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.retried(action)).thenReturn(true);
+        when(finishes.loggedIn(browser(action.userId()), action.publicId())).thenReturn(false, true);
+        transactionRunsImmediately();
+
+        sweep.closeRetried(action);
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verify(logins, never()).closeFinished(any(), any());
+
+        sweep.closeRetried(action);
+        verify(logins).closeFinished(action.publicId(), action.userId());
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인을 이미 마친 카드는 다시 찾기를 눌러도 대신하지 않고 마친 것으로 닫는다")
+    void retriedCardWithConfirmedLoginFinishes() {
+        ConnectorAction action = action(NOW.minusSeconds(60));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(action.loginDispatch()).thenReturn("CONFIRMED");
+        when(expirations.retried(action)).thenReturn(true);
+
+        sweep.closeRetried(action);
+
+        verify(logins).closeFinished(action.publicId(), action.userId());
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
     }
 
 

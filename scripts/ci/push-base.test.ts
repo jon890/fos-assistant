@@ -21,7 +21,7 @@ test("main push 의 마이그레이션 검사는 이 기준을 쓰고, unit job 
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   const unit = ci.slice(
     ci.indexOf("\n  unit:\n"),
-    ci.indexOf("\n  bun-audit:\n"),
+    ci.indexOf("\n  quality:\n"),
   );
   assert.match(
     unit,
