@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -27,7 +29,7 @@ class StoppedWorkReadsTest {
     private final ConnectorHandoffs handoffs = mock(ConnectorHandoffs.class);
     private final BrowserLeftTabs tabs = mock(BrowserLeftTabs.class);
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
-    private final HandoffSiteNames siteNames = new HandoffSiteNames(handoffs, tabs, displays);
+    private final HandoffSiteNames siteNames = new HandoffSiteNames(handoffs, tabs, cardKeys(), displays);
     private final StoppedWorkReads reads = new StoppedWorkReads(mock(DelegatedTaskCards.class), actions, siteNames, handoffs,
         mock(HandoffButtons.class));
 
@@ -59,7 +61,7 @@ class StoppedWorkReadsTest {
         when(action.userId()).thenReturn(1L);
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT));
-        when(tabs.url(1L, "TAB1", AT)).thenReturn(Optional.of(url));
+        when(tabs.url(browser(1L), "TAB1", AT)).thenReturn(Optional.of(url));
         when(displays.name(any(ConnectorAction.class), any(), any())).thenReturn(INSTRUCTION);
         when(actions.findByPublicId(id)).thenReturn(Optional.of(action));
         assertThat(siteNames.shown(action)).as("알림 줄에는 공개 이름이 보인다").startsWith(INSTRUCTION);

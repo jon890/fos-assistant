@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -13,12 +14,15 @@ import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class WorkPlans {
+public class WorkPlans implements PlanEditTargets {
 
     static final String STARTED = "이미 시작한 계획이다. 진행 중인 일은 preview 없이 work_id 로 고친다";
     static final String EXPIRED = "24시간이 지나 접힌 계획이다. work_id 없이 새 계획으로 보인다";
@@ -103,6 +107,25 @@ public class WorkPlans {
             return Optional.of(EXPIRED);
         }
         return openPlace(user, first) ? Optional.empty() : Optional.of(NOT_OPEN);
+    }
+
+
+    /**
+     * 시작했거나 접힌 계획도 받는다. 화면은 도는 계획에도 「고칠게요」 를 두고, 누른 뒤 상태가 바뀔 수도 있다. 고칠 수 있는지는 비서가 부르는 도구가
+     * {@link #closedReason} 으로 다시 보고 다음에 할 일을 알려 준다.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public void requirePlan(CurrentUser user, Long conversationId, Long workId) {
+        if (workId == null) {
+            return;
+        }
+        boolean own = subtasks.findByWorkIdOrderBySeqAsc(workId).stream()
+            .anyMatch(row -> row.plannedAt() != null && Objects.equals(row.userId(), user.id())
+                && Objects.equals(row.conversationId(), conversationId));
+        if (!own) {
+            throw new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not have the plan");
+        }
     }
 
 

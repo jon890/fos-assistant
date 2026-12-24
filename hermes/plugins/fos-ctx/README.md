@@ -438,6 +438,8 @@ Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API �
 
 **같은 요청 ID 는 한 번만 보낸다.** 순번은 턴 안에서 처음 본 요청 ID 마다 하나다. `on_session_end` 는 그 턴에서 본 고유 응답 수를 예상 수로 보낸다. 보내기에 성공한 수가 아니다. 제목 만들기, 압축 같은 보조 호출과 실패한 요청 시도는 이 hook 에 오지 않는다.
 
+**되돌아보기의 호출은 보내지 않는다.** Hermes 는 답을 끝낸 뒤 같은 session 으로 대화를 돌아보는 턴을 혼자 돌린다. 사용자가 시킨 답이 아니라서 답의 금액과 하루 한도에 넣지 않는다(사용자 결정 2026-12-24). `agent.turn_facade.detached_fork_origin()` 이 `background_review` 인 턴은 왕복과 종료 표식, 평가 집계를 모두 건너뛴다. 이 턴은 [profile 설정으로 끈다](../../docs/contract/settings-api.md#대화-뒤의-되돌아보기). 설정을 읽지 못하면 Hermes 가 켜므로 건너뛰기는 그대로 둔다.
+
 **session 은 실제로 모델을 부른 session 이다.** 최상위 턴은 루트 session 이고, 압축으로 session 이 바뀌어도 원래 루트를 쓴다. Hermes 내장 하위 에이전트는 루트와 자기 session 을 보낸다. 루트는 hook 안에서 정하고 서명도 hook 안에서 붙인다.
 
 | 칸 | 값 |
