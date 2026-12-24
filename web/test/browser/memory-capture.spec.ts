@@ -1,6 +1,10 @@
 import { expect, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
+import {
+  clickAndWaitForResponse,
+  seedTaskKnowledge,
+  seedTaskProposal,
+} from "./helpers.ts";
 import {
   cleanupMemories,
   createMemory,
@@ -96,36 +100,116 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다 @both", async ({
+test("답 아래 기억 기록은 저장과 합침을 한 줄로 보이고 되돌릴 수 있을 때만 되돌리기를 둔다 @both", async ({
   page,
-}) => {
-  const { state } = await open(
-    page,
-    "맡긴 기억 기록 검사 하나",
-    [capture(0)],
-    true,
-  );
-  const undone: string[] = [];
-  await page.route("**/api/memory-captures/*/undo", (route: Route) => {
-    undone.push(route.request().url());
-    state.captures = [];
-    return route.fulfill({ status: 204 });
+}, testInfo) => {
+  await test.step("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다", async () => {
+    const { state } = await open(
+      page,
+      "맡긴 기억 기록 검사 하나",
+      [capture(0)],
+      true,
+    );
+    const undone: string[] = [];
+    await page.route("**/api/memory-captures/*/undo", (route: Route) => {
+      undone.push(route.request().url());
+      state.captures = [];
+      return route.fulfill({ status: 204 });
+    });
+
+    const row = page.getByTestId("memory-capture");
+    await expect(row).toHaveAttribute("data-kind", "CREATED");
+    await expect(row).toHaveAttribute("data-status", "ACCEPTED");
+    await expect(row).toContainText("기억했어요: 좋아하는 과일");
+    await expect(page.getByTestId("memory-capture-content")).toContainText(
+      "사과를 좋아해요.",
+    );
+    // 기록은 답보다 늦게 읽혀 들어오지만 맨 아래 따라가기가 그 줄까지 내려간다.
+    await expect(row).toBeInViewport();
+    await page.getByTestId("memory-capture-undo").click();
+
+    await expect(page.getByTestId("memory-captures")).toHaveCount(0);
+    expect(undone).toHaveLength(1);
+    expect(undone[0]).toMatch(/\/api\/memory-captures\/1\/undo$/);
   });
 
-  const row = page.getByTestId("memory-capture");
-  await expect(row).toHaveAttribute("data-kind", "CREATED");
-  await expect(row).toHaveAttribute("data-status", "ACCEPTED");
-  await expect(row).toContainText("기억했어요: 좋아하는 과일");
-  await expect(page.getByTestId("memory-capture-content")).toContainText(
-    "사과를 좋아해요.",
-  );
-  // 기록은 답보다 늦게 읽혀 들어오지만 맨 아래 따라가기가 그 줄까지 내려간다.
-  await expect(row).toBeInViewport();
-  await page.getByTestId("memory-capture-undo").click();
+  await test.step("지식 문서를 고친 줄은 본문 없이 한 줄과 기억에서 보기 링크, 되돌리기만 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, "기억 기록 검사 지식 고침", [
+      capture(0, {
+        kind: "UPDATED",
+        document: true,
+        title: "아침 브리핑 편성표",
+        content: "## 평일\n- 일정을 먼저 알린다",
+      }),
+    ]);
 
-  await expect(page.getByTestId("memory-captures")).toHaveCount(0);
-  expect(undone).toHaveLength(1);
-  expect(undone[0]).toMatch(/\/api\/memory-captures\/1\/undo$/);
+    const row = page.getByTestId("memory-capture");
+    await expect(row).toContainText("지식을 고쳤어요: 아침 브리핑 편성표");
+    await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
+    await expect(row).not.toContainText("일정을 먼저 알린다");
+    await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-undo")).toBeVisible();
+    const link = page.getByTestId("memory-capture-open");
+    await expect(link).toHaveText("기억에서 보기");
+    await expect(link).toHaveAttribute("href", "/memory?memory=101");
+  });
+
+  await test.step("남은 제안의 기록은 그리지 않고 받아들이기와 거절 단추도 없다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // 받아들이기와 거절은 없어졌고 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
+    await open(page, "기억 기록 검사 남은 제안", [
+      capture(0, { kind: "PROPOSED", status: "PROPOSED", externalRead: true }),
+    ]);
+
+    await expect(page.getByTestId("memory-captures")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-accept")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-reject")).toHaveCount(0);
+  });
+
+  await test.step("합친 기록 줄은 합친 수와 옛 제목을 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, "기억 기록 검사 합치기", [
+      capture(0, {
+        replacedTitles: ["첫째날 산책 메모", "둘째날 산책 메모"],
+      }),
+    ]);
+
+    const replaced = page.getByTestId("memory-capture-replaced");
+    await expect(replaced).toHaveCount(1);
+    await expect(replaced).toContainText("2개를 합쳤어요");
+    await expect(replaced).toContainText("첫째날 산책 메모");
+    await expect(replaced).toContainText("둘째날 산책 메모");
+  });
+
+  await test.step("되돌리기 시간이 끝난 합친 기록 줄은 되돌리기를 보이지 않는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, "기억 기록 검사 확정된 합치기", [
+      capture(0, { replacedTitles: ["첫째날 산책 메모"], undoable: false }),
+    ]);
+
+    await expect(page.getByTestId("memory-capture-replaced")).toContainText(
+      "1개를 합쳤어요",
+    );
+    await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
+  });
+
+  await test.step("합치기가 아닌 기록 줄은 합친 제목을 보이지 않는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, "기억 기록 검사 합치기 아님", [
+      capture(0, { replacedTitles: [] }),
+    ]);
+
+    await expect(page.getByTestId("memory-capture")).toContainText(
+      "기억했어요",
+    );
+    await expect(page.getByTestId("memory-capture-replaced")).toHaveCount(0);
+  });
 });
 
 test("카드에서 고쳐 저장하면 기억이 바뀌고 카드에 새 본문이 보인다", async ({
@@ -244,163 +328,91 @@ test("카드에서 고치는 사이 기억이 바뀌면 목록이 다시 읽혀�
   }
 });
 
-test("지식 문서를 고친 줄은 본문 없이 한 줄과 기억에서 보기 링크, 되돌리기만 보인다", async ({
+test("대화에서 지운 기록은 본문 없이 보이고 되돌리거나 되돌리지 못함을 알린다", async ({
   page,
 }) => {
-  await open(page, "기억 기록 검사 지식 고침", [
-    capture(0, {
-      kind: "UPDATED",
-      document: true,
-      title: "아침 브리핑 편성표",
-      content: "## 평일\n- 일정을 먼저 알린다",
-    }),
-  ]);
-
-  const row = page.getByTestId("memory-capture");
-  await expect(row).toContainText("지식을 고쳤어요: 아침 브리핑 편성표");
-  await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
-  await expect(row).not.toContainText("일정을 먼저 알린다");
-  await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
-  await expect(page.getByTestId("memory-capture-undo")).toBeVisible();
-  const link = page.getByTestId("memory-capture-open");
-  await expect(link).toHaveText("기억에서 보기");
-  await expect(link).toHaveAttribute("href", "/memory?memory=101");
-});
-
-test("남은 제안의 기록은 그리지 않고 받아들이기와 거절 단추도 없다", async ({
-  page,
-}) => {
-  // 받아들이기와 거절은 없어졌고 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
-  await open(page, "기억 기록 검사 남은 제안", [
-    capture(0, { kind: "PROPOSED", status: "PROPOSED", externalRead: true }),
-  ]);
-
-  await expect(page.getByTestId("memory-captures")).toHaveCount(0);
-  await expect(page.getByTestId("memory-capture-accept")).toHaveCount(0);
-  await expect(page.getByTestId("memory-capture-reject")).toHaveCount(0);
-});
-
-test("합친 기록 줄은 합친 수와 옛 제목을 보인다", async ({ page }) => {
-  await open(page, "기억 기록 검사 합치기", [
-    capture(0, {
-      replacedTitles: ["첫째날 산책 메모", "둘째날 산책 메모"],
-    }),
-  ]);
-
-  const replaced = page.getByTestId("memory-capture-replaced");
-  await expect(replaced).toHaveCount(1);
-  await expect(replaced).toContainText("2개를 합쳤어요");
-  await expect(replaced).toContainText("첫째날 산책 메모");
-  await expect(replaced).toContainText("둘째날 산책 메모");
-});
-
-test("되돌리기 시간이 끝난 합친 기록 줄은 되돌리기를 보이지 않는다", async ({
-  page,
-}) => {
-  await open(page, "기억 기록 검사 확정된 합치기", [
-    capture(0, { replacedTitles: ["첫째날 산책 메모"], undoable: false }),
-  ]);
-
-  await expect(page.getByTestId("memory-capture-replaced")).toContainText(
-    "1개를 합쳤어요",
-  );
-  await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
-});
-
-test("합치기가 아닌 기록 줄은 합친 제목을 보이지 않는다", async ({ page }) => {
-  await open(page, "기억 기록 검사 합치기 아님", [
-    capture(0, { replacedTitles: [] }),
-  ]);
-
-  await expect(page.getByTestId("memory-capture")).toContainText("기억했어요");
-  await expect(page.getByTestId("memory-capture-replaced")).toHaveCount(0);
-});
-
-test("대화에서 지운 기록은 본문 없는 지웠어요 줄과 되돌리기를 보이고 되돌리면 사라진다", async ({
-  page,
-}) => {
-  const forgotten = capture(0, {
-    kind: "FORGOTTEN",
-    status: "FORGOTTEN",
-    title: "매운 음식",
-    content: "",
-    undoable: true,
-  });
-  const { state } = await open(page, "지운 기억 기록 검사 하나", [forgotten]);
-  const undone: string[] = [];
-  await page.route("**/api/memory-captures/*/undo", (route: Route) => {
-    undone.push(route.request().url());
-    state.captures = [];
-    return route.fulfill({ status: 204 });
-  });
-
-  const row = page.getByTestId("memory-capture");
-  await expect(row).toHaveAttribute("data-kind", "FORGOTTEN");
-  await expect(row).toContainText("지웠어요: 매운 음식");
-  await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
-  await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
-  await page.getByTestId("memory-capture-undo").click();
-
-  await expect(page.getByTestId("memory-captures")).toHaveCount(0);
-  expect(undone).toHaveLength(1);
-});
-
-test("되돌릴 수 없는 지우기 기록은 되돌리기 없이 머리 글만 보인다", async ({
-  page,
-}) => {
-  await open(page, "지운 기억 기록 검사 둘", [
-    capture(0, {
-      kind: "FORGOTTEN",
-      status: "FORGOTTEN",
-      title: "",
-      content: "",
-      undoable: false,
-    }),
-    capture(0, {
-      id: 2,
-      memoryId: 102,
-      kind: "FORGOTTEN_PART",
-      status: "ACCEPTED",
-      title: "음식",
-      content: "",
-      undoable: false,
-    }),
-  ]);
-
-  const rows = page.getByTestId("memory-capture");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toHaveText("지웠어요");
-  await expect(rows.nth(1)).toContainText("기억 일부를 지웠어요: 음식");
-  await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
-});
-
-test("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안내를 보인다", async ({
-  page,
-}) => {
-  await open(page, "지운 기억 기록 검사 셋", [
-    capture(0, {
+  await test.step("대화에서 지운 기록은 본문 없는 지웠어요 줄과 되돌리기를 보이고 되돌리면 사라진다", async () => {
+    const forgotten = capture(0, {
       kind: "FORGOTTEN",
       status: "FORGOTTEN",
       title: "매운 음식",
       content: "",
       undoable: true,
-    }),
-  ]);
-  await page.route("**/api/memory-captures/*/undo", (route: Route) =>
-    route.fulfill({
-      status: 409,
-      json: {
-        code: "MEMORY_REVISION_CONFLICT",
-        message: "the forget can no longer be undone",
-      },
-    }),
-  );
+    });
+    const { state } = await open(page, "지운 기억 기록 검사 하나", [forgotten]);
+    const undone: string[] = [];
+    await page.route("**/api/memory-captures/*/undo", (route: Route) => {
+      undone.push(route.request().url());
+      state.captures = [];
+      return route.fulfill({ status: 204 });
+    });
 
-  await page.getByTestId("memory-capture-undo").click();
+    const row = page.getByTestId("memory-capture");
+    await expect(row).toHaveAttribute("data-kind", "FORGOTTEN");
+    await expect(row).toContainText("지웠어요: 매운 음식");
+    await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
+    await page.getByTestId("memory-capture-undo").click();
 
-  await expect(
-    page.getByTestId("memory-captures").getByRole("alert"),
-  ).toContainText("이제는 되돌릴 수 없어요.");
+    await expect(page.getByTestId("memory-captures")).toHaveCount(0);
+    expect(undone).toHaveLength(1);
+  });
+
+  await test.step("되돌릴 수 없는 지우기 기록은 되돌리기 없이 머리 글만 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, "지운 기억 기록 검사 둘", [
+      capture(0, {
+        kind: "FORGOTTEN",
+        status: "FORGOTTEN",
+        title: "",
+        content: "",
+        undoable: false,
+      }),
+      capture(0, {
+        id: 2,
+        memoryId: 102,
+        kind: "FORGOTTEN_PART",
+        status: "ACCEPTED",
+        title: "음식",
+        content: "",
+        undoable: false,
+      }),
+    ]);
+
+    const rows = page.getByTestId("memory-capture");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveText("지웠어요");
+    await expect(rows.nth(1)).toContainText("기억 일부를 지웠어요: 음식");
+    await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
+  });
+
+  await test.step("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안내를 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, "지운 기억 기록 검사 셋", [
+      capture(0, {
+        kind: "FORGOTTEN",
+        status: "FORGOTTEN",
+        title: "매운 음식",
+        content: "",
+        undoable: true,
+      }),
+    ]);
+    await page.route("**/api/memory-captures/*/undo", (route: Route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          code: "MEMORY_REVISION_CONFLICT",
+          message: "the forget can no longer be undone",
+        },
+      }),
+    );
+
+    await page.getByTestId("memory-capture-undo").click();
+
+    await expect(
+      page.getByTestId("memory-captures").getByRole("alert"),
+    ).toContainText("이제는 되돌릴 수 없어요.");
+  });
 });
 
 test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인한다", async ({
@@ -461,68 +473,109 @@ test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인
   }
 });
 
-test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 요령과 합친다", async ({
+test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두며 붙일 절이 없는 설정은 정리 후보에서 보관한다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
+  const { conversationId } = await createConversation(page, "내 설정 검사");
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const site = "example-org";
   const ids: number[] = [];
-  const entries = [
-    ["검색", "search", "검색 메뉴를 연다."],
-    ["상세", "details", "상세 메뉴를 연다."],
-    ["저장", "save", "저장 메뉴를 연다."],
-    ["이력", "history", "이력 메뉴를 연다."],
-  ] as const;
+  let proposalId: number | undefined;
   try {
-    for (const [title, section, content] of entries) {
-      const { conversationId } = await createConversation(
-        page,
-        `요령 정리 ${title}`,
-      );
-      ids.push(
-        await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content, {
-          site: "example-org",
-          section,
-        }),
-      );
-    }
+    const setting = await seedTaskKnowledge(
+      TEST_EMAIL,
+      conversationId,
+      "배송 방법",
+      "묶음 배송을 고른다",
+      { site, section: "search" },
+    );
+    ids.push(setting);
+    const unplaced = await seedTaskKnowledge(
+      TEST_EMAIL,
+      conversationId,
+      "없어진 절",
+      "알림을 받지 않는다",
+      { site: "naver-shopping", section: `gone-${suffix}` },
+    );
+    ids.push(unplaced);
+    proposalId = await seedTaskProposal(TEST_EMAIL, {
+      site,
+      section: "search",
+      content: `위쪽 메뉴에서 검색을 연다. ${suffix}`,
+    });
+
     await page.goto("/memory?knowledge");
+    await page
+      .getByRole("button", { name: "example.org", exact: true })
+      .click();
+    const item = page.locator(`#task-knowledge-${setting}`);
+    await expect(item.getByTestId("overlay-lines")).toContainText(
+      "배송 방법: 묶음 배송을 고른다",
+    );
+    await item.getByRole("button", { name: "고치기" }).click();
+    const first = item.getByRole("group", { name: "1번째 줄" });
+    await first.getByLabel("종류").selectOption({ label: "하지 않기" });
+    await first.getByLabel("고른 것").fill("https://example.org 를 연다");
+    const path = new RegExp(`^/api/task-knowledge/${setting}$`);
+    const save = item.getByRole("button", { name: "저장", exact: true });
+    const refused = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        path.test(new URL(response.url()).pathname),
+    );
+    await save.click();
+    expect((await refused).status()).toBe(400);
+    await expect(item.getByRole("alert")).toContainText("웹 주소");
+    await first.getByLabel("고른 것").fill("빠른 배송을 고르지 않는다");
+    await item.getByRole("button", { name: "줄 더하기" }).click();
+    await expect(save).toBeDisabled();
+    const second = item.getByRole("group", { name: "2번째 줄" });
+    await second.getByLabel("무엇에 관한 것").fill("정렬");
+    await second.getByLabel("고른 것").fill("최신순을 고른다");
+    const saved = await clickAndWaitForResponse(page, save, "PATCH", path);
+    expect(saved.status()).toBe(200);
+    const lines = item.getByTestId("overlay-lines").getByRole("listitem");
+    await expect(lines).toHaveCount(2);
+    await expect(lines.nth(0)).toContainText("하지 않기");
+    await expect(lines.nth(0)).toContainText("빠른 배송을 고르지 않는다");
+    await expect(lines.nth(1)).toContainText("정렬: 최신순을 고른다");
+
+    const proposal = page
+      .getByTestId("own-proposal")
+      .filter({ hasText: `위쪽 메뉴에서 검색을 연다. ${suffix}` });
+    await expect(proposal).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const withdrawn = await clickAndWaitForResponse(
+      page,
+      proposal.getByRole("button", { name: "거두기" }),
+      "DELETE",
+      new RegExp(`^/api/task-knowledge/proposals/${proposalId}$`),
+    );
+    expect(withdrawn.status()).toBe(204);
+    proposalId = undefined;
+    await expect(proposal).toHaveCount(0);
+
     const candidates = page.getByRole("region", {
       name: "정리 후보",
       exact: true,
     });
-    const keep = candidates.getByRole("button", { name: "검색", exact: true });
-    await keep.click();
-    const kept = await clickAndWaitForResponse(
+    await expect(candidates).toContainText("붙일 절이 없음");
+    await candidates
+      .getByRole("button", { name: "없어진 절", exact: true })
+      .click();
+    const orphan = page.locator(`#task-knowledge-${unplaced}`);
+    const archived = await clickAndWaitForResponse(
       page,
-      page.getByRole("button", { name: "그대로 두기" }),
+      orphan.getByRole("button", { name: "보관", exact: true }),
       "POST",
-      new RegExp(`^/api/task-knowledge/${ids[0]}/review$`),
+      new RegExp(`^/api/task-knowledge/${unplaced}/review$`),
     );
-    expect(kept.status()).toBe(204);
-    await expect(keep).toHaveCount(0);
-
-    await candidates.getByRole("button", { name: "상세", exact: true }).click();
-    await page.getByRole("button", { name: "다른 요령과 합치기" }).click();
-    await page
-      .getByRole("combobox", { name: "합친 본문을 남길 요령" })
-      .selectOption(String(ids[2]));
-    const content = "상세 화면에서 저장 메뉴를 연다.";
-    await page.getByRole("textbox", { name: "합쳐서 남길 내용" }).fill(content);
-    const merged = await clickAndWaitForResponse(
-      page,
-      page.getByRole("button", { name: "합치고 이 요령 보관" }),
-      "POST",
-      new RegExp(`^/api/task-knowledge/${ids[1]}/review$`),
-    );
-    expect(merged.status()).toBe(204);
-    const archived = page.locator(`#task-knowledge-${ids[1]}`);
-    await expect(archived.getByText("보관됨", { exact: true })).toBeVisible();
-    await expect(
-      candidates.getByRole("button", { name: "상세", exact: true }),
-    ).toHaveCount(0);
-    const target = page.locator(`#task-knowledge-${ids[2]}`);
-    await target.getByRole("button", { name: "저장", exact: true }).click();
-    await expect(target.getByText(content, { exact: true })).toBeVisible();
+    expect(archived.status()).toBe(204);
+    await expect(orphan.getByText("보관됨", { exact: true })).toBeVisible();
+    await expect(candidates).toHaveCount(0);
   } finally {
+    if (proposalId)
+      await page.request.delete(`/api/task-knowledge/proposals/${proposalId}`);
     for (const id of ids)
       await page.request.delete(`/api/task-knowledge/${id}`);
   }
