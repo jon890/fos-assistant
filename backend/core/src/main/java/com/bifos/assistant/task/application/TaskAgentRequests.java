@@ -86,7 +86,7 @@ public class TaskAgentRequests implements TaskRequests {
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.create(user, created);
+            TaskDetail detail = tasks.createWithStartText(user, created, input.startText());
             return done("created", user, detail.task().publicId());
         } catch (ApiException ex) {
             return failure(ex);
@@ -120,7 +120,12 @@ public class TaskAgentRequests implements TaskRequests {
                 task.missedPolicy(),
                 changes.notifyPolicy() == null ? task.notifyPolicy() : notifyOf(changes.notifyPolicy()),
                 task.modelTier());
-            tasks.update(user, taskId, edited, task.contentHash());
+            if (changes.startText() == null) {
+                tasks.update(user, taskId, edited, task.contentHash());
+            } else {
+                tasks.updateWithStartText(
+                    user, taskId, edited, task.contentHash(), changes.startText().isEmpty() ? null : changes.startText());
+            }
             return done("updated", user, taskId);
         });
     }

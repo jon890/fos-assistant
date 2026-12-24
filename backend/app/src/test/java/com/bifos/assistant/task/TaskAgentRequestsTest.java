@@ -132,7 +132,7 @@ class TaskAgentRequestsTest {
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
 
-        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null));
+        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null, null));
 
         assertThat(result.error()).isFalse();
         Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
@@ -170,7 +170,7 @@ class TaskAgentRequestsTest {
 
         TaskToolResult frequent = requests.create(owner, origin.id(), input("촘촘한 감시", "*/15 * * * *", null));
         TaskToolResult invalid = requests.create(owner, origin.id(), input("틀린 시각", "*/5 * * * *", null));
-        TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null));
+        TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null, null));
 
         assertThat(frequent.error()).isTrue();
         assertThat(frequent.body()).containsEntry("status", "daily_limit");
@@ -191,7 +191,7 @@ class TaskAgentRequestsTest {
         created.chooseModelTier(ModelTier.PRO);
         tasks.save(created);
 
-        TaskToolResult result = requests.update(owner, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never"));
+        TaskToolResult result = requests.update(owner, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null));
 
         assertThat(result.error()).isFalse();
         Task updated = only(owner);
@@ -316,7 +316,7 @@ class TaskAgentRequestsTest {
 
 
     private static TaskToolInput input(String title, String cron, String notify) {
-        return new TaskToolInput(title, title + " 를 확인해 알린다", cron, null, notify);
+        return new TaskToolInput(title, title + " 를 확인해 알린다", cron, null, notify, null);
     }
 
 
