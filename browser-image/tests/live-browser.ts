@@ -194,7 +194,10 @@ export class LiveBrowser {
     );
     this.dialogs!.bind(this.service);
     this.service.stderr!.on("data", (chunk) => (this.output += chunk));
-    (this.service.stdio[3] as NodeJS.WritableStream).end(this.key);
+    const key = this.service.stdio[3] as NodeJS.WritableStream;
+    // 열쇠를 읽기 전에 서비스를 끄면 pipe 가 끊긴다. 그 오류가 준비가 늦어 실패한 까닭을 가리지 않게 한다
+    key.on("error", () => {});
+    key.end(this.key);
   }
 
   /** 서비스 프로세스만 죽이고 다시 띄운다. 시작 프로세스와 Chromium 은 그대로다. */
