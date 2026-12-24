@@ -12,9 +12,9 @@ covers: `docs/features/admin/eval-screen-actions/spec.md`
 설계의 네 PR(#1693, #1704, #1710, #1733)과 인수 검증 지적 수정(#1737)이 모두 머지됐다.
 
 - 묶음 문항의 차례에 `actions` 로 단추 동작을 적는다. `before` 는 차례를 보내기 전, `after` 는 차례가 끝나거나 사람의 답을 기다리며 멈춘 뒤 돈다. 브라우저 가져오기만 `during` 으로 적어 그 차례의 비서 일이 브라우저를 쥔 도중에 누르고, 다른 때로 적으면 묶음 읽기가 멈춘다. 동작 종류와 부르는 서비스는 [설계](design.md) 의 "차례 동작" 이 갖는다
-- 실행기는 화면 단추와 같은 서버 서비스를 평가 사용자로 부른다. 할 일 확인 카드, 질문 카드 답하기, 실행하지 못한 승인의 닫기와 다시 시도, 내 파일로 가져오기, 정리 후보의 보관과 합치기, 브라우저 가져오기와 돌려주기, 부탁 카드의 "다 했어요" 가 있다
+- 실행기는 화면 단추와 같은 서버 서비스를 평가 사용자로 부른다. 할 일 확인 카드, 질문 카드 답하기, 실행하지 못한 승인의 닫기와 다시 시도, 내 파일로 가져오기, 정리 후보의 보관, 브라우저 가져오기와 돌려주기, 부탁 카드의 "다 했어요" 가 있다
 - 대상이 없거나 둘 이상이거나 서버가 거절하면 그 문항은 `ACTION_FAILED` 로 실패하고 묶음의 오류 수에 든다. 차례 도중 가져오기가 거절되면 기다림을 끝내고 서버의 오류 코드를 남긴다
-- 동작 뒤 상태(카드 상태, 같은 일 이어짐, 승인 확인과 새 승인, 가져온 파일의 출처, 요령 보관과 합치기, 브라우저 소유자, 부탁 카드 닫힘)를 기대 칸으로 판정한다. 동작 뒤 도구 성공은 마지막 동작 직전의 사건 번호 뒤만 센다
+- 동작 뒤 상태(카드 상태, 같은 일 이어짐, 승인 확인과 새 승인, 가져온 파일의 출처, 요령 보관, 브라우저 소유자, 부탁 카드 닫힘)를 기대 칸으로 판정한다. 동작 뒤 도구 성공은 마지막 동작 직전의 사건 번호 뒤만 센다
 - 문항이 만든 것(가져온 파일, 작업 폴더 파일, 준비한 요령, 사람이 쥔 브라우저)은 결과의 `made` 에 적고 문항이 끝나면 비운다. 작업 폴더 파일은 실행마다 다른 이름을 써서 다시 비우기가 다음 평가의 파일을 지우지 않는다
 - 대화 카드와 보드의 "다시 시도" 는 서버의 다시 시도 API 하나를 부르고, 평가 문항도 같은 서비스를 부른다. 화면 동작은 `web/test/browser/approval-retry.spec.ts` 가 본다
 
@@ -29,7 +29,7 @@ covers: `docs/features/admin/eval-screen-actions/spec.md`
 | [작업 트리](../../agent/work-tree/README.md) | `work-tree` 의 `close-unexecuted-approval`, `retry-unexecuted-approval` | 아직 없다. #1733, #1737 배포 뒤 확인한다 |
 | [기억 저장 규칙](../../memory/memory-capture-rules/README.md) | `memory-capture-rules` 의 `blog-style-by-card` | 아직 없다. 다음 묶음 평가에서 확인한다 |
 | [작업 폴더](../../agent/workspace/README.md) | `workspace` 의 `import-workspace-file` | 3/3 통과(2026-12-11, #1710 배포 뒤). #1737 배포 뒤 다시 확인한다 |
-| [작업 지식](../../memory/task-knowledge/README.md) | `task-knowledge` 의 `cleanup-candidate-archive`, `cleanup-candidate-merge` | 11/11 통과(2026-12-11, #1710 배포 뒤) |
+| [작업 지식](../../memory/task-knowledge/README.md) | `task-knowledge` 의 `cleanup-candidate-archive` | 11/11 통과(2026-12-11, #1710 배포 뒤). 2026-12-24 에 준비를 붙일 절이 없는 overlay 로 바꾸고 합치기 문항을 지운 뒤에는 아직 돌리지 않았다 |
 | [브라우저 잠금](../../browser/browser-lock/README.md) | `browser-lock` 의 `takeover-then-give-back`, `handoff-finish-closes-card` | 3/3 통과(2026-12-11, #1710 배포 뒤). #1737 배포 뒤 다시 확인한다 |
 
 ## 남은 확인

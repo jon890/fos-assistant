@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.taskknowledge.application;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookCleanupCandidate;
+import com.bifos.assistant.shared.contract.memory.PersonalTaskKnowledgeCleanupReason;
 import com.bifos.assistant.shared.contract.memory.TaskKnowledgeCleanupReason;
 import com.bifos.assistant.memory.taskknowledge.config.TaskKnowledgeCleanupProperties;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -14,8 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,17 +31,30 @@ public class TaskKnowledgeCleanup {
     private final ServiceTimeProperties serviceTime;
 
 
-    public Map<Long, List<TaskKnowledgeCleanupReason>> personalCandidates(List<Memory> owned) {
-        List<Memory> active = owned.stream().filter(item -> item.retrieval() != MemoryRetrieval.ARCHIVE && item.readable()).toList();
-        var bySite = active.stream().map(TaskKnowledge::siteOf).filter(Objects::nonNull)
-            .collect(Collectors.groupingBy(site -> site, Collectors.counting()));
+    /**
+     * 요청자의 요령에서 고른 정리 후보다.
+     *
+     * @param unplaced 붙을 공용 절이 없는 overlay 의 번호
+     */
+    public Map<Long, List<PersonalTaskKnowledgeCleanupReason>> personalCandidates(List<Memory> owned, Set<Long> unplaced) {
         LocalDate cutoff = today().minusDays(rules.staleDays());
-        Map<Long, List<TaskKnowledgeCleanupReason>> result = new LinkedHashMap<>();
-        for (Memory item : active) {
-            boolean overlap = bySite.getOrDefault(TaskKnowledge.siteOf(item), 0L) > rules.overlapLimit();
-            List<TaskKnowledgeCleanupReason> reasons = reasons(item, cutoff, overlap);
+        Map<Long, List<PersonalTaskKnowledgeCleanupReason>> result = new LinkedHashMap<>();
+        for (Memory item : owned) {
+            if (item.retrieval() == MemoryRetrieval.ARCHIVE || !item.readable()) {
+                continue;
+            }
+            List<PersonalTaskKnowledgeCleanupReason> reasons = new ArrayList<>();
+            if (stale(item, cutoff)) {
+                reasons.add(PersonalTaskKnowledgeCleanupReason.STALE);
+            }
+            if (failing(item)) {
+                reasons.add(PersonalTaskKnowledgeCleanupReason.FAILED);
+            }
+            if (unplaced.contains(item.id()) && !recentlyReviewed(item, cutoff)) {
+                reasons.add(PersonalTaskKnowledgeCleanupReason.UNPLACED);
+            }
             if (!reasons.isEmpty()) {
-                result.put(item.id(), reasons);
+                result.put(item.id(), List.copyOf(reasons));
             }
         }
         return result;
@@ -54,7 +67,13 @@ public class TaskKnowledgeCleanup {
         Map<String, List<PlaybookCleanupCandidate>> result = new LinkedHashMap<>();
         for (Memory file : entries.publicFiles()) {
             String path = PlaybookFormat.pathOf(file.documentKey());
-            List<TaskKnowledgeCleanupReason> reasons = new ArrayList<>(reasons(file, cutoff, false));
+            List<TaskKnowledgeCleanupReason> reasons = new ArrayList<>();
+            if (stale(file, cutoff)) {
+                reasons.add(TaskKnowledgeCleanupReason.STALE);
+            }
+            if (failing(file)) {
+                reasons.add(TaskKnowledgeCleanupReason.FAILED);
+            }
             List<String> overlap = file.taskCommonOverlap() == null ? List.of() : List.copyOf(file.taskCommonOverlap());
             if (!overlap.isEmpty()) {
                 reasons.add(TaskKnowledgeCleanupReason.COMMON_OVERLAP);
@@ -84,21 +103,20 @@ public class TaskKnowledgeCleanup {
     }
 
 
-    private List<TaskKnowledgeCleanupReason> reasons(Memory item, LocalDate cutoff, boolean overlap) {
+    private boolean stale(Memory item, LocalDate cutoff) {
         LocalDate revisedOn = item.updatedAt().atZone(serviceTime.zone()).toLocalDate();
+        return revisedOn.isBefore(cutoff) && (item.lastUsedOn() == null || item.lastUsedOn().isBefore(cutoff)) && !recentlyReviewed(item, cutoff);
+    }
+
+
+    private boolean failing(Memory item) {
+        return item.failureCount() >= rules.failureThreshold();
+    }
+
+
+    private static boolean recentlyReviewed(Memory item, LocalDate cutoff) {
         LocalDate reviewedOn = item.taskCleanupReviewedOn();
-        boolean recentlyReviewed = reviewedOn != null && !reviewedOn.isBefore(cutoff);
-        List<TaskKnowledgeCleanupReason> reasons = new ArrayList<>();
-        if (revisedOn.isBefore(cutoff) && (item.lastUsedOn() == null || item.lastUsedOn().isBefore(cutoff)) && !recentlyReviewed) {
-            reasons.add(TaskKnowledgeCleanupReason.STALE);
-        }
-        if (overlap && !recentlyReviewed) {
-            reasons.add(TaskKnowledgeCleanupReason.OVERLAP);
-        }
-        if (item.failureCount() >= rules.failureThreshold()) {
-            reasons.add(TaskKnowledgeCleanupReason.FAILED);
-        }
-        return reasons;
+        return reviewedOn != null && !reviewedOn.isBefore(cutoff);
     }
 
 
