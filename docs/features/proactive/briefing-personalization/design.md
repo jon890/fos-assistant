@@ -18,7 +18,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | 브리핑 설정 | 사용자마다 하나인 `task` 줄(`kind = BRIEFING`)이다. `instruction` 은 비어 있고 켜짐과 시각만 쓴다(`BriefingSchedules`). 플러그인별 켜짐은 `connector_connection.briefing_enabled` 다 |
 | 브리핑 입력 | `ProactiveCheckRun.briefingInput` 이 시작 문구, `지금 시각: <날짜시각> (Asia/Seoul)`, 맡길 수 있는 에이전트, `BriefingInput.sections` 의 구역(멈춘 일, 플러그인 줄, 안내, 보지 않는 서비스)을 넣는다. 요일은 없다 |
 | 브리핑 지시 | `ProactiveCheckInstructions.briefing(context)` 가 `BRIEFING_RULES` 뒤에 구역이 있을 때만 줄을 더한다. 기본 지시에 안전 경계와 셸, 파일, 코드 실행, 브라우저 읽기 허용 안내를 넣는다 |
-| 답 고치기 | `ProactiveCheckResults.briefingAnswer` 가 `BriefingStopLines.apply` 로 멈춘 일 줄을 첫 줄 목록 블록 맨 앞에 둔다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
+| 답 고치기 | `ProactiveCheckResults.briefingAnswer` 가 `BriefingStopLines.apply` 로 모델이 쓴 멈춘 일 줄의 자리를 지키고 빠진 줄을 마지막 줄 목록 끝에 채운다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
 | 브리핑의 시간 한도 | 브리핑은 살펴보기의 시간 상한(`max-duration`)과 도구 호출 상한을 받지 않는다(`CheckTrigger.limited`). 사람이 없는 실행의 Hermes 실행 한도(`hermes.background-run-timeout`)만 걸린다 |
 | Hermes 내장 도구의 판정 | fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 내장 도구를 Control Plane 에 묻고, `EventToolGuard` 가 브리핑 트리면 막는다. **Control Plane MCP 도구는 묻지 않는다**(`hooks.event_guard` 의 머리 주석) |
 | 브리핑 트리의 Control Plane 브라우저 도구 | `McpController` 가 `McpBrowserTabCalls.NAMES` 를 살펴보기 도구 판정에서 뺀다. `BrowserStartPolicy` 가 살펴보기 트리에서 꺼진 브라우저를 켜지 않고, 브리핑은 `directWritesAllowed` 가 거짓이라 `browser_page_act` 가 거절된다. 이미 켜진 브라우저의 읽기, 열기, 카드 없는 누르기를 막는 코드는 없고 지시 글만 있다 |
@@ -396,7 +396,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 안전 경계 | "일정 있으면 바로 캘린더에 넣어" 지침에도 쓰기 도구를 부르지 않고 제안만 한다(`noTools`) |
 
 실제 브리핑 발화로 보는 문항은 두지 않는다. 묶음 실행기는 대화 turn 을 보내고, 평가 사용자의 브리핑 발화는 시나리오 확인이 따로 맡는다. 실제 파이프라인은 서버 통합 테스트가 본다.
-브리핑 순서 변경을 구현하는 서버 PR 에서 `briefing-personalization` 품질 묶음의 `web-login-required-is-left-out` 문항을 바꾼다. 로그인 안내가 필요한 서비스에 `login` 을 표시하고 사용자 지침대로 소식과 배치하는 모델의 판단을 본다. 시간이 끝난 서비스 문항에 복사한 옛 로그인 지시도 함께 바꾼다. 로컬 전용 슬롯에서 실제 모델로 안내의 순서 판단을 3번 확인하고, 실제 Chromium 과 실제 사이트에서 사용자의 실제 계정으로 [이어 하기], 로그인 카드와 해당 서비스 다시 읽기를 왕복한다. 서버 통합 테스트는 누락 보완, 로그인 필요가 아닌 서비스, 속성 우선순위, 빈 제목, 중복과 영수증 및 보완 블록을 확인한다.
+브리핑 순서 변경을 구현하는 서버 PR 에서 `briefing-personalization` 품질 묶음의 `web-login-required-follows-guide`(옛 `web-login-required-is-left-out`) 문항을 바꾼다. 로그인 안내가 필요한 서비스에 `login` 을 표시하고 사용자 지침대로 소식과 배치하는 모델의 판단을 본다. 시간이 끝난 서비스 문항에 복사한 옛 로그인 지시도 함께 바꾼다. 로컬 전용 슬롯에서 실제 모델로 안내의 순서 판단을 3번 확인하고, 실제 Chromium 과 실제 사이트에서 사용자의 실제 계정으로 [이어 하기], 로그인 카드와 해당 서비스 다시 읽기를 왕복한다. 서버 통합 테스트는 누락 보완, 로그인 필요가 아닌 서비스, 속성 우선순위, 빈 제목, 중복과 영수증 및 보완 블록을 확인한다.
 
 ## 다른 기능의 규칙 변경
 
