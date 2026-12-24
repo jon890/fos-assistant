@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,6 +26,7 @@ import {
   runningContainers,
   slotMemoryProblem,
   slotOwnerProblem,
+  stageFakePlugins,
   staleImages,
   startClaimed,
   tearDown,
@@ -159,6 +161,29 @@ test("가짜 플러그인은 계좌와 주문 도구 없이 읽기만 하는 시
   const workbench = declarations["valuation-ontology"];
   assert.ok("submit_proposals" in (workbench.tools as object));
   assert.ok(!("headers" in workbench));
+});
+
+test("가짜 플러그인은 묶음 폴더 바로 아래에서 스스로 등록되도록, 폴더 이름과 이름이 같은 선언과 서버 파일을 갖춘다", (t) => {
+  const staging = folder(t);
+  const ids = stageFakePlugins(staging);
+  assert.deepEqual(ids, Object.keys(fakePluginDeclarations()));
+  const read = (...at: string[]) =>
+    JSON.parse(readFileSync(join(staging, ...at), "utf-8"));
+  for (const id of ids) {
+    assert.equal(read(id, ".claude-plugin/plugin.json").name, id);
+    const declared = read(id, "assistant.json");
+    assert.equal(declared.id, id);
+    assert.ok(
+      !declared.operator_env,
+      "운영자 값이 필요하면 카탈로그에서 빠진다",
+    );
+    assert.ok(existsSync(join(staging, id, "server.js")));
+  }
+  assert.ok(existsSync(join(staging, "stdio.js")));
+  // 원문이 없으면 가짜 워크벤치가 옮긴 제안을 거절하지 못한다
+  assert.ok(
+    existsSync(join(staging, "valuation-ontology/originals/transformer.txt")),
+  );
 });
 
 test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {
