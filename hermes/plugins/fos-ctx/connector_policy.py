@@ -5,7 +5,7 @@ import os
 import re
 import sqlite3
 import time
-from http.client import IncompleteRead
+from http.client import HTTPException, IncompleteRead
 import urllib.request
 from .next_step import alternative, ask_user
 from .context import (
@@ -192,7 +192,7 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
     unanswered = PREPARE_UNKNOWN_MESSAGE if prepares else POLICY_BLOCK_MESSAGE
     try:
         status, answer = (_post_json if once else query_policy)(url, body, token, timeout)
-    except (OSError, IncompleteRead) as exc:
+    except (OSError, HTTPException) as exc:
         logger.warning("fos-ctx: 플러그인 정책 질의의 답을 받지 못했다: %s", type(exc).__name__)
         return _block(unanswered)
     if status != 200 or not isinstance(answer, dict):
@@ -204,7 +204,7 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
     message = answer.get("message")
     if decision == "block" and isinstance(message, str) and message.strip():
         return _block(message)
-    return _block(POLICY_BLOCK_MESSAGE)
+    return _block(unanswered)
 
 
 def _payment_context(value):

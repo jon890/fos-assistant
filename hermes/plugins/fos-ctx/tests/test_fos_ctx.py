@@ -17,7 +17,7 @@ import tempfile
 import threading
 import types
 import unittest
-from http.client import IncompleteRead
+from http.client import BadStatusLine, IncompleteRead
 from unittest.mock import patch
 
 import yaml
@@ -886,7 +886,9 @@ class ConnectorPolicyTest(PluginFixture):
         """준비의 답을 받지 못하면 다시 묻지 않고, 카드가 없다고 단정하지 않게 결과를 모른다고 알린다."""
         self.prepare_map()
         for failure in ({"side_effect": TimeoutError()}, {"side_effect": ConnectionResetError("secret")},
-                        {"side_effect": IncompleteRead(b"")}, {"return_value": (503, None)}, {"return_value": (200, None)}):
+                        {"side_effect": IncompleteRead(b"")}, {"side_effect": BadStatusLine("secret")},
+                        {"return_value": (503, None)}, {"return_value": (200, None)},
+                        {"return_value": (200, {"decision": "unknown"})}):
             with self.subTest(failure=failure), patch(
                     self.plugin.__name__ + ".connector_policy._post_json", **failure) as post:
                 self.assertBlocked(self.call("mcp__demo__list_scopes"), self.plugin.PREPARE_UNKNOWN_MESSAGE)
