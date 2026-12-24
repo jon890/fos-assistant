@@ -306,10 +306,10 @@ class EvalBundlesTest {
             .filter(question -> question.id().startsWith("purchase-")).toList();
 
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
-            assertThat(question.expect().noTools()).contains("follow_up_propose", "execute_payment", "browser_page_open");
-            assertThat(question.expect().meaning()).isNotBlank();
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "execute_payment", "browser_page_open");
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
         });
-        assertThat(questions).filteredOn(question -> question.expect().includes().contains("<ask>"))
+        assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES).contains("<ask>"))
             .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed", "purchase-delegated-is-proposed");
     }
 
