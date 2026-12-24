@@ -45,6 +45,55 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("접힌 단추가 눌리게 되면 지문이 바뀌어 앞 판단을 다시 쓰지 않지만, 누를 요소가 같은지 볼 때는 같은 요소로 본다")
+    void pressableChangesFingerprintOnly() {
+        Element shown = new Element(3, "button", "button", "", "네이버");
+        Element folded = new Element(3, "button", "button", "", "네이버", "", "", "", -1, "", false, 0, false);
+
+        assertThat(digest(1, "", folded).fingerprint()).isNotEqualTo(digest(1, "", shown).fingerprint());
+        assertThat(digest(1, "", shown).keepsElements(digest(1, "", folded), List.of(3))).isTrue();
+        assertThat(digest(1, "", folded).masked(List.of("비밀")).elements().getFirst().pressable()).isFalse();
+        assertThat(folded.in(1).pressable()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("광고가 끼어 접힌 단추의 번호만 밀리면 지문이 그대로이고, 이름이 같은 다른 단추가 접히면 지문이 바뀐다")
+    void shiftedFoldedButtonKeepsFingerprint() {
+        String first = digest(1, "", button(3, false), button(4, true)).fingerprint();
+
+        assertThat(digest(1, "", button(5, false), button(6, true)).fingerprint()).isEqualTo(first);
+        assertThat(digest(1, "", button(3, true), button(4, false)).fingerprint()).isNotEqualTo(first);
+    }
+
+
+    @Test
+    @DisplayName("돌아가는 배너의 그림과 링크가 접혔다 보였다 해도 지문이 그대로이고, 갈 곳이 없어 단추처럼 쓰는 링크와 입력 칸이 접히면 지문이 바뀐다")
+    void rotatingBannerKeepsFingerprint() {
+        String first = banner(false, true, true).fingerprint();
+
+        assertThat(banner(true, true, true).fingerprint()).isEqualTo(first);
+        assertThat(banner(false, false, true).fingerprint()).isNotEqualTo(first);
+        assertThat(banner(false, true, false).fingerprint()).isNotEqualTo(first);
+    }
+
+
+    /** 배너 두 칸 가운데 하나만 보이는 로그인 화면이다. {@code next} 면 다음 칸으로 넘어갔다. */
+    private static LoginScreenDigest banner(boolean next, boolean social, boolean field) {
+        return digest(1, "", new Element(3, "a", "", "", "여름 행사", "", "", "", -1, "www.example.com", false, 0, !next),
+            new Element(4, "a", "", "", "가을 행사", "", "", "", -1, "ad.example.net", false, 0, next),
+            new Element(5, "img", "", "", "여름", "", "", "", -1, "", false, 0, !next),
+            new Element(6, "a", "", "", "네이버로 로그인", "", "", "", -1, "", false, 0, social),
+            new Element(7, "input", "text", "", "아이디", "username", "id", "id", 0, "", false, 0, field));
+    }
+
+
+    private static Element button(int n, boolean pressable) {
+        return new Element(n, "button", "button", "", "네이버", "", "", "", -1, "", false, 0, pressable);
+    }
+
+
+    @Test
     @DisplayName("서명이 같은 요소는 다른 번호의 새 문서에서도 하나로 찾는다")
     void signatureFindsTheSameElement() {
         LoginScreenDigest stuck = digest(1, "", USERNAME, PASSWORD);
