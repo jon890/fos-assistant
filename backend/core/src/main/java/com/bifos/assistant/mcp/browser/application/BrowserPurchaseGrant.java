@@ -1068,8 +1068,9 @@ public class BrowserPurchaseGrant {
         private static String exactOf(Map<String, Object> row) {
             row = new LinkedHashMap<>(row);
             row.remove(PageRead.CLICK_KEY);
-            // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
-            row.remove(PageRead.COVERED);
+            // 팝업을 닫거나 접힌 곳을 열면 눌림 표시만 달라진다. 원래 단추를 다른 요소로 보지 않는다
+            row.remove(PageRead.PRESSABLE);
+            row.remove(PageRead.BLOCKED_BY);
             // 칸에 글을 넣으면 값과 그 표시만 달라진다. 같은 칸을 다시 채울 수 있게 다른 요소로 보지 않는다
             row.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
             return Sha256.hex(JSON.writeValueAsString(row));

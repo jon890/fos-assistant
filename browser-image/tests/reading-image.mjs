@@ -90,9 +90,12 @@ try {
     frameId: frameTree.frame.id,
     worldName: "probe-reference",
   });
-  // PROBE_REFERENCE 는 호스트에서 만든 식이고 probe.ts 가 이 파일 앞에 상수로 붙인다. 이미지 안에서 사용하는 상한도 같아야 한다.
-  assert.ok(PROBE_REFERENCE.includes(JSON.stringify(limits)));
-  const expected = await page.evaluate(PROBE_REFERENCE, executionContextId);
+  // 호스트에서 만든 식과 이미지 안에서 사용하는 상한도 같아야 한다.
+  assert.ok(reference.includes(JSON.stringify(limits)));
+  const expected = await page.evaluate(reference, executionContextId);
+  // 끼워진 화면을 합쳐도 되는지 알리는 칸은 서비스가 쓰고 뺀다
+  assert.equal(typeof expected.mergeable, "boolean");
+  delete expected.mergeable;
   const read = await call("screen.read", rules);
   assert.equal(read.code, undefined);
   assert.equal(read.result.tabId, target.id);

@@ -255,7 +255,8 @@ public class McpController {
         }
         JsonNode id = request.get("id");
         String method = request.path("method").asString();
-        if ("notifications/initialized".equals(method)) {
+        // 알림에는 답이 없다. 도구 처리와 목록 변경 알림보다 먼저 받아, 뒤의 실패가 취소 같은 알림을 막지 않게 한다.
+        if (method.startsWith("notifications/")) {
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         }
         if ("initialize".equals(method)) {

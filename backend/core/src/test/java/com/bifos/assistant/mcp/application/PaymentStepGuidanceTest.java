@@ -398,7 +398,7 @@ class PaymentStepGuidanceTest {
         }
         // 앱으로 요청한 뒤에는 승인을 기다리는 화면이 보인다
         boolean waiting = press.equals("약관");
-        at.show(next, new PageRead(PageReadStatus.OK, next.page.site(), "다음 화면", "", false, List.of(), false, "다음 문서", true, "", !waiting, waiting, ""));
+        at.show(next, new PageRead(PageReadStatus.OK, next.page.site(), "다음 화면", "", false, List.of(), false, "다음 문서", "", !waiting, waiting, ""));
 
         assertThat(guided(at.read())).isEqualTo(step);
     }
@@ -441,7 +441,7 @@ class PaymentStepGuidanceTest {
 
     private static PageRead page(String site, boolean payment, boolean authentication, String rule) {
         return new PageRead(PageReadStatus.OK, site, "화면", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true, PageRead.FOLLOWS_SUBMIT, true)), false, "S-" + site, true, "", payment, authentication, rule);
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true, PageRead.FOLLOWS_SUBMIT, true)), false, "S-" + site, "", payment, authentication, rule);
     }
 
 

@@ -228,7 +228,7 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).as("일반 화면").isFalse();
 
         for (boolean payment : List.of(true, false)) {
-            gate.remember(caller, new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(), false, "S1", true, "",
+            gate.remember(caller, new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(), false, "S1", "",
                 payment, !payment), null, PRODUCT, "1"));
             assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).isTrue();
             assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("다른 탭").isFalse();
@@ -340,7 +340,8 @@ class BrowserPurchaseGrantTest {
         row.put("label", "담기");
         row.put("delegatable", true);
         Map<String, Object> hiddenRow = new LinkedHashMap<>(row);
-        hiddenRow.put("covered", true);
+        hiddenRow.put("pressable", false);
+        hiddenRow.put("blocked_by", "covered");
         var hidden = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(hiddenRow), false, "S1");
         var shown = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(row), false, "S1");
         var view = PageActScreen.seen(new ScreenRead("T1", hidden, null, PRODUCT, "1"), List.of());
@@ -402,7 +403,7 @@ class BrowserPurchaseGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
         when(preparation.bind(execution, "T1", Instant.EPOCH, "S1", true)).thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
-        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false, List.of(), false, "S1", true, "S1", false, false),
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false, List.of(), false, "S1", "S1", false, false),
             null, PRODUCT, "1");
         when(tabs.readAssigned(eq(browserKey), any(), any(), eq("T1"), eq(Instant.EPOCH))).thenReturn(seen.with(alert("둘째")));
 
@@ -431,7 +432,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var confirm = new PageDialogs(new PageDialog("confirm", "주문할까요?"), List.of());
         when(acts.assigned(any(), any(), any(), any(), any(), any(), any()))
@@ -480,7 +481,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         when(acts.assigned(any(), any(), any(), any(), any(), any(), any()))
             .thenReturn(PageActResult.covered(0, "T1", null, new Cover("dialog", "쿠폰 안내", List.of())));
@@ -513,7 +514,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var refused = List.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB, PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED,
             PageActStatus.PAGE_CHANGED);
@@ -551,7 +552,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var held = new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held");
         when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any(), any())).thenThrow(held);
@@ -598,7 +599,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean()))
             .thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true)), false, "S1", true, "", false, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true)), false, "S1", "", false, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1, "T1")
             .with(new PageDialogs(new PageDialog("confirm", "주문할까요?"), List.of(new PageDialog("alert", "품절 임박")))));
@@ -1025,7 +1026,7 @@ class BrowserPurchaseGrantTest {
         var caller = clickCaller(mock(AgentExecution.class));
         judge.remember(caller, clickScreen(button("e1", "상품 선택")));
         var payment = new PageRead(READ.status(), READ.site(), "", "", false, List.of(button("e2", "상품 선택")),
-            false, READ.document(), false, "", true);
+            false, READ.document(), "", true);
 
         assertThat(judge.clickRef(caller, new ScreenRead("T1", payment, null), "e1")).isEmpty();
     }
@@ -1096,7 +1097,7 @@ class BrowserPurchaseGrantTest {
         when(tabs.openedBy(caller.browserKey(), "T1")).thenReturn(Optional.of(Set.of("AD")));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, "https://shop.example.com/order", "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", "", true, false), null, "https://shop.example.com/order", "1");
         gate.remember(caller, seen);
         when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1", null)
             .with(new PageDialogs(new PageDialog("confirm", "결제하시겠습니까?"), List.of())));
@@ -1185,7 +1186,7 @@ class BrowserPurchaseGrantTest {
 
 
     private static ScreenRead confirmScreen(String tab, Map<String, Object> button) {
-        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(button), false, "S1", true, "", true, false),
+        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(button), false, "S1", "", true, false),
             null, PRODUCT, "1");
     }
 
@@ -1216,8 +1217,8 @@ class BrowserPurchaseGrantTest {
         when(tabs.tabIds(caller.browserKey())).thenReturn(Optional.of(Set.of("T1")));
         when(tabs.openedBy(caller.browserKey(), "T1")).thenReturn(Optional.of(Set.of("PAY")));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
-        var auth = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "앱에서 승인", "", false, List.of(), false, "S2", true, "", false, true),
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
+        var auth = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "앱에서 승인", "", false, List.of(), false, "S2", "", false, true),
             null, "https://pay.example.org/", "2");
         gate.remember(caller, seen);
         assertThat(gate.assignedOrder(caller)).contains(new PaymentWindow("shop.example.com", "T1"));
@@ -1242,7 +1243,7 @@ class BrowserPurchaseGrantTest {
             assertThat(again.body()).as("결제 창을 마치기 전에는 주문 내역으로 보내지 않는다").containsEntry("status", "checking_orders")
                 .containsEntry("payment_window", true).containsEntry("message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
         }
-        var paying = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S2", true, "", true, false), null, "https://pay.example.org/pay", "2");
+        var paying = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S2", "", true, false), null, "https://pay.example.org/pay", "2");
         assertThat(gate.checkingOrders(caller, paying).orElseThrow().body().get("message").toString()).as("확인을 받지 않는 인증 화면과 달리 결제 화면에서는 확인을 누르는 방법도 알린다")
             .startsWith(RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)).contains("submission 없이");
         verify(acts, times(1)).assigned(eq(browserKey), any(), any(), any(), any(), any(), any());
@@ -1442,7 +1443,7 @@ class BrowserPurchaseGrantTest {
             });
             var sheet = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
                 List.of(Map.of("ref", "e1", "kind", "link", "label", "결제하기", "delegatable", true, "destination", "https://pay.example.org/")),
-                false, "S1", true, "", true, false), null, "https://shop.example.com/", "1");
+                false, "S1", "", true, false), null, "https://shop.example.com/", "1");
             gate.remember(caller, sheet);
             gate.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> sheet);
             when(submissions.awaitingResult(execution)).thenReturn(true);
@@ -1457,6 +1458,6 @@ class BrowserPurchaseGrantTest {
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true),
                 Map.of("ref", "e2", "kind", "link", "label", "다음", "destination", "https://" + site + "/next"),
                 Map.of("ref", "e3", "kind", "link", "label", "이벤트", "destination", "https://event.example.net/")),
-            false, document, true, "", true, false), null, "https://" + site + "/", opened);
+            false, document, "", true, false), null, "https://" + site + "/", opened);
     }
 }

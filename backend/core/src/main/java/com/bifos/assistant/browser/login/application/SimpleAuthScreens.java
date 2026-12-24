@@ -169,8 +169,11 @@ public class SimpleAuthScreens {
         }
         LoginScreenDigest.Element submit = found.get(request.submit());
         LoginScreenDigest.Element entry = request.entry() == null ? null : found.get(request.entry());
-        if (!pressable(submit) || (entry != null && (!pressable(entry) || entry.frame() != 0))) {
+        if (!pressable(submit) || (entry != null && !pressable(entry))) {
             return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
+        }
+        if (entry != null && entry.frame() != 0) {
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "split_frames");
         }
         SimpleAuthPlan.Target opening = opener.apply(digest.url()).orElse(entry == null ? null : target(screen, entry));
         if (opening != null && frame != 0) {

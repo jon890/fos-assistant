@@ -1,13 +1,14 @@
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { loginForm } from "./login-form.ts";
-import { loginScreen } from "./login-screen.ts";
+import { loginScreenSource } from "./login-screen.ts";
 import {
   allowed,
   type DocumentId,
   type LoginRequest,
   type Picked,
 } from "./login-request.ts";
+import { frameNumber, frameRef } from "./frames.ts";
 import { sha256Hex } from "./protocol.ts";
 import { ScreenFailure, allowSite } from "./sites.ts";
 
@@ -132,7 +133,7 @@ function owner(this: HTMLIFrameElement, point?: Point, focus?: boolean) {
 export async function invoke(
   session: CDPSession,
   context: number,
-  fn: (...args: never[]) => unknown,
+  fn: string | ((...args: never[]) => unknown),
   ...args: unknown[]
 ) {
   const reply = await session.send("Runtime.callFunctionOn", {
@@ -182,7 +183,7 @@ const readFunction =
   ")(input," +
   loginForm.toString() +
   "," +
-  loginScreen.toString() +
+  loginScreenSource +
   ")}";
 
 const sameDocument = (now: DocumentId, was?: DocumentId) =>
@@ -315,15 +316,22 @@ export class LoginPage {
         "Page.createIsolatedWorld",
         { frameId: id, worldName },
       );
+      // 끼워진 화면의 번호(f<화면>e<번호>)는 그 화면에만 그 화면 안의 번호로 넘긴다
+      const number = parent && frameNumber(id, loaderId);
+      const own = (refs?: string[]) =>
+        refs?.flatMap((ref) => {
+          const framed = frameRef(ref);
+          return !framed ? [ref] : framed.number === number ? [framed.ref] : [];
+        });
       const input = {
         op: "digest",
         url,
         top: !parent,
         pin: new URL(url).protocol === "https:",
         formOnly: !r.site,
-        refs: r.refs,
-        authRefs: r.authRefs,
-        appRefs: r.appRefs,
+        refs: own(r.refs),
+        authRefs: own(r.authRefs),
+        appRefs: own(r.appRefs),
         anchorNumbers: id === r.frameId ? anchors : undefined,
       };
       const reply = await this.session.send("Runtime.callFunctionOn", {
@@ -334,6 +342,12 @@ export class LoginPage {
       });
       check(!reply.exceptionDetails && reply.result.value);
       const { form, screen } = reply.result.value;
+      // 판정만 읽을 때(formOnly)는 번호 대응이 없다
+      screen.refs = screen.refs?.flatMap(({ ref, n }) =>
+        [ref, `f${number}${ref}`]
+          .filter((each) => r.refs?.includes(each))
+          .map((each) => ({ ref: each, n })),
+      );
       const document = {
         id,
         parent: parentId ?? null,
@@ -466,7 +480,7 @@ export class LoginPage {
   async command(el: ElementInfo, op: string, more = {}) {
     this.signal.throwIfAborted();
     const doc = this.target;
-    const result = await invoke(this.session, doc.context, loginScreen, {
+    const result = await invoke(this.session, doc.context, loginScreenSource, {
       ...el,
       op,
       origin: doc.document.timeOrigin,

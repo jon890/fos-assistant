@@ -87,7 +87,7 @@ class McpBrowserActGrantTest {
         List.of(Map.of("ref", "e1", "kind", "button", "label", "장바구니 담기", "delegatable", true)), false, "S1");
     /** 결제 화면으로 읽힌, 승인한 제출이 연 화면이다. */
     private static final PageRead PAYMENT = new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-        List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true)), false, "S1", true, "", true);
+        List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true)), false, "S1", "", true);
 
     private final BrowserPageActs acts = mock(BrowserPageActs.class);
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);

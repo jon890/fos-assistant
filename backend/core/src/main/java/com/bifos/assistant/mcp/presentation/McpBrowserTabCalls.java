@@ -64,7 +64,7 @@ public class McpBrowserTabCalls {
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
     static final Set<String> NAMES = checkTreeNames();
-    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
     static final String HANDOFF_REASON = "handoff_reason";
     private static final Set<String> HANDOFF_REASONS = Set.of("payment", "other");

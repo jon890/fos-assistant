@@ -1,3 +1,5 @@
+import { screenParts } from "./screen-parts.ts";
+
 // 로그인 판단(docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」, 「PR8 값 넣기와 제출의 경계」)에 쓰는 화면 요약과 그 요소 번호로
 // 하는 일이다. CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 돈다. 화면이 무엇인지는 모델 판단이 정하고, 이 식에는
 // 사이트 이름, 승인 낱말, 단추 글 모양 규칙이 없다.
@@ -10,51 +12,14 @@
 // keep 은 로그인 상태 유지 선택 하나의 켜짐을 읽고, 꺼져 있으면 누를 좌표를 돌려준다. 함께 누르기 전 동의 낱말 확인에 쓸 그 요소의 글을 돌려준다.
 // markKeep 은 서버가 켠 유지 선택에 표시(data-fos-keep)를 남긴다(docs/features/browser/login-keep/design.md 의 「화면 요약」, 「원격 화면」).
 // 사이트는 흔히 원래 체크 상자를 숨기고 그 label 을 그린다. 숨은 체크 상자라도 보이는 label 이 있으면 요소로 넣고, 맨 위 요소 확인과 좌표는 그 label 로 한다.
-export const loginScreen = (command) => {
-  const visible = (el) => {
-    const box = el.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return false;
-    const style = getComputedStyle(el);
-    return (
-      style.visibility !== "hidden" && style.display !== "none" && !el.disabled
-    );
-  };
+// 보이는지, 요소 번호(e<N>)를 세는 차례, 이름표와 이웃 글은 비서의 읽기와 같은 함수(screen-parts.ts)를 parts 로 받아 쓴다.
+export const loginScreen = (command, parts) => {
+  const visible = (el) => parts.visible(el) && !el.disabled;
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   return page(command || { op: "digest" });
 
-  // 읽기 식(page-read.ts)의 요소 번호(e<N>)가 가리키는 요소다. 그 번호는 아래 선택자에 맞고 보이는 요소를 편집기 안 조각과 누를 수 없는 주소 없는 링크를 빼고 문서 차례로 센 N 번째다.
-  // 선택자와 보이는 조건, 빼는 조건은 읽기 식과 같아야 하고, 이미지 테스트가 두 식의 글을 대조한다
+  // 읽기 식(page-read.ts)의 요소 번호(e<N>)가 가리키는 요소다. 두 식이 같은 차례(listed)로 센다
   function refTargets(refs) {
-    const REF_SELECTOR =
-      "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
-    // 주소(href) 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
-    // 번호가 어긋나지 않게 읽기 식(page-read.ts)과 같은 글로 두고 서버 테스트가 대조한다
-    const deadAnchor = (el, controls) => {
-      if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
-      const name =
-        el.getAttribute("aria-label") ||
-        el.innerText ||
-        el.getAttribute("title") ||
-        el.getAttribute("alt") ||
-        "";
-      return (
-        !name.trim() ||
-        !!el.querySelector(controls) ||
-        (!!el.name && getComputedStyle(el).cursor !== "pointer")
-      );
-    };
-    const refVisible = (el) => {
-      const closed = el.closest("details:not([open])");
-      if (
-        closed &&
-        closed.querySelector(":scope > summary")?.contains(el) !== true
-      )
-        return false;
-      const box = el.getBoundingClientRect();
-      if (box.width <= 0 || box.height <= 0) return false;
-      const style = getComputedStyle(el);
-      return style.visibility !== "hidden" && style.display !== "none";
-    };
     const wanted = new Set(
       (refs || [])
         .map((ref) => Number(String(ref).replace(/^e/, "")))
@@ -64,15 +29,7 @@ export const loginScreen = (command) => {
     const last = Math.max(...wanted);
     const found = [];
     let seen = 0;
-    for (const el of document.querySelectorAll(REF_SELECTOR)) {
-      if (
-        el.isContentEditable &&
-        el.parentElement &&
-        el.parentElement.isContentEditable
-      )
-        continue;
-      if (!refVisible(el)) continue;
-      if (deadAnchor(el, REF_SELECTOR)) continue;
+    for (const el of parts.listed()) {
       seen += 1;
       if (wanted.has(seen)) found.push({ ref: "e" + seen, el });
       if (seen >= last) break;
@@ -268,26 +225,7 @@ export const loginScreen = (command) => {
         return name;
       }
     };
-    // 아이콘만 있는 단추와 이름 문단이 한 쌍인 경우에만 옆 글을 쓴다.
-    const caption = (el) => {
-      if (
-        !el.matches(
-          "button, a, [role=button], [role=radio], input[type=radio]",
-        ) ||
-        !el.parentElement
-      )
-        return "";
-      const labels = el.parentElement.querySelectorAll(":scope > p");
-      return labels.length === 1 &&
-        visible(labels[0]) &&
-        el.parentElement.querySelectorAll(ELEMENTS).length === 1
-        ? labels[0].innerText
-        : "";
-    };
     const labelOf = (el) => {
-      const byId = el.id
-        ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
-        : null;
       const image = el.querySelector && el.querySelector("img");
       const typed =
         el.tagName === "INPUT" && ["submit", "button"].includes(el.type)
@@ -300,11 +238,10 @@ export const loginScreen = (command) => {
           : el.innerText;
       return clean(
         el.getAttribute("aria-label") ||
-          (byId && byId.innerText) ||
-          (el.closest("label") && el.closest("label").innerText) ||
+          parts.labelText(el) ||
           el.getAttribute("placeholder") ||
           clean(text) ||
-          caption(el) ||
+          parts.caption(el) ||
           el.getAttribute("title") ||
           el.getAttribute("alt") ||
           (el.tagName === "IMG" && fileName(el.getAttribute("src"))) ||
@@ -329,7 +266,9 @@ export const loginScreen = (command) => {
       id: (el.id || "").slice(0, 40),
       autocomplete: autocomplete(el).slice(0, 40),
     });
+    // 링크가 가는 호스트다. 갈 곳 없이 스크립트로만 움직이는 링크(#none)는 비워 단추처럼 쓰는 것을 알 수 있게 한다
     const host = (href) => {
+      if (!href || href.trim().startsWith("#")) return "";
       try {
         return new URL(href, location.href).host;
       } catch {
@@ -534,6 +473,8 @@ export const loginScreen = (command) => {
       href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
       disabled:
         Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
+      // 숨은 체크 상자는 누르기가 그 label 을 누른다
+      pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
     });
     // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
     // 링크가 많은 화면 끝에 붙은 로그인 창도 판단에 보이게 하려는 것이다. 번호는 문서 차례 그대로다
@@ -697,3 +638,11 @@ export const loginScreen = (command) => {
     };
   }
 };
+
+/** 화면의 격리된 실행 공간에 보내는 함수 글이다. 공통 판정(screen-parts.ts)을 함께 넣는다. */
+export const loginScreenSource = `(command) => (${loginScreen.toString()})(command, (${screenParts.toString()})())`;
+
+/** 명령 하나를 돌리는 식이다. */
+export function loginScreenExpression(command: unknown = null): string {
+  return `(${loginScreenSource})(${JSON.stringify(command)})`;
+}

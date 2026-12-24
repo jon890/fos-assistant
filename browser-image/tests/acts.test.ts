@@ -5092,10 +5092,9 @@ test(
             session,
             page.url(),
             { ownedSites: [], pluginTabs: [] } as never,
-            false,
+            null,
             new AbortController().signal,
             assigned,
-            undefined,
             find,
           )
         ).page as unknown as Booking;
