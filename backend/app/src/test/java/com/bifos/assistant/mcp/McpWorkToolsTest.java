@@ -155,6 +155,42 @@ class McpWorkToolsTest {
 
 
     @Test
+    @DisplayName("결제까지 맡기면 말한 사이트를 결과에 한 번만 알리고, 거절된 맡기기 뒤에는 다시 알리며, 사이트 칸의 모양이 틀려도 그대로 맡긴다")
+    void tellsUnpaidSiteWhenBuying() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        var sites = json.createArrayNode().add("www.example.com").add(3);
+        var refused = json.createArrayNode().add(step("shop", "컵 사기", "컵을 산다").put("purchase_scope", "BUY").set("purchase_sites", sites));
+        ((ObjectNode)refused.get(0)).set("after", json.createArrayNode().add("none"));
+        refusal(call("agent_delegate_steps", stepsArguments(refused), root));
+
+        var buy = json.createArrayNode().add(step("shop", "컵 사기", "컵을 산다").put("purchase_scope", "BUY").set("purchase_sites", sites));
+        JsonNode told = result(call("agent_delegate_steps", stepsArguments(buy), root)).path("purchase_reach");
+        assertThat(told.path("sites")).extracting(site -> site.path("site").asString()).containsExactly("example.com");
+        assertThat(told.path("instruction").asString()).isNotBlank();
+
+        assertThat(result(call("agent_delegate_steps", stepsArguments(buy), root)).has("purchase_reach")).isFalse();
+        var broken = json.createArrayNode().add(step("shop", "컵 사기", "컵을 산다").put("purchase_scope", "BUY").put("purchase_sites", "example.org"));
+        assertThat(result(call("agent_delegate_steps", stepsArguments(broken), root)).has("work_id")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("조회나 주문서 준비까지만 맡기면 사이트를 말해도 알리지 않는다")
+    void doesNotTellWithoutBuying() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        for (String scope : List.of("LOOKUP", "PREPARE")) {
+            var steps = json.createArrayNode().add(step("shop", "컵 찾기", "컵을 찾는다").put("purchase_scope", scope)
+                .set("purchase_sites", json.createArrayNode().add("example.com")));
+            assertThat(result(call("agent_delegate_steps", stepsArguments(steps), root)).has("purchase_reach")).as(scope).isFalse();
+        }
+    }
+
+
+    @Test
     @DisplayName("바로 맡기기에서 알 수 없는 구매 범위는 일을 저장하기 전에 입력 오류로 거절한다")
     void invalidPurchaseScope() throws Exception {
         String root = McpCallSigner.newRoot();

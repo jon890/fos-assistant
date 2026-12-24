@@ -16,6 +16,8 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -39,6 +41,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,6 +102,9 @@ class McpWorkWaitTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    PurchaseReachNotices reachNotices;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private final CountDownLatch release = new CountDownLatch(1);
@@ -130,6 +136,53 @@ class McpWorkWaitTest {
         release.countDown();
         awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
             "도는 하위 작업 실행이 끝났다");
+    }
+
+
+    @Test
+    @DisplayName("맡기기가 결과를 기다리는 동안 하위 작업이 같은 사이트를 물어도 맡기기 결과에만 알릴 사이트가 있다")
+    void purchaseSiteBelongsToDelegatingAnswer() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution origin = turn(root);
+        var asked = new AtomicReference<PurchaseReachNotice>();
+        stub().willAnswer(command -> {
+            AgentExecution child = executions.findAll().stream().filter(row -> row.subtaskId() != null && user.id().equals(row.userId())).findFirst().orElseThrow();
+            assertThat(child.conversationId()).isEqualTo(origin.conversationId());
+            asked.set(reachNotices.claim(child, List.of("https://example.com/cup")));
+            return completed(command);
+        });
+
+        JsonNode result = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
+            .add(step("shop", "컵 사기", "컵을 산다", TARGET_CODE).put("purchase_scope", "BUY")
+                .set("purchase_sites", json.createArrayNode().add("example.com")))),
+            root));
+
+        assertThat(asked.get()).as("하위 작업이 기다리는 동안 물었다").isNotNull();
+        assertThat(asked.get().sites()).isEmpty();
+        assertThat(result.path("purchase_reach").path("sites")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 답을 중지한 뒤 같은 대화에서 다시 맡기면 결과에 알릴 사이트가 있다")
+    void delegatingAgainAfterStopTellsSite() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution stopped = turn(root);
+        assertThat(result(call("agent_delegate_steps", buying(), root)).has("purchase_reach")).isTrue();
+        jdbc.update("update agent_execution set status = 'CANCELLED' where id = ?", stopped.id());
+
+        String next = McpCallSigner.newRoot();
+        McpCallSigner.running(executions, user.id(), stopped.conversationId(), SHARED, next);
+        JsonNode again = result(call("agent_delegate_steps", buying(), next));
+
+        assertThat(again.path("purchase_reach").path("sites")).extracting(site -> site.path("site").asString()).containsExactly("example.com");
+    }
+
+
+    private ObjectNode buying() {
+        return stepsArguments(json.createArrayNode()
+            .add(step("shop", "컵 사기", "컵을 산다", TARGET_CODE).put("purchase_scope", "BUY")
+                .set("purchase_sites", json.createArrayNode().add("example.com"))));
     }
 
 

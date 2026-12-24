@@ -8,7 +8,7 @@ import {
   test,
   waitForStreamedContentAfterLoad,
 } from "./fixtures.ts";
-import { clickAndWaitForResponse } from "./helpers.ts";
+import { clickAndWaitForResponse, expectCorner } from "./helpers.ts";
 
 // 사용자 프로필 온보딩: 첫 접속에 창이 뜨고, 중간에 닫으면 다음 접속에 한 번만 다시 뜨며, 그 뒤에는 대화 화면 위 띠로만 이어 한다
 // (docs/features/memory/user-profile/spec.md 의 REQ2, DECISION16, DECISION18, DECISION24, design.md 의 「온보딩 진행」).
@@ -64,9 +64,9 @@ test("첫 접속에 창이 뜨고, 닫으면 다음 접속에 남은 단계부�
     dialog(first).getByRole("heading", { name: "어떻게 불러드릴까요?" }),
   ).toBeVisible();
   const footer = dialog(first).locator('[data-slot="dialog-footer"]');
-  await expect(dialog(first)).toHaveCSS("border-bottom-left-radius", "14px");
-  await expect(footer).toHaveCSS("border-bottom-left-radius", "14px");
-  await expect(footer).toHaveCSS("border-bottom-right-radius", "14px");
+  await expectCorner(dialog(first), "bottom-left", "lg");
+  await expectCorner(footer, "bottom-left", "lg");
+  await expectCorner(footer, "bottom-right", "lg");
   await dialog(first).getByLabel("부를 이름").fill("지수");
   await finishStep(first, "저장하고 다음");
   await expect(

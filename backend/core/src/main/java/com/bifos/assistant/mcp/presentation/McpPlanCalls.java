@@ -37,7 +37,7 @@ class McpPlanCalls {
     /** 받는 질문과 칩 수의 겉 상한이다. 상한을 넘는 목록은 도구가 고칠 칸을 담아 거절한다. */
     private static final int LIST_PARSE_MAX = 20;
     private static final Set<String> FIELDS = Set.of("preview", "plan_only", "steps", "work_id", "title", "questions", "known", "login_check", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "key", "name", "summary", "agent_code", "task", "after");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "summary", "agent_code", "task", "after");
     private static final Set<String> QUESTION_FIELDS = Set.of("key", "label", "chips");
     private static final String WORK_ID = "work_id";
     private final McpPlanTools tools;
@@ -117,7 +117,7 @@ class McpPlanCalls {
         }
         Optional<List<String>> after = textsOf(present(step.get("after")));
         return after.map(keys -> new PlanStep(step.get("key").asString(), step.get("name").asString(), step.get("summary").asString(),
-            agent == null ? null : agent.asString(), step.get("task").asString(), keys, PurchaseScope.read(step.path("purchase_scope").stringValue(null))));
+            agent == null ? null : agent.asString(), step.get("task").asString(), keys, PurchaseScope.read(step.path("purchase_scope").stringValue(null)), McpWorkCalls.purchaseSites(step)));
     }
 
 

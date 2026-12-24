@@ -79,7 +79,8 @@ export const SERVICE_HEALTH_MISSES = 3;
 export const SERVICE_DEATH_WINDOW_MS = 10 * 60 * 1000;
 export const SERVICE_DEATH_LIMIT = 3;
 // 서비스의 힙 상한(MB)이다. 새는 메모리가 컨테이너 한도를 채워 렌더러를 죽이기 전에 서비스가 먼저 끝나 다시 뜨게 한다.
-// 합성 이미지에서 큰 사진과 문서를 반환할 때의 최대 사용 힙 두 배를 16MiB 단위로 올렸다(2026-12-22 CI 최대 49.6MiB). 이미지 검사에서 매번 이 여유를 확인한다.
+// 2026-12-22 에 치우지 않은 쓰레기까지 든 최대 사용 힙(49.6MiB)의 두 배를 16MiB 단위로 올려 정했다. GC 뒤에 남는 힙은 최대 약 35MiB 다(2026-12-24).
+// 이미지 검사가 GC 뒤에 남은 최대 힙의 두 배가 이 상한 안인지 매번 확인한다.
 export const SERVICE_HEAP_MB = 112;
 // node 가 켤 때 만드는 V8 작업 스레드를 하나로 줄인다. 기본값이면 node 하나가 스레드 7개, 이 값이면 4개다(2026-12-08 이미지에서 측정).
 // 스레드도 컨테이너의 프로세스 수 한도를 쓴다. Dockerfile 의 ENTRYPOINT 와 HEALTHCHECK 도 같은 값을 준다.

@@ -31,7 +31,7 @@ public class McpWorkCalls {
     /** 받는 단계 수의 겉 상한이다. 일의 상한(8개)을 넘는 목록은 도구가 "더 크게 묶어" 로 거절하도록 여기서는 넉넉히 받는다. */
     private static final int STEPS_PARSE_MAX = 50;
     private static final Set<String> STEPS_FIELDS = Set.of("steps", "work_id", "title", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "key", "name", "agent_code", "task", "after", "replaces");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "agent_code", "task", "after", "replaces");
     private static final Set<String> STATUS_FIELDS = Set.of("execution_id", "work_id", "wait_seconds");
     private static final String EXECUTION_ID = "execution_id";
     private static final String WORK_ID = "work_id";
@@ -163,7 +163,19 @@ public class McpWorkCalls {
             }
         }
         return Optional.of(new WorkStep(step.get("key").asString(), step.get("name").asString(), step.get("agent_code").asString(),
-            step.get("task").asString(), afterKeys, afterSubtasks, longOrNull(step.get("replaces")), PurchaseScope.read(step.path("purchase_scope").stringValue(null))));
+            step.get("task").asString(), afterKeys, afterSubtasks, longOrNull(step.get("replaces")), PurchaseScope.read(step.path("purchase_scope").stringValue(null)), purchaseSites(step)));
+    }
+
+
+    /** 사용자가 말한 구매 사이트다. 안내에만 쓰는 값이라 모양이 틀려도 맡기기를 거절하지 않고 읽을 수 있는 글만 상한까지 받는다. */
+    static List<String> purchaseSites(JsonNode step) {
+        List<String> sites = new ArrayList<>();
+        for (JsonNode item : step.path("purchase_sites")) {
+            if (item.isString() && !item.asString().isBlank() && sites.size() < McpWorkTools.PURCHASE_SITES_MAX) {
+                sites.add(item.asString().strip());
+            }
+        }
+        return sites;
     }
 
 

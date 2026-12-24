@@ -21,6 +21,7 @@
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
+| `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
 | `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 전의 "지금 볼 것" 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "주소와 화면") |
@@ -148,11 +149,11 @@
 ### 설정 틀
 
 `/settings`, `/agents`, `/files`, `/dev-docs`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 놓인다. `/connections` 는 "연결" 곳이라 설정 틀 밖이다.
-어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, 「화면 밝기」 라디오 셋, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
+어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
 
 - 머리에 「설정」 과 오른쪽 「대화로」 를 둔다. 「대화로」 는 관리자 틀의 「사용 화면으로 돌아가기」 와 같이 늘 `/` 로 간다. 대화가 하나라 마지막 대화를 기억할 까닭이 없다.
 - 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다. `/settings` 자체는 「에이전트」 가 골라진 것으로 치고, 그 아래 주소(`/settings/notifications`)는 자기 줄이 골라진다. 실행 하나의 화면은 설정 틀 밖에서 보인다.
-- 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다.
+- 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다. 목록이 화면 전체라 면을 칠하지 않고 화면 바탕의 물결이 보이게 둔다. 넓은 화면의 왼쪽 목록은 낮은 면(`muted`)이다.
 - 대화 목록과 알림 구독은 끄지 않는다. 「대화로」 로 돌아갈 때 다시 읽지 않는다.
 - 묶음 목록이 왼쪽에 더 있어 "연결", "할 일" 곳의 화면과는 제목의 왼쪽 끝이 다르다. 본문 폭은 같다.
 
@@ -239,11 +240,13 @@
 | --- | --- |
 | `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
 | `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
-| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 지금은 살구 하나다 |
+| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 물유리다 |
+| `src/themes/appearance.ts` | 고른 팩과 투명도 줄이기를 두는 쿠키의 이름과 읽는 규칙 |
+| `src/components/shell/appearance.tsx` | 지금 보이는 팩과 투명도, 저장 중인 요청. 화면을 옮겨도 남게 화면 틀 위에 둔다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
 | `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
-레이아웃이 `<html>` 에 `data-theme-pack` 을 붙여 팩을 고른다. 밝기는 `dark` 클래스가 정한다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+레이아웃이 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 쿠키는 `/api/appearance/` 의 라우트가 응답 헤더로 쓴다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
@@ -252,8 +255,8 @@
 ## 우리 화면의 정체성
 
 가족이 쓰는 개인형 비서다. 대화가 중심이고 관리 도구처럼 보이지 않게 한다.
-팔레트는 "따뜻한 동반자" 다. 바탕은 살구빛 미색, 주색은 진한 살구빛(`primary`, 라이트 `#B4501F`)이고, 비서가 일하는 중이라는 신호만 청록(`signal`)이 맡는다.
-값은 살구 팩 파일이, 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가 갖는다.
+색은 사용자가 고른 테마 팩이 정하고 기본은 물유리다. 어느 팩이든 토큰을 쓰는 자리는 같다.
+값은 팩 파일이 갖는다. 살구 팩의 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 에 있다.
 
 | 토큰 | 쓰는 곳 |
 | --- | --- |
@@ -322,7 +325,7 @@ docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
 
 ## 밝기 모드
 
-설정 「계정」 묶음의 「화면 밝기」 에서 밝게, 어둡게, 기기 설정 셋 중에서 고른다. 고른 값은 그 브라우저에 남는다.
+설정의 "화면 모양" 에 있는 "화면 밝기" 에서 밝게, 어둡게, 기기 설정 셋 중에서 고른다. 고른 값은 그 브라우저에 남는다.
 아무것도 고르지 않았으면 시스템 설정을 따른다.
 
 첫 화면이 밝게 그려졌다가 어둡게 바뀌는 일이 없어야 한다.

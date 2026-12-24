@@ -88,6 +88,65 @@ class LoginJudgeTest {
     }
 
 
+    private static LoginJudgeAsk first(String remembered) {
+        return new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, remembered, List.of());
+    }
+
+
+    @Test
+    @DisplayName("맥락 칸이 없는 첫 물음의 지시문에는 그 칸의 규칙과 구간 표시가 없고, 공개 화면의 로그인 링크는 로그인 화면이 아니라는 기준이 있다")
+    void leavesOutRulesOfAbsentContext() {
+        judge(null).judgeScreen(first(null), SCREEN);
+
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
+            "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "{{")
+            .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
+    }
+
+
+    @Test
+    @DisplayName("맥락 칸이 있으면 그 칸의 규칙만 지시문에 넣고 구간 표시는 보내지 않는다")
+    void addsRulesOfGivenContext() {
+        Map<LoginJudgeAsk, String> rules = Map.of(
+            first(null).withLoginRequested(), "로그인 진입 단추를 열어 달라고",
+            first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
+            first("간편 로그인"), "`rememberedProvider` 가 있으면",
+            first(null).withRememberedAccount(2), "`rememberedAccount` 가 있으면",
+            first(null).withProviderReturned(true), "`providerReturned` 가 true",
+            first(null).withBlocked(Map.of("reason", "element_missing")), "`blockedBefore` 가 있으면");
+
+        rules.forEach((ask, rule) -> {
+            String instructions = LoginJudge.instructions(ask);
+            assertThat(instructions).doesNotContain("{{");
+            assertThat(rules.values()).filteredOn(instructions::contains).as(rule).containsExactly(rule);
+        });
+    }
+
+
+    @Test
+    @DisplayName("저장한 자체 로그인이 있으면 로그인 단추만 있는 공개 화면에서도 그 단추를 고르라는 규칙이 첫 물음 기준보다 먼저라고 알린다")
+    void savedSiteLoginComesBeforeFirstQuestionRule() {
+        String rule = "`savedSiteLogin` 이 true 이면 이 지침이 위의 `first` 물음 기준보다 먼저다";
+
+        assertThat(LoginJudge.instructions(first(null).withSavedSiteLogin(true))).contains(rule);
+        assertThat(LoginJudge.instructions(first(null))).doesNotContain(rule);
+    }
+
+
+    @Test
+    @DisplayName("전에 고른 계정이 없어도 계정이 하나뿐인 화면을 대신 누르지 말라는 규칙이 지시문에 남는다")
+    void singleAccountRuleStaysWithoutRememberedAccount() {
+        assertThat(LoginJudge.instructions(first(null))).contains("`rememberedAccount` 가 없으면 계정이 하나뿐이어도");
+    }
+
+
+    @Test
+    @DisplayName("인증 방법을 고르거나 휴대폰 승인을 기다리는 화면은 넣을 칸이 없어도 로그인 화면이라고 알린다")
+    void methodChoiceAndApprovalAreLoginScreens() {
+        assertThat(LoginJudge.instructions(first(null))).contains("본인 인증의 방법을 고르게 하는 화면", "승인을 기다리는 화면도 넣을 칸이 없어도");
+    }
+
+
     @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {

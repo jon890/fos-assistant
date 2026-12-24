@@ -34,7 +34,7 @@ Control Plane은 요청자에게 연결된 Hermes profile로 실행을 요청한
 
 [로컬 실제 검증 안내](infra/local/README.md)에 따라 실제 Control Plane과 Hermes Agent를 띄워 모델을 호출한다. 브라우저가 필요한 흐름은 Chromium으로 실제 사이트에서 확인한다.
 
-변경을 올리기 전에 저장소 루트에서 `node scripts/dev/check-local.ts --fast`로 가벼운 검사를 실행한다. 올린 뒤에는 Draft PR을 열어 가벼운 CI를 확인하고, 통과하면 Ready로 바꿔 전체 CI를 돌린다. 백엔드나 Hermes를 바꿨으면 Ready로 바꾸기 전에 고친 모듈의 테스트를 로컬에서 돌린다. 개발 규칙과 문서를 읽는 순서는 [AGENTS.md](AGENTS.md), 외부 서비스 플러그인을 추가하는 방법은 [플러그인 기여 안내](connectors/README.md)에 있다.
+변경을 올리기 전에 저장소 루트에서 `node scripts/dev/check-local.ts --fast`로 가벼운 검사를 실행한다. 올린 뒤에는 Draft PR을 열어 가벼운 CI를 확인하고, 통과하면 Ready로 바꿔 전체 CI를 돌린다. 백엔드와 Hermes 테스트는 이 전체 CI가 돌리므로 로컬에서 미리 돌리지 않아도 된다. 개발 규칙과 문서를 읽는 순서는 [AGENTS.md](AGENTS.md), 외부 서비스 플러그인을 추가하는 방법은 [플러그인 기여 안내](connectors/README.md)에 있다.
 
 ## 라이선스
 

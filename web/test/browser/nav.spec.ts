@@ -11,8 +11,8 @@ test("설정의 「계정」 묶음은 역할에 맞는 줄과 로그인한 사�
   await expect(
     group.getByText("브라우저 테스트", { exact: true }),
   ).toBeVisible();
-  await expect(group.getByRole("radio")).toHaveCount(3);
-  await expect(group.getByText("밝게", { exact: true })).toBeVisible();
+  // 화면 밝기는 "화면 모양" 화면에 있다.
+  await expect(group.getByRole("radio")).toHaveCount(0);
   await expect(page.getByTestId("admin-entry")).toHaveAttribute(
     "href",
     "/admin",

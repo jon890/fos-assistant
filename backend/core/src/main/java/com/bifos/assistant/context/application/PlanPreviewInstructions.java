@@ -24,6 +24,7 @@ public class PlanPreviewInstructions {
 
     private static final String PURCHASE = AgentExecution.LAST_CHOICE_INTAKE
         ? "구매 조회, 주문서 준비, 구매 요청은 외부 화면이나 내역을 읽기 전에 agent_delegate_steps 의 단계에 purchase_scope 를 적어 맡긴다. "
+            + "BUY 단계에는 사용자가 말한 살 사이트의 도메인을 purchase_sites 에 꼭 적고, 비서가 떠올린 사이트는 적지 않는다. 결과에 purchase_reach 가 있으면 그 instruction 을 따라 맡겼다는 답에 한 문장을 넣는다. "
             + "구매 한 건의 후보 비교부터 결제 확인까지는 하나의 BUY 단계로 맡긴다. 후보 비교와 구매를 별도 LOOKUP, BUY 단계로 나누면 뒤 단계에는 구매 권한이 없다. "
             + "예산이나 상품 옵션을 정하지 않았어도 후보 탐색부터 시작한다. 사용자가 정하지 않은 상품이나 포장 단위를 계획에서 미리 확정하지 않는다. "
             + "추천을 맡길 때 task 에 비교 절차를 반드시 적는다. 생필품처럼 반복 구매하는 상품은 담당이 실제 주문 내역을 먼저 찾아 정확한 이전 상품과 구성을 확인한다. "

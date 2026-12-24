@@ -502,6 +502,7 @@ FOS_CTX_IMPORTS = {
     "agent.delegation_context": ("is_delegated_child_context",),
     "agent.file_safety": ("write_approval_key",),
     "agent.secret_scope": ("get_secret",),
+    "agent.turn_facade": ("detached_fork_origin",),
     "approval.detection.patterns": ("detect_dangerous_command",),
     "gateway.session_context": ("get_session_env",),
     "gateway.status": ("get_running_pid",),

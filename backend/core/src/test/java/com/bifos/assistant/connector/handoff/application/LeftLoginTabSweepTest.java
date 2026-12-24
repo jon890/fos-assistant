@@ -33,7 +33,7 @@ class LeftLoginTabSweepTest {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
         AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
         List<ConnectorAction> open = List.of(card(executions, 7L, 5L), card(executions, 7L, 5L), card(executions, 7L, 6L), card(executions, 8L, 9L));
-        when(handoffs.findOpen(List.of(HandoffNeed.LOGIN, HandoffNeed.SIMPLE_AUTH))).thenReturn(open);
+        when(handoffs.findOpenOfNeeds(List.of(HandoffNeed.LOGIN, HandoffNeed.SIMPLE_AUTH))).thenReturn(open);
         when(handoffs.findOpenTabs(7L, List.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH))).thenReturn(Set.of("PAYMENT"));
 
         new LeftLoginTabSweep(handoffs, driver, mock(TaskScheduler.class), mock(ConnectorHandoffs.class), new CardBrowserKeys(executions)).sweep();

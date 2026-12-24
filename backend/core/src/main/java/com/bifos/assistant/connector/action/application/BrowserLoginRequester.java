@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.action.application;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
@@ -365,6 +366,9 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.withAddress(LoginSites.name(connect.site()), connect.site())));
             }
             relogin.reload(BrowserTurnKeys.browser(origin), tabId);
+            if (!result.site().isBlank()) {
+                events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), List.of(), result.site()));
+            }
             return new LoginCardResult(RELOGGED, null);
         }
         if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
@@ -403,7 +407,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             if (open.isPresent() && touch(open.get(), guide)) {
                 // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
-                logins.adopt(open.get().publicId(), keys.of(open.get()), result);
+                logins.adopt(open.get().publicId(), BrowserTurnKeys.browser(origin), result);
                 waitOn(origin, tabId, result.site(), open.get());
                 return new LoginCardResult(REQUESTED, open.get().publicId());
             }

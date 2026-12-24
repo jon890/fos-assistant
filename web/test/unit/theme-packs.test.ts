@@ -27,7 +27,11 @@ import { lowContrast } from "./theme-contrast.ts";
 const PACKS = join(WEB_ROOT, "src/themes/packs");
 
 /** 팩의 속성만 쓸 수 있는 화면 파일이다. 팩의 이름은 여기서도 쓰지 못한다. */
-const ATTRIBUTE_FILES = ["src/app/layout.tsx"];
+const ATTRIBUTE_FILES = [
+  "src/app/layout.tsx",
+  "src/components/settings/appearance-settings.tsx",
+  "src/components/shell/appearance.tsx",
+];
 
 /** 팩 파일과 기본 팩의 이름, 생성한 목록을 두는 폴더다. 여기에서만 팩의 이름을 쓴다. */
 const THEMES = "src/themes/";

@@ -22,6 +22,11 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     Long findSubtaskId(@Param("id") Long executionId);
 
 
+    /** 그 하위 작업에서 돈 모든 실행의 번호다. 멈췄다 이어진 실행과 그 아래 다른 에이전트에게 맡긴 실행도 들어간다. */
+    @Query(value = "select id from agent_execution where subtask_id = :subtaskId", nativeQuery = true)
+    List<Long> findIdsOf(@Param("subtaskId") Long subtaskId);
+
+
     /** 실행 줄에 하위 작업을 적는다. 이미 적혔으면 바꾸지 않는다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update agent_execution set subtask_id = :subtaskId where id = :id and subtask_id is null", nativeQuery = true)

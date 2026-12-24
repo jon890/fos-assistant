@@ -1,22 +1,54 @@
 import { parseRgb } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
-import { openAccountMenu } from "./helpers.ts";
+import { openAppearance } from "./helpers.ts";
 
-test("설정의 「화면 밝기」 에서 어둡게를 고르고 새로 고쳐도 유지한다", async ({
+test("설정의 화면 밝기에서 어둡게를 고르고 새로 고쳐도 유지한다", async ({
   page,
 }) => {
   await page.goto("/settings");
   await page.evaluate(() => localStorage.setItem("theme", "light"));
 
-  let group = await openAccountMenu(page);
-  await expect(group.getByRole("radio", { name: "밝게" })).toBeChecked();
-  await group.getByText("어둡게", { exact: true }).click();
+  let main = await openAppearance(page);
+  await expect(main.getByRole("radio", { name: "밝게" })).toBeChecked();
+  await main.getByText("어둡게", { exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  group = await openAccountMenu(page);
-  await expect(group.getByRole("radio", { name: "어둡게" })).toBeChecked();
+  main = await openAppearance(page);
+  await expect(main.getByRole("radio", { name: "어둡게" })).toBeChecked();
+});
+
+test("화면 밝기는 키보드로 고른다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "light"));
+  const main = await openAppearance(page);
+  const light = main.getByRole("radio", { name: "밝게" });
+  await expect(light).toBeChecked();
+  await light.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(main.getByRole("radio", { name: "어둡게" })).toBeChecked();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+});
+
+test.describe("360px 폭", () => {
+  test.use({ hasTouch: true });
+
+  test("화면 밝기를 손가락으로 고르면 새로 고쳐도 남는다 @both", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("theme-seeded")) {
+        localStorage.setItem("theme", "light");
+        sessionStorage.setItem("theme-seeded", "1");
+      }
+    });
+    const main = await openAppearance(page);
+    await main.getByText("어둡게", { exact: true }).tap();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  });
 });
 
 // 외부 스크립트를 막는 시험은 SSR 그림을 확인하고 hydration을 기다리지 않는다.

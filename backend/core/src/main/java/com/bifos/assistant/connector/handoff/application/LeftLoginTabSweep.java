@@ -52,7 +52,7 @@ public class LeftLoginTabSweep {
     void sweep() {
         try {
             // 간편인증 카드의 인증 탭도 넣은 표시로 찾아 닫는다. 진행 기록이 메모리에만 있어 다시 뜨면 지킬 기록이 없다
-            Set<BrowserKey> browsers = handoffs.findOpen(List.of(HandoffNeed.LOGIN, HandoffNeed.SIMPLE_AUTH)).stream().map(keys::of)
+            Set<BrowserKey> browsers = handoffs.findOpenOfNeeds(List.of(HandoffNeed.LOGIN, HandoffNeed.SIMPLE_AUTH)).stream().map(keys::of)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
             for (BrowserKey browserKey : browsers) {
                 Long userId = browserKey.userId();

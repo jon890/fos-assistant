@@ -153,6 +153,18 @@ function offer(
   };
 }
 
+/** 상품 사진은 합성 주소라 작은 그림으로 대역한다. 대역하지 않으면 읽기에 실패한 때부터 사진 칸이 사라져 배치가 바뀐다 */
+const servePhotos = (page: Page) =>
+  page.route("https://images.example/**", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    }),
+  );
+
 /** 대화를 만들고 카드 목록과 승인 줄 읽기를 대역한 뒤 연다 */
 async function openWith(page: Page, cards: Record<string, unknown>[]) {
   const created = await page.request.post("/api/chat", {
@@ -405,16 +417,7 @@ test("후보를 고르는 단계의 카드는 살 수 있는 후보만 고르게
 test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보이고 고른 옵션과 수량으로 조건 읽기를 청한다", async ({
   page,
 }) => {
-  // 옵션 사진은 합성 주소라 작은 그림으로 대역한다.
-  await page.route("https://images.example/**", (route) =>
-    route.fulfill({
-      contentType: "image/png",
-      body: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
-        "base64",
-      ),
-    }),
-  );
+  await servePhotos(page);
   await openWith(page, [offer(choice())]);
   const card = page.getByTestId("purchase-choice-card");
   let stage: Record<string, unknown> = choice({
@@ -1780,14 +1783,30 @@ for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
     page,
   }) => {
     const card = page.getByTestId("purchase-choice-card");
+    await servePhotos(page);
+    // 사진이 있으면 옆의 단추 자리가 좁아진다. 후보와 고른 후보에도 사진을 두고 다 읽은 뒤 잰다.
+    const candidates = [{ ...mug, imageUrl: PHOTO }, cup, pricey, elsewhere];
     const stages = {
-      후보: choice(),
-      옵션: choice({ stage: "OPTIONS", candidateId: "mug" }),
-      "결제 조건": ready(),
+      후보: choice({ candidates }),
+      옵션: choice({ candidates, stage: "OPTIONS", candidateId: "mug" }),
+      "결제 조건": ready({ candidates }),
     };
     for (const [name, stage] of Object.entries(stages)) {
       await openWith(page, [offer(stage)]);
       await expect(card.getByRole("button").first()).toBeVisible();
+      await expect
+        .poll(() =>
+          card
+            .getByTestId("product-offer-image")
+            .evaluateAll(
+              (images) =>
+                images.length > 0 &&
+                images.every(
+                  (image) => (image as HTMLImageElement).naturalWidth > 0,
+                ),
+            ),
+        )
+        .toBe(true);
       expect.soft(await largeTextProblems(page, way), name).toEqual([]);
     }
   });

@@ -41,6 +41,17 @@ class SimpleAuthEntriesTest {
 
 
     @Test
+    @DisplayName("같은 사용자의 다음 turn 이 같은 탭에서 다시 잡으려 하면 거절하고, 앞 turn 이 열었다고 확정한 항목은 돌려준다")
+    void sharedAcrossWorksOfSameUser() {
+        entries.reserve(browser(7L, "turn:1"), "T1", URL, ENTRY);
+        entries.confirm(browser(7L, "turn:1"), "T1");
+
+        assertThat(entries.reserve(browser(7L, "turn:2"), "T1", URL, ENTRY)).isFalse();
+        assertThat(entries.opener(browser(7L, "turn:2"), "T1", URL)).contains(ENTRY);
+    }
+
+
+    @Test
     @DisplayName("누르지 못해 놓으면 기억이 남지 않아 그 탭에서 다시 잡을 수 있다")
     void releaseForgets() {
         entries.reserve(browser(7L), "T1", URL, ENTRY);

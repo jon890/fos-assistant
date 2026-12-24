@@ -12,15 +12,23 @@ import java.util.List;
  * @param agentCode 맡을 에이전트. 비우면 계획을 만든 turn 의 에이전트다
  * @param task 맡을 에이전트에게 줄 지시
  * @param afterKeys 먼저 끝나야 하는 같은 요청의 {@code key}
+ * @param purchaseSites 사용자가 말한 구매 사이트의 도메인. 비서가 적은 그대로이고 결제가 확인되지 않은 사이트를 알리는 데만 쓴다
  */
-public record PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys, PurchaseScope purchaseScope) {
+public record PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys, PurchaseScope purchaseScope,
+    List<String> purchaseSites) {
 
     public PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys) {
         this(key, name, summary, agentCode, task, afterKeys, null);
     }
 
 
+    public PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys, PurchaseScope purchaseScope) {
+        this(key, name, summary, agentCode, task, afterKeys, purchaseScope, List.of());
+    }
+
+
     public PlanStep {
         afterKeys = afterKeys == null ? List.of() : List.copyOf(afterKeys);
+        purchaseSites = List.copyOf(purchaseSites);
     }
 }

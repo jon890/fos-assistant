@@ -72,6 +72,11 @@ public class AppUser extends AuditedEntity {
     @Column(name = "site_notices", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String siteNotices;
 
+    // 맡은 구매가 사이트마다 이른 단계 JSON 이다(docs/features/connectors/purchase-site-reach/design.md 「저장」). 웹 푸시 기기와 같은 까닭으로 넣기와
+    // 고치기에서 빼고 getter 를 두지 않는다. 읽기와 쓰기는 PurchaseReachRepository 의 전용 쿼리로만 한다.
+    @Column(name = "purchase_reach", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String purchaseReach;
+
     // 개인 구독 토큰 항목 JSON 이다(Claude 구독 설계 「토큰 보관」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고 getter 를 두지 않는다.
     // 읽기와 쓰기는 ProviderCredentialRepository 의 전용 쿼리로만 한다. 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑한다.
     @Column(name = "provider_credentials", columnDefinition = "TEXT", insertable = false, updatable = false)

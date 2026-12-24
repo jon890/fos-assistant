@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.infra;
 
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
 import com.bifos.assistant.usage.execution.domain.DailyCostRow;
@@ -63,6 +64,33 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from AgentExecution e where e.id = :id")
     Optional<AgentExecution> lockById(@Param("id") Long id);
+
+
+    /**
+     * 정산한 토큰과 금액을 적는다. 이 칸들을 바꾸는 하나뿐인 자리이며 엔티티 저장은 바꾸지 못한다.
+     *
+     * <p>{@link #lockById} 로 줄을 잠근 {@code ExecutionCostSettlement} 만 부른다(ADR-20261224 / cost-settlement).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update AgentExecution e set e.costBasis = :basis,
+                e.inputTokens = :inputTokens, e.cachedInputTokens = :cachedInputTokens,
+                e.outputTokens = :outputTokens, e.totalTokens = :totalTokens,
+                e.estimatedCostMicros = :estimatedCostMicros, e.actualCostMicros = :actualCostMicros,
+                e.costCurrency = :costCurrency, e.pricingVersion = :pricingVersion
+             where e.id = :id
+            """)
+    int updateSettlement(
+        @Param("id") Long id,
+        @Param("basis") CostBasis basis,
+        @Param("inputTokens") Long inputTokens,
+        @Param("cachedInputTokens") Long cachedInputTokens,
+        @Param("outputTokens") Long outputTokens,
+        @Param("totalTokens") Long totalTokens,
+        @Param("estimatedCostMicros") Long estimatedCostMicros,
+        @Param("actualCostMicros") Long actualCostMicros,
+        @Param("costCurrency") String costCurrency,
+        @Param("pricingVersion") String pricingVersion);
 
 
     @Query("""
