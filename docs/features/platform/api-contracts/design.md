@@ -192,7 +192,7 @@ contracts/
 
 | 요구 | 어디서 확인하나 |
 | --- | --- |
-| REQ1 | CI `quality` 잡의 Redocly lint(필수 검사 `quality` 와 `web` 이 함께 실패한다). `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
+| REQ1 | CI `quality` 잡의 Redocly lint(필수 검사 `quality` 와 `required` 가 함께 실패한다). `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
 | REQ2 | PR1 의 백엔드 테스트가 로그인한 사용자로 `/v3/api-docs` 와 `/swagger-ui/index.html` 에 404 를 받는다. 로그인하지 않은 요청의 상태 코드는 단정하지 않는다. 배포 뒤 코디네이터가 같은 경로를 확인한다 |
 | REQ3 | 영역 PR 마다 응답 검사를 붙인 테스트. `OpenApiResponseContractTest` 가 칸을 지우거나 타입을 바꾼 응답이 실패하는지 본다 |
 | REQ4 | 웹 `typecheck`. 계약 칸 이름이 바뀌면 생성 타입과 `ContractFieldsCovered` 가 실패한다. `web/test/node/contract-call-sites.test.ts` 가 라우트의 `callControlPlane` 직접 호출을 실패로 본다 |
@@ -200,7 +200,7 @@ contracts/
 | REQ6 | 2단계 영역 PR 의 컴파일과 응답 검사 |
 | REQ7 | `scripts/contracts/changes.ts` 의 Node 테스트(조각 누락, 직접 버전 수정, 적용 순서). workflow 는 버전 봇 PR 머지 뒤 첫 계약 PR 로 확인한다 |
 
-CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, quality 출력으로 넣는다. 계약 lint 는 `quality` 잡 안에서 `quality` 출력이 참일 때 돈다. 그래서 `contracts/**` 만 바뀐 PR 도 lint 가 돌게 하고, 그 경우를 `scripts/ci/ci-paths.test.ts` 에 더한다. `quality` 와 `web` 은 둘 다 필수 검사이고 `web` 판정도 `quality` 성공을 요구한다(`scripts/ci/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
+CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, quality 출력으로 넣는다. 계약 lint 는 `quality` 잡 안에서 `quality` 출력이 참일 때 돈다. 그래서 `contracts/**` 만 바뀐 PR 도 lint 가 돌게 하고, 그 경우를 `scripts/ci/ci-paths.test.ts` 에 더한다. `quality` 는 필수 검사이고, 필수 검사 `required` 의 `web` 판정도 `quality` 성공을 요구한다(`scripts/ci/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
 
 ## 사람 할 일
 

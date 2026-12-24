@@ -19,6 +19,7 @@ export async function POST(request: Request) {
       imagePath?: string | null;
     } | null;
     planChoices?: unknown;
+    card?: unknown;
   };
   if (
     (!body.text || body.text.trim().length === 0) &&
@@ -58,6 +59,8 @@ export async function POST(request: Request) {
       reply: body.reply ?? null,
       // 계획 카드의 「고칠게요」 로 고르던 조건이다(plan-preview design 「계획 고치기」)
       ...(planChoices === undefined ? {} : { planChoices }),
+      // 카드 단추가 만든 이어 가기 글이다. 화면이 그 말풍선을 그리지 않는다
+      ...(body.card === true ? { card: true } : {}),
     },
   });
   if (!opened.ok) {

@@ -116,7 +116,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
       gmail: { command: "bun", operator_env: [] },
       career: { command: "bun", operator_env: ["B_URL", "A_URL"] },
     },
-    hermes_version: "v0.23.5",
+    hermes_version: "v1.0.8",
     provider_plugin_commit: "e".repeat(40),
     hermes_toolsets: {
       sandboxed: ["terminal", "file"],
@@ -146,7 +146,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
     sandboxed: ["file", "terminal"],
     unattended_blocked: [],
   });
-  assert.equal(parsed.hermes_version, "v0.23.5");
+  assert.equal(parsed.hermes_version, "v1.0.8");
   assert.equal(parsed.provider_plugin_commit, "e".repeat(40));
   assert.ok(text.endsWith("}\n"));
   assert.throws(

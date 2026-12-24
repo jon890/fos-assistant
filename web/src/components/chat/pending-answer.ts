@@ -1,3 +1,4 @@
+import { isCardOnly } from "./queued-bubbles.ts";
 import type { Dispatch, SetStateAction } from "react";
 import { AnswerReveal } from "./answer-reveal.ts";
 import type { Turn } from "./message-types";
@@ -75,14 +76,20 @@ export function createPendingAnswer(
 
 /**
  * 답이 오기 전의 기다림 줄도 이어 가는 turn 이면 앞 답에 붙인다. 알림 줄을 건너뛴 마지막 줄이 `started` 에서 받은
- * 이어 간 답일 때만이다(multi-task-card 설계 "비서의 먼저 로그인(PR4)").
+ * 이어 간 답이거나(multi-task-card 설계 "비서의 먼저 로그인(PR4)"), 그리지 않는 카드 이어 가기 글이고 그 앞이 답일 때다.
  */
 export function waitingContinues(
   lines: VisibleTurn[],
   activity: ActivityState | null,
 ): boolean {
+  const spoken = lines.filter((line) => line.turn.role !== "SYSTEM");
+  const last = spoken.at(-1);
+  if (last && isCardOnly(last.turn))
+    return (
+      spoken.findLast((line) => !isCardOnly(line.turn))?.turn.role ===
+      "ASSISTANT"
+    );
   const target = activity?.continuesMessageId;
-  const last = lines.findLast((line) => line.turn.role !== "SYSTEM");
   return (
     typeof target === "number" &&
     last?.turn.role === "ASSISTANT" &&

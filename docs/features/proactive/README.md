@@ -11,9 +11,10 @@
 | [아침 브리핑 맞춤 지침과 웹 로그인 서비스](briefing-personalization/README.md) | 구현됨 | [스펙](briefing-personalization/spec.md), [설계](briefing-personalization/design.md) |
 | [살펴보기 결과 메시지](check-result-message/README.md) | 구현됨 | [스펙](check-result-message/spec.md), [설계](check-result-message/design.md) |
 | [바깥 글을 읽은 대화의 할 일 끝내기 확인 카드](follow-up-confirm-card/README.md) | 구현됨 | [스펙](follow-up-confirm-card/spec.md), [설계](follow-up-confirm-card/design.md) |
-| [일이 끝난 뒤 이어서 하던 행동 제안](next-step-habit/README.md) | 일부 구현 | [스펙](next-step-habit/spec.md), [설계](next-step-habit/design.md) |
+| [일이 끝난 뒤 이어서 하던 행동 제안](next-step-habit/README.md) | 구현됨 | [스펙](next-step-habit/spec.md), [설계](next-step-habit/design.md) |
 | [사용자 개인 지식 그래프](personal-knowledge/README.md) | 일부 구현 | [스펙](personal-knowledge/spec.md), [설계](personal-knowledge/design.md) |
 | [먼저 살펴보기 기능](proactive/README.md) | 구현됨 | [스펙](proactive/spec.md), [설계](proactive/design.md) |
+| [되풀이한 부탁의 예약 제안](repeat-schedule/README.md) | 설계까지 | [스펙](repeat-schedule/spec.md), [설계](repeat-schedule/design.md) |
 | [어제 멈춘 일 짚기](resume-yesterday/README.md) | 구현됨 | [스펙](resume-yesterday/spec.md), [설계](resume-yesterday/design.md) |
 | [예약 작업 기능](schedule/README.md) | 구현됨 | 없음 |
 | [월말 지출 리뷰와 절감 목표](spending-review/README.md) | 구현됨 | [스펙](spending-review/spec.md), [설계](spending-review/design.md) |

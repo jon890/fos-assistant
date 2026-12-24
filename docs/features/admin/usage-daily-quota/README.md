@@ -1,0 +1,8 @@
+# 공용 사용량의 사용자별 하루 한도
+
+상태: 설계까지
+
+covers: `docs/features/admin/usage-daily-quota/spec.md`, `docs/features/admin/usage-daily-quota/design.md`
+
+그룹이 함께 쓰는 AI 계정의 사용량을 사용자마다 하루 금액으로 제한하고, 한도를 넘으면 자기 계정으로 이어 가거나 멈추는 기능이다.
+아직 구현하지 않았다. 요구와 결정, 지금 흐름과 바꿀 흐름의 그림은 [스펙](spec.md) 이, 바꿀 모듈과 데이터, PR 순서는 [기술 설계](design.md) 가 갖는다.

@@ -342,11 +342,7 @@ def _delete(profile: str, provider: str, declaration):
     if declaration is None:
         return _answer(False)
     changed = False
-    marker = _revision_marker(home, provider)
-    if marker.is_file():
-        # 표식을 먼저 지운다. 중간에 멈추면 다음 쓰기가 같은 번호여도 다시 쓴다.
-        marker.unlink()
-        changed = True
+    # 토큰을 가장 먼저 지워, 뒤에서 멈춰도 토큰은 남지 않게 한다.
     env_name = declaration["credential"]["env"]
     env_path = home / ".env"
     text = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
@@ -364,6 +360,11 @@ def _delete(profile: str, provider: str, declaration):
         if directory.exists():
             shutil.rmtree(directory)
             changed = True
+    marker = _revision_marker(home, provider)
+    if marker.is_file():
+        # 표식은 마지막에 지운다. 먼저 지우고 멈추면, 선언이 사라졌을 때 다음 지우기가 지울 자리를 몰라 토큰을 남긴 채 성공으로 답한다.
+        marker.unlink()
+        changed = True
     return _answer(changed)
 
 

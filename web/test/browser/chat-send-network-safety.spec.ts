@@ -322,6 +322,16 @@ test("같은 화면 사건에서 두 번 보내도 송신을 한 번만 하고 �
   // 기본 대화에는 이미 대화 식별자가 있어 빈 대화를 만들지 않는다.
   expect(counts).toEqual({ creates: 0, stream: 1, fallback: 0 });
   expect(requestedId).toBe(conversationIdOf(page.url()));
+  // 답은 저장되기 전에 화면에 먼저 보인다. 서버 실행이 끝난 뒤에 저장된 것을 읽는다.
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(
+        `/api/chat/conversations/${requestedId}/running`,
+      );
+      expect(response.ok()).toBeTruthy();
+      return (await response.json()).running;
+    })
+    .toBe(false);
   const result = await stored(page, requestedId!);
   expect(result.questions).toHaveLength(1);
   expect(result.executions).toHaveLength(1);
