@@ -86,7 +86,7 @@ class ConnectorConnectionControllerTest {
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
         AGENT, "비서", BindingStatus.PENDING, true, true, true,
-        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing")))));
+        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), false));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
@@ -296,6 +296,18 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$.autoSpecialist").isEmpty());
         // 준비된 등록과 확인은 붙이기 다음에 연결 준비를 알린다. 읽기는 알리지 않는다(ADR-20261130 / plugin-routines)
         verify(lifecycle, times(2)).ready(MEMBER, DEMO);
+    }
+
+
+    @Test
+    @DisplayName("연결 다시 확인은 확인 도중 예외가 나도 붙이기 실패 횟수를 먼저 지운다")
+    void checkForgetsFailuresEvenWhenCheckThrows() throws Exception {
+        when(service.check(MEMBER, DEMO)).thenThrow(new ConnectorOperationFailure());
+
+        mvc.perform(post("/api/v1/connections/{id}/check", DEMO)).andExpect(status().is5xxServerError());
+
+        verify(attachments).forgetFailures(MEMBER, DEMO);
+        verify(attachments, never()).attachReady(any(), any());
     }
 
 

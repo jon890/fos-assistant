@@ -248,9 +248,57 @@ class ConnectionAttachmentsTest {
             connect(owner, SHELL);
             assertThat(attachments.attachReady(owner, SHELL)).isEqualTo(AutoSpecialistResult.attached(first, "바꾼 이름"));
         }
-        bindingService.unbind(owner, first, SHELL);
-        assertThat(attachments.attachReady(owner, SHELL).agentCode()).as("떼기만 한 뒤 다시 확인해도 같다").isEqualTo(first);
         assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 자기 에이전트에도 붙여 둘이 함께 쓰다 다시 연결하면, 떨어진 순서와 상관없이 그 기능의 에이전트로 만든 쪽에 붙는다")
+    void reconnectPrefersAgentMadeForThePlugin() {
+        CurrentUser owner = member();
+        primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.bind(owner, mine.code(), SHELL);
+
+        for (int i = 0; i < 2; i++) {
+            connectionService.disconnect(owner, SHELL);
+            connect(owner, SHELL);
+            assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(made);
+            bindingService.bind(owner, mine.code(), SHELL);
+        }
+
+        connectionService.disconnect(owner, SHELL);
+        lifecycle.delete(owner, made);
+        connect(owner, SHELL);
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).as("만든 에이전트를 지웠으면 함께 쓰던 에이전트에 붙는다")
+            .isEqualTo(mine.code());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 일부러 뗀 에이전트에는 다시 연결해도 붙이지 않고, 끊을 때까지 쓰던 다른 에이전트에 붙인다")
+    void reconnectSkipsAgentDetachedByOwner() {
+        CurrentUser owner = member();
+        primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.bind(owner, mine.code(), SHELL);
+        connectionService.disconnect(owner, SHELL);
+        connect(owner, SHELL);
+        attachments.attachReady(owner, SHELL);
+        bindingService.bind(owner, mine.code(), SHELL);
+
+        bindingService.unbind(owner, made, SHELL);
+        connectionService.disconnect(owner, SHELL);
+        connect(owner, SHELL);
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(mine.code());
+
+        bindingService.unbind(owner, mine.code(), SHELL);
+        String fresh = attachments.attachReady(owner, SHELL).agentCode();
+        assertThat(fresh).as("둘 다 일부러 뗐으면 새로 만든다").isNotIn(made, mine.code());
     }
 
 
@@ -381,6 +429,71 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("멈춘 뒤 관리자가 반영해 붙었으면 까닭을 보이지 않고, 실패 기록도 지워 다음 실패를 처음부터 센다")
+    void adminConfirmationClearsStoppedState() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        attachments.attachReady(owner, DEMO);
+        attachments.retryMissing();
+        attachments.retryMissing();
+        assertThat(attachments.stopped(owner, DEMO)).isPresent();
+
+        doReturn(new InstallResult(false, false, false)).when(connector)
+            .bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+        bindingService.confirmApplied(admin(), primary.code(), DEMO, null);
+
+        assertThat(attachments.stopped(owner, DEMO)).isEmpty();
+        bindings.deleteAll();
+        assertThat(attachments.retryMissing()).as("기록이 남았으면 다시 붙이지 않는다").isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("멈춘 연결이 다른 길로 붙은 뒤에는 예약 점검도 실패 기록을 지운다")
+    void scheduledRunForgetsFailuresOfAttachedConnection() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new ConnectorProfileRejected());
+        attachments.attachReady(owner, DEMO);
+        attachments.retryMissing();
+        attachments.retryMissing();
+        doReturn(new InstallResult(false, false, true)).when(connector)
+            .bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+        bindingService.bind(owner, primary.code(), DEMO);
+
+        attachments.retryMissing();
+        bindings.deleteAll();
+
+        assertThat(attachments.stopped(owner, DEMO)).isEmpty();
+        assertThat(attachments.retryMissing()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("독립 기능을 자기 에이전트에 붙이지 못하면 바로 멈춘 것으로 알리고, 어느 에이전트에든 붙으면 거둔다")
+    void shellPluginStopsAtFirstFailure() {
+        CurrentUser owner = member();
+        primary(owner);
+        connect(owner, SHELL);
+        for (int i = 0; i < 4; i++) {
+            plainAgent(owner, "에이전트 " + i);
+        }
+
+        attachments.attachReady(owner, SHELL);
+        assertThat(attachments.stopped(owner, SHELL))
+            .contains(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
+
+        bindingService.bind(owner, plainAgent(owner, "내가 만든 에이전트").code(), SHELL);
+        assertThat(attachments.stopped(owner, SHELL)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("설치 호출이 끊겨 줄만 남은 연결도 예약이 설치를 다시 보낸다")
     void retryResumesStalledInstall() {
         CurrentUser owner = member();
@@ -505,8 +618,18 @@ class ConnectionAttachmentsTest {
 
 
     private CurrentUser member() {
+        return user(UserRole.MEMBER);
+    }
+
+
+    private CurrentUser admin() {
+        return user(UserRole.ADMIN);
+    }
+
+
+    private CurrentUser user(UserRole role) {
         String suffix = UUID.randomUUID().toString();
-        AppUser saved = users.save(AppUser.of("specialist-" + suffix + "@example.com", suffix, 1L, UserRole.MEMBER));
+        AppUser saved = users.save(AppUser.of("specialist-" + suffix + "@example.com", suffix, 1L, role));
         return new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
     }
 

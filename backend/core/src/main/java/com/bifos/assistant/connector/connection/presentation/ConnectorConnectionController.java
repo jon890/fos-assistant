@@ -88,6 +88,8 @@ public class ConnectorConnectionController {
     @PostMapping("/connections/{id}/check")
     public ConnectionView check(@PathVariable String id) {
         CurrentUser user = currentUser.require();
+        // 확인이 실패해 예외로 끝나도 다시 붙이기는 처음부터 세야 하므로 확인보다 먼저 지운다.
+        attachments.forgetFailures(user, id);
         return withAttachment(user, id, connections.check(user, id));
     }
 
