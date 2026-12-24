@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -260,6 +261,58 @@ class ConnectorBrowserWaitDemandTest {
         }
         payment(STARTED.minus(Duration.ofMinutes(1)), PaymentPhase.DEFERRED);
         assertThat(demand.waiting(owner.id(), STARTED)).as("켜기 전").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("고쳐 다시 맡긴 일의 옛 질문은 기다림이 아니고, 다시 맡긴 뒤 올린 질문은 기다림이다")
+    void ignoresQuestionBeforeRequeue() {
+        question(NOW.minus(Duration.ofMinutes(20)));
+        jdbc.update("UPDATE delegated_subtask SET status = 'RUNNING', queued_at = ? WHERE user_id = ?",
+            Timestamp.from(NOW.minus(Duration.ofMinutes(10))), owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 맡기기 전의 질문").isFalse();
+
+        jdbc.update("UPDATE agent_execution SET asked_at = ? WHERE user_id = ?", Timestamp.from(NOW.minus(Duration.ofMinutes(5))), owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 맡긴 뒤의 질문").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 다시 켜기 전에 시작한 결제도 다시 켠 뒤 화면을 새로 넘겼으면 기다린다")
+    void waitsForPaymentHandedAgainAfterRestart() {
+        Instant first = STARTED.minus(Duration.ofMinutes(20));
+        payment(first, PaymentPhase.DEFERRED);
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 켜기 전의 넘기기뿐").isFalse();
+
+        Instant again = NOW.minus(Duration.ofMinutes(20));
+        handoff(owner, conversation.id(), again, NOW.minus(Duration.ofMinutes(1)));
+        Long root = jdbc.queryForObject("SELECT payment_root_id FROM connector_action WHERE user_id = ? AND payment_root_id IS NOT NULL", Long.class, owner.id());
+        jdbc.update("UPDATE connector_action SET payment_root_id = ? WHERE handoff_at = ? AND user_id = ?", root, Timestamp.from(again), owner.id());
+
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 켠 뒤의 넘기기").isTrue();
+        assertThat(demand.waiting(owner.id(), again.plusSeconds(1))).as("그 뒤 또 다시 켬").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 다시 켠 뒤 다시 제출한 결제는 새 줄이 없어도 제출 시각으로 기다리고, 끝나면 기다리지 않는다")
+    void waitsForPaymentSentAgainAfterRestart() {
+        Instant first = STARTED.minus(Duration.ofMinutes(20));
+        Instant again = NOW.minus(Duration.ofMinutes(20));
+        payment(first, PaymentPhase.DEFERRED);
+        var flow = PaymentFlow.submitting(new PaymentFlow.Scope(null, conversation.id()), attempt(first)).reapproving().sendingAgain(attempt(again));
+        jdbc.update("UPDATE connector_action SET payment_flow = ? WHERE user_id = ?", flow.withPhase(PaymentPhase.UNKNOWN).write(), owner.id());
+
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 켠 뒤의 제출").isTrue();
+        assertThat(demand.waiting(owner.id(), again.plusSeconds(1))).as("그 뒤 또 다시 켬").isFalse();
+
+        jdbc.update("UPDATE connector_action SET payment_flow = ? WHERE user_id = ?", flow.withPhase(PaymentPhase.DONE).write(), owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("끝난 결제").isFalse();
+    }
+
+
+    private static ChoicePayment.Attempt attempt(Instant sentAt) {
+        return new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, sentAt, "컵", "판매처", List.of(), 1, 0, null, "집", 18900, 18900);
     }
 
 

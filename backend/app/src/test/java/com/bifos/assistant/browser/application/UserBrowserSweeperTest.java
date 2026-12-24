@@ -23,6 +23,8 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -71,6 +73,9 @@ class UserBrowserSweeperTest {
 
     @Autowired
     ProductOfferRepository offers;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
 
     private FakeBrowserRuntime runtime;
     private BrowserUsage usage;
@@ -254,8 +259,11 @@ class UserBrowserSweeperTest {
         List.of(asked, choosing, nothing).forEach(id -> ageActivity(id, Duration.ofMinutes(15)));
         jdbc.update("UPDATE user_browser SET started_at = ?", Timestamp.from(Instant.now().minus(Duration.ofHours(1))));
         Long run = McpCallSigner.save(executions, 201L, null, "sweeper-wait", "sweeper-wait-root", ExecutionStatus.SUCCEEDED).id();
-        jdbc.update("UPDATE agent_execution SET asked_at = ?, ask_text = '{}' WHERE id = ?",
-            Timestamp.from(Instant.now().minus(Duration.ofMinutes(15))), run);
+        Instant askedAt = Instant.now().minus(Duration.ofMinutes(15));
+        var line = subtasks.save(DelegatedSubtask.waiting(null, 0, "sweeper-wait", 201L, 1L, null, null, 1L, "예매", "예매해 줘", List.of(),
+            "sweeper-wait-root", null, askedAt));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
         var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
         var real = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, userId -> true, waits, mock(BrowserHumanHold.class),
@@ -270,6 +278,7 @@ class UserBrowserSweeperTest {
         } finally {
             offers.deleteById(offer.id());
             McpCallSigner.clearRuns(jdbc, List.of("sweeper-wait"));
+            subtasks.deleteById(line.id());
         }
     }
 

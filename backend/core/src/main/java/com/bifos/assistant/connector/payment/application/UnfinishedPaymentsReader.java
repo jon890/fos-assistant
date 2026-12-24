@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.action.application.port.UnfinishedPayments;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import java.time.Instant;
@@ -20,8 +21,15 @@ public class UnfinishedPaymentsReader implements UnfinishedPayments {
     @Override
     @Transactional(readOnly = true)
     public boolean unfinishedSince(long userId, Instant since) {
-        return actions.findPaymentRootsSince(userId, since).stream()
-            .flatMap(first -> codec.open(first).stream())
-            .anyMatch(flow -> !flow.phase().ended() || flow.phase() == PaymentPhase.UNKNOWN);
+        return actions.findPaymentRootsOfUser(userId).stream()
+            .anyMatch(first -> codec.open(first)
+                .filter(flow -> !flow.phase().ended() || flow.phase() == PaymentPhase.UNKNOWN)
+                .filter(flow -> sentSince(flow, since) || actions.existsPaymentHandoffSince(first.id(), since)).isPresent());
+    }
+
+
+    /** 다시 제출해도 줄이 새로 생기지 않으므로 제출 시각은 봉인한 기록에서 본다. */
+    private static boolean sentSince(PaymentFlow flow, Instant since) {
+        return flow.choice() != null && !flow.choice().current().sentAt().isBefore(since);
     }
 }
