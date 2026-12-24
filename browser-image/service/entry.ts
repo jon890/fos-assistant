@@ -318,7 +318,10 @@ export interface NavigationRequest extends DocumentRequest {
 }
 
 const REDIRECTS = [301, 302, 303, 307, 308];
-/** 리다이렉트 응답을 보낸 뒤 다음 주소의 요청을 기다리는 상한이다. 요청은 바로 온다. 그 사이 이동이 취소되면 오지 않는다. */
+/**
+ * 리다이렉트 응답을 보내라는 명령에 Chromium 이 답한 뒤 다음 주소의 요청을 기다리는 상한이다. 요청은 바로 온다.
+ * 그 사이 이동이 취소되면 오지 않는다. 명령을 보낸 때부터 세면 Chromium 이 잠시 멈춘 동안 기다림이 먼저 끝난다.
+ */
 const TURN_MS = 5000;
 
 interface PausedDocument {
@@ -399,14 +402,13 @@ function answerPaused(
     if (turning.delete(id) && !watch.on && !turning.size)
       void pauseNothing(session);
   };
-  const answer = (allowed: boolean) =>
-    void (
-      allowed
-        ? session.send("Fetch.continueRequest", { requestId })
-        : session.send("Fetch.failRequest", {
-            requestId,
-            errorReason: "Aborted",
-          })
+  const answer = (allowed: boolean): Promise<unknown> =>
+    (allowed
+      ? session.send("Fetch.continueRequest", { requestId })
+      : session.send("Fetch.failRequest", {
+          requestId,
+          errorReason: "Aborted",
+        })
     ).catch(() => {});
   if (
     event.responseStatusCode !== undefined ||
@@ -420,13 +422,17 @@ function answerPaused(
       if (!watch.on && !turning.size)
         void pauseDocuments(session, "*").catch(() => {});
       turning.add(requestId);
-      setTimeout(() => turned(requestId), TURN_MS).unref();
+      // 명령이 실패하거나 탭이 닫혀도 answer 는 끝난다. 그때도 기다림을 그만둔다
+      void answer(true).then(() =>
+        setTimeout(() => turned(requestId), TURN_MS).unref(),
+      );
+      return;
     }
-    return answer(true);
+    return void answer(true);
   }
   const before = from === undefined ? undefined : sent.get(from);
   // 장치를 끈 채 리다이렉트를 기다리는 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
-  if (!before && !watch.on && turning.size) return answer(true);
+  if (!before && !watch.on && turning.size) return void answer(true);
   const rule = before ?? watch.rule;
   if (from !== undefined) {
     rule.flying.delete(from);
@@ -451,7 +457,7 @@ function answerPaused(
     sent.set(requestId, rule);
     if (top) rule.flying.add(requestId);
   } else rule.cut++;
-  answer(allowed);
+  void answer(allowed);
 }
 
 /**

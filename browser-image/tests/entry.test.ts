@@ -547,6 +547,46 @@ test("장치를 끈 뒤에 온 리다이렉트는 다음 요청이 멈출 때까
   assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
 });
 
+test("늦은 리다이렉트의 다음 요청은 Chromium 이 답한 뒤부터 5초를 기다리고, 명령이 실패해도 기다림을 끝낸다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = () => new Promise((done) => setImmediate(done));
+  for (const fails of [false, true]) {
+    const { session, sent, paused } = fakeSession();
+    const request = { url: "https://www.gov.example.org/hop" };
+    const guard = await fetchGuard(session, noWindows, sameSite);
+    paused({ requestId: "1", request });
+    await guard.stop();
+    sent.length = 0;
+    // Chromium 이 멈춰 리다이렉트를 보내라는 명령에 답하지 않는다
+    const reply = Promise.withResolvers<void>();
+    const send = session.send.bind(session);
+    session.send = ((method: "Fetch.enable", params: undefined) => {
+      void send(method, params);
+      return String(method) === "Fetch.continueRequest"
+        ? reply.promise
+        : Promise.resolve();
+    }) as unknown as typeof session.send;
+    paused({
+      requestId: "1",
+      request,
+      responseStatusCode: 302,
+      responseHeaders: TURN,
+    });
+    const waiting = ["Fetch.enable *", "Fetch.continueRequest 1"];
+    t.mock.timers.tick(60_000);
+    await flush();
+    assert.deepEqual(sent, waiting, "답이 오기 전에는 그만두지 않는다");
+    // 탭이 닫히면 Playwright 가 기다리던 명령을 실패로 끝낸다
+    if (fails) reply.reject(new Error("Target closed"));
+    else reply.resolve();
+    await flush();
+    t.mock.timers.tick(4999);
+    assert.deepEqual(sent, waiting);
+    t.mock.timers.tick(1);
+    assert.deepEqual(sent, [...waiting, "Fetch.enable fos-none:"]);
+  }
+});
+
 test("다음 문서 요청이 오지 않는 리다이렉트는 이동이 끝난 것으로 보고 다시 멈춰 세우지 않는다", async () => {
   const { session, sent, paused } = fakeSession();
   const guard = await fetchGuard(session, noWindows, sameSite);
