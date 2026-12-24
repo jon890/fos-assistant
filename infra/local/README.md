@@ -20,7 +20,7 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 
 | 맞추는 것 | 값 |
 | --- | --- |
-| Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
+| Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 `fos-unselected` 를 쓴다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
 | 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
@@ -281,7 +281,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 | 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
 | --- | --- | --- |
 | 대화, 로그인 화면과 답 중 글의 판단 실행, 평가 사용자 실행 | 그룹 모델 단계표 | 바꾼다 |
-| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 은 root 의 값을 물려받는다 |
+| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | root 와, 공용 provider 를 적은 옛 profile 만 바꾼다. 새 profile 의 기본 제공자는 `fos-unselected` 이고, 모델을 정하지 않은 실행은 Control Plane 이 거절한다 |
 | `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
 | Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
 

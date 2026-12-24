@@ -5,10 +5,12 @@ clone 없이 만든 profile 은 `config.yaml` 에 `model` 만 받는다.
 `terminal`, `file`, `memory` 를 포함한 거의 모든 toolset 이 열린다.
 그래서 토큰으로 부른 `POST /api/profiles` 는 처리기가 성공한 뒤 같은 요청 안에서 아래를 한다.
 
-1. 새로 생긴 이름이 정확히 하나인지 본다
+0. 처리기에 넘기는 본문에 `mirror_credentials: false` 를 넣는다. Hermes 의 기본값은 대시보드 profile 의 `.env` 를
+   새 profile 로 복사한다
+1. 새로 생긴 이름이 정확히 하나이고, 그 `.env` 에 값이 없고 `auth.json` 이 없는지 본다. 있으면 복사가 꺼지지 않은 것이다
 2. 본문에 `mcp_token` 이 있으면 그 profile 의 `.env` 에 `MCP_FOS_ASSISTANT_API_KEY` 로 먼저 쓴다
-3. 새 profile 의 `model` 블록만 남기고, 같은 디렉터리의 `default-config.yaml.template` 의
-   나머지 키를 쓴다. 틀의 `model` 은 자리표시자라 쓰지 않는다.
+   운영이 `FOS_ASSISTANT_PROFILE_SHARED_ENV` 에 적은 이름이 있으면 그 값도 넣는다. 기본은 비어 있다
+3. 같은 디렉터리의 `default-config.yaml.template` 을 쓴다. 기본 모델도 틀의 값이다.
    틀에는 Control Plane MCP 등록과 켤 profile plugin 목록이 들어 있다
 4. `.no-bundled-skills` 표식을 쓴다
 5. 틀의 `plugins.enabled` 에 있는 plugin 을 `profile-plugins/<이름>/` 에서 그 profile 로 복사한다
@@ -54,6 +56,7 @@ plugin 을 복사하지 않고, 계산한 API 도구가 비었는지와 기억, 
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
@@ -63,11 +66,13 @@ from typing import Optional
 from .common import (
     MANAGED_MARKER,
     PLUGIN_DIR,
+    BASE_ENV_KEYS,
     PROFILE_NAME_RE,
     SKILL_NAME_RE,
     _atomic_private_write,
     _env_line,
     _env_line_key,
+    _env_value,
     _failure_kind,
     _json_object,
     _missing_profile,
@@ -104,6 +109,9 @@ PROFILE_CREATE_KEYS = frozenset({"name", "no_skills", "description", "kind", "mc
 MCP_TOKEN_ENV = "MCP_FOS_ASSISTANT_API_KEY"
 # Control Plane 이 발급하는 토큰의 모양이다. base64url 이고 `.env` 한 줄에 따옴표 없이 들어간다.
 MCP_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{16,256}")
+# 새 에이전트 profile 에 대시보드 profile 의 값을 넣을 env 이름 목록이다. 쉼표로 나누고, 없거나 비면 아무것도 넣지 않는다.
+SHARED_ENV = "FOS_ASSISTANT_PROFILE_SHARED_ENV"
+SHARED_ENV_NAME_RE = re.compile(r"[A-Z][A-Z0-9_]*")
 # 만들기 본문의 kind 로 받는 값이다. 없으면 에이전트 profile 이다.
 PROFILE_KINDS = frozenset({"judge"})
 
@@ -158,6 +166,47 @@ def _write_mcp_token(profile_dir: pathlib.Path, token: str) -> None:
     os.chmod(env_path, 0o600)
 
 
+async def _disable_credential_copy(request) -> None:
+    """처리기가 읽을 본문에 `mirror_credentials: false` 를 넣는다. 앞 검사가 본문을 이미 읽은 뒤에 부른다.
+
+    Starlette 의 미들웨어 요청은 읽어 둔 `_body` 를 처리기에 넘긴다. 이 동작이 바뀌어 값이 전해지지 않으면
+    `_require_no_credentials` 가 만들기를 거절한다.
+    """
+    body = await _json_object(request)
+    request._body = json.dumps({**body, "mirror_credentials": False}).encode("utf-8")
+
+
+def _require_no_credentials(profile_dir: pathlib.Path) -> None:
+    """처리기가 만든 profile 에 다른 profile 의 key 나 로그인이 있으면 예외를 낸다. 이름과 값은 적지 않는다."""
+    env_path = profile_dir / ".env"
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    if any(_env_line_key(line) for line in lines if not line.lstrip().startswith("#")):
+        raise ValueError("새 profile 의 .env 에 값이 있다")
+    if (profile_dir / "auth.json").exists():
+        raise ValueError("새 profile 에 로그인 파일이 있다")
+
+
+def _write_shared_env(profile_dir: pathlib.Path) -> None:
+    """운영이 허용한 이름만 대시보드 profile 의 `.env` 에서 새 profile 로 옮겨 적는다. 원본에 없는 이름은 건너뛴다."""
+    names = [name.strip() for name in os.environ.get(SHARED_ENV, "").split(",") if name.strip()]
+    if not names:
+        return
+    if any(not SHARED_ENV_NAME_RE.fullmatch(name) or name in BASE_ENV_KEYS for name in names):
+        raise ValueError("%s 에 넣을 수 없는 이름이 있다" % SHARED_ENV)
+    from hermes_constants import get_hermes_home
+
+    source = pathlib.Path(get_hermes_home()) / ".env"
+    text = source.read_text(encoding="utf-8") if source.exists() else ""
+    values = {name: _env_value(text, name) for name in names}
+    env_path = profile_dir / ".env"
+    kept = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+    if kept and not kept.endswith("\n"):
+        kept += "\n"
+    added = "".join(_env_line(name, value) for name, value in values.items() if value)
+    _atomic_private_write(env_path, (kept + added).encode("utf-8"))
+    os.chmod(env_path, 0o600)
+
+
 def _apply_template(name: str, mcp_token: Optional[str] = None) -> None:
     """새 profile 에 설정 틀과 plugin 과 표식을 쓰고 API 경로 도구를 계산한다. 실패하면 예외를 낸다.
 
@@ -177,21 +226,15 @@ def _apply_template(name: str, mcp_token: Optional[str] = None) -> None:
         raise ValueError("틀의 plugins.enabled 가 목록이 아니다")
 
     profile_dir = profiles_mod.get_profile_dir(name)
+    _write_shared_env(profile_dir)
     if mcp_token is not None:
         _write_mcp_token(profile_dir, mcp_token)
     config_path = profile_dir / "config.yaml"
-    current = {}
-    if config_path.is_file():
-        current = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-
-    config = {key: value for key, value in template.items() if key != "model"}
-    if current.get("model"):
-        config = {"model": current["model"], **config}
 
     token = set_hermes_home_override(str(profile_dir))
     try:
         # 틀의 값이 Hermes 기본값과 같아도 파일에 남긴다. 운영 검사가 파일을 읽어 판정한다.
-        save_config(config, strip_defaults=False)
+        save_config(template, strip_defaults=False)
         (profile_dir / profiles_mod.NO_BUNDLED_SKILLS_MARKER).touch()
         for plugin in plugins:
             _copy_profile_plugin(str(plugin), profile_dir)
@@ -270,6 +313,9 @@ def _provision(created, kind=None, mcp_token=None) -> bool:
     try:
         if len(created) != 1:
             raise ValueError("새로 생긴 profile 이 하나가 아니다: %d개" % len(created))
+        from hermes_cli.profiles import get_profile_dir
+
+        _require_no_credentials(get_profile_dir(next(iter(created))))
         if kind == "judge":
             _apply_judge_template(next(iter(created)))
         else:

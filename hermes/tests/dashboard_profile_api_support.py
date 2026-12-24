@@ -73,6 +73,10 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
     return root
 
 
+# 대시보드 profile 의 `.env` 를 흉내 낸 가짜 값이다.
+LAUNCH_ENV = "OPENAI_API_KEY=fake-ai\nTAVILY_API_KEY='fake search#1'\nGITHUB_TOKEN=fake-tool\n"
+
+
 def fake_platform_tools(config, platform):
     """허용 목록과 MCP 자동 허용 뒤 disabled_toolsets 를 빼는 순서를 흉내 낸다."""
     listed = (config.get("platform_toolsets") or {}).get(platform)
@@ -160,6 +164,8 @@ class ProfileApiRouteTest(unittest.TestCase):
         constants.set_hermes_home_override = lambda path: cls.home.update(dir=path) or "token"
         constants.reset_hermes_home_override = lambda token: cls.home.update(dir=None)
         constants.get_default_hermes_root = lambda: "/opt/data"
+        # 대시보드 자기 profile 의 집이다. 새 profile 로 복사될 수 있는 key 가 여기 있다.
+        constants.get_hermes_home = lambda: cls.launch_home
 
         # gateway 에 plugin 을 다시 읽으라고 보낸 요청을 남긴다.
         def reload_gateway_plugins(home, profile_home=None):
@@ -285,6 +291,12 @@ class ProfileApiRouteTest(unittest.TestCase):
         path.write_text(yaml.safe_dump(config), encoding="utf-8")
         self.created_by_handler = ["alice"]
         self.handler_status = 200
+        launch = tempfile.TemporaryDirectory()
+        self.addCleanup(launch.cleanup)
+        type(self).launch_home = launch.name
+        (pathlib.Path(launch.name) / ".env").write_text(LAUNCH_ENV, encoding="utf-8")
+        # 처리기가 `mirror_credentials` 를 따르는지다. 거짓이면 이 칸이 사라진 Hermes 를 흉내 낸다.
+        self.handler_reads_mirror = True
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -700,8 +712,15 @@ class ProfileApiRouteTest(unittest.TestCase):
             if path == "/api/profiles" and method == "POST":
                 # 처리기 흉내. 실패 응답이면 아무것도 만들지 않는다.
                 if self.handler_status < 400:
+                    # Hermes 는 본문에 false 가 없으면 대시보드 profile 의 key 와 모델을 새 profile 로 복사한다.
+                    received = json.loads(current._body) if hasattr(current, "_body") else body or {}
+                    mirror = not self.handler_reads_mirror or received.get("mirror_credentials", True)
                     for name in self.created_by_handler:
                         self.make_profile(name)
+                        env = LAUNCH_ENV if mirror else "# profile secrets\n#OPENAI_API_KEY=\n"
+                        (self.root / name / ".env").write_text(env, encoding="utf-8")
+                        if not mirror:
+                            (self.root / name / "config.yaml").write_text("{}\n", encoding="utf-8")
                 return types.SimpleNamespace(status_code=self.handler_status)
             if path == "/api/config" and method == "PUT":
                 if self.handler_status >= 400:

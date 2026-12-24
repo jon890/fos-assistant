@@ -1,13 +1,17 @@
 """dashboard-profile-api 의 profiles 분기를 검사한다."""
 
 import json
+import os
 import pathlib
 import sys
+from unittest import mock
 import yaml
 from plugin_loading import set_plugin
 from dashboard_profile_api_support import MCP_URL, fake_platform_tools
 import dashboard_profile_api_support as support
 
+# 새 profile 에 함께 넣을 env 이름을 운영이 적는 환경 변수다.
+SHARED_ENV = "FOS_ASSISTANT_PROFILE_SHARED_ENV"
 # Control Plane 이 발급하는 토큰과 같은 base64url 모양이다.
 TOKEN = "Abc_def-0123456789abcdefghijklmnopqrstuvwxy"
 
@@ -35,8 +39,8 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(self.request("/api/profiles/default", "DELETE", token="valid"), 401)
         self.assertEqual(self.request("/api/profiles/missing/model-defaults", "GET", token="valid"), 404)
 
-    def test_create_writes_template_and_keeps_new_model(self):
-        """새 프로필은 고른 모델과 내장 위임을 뺀 기본 도구 목록을 쓴다."""
+    def test_create_writes_template_with_its_default_model(self):
+        """새 profile 은 틀의 기본 모델(이름만 있는 제공자)과 내장 위임을 뺀 기본 도구 목록을 쓴다."""
         # 틀을 쓰기 전에는 넓게 열린다. 흉내가 실제로 차이를 내는지 먼저 본다.
         self.assertIn("terminal", fake_platform_tools({}, "api_server"))
 
@@ -44,8 +48,8 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
 
         config = yaml.safe_load((self.root / "alice/config.yaml").read_text(encoding="utf-8"))
         template = yaml.safe_load(self.template.read_text(encoding="utf-8"))
-        self.assertEqual(config["model"], {"default": "gpt-5.6-sol", "provider": "openai-codex"})
-        self.assertNotIn("__MODEL__", (self.root / "alice/config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["model"], {"default": "fos-unselected", "provider": "fos-unselected"})
+        self.assertIn("fos-unselected", config["providers"])
         self.assertEqual(config["platform_toolsets"], template["platform_toolsets"])
         self.assertEqual(config["agent"], template["agent"])
         self.assertEqual(
@@ -94,7 +98,8 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
             self.assertEqual(self.create({"name": "alice", "no_skills": True, "mcp_token": TOKEN}), 200)
         finally:
             control.reload_gateway_plugins = original
-        self.assertEqual(seen, ["MCP_FOS_ASSISTANT_API_KEY=%s\n" % TOKEN])
+        self.assertEqual([name for name, _ in self.env_values(seen[0])], ["MCP_FOS_ASSISTANT_API_KEY"])
+        self.assertIn("MCP_FOS_ASSISTANT_API_KEY=%s\n" % TOKEN, seen[0])
         env = self.root / "alice/.env"
         self.assertEqual(env.stat().st_mode & 0o777, 0o600)
 
@@ -121,10 +126,53 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
                 self.assertEqual(self.create(body), 400)
                 self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
 
+    def env_values(self, text):
+        """`.env` 본문에서 값이 있는 줄의 이름과 값이다."""
+        return [tuple(line.split("=", 1)) for line in text.splitlines() if "=" in line and not line.startswith("#")]
+
+    def created_env(self):
+        return self.env_values((self.root / "alice/.env").read_text(encoding="utf-8"))
+
     def test_create_without_mcp_token_leaves_env_to_control_plane(self):
-        """토큰 없이 만들면 .env 를 쓰지 않는다. 옛 Control Plane 이 뒤에 PUT /api/env 로 넣는다."""
+        """토큰 없이 만들면 .env 에 값을 쓰지 않는다. 옛 Control Plane 이 뒤에 PUT /api/env 로 넣는다."""
         self.assertEqual(self.create(), 200)
-        self.assertFalse((self.root / "alice/.env").exists())
+        self.assertEqual(self.created_env(), [])
+
+    def test_create_does_not_copy_dashboard_credentials(self):
+        """새 에이전트 profile 의 .env 에는 MCP 토큰만 있고 대시보드 profile 의 AI, 검색, 도구 key 는 없다."""
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "mcp_token": TOKEN}), 200)
+        self.assertEqual(self.created_env(), [("MCP_FOS_ASSISTANT_API_KEY", TOKEN)])
+
+    def test_create_judge_does_not_copy_dashboard_credentials(self):
+        """판정 profile 은 허용 목록이 있어도 key 를 받지 않는다."""
+        with mock.patch.dict(os.environ, {SHARED_ENV: "TAVILY_API_KEY"}):
+            self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
+        self.assertEqual(self.created_env(), [])
+
+    def test_create_adds_only_allowed_shared_env(self):
+        """운영이 허용한 이름만 대시보드 profile 에서 옮기고, 원본에 없는 이름은 건너뛴다."""
+        with mock.patch.dict(os.environ, {SHARED_ENV: "TAVILY_API_KEY, EXA_API_KEY"}):
+            self.assertEqual(self.create({"name": "alice", "no_skills": True, "mcp_token": TOKEN}), 200)
+        self.assertEqual(self.created_env(), [("TAVILY_API_KEY", '"fake search#1"'),
+                                              ("MCP_FOS_ASSISTANT_API_KEY", TOKEN)])
+        self.assertEqual((self.root / "alice/.env").stat().st_mode & 0o777, 0o600)
+
+    def test_create_refuses_reserved_or_malformed_shared_env(self):
+        """profile 마다 달라야 하는 key 나 모양이 틀린 이름을 허용 목록에 적으면 만든 profile 을 지운다."""
+        for names in ("API_SERVER_KEY", "MCP_FOS_ASSISTANT_API_KEY", "bad-name"):
+            with self.subTest(names=names), mock.patch.dict(os.environ, {SHARED_ENV: names}):
+                self.deleted.clear()
+                self.assert_rolled_back(self.create())
+
+    def test_create_removes_profile_when_hermes_still_copies_credentials(self):
+        """Hermes 가 복사 끄기를 따르지 않으면 key 가 든 profile 을 남기지 않고 지운다."""
+        self.handler_reads_mirror = False
+        self.assert_rolled_back(self.create())
+
+    def test_create_does_not_accept_mirror_choice_from_caller(self):
+        """부르는 쪽은 복사 여부를 고르지 못한다."""
+        self.assertEqual(self.create({"name": "alice", "mirror_credentials": True}), 400)
+        self.assertFalse((self.root / "alice").exists())
 
     def test_create_succeeds_when_gateway_does_not_reload(self):
         """gateway 가 다시 읽지 않아도 profile 생성은 성공한다."""
@@ -221,7 +269,7 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
 
         profile = self.root / "alice"
         config = yaml.safe_load((profile / "config.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(config["model"], {"default": "gpt-5.6-sol", "provider": "openai-codex"})
+        self.assertEqual(config["model"], {"default": "fos-unselected", "provider": "fos-unselected"})
         self.assertEqual(config["mcp_servers"], {})
         self.assertEqual(fake_platform_tools(config, "api_server"), set())
         self.assertFalse((profile / "plugins").exists())
