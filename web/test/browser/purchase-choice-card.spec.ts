@@ -747,6 +747,12 @@ test("카드 할인 뒤 합계보다 큰 포인트를 넣으면 쓸 수 있는 �
     "포인트가 이 조합의 합계보다 많아요.",
   );
   await expect(card.getByTestId("purchase-choice-read-total")).toHaveCount(0);
+  // 전액은 카드 없는 다른 조합이라 아직 읽지 않았다. 합계 읽기로 이어 갈 수 있다.
+  await card.getByTestId("purchase-choice-points-all").click();
+  await expect(card.getByTestId("purchase-choice-read-total")).toBeVisible();
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
+    "아직 확인하지 못했어요.",
+  );
   await card.getByTestId("purchase-choice-points").fill("17000");
   await expect(card.getByTestId("purchase-choice-commit")).toHaveText(
     "1,000원 구매 진행",

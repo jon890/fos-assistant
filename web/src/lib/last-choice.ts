@@ -201,13 +201,18 @@ function nearestRow(
 
 /**
  * 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다. 합계는 이미 읽었으므로 다시 읽지 않는다. 카드의 줄이면 카드로 낼 돈이 남아야
- * 하고, 카드 없는 줄이면 전액까지 쓸 수 있다.
+ * 하고, 카드 없는 줄이면 전액까지 쓸 수 있다. 기준 합계를 포인트로 모두 내는 것은 카드 없는 다른 조합이라, 카드 없는 줄을 읽기 전에는 한도를 모른다.
  */
 export function pointsOver(
-  choice: Pick<LastChoice, "conditions">,
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
   pick: ChoicePick,
 ): string | null {
   if (combinationOf(choice, pick) !== null) return null;
+  if (
+    pick.pointsKrw === choice.orderTotalKrw &&
+    nearestRow(choice, { ...pick, cardId: null }) === undefined
+  )
+    return null;
   const row = nearestRow(choice, pick);
   if (row?.orderTotalKrw === undefined) return null;
   return row.cardId === undefined

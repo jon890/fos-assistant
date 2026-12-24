@@ -647,6 +647,45 @@ test("읽은 합계보다 큰 포인트는 읽지 않았다고 하지 않고 쓸
   assert.equal(unread(over({ cardId: CARD, pointsKrw: 0 }), pick), true);
 });
 
+test("카드의 줄만 읽었으면 포인트 전액은 카드 없는 다른 조합이라 합계 읽기를 두고, 카드 없는 줄을 읽은 뒤에만 한도나 결제를 정한다", () => {
+  const whole = { pointsKrw: 20000, cardId: CARD };
+  const reads = (...combinations: Record<string, unknown>[]) =>
+    gift({
+      conditions: {
+        ...conditions,
+        balanceKrw: 30000,
+        usableKrw: 30000,
+        combinations,
+      },
+    });
+  for (const orderTotalKrw of [18000, 20000]) {
+    const choice = reads({
+      cardId: CARD,
+      discountKrw: 20000 - orderTotalKrw,
+      orderTotalKrw,
+    });
+    assert.equal(unread(choice, whole), true);
+    assert.match(
+      commitBlocked(choice, whole) ?? "",
+      /합계를 아직 읽지 않았어요/,
+    );
+  }
+  const card = { cardId: CARD, discountKrw: 2000, orderTotalKrw: 18000 };
+  const paid = reads(card, {
+    pointsKrw: 20000,
+    discountKrw: 0,
+    orderTotalKrw: 20000,
+  });
+  assert.equal(unread(paid, whole), false);
+  assert.equal(commitBlocked(paid, whole), null);
+  const refused = reads(card, { pointsKrw: 20000, unavailableReason: WHY });
+  assert.equal(unread(refused, whole), false);
+  assert.equal(
+    commitBlocked(refused, whole),
+    "이 카드로는 포인트를 18,000원보다 적게 쓸 수 있어요.",
+  );
+});
+
 test("함께 쓸 수 있거나 아직 읽지 않은 포인트에는 안 되는 까닭을 보이지 않는다", () => {
   const choice = partial();
   for (const pick of [
