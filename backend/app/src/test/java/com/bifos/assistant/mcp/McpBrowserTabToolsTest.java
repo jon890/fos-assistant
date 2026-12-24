@@ -1182,7 +1182,7 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act", "service_connect", "다른 일의 이동"})
-    @DisplayName("승인한 결제를 제출한 뒤 비서가 다른 사이트로 옮긴 화면은 어느 도구로 옮겼든 결제 창으로 보지 않아 본인 정보를 넣지 않는다")
+    @DisplayName("승인한 결제를 제출한 뒤 비서가 다른 사이트로 옮긴 화면은 어느 도구로 옮겼든 이 결제의 남은 단계로 보지 않아, 본인 정보를 넣지도 사람에게 넘기지도 않는다")
     void ledAwayScreenIsNotPaymentWindow(String route) throws Exception {
         startPurchasePlan();
         AgentExecution caller = submitChosenPayment(() -> {
@@ -1208,7 +1208,8 @@ class McpBrowserTabToolsTest {
 
         assertThat(service.acts.size() - sent + service.navigated.size() - navigated).as("이동을 실제로 보냈다").isEqualTo(1);
         var window = paymentWindow(caller);
-        assertThat(window.opened()).as("사람에게 넘길 수는 있다").isTrue();
+        assertThat(window.opened()).as("비서가 연 화면이라 결제의 남은 단계로 넘기지 않는다").isFalse();
+        assertThat(window.refusal()).contains("주문 내역으로 결과를 확인한다");
         assertThat(window.document()).as("본인 정보를 넣을 결제 문서가 아니다").isNull();
     }
 

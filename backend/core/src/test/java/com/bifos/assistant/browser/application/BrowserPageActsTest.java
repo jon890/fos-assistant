@@ -60,6 +60,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1286,6 +1287,7 @@ class BrowserPageActsTest {
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(act(links, List.of(PageStep.click("e1"), PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.DONE);
         assertThat(tabs.ledMoves(key)).contains(0L);
+        assertThat(tabs.ledTabs(key)).isEmpty();
         back.run();
 
         List<PageStep> steps = List.of(PageStep.click("e3"));
@@ -1297,6 +1299,7 @@ class BrowserPageActsTest {
         back.run();
         assertThat(act(links, steps, false).status()).isEqualTo(PageActStatus.DONE);
         assertThat(tabs.ledMoves(key)).contains(3L);
+        assertThat(tabs.ledTabs(key)).containsOnly(Map.entry("T1", 3L));
     }
 
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class SubmittedPaymentTest {
 
 
     private static SubmittedPayment submitted(String openedTab, Set<String> before) {
-        return new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, SINCE);
+        return new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, SubmittedPayment.address("https://" + SHOP + "/order?no=1"), openedTab == null ? "SHEET" : openedTab, before, SINCE);
     }
 
 
@@ -41,6 +42,22 @@ class SubmittedPaymentTest {
         assertThat(same.paymentDocument("SHEET", false, "3", "m.shop-example.com", SINCE)).as("돌아온 주문서").isFalse();
         assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("POPUP", false, "2", SHOP, SINCE)).as("새 탭에 뜬 주문서").isFalse();
         assertThat(submitted("POPUP", Set.of("SHEET")).paymentDocument("SHEET", false, "2", PAY, SINCE)).as("결제 창을 따로 연 주문서의 탭").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("주문서는 새 문서나 다른 탭이어도 호스트와 경로가 같으면 주문서로 보고, 물음표와 # 와 세션 값은 비교하지 않는다. 경로나 호스트가 다르면 주문서가 아니다")
+    void recognizesOrderSheetByAddress() {
+        var sent = submitted("POPUP", Set.of("SHEET"));
+        for (String url : List.of("/order", "/order/", "/order?no=2", "/order#/pay", "/order;jsessionid=abc?no=1")) {
+            assertThat(sent.sheetShown("SHEET", "2", SHOP, "https://" + SHOP + url)).as(url).isTrue();
+            assertThat(sent.sheetShown("POPUP", "2", SHOP, "https://" + SHOP + url)).as(url).isTrue();
+        }
+        assertThat(sent.sheetShown("SHEET", "2", SHOP, "https://" + SHOP + "/order/pay")).isFalse();
+        assertThat(sent.sheetShown("SHEET", "2", "pay.shop-example.com", "https://pay.shop-example.com/order")).isFalse();
+        assertThat(sent.sheetShown("SHEET", "1", SHOP, "https://" + SHOP + "/other")).as("제출할 때의 문서").isTrue();
+        assertThat(SubmittedPayment.address("https://" + SHOP + "/order;s=1?token=secret#x")).isEqualTo(SHOP + "/order");
+        assertThat(SubmittedPayment.address("")).isEmpty();
     }
 
 

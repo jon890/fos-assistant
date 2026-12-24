@@ -93,6 +93,8 @@ class PaymentStepGuidanceTest {
     private static final PageRead PAID_AUTH = page("auth.example.net", true, true, "payment_submit:due");
     private static final PageRead SHEET = page("shop.example.com", true, false, "payment_submit:due");
     private static final PageRead SUBDOMAIN = page("pay.shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead SHOP_DUE = page("shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead OTHER_SHOP = page("other.example.net", true, false, "payment_submit:due");
     private static final PageRead COMPLETE = page("shop.example.com", false, false, "");
     private static final PageRead BLOCKED = PageRead.failed(PageReadStatus.DIALOG_OPEN);
 
@@ -118,8 +120,21 @@ class PaymentStepGuidanceTest {
         SUBDOMAIN_LATE("준비하지 않은 제출에서 늦게 열린 창이 같은 사이트의 하위 도메인 결제 화면이다", false, null, "PAY", "T1", SUBDOMAIN, PaymentStep.VERIFY),
         SUBDOMAIN_PREPARED("준비한 제출에서 주문서 탭이 하위 도메인 결제 화면으로 갔다", true, null, "T1", null, SUBDOMAIN, PaymentStep.IDENTITY),
         COMPLETED("주문서 탭이 주문 완료 화면으로 갔다", false, null, "T1", null, COMPLETE, PaymentStep.ORDERS),
-        UNSURE("제출 뒤 비서가 화면을 옮겨 확실하지 않은 문서다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
-        UNSURE_UNPREPARED("준비하지 않은 제출에서 확실하지 않은 문서가 인증을 묻는다", false, null, "T1", null, AUTH, PaymentStep.IDENTITY),
+        SHOP_PAYMENT("준비하지 않은 제출에서 주문서 탭이 주문한 사이트의 다른 경로 결제 화면으로 갔다", false, null, "T1", null, SHOP_DUE, PaymentStep.VERIFY),
+        RELOADED("준비한 제출에서 주문서가 새로 고쳐졌거나 결제에 실패해 돌아왔다", true, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        RELOADED_UNPREPARED("준비하지 않은 제출에서 주문서가 새로 고쳐졌거나 결제에 실패해 돌아왔다", false, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        RELOADED_IN_WINDOW("제출이 연 창에 주문서가 다시 떴다", true, "PAY", "PAY", null, SHOP_DUE, PaymentStep.ORDERS),
+        REOPENED("준비한 제출에서 비서가 주문서를 다시 열었다", true, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        REOPENED_UNPREPARED("준비하지 않은 제출에서 비서가 주문서를 다시 열었다", false, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        LED_SHOP("준비하지 않은 제출에서 비서가 주문한 사이트의 다른 주문 화면을 열었다", false, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        LED_OTHER_SHOP("준비한 제출에서 비서가 다른 쇼핑몰의 주문 화면을 열었다", true, null, "T1", null, OTHER_SHOP, PaymentStep.ORDERS),
+        LED_OTHER_SHOP_UNPREPARED("준비하지 않은 제출에서 비서가 다른 쇼핑몰의 주문 화면을 열었다", false, null, "T1", null, OTHER_SHOP, PaymentStep.ORDERS),
+        LED_WINDOW("비서가 결제 창이던 탭에서 다른 쇼핑몰의 주문 화면을 열었다", true, "PAY", "PAY", null, OTHER_SHOP, PaymentStep.ORDERS),
+        LED_UNKNOWN("비서가 어느 탭을 옮겼는지 모른다", true, "PAY", "PAY", null, OTHER_SHOP, PaymentStep.ORDERS),
+        LED_AUTH("비서가 연 화면이 인증을 묻는다", false, null, "T1", null, AUTH, PaymentStep.VERIFY),
+        RETURNED("비서가 다른 탭의 화면을 옮겼다가 제출이 연 결제 창으로 돌아왔다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
+        RETURNED_UNPREPARED("준비하지 않은 제출에서 비서가 다른 탭의 화면을 옮겼다가 결제 창으로 돌아왔다", false, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
+        RETURNED_LATE_CHILD("비서가 다른 탭의 화면을 옮겼다가 늦게 열린 창이 또 연 결제 창으로 돌아왔다", false, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
         SHEET_AUTH("본인 정보를 준비하지 않은 제출에서 주문서가 인증을 묻는다", false, null, "T1", null, page("shop.example.com", false, true, ""), PaymentStep.VERIFY),
         BACK_ON_SHEET("새 창을 두고 주문서로 돌아왔다", true, "PAY", "T1", null, SHEET, PaymentStep.ORDERS),
         PROMPT("결제 창이 글을 묻는 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, null);
@@ -145,6 +160,22 @@ class PaymentStepGuidanceTest {
         }
 
 
+        /** 주문서의 주소는 {@code /order?no=1} 이다. 물음표와 # 뒤가 달라도 같은 주문서다. */
+        private String url() {
+            String path = page == SHEET ? "/order?no=1" : name().startsWith("RELOADED") || name().startsWith("REOPENED") ? "/order/?no=2#pay" : "/next";
+            return "https://" + page.site() + path;
+        }
+
+
+        /** 제출 뒤 비서가 문서를 바꾼 탭이다. 옮기지 않았으면 비어 있다. */
+        private Map<String, Long> led() {
+            if (this == LED_UNKNOWN) {
+                return Map.of(BrowserTabControl.ANY_TAB, 1L);
+            }
+            return name().startsWith("LED") || name().startsWith("REOPENED") ? Map.of(tab, 1L) : name().startsWith("RETURNED") ? Map.of("T1", 1L) : Map.of();
+        }
+
+
         @Override
         public String toString() {
             return text;
@@ -157,6 +188,7 @@ class PaymentStepGuidanceTest {
         "화면 읽기", at -> at.tools.read(at.caller),
         "누르기", at -> at.tools.click(at.caller, "e1"),
         "묶음 조작", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), false),
+        "결제 단추 앞 넘기기", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), true, true),
         "구매 조작", at -> at.tools.purchase(at.caller, List.of(PageStep.click("e1"))),
         "다시 제출", at -> at.tools.submit(at.caller, List.of(PageStep.click("e1")), at.order),
         "일반 넘기기", at -> at.payments.screen(at.caller, "identity", "current", null, null),
@@ -271,13 +303,14 @@ class PaymentStepGuidanceTest {
             when(tabs.ledMoves(any())).thenReturn(Optional.of(0L));
             submit(state, grant, preparation, acts);
 
-            if (state.name().startsWith("UNSURE")) {
+            if (!state.led().isEmpty()) {
                 when(tabs.ledMoves(any())).thenReturn(Optional.of(1L));
+                when(tabs.ledTabs(any())).thenReturn(state.led());
             }
             when(tabs.directlyOpenedBy(any(), any(), any()))
                 .thenAnswer(call -> state.tab.equals(call.getArgument(1)) && call.getArgument(2).equals(state.opener));
-            when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", "https://" + state.page.site() + "/")));
-            var screen = new ScreenRead(state.tab, state.page, null, "https://" + state.page.site() + "/", state.page == SHEET ? "1" : "2");
+            when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.url())));
+            var screen = new ScreenRead(state.tab, state.page, null, state.url(), state.page == SHEET ? "1" : "2");
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
 
@@ -319,7 +352,7 @@ class PaymentStepGuidanceTest {
             when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
             when(submissions.handVerification(any(), any())).thenReturn(true);
             when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", state.opened));
-            var sheet = new ScreenRead("T1", SHEET, null, "https://shop.example.com/", "1");
+            var sheet = new ScreenRead("T1", SHEET, null, "https://shop.example.com/order?no=1", "1");
             grant.remember(caller, sheet);
             if (state.prepared) {
                 grant.identityReady(caller, "example.com");

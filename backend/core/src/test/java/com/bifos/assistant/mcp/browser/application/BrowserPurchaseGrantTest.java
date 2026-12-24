@@ -1089,7 +1089,7 @@ class BrowserPurchaseGrantTest {
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
         var auth = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "앱에서 승인", "", false, List.of(), false, "S2", true, "", false, true),
-            null, PRODUCT, "2");
+            null, "https://pay.example.org/", "2");
         gate.remember(caller, seen);
         assertThat(gate.assignedOrder(caller)).contains(new PaymentWindow("shop.example.com", "T1"));
         gate.identityReady(caller, "example.test");
