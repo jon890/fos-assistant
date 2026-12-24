@@ -14,7 +14,7 @@ function docHref(repoPath: string): string {
 }
 
 const LINK_CLASS =
-  "block rounded-md px-2 py-1 text-sm hover:bg-accent hover:text-foreground";
+  "block rounded-md px-2 py-1 max-md:py-3 text-sm hover:bg-accent hover:text-foreground";
 
 function DocLink({
   entry,
@@ -62,7 +62,7 @@ function EntryRow({
     <li>
       <DocLink entry={entry} currentPath={currentPath} />
       <details open={open} className="ml-2">
-        <summary className="cursor-pointer px-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer px-2 text-xs max-md:py-3.5 text-muted-foreground">
           스펙과 설계
         </summary>
         <ul className="ml-2">
@@ -109,7 +109,7 @@ function SectionList({
           }
           className="ml-2"
         >
-          <summary className="cursor-pointer px-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer px-2 text-xs max-md:py-3.5 text-muted-foreground">
             보관
           </summary>
           <ul>
@@ -145,7 +145,7 @@ export function DevDocsCatalog({
         onChange={(event) => setQuery(event.target.value)}
         aria-label="문서 찾기"
         placeholder="문서 이름"
-        className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+        className="rounded-md border min-h-11 border-border bg-background px-3 py-2 text-sm"
       />
       {shown.length === 0 ? (
         <p className="px-2 text-sm text-muted-foreground">맞는 문서가 없어요</p>
