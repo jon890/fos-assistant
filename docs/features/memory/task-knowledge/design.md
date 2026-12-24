@@ -197,7 +197,7 @@ flowchart TD
 - 같은 JSON 에 말로 들은 제안의 표시 `heard` 도 더한다. 쓰는 곳은 [공용 제안](#공용-제안pr4c) 에 있다. 두 칸이 바뀌는 때는 [같은 글이 다시 올 때](#같은-글이-다시-올-때) 가 갖는다
 - overlay 와 주제 요령은 버전 기록, 출처 표시, 되돌리기, 지우기 대기를 지금 개인 요령과 같이 받는다
 
-**공용 줄의 쓰기 길.** `SERVICE` 줄은 `data_key_id` 없이 평문으로 넣고, 파일의 버전 기록도 평문으로 남긴다. 제안 줄에는 버전 기록을 남기지 않는다. 같은 제안은 서버 비밀값으로 낸 `proposal_dedup_key` 로 묶는다. 기동 암호화 이관은 이 줄을 건너뛴다.
+**공용 줄의 쓰기 길.** `SERVICE` 줄은 `data_key_id` 없이 평문으로 넣고, 파일의 버전 기록도 평문으로 남긴다. 제안 줄에는 버전 기록을 남기지 않는다. 같은 제안은 서버 비밀값으로 낸 `proposal_dedup_key` 로 묶는다.
 
 **빼는 조건.** 실행 조립, `memory_search`, `memory_read`, 문서 API, 임베딩, 하루 정리는 `MemoryQueries` 의 `notTaskKnowledge` 조건으로 이 collection 을 뺀다. overlay 도 같은 collection 이라 새 조건이 필요 없다. 범위를 보지 않는 전체 훑기는 `SERVICE` 를 따로 건너뛴다.
 

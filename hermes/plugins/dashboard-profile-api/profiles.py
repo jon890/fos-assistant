@@ -80,7 +80,7 @@ from .common import (
     _write_managed_marker,
     logger,
 )
-from .connector_manifest import _connector_env_keys
+from .connector_manifest import _connector_catalog
 from .connector_manifest_io import _connector_roots, _read_assistant_json
 from .model_providers import DECLARATION_ROOT, _load_declarations
 from .judge_profile import _apply_judge_template
@@ -200,7 +200,7 @@ def _credential_env_names() -> frozenset:
 
     카탈로그에 더해 선언 파일도 읽는다. 운영자 값이 빠져 카탈로그에 없는 플러그인의 칸도 막는다.
     """
-    fields, _ = _connector_env_keys()
+    fields = {field["env"] for manifest in _connector_catalog().values() for field in manifest["fields"]}
     names = fields | {value["credential"]["env"] for value in _load_declarations(DECLARATION_ROOT)}
     for plugin, entry in _connector_roots().items():
         try:

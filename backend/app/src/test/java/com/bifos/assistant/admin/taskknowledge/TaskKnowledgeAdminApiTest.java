@@ -11,7 +11,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.testsupport.AdminHttpResponseContract;
-import com.bifos.assistant.memory.application.MemoryTextMigration;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -84,9 +83,6 @@ class TaskKnowledgeAdminApiTest {
 
     @Autowired
     MemoryTexts texts;
-
-    @Autowired
-    MemoryTextMigration migration;
 
     @Autowired
     PlaybookExecutionReads reads;
@@ -182,7 +178,6 @@ class TaskKnowledgeAdminApiTest {
             assertThat(restored.path("revisions").get(0).path("changedBy").asString()).isEqualTo(admin.displayName());
 
             assertThat(texts.sealing()).isTrue();
-            migration.migrate();
             assertThat(jdbc.queryForMap("select content, data_key_id from memory where id = ?", id))
                 .containsEntry("CONTENT", original).containsEntry("DATA_KEY_ID", null);
             assertThat(jdbc.queryForMap("select content, data_key_id from memory_revision where memory_id = ? and revision = ?", id, revision + 1))
@@ -373,7 +368,6 @@ class TaskKnowledgeAdminApiTest {
                 .hasSize(2).allMatch(value -> value.matches("[0-9a-f]{64}"));
             assertThat(jdbc.queryForObject("select count(*) from server_secret where name in ('task_knowledge_proposal', 'task_knowledge_proposer')"
                 + " and sealed_value is not null", Integer.class)).isEqualTo(2);
-            migration.migrate();
             assertThat(jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, proposalId)).isEqualTo(json);
             assertThat(call(other, "POST", PROPOSALS + "/" + proposalId + "/reject",
                 Map.of("expectedProposalRevision", 1, "reason", "이미 같은 안내가 있어요.")).statusCode()).isEqualTo(204);

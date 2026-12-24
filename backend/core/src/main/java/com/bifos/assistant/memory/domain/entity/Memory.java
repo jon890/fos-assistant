@@ -91,7 +91,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "content", nullable = false, columnDefinition = "LONGTEXT")
     private String storedContent;
 
-    /** 저장된 요약이다. {@link #dataKeyId} 가 있으면 암호문이다. {@code NULL} 은 이관 전, 빈 글은 요약 없음이다. */
+    /** 저장된 요약이다. {@link #dataKeyId} 가 있으면 암호문이다. {@code NULL} 은 정한 적 없음, 빈 글은 요약 없음이다. */
     @Column(name = "summary", columnDefinition = "TEXT")
     private String storedSummary;
 
@@ -456,11 +456,11 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
-    /** 넣기 전의 새 항목이나 이관 전 줄에 요약을 적는다. revision 과 갱신 시각은 그대로다. {@code sealedSummary} 는 넣기 전이거나 암호화가 꺼지면 null 이다. 넣기 전 항목은 {@code MemoryTexts.insert} 가 넣으며 암호화한다. */
-    public Memory fillSummary(String summary, String sealedSummary) {
+    /** 넣기 전의 새 항목에 요약을 평문으로 적는다. {@code MemoryTexts.insert} 가 넣을 때 암호문으로 바꾼다. */
+    public Memory fillSummary(String summary) {
         MemoryText opened = opened().orElseThrow(() -> new IllegalStateException("an unreadable memory is not filled"));
         String value = requireSummary(summary);
-        this.storedSummary = sealedSummary == null ? value : sealedSummary;
+        this.storedSummary = value;
         this.plain = new MemoryText(opened.title(), opened.content(), value);
         return this;
     }
