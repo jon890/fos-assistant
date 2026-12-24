@@ -125,7 +125,8 @@ scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization
 ### 도구 정의의 갱신
 
 2026-12-24 에 Hermes `v0.23.5` 의 소스를 읽고, 같은 버전의 이미지에서 실제 MCP 클라이언트로 확인했다.
-`v0.23.6` 은 소스만 대조했다. 파일이 `tools/mcp/` 아래로 옮겨졌고, 알림 처리와 다시 연결할 때의 등록, keepalive 기본 간격은 같다.
+`v1.0.8` 은 소스만 대조했다(2026-12-24). 알림 처리와 다시 연결할 때의 등록은 `tools/mcp/connection.py` 에, keepalive 기본 간격은 `tools/mcp/models.py` 에 있고 아래 표의 동작은 같다.
+`v1.0.8` 은 목록을 다시 읽는 사이 연결이 바뀌면 그 결과를 버린다. 새 연결이 다시 알림을 받으므로 갱신이 빠지지 않는다.
 
 Hermes 는 연결할 때 `tools/list` 를 읽어 도구를 프로세스 메모리에 등록하고, 같은 내용을 profile 의 `mcp_schema_cache.json` 에도 쓴다.
 이 파일을 읽어 등록하는 것은 서버 정의에 `lazy: true` 가 있을 때뿐이다. 우리는 이 키를 쓰지 않으므로 파일은 메모리에 등록한 정의의 사본이다. 파일을 지워도 메모리의 정의는 바뀌지 않는다.
@@ -139,7 +140,7 @@ Hermes 는 연결할 때 `tools/list` 를 읽어 도구를 프로세스 메모�
 | `notifications/tools/list_changed` 를 받았다 | 바뀐다. 목록을 다시 읽어 같은 이름의 도구를 새 정의로 바꾼다. 연결과 진행 중인 호출은 끊기지 않는다 |
 | gateway 를 다시 띄웠다 | 바뀐다 |
 
-[다시 연결할 때의 등록](https://github.com/NousResearch/hermes-agent/blob/v0.23.6/tools/mcp/transport.py), [알림 처리](https://github.com/NousResearch/hermes-agent/blob/v0.23.6/tools/mcp/health.py), [캐시 파일](https://github.com/NousResearch/hermes-agent/blob/v0.23.6/tools/mcp/schema_cache.py)이 근거다.
+[다시 연결할 때의 등록과 알림 처리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py), [keepalive 기본 간격](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/models.py), [캐시 파일](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/schema.py)이 근거다.
 
 Control Plane 은 Hermes 가 어느 정의를 등록해 두었는지 알 수 없다. 내려간 사이 Hermes 가 다시 연결하면, 새 정의의 목록을 읽어 간 연결도 등록은 옛 정의다.
 그래서 추측하지 않고 연결마다 한 번 이 알림을 보낸다(`McpToolListSessions`).
