@@ -56,16 +56,50 @@ class SettledUsageTest {
 
 
     @Test
-    @DisplayName("더 올 왕복이 없는데 왕복이 없거나 일부거나 합이 전체보다 적으면 전체 사용량으로 센다")
-    void choosesTotalWhenCallsAreMissing() {
-        SettledUsage expected = new SettledUsage(CostBasis.TOTAL_USAGE, TOTAL, List.of(TOTAL));
+    @DisplayName("더 올 왕복이 없는데 받은 왕복이 하나도 없으면 전체 사용량으로 센다")
+    void choosesTotalWithoutCalls() {
+        assertThat(SettledUsage.choose(TOTAL, List.of(), false, false))
+            .isEqualTo(new SettledUsage(CostBasis.TOTAL_USAGE, TOTAL, List.of(TOTAL)));
+    }
 
-        assertThat(SettledUsage.choose(TOTAL, List.of(), false, false)).isEqualTo(expected);
-        assertThat(SettledUsage.choose(TOTAL, List.of(SECOND), false, false)).isEqualTo(expected);
+
+    @Test
+    @DisplayName("더 올 왕복이 없는데 일부만 받았으면 받은 왕복은 그대로 세고 전체에서 모자란 토큰만 정가로 센다")
+    void countsOnlyMissingTokensAtListPrice() {
+        assertThat(SettledUsage.choose(TOTAL, List.of(SECOND), false, false))
+            .isEqualTo(new SettledUsage(CostBasis.TOTAL_USAGE, TOTAL, List.of(SECOND, new TokenUsage(1_000L, null, 100L, null))));
         // 턴이 둘인데 한 턴의 기록이 모두 빠지면 남은 턴은 완전해 보인다
-        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST), true, false)).isEqualTo(expected);
-        assertThat(SettledUsage.choose(new TokenUsage(1_000L, null, 101L, null), List.of(FIRST), true, false).basis())
-            .isEqualTo(CostBasis.TOTAL_USAGE);
+        assertThat(SettledUsage.choose(TOTAL, List.of(FIRST), true, false))
+            .isEqualTo(new SettledUsage(CostBasis.TOTAL_USAGE, TOTAL, List.of(FIRST, new TokenUsage(2_000L, null, 50L, null))));
+        // 한쪽만 모자라면 다른 쪽은 더하지 않는다
+        assertThat(SettledUsage.choose(new TokenUsage(1_000L, null, 101L, null), List.of(FIRST), true, false).calls())
+            .containsExactly(FIRST, new TokenUsage(0L, null, 1L, null));
+    }
+
+
+    @Test
+    @DisplayName("전체 사용량이 캐시 양을 주면 모자란 토큰에서도 아직 세지 않은 캐시만큼은 캐시로 센다")
+    void keepsKnownCacheOfMissingTokens() {
+        TokenUsage known = new TokenUsage(5_000L, 2_500L, 200L, 5_200L);
+
+        assertThat(SettledUsage.choose(known, List.of(SECOND), false, true))
+            .isEqualTo(new SettledUsage(CostBasis.TOTAL_USAGE, known, List.of(SECOND, new TokenUsage(3_000L, 700L, 150L, null))));
+        assertThat(SettledUsage.choose(new TokenUsage(5_000L, 1_000L, 200L, 5_200L), List.of(SECOND), false, true).calls())
+            .as("받은 캐시가 더 많아도 음수가 되지 않는다")
+            .containsExactly(SECOND, new TokenUsage(3_000L, 0L, 150L, null));
+    }
+
+
+    @Test
+    @DisplayName("받은 왕복의 합이 입력은 전체를 넘고 출력은 모자라면, 넘은 쪽은 받은 만큼만 세고 모자란 쪽만 더한다")
+    void countsShortSideWhenOtherSideExceeds() {
+        TokenUsage total = new TokenUsage(1_000L, null, 200L, 1_200L);
+        SettledUsage settled = SettledUsage.choose(total, List.of(SECOND), false, false);
+
+        assertThat(settled).isEqualTo(new SettledUsage(CostBasis.TOTAL_USAGE, new TokenUsage(2_000L, null, 200L, 2_200L),
+            List.of(SECOND, new TokenUsage(0L, null, 150L, null))));
+        // 적은 토큰으로 다시 골라도 같은 값이다
+        assertThat(SettledUsage.choose(settled.tokens(), List.of(SECOND), false, false)).isEqualTo(settled);
     }
 
 

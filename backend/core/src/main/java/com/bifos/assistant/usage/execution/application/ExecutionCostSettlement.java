@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 끝난 실행은 전체 사용량이 없어 왕복이 하나뿐인 근거다. 하위 에이전트 session 의 왕복은 세지 않는다. 그 금액은 하위 에이전트 원장이 갖는다.
  *
  * <p>Hermes 의 전체 사용량에는 캐시 양이 없어 그대로 환산하면 캐시 할인 전 금액이 된다. 왕복이 더 올 수 있으면 받은 왕복의 금액만 적고
- * ({@link CostBasis#AWAITING_CALLS}), 끝내 오지 않으면 {@link WaitingCostCloser} 가 전체 사용량으로 확정한다.
+ * ({@link CostBasis#AWAITING_CALLS}), 끝내 오지 않으면 {@link WaitingCostCloser} 가 모자란 토큰만 더해 확정한다.
  *
  * <p>부르는 쪽은 트랜잭션의 첫 조회로 {@link AgentExecutionRepository#lockById} 를 부르고 그 줄을 넘긴다. 앞에서 일반 조회를 하면 MySQL 의
  * 반복 읽기가 그 사이 저장된 왕복을 감춘다.
@@ -69,7 +69,7 @@ public class ExecutionCostSettlement {
     }
 
 
-    /** 기다리던 왕복이 끝내 오지 않은 실행을 받은 전체 사용량으로 확정한다. 이미 확정된 실행은 그대로 둔다. */
+    /** 기다리던 왕복이 끝내 오지 않은 실행을 받은 왕복과 전체에서 모자란 토큰으로 확정한다. 이미 확정된 실행은 그대로 둔다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void stopWaiting(AgentExecution locked) {
         if (waiting(locked)) {
@@ -110,8 +110,9 @@ public class ExecutionCostSettlement {
         boolean complete = !fresh && locked.costBasis() == CostBasis.COMPLETE_CALLS
             || !own.isEmpty() && own.stream().allMatch(ModelSessionTrace::complete);
         SettledUsage settled = SettledUsage.choose(total, calls, complete, expecting);
-        // 기다리는 동안은 토큰이 전체 사용량 그대로여도 받은 왕복의 금액이 늘어난다
-        if (!fresh && settled.basis() != CostBasis.AWAITING_CALLS && settled.basis() == locked.costBasis() && settled.tokens().equals(locked.tokens())) {
+        // 기다리는 동안과 모자란 토큰을 더해 셀 때는 근거와 토큰이 그대로여도 새 왕복이 금액을 바꾼다
+        boolean mixed = settled.basis() == CostBasis.AWAITING_CALLS || settled.basis() == CostBasis.TOTAL_USAGE && settled.calls().size() > 1;
+        if (!fresh && !mixed && settled.basis() == locked.costBasis() && settled.tokens().equals(locked.tokens())) {
             return;
         }
         ExecutionCost cost = costs.estimate(provider, model, settled.calls(), locked.costMode());

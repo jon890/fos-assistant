@@ -3,7 +3,10 @@ package com.bifos.assistant.usage.execution.domain.type;
 /** 실행의 금액을 무엇으로 셌는지다. 배포 전에 끝난 줄과 아직 도는 줄은 비어 있다. */
 public enum CostBasis {
 
-    /** Hermes 가 준 실행 전체의 사용량으로 셌다. 토큰 칸이 그 사용량이다. */
+    /**
+     * Hermes 가 준 실행 전체의 사용량으로 셌다. 받은 왕복이 있으면 그것은 호출마다 세고, 전체에서 모자란 토큰만 더했다. 토큰 칸은 전체 사용량이고, 받은
+     * 왕복의 합이 넘는 쪽만 그 합이다.
+     */
     TOTAL_USAGE,
 
     /**

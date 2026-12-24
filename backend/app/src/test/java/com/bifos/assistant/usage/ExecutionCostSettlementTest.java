@@ -215,6 +215,27 @@ class ExecutionCostSettlementTest {
 
 
     @Test
+    @DisplayName("왕복 하나를 끝내 잃은 실행은 받은 왕복을 캐시 가격으로 세고 모자란 토큰만 정가로 세며, 확정한 뒤에 온 왕복도 바로 반영한다")
+    void chargesOnlyLostCallAtListPrice() {
+        TokenUsage total = new TokenUsage(5_000L, null, 200L, 5_200L);
+        AgentExecution run = start();
+        call(run, TURN, 2, SECOND);
+        complete(run, total);
+        assertSettled(run, CostBasis.AWAITING_CALLS, SECOND_MICROS, 5_000L, null, 200L);
+
+        waiting.run(stored(run).finishedAt().plusSeconds(61));
+        // 모자란 입력 3000, 출력 150 만 정가다. 전체를 정가로 세면 31,000 이다
+        assertSettled(run, CostBasis.TOTAL_USAGE, SECOND_MICROS + 19_500L, 5_000L, null, 200L);
+
+        // 근거와 토큰이 그대로여도 새 왕복의 캐시 할인이 금액에 들어간다
+        call(run, TURN, 3, SECOND);
+        assertSettled(run, CostBasis.TOTAL_USAGE, 2 * SECOND_MICROS + 8_000L, 5_000L, null, 200L);
+        call(run, TURN, 1, FIRST);
+        assertSettled(run, CostBasis.COMPLETE_CALLS, 2 * SECOND_MICROS + FIRST_MICROS, 5_000L, 3_600L, 200L);
+    }
+
+
+    @Test
     @DisplayName("서버가 오래 내려가 있던 동안 확정하지 못한 실행도 다시 뜨면 확정한다")
     void closesRunsLeftWaitingBeforeRestart() {
         AgentExecution run = start();
