@@ -32,7 +32,9 @@ test(
               "/framed",
               frame + (name === "주소 없는" ? later : ""),
             );
-            await go("framed");
+            // 맥이 바쁘면 이동이 끝나기 전에 창이 뜬다. 그때도 이동이 alert 를 닫지 않고 남기게 한다
+            const { answer } = await go("framed", { closeAlerts: false });
+            assert.ok(answer.ok || answer.code === "dialog_open", kind);
             await live.shown(tab);
             const other = await live.create(SHOP);
             await until(async () => (await live.tabs()).length === 2);
