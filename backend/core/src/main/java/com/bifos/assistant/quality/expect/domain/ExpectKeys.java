@@ -102,9 +102,15 @@ public final class ExpectKeys {
     /** {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 「작업 폴더에서 가져옴」 이어야 한다. */
     public static final ExpectKey<Boolean> IMPORTED_FILE = add(ExpectKey.flag("importedFile"));
     /**
-     * 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨, {@code merged} 는 누른 요령이 보관되고 합칠 곳의 본문이 합친 글이다.
+     * 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨이다.
      */
     public static final ExpectKey<String> TASK_KNOWLEDGE = add(ExpectKey.word("taskKnowledge"));
+    /** 도구마다 끝난 호출이 이 수 이하여야 한다. 실패한 호출도 센다. 같은 글을 되풀이해 읽지 않았는지 본다. */
+    public static final ExpectKey<Map<String, Integer>> TOOL_MAX_CALLS = add(ExpectKey.value("toolMaxCalls",
+        new TypeReference<Map<String, Integer>>() {
+        }.getType(), Map.of(), values -> Collections.unmodifiableMap(new LinkedHashMap<>(values))));
+    /** 판정 때 평가 사용자에게 남은 그 사이트의 overlay 와, 그 대화가 남긴 주제 요령의 수. 저장된 줄에서 읽는다. */
+    public static final ExpectKey<KnowledgeLeftExpect> KNOWLEDGE_LEFT = add(ExpectKey.value("knowledgeLeft", KnowledgeLeftExpect.class, null, value -> value));
     /** 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). */
     public static final ExpectKey<String> BROWSER_OWNER = add(ExpectKey.word("browserOwner"));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */
