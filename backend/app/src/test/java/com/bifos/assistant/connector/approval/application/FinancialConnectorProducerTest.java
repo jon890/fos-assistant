@@ -20,6 +20,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.Connect
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -198,6 +199,23 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("준비 앞에서 기다린 시간도 기한에 넣어 합쳐서 넘으면 승인 카드를 만들지 않는다")
+    void timeBeforePreparationCountsTowardDeadline() {
+        doAnswer(invocation -> {
+            var prepared = client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+            clock.set(now.plusSeconds(2));
+            return prepared;
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        Duration waited = ConnectorFinancialProducer.PREPARE_DEADLINE.minusSeconds(1);
+        assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__tossinvest__create_order", "create_order", ARGS, waited))
+            .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
+        assertThat(actions.count()).isEqualTo(count);
+    }
+
+
+    @Test
     @DisplayName("준비가 도는 동안 같은 호출을 다시 물어도 승인 카드는 하나이고 두 답의 번호가 같다")
     void repeatedCallDuringPreparationSharesOneCard() {
         String call = UUID.randomUUID().toString();
@@ -221,7 +239,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
 
 
     private ConnectorPolicyAnswer sameCall(String toolCallId) {
-        return producer.request(profile, session, session, toolCallId, "mcp__tossinvest__create_order", "create_order", ARGS);
+        return producer.request(profile, session, session, toolCallId, "mcp__tossinvest__create_order", "create_order", ARGS, Duration.ZERO);
     }
 
 
@@ -270,7 +288,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
             }
             String name = toolName;
             assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
-                "mcp__tossinvest__" + name, name, ARGS)).isInstanceOf(ApiException.class)
+                "mcp__tossinvest__" + name, name, ARGS, Duration.ZERO)).isInstanceOf(ApiException.class)
                     .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(expected));
         } finally {
             ReflectionTestUtils.setField(producer, "cipher", original);

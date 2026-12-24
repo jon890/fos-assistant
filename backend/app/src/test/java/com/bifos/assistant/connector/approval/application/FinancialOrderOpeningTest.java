@@ -43,6 +43,7 @@ import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -90,7 +91,7 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
             case "no-accounts" -> OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of(), open.digestKeyFile()));
             case "legacy-protocol" -> {
                 var legacy = producer.request(profile, session, session, UUID.randomUUID().toString(), EXECUTION_TOOL,
-                    "create_order", ARGS.replace("002", "003"));
+                    "create_order", ARGS.replace("002", "003"), Duration.ZERO);
                 jdbc.update("update connector_action_execution set protocol = 'approval-claim-v1' where action_id = ?", action(legacy).id());
             }
             // 재기동하며 key 를 바꾼 것과 같다. 앞서 만든 PENDING 줄이 이전 key 의 열린 줄이 된다.

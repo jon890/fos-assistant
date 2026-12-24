@@ -20,6 +20,7 @@ import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -100,7 +101,7 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     ConnectorPolicyAnswer request(String tool, String args) {
-        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, args);
+        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, args, Duration.ZERO);
     }
 
 

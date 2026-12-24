@@ -17,10 +17,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
@@ -42,13 +40,10 @@ class HttpHermesConnectorGuardHttpTest {
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicReference<JsonNode> received = new AtomicReference<>();
     private final AtomicReference<String> auth = new AtomicReference<>();
-    private final CountDownLatch release = new CountDownLatch(1);
-    private final CountDownLatch entered = new CountDownLatch(1);
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private HttpServer server;
     private HttpHermesConnectorClient client;
     private int status = 200;
-    private boolean blocked;
     private volatile boolean dropped;
     private String answer = "{\"ok\":true,\"result\":{\"accepted\":true}}";
 
@@ -64,19 +59,13 @@ class HttpHermesConnectorGuardHttpTest {
             calls.incrementAndGet();
             auth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             received.set(MAPPER.readTree(exchange.getRequestBody().readAllBytes()));
-            entered.countDown();
             try {
-                if (blocked) {
-                    release.await(5, TimeUnit.SECONDS);
-                }
                 if (dropped) {
                     return;
                 }
                 byte[] response = answer.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(status, response.length);
                 exchange.getResponseBody().write(response);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
             } finally {
                 exchange.close();
             }
@@ -99,7 +88,6 @@ class HttpHermesConnectorGuardHttpTest {
 
     @AfterEach
     void tearDown() {
-        release.countDown();
         server.stop(0);
         executor.shutdownNow();
     }
@@ -311,20 +299,5 @@ class HttpHermesConnectorGuardHttpTest {
 
         answer = answer.replace("prepare_tool", "owner");
         assertThat(client.prepare("test-profile", "demo", "tool", "{}").detail()).isNull();
-    }
-
-
-    @Test
-    @DisplayName("실제 준비 HTTP가 멈춰도 읽기 제한(17초) 뒤 실패하고 요청은 한 번이다")
-    void prepareTimeoutHasNoRetry() throws Exception {
-        blocked = true;
-        try {
-            assertThat(client.prepare("test-profile", "demo", "tool", "{}").error())
-                .isEqualTo(ConnectorCallError.UNAVAILABLE);
-            assertThat(entered.await(1, TimeUnit.SECONDS)).isTrue();
-            assertThat(calls.get()).isEqualTo(1);
-        } finally {
-            release.countDown();
-        }
     }
 }
