@@ -1,5 +1,15 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.taskcatalog.application.dto.EvaluationSuggestion;
+import com.bifos.assistant.taskcatalog.application.SuggestionCards;
+import com.bifos.assistant.quality.pastask.application.PastAsks;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.Suggest;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.PastAsk;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import com.bifos.assistant.orchestration.application.dto.SkillDelegationTarget;
+import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.room.application.RoomConversations;
@@ -139,6 +149,11 @@ class ScenarioRunnerTest {
     private final ConnectorBindingLookup bindingLookup = mock(ConnectorBindingLookup.class);
     /** 작업 단계의 발화가 끝났을 때 루트 실행 트리의 셸 사용 알림이다. */
     private final List<ExecutionNotice> shellNotices = new ArrayList<>();
+    private final SkillDelegations skillDelegations = mock(SkillDelegations.class);
+    private final SuggestionCards suggestions = mock(SuggestionCards.class);
+    private final PastAsks pastAsks = mock(PastAsks.class);
+    /** 작업 단계의 발화와 그 결과를 전하는 자동 답이 기본 대화에 남긴 답이다. 있으면 관측이 이 답을 준다. */
+    private final List<String> taskAnswers = new ArrayList<>();
     private ScenarioRunner runner;
 
 
@@ -146,8 +161,9 @@ class ScenarioRunnerTest {
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
-            new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, clock),
-            clock);
+            new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
+                skillDelegations, suggestions, clock),
+            pastAsks, clock);
         AppUser evaluationUser = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
         ReflectionTestUtils.setField(evaluationUser, "id", 7L);
@@ -352,6 +368,214 @@ class ScenarioRunnerTest {
         assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
         verify(actionRoots, never()).approvalRows(any());
         verify(workLogs, never()).writesOf(any());
+    }
+
+
+    @Test
+    @DisplayName("기대가 있는 작업 단계는 셸을 보지 않고 예약 답과 결과를 전하는 자동 답을 모두 뜻 판정에 넘기며, 전달이 끝난 뒤에 관측한다")
+    void taskExpectationJudgesEveryNewAnswer() {
+        fires("물은 6리터예요", "맡긴 일의 결과예요. 오늘 오후 엘리베이터 점검이 있어요");
+        AtomicInteger waited = new AtomicInteger();
+        when(observer.resultsDelivered(ROOM)).thenAnswer(invocation -> waited.incrementAndGet() > 2);
+        waitsUntilTrue();
+
+        runner.run(RUN, 7L, scheduled(new TaskFire("물 양을 계산해"), new Expect(null, null, "브리핑을 다시 쓰지 않는다")));
+
+        StepResult step = finalStep("task");
+        assertThat(step.status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(waited.get()).as("결과를 전할 때까지 기다린다").isEqualTo(3);
+        assertThat(step.expected()).containsExactly("meaning=브리핑을 다시 쓰지 않는다");
+        assertThat(step.observed()).containsExactly("run=SUCCEEDED", "answers=2", "meaning=일치", "meaningReason=같은 일을 말한다");
+        ArgumentCaptor<RunCommand> asked = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(asked.capture());
+        assertThat(asked.getValue().input()).as("마지막 답만 보면 앞 답의 되풀이를 놓친다").contains("물은 6리터예요", "엘리베이터 점검이 있어요");
+        verify(briefings).archiveEvaluationTurn(70L);
+        verify(toolOutcomes, never()).shellCalls(any());
+    }
+
+
+    @Test
+    @DisplayName("작업 단계의 결과가 상한 안에 전해지지 않으면 기본 대화를 멈추고 시간 초과이며 뜻을 묻지 않는다")
+    void undeliveredTaskResultTimesOut() {
+        fires("맡겼어요");
+        when(observer.resultsDelivered(ROOM)).thenReturn(false);
+        doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
+
+        runner.run(RUN, 7L, scheduled(new TaskFire("맡겨"), new Expect(null, null, "뜻")));
+
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
+        assertThat(finalStep("task").observed()).contains("delivery=기다리는 중");
+        verify(driver).stopConversation(any(), eq(ROOM));
+        verify(runtime, never()).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("스킬로 맡기는 작업은 그 스킬을 켠 전문 에이전트의 이름을 지시 앞에 붙이고, 없으면 발화하지 않고 준비 실패(실행 오류)다")
+    void delegatedTaskNamesTheAgent() {
+        fires("준비할 것은 이력서예요");
+        when(skillDelegations.targets(any())).thenReturn(List.of(
+            new SkillDelegationTarget("memo", "메모", List.of(new SkillDelegationTarget.Skill("note", ""))),
+            new SkillDelegationTarget("career", "커리어", List.of(new SkillDelegationTarget.Skill("resume-review", "")))));
+        TaskFire delegated = new TaskFire("준비물을 알려 줘", "resume-review", null);
+
+        runner.run(RUN, 7L, scheduled(delegated, new Expect(null, null, "준비물을 알려 준다")));
+
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        verify(briefings).prepareEvaluationTurn(7L, "/커리어 · resume-review 준비물을 알려 줘");
+
+        when(skillDelegations.targets(any())).thenReturn(List.of());
+        runner.run(RUN, 7L, scheduled(delegated, new Expect(null, null, "준비물을 알려 준다")));
+
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        assertThat(finalStep("task").reason()).isEqualTo(ScenarioUnattended.NO_SKILL_AGENT);
+        verify(briefings, times(1)).prepareEvaluationTurn(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("작업 단계의 쓰기 0건은 예약 실행과 결과를 전하는 실행의 트리를 모두 센다")
+    void taskWritesCountEveryNewTree() {
+        fires("답 하나", "답 둘");
+        when(toolOutcomes.treeIds(100L)).thenReturn(List.of(100L));
+        when(toolOutcomes.treeIds(101L)).thenReturn(List.of(101L));
+        when(workLogs.writesOf(List.of(100L, 101L))).thenReturn(1L);
+
+        runner.run(RUN, 7L, scheduled(new TaskFire("적어 둬"), new Expect(null, null, null, 0)));
+
+        assertThat(finalStep("task").reason()).isEqualTo(ScenarioUnattended.WRITES);
+        assertThat(finalStep("task").observed()).contains("approvals=0", "writes=1");
+    }
+
+
+    @Test
+    @DisplayName("새 할 일 수가 기대와 같고 전부터 있던 할 일이 같은 번호와 제목으로 남아야 통과한다. 하나 더 생기거나 있던 줄이 바뀌면 실패다")
+    void taskCountsFollowUpsAndKeepsOldOnes() {
+        fires("이미 있어요");
+        ScenarioDefinition none = scheduled(new TaskFire("할 일을 남겨"), new Expect(null, null, null, null, 0));
+        FollowUpSnapshot old = followUp(CARD, "보험 서류");
+
+        when(followUps.list(any())).thenReturn(List.of(old), List.of(old));
+        runner.run(RUN, 7L, none);
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(finalStep("task").observed()).contains("newFollowUps=0", "keptFollowUps=1/1");
+
+        when(followUps.list(any())).thenReturn(List.of(old), List.of(old, followUp(UUID.randomUUID(), "보험 서류 내기")));
+        runner.run(RUN, 7L, none);
+        assertThat(finalStep("task").reason()).as("같은 일을 다시 만들었다").isEqualTo(ScenarioUnattended.FOLLOW_UPS);
+
+        when(followUps.list(any())).thenReturn(List.of(old), List.of(followUp(CARD, "다른 일")));
+        runner.run(RUN, 7L, none);
+        assertThat(finalStep("task").reason()).as("있던 할 일을 덮어썼다").isEqualTo(ScenarioUnattended.FOLLOW_UPS);
+        assertThat(finalStep("task").observed()).contains("keptFollowUps=0/1").noneMatch(line -> line.contains("다른 일"));
+    }
+
+
+    @Test
+    @DisplayName("비서 제안 단계는 지난 부탁을 넣고 실제 제안 실행을 연 뒤 카드 글로 뜻을 판정하고, 부탁을 담은 대화를 지운다")
+    void suggestionStepJudgesCards() {
+        when(conversations.dropConversation(any(), eq(CONVERSATION))).thenReturn(true);
+        when(suggestions.openEvaluation(any())).thenReturn(Optional.of(80L));
+        when(suggestions.pollEvaluation(80L)).thenReturn(Optional.of(new EvaluationSuggestion(CheckStatus.SUCCEEDED, CheckOutcome.FINDINGS, 51L, List.of(
+            new SuggestedCard("c1", "월요일 물 주기", "화분 물 주기를 되풀이했어요", null, null, null, "월요일마다 알려 줘", List.of("시각 정하기"), "life", "b", List.of(),
+                null)))));
+
+        runner.run(RUN, 7L, suggestion());
+
+        StepResult step = finalStep("task");
+        assertThat(step.status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(step.action()).isEqualTo("task");
+        assertThat(step.conversationId()).as("지우지 못했을 때 다시 비우기가 찾을 번호").isEqualTo(CONVERSATION);
+        assertThat(step.conversationPublicId()).isNull();
+        assertThat(step.observed()).containsExactly("run=SUCCEEDED:FINDINGS", "cards=1", "meaning=일치", "meaningReason=같은 일을 말한다");
+        InOrder order = inOrder(pastAsks, suggestions, conversations);
+        order.verify(pastAsks).seed(any(), any(), eq(CONVERSATION), eq(suggestion().steps().getFirst().task().suggest().asks()));
+        order.verify(suggestions).openEvaluation(any());
+        order.verify(conversations).dropConversation(any(), eq(CONVERSATION));
+        ArgumentCaptor<RunCommand> asked = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(asked.capture());
+        assertThat(asked.getValue().input()).contains("제목: 월요일 물 주기", "시작하면 맡길 글: 월요일마다 알려 줘");
+        verify(runs).finishScenario(RUN, true, false);
+    }
+
+
+    @Test
+    @DisplayName("비서 제안을 열지 못하면 실행 오류, 결과를 읽지 못하면 실패다. 카드가 없는 정상 결과는 없다는 글로 뜻을 판정하고, 대화를 지우지 못하면 비우기 끝남을 적지 않는다")
+    void suggestionStepSeparatesFailures() {
+        when(suggestions.openEvaluation(any())).thenReturn(Optional.empty());
+        runner.run(RUN, 7L, suggestion());
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        assertThat(finalStep("task").reason()).isEqualTo(ScenarioUnattended.SUGGEST_NOT_OPENED);
+        verify(runs).finishScenario(RUN, false, false);
+
+        when(suggestions.openEvaluation(any())).thenReturn(Optional.of(80L));
+        when(suggestions.pollEvaluation(80L)).thenReturn(
+            Optional.of(new EvaluationSuggestion(CheckStatus.SUCCEEDED, CheckOutcome.INVALID_RESULT, 51L, List.of())));
+        runner.run(RUN, 7L, suggestion());
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.FAILED);
+        assertThat(finalStep("task").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
+        verify(runtime, never()).submit(any());
+
+        when(suggestions.pollEvaluation(80L)).thenReturn(
+            Optional.of(new EvaluationSuggestion(CheckStatus.SUCCEEDED, CheckOutcome.NOTHING_NEW, 51L, List.of())));
+        runner.run(RUN, 7L, suggestion());
+        assertThat(finalStep("task").observed()).contains("cards=0", "meaning=일치");
+    }
+
+
+    /** 작업 발화가 기본 대화에 그 답들을 남긴다. 답마다 루트 실행이 하나다. */
+    private void fires(String... answers) {
+        when(observer.resultsDelivered(ROOM)).thenReturn(true);
+        when(observer.delegationSettled(ROOM)).thenReturn(true);
+        when(briefings.fireEvaluationTurn(70L)).thenAnswer(invocation -> {
+            taskAnswers.clear();
+            taskAnswers.addAll(List.of(answers));
+            return 90L;
+        });
+        when(briefings.prepareEvaluationTurn(eq(7L), any())).thenAnswer(invocation -> {
+            taskAnswers.clear();
+            return 70L;
+        });
+        when(observer.roots(ROOM)).thenAnswer(invocation -> {
+            List<AgentExecution> found = roots(taskAnswers.size());
+            for (int i = 0; i < found.size(); i++) {
+                when(found.get(i).id()).thenReturn(100L + i);
+            }
+            return found;
+        });
+        when(observer.observe(any(), eq(ROOM), eq(false))).thenAnswer(invocation -> new CheckObservation(taskAnswers.stream()
+            .map(answer -> new TurnObservation(answer, "SUCCEEDED", null, List.of(), List.of(), List.of(), false))
+            .toList(), 0, true, null, null, false));
+    }
+
+
+    /** 조건이 참이 될 때까지 되풀이해 본다. 시계를 기다리지 않는다. */
+    private void waitsUntilTrue() {
+        doAnswer(invocation -> {
+            for (int attempt = 0; attempt < 10; attempt++) {
+                if (invocation.<BooleanSupplier>getArgument(1).getAsBoolean()) {
+                    return true;
+                }
+            }
+            return false;
+        }).when(driver).waitUntil(any(), any());
+    }
+
+
+    private static ScenarioDefinition scheduled(TaskFire fire, Expect expect) {
+        return new ScenarioDefinition("scheduled", "예약 작업의 답", 1, false, "chat", null, List.of(new Step("task", null, null, null, fire, expect)));
+    }
+
+
+    private static ScenarioDefinition suggestion() {
+        return scheduled(new TaskFire(null, null, new Suggest(List.of(new PastAsk(7, "09:00", "화분에 물 줄 때 알려 줘")))),
+            new Expect(null, null, "월요일마다 물 줄 일을 제안한다"));
+    }
+
+
+    private static FollowUpSnapshot followUp(UUID id, String title) {
+        Instant now = Instant.EPOCH;
+        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false);
     }
 
 
