@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
@@ -24,7 +23,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -170,16 +168,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private Optional<Reason> sheetReason(ConnectorAction first, PaymentFlow flow) {
         List<ActionHandoff> handed = actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().map(ConnectorAction::handoff)
             .filter(Objects::nonNull).toList();
-        Instant answeredAt = answeredAt(flow, handed);
+        Instant answeredAt = PaymentFlows.answeredAt(flow, handed);
         return answeredAt != null ? Reason.of(answeredAt, flow, answeredReason(flow)) : Reason.of(unansweredAt(flow, handed), flow, unansweredReason(flow));
-    }
-
-
-    /** 사람이 마지막으로 마치거나 그만둔 시각이다. 서버가 시간 제한이나 기동 정리로 닫은 {@code UNAVAILABLE} 은 응답이 아니다. 응답이 없으면 null 이다. */
-    private static Instant answeredAt(PaymentFlow flow, List<ActionHandoff> handed) {
-        return Stream.concat(Stream.ofNullable(flow.stoppedAt()), handed.stream()
-            .filter(row -> row.outcome() == HandoffOutcome.DONE || row.outcome() == HandoffOutcome.STOPPED).map(ActionHandoff::closedAt))
-            .max(Comparator.naturalOrder()).orElse(null);
     }
 
 
@@ -191,7 +181,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         if (flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null) {
             return flow.lookup().startedAt();
         }
-        return PaymentFlows.neverReopened(flow, handed.size()) ? null : handed.stream().map(ActionHandoff::closedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+        return PaymentFlows.neverReopened(flow, handed) ? null : handed.stream().map(ActionHandoff::closedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
     }
 
 

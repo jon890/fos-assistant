@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -62,6 +63,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -72,6 +74,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -1284,16 +1287,26 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 자동으로 다시 할 맡긴 구매의 주문서를 다시 여는 중에 닫았는가. */
     private boolean reopenFailed(Long rootId, PaymentFlow before, PaymentFlow closed) {
-        return before.phase() == PaymentPhase.REOPENING && closed.scope().subtaskId() != null && neverReopened(closed, handoffRows(rootId).size());
+        return before.phase() == PaymentPhase.REOPENING && closed.scope().subtaskId() != null
+            && neverReopened(closed, handoffRows(rootId).stream().map(ConnectorAction::handoff).toList());
     }
 
 
     /**
      * 내역에 주문이 없어 주문서를 다시 여는 중에 새 주문서를 넘기지 못하고 결과 모름으로 닫힌 결제인가. 결제되지 않았으므로 자동으로 다시 할 수 있다. "지금 하기" 로 다시 열던
-     * 묶음은 사람이 할 일을 이미 닫았을 때만 결과 모름이 되고, 그때는 사람이 따로 결제했을 수 있어 넣지 않는다. 사람의 응답이 있었는지는 부르는 쪽이 먼저 본다.
+     * 묶음은 사람이 할 일을 이미 닫았을 때만 결과 모름이 되고, 그때는 사람이 따로 결제했을 수 있어 넣지 않는다. 사람이 마치거나 그만둔 결제도 결제됐을 수 있어 넣지 않는다.
      */
-    static boolean neverReopened(PaymentFlow flow, int handed) {
-        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && !flow.resumed() && handed == 1;
+    static boolean neverReopened(PaymentFlow flow, List<ActionHandoff> handed) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && !flow.resumed()
+            && handed.size() == 1 && answeredAt(flow, handed) == null;
+    }
+
+
+    /** 사람이 마지막으로 마치거나 그만둔 시각이다. 서버가 시간 제한이나 기동 정리로 닫은 {@code UNAVAILABLE} 은 응답이 아니다. 응답이 없으면 null 이다. */
+    static Instant answeredAt(PaymentFlow flow, List<ActionHandoff> handed) {
+        return Stream.concat(Stream.ofNullable(flow.stoppedAt()), handed.stream()
+            .filter(row -> row.outcome() == HandoffOutcome.DONE || row.outcome() == HandoffOutcome.STOPPED).map(ActionHandoff::closedAt))
+            .max(Comparator.naturalOrder()).orElse(null);
     }
 
 

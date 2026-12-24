@@ -141,7 +141,8 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     public Optional<String> productName() {
         return Stream.of(sheet, orderSheet).filter(Objects::nonNull).filter(PaymentSheet::hasProduct)
             .map(found -> NOT_IN_NAME.matcher(found.product()).replaceAll(" ").strip()).filter(name -> !name.isEmpty()).findFirst()
-            .map(name -> name.length() > MAX_PRODUCT_NAME ? name.substring(0, MAX_PRODUCT_NAME).strip() + "…" : name);
+            .map(name -> name.codePointCount(0, name.length()) > MAX_PRODUCT_NAME
+                ? name.substring(0, name.offsetByCodePoints(0, MAX_PRODUCT_NAME)).strip() + "…" : name);
     }
 
 
