@@ -44,7 +44,7 @@ export function looseTaskCards<T extends SlotCard>(
 
 /**
  * 대화 끝에 둔 카드를 다른 종류의 카드와 섞어 놓을 차례다(`looseInOrder`). 맡긴 답이 없으면 맡긴 실행 번호를 쓴다. `/` 스킬로 맡긴 일은
- * 서버가 준 순서 번호를 쓰고, 그 앞에 실행이 없었으면 맨 앞(0)이다. 답도 질문도 없는 예약 작업의 일은 도는 동안 맨 뒤(null),
+ * 서버가 준 순서 번호의 실행 바로 뒤에 놓고, 그 앞에 실행이 없었으면 맨 앞(0)이다. 답도 질문도 없는 예약 작업의 일은 도는 동안 맨 뒤(null),
  * 끝났거나 시간이 지났으면 맨 앞이다.
  */
 export function looseTaskOrder(
@@ -59,7 +59,10 @@ export function looseTaskOrder(
 ): number | null {
   const own = card.answerExecutionId ?? card.taskId;
   if (own !== null) return own;
-  if (card.anchorMessageId !== null) return card.orderExecutionId ?? 0;
+  if (card.anchorMessageId !== null) {
+    // 그 실행의 답이 띄운 카드보다는 나중에, 다음 실행의 카드보다는 먼저 맡겼다.
+    return card.orderExecutionId === null ? 0 : card.orderExecutionId + 0.5;
+  }
   return taskActive(card) ? null : 0;
 }
 

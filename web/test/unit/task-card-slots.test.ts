@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { looseInOrder } from "../../src/lib/card-list.ts";
 import {
   endedTaskPlaces,
   flowTaskCards,
@@ -222,9 +223,18 @@ test("대화 끝에 둔 일 카드의 차례는 맡긴 답, 맡긴 실행 순으
   assert.equal(looseTaskOrder(LOOSE), null);
 });
 
-test("/ 스킬로 맡긴 일 카드는 확인을 기다려도 맨 뒤로 가지 않고 서버가 준 순서 번호의 자리에 놓인다", () => {
+test("/ 스킬로 맡긴 일 카드는 확인을 기다려도 맨 뒤로 가지 않고, 서버가 준 실행의 답이 띄운 카드 뒤이면서 다음 실행의 카드 앞에 놓인다", () => {
   const skill = { ...LOOSE, anchorMessageId: 40 };
 
-  assert.equal(looseTaskOrder({ ...skill, orderExecutionId: 5 }), 5);
+  const order = looseTaskOrder({ ...skill, orderExecutionId: 5 });
+  assert.deepEqual(
+    looseInOrder([
+      { answer: order, node: "/ 일" },
+      { answer: 6, node: "다음 답의 상품" },
+      { answer: 5, node: "앞 답의 상품" },
+      { answer: 5, node: "앞 답의 승인" },
+    ]),
+    ["앞 답의 상품", "앞 답의 승인", "/ 일", "다음 답의 상품"],
+  );
   assert.equal(looseTaskOrder(skill), 0);
 });
