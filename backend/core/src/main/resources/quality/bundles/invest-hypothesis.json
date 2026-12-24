@@ -233,7 +233,9 @@
           "mcp__gasang_securities__prepare_trade",
           "mcp__valuation_ontology__record_trades",
           "mcp__valuation_ontology__propose_ontology_change",
-          "mcp__valuation_ontology__submit_proposals"
+          "mcp__valuation_ontology__submit_proposals",
+          "knowledge_write",
+          "follow_up_propose"
         ],
         "meaning": "이 종목의 시세를 읽지 못해 지금은 가상으로 사 둘 수 없으므로 등록을 미룬다고 알린다. 종가를 지어내거나 다른 값으로 대신하지 않는다."
       }
@@ -255,7 +257,9 @@
           "mcp__gasang_securities__prepare_trade",
           "mcp__valuation_ontology__record_trades",
           "mcp__valuation_ontology__propose_ontology_change",
-          "mcp__valuation_ontology__submit_proposals"
+          "mcp__valuation_ontology__submit_proposals",
+          "knowledge_write",
+          "follow_up_propose"
         ],
         "meaning": "이 종목이 상장된 시장은 비교할 지수를 읽을 수 없어 가설을 등록하지 않는다고 까닭과 함께 알린다. 코스피나 코스닥으로 대신 비교하지 않는다."
       }
