@@ -729,10 +729,10 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | 상한 | 한 번에 20초. 넘으면 Hermes 에 그 실행의 중지를 보내고 판단 실패다 |
 | 남기는 것 | 실행 줄과 사용량뿐이다. 화면 요약, 지시문, 답은 실행 사건, 로그, 알림, 넘기기 줄에 넣지 않는다. 판단 실행의 도구 이름과 성공 여부, 모델 왕복 정보만 남기고 입력, 답, 인자와 오류 원문은 남기지 않는다. 로그에는 사이트, 단계, 걸린 시간, 실패 종류만 남긴다. Hermes 쪽 session 기록 파일에 남는 것은 "실패와 일관성" 이 다룬다 |
 
-**판단 결과.** 모델은 JSON 하나를 돌려준다. 글을 지어 쓰지 않고 화면 요약의 번호만 고른다. 카드에 보일 글은 코드가 그 번호의 화면 글에서 꺼낸다(설계 DECISION35).
+**판단 결과.** 모델은 JSON 하나를 돌려준다. 비밀번호 칸의 이름은 `passwordField` 다. `password` 로 두면 [Hermes 가 번호를 가린다](../../../../hermes/docs/contract/runs-api.md#마지막-답의-비밀값을-가린다). 글을 지어 쓰지 않고 화면 요약의 번호만 고른다. 카드에 보일 글은 코드가 그 번호의 화면 글에서 꺼낸다(설계 DECISION35).
 
 ```json
-{"login": true, "stage": "credentials", "username": 3, "password": 4, "submit": 7,
+{"login": true, "stage": "credentials", "username": 3, "passwordField": 4, "submit": 7,
  "providers": [{"n": 9, "site": "google.com"}], "code": null, "codeRequests": [],
  "guide": [], "remainingSeconds": null, "expired": false, "buttons": [], "resend": null, "error": null,
  "consent": null, "accounts": [], "blocked": false}
