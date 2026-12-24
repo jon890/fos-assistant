@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseDiff } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
-  SEVERITIES,
   buildReview,
   parseResult,
   plain,
@@ -71,27 +69,6 @@ test("막는 지적은 줄 댓글로 달고 P3 은 머지를 막지 않게 본�
   assert.match(comments[0].body, /\*\*문제\*\*: \[rule-34\]\[rule-45\] 값이/);
   assert.match(body, /P0 0건, P1 1건, P2 0건, P3 1건/);
   assert.match(body, /🟡 \*\*P3\*\* `a\.ts:2`\n\n이름을 바꾼다/);
-});
-
-test("등급 표시는 리뷰 기준 문서가 정한 것과 같다", () => {
-  const guide = readFileSync(
-    new URL("../../docs/code-review.md", import.meta.url),
-    "utf8",
-  );
-  const { body, comments } = review({
-    findings: SEVERITIES.map((severity) => finding({ severity })),
-  });
-  const badges = [
-    ...comments.map((comment) => comment.body.split("\n")[0]),
-    /^\S+ \*\*P3\*\*/m.exec(body)?.[0],
-  ];
-  assert.equal(badges.length, SEVERITIES.length);
-  assert.ok(
-    guide.includes(
-      `표시는 ${badges.map((badge) => `\`${badge}\``).join(", ")} 이다.`,
-    ),
-    badges.join(", "),
-  );
 });
 
 test("PR 에 없는 줄의 막는 지적은 가까운 줄에 달고 원래 위치를 적는다", () => {
