@@ -35,6 +35,7 @@ import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -319,6 +320,28 @@ class BrowserLoginRequesterTest {
         assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
 
         verify(relogin).discard(browser(OWNER.id()), wrong);
+        verify(logins, never()).adopt(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트의 앞 카드를 새 카드로 바꾸지 못하면 다시 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void replaceFailureDiscardsTab() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(siteChanges.enabled()).thenReturn(true);
+        when(siteChanges.replaceSameSite(any(), any(), any())).thenReturn(false);
+        when(pages.read(browser(OWNER.id()), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com")));
+        when(logins.site(browser(OWNER.id()), open.publicId())).thenReturn(Optional.of("kakao.com"));
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(ApiException.class);
+
+        verify(siteChanges).replaceSameSite(eq(OWNER), eq(open), any());
+        verify(relogin).discard(browser(OWNER.id()), code);
         verify(logins, never()).adopt(any(), any(), any());
     }
 

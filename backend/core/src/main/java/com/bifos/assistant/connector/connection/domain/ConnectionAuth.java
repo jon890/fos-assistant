@@ -3,8 +3,7 @@ package com.bifos.assistant.connector.connection.domain;
 /**
  * 연결 방식과 다시 연결 필요 상태다. 제공자 이름이 비면 직접 입력한 연결이다.
  *
- * <p>직접 입력한 연결도 옮기기가 값을 옮기지 못하면 다시 연결 필요가 된다(docs/features/platform/user-secret-store/design.md 의
- * 「배포 때 옮기기」).
+ * <p>직접 입력한 연결의 다시 연결 필요는 값을 암호문 칸으로 옮기지 못한 옛 연결에만 남아 있다. 다시 등록하면 지워진다.
  */
 public record ConnectionAuth(String provider, boolean reconnectRequired) {
     public static final ConnectionAuth MANUAL = new ConnectionAuth(null, false);

@@ -94,7 +94,9 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         """플러그인을 바인딩으로 설치한 관리 profile 을 만든다."""
         profile = self.profile_root / name
         profile.mkdir()
-        (profile / ".env").write_text("DEMO_TOKEN=%s\n" % token, encoding="utf-8")
+        self.token = token
+        # 읽히면 안 되는 옛 사본이다. 값은 본문 `values` 로만 간다.
+        (profile / ".env").write_text("DEMO_TOKEN=%s\n" % call_base.BAD_TOKEN, encoding="utf-8")
         (profile / self.plugin.MANAGED_MARKER).write_text("", encoding="utf-8")
         manifest = self.plugin._connector_manifest(base.DEMO)
         entry = {"server": self.plugin._connector_server(manifest), "allowlist_added": True,
@@ -119,7 +121,10 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         return response.status_code, json.loads(response.body)
 
     def events(self, body=None, **request):
-        return self.request(EVENTS, "POST", {"profile": PROFILE, "since": SINCE} if body is None else body, **request)
+        """Control Plane 처럼 칸 값을 본문 `values` 에 넣어 부른다. `body` 를 주면 그대로 보낸다."""
+        if body is None:
+            body = {"profile": PROFILE, "since": SINCE, "values": {"token": getattr(self, "token", call_base.OK_TOKEN)}}
+        return self.request(EVENTS, "POST", body, **request)
 
     def test_returns_only_identifier_received_time_and_labels(self):
         """조회 도구를 쪽마다 불러 식별자, 받은 시각, 라벨만 돌려주고, 뺄 라벨과 틀린 식별자와 같은 식별자는 뺀다(REQ3, DECISION21)."""
@@ -147,15 +152,15 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.install(token="demo_bad_0123456789")
         self.assertEqual(self.events(), (200, {"ok": False, "error": "credential_rejected"}))
 
-    def test_request_values_replace_the_profile_values(self):
-        """새 Control Plane 이 본문에 넣은 `values` 로 조회한다. 값은 응답과 로그에 없다. 본문이 없으면 지금처럼 profile 값이다."""
-        self.install(token="demo_bad_0123456789")
+    def test_values_come_only_from_the_request(self):
+        """본문 `values` 로만 조회한다. 값은 응답과 로그에 없다. 본문에 값이 없으면 `.env` 의 옛 사본을 읽지 않고 `unavailable` 이다."""
+        self.install()
         with call_base.collected_logs() as logs:
             status, body = self.events({"profile": PROFILE, "since": SINCE, "values": {"token": call_base.OK_TOKEN}})
         self.assertEqual(status, 200, body)
         self.assertTrue(body["ok"], body)
         self.assertFalse([line for line in logs if call_base.OK_TOKEN in line])
-        self.assertEqual(self.events(), (200, {"ok": False, "error": "credential_rejected"}))
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE}), (200, {"ok": False, "error": "unavailable"}))
         bad = {"profile": PROFILE, "since": SINCE, "values": {"token": "a\nb"}}
         self.assertEqual(self.events(bad), (200, {"ok": False, "error": "unavailable"}))
         self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "oauth_token_url": "https://a"}),
