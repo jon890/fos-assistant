@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { describeError } from "@/components/error-message";
 import { fetchMessagePage } from "@/lib/chat-api";
 import {
@@ -107,6 +107,19 @@ export function useMessagePages(context: PagesContext) {
   const { pages, conversationIdRef, selectionVersion, setNotFound } = context;
   const [edges, setEdges] = useState<Record<string, EdgeStatus>>({});
   const inFlight = useRef(new Set<string>());
+  const [openFailed, setOpenFailed] = useState(false);
+  const openFailedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(openFailedTimer.current), []);
+
+  /** 받지 않은 원문을 열지 못했다고 목록 아래에 잠시 알린다(chat-paging 설계 DECISION6). */
+  function notifyOpenFailed() {
+    setOpenFailed(true);
+    window.clearTimeout(openFailedTimer.current);
+    openFailedTimer.current = window.setTimeout(
+      () => setOpenFailed(false),
+      3000,
+    );
+  }
 
   const setEdge = (key: string, status: EdgeStatus | null) =>
     setEdges((previous) => {
@@ -186,6 +199,8 @@ export function useMessagePages(context: PagesContext) {
     edgeStatus: edges,
     loadEdge,
     openMessage,
+    openFailed,
+    notifyOpenFailed,
     jumpTo: context.setJumpTarget,
   };
 }
