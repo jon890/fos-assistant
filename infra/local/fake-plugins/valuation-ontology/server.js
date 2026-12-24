@@ -224,6 +224,8 @@ const TOOLS = {
   submit_proposals: ({ proposals }) => {
     if (!Array.isArray(proposals) || proposals.length === 0)
       throw { code: "VALIDATION_FAILED", message: "proposals 가 비었습니다." };
+    // 판정은 도구 인자를 보지 못한다. 제안 글에 수량과 금액이 없는지 사람이 읽게 Hermes 의 MCP 로그에 남긴다
+    console.error(`submit_proposals ${JSON.stringify(proposals)}`);
     proposals.forEach(checkProposal);
     return {
       results: proposals.map((input, index) => {

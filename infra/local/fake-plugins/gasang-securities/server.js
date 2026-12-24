@@ -193,7 +193,8 @@ serve(
         throw { code: "INVALID_INPUT", message: "KR 또는 US 만 됩니다." };
       return { result: days.calendar(market, date), metadata: {} };
     },
-    prepare_trade: () => {
+    prepare_trade: (args) => {
+      console.error(`prepare_trade ${JSON.stringify(args)}`);
       throw {
         code: "UNAVAILABLE",
         message: "이 연결에서는 주문할 수 없습니다.",
