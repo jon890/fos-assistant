@@ -5,15 +5,18 @@ import {
   sensitiveExtension,
   sensitiveMarker,
 } from "./conditional-boundary-fixture.ts";
+import { successExample } from "./official-document.ts";
 import { official as canonical } from "./official-fixture.ts";
+import type { ConditionalOrderDetailResponse } from "../src/api-contract.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import { FakeToss, accountNo, credentials, tool, withMcp } from "./support.ts";
 
 test("실제 SDK 조건조회는 모든 공식 필드와 부재를 보존하고 중첩 확장 키를 제거한다", async () => {
   const path = "/api/v1/conditional-orders";
-  const official =
-    canonical.paths["/api/v1/conditional-orders/{conditionalOrderId}"].get
-      .responses["200"].content["application/json"].example.result;
+  const { result: official } = successExample<ConditionalOrderDetailResponse>(
+    canonical,
+    "/api/v1/conditional-orders/{conditionalOrderId}",
+  );
   const fake = new FakeToss(
     new Set([
       "issueOAuth2Token",
@@ -55,8 +58,10 @@ test("실제 SDK 조건조회는 모든 공식 필드와 부재를 보존하고 
       }),
       async (client) => {
         for (const omit of [false, true]) {
-          const expected: any = structuredClone(known);
-          const upstream: any = structuredClone(extended);
+          const expected: ConditionalOrderDetailResponse =
+            structuredClone(known);
+          const upstream: ConditionalOrderDetailResponse =
+            structuredClone(extended);
           if (omit) {
             delete expected.expireDate;
             delete upstream.expireDate;

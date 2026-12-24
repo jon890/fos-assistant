@@ -525,6 +525,41 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("승인한 제출이 연 결제 창을 마치지 않았으면 결제 단추와 금액이 보이든 다른 결제 신호나 인증 칸이 보이든 주문 내역이나 일반 넘기기가 아니라 본인 정보 도구로 이끈다")
+    void readOnUnfinishedPaymentWindowLeadsToIdentityTool() {
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        when(purchase.windowToFinish(caller)).thenReturn(true);
+        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders", "payment_window", true))));
+        PageRead due = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due");
+        PageRead other = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", true, false, "card_number");
+        PageRead authentication = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", false, true);
+
+        for (PageRead window : List.of(due, other, authentication)) {
+            screenOn("A1", window);
+            var read = tools.read(caller);
+            assertThat(message(read)).as(window.paymentRule()).contains("browser_payment_identity", "handoff=true", "결제 단추는 다시 누르지 않는다")
+                .doesNotContain("browser_handoff", "주문 내역을 열어");
+            assertThat(text(read)).as(window.paymentRule()).doesNotContain("payment_handoff_required");
+        }
+    }
+
+
+    @Test
+    @DisplayName("승인한 제출이 연 결제 창을 누르려 하면 누르지 않고 거절될 일반 넘기기 대신 본인 정보 도구로 이끈다")
+    void clickOnUnfinishedPaymentWindowLeadsToIdentityTool() {
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.org/start")));
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.windowToFinish(caller)).thenReturn(true);
+        screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기")), false, "S1", true, "", true, false, "payment_submit:due"));
+
+        assertThat(text(tools.click(caller, "e1"))).contains("checking_orders", "browser_payment_identity").doesNotContain("browser_handoff");
+    }
+
+
+    @Test
     @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
     void clickOnAuthenticationScreenHandsOff() {
         BrowserKey browserKey = caller.browserKey();

@@ -230,9 +230,11 @@ public class SimpleAuths {
         Set<String> kinds = plan.kinds();
         boolean needsSaved = !given.fields().containsAll(kinds) || given.get(SimpleAuthValues.APP).isEmpty();
         Optional<SavedIdentityOpened> opened = needsSaved ? openSaved(entry, executionId) : Optional.empty();
-        SimpleAuthValues merged = opened.map(saved -> given.orElse(saved.values())).orElseGet(() -> given.orElse(new SimpleAuthValues(Map.of())));
         SimpleAuthValues none = new SimpleAuthValues(Map.of());
-        SimpleAuthValues saved = opened.map(found -> none.orElse(found.values())).orElse(none);
+        // 넣을 때만 화면이 묻는 자릿수로 바꾼다. 카드로 받은 값과 함께 다시 저장할 때는 저장했던 값을 그대로 둔다
+        SimpleAuthValues stored = opened.map(found -> none.orElse(found.values())).orElse(none);
+        SimpleAuthValues saved = SimpleAuthAsks.fitted(plan, stored);
+        SimpleAuthValues merged = given.orElse(saved);
         opened.ifPresent(found -> found.values().wipe());
         // 꺼낼 때 연 작업 기록을 이 호출이 끝냈거나 진행 기록에 넘겼는가. 도중에 던지면 실패로 끝낸다
         boolean settled = opened.isEmpty();
@@ -285,7 +287,7 @@ public class SimpleAuths {
             entry.app = app.get();
             entry.usedSaved = usedSaved;
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
-            entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
+            entry.pending = fresh ? pending(given, stored, kinds, app.get()) : null;
             entry.step = Step.APPROVAL;
             settled = true;
             return state(entry);
@@ -295,6 +297,18 @@ public class SimpleAuths {
             }
             merged.wipe();
             saved.wipe();
+            stored.wipe();
+        }
+    }
+
+
+    /** 인증을 마치면 저장할 값이다. 화면이 물은 칸과 고른 앱의 이름만 둔다. */
+    private static SimpleAuthValues pending(SimpleAuthValues given, SimpleAuthValues stored, Set<String> kinds, String app) {
+        SimpleAuthValues whole = given.orElse(stored);
+        try {
+            return whole.keeping(kinds, app.getBytes(StandardCharsets.UTF_8));
+        } finally {
+            whole.wipe();
         }
     }
 

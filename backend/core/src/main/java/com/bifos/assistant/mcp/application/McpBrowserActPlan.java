@@ -38,7 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -180,6 +180,13 @@ public class McpBrowserActPlan {
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
+    /** 승인한 제출이 연 결제 창이다. 일반 화면 넘기기는 이 구매에서 거절되므로 본인 정보 도구로 이끈다. */
+    public static Map<String, Object> windowToFinish(McpBrowserTabDefinitions resources) {
+        return McpToolService.jsonFailure(Map.of("status", CHECKING_ORDERS, PAYMENT_WINDOW, true, "message", resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)),
+            ToolFailureText.alternative(CHECKING_ORDERS, resources.text(BrowserToolText.PURCHASE_WINDOW_READ)));
     }
 
 
@@ -346,15 +353,20 @@ public class McpBrowserActPlan {
 
 
     /** 화면을 다시 읽고 새 번호로 조작하라는 거절에, 보낸 결제의 결과를 기다리는 동안은 결제 단추를 다시 누르지 말라는 말을 더한다. */
-    Map<String, Object> withoutRepay(Map<String, Object> result, BooleanSupplier awaiting) {
+    Map<String, Object> withoutRepay(Map<String, Object> result, Supplier<Optional<PurchaseActOutcome>> checking) {
         String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
             && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
-        if (!text.startsWith("{") || !REREAD.contains(String.valueOf(JSON.readValue(text, RESULT_BODY).get("status"))) || !awaiting.getAsBoolean()) {
+        if (!text.startsWith("{") || !REREAD.contains(String.valueOf(JSON.readValue(text, RESULT_BODY).get("status")))) {
             return result;
         }
+        PurchaseActOutcome waiting = checking.get().orElse(null);
+        if (waiting == null) {
+            return result;
+        }
+        BrowserToolText notice = waiting.body().containsKey(PAYMENT_WINDOW) ? BrowserToolText.PURCHASE_WINDOW_NEXT : BrowserToolText.PURCHASE_CHECKING_NOTICE;
         return rewritten(result, body -> {
             Map<String, Object> told = new LinkedHashMap<>(body);
-            told.put("message", Objects.toString(body.get("message"), "") + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE));
+            told.put("message", Objects.toString(body.get("message"), "") + " " + resources.text(notice));
             return told;
         });
     }

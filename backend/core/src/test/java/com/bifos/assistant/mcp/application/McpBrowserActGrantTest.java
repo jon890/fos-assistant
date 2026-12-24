@@ -409,6 +409,26 @@ class McpBrowserActGrantTest {
 
 
     @Test
+    @DisplayName("마치지 않은 결제 창에서도 결제를 한 번 더 묻는 확인은 누르고, 확정이 아니라고 적은 일반 누르기는 누르지 않고 본인 정보 도구로 이끈다")
+    void confirmsInsideUnfinishedPaymentWindow() {
+        delegatable();
+        choice(PAYMENT);
+        awaitingPayment();
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        when(purchase.submittedTab(caller, "T1")).thenReturn(true);
+        when(purchase.windowToFinish(caller)).thenReturn(true);
+        when(purchase.confirmationRead(eq(caller), any(), any(), eq(List.of("e1")))).thenReturn(new ScreenRead("T1", PAYMENT, null));
+        when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
+
+        assertThat(tools.purchase(caller, steps, true).toString()).contains("\"done\":1");
+        verify(purchase, times(1)).confirm(any(), any(), any(), any());
+        assertThat(tools.act(caller, steps, false, false, false).toString()).contains("checking_orders", "browser_payment_identity", "필수 약관");
+        verify(purchase, times(1)).confirm(any(), any(), any(), any());
+        verifyNoInteractions(acts);
+    }
+
+
+    @Test
     @DisplayName("허락 조건을 어기면 카드 없이 실패 결과로 까닭을 돌려준다")
     void refusedActIsError() {
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log), eq(false)))

@@ -36,23 +36,23 @@ import {
   DATA_ROOT,
   EVAL_LOCK,
   SLOT,
-} from "../../infra/local/config.ts";
+} from "../../infra/local/shared/config.ts";
 import {
   BASE_URL,
   LocalApiError,
   adminToken,
   call,
-} from "../../infra/local/api.ts";
+} from "../../infra/local/shared/api.ts";
 import {
   acquireLockInTurn,
   ensureModelRoute,
   fosMcpState,
   pinnedModelProblem,
-  restedModelProblem,
+  modelRouteProblem,
   shareWithEvaluationUser,
   writeBundles,
 } from "../../infra/local/local-stack.ts";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -910,7 +910,7 @@ async function main(argv: string[]): Promise<number> {
       tier: { type: "string" },
       nightly: { type: "boolean" },
       "reset-db": { type: "boolean" },
-      // 값은 infra/local/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
+      // 값은 infra/local/shared/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
       slot: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -1009,8 +1009,8 @@ async function main(argv: string[]): Promise<number> {
       `--provider ${values.provider} 를 지금 쓸 수 없다. 지금 쓰는 모델은 ${pinProblem}. 모델 고정 없이 돌리면 쓸 수 있는 provider 로 돈다`,
     );
   await ensureModelRoute();
-  const restProblem = restedModelProblem();
-  if (restProblem) throw new RegressError(restProblem);
+  const modelProblem = modelRouteProblem();
+  if (modelProblem) throw new RegressError(modelProblem);
   await ensureEvaluationUser(adminToken(), false, values.provider);
 
   const cells = new Map<string, Cell>();

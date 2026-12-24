@@ -2,6 +2,8 @@ package com.bifos.assistant.browser.login;
 
 import com.bifos.assistant.shared.error.ApiException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
@@ -19,6 +21,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -59,6 +69,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -391,6 +402,35 @@ class SavedLoginControllerTest {
         assertThat(opened.get("birth")).hasValueSatisfying(value -> assertThat(value).asString(StandardCharsets.UTF_8).isEqualTo("19991231"));
         assertThat(opened.get("name")).hasValueSatisfying(value -> assertThat(value).asString(StandardCharsets.UTF_8).isEqualTo("가짜이름"));
         assertThat(identities.saveForPayment(owner.id(), "new.example", "www.new.example", paymentIdentity("01000005678", "19991231"))).isEqualTo(SaveOutcome.SAVED);
+    }
+
+
+    @Test
+    @DisplayName("간편인증에서 여섯 자리로 저장한 생년월일을 결제용 여덟 자리로 바꿔 저장해도, 다음 간편인증 화면에는 여섯 자리가 들어간다")
+    void fillsSixDigitsAfterSavingForPayment() {
+        CurrentUser owner = user(UserRole.MEMBER);
+        SavedIdentities identities = identities(savedLogins);
+        identities.save(owner.id(), "example.com", "auth.example.com", new SimpleAuthValues(Map.of("app", "가짜톡".getBytes(StandardCharsets.UTF_8),
+            "birth", "991231".getBytes(StandardCharsets.UTF_8))));
+        assertThat(identities.saveForPayment(owner.id(), "example.com", "www.example.com", paymentIdentity("01000005678", "19991231"))).isEqualTo(SaveOutcome.REPLACED);
+        var driver = mock(BrowserLoginDriver.class);
+        var screens = mock(SimpleAuthScreens.class);
+        var browser = BrowserKeys.browser(owner.id());
+        var plan = new SimpleAuthPlan("auth.example.com", List.of(new SimpleAuthPlan.Target("sig-app", "가짜톡")),
+            List.of(new SimpleAuthPlan.Field("birth", new SimpleAuthPlan.Target("sig-birth", "생년월일"), List.of(), 6)),
+            new SimpleAuthPlan.Target("sig-submit", "인증 요청"), null);
+        when(driver.open(browser, "STUCK")).thenReturn(Optional.of(new LoginTab("AUTH", "auth.example.com", () -> {
+        }, "https://auth.example.com/simple", "STUCK")));
+        List<String> filled = new ArrayList<>();
+        when(screens.request(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            filled.add(new String(call.<SimpleAuthValues>getArgument(4).get("birth").orElseThrow(), StandardCharsets.UTF_8));
+            return Optional.of(new SimpleAuthRequested(1001, "https://auth.example.com/simple", "F1"));
+        });
+
+        assertThat(new SimpleAuths(driver, screens, identities, workLogs, mock(BrowserHumanHold.class), clock)
+            .auto(browser, UUID.randomUUID(), "example.com", plan, "STUCK", null)).isTrue();
+
+        assertThat(filled).containsExactly("991231");
     }
 
 

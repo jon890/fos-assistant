@@ -23,6 +23,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ class PaymentIdentitiesTest {
     private static final BrowserKey BROWSER = BrowserKeys.browser(USER);
     private static final Long RUN = 99L;
     private static final String SITE = "example.com";
+    private static final Instant SINCE = Instant.parse("2026-12-10T00:00:00Z");
     private final SavedIdentities identities = mock(SavedIdentities.class);
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
@@ -84,20 +86,20 @@ class PaymentIdentitiesTest {
         when(identities.reserveAttempt(eq(USER), eq(SITE), anyInt())).thenReturn(true);
         when(workLogs.agreeing(USER, RUN, SITE, List.of("[필수] 결제 이용약관"))).thenReturn(List.of(6L));
         var given = new ArrayList<String>();
-        when(screens.requestPayment(eq(BROWSER), eq("PAY"), eq("2"), any(), any(), any(), any())).thenAnswer(call -> {
-            Consumer<List<String>> agreeing = call.getArgument(5);
+        when(screens.requestPayment(eq(BROWSER), eq("PAY"), eq("2"), eq(SINCE), any(), any(), any(), any())).thenAnswer(call -> {
+            Consumer<List<String>> agreeing = call.getArgument(6);
             agreeing.accept(List.of("[필수] 결제 이용약관"));
-            Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(6);
+            Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(7);
             var values = opening.get().orElseThrow();
             values.fields().forEach(field -> given.add(field + "=" + new String(values.get(field).orElseThrow(), StandardCharsets.UTF_8)));
             return PaymentIdentityOutcome.REQUESTED;
         });
 
-        var outcome = payment.request(BROWSER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth6")),
+        var outcome = payment.request(BROWSER, RUN, SITE, new PaymentDocument("PAY", "2", SINCE), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth6")),
             List.of("e4"), "e3");
 
         assertThat(outcome).isEqualTo(PaymentIdentityOutcome.REQUESTED);
-        verify(screens).requestPayment(eq(BROWSER), eq("PAY"), eq("2"), any(), eq(List.of("e4")), any(), any());
+        verify(screens).requestPayment(eq(BROWSER), eq("PAY"), eq("2"), eq(SINCE), any(), eq(List.of("e4")), any(), any());
         assertThat(given).containsExactlyInAnyOrder("phone=01000001234", "birth=900101");
         verify(identities).record(USER, SITE, SavedLoginEvent.USED, null);
         verify(workLogs).finished(5L, WorkLogResult.DONE);
@@ -110,18 +112,18 @@ class PaymentIdentitiesTest {
     void stopsAtLimitAndRejectsDuplicateFields() {
         saved("phone", "01000001234", "birth", "19900101");
         when(identities.reserveAttempt(eq(USER), eq(SITE), anyInt())).thenReturn(false);
-        when(screens.requestPayment(eq(BROWSER), eq("PAY"), eq("2"), any(), any(), any(), any())).thenAnswer(call -> {
-            Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(6);
+        when(screens.requestPayment(eq(BROWSER), eq("PAY"), eq("2"), eq(SINCE), any(), any(), any(), any())).thenAnswer(call -> {
+            Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(7);
             return opening.get().isEmpty() ? PaymentIdentityOutcome.NO_IDENTITY : PaymentIdentityOutcome.REQUESTED;
         });
 
-        assertThat(payment.request(BROWSER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone")),
+        assertThat(payment.request(BROWSER, RUN, SITE, new PaymentDocument("PAY", "2", SINCE), List.of(new SimpleAuthRequest.Field("e1", "phone")),
             List.of("e4"), "e3")).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         verify(identities).record(USER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
 
-        assertThat(payment.request(BROWSER, RUN, SITE, new PaymentDocument("OTHER", "2"), List.of(new SimpleAuthRequest.Field("e1", "birth6"), new SimpleAuthRequest.Field("e2", "birth8")),
+        assertThat(payment.request(BROWSER, RUN, SITE, new PaymentDocument("OTHER", "2", SINCE), List.of(new SimpleAuthRequest.Field("e1", "birth6"), new SimpleAuthRequest.Field("e2", "birth8")),
             List.of("e4"), "e3"))
                 .isEqualTo(PaymentIdentityOutcome.INVALID);
-        verify(screens, never()).requestPayment(eq(BROWSER), eq("OTHER"), any(), any(), any(), any(), any());
+        verify(screens, never()).requestPayment(eq(BROWSER), eq("OTHER"), any(), any(), any(), any(), any(), any());
     }
 }

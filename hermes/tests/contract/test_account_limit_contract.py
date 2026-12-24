@@ -1,7 +1,7 @@
 # 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """로컬 실제 검증 스택이 공용 모델 계정의 한도를 알아내며 기대는 로그인 파일의 형식이 그대로인지 본다.
 
-`infra/local/provider-route.ts` 의 `providerStates` 는 모델을 부르지 않고 auth.json 만 읽어 어느 계정을 쓸지 정한다.
+`infra/local/model-account/provider-route.ts` 의 `providerStates` 는 모델을 부르지 않고 auth.json 만 읽어 어느 계정을 쓸지 정한다.
 아래가 바뀌면 한도에 걸린 계정을 쓸 수 있다고 보고 계속 실패하거나, 풀린 계정으로 돌아오지 않는다.
 
 - 계정은 최상위 `credential_pool` 아래 provider 이름마다 목록으로 저장한다

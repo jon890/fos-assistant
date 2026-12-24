@@ -1,15 +1,23 @@
 import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
+import { successExamples, type OfficialDocument } from "./official-document.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Tossinvest } from "../src/client.ts";
-import { operationFor } from "../src/api-contract.ts";
+import {
+  operationFor,
+  type InvestorTradingResponse,
+  type MarketIndicatorCandlePageResponse,
+  type MarketIndicatorPriceResponse,
+  type RankingResponse,
+} from "../src/api-contract.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
 import { registerRankingTools } from "../src/ranking-tools.ts";
 import { registerIndicatorTools } from "../src/indicator-tools.ts";
 import {
   FakeToss,
   credentials,
+  record,
   json,
   tool,
   withMcp,
@@ -19,7 +27,9 @@ import {
 
 useSkippedWaits();
 
-const fixture = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const fixture: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const allowed = new Set([
   "issueOAuth2Token",
   "getRankings",
@@ -45,12 +55,18 @@ const inputs = {
   get_market_indicator_investor_trading: { symbol: "KOSPI", interval: "1d" },
 };
 type ToolName = keyof typeof paths;
-function examples(name: ToolName): any[] {
+/** 네 도구의 공식 응답 타입이다. */
+interface Results {
+  get_rankings: RankingResponse;
+  get_market_indicator_prices: MarketIndicatorPriceResponse[];
+  get_market_indicator_candles: MarketIndicatorCandlePageResponse;
+  get_market_indicator_investor_trading: InvestorTradingResponse;
+}
+function examples<Name extends ToolName>(name: Name) {
   const path = paths[name].replace("/KOSPI/", "/{symbol}/");
-  return Object.values(
-    fixture.paths[path].get.responses["200"].content["application/json"]
-      .examples,
-  ).map((item: any) => item.value);
+  return Object.values(successExamples<Results[Name]>(fixture, path)).map(
+    (item) => item.value,
+  );
 }
 function server(fake: FakeToss, timeoutMs?: number) {
   const server = new McpServer({
@@ -104,9 +120,9 @@ for (const name of Object.keys(paths) as ToolName[]) {
           expect(body.metadata).toEqual({});
           expect(result.structuredContent).toEqual(body);
           if (name === "get_market_indicator_candles")
-            expect(body.nextBefore).toBe(value.result.nextBefore);
+            expect(body.nextBefore).toBe(record(value.result).nextBefore);
           if (name === "get_market_indicator_investor_trading")
-            expect(body.nextUntil).toBe(value.result.nextUntil);
+            expect(body.nextUntil).toBe(record(value.result).nextUntil);
         }
       });
       readOnlyRequests(fake, values.length);
@@ -121,12 +137,15 @@ for (const name of Object.keys(paths) as ToolName[]) {
 
 test("긴 decimal·null을 보존하고 추가 키를 제거하며 잘못된 행·JSON·큰 본문은 전체 실패한다", async () => {
   const fake = new FakeToss(allowed);
-  const rows = structuredClone(
-    examples("get_market_indicator_prices")[0].result,
+  const official = structuredClone(
+    examples("get_market_indicator_prices")[0]!.result,
   );
-  rows[0].lastPrice = "-0.888888888888888888888888887";
-  rows[0].timestamp = null;
-  rows[0].extra = { provisional: false, unknown: null };
+  official[0]!.lastPrice = "-0.888888888888888888888888887";
+  official[0]!.timestamp = null;
+  const rows = [
+    { ...official[0]!, extra: { provisional: false, unknown: null } },
+    ...official.slice(1),
+  ];
   fake.sequence("GET", paths.get_market_indicator_prices, [
     () => json({ result: rows }),
     () => json({ result: [rows[0], { ...rows[1], lastPrice: "bad" }] }),
@@ -140,9 +159,7 @@ test("긴 decimal·null을 보존하고 추가 키를 제거하며 잘못된 행
         "get_market_indicator_prices",
         inputs.get_market_indicator_prices,
       );
-      expect(body.result).toEqual(
-        rows.map(({ extra: _extra, ...official }: any) => official),
-      );
+      expect(body.result).toEqual(official);
       for (let i = 0; i < 3; i++)
         await expectFailure(
           client,
@@ -242,7 +259,7 @@ for (const type of types)
               );
             else {
               const { body } = await tool(client, "get_rankings", args);
-              expect(body.result).toEqual(examples("get_rankings")[3].result);
+              expect(body.result).toEqual(examples("get_rankings")[3]!.result);
               expect(Object.fromEntries(fake.seen("GET")[0]!.query)).toEqual({
                 type,
                 duration,
@@ -378,7 +395,7 @@ test("8개 지표·200개 시세와 캔들 및 투자자 페이지를 정확한 
           ).toEqual({
             interval: "1m",
             count: "200",
-            before: candles[0].result.nextBefore,
+            before: candles[0]!.result.nextBefore!,
           });
         }
       }
@@ -404,7 +421,7 @@ test("8개 지표·200개 시세와 캔들 및 투자자 페이지를 정확한 
         fake
           .seen("GET", paths.get_market_indicator_investor_trading)[1]!
           .query.get("until"),
-      ).toBe(trading[0].result.nextUntil);
+      ).toBe(trading[0]!.result.nextUntil!);
     });
     readOnlyRequests(fake, 19);
     expect(

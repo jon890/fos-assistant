@@ -1224,6 +1224,7 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.body()).containsEntry("status", "checking_orders");
         assertThat(outcome.body().get("message").toString()).contains("browser_payment_identity", "다시 누르지 않는다");
         verify(submissions).sent(execution, claim, null);
+        assertThat(gate.windowToFinish(caller)).as("제출이 연 창을 아직 마치지 않았다").isTrue();
         assertThat(gate.paymentDocument(caller, auth)).contains("example.test");
         assertThat(gate.paymentDocument(caller, seen)).as("주문서").isEmpty();
         for (var again : List.of(gate.checkingOrders(caller).orElseThrow(),
@@ -1250,6 +1251,7 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.submittedTab(caller, "PAY")).isFalse();
         when(submissions.awaitingResult(execution)).thenReturn(true);
         assertThat(gate.handPaymentWindow(caller, "PAY", true)).isTrue();
+        assertThat(gate.windowToFinish(caller)).as("넘긴 뒤").isFalse();
         assertThat(gate.paymentDocument(caller, auth)).as("넘긴 뒤").isEmpty();
         assertThat(gate.claimPaymentWindow(caller)).as("넘긴 뒤").isEmpty();
         assertThat(gate.checkingOrders(caller).orElseThrow().body()).as("넘긴 뒤에는 주문 내역을 본다").doesNotContainKey("payment_window");

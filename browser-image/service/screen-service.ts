@@ -215,7 +215,8 @@ export class ScreenService {
     });
   }
 
-  private taken(actId: string): boolean {
+  /** 그 번호에 멈춤이 왔는가. 결제 창에 본인 정보를 넣는 login.auth 도 이것으로 멈춘다. */
+  taken(actId: string): boolean {
     return (this.stops.get(actId) ?? 0) > this.clock();
   }
 

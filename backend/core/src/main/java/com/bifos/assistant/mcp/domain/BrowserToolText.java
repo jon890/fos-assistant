@@ -121,6 +121,7 @@ public enum BrowserToolText {
     PURCHASE_CHECKING_NOTICE("purchase.checking.notice"),
     PURCHASE_WINDOW_MESSAGE("purchase.window.message"),
     PURCHASE_WINDOW_NEXT("purchase.window.next"),
+    PURCHASE_WINDOW_READ("purchase.window.read"),
     LOGIN_SCREEN_MESSAGE("login_screen.message"),
     LOGIN_SCREEN_SIMPLE_AUTH_MESSAGE("login_screen.simple_auth.message"),
     LOGIN_SCREEN_NEXT("login_screen.next"),

@@ -293,6 +293,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /** 승인한 제출이 연 결제 창을 아직 마치지 않았으면 그 창을 마치는 방법이다. */
+    public Optional<String> paymentWindowNext(McpCaller caller) {
+        return purchase.windowToFinish(caller) ? Optional.of(resources.text(BrowserToolText.PURCHASE_WINDOW_READ)) : Optional.empty();
+    }
+
+
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
     public PaymentTabResult paymentTab(McpCaller caller, String requested) {
         Optional<Map<String, Object>> readOnly = screenHandoffScope(caller);
@@ -441,10 +447,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
-        // 승인한 제출이 연 결제 창은 비서가 본인 정보를 넣고 앱으로 요청한다. 바로 넘기라는 안내를 주면 그 단계를 건너뛴다
-        boolean window = purchase.submittedTab(caller, screen.tabId());
-        if (window && (read.paymentScreen() || read.authenticationRequired())) {
-            body.put("message", purchase.paymentDocument(caller, screen).isPresent() ? BrowserPurchaseGrant.WINDOW_READ : BrowserPurchaseGrant.WINDOW_UNSURE);
+        // 승인한 제출이 연 결제 창은 비서가 본인 정보를 넣거나 그 창을 넘겨 마친다. 주문 내역이나 일반 넘기기를 안내하면 그 단계를 건너뛴다
+        // 새 창도 준비한 본인 정보도 없는 제출은 마칠 창이 없지만, 그 화면이 결제로 이어지면 같은 도구로만 넘길 수 있다
+        boolean submitted = root == null && purchase.submittedTab(caller, screen.tabId());
+        boolean window = root == null && (read.paymentScreen() || read.authenticationRequired()) && (submitted || purchase.windowToFinish(caller));
+        if (window) {
+            body.put("message", purchase.paymentDocument(caller, screen).isPresent() ? BrowserPurchaseGrant.WINDOW_READ
+                : submitted ? BrowserPurchaseGrant.WINDOW_UNSURE : resources.text(BrowserToolText.PURCHASE_WINDOW_READ));
         } else if (DUE_ONLY.equals(read.paymentRule())) {
             body.put("message", dueScreenMessage(caller));
         } else if (read.paymentScreen()) {
@@ -650,7 +659,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         Map<String, Object> result = BrowserScreenTools.RULES.get(name).requiresWrite()
             ? refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action)) : afterRetryWait(caller, action);
-        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller).isPresent()) : result;
+        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller)) : result;
     }
 
 
@@ -749,6 +758,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             steps = requested;
             rebound = false;
+        }
+        // 결제를 한 번 더 묻는 확인은 마치지 않은 결제 창 안에서도 누른다
+        if (!confirming && (read.paymentScreen() || read.authenticationRequired()) && purchase.windowToFinish(caller)) {
+            return McpBrowserActPlan.windowToFinish(resources);
         }
         if (purchase.paymentAuthentication(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);

@@ -12,6 +12,8 @@ public enum PaymentIdentityOutcome {
     INVALID,
     /** 화면을 읽지 못했다. 아무 값도 넣지 않았다. */
     UNREADABLE,
+    /** 보내기 전에 사람이 브라우저를 가져갔다. 아무 값도 넣지 않았다. */
+    TAKEN,
     /** 넣을 값이 저장돼 있지 않거나 한 시간 동안 쓸 수 있는 횟수를 다 썼다. 아무 값도 넣지 않았다. */
     NO_IDENTITY
 }

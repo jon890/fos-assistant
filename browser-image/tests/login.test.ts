@@ -1010,7 +1010,8 @@ test(
       isLogin: (id: string) => dedicated && id === tabId,
       session: async (id: string) => (id === tabId ? { page, session } : null),
     };
-    const login = new LoginService(windows);
+    let taken = (_actId: string) => false;
+    const login = new LoginService(windows, (actId) => taken(actId));
     const server = createService({
       key,
       allowed: "127.0.0.1",
@@ -2182,6 +2183,36 @@ test(
         }
       },
     );
+    await t.test(
+      "사람이 브라우저를 가져가 그 번호로 멈추면 결제 창에 넣던 칸을 비우고 요청 단추를 누르지 않는다",
+      async () => {
+        dedicated = false;
+        let checks = 0;
+        const fillStoppingAt = async (at: number) => {
+          const request = { ...(await paymentPlan()), actId: "act-1" };
+          checks = 0;
+          taken = (actId) => actId === "act-1" && ++checks >= at;
+          return call("auth", request);
+        };
+        try {
+          assert.equal((await fillStoppingAt(Infinity)).submitted, true);
+          // 마지막 확인은 요청 단추를 누르기 직전이다
+          const last = checks;
+          assert.ok(last > phone.length + samples[3].length);
+          for (const at of [1, 5, last]) {
+            assert.equal((await fillStoppingAt(at)).code, "page_changed");
+            assert.deepEqual(await inputs(), [at === 1 ? "010" : "", ""]);
+            assert.equal(await page.evaluate(() => window.sent), undefined);
+          }
+          const request = await paymentPlan();
+          for (const actId of ["", "a b", 1])
+            assert.equal((await call("auth", { ...request, actId })).ok, false);
+        } finally {
+          taken = () => false;
+          dedicated = true;
+        }
+      },
+    );
     const look = (photo: boolean) =>
       readScreen(
         page,
@@ -2481,6 +2512,52 @@ test(
           assert.deepEqual((await inputs()).slice(0, 2), [phone, samples[3]]);
           assert.equal(await page.evaluate(() => window.sent), 1);
         } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "필수 약관을 켜기 직전에 사람이 브라우저를 가져가면 그 약관부터 켜지 않고 본인 정보도 넣지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          // 처음 확인은 시작할 때, 다음 확인은 약관마다 누르기 직전이다
+          for (const [at, expected] of [
+            [2, [false, false]],
+            [3, [true, false]],
+          ] as const) {
+            const request = await paymentPlan(
+              paymentForm.replace(
+                '<button id="pay">',
+                '<input type="checkbox" name="need"><input type="checkbox" name="more"><button id="pay">',
+              ),
+            );
+            const { screen } = (await read("work", {})).frames[0];
+            const agree = ["need", "more"].map((name) =>
+              screen.elements.find((e) => e.name === name),
+            );
+            let checks = 0;
+            taken = () => ++checks >= at;
+            const response = await call("auth", {
+              ...request,
+              agree,
+              actId: "act-1",
+            });
+            taken = () => false;
+            assert.equal(response.code, "page_changed");
+            assert.deepEqual(
+              await page
+                .locator("[type=checkbox]")
+                .evaluateAll((list: HTMLInputElement[]) =>
+                  list.map((el) => el.checked),
+                ),
+              expected,
+            );
+            assert.deepEqual((await inputs()).slice(0, 2), ["010", ""]);
+            assert.equal(await page.evaluate(() => window.sent), undefined);
+          }
+        } finally {
+          taken = () => false;
           dedicated = true;
         }
       },

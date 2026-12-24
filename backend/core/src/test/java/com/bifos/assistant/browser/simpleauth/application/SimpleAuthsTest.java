@@ -45,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -540,5 +541,76 @@ class SimpleAuthsTest {
         assertThat(JSON.writeValueAsString(done)).doesNotContain("01000001234", "19900101");
         verify(driver, never()).open(any(), any());
         verify(screens, never()).request(any(), any(), any(), any(), any());
+    }
+
+
+    /** 이름과 여섯 자리나 여덟 자리 생년월일을 묻는 간편인증 화면이다. */
+    private static SimpleAuthPlan birthPlan(int digits) {
+        return new SimpleAuthPlan(HOST, List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡")),
+            List.of(new SimpleAuthPlan.Field("name", new SimpleAuthPlan.Target("sig-name", "이름"), List.of()),
+                new SimpleAuthPlan.Field("birth", new SimpleAuthPlan.Target("sig-birth", "생년월일"), List.of(), digits)),
+            new SimpleAuthPlan.Target("sig-submit", "인증 요청"), null);
+    }
+
+
+    /** 화면에 넣은 생년월일을 모은다. 넣은 뒤 지우므로 부르는 순간에 읽는다. */
+    private List<String> filledBirths(SimpleAuthPlan asked) {
+        List<String> filled = new ArrayList<>();
+        when(screens.request(eq(browser(OWNER)), any(), eq(asked), anyString(), any())).thenAnswer(call -> {
+            filled.add(new String(call.<SimpleAuthValues>getArgument(4).get("birth").orElseThrow(), StandardCharsets.UTF_8));
+            return Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1"));
+        });
+        return filled;
+    }
+
+
+    private void savedIdentity(String... pairs) {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(eq(OWNER), any(), eq(SITE))).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values(pairs), 5L)));
+    }
+
+
+    @Test
+    @DisplayName("결제에 쓰려고 여덟 자리로 저장한 생년월일을 간편인증 화면이 묻는 자릿수로 바꿔 넣는다")
+    void fillsSavedBirthInAskedDigits() {
+        savedIdentity("app", "가짜톡", "name", "가짜이름", "birth", "19900101");
+        for (int digits : new int[] {6, 8}) {
+            SimpleAuthPlan asked = birthPlan(digits);
+            List<String> filled = filledBirths(asked);
+
+            assertThat(auths.auto(browser(OWNER), UUID.randomUUID(), SITE, asked, STUCK, 3L)).isTrue();
+            assertThat(filled).containsExactly(digits == 6 ? "900101" : "19900101");
+        }
+    }
+
+
+    @Test
+    @DisplayName("여섯 자리만 저장돼 있는데 화면이 여덟 자리를 물으면 인증 탭을 열지 않고 생년월일만 카드로 묻는다")
+    void asksBirthWhenSavedDigitsAreTooFew() {
+        savedIdentity("app", "가짜톡", "name", "가짜이름", "birth", "900101");
+
+        SimpleAuthCardState state = auths.submit(browser(OWNER), key, SITE, birthPlan(8), STUCK, values(), null);
+
+        assertThat(state.step()).isEqualTo(Step.FORM);
+        assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("birth");
+        verify(driver, never()).open(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("여섯 자리를 묻는 화면에서 다른 칸만 새로 받아 저장할 때도 저장했던 여덟 자리 생년월일은 줄지 않는다")
+    void keepsSavedBirthWhenSavingAgain() {
+        savedIdentity("app", "가짜톡", "birth", "19900101");
+        SimpleAuthPlan asked = birthPlan(6);
+        List<String> filled = filledBirths(asked);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(asked), any())).thenReturn(SimpleAuthWatch.DONE);
+
+        auths.submit(browser(OWNER), key, SITE, asked, STUCK, values("name", "가짜이름"), null);
+        auths.view(browser(OWNER), key, SITE, asked);
+
+        assertThat(filled).containsExactly("900101");
+        ArgumentCaptor<SimpleAuthValues> kept = ArgumentCaptor.forClass(SimpleAuthValues.class);
+        verify(identities).save(eq(OWNER), eq(SITE), eq(HOST), kept.capture());
+        assertThat(kept.getValue().get("birth")).hasValueSatisfying(value -> assertThat(value).asString(StandardCharsets.UTF_8).isEqualTo("19900101"));
     }
 }

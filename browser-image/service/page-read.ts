@@ -424,24 +424,57 @@ const readPage = (
       return "tab_like";
     return "undecided";
   };
-  // 이름이 숫자 한 글자이거나 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람 몫(secret)으로 둔다. 사이트를 보지 않는다
+  // 이름이 숫자 한 글자이거나 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람 몫(secret)으로 둔다. 달력은 뺀다. 사이트를 보지 않는다
   const keypad = new Set();
   // 키패드로 잡은 덩어리와 그 안의 키다. 상품 그림 목록인지는 아래에서 다시 본다
   const keyGroups = new Map();
-  const keys = [
-    ...document.querySelectorAll("button, [role=button], input[type=button]"),
-  ].filter(
-    (el) =>
-      visible(el) &&
-      /^\d?$/.test(
-        (
-          el.innerText ||
-          el.value ||
-          el.getAttribute("aria-label") ||
-          ""
-        ).trim(),
-      ),
+  const KEYS = "button, [role=button], input[type=button]";
+  const keyName = (el) =>
+    (el.innerText || el.value || el.getAttribute("aria-label") || "").trim();
+  const keys = [...document.querySelectorAll(KEYS)].filter(
+    (el) => visible(el) && /^\d?$/.test(keyName(el)),
   );
+  // 날짜 단추가 이어지는 달력인가. 숫자 단추 전체가 1일부터 말일까지 빠짐없이 이어진 달과 그 앞뒤 달의 날짜뿐이고 한 줄에 일곱 칸으로
+  // 놓였을 때만 달력이다. 하나라도 어긋나면 키패드로 둔다. 비밀번호 키패드를 놓치는 것보다 달력을 막는 편이 안전하다
+  const isCalendar = (area, group) => {
+    // 이전 달과 다음 달 화살표처럼 이름 없는 단추는 두 개까지만 둔다. 그보다 많으면 이름 없는 키패드가 섞였을 수 있다
+    if (group.filter((key) => !keyName(key)).length > 2) return false;
+    const runs = [];
+    for (const el of area.querySelectorAll(KEYS)) {
+      // "24 오늘" 처럼 날짜 뒤에 붙은 표시는 뺀다
+      const digits = /^\d{1,2}(?=\s|$)/.exec(keyName(el));
+      if (!digits || !visible(el)) continue;
+      const date = { day: Number(digits[0]), box: el.getBoundingClientRect() };
+      const run = runs.at(-1);
+      if (run && run.at(-1).day + 1 === date.day) run.push(date);
+      else runs.push([date]);
+    }
+    const toMonthEnd = (run) => run.at(-1).day >= 28 && run.at(-1).day <= 31;
+    const whole = (run) => !!run && run[0].day === 1 && toMonthEnd(run);
+    // 앞달의 끝은 뒤에, 다음 달의 첫머리는 앞에 온전한 달이 있어야 한다. 0 이나 섞인 숫자는 어느 쪽도 아니다
+    const before = (i) =>
+      runs[i] && !whole(runs[i]) && toMonthEnd(runs[i]) ? runs[i] : [];
+    const after = (i) =>
+      runs[i] && !whole(runs[i]) && runs[i][0].day === 1 ? runs[i] : [];
+    const placed = new Set();
+    for (let i = 0; i < runs.length; i++) {
+      if (!whole(runs[i])) continue;
+      const parts = [before(i - 1), runs[i], after(i + 1)];
+      for (const part of parts) placed.add(part);
+      const dates = parts.flat();
+      const center = ({ box }) => box.left + box.width / 2;
+      const weekly = dates.every((date, at) => {
+        const next = dates[at + 7];
+        return (
+          !next ||
+          (Math.abs(center(next) - center(date)) < date.box.width / 2 &&
+            next.box.top > date.box.top)
+        );
+      });
+      if (!weekly) return false;
+    }
+    return runs.length > 0 && runs.every((run) => placed.has(run));
+  };
   {
     const counts = new Map();
     const lift = (key, visit) => {
@@ -457,11 +490,15 @@ const readPage = (
         counts.get(node).push(key);
         return false;
       });
+    const calendars = new Map();
     for (const key of keys)
       lift(key, (node) => {
-        if (counts.get(node).length < 10) return false;
+        const group = counts.get(node);
+        if (group.length < 10) return false;
+        if (!calendars.has(node)) calendars.set(node, isCalendar(node, group));
+        if (calendars.get(node)) return true;
         keypad.add(key);
-        keyGroups.set(node, counts.get(node));
+        keyGroups.set(node, group);
         return true;
       });
   }

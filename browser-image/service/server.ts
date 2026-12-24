@@ -477,7 +477,7 @@ async function main(): Promise<void> {
     allowed: values.allow,
     cdp,
     screen,
-    login: new LoginService(windows),
+    login: new LoginService(windows, (actId) => screen.taken(actId)),
     stream: { windows, port: cdpPort },
     log,
     attached: () => connection.attached(),

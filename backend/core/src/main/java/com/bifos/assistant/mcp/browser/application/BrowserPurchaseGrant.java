@@ -131,7 +131,11 @@ public class BrowserPurchaseGrant {
 
     /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
     public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
-        return usesChoice(caller) && paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
+        if (!usesChoice(caller) || !paymentAuthentication(caller, screen) || !submissions.handVerification(caller.originExecution(), screen.tabId())) {
+            return false;
+        }
+        leavePaymentWindow(caller);
+        return true;
     }
 
 
@@ -192,6 +196,26 @@ public class BrowserPurchaseGrant {
     /** 이 실행의 승인한 제출이 결과를 기다리는 중이면 그 제출이다. */
     private Optional<SubmittedPayment> waitingPayment(McpCaller caller) {
         return submitted(caller).filter(each -> usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution()));
+    }
+
+
+    /**
+     * 승인한 제출이 연 결제 창을 아직 마치지 않았는가. 제출 결과, 다시 제출, 화면 읽기와 조작, 사람에게 넘기기가 다음 할 일을 고를 때 모두 이것을 본다. 참이면 주문
+     * 내역을 열거나 {@code browser_handoff} 로 넘기지 않고 그 창에 본인 정보를 넣거나 그 창을 넘기게 한다.
+     */
+    public boolean windowToFinish(McpCaller caller) {
+        if (waitingPayment(caller).isEmpty()) {
+            return false;
+        }
+        synchronized (this) {
+            return windowsToFinish.contains(caller.executionId());
+        }
+    }
+
+
+    /** 이 실행이 보낸 제출의 화면이 켜진 시각이다. 사람이 화면을 가져갔다 돌려주면 지금 시각과 달라진다. */
+    public Optional<Instant> submittedSince(McpCaller caller) {
+        return submitted(caller).map(SubmittedPayment::since);
     }
 
 
@@ -656,9 +680,10 @@ public class BrowserPurchaseGrant {
         if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
             return Optional.empty();
         }
+        boolean window = windowToFinish(caller);
         synchronized (this) {
             boolean confirm = confirmable.contains(caller.executionId()) && submitted(caller).isPresent();
-            return Optional.of(checking(resources, windowsToFinish.contains(caller.executionId()), confirm));
+            return Optional.of(checking(resources, window, confirm));
         }
     }
 
@@ -764,11 +789,16 @@ public class BrowserPurchaseGrant {
                 submissions.sent(caller.originExecution(), claim.get(), verify);
             }
         }
+        if (verify != null) {
+            // 그 창을 결제 인증으로 사람에게 넘겼다
+            leavePaymentWindow(caller);
+        }
+        boolean window = windowToFinish(caller);
         // 누른 뒤 뜬 창은 제출이 됐는지 정하지 못한다. 결과 확인은 그대로 하고 창의 글만 더 알린다
         return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS
             : "verification_required", "message",
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
-                : fillable ? WINDOW_OPENED
+                : window ? WINDOW_OPENED
                     : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." + PAGE_CONFIRM : "사람이 결제 인증을 마칠 때까지 기다린다."),
             dialogs));
     }

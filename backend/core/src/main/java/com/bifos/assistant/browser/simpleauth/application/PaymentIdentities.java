@@ -86,7 +86,7 @@ public class PaymentIdentities {
         List<Long> terms = new ArrayList<>();
         PaymentIdentityOutcome outcome = PaymentIdentityOutcome.UNSURE;
         try {
-            outcome = screens.requestPayment(browserKey, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null), agree,
+            outcome = screens.requestPayment(browserKey, window.tab(), window.document(), window.since(), new SimpleAuthRequest(List.of(), asked, submit, null), agree,
                 names -> terms.addAll(workLogs.agreeing(userId, executionId, site, names)), () -> opened(userId, executionId, site, kinds, workLog));
             return outcome;
         } finally {

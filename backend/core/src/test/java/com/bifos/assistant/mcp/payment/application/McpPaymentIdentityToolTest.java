@@ -31,6 +31,9 @@ import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +52,7 @@ class McpPaymentIdentityToolTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser USER = new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER);
     private static final BrowserKey BROWSER = BrowserKeys.browser(7L);
+    private static final Instant SINCE = Instant.parse("2026-12-10T00:00:00Z");
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final PaymentIdentities identities = mock(PaymentIdentities.class);
@@ -69,6 +73,7 @@ class McpPaymentIdentityToolTest {
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.empty());
         when(purchase.assignedOrder(caller)).thenReturn(Optional.of(new PaymentWindow("www.example.com", "ORDER")));
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"));
+        when(purchase.submittedSince(caller)).thenReturn(Optional.of(SINCE));
         var claimed = new AtomicBoolean();
         when(purchase.claimPaymentWindow(caller)).thenAnswer(call -> claimed.compareAndSet(false, true) ? Optional.of("example.com") : Optional.empty());
         doAnswer(call -> {
@@ -205,9 +210,32 @@ class McpPaymentIdentityToolTest {
 
 
     @Test
+    @DisplayName("보낸 뒤 사람이 브라우저를 가져가 결제 창을 볼 수 없어도 오류로 끝나지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
+    void checksOrdersWhenHumanHoldsBrowserAfterSending() {
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "human"));
+
+        assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다");
+        verify(purchase).leavePaymentWindow(caller);
+    }
+
+
+    @Test
+    @DisplayName("보내기 전에 사람이 브라우저를 가져갔으면 넘기거나 다시 보내지 않고 사용자를 기다리게 하며, 차례를 돌려줘 이어 갈 수 있다")
+    void waitsWhenHumanTookBrowserBeforeSending() {
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.TAKEN, PaymentIdentityOutcome.REQUESTED);
+
+        assertThat(call(FILL)).contains("human_held", "아무 값도 넣지 않았다");
+        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+        assertThat(call(FILL)).contains("approval_requested");
+    }
+
+
+    @Test
     @DisplayName("요청됐는지 모르는데 결제 창이 닫혔으면 닫힌 화면을 넘기지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
     void checksOrdersWhenWindowClosedWhilePressing() {
-        when(identities.request(eq(BROWSER), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2")), any(), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(identities.request(eq(BROWSER), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2", SINCE)), any(), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
 
         assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "주문 내역으로 결과를 확인한다");
