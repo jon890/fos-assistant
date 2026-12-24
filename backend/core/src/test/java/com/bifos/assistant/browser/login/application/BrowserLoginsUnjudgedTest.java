@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -505,6 +506,11 @@ class BrowserLoginsUnjudgedTest {
         when(elements.digest(browser(OWNER), STUCK)).thenReturn(blocked);
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), again, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).as("사람 확인 화면이 그대로면 확인 없이 닫지 않는다").isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
+        loginTabShows("마이쿠팡 로그아웃");
+        Optional<LoginScreenDigest> loggedIn = elements.digest(browser(OWNER), "LOGIN1");
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(loggedIn);
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        assertThatCode(() -> finish.confirmApproval(browser(OWNER), again, STUCK, ORIGIN, () -> false)).as("로그인을 마치고 다시 누르면 지나간다").doesNotThrowAnyException();
         UUID other = UUID.randomUUID();
         logins.unjudged(other, browser(8L), "coupang.com");
         assertThat(logins.view(browser(8L), other, STUCK, ORIGIN).fields()).as("다른 사용자의 카드는 이 표시를 쓰지 않는다").containsExactly("username", "password");
