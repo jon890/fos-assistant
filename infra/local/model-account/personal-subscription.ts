@@ -33,6 +33,19 @@ export const SUBSCRIPTION = {
   model: "sonnet",
 } as const;
 
+/**
+ * Claude 범주를 처음 켤 때 단계마다 채우는 모델과 추론 강도다. 화면과 결제 내역 판정은 INSTANT 를 쓴다.
+ * 운영과 다른 모델로 판정하면 로컬에서 통과한 판정이 운영에서 틀리므로 운영의 값을 이름으로 고정한다.
+ */
+export const CLAUDE_TIERS: Record<
+  string,
+  { model: string; reasoningEffort: string }
+> = {
+  INSTANT: { model: "claude-haiku-5-5", reasoningEffort: "high" },
+  MEDIUM: { model: "claude-sonnet-5-6", reasoningEffort: "medium" },
+  HIGH: { model: "claude-sonnet-5-6", reasoningEffort: "high" },
+};
+
 /** 슬롯에 설치된 Claude Code 가 아는 Sonnet 이다. 관리자가 직접 추가한 이름은 보지 않는다. 목록이 없으면 undefined 다. */
 export const listedSonnet = (personal: PersonalCategory[] | undefined) =>
   personal
@@ -183,31 +196,35 @@ export type PersonalCategory = {
 /**
  * 한 번도 정하지 않은 Claude 범주를 켜는 저장 값이다. 켜지 않으면 web 설정에 "AI 구독" 이 보이지 않고 토큰도 받지 않는다.
  * 관리자가 단계를 정해 둔 범주는 켜고 끈 것과 상관없이 건드리지 않는다.
- * 모델 목록을 아직 읽지 못했으면 켜지 않는다. 목록에 없는 모델은 저장이 거절되므로 다음 주기에 다시 본다.
+ * 모델 목록을 아직 읽지 못했으면 켜지 않고 다음 주기에 다시 본다.
+ * 목록을 읽었는데 채울 모델이 없으면 다른 모델로 채우지 않고 까닭(`problem`)을 돌려준다.
  */
-export function categoryToEnable(personal: PersonalCategory[] | undefined) {
+export function categoryToEnable(
+  personal: PersonalCategory[] | undefined,
+): { enable: object } | { problem: string } | undefined {
   const found = personal?.find((it) => it.id === SUBSCRIPTION.id);
-  const model = listedSonnet(personal);
   if (
-    !model ||
     !found?.installable ||
     found.enabled ||
     found.tiers.some((it) => it.model)
   )
     return undefined;
-  const efforts: Record<string, string> = {
-    INSTANT: "low",
-    MEDIUM: "medium",
-    HIGH: "high",
-  };
+  const models = found.models ?? [];
+  const missing = [
+    ...new Set(Object.values(CLAUDE_TIERS).map((it) => it.model)),
+  ].filter((name) => !models.some((it) => it.id === name));
+  if (missing.length > 0)
+    return models.some((it) => it.source === "LISTED")
+      ? {
+          problem: `Claude 범주를 켜지 못했다. 이 슬롯의 Claude Code 모델 목록에 ${missing.join(", ")} 이 없다. infra/local/claude-code/package.json 의 버전과 personal-subscription.ts 의 CLAUDE_TIERS 를 맞춘다`,
+        }
+      : undefined;
   return {
-    [SUBSCRIPTION.id]: {
-      enabled: true,
-      tiers: found.tiers.map(({ tier }) =>
-        efforts[tier]
-          ? { tier, model, reasoningEffort: efforts[tier] }
-          : { tier },
-      ),
+    enable: {
+      [SUBSCRIPTION.id]: {
+        enabled: true,
+        tiers: found.tiers.map(({ tier }) => ({ tier, ...CLAUDE_TIERS[tier] })),
+      },
     },
   };
 }

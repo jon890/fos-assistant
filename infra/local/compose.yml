@@ -135,7 +135,6 @@ services:
       FOS_ATTACHMENT_INSPECT_URL: http://fos-local-backend:8080/internal/hermes/attachment-inspect
       FOS_ASSISTANT_SKILL_AGENT_ROOT: /data/skills
       FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT: /data/providers
-      FOS_ASSISTANT_CONNECTOR_ROOTS: ${CONNECTOR_ROOTS}
       FOS_ASSISTANT_CONNECTOR_AGENT_ROOT: /data/connectors
       FOS_ASSISTANT_CONNECTOR_COMMAND: /usr/local/bin/bun
       FOS_ASSISTANT_SANDBOX: ${SANDBOX_POLICY}

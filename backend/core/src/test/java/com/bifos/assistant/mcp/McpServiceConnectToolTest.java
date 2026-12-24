@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ApiException;
@@ -244,7 +245,8 @@ class McpServiceConnectToolTest {
 
         assertThat(text(result)).contains("login_requested", "연결했다고 말하지 않는다").doesNotContain("password");
         verify(toolSites).record(any(), eq("call_1"), eq("timetreeapp.com"));
-        verify(runFrames).record(7L, 30L, "T1", "timetreeapp.com");
+        BrowserKey browserKey = caller.browserKey();
+        verify(runFrames).record(browserKey, 30L, "T1", "timetreeapp.com");
     }
 
 

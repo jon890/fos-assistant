@@ -1,8 +1,8 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -54,12 +54,12 @@ class SimpleAuthEntryOpenerTest {
 
     @BeforeEach
     void setUp() {
-        when(screens.entry(OWNER, TAB, "e2")).thenReturn(Optional.of(new SimpleAuthEntry(URL, SIGNED)));
+        when(screens.entry(browser(OWNER), TAB, "e2")).thenReturn(Optional.of(new SimpleAuthEntry(URL, SIGNED)));
     }
 
 
     private void pressed(EntryPress result) {
-        when(press.press(anyLong(), any(), any(), any(), any(), any())).thenReturn(result);
+        when(press.press(any(), any(), any(), any(), any(), any())).thenReturn(result);
     }
 
 
@@ -68,10 +68,10 @@ class SimpleAuthEntryOpenerTest {
     void pressesAndRemembers() {
         pressed(EntryPress.OPENED);
 
-        assertThat(opener.open(OWNER, checked)).isEqualTo(EntryPress.OPENED);
+        assertThat(opener.open(browser(OWNER), checked)).isEqualTo(EntryPress.OPENED);
 
-        verify(press).press(OWNER, checked.seen(), TARGET, "example.com", List.of(), checked.inside());
-        assertThat(entries.opener(OWNER, TAB, URL)).contains(SIGNED);
+        verify(press).press(browser(OWNER), checked.seen(), TARGET, "example.com", List.of(), checked.inside());
+        assertThat(entries.opener(browser(OWNER), TAB, URL)).contains(SIGNED);
     }
 
 
@@ -79,11 +79,11 @@ class SimpleAuthEntryOpenerTest {
     @DisplayName("같은 탭의 두 번째 요청은 누르지 않는다")
     void secondCallOnSameTabIsNotPressed() {
         pressed(EntryPress.OPENED);
-        opener.open(OWNER, checked);
+        opener.open(browser(OWNER), checked);
 
-        assertThat(opener.open(OWNER, checked)).isEqualTo(EntryPress.NOT_PRESSED);
+        assertThat(opener.open(browser(OWNER), checked)).isEqualTo(EntryPress.NOT_PRESSED);
 
-        verify(press, times(1)).press(anyLong(), any(), any(), any(), any(), any());
+        verify(press, times(1)).press(any(), any(), any(), any(), any(), any());
     }
 
 
@@ -92,22 +92,22 @@ class SimpleAuthEntryOpenerTest {
     void concurrentCallsPressOnce() throws Exception {
         CountDownLatch pressing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        when(press.press(anyLong(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        when(press.press(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             pressing.countDown();
             release.await(5, TimeUnit.SECONDS);
             return EntryPress.OPENED;
         });
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            Future<EntryPress> first = pool.submit(() -> opener.open(OWNER, checked));
+            Future<EntryPress> first = pool.submit(() -> opener.open(browser(OWNER), checked));
             assertThat(pressing.await(5, TimeUnit.SECONDS)).isTrue();
 
             // 첫 요청이 누르는 동안 온 두 번째 요청이다
-            assertThat(pool.submit(() -> opener.open(OWNER, checked)).get(5, TimeUnit.SECONDS)).isEqualTo(EntryPress.NOT_PRESSED);
+            assertThat(pool.submit(() -> opener.open(browser(OWNER), checked)).get(5, TimeUnit.SECONDS)).isEqualTo(EntryPress.NOT_PRESSED);
             release.countDown();
 
             assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(EntryPress.OPENED);
         }
-        verify(press, times(1)).press(anyLong(), any(), any(), any(), any(), any());
+        verify(press, times(1)).press(any(), any(), any(), any(), any(), any());
     }
 
 
@@ -117,12 +117,12 @@ class SimpleAuthEntryOpenerTest {
         for (EntryPress result : List.of(EntryPress.TAKEN, EntryPress.NOT_PRESSED)) {
             pressed(result);
 
-            assertThat(opener.open(OWNER, checked)).isEqualTo(result);
+            assertThat(opener.open(browser(OWNER), checked)).isEqualTo(result);
 
-            assertThat(entries.opener(OWNER, TAB, URL)).as(result.name()).isEmpty();
+            assertThat(entries.opener(browser(OWNER), TAB, URL)).as(result.name()).isEmpty();
         }
         pressed(EntryPress.OPENED);
-        assertThat(opener.open(OWNER, checked)).isEqualTo(EntryPress.OPENED);
+        assertThat(opener.open(browser(OWNER), checked)).isEqualTo(EntryPress.OPENED);
     }
 
 
@@ -130,13 +130,13 @@ class SimpleAuthEntryOpenerTest {
     @DisplayName("눌렸을 수 있으면(경계 밖으로 감, 답을 받지 못함, 누른 뒤 사람이 가져감) 기억을 두어 그 탭에서 다시 누르지 않는다")
     void mayHavePressedKeepsRecord() {
         for (EntryPress result : List.of(EntryPress.LEFT, EntryPress.UNSURE, EntryPress.TAKEN_AFTER)) {
-            entries.release(OWNER, TAB);
+            entries.release(browser(OWNER), TAB);
             pressed(result);
 
-            assertThat(opener.open(OWNER, checked)).isEqualTo(result);
+            assertThat(opener.open(browser(OWNER), checked)).isEqualTo(result);
 
-            assertThat(opener.open(OWNER, checked)).as(result.name()).isEqualTo(EntryPress.NOT_PRESSED);
-            assertThat(entries.opener(OWNER, TAB, URL)).as("경계를 벗어났거나 결과를 모르는 항목은 인증 탭에서 다시 누르지 않는다: " + result.name()).isEmpty();
+            assertThat(opener.open(browser(OWNER), checked)).as(result.name()).isEqualTo(EntryPress.NOT_PRESSED);
+            assertThat(entries.opener(browser(OWNER), TAB, URL)).as("경계를 벗어났거나 결과를 모르는 항목은 인증 탭에서 다시 누르지 않는다: " + result.name()).isEmpty();
         }
     }
 
@@ -144,10 +144,10 @@ class SimpleAuthEntryOpenerTest {
     @Test
     @DisplayName("그 항목을 인증 탭에서 다시 찾을 서명을 읽지 못하면 누르지 않는다")
     void unreadableEntryIsNotPressed() {
-        when(screens.entry(OWNER, TAB, "e2")).thenReturn(Optional.empty());
+        when(screens.entry(browser(OWNER), TAB, "e2")).thenReturn(Optional.empty());
 
-        assertThat(opener.open(OWNER, checked)).isEqualTo(EntryPress.NOT_PRESSED);
+        assertThat(opener.open(browser(OWNER), checked)).isEqualTo(EntryPress.NOT_PRESSED);
 
-        verify(press, never()).press(anyLong(), any(), any(), any(), any(), any());
+        verify(press, never()).press(any(), any(), any(), any(), any(), any());
     }
 }
