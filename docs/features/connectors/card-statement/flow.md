@@ -108,7 +108,8 @@ flowchart TD
   choose -- 답함 --> resend --> keep
   choose -- 답하지 않음 --> keep
   sort -- "취소, 원래 거래를 찾음" --> own
-  sort -- "취소, 원래 거래를 못 찾음. 답에 알린다" --> close
+  sort -- "취소, 원래 거래를 못 찾음. 넣지 못한 구매도 없음. 답에 알린다" --> close
+  sort -- "취소, 원래 거래를 못 찾음. 넣지 못한 구매가 있음. 다음에 다시 본다" --> keep
   sort -- "제외: 원화 미정, 읽기 불확실" --> keep
   own -- "{묻지 않음}" --> askcancel
   own -- "{이미 답함}" --> close
