@@ -216,7 +216,8 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 누르기가 카드를 접었으면 뒤 따라가기를 시작한다. 받은 상태는 그대로 돌려준다. */
     private LoginCardState followed(CurrentUser user, UUID handoffId, LoginCardState state) {
-        if (state.step() == LoginStep.DONE) {
+        if (state.step() == LoginStep.DONE && !state.asksAgain()) {
+            // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
             turns.confirmed(handoffId, user.id());
         }
         if (state.step() == LoginStep.WORKING) {

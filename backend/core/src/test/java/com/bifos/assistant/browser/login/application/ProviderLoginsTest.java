@@ -2533,6 +2533,26 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("간편 로그인을 누르지 않고 원격 화면으로 마쳐 값을 다시 받는 동안, 앞 카드의 간편 로그인을 눌러도 단추를 누르지 않고 다시 낸 값을 저장한다")
+    void methodWhileReenteringWithoutProviderKeepsReenterCard() {
+        when(saved.available()).thenReturn(true);
+        String id = idOf(card(), LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        loginTabReturns();
+        LoginCardState asked = logins.done(OWNER, KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+        assertThat(logins.entry(OWNER, KEY).orElseThrow().provider).isNull();
+
+        assertThat(providers.method(OWNER, KEY, "STUCK", id)).isEqualTo(asked);
+
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+        submitShownOn("example.com");
+        assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
     @DisplayName("간편 로그인이 연 다른 사이트의 창을 판단이 원래 사이트라고 답해도, 그 창을 다시 판단하기 전에 낸 원래 사이트의 값을 넣지 않는다")
     void siteValuesNeverFillOtherSitePopup() {
         LoginCardState state = submitToUnjudgedPopup(MOVED_LOGIN, "example.com");

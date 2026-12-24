@@ -275,6 +275,58 @@ class LoginApprovalsTest {
     }
 
 
+    /** 원격 화면에서 휴대폰 승인을 기다리는 카드를 본 뒤 로그인을 마쳐, 저장할 값을 다시 받는 카드가 뜬 기록을 만든다. 앞 카드의 단추 번호를 돌려준다. */
+    private String reentering(UUID key) {
+        when(saved.available()).thenReturn(true);
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH));
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.watch = () -> {
+        };
+        screenShows(approvalDigest(5, OTHER), approvalAnswer(OTHER));
+        String id = logins.done(OWNER, key).approval().actions().getFirst().id();
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.naver.com/", 9), LoginForm.Progress.FRESH));
+        screenShows(new LoginScreenDigest("https://www.naver.com/", "네이버", 9, List.of(), List.of(), List.of()), "{\"login\": false, \"done\": true}");
+        assertThat(logins.done(OWNER, key).notice()).isEqualTo("reenter");
+        return id;
+    }
+
+
+    /** 다시 넣는 카드가 그대로이고, 다시 낸 값이 저장되는지 본다. */
+    private void assertStillReenters(UUID key, LoginCardState state) {
+        assertThat(state.notice()).isEqualTo("reenter");
+        assertThat(state.fields()).containsExactly("username", "password");
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        verify(driver, never()).reopen(anyLong(), any());
+        LoginCardState stored = logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8),
+            "password", "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8))));
+        assertThat(stored.notice()).isEqualTo("saved");
+        verify(saved).save(eq(OWNER), eq("naver.com"), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 다른 창에 남은 승인 카드의 단추를 누르면, 단추를 누르지 않고 다시 넣는 칸을 보이며 다시 낸 값을 저장한다")
+    void actionWhileReenteringKeepsReenterCard() {
+        UUID key = UUID.randomUUID();
+        String id = reentering(key);
+
+        assertStillReenters(key, approvals.action(OWNER, key, STUCK, id));
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 다른 창에 남은 승인 카드에서 다시 요청하면, 로그인을 처음부터 다시 하지 않고 다시 넣는 칸을 보이며 다시 낸 값을 저장한다")
+    void retryWhileReenteringKeepsReenterCard() {
+        UUID key = UUID.randomUUID();
+        reentering(key);
+
+        assertStillReenters(key, approvals.retry(OWNER, key, STUCK));
+    }
+
+
     @Test
     @DisplayName("단추를 눌러 아이디와 비밀번호 화면으로 바뀌면 시간 지남이 아니라 그 화면의 칸을 보인다")
     void pressToLoginFormShowsFields() {

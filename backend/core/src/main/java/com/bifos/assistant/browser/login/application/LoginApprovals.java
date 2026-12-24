@@ -65,6 +65,10 @@ public class LoginApprovals {
         }
         LoginEntry entry = waitLocked(found.get());
         try {
+            if (!entry.finished && entry.reenter) {
+                // 저장할 값을 다시 받는 동안은 단추를 누르거나 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
+                return LoginCards.reenter(entry);
+            }
             LoginEntry.Pick pick = entry.actions.get(actionId);
             // 카드에 올린 단추(승인 화면, 2단계 인증 요청, 그림 글자의 "다른 그림", 동의 허용, 계정 항목)만 누른다
             if (entry.finished || entry.tab == null || !PRESSABLE_STEPS.contains(entry.step) || pick == null) {
@@ -92,6 +96,10 @@ public class LoginApprovals {
         }
         LoginEntry entry = waitLocked(found.get());
         try {
+            if (!entry.finished && entry.reenter) {
+                // 저장할 값을 다시 받는 동안은 로그인을 처음부터 다시 하지 않는다
+                return LoginCards.reenter(entry);
+            }
             Instant now = clock.instant();
             if (!entry.finished && entry.tab != null && entry.step == LoginStep.REJECTED
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {

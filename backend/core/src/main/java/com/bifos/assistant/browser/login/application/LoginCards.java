@@ -560,7 +560,7 @@ public class LoginCards {
 
     /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
     static LoginCardState reenter(LoginEntry entry) {
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), LoginCardMarks.REENTER, null);
     }
 
 

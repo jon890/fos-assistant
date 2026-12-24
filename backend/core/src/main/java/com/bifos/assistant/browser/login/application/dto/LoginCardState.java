@@ -94,6 +94,12 @@ public record LoginCardState(
     }
 
 
+    /** 저장할 값을 다시 받는 카드인가. 끝난 단계({@code DONE})여도 값을 받을 때까지 카드를 닫지 않는다. */
+    public boolean asksAgain() {
+        return LoginCardMarks.REENTER.equals(notice);
+    }
+
+
     /** 누른 종류, 사이트 문구, 저장 표시가 없는 카드다. */
     public LoginCardState(
         String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,

@@ -902,6 +902,47 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("값을 다시 받는 동안 다른 창에서 화면을 다시 열고 「다 했어요」 를 눌러도, 그사이 바뀐 화면으로 끝내지 않고 다시 낸 값을 저장한다")
+    void doneAgainWhileReenteringKeepsReenterCard() {
+        UUID key = UUID.randomUUID();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        when(saved.available()).thenReturn(true);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        LoginCardState asked = logins.done(OWNER, key);
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, new LoginForm("https://nid.naver.com/change", 4, true, List.of()), LoginForm.Progress.FRESH));
+
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        assertThat(logins.done(OWNER, key)).isEqualTo(asked);
+
+        assertThat(logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("값을 다시 받는 동안 다른 창에 남은 앞 카드의 인증번호나 아이디만 내면, 로그인을 마치지 않고 같은 칸을 다시 보이며 다시 낸 값을 저장한다")
+    void partialValuesWhileReenteringKeepReenterCard() {
+        UUID key = UUID.randomUUID();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        when(saved.available()).thenReturn(true);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        LoginCardState asked = logins.done(OWNER, key);
+
+        assertThat(logins.submit(OWNER, key, STUCK, values("code", "123456"))).isEqualTo(asked);
+        assertThat(logins.submit(OWNER, key, STUCK, values("username", USER))).isEqualTo(asked);
+        assertThat(savedValues).isEmpty();
+
+        assertThat(logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
     @DisplayName("원격 화면으로 끝낸 로그인의 값을 다시 받을 때도 다른 사이트를 보이던 카드의 값은 저장하지 않고 같은 칸을 다시 보인다")
     void reenterRefusesValuesShownOnOtherSite() {
         UUID key = UUID.randomUUID();

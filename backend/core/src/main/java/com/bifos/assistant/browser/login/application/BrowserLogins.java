@@ -311,7 +311,7 @@ public class BrowserLogins {
      * 잠금 없이 읽은 카드도 기록의 지금 까닭을 받는다.
      */
     static LoginCardState refusal(LoginEntry entry, LoginCardState state) {
-        boolean ended = entry.finished || state.step() == LoginStep.DONE && !"reenter".equals(state.notice());
+        boolean ended = entry.finished || state.step() == LoginStep.DONE && !state.asksAgain();
         // 잠금 없이도 읽으므로 한 번만 읽는다
         String reason = entry.refusedReason;
         return ended || reason == null ? state : state.withRefusedReason(reason);
@@ -323,7 +323,7 @@ public class BrowserLogins {
      * 탭을 다시 열어 판단을 뒤집지 않는다. 돌아간 뒤 비서의 다음 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     LoginCardState judgedEnd(LoginEntry entry, LoginCardState state) {
-        if (state.step() != LoginStep.DONE || entry.finished || "reenter".equals(state.notice())) {
+        if (state.step() != LoginStep.DONE || entry.finished || state.asksAgain()) {
             return state;
         }
         finishWithWork(entry);
@@ -398,6 +398,10 @@ public class BrowserLogins {
             return refuse(entry, userId);
         }
         if (entry.reenter) {
+            if (values.get("username").isEmpty() || values.get("password").isEmpty()) {
+                // 다른 창에 남은 앞 카드의 인증번호처럼 저장할 값이 다 들지 않은 제출이다. 로그인을 마치면 저장할 값을 더 받지 못한다
+                return LoginCards.reenter(entry);
+            }
             // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고, 앞서 다른 화면에 낸 값의 줄과 호스트가 아니라 마친 화면의 것으로 저장한다
             cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
@@ -774,6 +778,10 @@ public class BrowserLogins {
             }
             // 사람이 화면을 돌려줬다. 그 전에 낸 값을 넣지 않은 까닭은 그만 보인다
             entry.refusedReason = null;
+            if (entry.reenter && entry.captured.get() == null) {
+                // 끝난 로그인의 값을 다시 받는 중이고 원격 화면에서 새로 받은 값도 없다. 그사이 바뀐 화면을 다시 판단해 저장 없이 끝내지 않는다
+                return LoginCards.reenter(entry);
+            }
             // 받은 값은 판정이 끝난 뒤에 꺼낸다. 판정이 예외(사람 잠금 등)로 끝나거나 탭을 읽지 못하면 값을 그대로 두고 다시 누르게 한다.
             // 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면으로 끝을 본다
             // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 판단이 고른 유지 단추를 누른다(login-keep 스펙 REQ4)
