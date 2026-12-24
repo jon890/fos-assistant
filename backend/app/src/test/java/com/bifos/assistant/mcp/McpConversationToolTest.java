@@ -21,6 +21,7 @@ import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.search.application.PastConversationReader;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.domain.Task;
@@ -33,6 +34,7 @@ import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.McpInvalidParams;
+import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -112,6 +114,9 @@ class McpConversationToolTest {
     TaskRunRepository taskRuns;
 
     @Autowired
+    PastConversationReader reader;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -188,9 +193,16 @@ class McpConversationToolTest {
         ChatMessage hidden = assistant(check, 5, "점검 자리의 글");
 
         List<JsonNode> refused = new ArrayList<>();
+        List<Long> queries = new ArrayList<>();
         for (long id : List.of(foreign.id(), 999_999_999L, deleted.id(), hidden.id())) {
             refused.add(read(id));
+            // HTTP 요청은 다른 스레드에서 돌아 세지 못하므로 읽는 서비스를 이 스레드에서 바로 부른다
+            ThreadSqlCounter.start();
+            assertThat(reader.read(dad.id(), run, id)).isEmpty();
+            queries.add(ThreadSqlCounter.stop());
         }
+
+        assertThat(queries).as("남의 것, 없는 것, 지운 것, 점검 자리의 질의 수").allMatch(count -> count > 0 && count.equals(queries.getFirst()));
 
         assertThat(refused.stream().map(McpConversationToolTest::text).distinct()).hasSize(1);
         assertThat(refused).allSatisfy(result -> {
