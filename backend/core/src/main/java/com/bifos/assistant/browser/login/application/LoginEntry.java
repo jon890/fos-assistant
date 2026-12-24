@@ -290,8 +290,8 @@ final class LoginEntry {
     boolean screenUsed;
     /** 저장 후보를 낸 뒤 사이트가 그 값을 받아들였는지 모르는 채 사람이 원격 화면을 열었다. 새 값을 내거나 화면에서 값을 받으면 거짓이 된다. */
     private boolean valuesDoubted;
-    /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. */
-    private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.HUMAN, LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
+    /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. {@code HUMAN} 은 퍼즐처럼 값을 확인하기 전의 화면도 담아 {@link #accepted} 가 따로 본다. */
+    private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
     /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
@@ -379,7 +379,13 @@ final class LoginEntry {
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
-        valuesDoubted |= step == null || !ACCEPTED.contains(step);
+        valuesDoubted |= !accepted();
+    }
+
+
+    /** 사이트가 카드로 낸 아이디와 비밀번호를 받아들인 단계인가. 사람이 할 화면은 승인을 기다리는 화면을 본 때만 그렇다. */
+    private boolean accepted() {
+        return step == LoginStep.HUMAN ? approvalSeen : step != null && ACCEPTED.contains(step);
     }
 
 
