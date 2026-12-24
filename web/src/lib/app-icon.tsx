@@ -4,7 +4,9 @@ import { ImageResponse } from "next/og";
 import { appName } from "@/lib/app-name";
 
 /** 아이콘 바탕색이다. 단색 바탕에 첫 글자 하나만 둔다(스펙 DECISION11). 나중에 그림 파일로 바꿀 수 있다. */
+// oxlint-disable-next-line fos/theme-colors -- 서버가 그리는 아이콘 그림이라 CSS 토큰을 읽지 못한다
 const BACKGROUND = "#18181b";
+// oxlint-disable-next-line fos/theme-colors -- 위와 같다
 const FOREGROUND = "#fafafa";
 
 /**
