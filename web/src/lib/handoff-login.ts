@@ -479,7 +479,7 @@ export function refusedText(state: LoginCardState): string | null {
       : `${why} ${site} 이 맞는지 화면을 열어 확인해 주세요.`;
   if (reading) return why;
   return asks && moved && site
-    ? `${why} 지금은 ${site} 화면이에요. 로그인하려던 곳이 ${site} 맞을 때만 ${act} 주세요.`
+    ? `${why} 지금은 ${site} 화면이에요. 로그인하려던 곳이 ${site} 일 때만 ${act} 주세요.`
     : `${why} 지금 어느 사이트인지 화면을 열어 확인해 주세요.`;
 }
 

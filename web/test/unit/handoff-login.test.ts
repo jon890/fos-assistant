@@ -493,7 +493,7 @@ test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메�
   };
   assert.equal(
     refusedText(back),
-    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 맞을 때만 다시 넣어 주세요.",
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 다시 넣어 주세요.",
     "원래 사이트로 돌아오면 옮겨 갔던 도메인과 지금 도메인을 말하고, 맞는 곳일 때만 넣게 한다",
   );
   assert.equal(
@@ -501,7 +501,7 @@ test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메�
       ...back,
       provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" },
     }),
-    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 momo-id.net 화면이에요. 로그인하려던 곳이 momo-id.net 맞을 때만 다시 넣어 주세요.",
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 momo-id.net 화면이에요. 로그인하려던 곳이 momo-id.net 일 때만 다시 넣어 주세요.",
     "제3의 사이트로 또 옮겨 갔으면 맞는 곳인지 확인하고 넣게 한다",
   );
   assert.equal(
@@ -526,7 +526,7 @@ test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메�
   );
   assert.equal(
     refusedText({ ...back, method }),
-    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 맞을 때만 아래 단추로 로그인해 주세요.",
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 아래 단추로 로그인해 주세요.",
   );
   assert.match(
     refusedText({ ...moved, step: "DONE", notice: "reenter" }) ?? "",
