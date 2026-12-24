@@ -15,6 +15,7 @@ import "./test-slot.ts";
 import {
   backendJarGradle,
   currentHealth,
+  fakePluginDeclarations,
   KEPT_IMAGES,
   parseUpArgs,
   pruneImages,
@@ -143,6 +144,21 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
     /다른 워크트리/,
   );
   assert.deepEqual(calls, []);
+});
+
+test("가짜 플러그인은 계좌와 주문 도구 없이 읽기만 하는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
+  const declarations = fakePluginDeclarations();
+  const quotes = declarations["gasang-securities"].tools as Record<
+    string,
+    { risk: string; description: string }
+  >;
+  for (const [name, tool] of Object.entries(quotes)) {
+    assert.equal(tool?.risk, "READ", `${name} 의 선언이 없거나 읽기가 아니다`);
+    assert.doesNotMatch(name, /account|holding|order|trade/);
+  }
+  const workbench = declarations["valuation-ontology"];
+  assert.ok("submit_proposals" in (workbench.tools as object));
+  assert.ok(!("headers" in workbench));
 });
 
 test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {

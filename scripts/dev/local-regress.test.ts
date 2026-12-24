@@ -21,6 +21,7 @@ import test from "node:test";
 import "../../infra/local/test-slot.ts";
 import {
   addEval,
+  attachConnectors,
   latestCells,
   loadScenarios,
   evaluationMcpState,
@@ -1425,4 +1426,60 @@ test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", as
     "/admin/quality/evaluation-user",
     { timeoutMs: 180_000 },
   ]);
+});
+
+test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나에 모아 붙이고, 끝나면 연결과 그 에이전트만 지운다", async () => {
+  const agents = new Set(["primary"]);
+  const calls: string[] = [];
+  let reads = 0;
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-securities"],
+    async (_token, method, route) => {
+      if (method === "GET" && route === "/agents")
+        return Response.json([...agents].map((code) => ({ code })));
+      if (method === "GET") {
+        reads += 1;
+        if (reads === 1) return new Response(null, { status: 503 });
+        const status = reads === 2 ? "PENDING" : "READY";
+        return Response.json({
+          connections: ["valuation-ontology", "gasang-securities"].map(
+            (connectorId) => ({ connectorId, status }),
+          ),
+        });
+      }
+      calls.push(`${method} ${route}`);
+      const [, kind, id] = route.split("/");
+      if (method === "POST") agents.add(`${id}-agent`);
+      if (method === "DELETE" && kind === "agents") agents.delete(id);
+      return new Response(null, { status: 204 });
+    },
+    async () => undefined,
+  );
+  assert.equal(reads, 3, "일시 오류와 준비 전에는 다시 읽어야 한다");
+  assert.deepEqual(
+    [...agents],
+    ["primary", "valuation-ontology-agent"],
+    "담당 에이전트 하나만 남아야 한다",
+  );
+  assert.ok(
+    calls.includes(
+      "PUT /agents/valuation-ontology-agent/connections/gasang-securities",
+    ),
+  );
+  await detach();
+  assert.deepEqual([...agents], ["primary"]);
+  assert.ok(calls.includes("DELETE /connections/valuation-ontology"));
+  assert.ok(calls.includes("DELETE /connections/gasang-securities"));
+});
+
+test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["tossinvest"],
+      async () => assert.fail("API 를 부르면 안 된다"),
+    ),
+    /로컬 가짜 플러그인만/,
+  );
 });

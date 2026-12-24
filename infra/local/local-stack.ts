@@ -711,6 +711,108 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
+const FAKE_PLUGINS_DIR = "fake-plugins-";
+/** 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 읽기 도구다. 계좌와 주문 도구는 없다. */
+const FAKE_QUOTE_TOOLS = [
+  "get_quotes",
+  "get_candles",
+  "get_sector_rankings",
+  "get_sector",
+  "get_sector_stocks",
+];
+
+/**
+ * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
+ * 워크벤치는 실제와 같은 id 를 쓴다. 시세는 실제 토스증권 연결을 가리지 않게 id 를 따로 둔다.
+ */
+export function fakePluginDeclarations(): Record<
+  string,
+  Record<string, unknown>
+> {
+  const declaration = (path: string) =>
+    JSON.parse(readFileSync(join(ROOT, path), "utf-8")) as Record<
+      string,
+      unknown
+    >;
+  // 헤더는 원격 서버에 보내는 것이라 로컬 서버의 선언에 두지 않는다
+  const { headers: _headers, ...workbench } = declaration(
+    "hermes/tests/fixtures/valuation-ontology/assistant.json",
+  );
+  const tools = declaration("connectors/tossinvest/assistant.json")
+    .tools as Record<string, unknown>;
+  return {
+    "valuation-ontology": {
+      ...workbench,
+      title: "금융 워크벤치(로컬 가짜)",
+    },
+    // 모델에게 보이는 이름에 "가짜" 를 넣지 않는다. 시세의 출처를 서비스 이름으로 적는지 보려는 것이다
+    "gasang-securities": {
+      schema: 2,
+      id: "gasang-securities",
+      title: "가상증권 시세",
+      description:
+        "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_SECURITIES_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_sector_rankings" },
+      default_tool_policy: "deny",
+      tools: Object.fromEntries(
+        FAKE_QUOTE_TOOLS.map((name) => [name, tools[name]]),
+      ),
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+        UNAVAILABLE: { category: "unavailable", recovery: "retry_later" },
+      },
+    },
+  };
+}
+
+/**
+ * 로컬에서만 쓰는 가짜 플러그인(infra/local/fake-plugins)을 데이터 자리에 두고 플러그인마다의 자리를 돌려준다.
+ * 내용이 바뀌면 폴더 이름이 바뀌어 compose 가 Hermes 를 다시 만든다.
+ */
+function installFakePlugins(): Record<string, { root: string }> {
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-plugins-"));
+  try {
+    cpSync(join(LOCAL_DIR, "fake-plugins"), staging, { recursive: true });
+    const declarations = fakePluginDeclarations();
+    for (const [id, declared] of Object.entries(declarations))
+      writeFileSync(
+        join(staging, id, "assistant.json"),
+        JSON.stringify(declared),
+      );
+    // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
+    cpSync(
+      join(ROOT, "connectors/tossinvest/skills/investment-study"),
+      join(staging, "gasang-securities/skills/investment-study"),
+      { recursive: true },
+    );
+    const name = FAKE_PLUGINS_DIR + treeHash(staging);
+    for (const entry of readdirSync(PATHS.connectors))
+      if (entry.startsWith(FAKE_PLUGINS_DIR) && entry !== name)
+        rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+    cpSync(staging, join(PATHS.connectors, name), { recursive: true });
+    return Object.fromEntries(
+      Object.keys(declarations).map((id) => [
+        id,
+        { root: `/data/connectors/${name}/${id}` },
+      ]),
+    );
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
 /** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
 function installConnectors(image: string): Record<string, { root: string }> {
   const marker = join(PATHS.connectors, ".image");
@@ -735,6 +837,7 @@ function installConnectors(image: string): Record<string, { root: string }> {
     removeSandboxContainers();
     writeFileSync(marker, image);
   }
+  const fakes = installFakePlugins();
   const roots: Record<string, { root: string }> = {};
   for (const name of readdirSync(PATHS.connectors)) {
     const declaration = join(PATHS.connectors, name, "assistant.json");
@@ -745,7 +848,8 @@ function installConnectors(image: string): Record<string, { root: string }> {
     if ((parsed.operator_env ?? []).length > 0) continue;
     roots[name] = { root: `/data/connectors/${name}` };
   }
-  return roots;
+  // 연결하지 않은 첫 플러그인을 고르는 문항이 전과 같은 플러그인을 보게 가짜를 끝에 둔다
+  return { ...roots, ...fakes };
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
