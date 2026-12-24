@@ -474,12 +474,14 @@ class BrowserLoginsRejectedTest {
         when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
         judge.answer.set(CREDENTIALS);
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.SITE_CHANGED;
 
         LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(OWNER, key, STUCK));
 
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.fields()).containsExactly("username", "password");
         assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
+        assertThat(logins.entry(OWNER, key).orElseThrow().refusedReason).as("사람이 다시 해 보기를 눌렀으면 앞 거절의 까닭은 사라진다").isNull();
     }
 
 }

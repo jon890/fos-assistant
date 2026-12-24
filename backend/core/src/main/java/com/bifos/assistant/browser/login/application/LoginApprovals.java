@@ -70,6 +70,7 @@ public class LoginApprovals {
             if (entry.finished || entry.tab == null || !PRESSABLE_STEPS.contains(entry.step) || pick == null) {
                 return LoginCards.state(entry, null);
             }
+            entry.refusedReason = null;
             int before = entry.presses;
             return logins.collapse(entry, before, pressedKind(entry.step), pressAndSettle(entry, pick));
         } finally {
@@ -95,6 +96,7 @@ public class LoginApprovals {
             if (!entry.finished && entry.tab != null && entry.step == LoginStep.REJECTED
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
+                entry.refusedReason = null;
                 entry.recordHumanActivity(now);
                 int before = entry.presses;
                 if (entry.provider != null) {
@@ -109,6 +111,7 @@ public class LoginApprovals {
                 return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
+            entry.refusedReason = null;
             entry.recordHumanActivity(now);
             Optional<LoginEntry.Pick> resend = entry.resend();
             // 승인 기다림의 다시 요청은 사람이 다시 승인을 기다리는 단계로 돌아가므로 접지 않는다

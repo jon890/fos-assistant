@@ -489,6 +489,35 @@ class BrowserLoginsUnjudgedTest {
         assertThat(refused.step()).isNotEqualTo(LoginStep.WORKING);
         assertThat(refused.working()).isNull();
         assertThat(filled).isEmpty();
+        assertThat(refused.refusedReason()).as("사람이 누른 것이 아니라 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
+    }
+
+
+    @Test
+    @DisplayName("값을 넣기 직전에 다른 사이트로 바뀌어 넣지 않으면 첫 제출이든 다음 제출이든 응답에 까닭이 있고, 다시 내서 넣으면 접히지 않은 카드에서도 까닭이 사라진다")
+    void reasonFoundWhileFillingIsShownUntilFilled() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        Judged unsent = new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"), LoginForm.Progress.FRESH);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(unsent);
+        doAnswer(call -> {
+            LoginEntry entry = call.getArgument(0);
+            entry.refusedReason = LoginCardState.SITE_CHANGED;
+            return Optional.of(unsent);
+        }).when(fill).fill(any(), any());
+
+        assertThat(logins.submit(OWNER, key, STUCK, values(), ORIGIN).refusedReason()).as("첫 제출").isEqualTo("site_changed");
+        assertThat(logins.submit(OWNER, key, STUCK, values(), ORIGIN).refusedReason()).as("다음 제출").isEqualTo("site_changed");
+
+        doAnswer(call -> Optional.of(unsent)).when(fill).fill(any(), any());
+        LoginCardState again = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+
+        assertThat(again.step()).as("접히지 않은 카드").isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.refusedReason()).isNull();
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isNull();
     }
 
 

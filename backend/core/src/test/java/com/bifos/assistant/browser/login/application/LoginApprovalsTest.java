@@ -283,11 +283,13 @@ class LoginApprovalsTest {
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
         screenShows(loginDigest(6), CREDENTIALS);
 
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.SITE_CHANGED;
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.approval()).isNull();
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("사람이 단추를 눌렀으면 앞 거절의 까닭은 사라진다").isNull();
     }
 
 
@@ -447,6 +449,7 @@ class LoginApprovalsTest {
         when(driver.reopen(OWNER, tab)).thenReturn(true);
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.SITE_CHANGED;
 
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
 
@@ -456,6 +459,7 @@ class LoginApprovalsTest {
         verify(driver).reopen(OWNER, tab);
         verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
         verify(saved, never()).markAttempt(anyLong(), anyString());
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("사람이 다시 요청했으면 앞 거절의 까닭은 사라진다").isNull();
     }
 
 

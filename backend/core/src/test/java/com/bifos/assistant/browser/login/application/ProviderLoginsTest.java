@@ -2311,6 +2311,7 @@ class ProviderLoginsTest {
         assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
         assertThat(again.refusedReason()).isNull();
         assertThat(card().refusedReason()).as("카드를 다시 읽어도").isNull();
+        assertThat(logins.entry(OWNER, KEY).orElseThrow().refusedReason).as("접힌 카드가 펼쳐질 때 알릴 까닭").isNull();
     }
 
 
