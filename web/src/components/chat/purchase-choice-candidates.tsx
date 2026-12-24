@@ -155,11 +155,14 @@ function CandidateFacts({
   candidate,
   configuration,
   benefit,
+  totalKrw: read,
 }: {
   choice: LastChoice;
   candidate: ChoiceCandidate;
   configuration: ChoiceConfiguration;
   benefit: boolean;
+  /** 고른 카드와 포인트에서 읽은 주문 합계다. 읽지 않았으면 없다 */
+  totalKrw?: number;
 }) {
   const { totalKrw, comparison } = candidateOffer(
     choice,
@@ -232,12 +235,12 @@ function CandidateFacts({
             {shipping}
           </p>
         </>
-      ) : choice.orderTotalKrw !== undefined ? (
+      ) : read !== undefined ? (
         <p>
           <span className="sr-only">주문 합계</span>
           <span className="text-foreground" data-testid="purchase-choice-total">
             {quantityText}
-            {won(choice.orderTotalKrw)}
+            {won(read)}
           </span>
         </p>
       ) : null}
@@ -465,6 +468,7 @@ export function ChosenCandidate({
   choice,
   candidate,
   configuration,
+  totalKrw,
   onShowOthers,
   onRepickOptions,
 }: {
@@ -472,6 +476,8 @@ export function ChosenCandidate({
   candidate: ChoiceCandidate;
   /** 화면에서 지금 고른 옵션과 수량이다 */
   configuration: ChoiceConfiguration;
+  /** 고른 카드와 포인트에서 읽은 주문 합계다. 읽지 않았으면 없다 */
+  totalKrw: number | undefined;
   onShowOthers: (() => void) | null;
   onRepickOptions: (() => void) | null;
 }) {
@@ -492,6 +498,7 @@ export function ChosenCandidate({
           choice={choice}
           candidate={candidate}
           configuration={configuration}
+          totalKrw={totalKrw}
           benefit={choice.stage === "OPTIONS" || choice.stage === "READING"}
         />
         {chosen.length > 0 ? (

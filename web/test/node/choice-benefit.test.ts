@@ -6,6 +6,7 @@ import {
   defaultReason,
   effectivePrice,
   foldedComparisons,
+  otherCombinations,
   overBudget,
   pickOf,
   rewardOf,
@@ -13,8 +14,12 @@ import {
 } from "../../src/lib/choice-benefit.ts";
 import {
   commitBlocked,
+  commitLabel,
   initialPick,
+  pointsBlocked,
   safeLastChoice,
+  shownTotal,
+  unread,
 } from "../../src/lib/last-choice.ts";
 
 const CARD = "1a2b3c4d-0000-4000-8000-000000000009";
@@ -67,29 +72,45 @@ const conditions = {
   ready: true,
 };
 
+/** 조합을 따로 주지 않은 조건은 카드와 포인트에 상관없이 주문 합계가 같은 것으로 읽은 카드다 */
+function withCombinations<T extends Record<string, unknown>>(choice: T): T {
+  const terms = choice.conditions as Record<string, unknown> | undefined;
+  if (!terms || "combinations" in terms) return choice;
+  const read = {
+    discountKrw: terms.discountKrw,
+    orderTotalKrw: choice.orderTotalKrw,
+  };
+  return {
+    ...choice,
+    conditions: { ...terms, combinations: [{ pointsKrw: 0, ...read }, read] },
+  };
+}
+
 const parsed = (overrides: Record<string, unknown> = {}) =>
-  safeLastChoice({
-    stage: "READY",
-    revision: 3,
-    expiresAt: "2099-01-01T00:00:00Z",
-    intent: "BUY",
-    candidates: [water, single],
-    quantity: 1,
-    requestedQuantity: 1,
-    candidateId: "water",
-    optionIds: ["lime"],
-    loading: false,
-    conditions,
-    pointsKrw: 0,
-    orderTotalKrw: 17000,
-    chargeKrw: 17000,
-    canPreview: true,
-    canCommit: true,
-    canConfirmPrice: false,
-    canCancel: true,
-    canRetry: false,
-    ...overrides,
-  });
+  safeLastChoice(
+    withCombinations({
+      stage: "READY",
+      revision: 3,
+      expiresAt: "2099-01-01T00:00:00Z",
+      intent: "BUY",
+      candidates: [water, single],
+      quantity: 1,
+      requestedQuantity: 1,
+      candidateId: "water",
+      optionIds: ["lime"],
+      loading: false,
+      conditions,
+      pointsKrw: 0,
+      orderTotalKrw: 17000,
+      chargeKrw: 17000,
+      canPreview: true,
+      canCommit: true,
+      canConfirmPrice: false,
+      canCancel: true,
+      canRetry: false,
+      ...overrides,
+    }),
+  );
 
 const offerAt = (
   choice: ReturnType<typeof parsed>,
@@ -329,5 +350,139 @@ test("동의 기록은 상태마다 다른 글로 알리고 형식이 틀린 줄
     "가게A 소식 받기에 동의하고 쿠폰을 받았어요 (1,000원 쿠폰)",
     "가게A 소식 받기에 동의했지만 쿠폰은 받지 못했어요 (1,000원 쿠폰)",
     "가게A 소식 받기에 동의했을 수 있어요",
+  ]);
+});
+
+const FAMILY = { cardId: CARD, discountKrw: 2000, orderTotalKrw: 18000 };
+const WHY = "카드 할인은 포인트와 함께 쓸 수 없어요";
+/** 20,000원 상품이다. 가상카드는 2,000원 할인되지만 포인트와 함께 쓸 수 없고, 다른카드는 포인트 3,200원을 쓴 합계만 읽었다 */
+const gift = (overrides: Record<string, unknown> = {}) =>
+  parsed({
+    orderTotalKrw: 20000,
+    chargeKrw: undefined,
+    conditions: {
+      ...conditions,
+      balanceKrw: 3200,
+      usableKrw: 3200,
+      combinations: [
+        { pointsKrw: 0, ...FAMILY },
+        { cardId: CARD, unavailableReason: WHY },
+        {
+          cardId: CARD2,
+          pointsKrw: 3200,
+          discountKrw: 0,
+          orderTotalKrw: 20000,
+        },
+      ],
+    },
+    ...overrides,
+  });
+
+test("20,000원 상품에서 할인 카드는 18,000원, 포인트를 쓰는 카드는 16,800원이고 14,800원은 단추에 나오지 않는다", () => {
+  const choice = gift();
+  const discounted = { pointsKrw: 0, cardId: CARD };
+  const points = { pointsKrw: 3200, cardId: CARD2 };
+  assert.equal(commitLabel(choice, discounted), "18,000원 구매 진행");
+  assert.equal(commitBlocked(choice, discounted), null);
+  assert.equal(commitLabel(choice, points), "16,800원 구매 진행");
+  assert.equal(commitBlocked(choice, points), null);
+  const both = { pointsKrw: 3200, cardId: CARD };
+  assert.equal(commitLabel(choice, both), "구매 진행");
+  assert.equal(commitBlocked(choice, both), WHY);
+});
+
+test("합계를 읽지 않은 카드와 포인트는 금액 없이 막고 다른 조합의 합계로 셈하지 않는다", () => {
+  const choice = gift();
+  for (const pick of [
+    { pointsKrw: 0, cardId: CARD2 },
+    { pointsKrw: 1000, cardId: CARD2 },
+  ]) {
+    assert.equal(commitLabel(choice, pick), "구매 진행");
+    assert.match(
+      commitBlocked(choice, pick) ?? "",
+      /합계를 아직 읽지 않았어요/,
+    );
+  }
+});
+
+test("기억한 포인트가 고른 카드와 함께 쓸 수 없으면 0원으로 두고 까닭을 숨기며, 쓸 수 있는 카드로 바꾸면 사람이 정한 포인트로 돌아온다", () => {
+  const choice = gift({ cardId: CARD, pointsKrw: 3200 });
+  assert.deepEqual(pickOf(choice, {}), { pointsKrw: 0, cardId: CARD });
+  assert.deepEqual(pickOf(choice, { pointsKrw: 3200 }), {
+    pointsKrw: 0,
+    cardId: CARD,
+  });
+  assert.deepEqual(
+    pickOf(choice, { pointsKrw: 3200, cardLabel: "다른카드 •••• 5678" }),
+    { pointsKrw: 3200, cardId: CARD2 },
+  );
+  const reasoned = gift({
+    cardId: CARD,
+    pointsKrw: 3200,
+    conditions: {
+      ...choice.conditions,
+      defaultReason: "포인트를 모두 써요",
+    },
+  });
+  assert.equal(defaultReason(reasoned, pickOf(reasoned, {})), null);
+});
+
+test("고른 조합의 합계가 예산을 넘으면 막고, 기준 합계만 넘으면 할인한 조합은 막지 않는다", () => {
+  const choice = gift({ budgetKrw: 19000 });
+  assert.equal(commitBlocked(choice, { pointsKrw: 0, cardId: CARD }), null);
+  assert.match(
+    commitBlocked(choice, { pointsKrw: 3200, cardId: CARD2 }) ?? "",
+    /예산 19,000원/,
+  );
+});
+
+test("고른 카드로 포인트를 쓸 수 없으면 까닭과 함께 포인트를 쓸 수 있는 다른 카드의 합계를 알린다", () => {
+  const choice = gift();
+  assert.equal(pointsBlocked(choice, CARD), WHY);
+  assert.equal(pointsBlocked(choice, CARD2), null);
+  assert.deepEqual(otherCombinations(choice, { pointsKrw: 0, cardId: CARD }), [
+    {
+      label: "다른카드 •••• 5678",
+      pointsKrw: 3200,
+      orderTotalKrw: 20000,
+      chargeKrw: 16800,
+    },
+  ]);
+  assert.deepEqual(
+    otherCombinations(choice, { pointsKrw: 3200, cardId: CARD2 }),
+    [],
+  );
+});
+
+test("합계 읽기는 고른 조합을 읽지 않았을 때만 두고 함께 쓸 수 없다고 읽은 조합에는 두지 않는다", () => {
+  const choice = gift();
+  assert.equal(unread(choice, { pointsKrw: 0, cardId: CARD2 }), true);
+  assert.equal(unread(choice, { pointsKrw: 0, cardId: CARD }), false);
+  assert.equal(unread(choice, { pointsKrw: 3200, cardId: CARD }), false);
+  assert.equal(unread(choice, { pointsKrw: 0, cardId: null }), false);
+  const none = gift({ conditions: { ...conditions, combinations: [] } });
+  assert.equal(unread(none, { pointsKrw: 0, cardId: null }), true);
+  assert.equal(shownTotal(choice, { pointsKrw: 0, cardId: CARD2 }), undefined);
+  assert.equal(shownTotal(choice, { pointsKrw: 0, cardId: CARD }), 18000);
+  const chosen = gift({ stage: "CHOSEN", orderTotalKrw: 18000 });
+  assert.equal(shownTotal(chosen, { pointsKrw: 0, cardId: CARD2 }), 18000);
+});
+
+test("모양이 틀렸거나 목록에 없는 카드의 조합은 다른 조합으로 바꾸지 않고 버린다", () => {
+  const read = { discountKrw: 0, orderTotalKrw: 20000 };
+  const choice = gift({
+    conditions: {
+      ...conditions,
+      combinations: [
+        { cardId: CONSENT, pointsKrw: 0, ...read },
+        { pointsKrw: -1, ...read },
+        { pointsKrw: 0, discountKrw: 0 },
+        { pointsKrw: 0, ...read, unavailableReason: "까닭" },
+        { cardId: CARD, pointsKrw: 0, ...read },
+      ],
+    },
+  });
+  assert.deepEqual(choice.conditions?.combinations, [
+    { cardId: CARD, pointsKrw: 0, ...read },
   ]);
 });

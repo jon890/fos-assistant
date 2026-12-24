@@ -6,12 +6,16 @@ import { Input } from "@/components/ui/input";
 import {
   defaultReason,
   discountConsents,
+  discountOf,
+  otherCombinations,
   rewardOf,
   type ChangedPick,
 } from "@/lib/choice-benefit";
 import {
   chargeOf,
+  pointsBlocked,
   pointsLimit,
+  totalOf,
   won,
   type ChoicePick,
   type LastChoice,
@@ -21,7 +25,8 @@ import { ConsentLines, RewardLines } from "./purchase-choice-benefit";
 /**
  * 마지막 카드의 결제 조건이다(스펙 「마지막 선택」). 배송지 이름, 배송비와 할인을 반영한 주문 합계, 포인트 사용액(0원, 일부, 전액),
  * 가린 등록 카드, 카드 청구액을 보인다. 지원하지 않는 항목은 생략한다. 포인트를 전액 쓰면 카드를 고르지 않는다. 그 아래에 고른 카드와
- * 포인트에서 읽은 적립과 체감가를 보인다. 체감가는 포인트를 쓰기 전 주문 합계로 계산하고 결제 금액으로 보내지 않는다.
+ * 포인트에서 읽은 적립과 체감가를 보인다. 체감가는 포인트를 쓰기 전 주문 합계로 계산하고 결제 금액으로 보내지 않는다. 할인과 합계는 고른
+ * 카드와 포인트에서 읽은 값만 보이고, 읽지 않은 조합이면 금액을 숨긴다. 카드와 함께 쓸 수 없는 포인트는 입력 대신 까닭과 다른 조합을 보인다.
  */
 export function PurchaseChoiceTerms({
   choice,
@@ -38,10 +43,14 @@ export function PurchaseChoiceTerms({
   const terms = choice.conditions;
   if (!terms || choice.orderTotalKrw === undefined) return null;
   const limit = pointsLimit(choice);
+  const total = totalOf(choice, pick);
+  const discount = discountOf(choice, pick) ?? 0;
   const charge = chargeOf(choice, pick);
   const buying = choice.intent === "BUY";
+  const blocked = pointsBlocked(choice, pick.cardId);
+  const others = otherCombinations(choice, pick);
   const reason = defaultReason(choice, pick);
-  const reward = rewardOf(choice, pick);
+  const reward = total === null ? null : rewardOf(choice, pick);
   return (
     <>
       <dl
@@ -56,16 +65,36 @@ export function PurchaseChoiceTerms({
             {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
           </Row>
         ) : null}
-        {terms.discountKrw !== undefined && terms.discountKrw > 0 ? (
-          <Row name="할인">
-            -{won(terms.discountKrw)}
-            <ConsentLines rows={discountConsents(choice)} />
+        {discount > 0 ? (
+          <Row name="할인" testId="purchase-choice-discount">
+            -{won(discount)}
+            <ConsentLines rows={discountConsents(choice, pick)} />
           </Row>
         ) : null}
         <Row name="주문 합계" testId="purchase-choice-order-total">
-          {won(choice.orderTotalKrw)}
+          {total === null ? (
+            <span className="text-muted-foreground">
+              아직 확인하지 못했어요.
+            </span>
+          ) : (
+            won(total)
+          )}
         </Row>
-        {buying && terms.pointsSupported ? (
+        {buying && terms.pointsSupported && blocked !== null ? (
+          <Row name="포인트" testId="purchase-choice-points-blocked">
+            <p className="break-words">{blocked}</p>
+            {others.map((row) => (
+              <p
+                key={row.label}
+                className="break-words text-muted-foreground"
+                data-testid="purchase-choice-other-combination"
+              >
+                {row.label}: 포인트 {won(row.pointsKrw)}을 쓰면 주문 합계{" "}
+                {won(row.orderTotalKrw)}, 카드 청구 {won(row.chargeKrw)}
+              </p>
+            ))}
+          </Row>
+        ) : buying && terms.pointsSupported ? (
           <Row name="포인트">
             <Points
               limit={limit}
@@ -104,7 +133,7 @@ export function PurchaseChoiceTerms({
         ) : null}
       </dl>
       <RewardLines
-        totalKrw={choice.orderTotalKrw}
+        totalKrw={total ?? undefined}
         rewardKrw={reward?.expectedRewardKrw}
         conditionalKrw={reward?.conditionalRewardKrw}
         conditions={reward?.rewardConditions}
