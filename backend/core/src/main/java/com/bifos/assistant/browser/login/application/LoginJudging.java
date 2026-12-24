@@ -69,7 +69,7 @@ public class LoginJudging {
 
     /**
      * 판정 식으로 만든 카드({@code formState})를 그 탭의 판단으로 바꾼다. 광고처럼 글이 계속 바뀌는 화면에서도 카드가 서도록, 판단하는 사이 지문이 바뀌었어도 앞서
-     * 시작한 판단의 답을 {@link #applyFollowed} 의 확인을 거쳐 쓴다. 보인 카드가 지금 화면에도 맞으면 그 바뀜만으로 다시 판단하지 않는다.
+     * 시작한 판단의 답을 {@link #applyFollowed} 의 확인을 거쳐 쓴다. 보인 카드가 지금 화면에도 맞으면 지문이 1초 그대로일 때만 다시 판단한다.
      *
      * @param tab 판단할 탭. 로그인 탭이 없으면 멈춘 탭이다
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
@@ -156,7 +156,7 @@ public class LoginJudging {
 
     /**
      * 카드에 보인 판단이 지금 화면에도 맞는가. 같은 탭의 같은 문서이고 로그인에 쓰는 칸과 판단이 고른 칸, 누를 곳이 그대로일 때다. 참이면 글과 광고만 바뀐 것이라
-     * 판단을 더 부르지 않는다. 넘어가는 중이라는 답은 다시 물어야 하므로 {@link #MOVING_LIMIT} 이 지난 뒤에만, 판단 실패는 정한 횟수를 다 쓴 뒤에만 맞는 것으로 본다.
+     * 지문이 1초 그대로일 때만 다시 판단한다. 넘어가는 중이라는 답은 다시 물어야 하므로 {@link #MOVING_LIMIT} 이 지난 뒤에만, 판단 실패는 정한 횟수를 다 쓴 뒤에만 맞는 것으로 본다.
      */
     private boolean shownFits(LoginEntry entry, LoginScreenDigest digest, String tab) {
         JudgeSlot.Result shown = entry.shown;
