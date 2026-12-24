@@ -8,7 +8,6 @@
 
 ## 흐름
 
-회색 점선은 아직 실제 모델로 확인하지 않은 칸이다.
 빨간 선은 서버가 사용자의 숨김을 지키려고 모델이 고른 카드를 빼는 자리다.
 
 ```mermaid
@@ -33,7 +32,7 @@ flowchart TD
   hide[그 근거의 카드를 숨긴다]:::cp
   say[11 카드를 그날 목록에서만 빼고 이런 건 빼 줘 를 기본 대화로 보낸다]:::web
   mean{12 무엇을 언제까지 빼 달라는 말인가}:::llm
-  keep[13 사용자의 말과 알아들은 뜻을 기억에 남기고 답한다]:::future
+  keep[13 사용자의 말과 알아들은 뜻을 기억에 남기고 답한다]:::llm
 
   morning --> gather --> enough
   enough -- "충분: {개인 근거}" --> personal --> fit
@@ -54,7 +53,6 @@ flowchart TD
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
@@ -62,7 +60,7 @@ flowchart TD
 ```
 
 3과 6은 제안 실행 하나 안에서 모델이 하는 판단이다. 서버는 부탁 수나 기억 수를 세어 3을 정하지 않고, 6의 까닭을 받거나 다시 견주지 않는다.
-11의 단추가 없어도 기본 대화에 "이런 제안은 빼 줘" 라고 쓰면 그 말이 다음 날의 지난 부탁에 들어가 6에 닿는다. 13의 기억 저장은 아직 실제 모델로 확인하지 않았다.
+11의 단추가 없어도 기본 대화에 "이런 제안은 빼 줘" 라고 쓰면 그 말이 다음 날의 지난 부탁에 들어가 6에 닿는다. 13의 기억 저장 기준은 대화 지시의 "기억" 절이 갖는다.
 2의 지난 제안에는 본 기록(9)으로 보았는지가, 11의 기록으로 "빼 달라고 말함" 이 붙는다. 7은 11로 뺀 근거를 막지 않는다. 그래서 다시 보여 달라고 하면 같은 근거의 카드가 돌아온다.
 
 ## 단계
