@@ -98,10 +98,10 @@ class BrowserLoginsUnjudgedTest {
     void setUp() {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        cards = BrowserLoginsTest.cards(driver, saved, clock);
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
-        finish = new CardLoginFinish(logins, judging, new LoginWaits(driver, clock));
+        finish = new CardLoginFinish(logins, judging);
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
         });
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
@@ -276,13 +276,13 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(savedValues).as("DECISION103: 받은 값은 저장한다").containsExactly(USER + "/" + SECRET);
         assertThat(savedStatuses).as("DECISION112: 로그인한 적이 없는 값은 확인 안 됨").containsExactly(SavedLoginStatus.UNVERIFIED);
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
         assertStillOpen(key);
 
         loginTabShows("마이쿠팡 로그아웃");
         judge.answer.set("{\"login\": false, \"done\": true}");
-        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
 
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
     }
@@ -371,7 +371,7 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("첫 제출 뒤 넘어가는 중에 화면이 다른 사이트로 가면 로그인 칸이 보여도 받은 값을 넣거나 저장하지 않고 지우며, 까닭을 카드에 단다")
+    @DisplayName("첫 제출 뒤 넘어가는 중에 화면이 다른 사이트로 가면 로그인 칸이 보여도 받은 값을 넣거나 저장하지 않고 지우며, 까닭을 카드에 달고 「로그인을 마쳤어요」 도 거절한다")
     void movingThenOtherSiteDropsHeldValues() {
         UUID key = UUID.randomUUID();
         firstSubmitMoving(key);
@@ -392,6 +392,9 @@ class BrowserLoginsUnjudgedTest {
         assertThat(held).containsOnly((byte)0);
         assertThat(card.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
         assertThat(card.fields()).as("옮겨 간 사이트의 칸은 보이지 않는다").isEmpty();
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+        assertStillOpen(key);
     }
 
 
@@ -435,7 +438,7 @@ class BrowserLoginsUnjudgedTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
         assertStillOpen(key);
     }
@@ -496,6 +499,12 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(state.siteMessage()).isEqualTo("로봇이 아닌지 묻는 확인 칸을 눌러 주세요");
         assertThat(judge.runs).as("다시 판단하지 않는다").hasSize(runs);
+        // 판단 없이 보인 카드라 진행 기록이 없다. 그래도 마침 단추는 비서가 보던 탭을 새로 판단한다
+        assertThat(logins.entry(browser(OWNER), again)).isEmpty();
+        Optional<LoginScreenDigest> blocked = elements.digest(browser(OWNER), "LOGIN1");
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(blocked);
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), again, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).as("사람 확인 화면이 그대로면 확인 없이 닫지 않는다").isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
         UUID other = UUID.randomUUID();
         logins.unjudged(other, browser(8L), "coupang.com");
         assertThat(logins.view(browser(8L), other, STUCK, ORIGIN).fields()).as("다른 사용자의 카드는 이 표시를 쓰지 않는다").containsExactly("username", "password");

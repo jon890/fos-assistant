@@ -318,6 +318,39 @@ export interface NavigationRequest extends DocumentRequest {
 
 const REDIRECTS = [301, 302, 303, 307, 308];
 
+interface PausedDocument {
+  requestId: string;
+  frameId: string;
+  request: { url: string; method: string; postData?: string };
+  responseStatusCode?: number;
+  responseErrorReason?: string;
+  redirectedRequestId?: string;
+}
+
+/**
+ * 세션마다 지금 멈춘 요청에 답하는 처리기다. 장치를 끈 뒤에도 남기고 다음 장치가 바꾼다.
+ * 끄기 직전에 시작한 요청은 끈 뒤에 멈췄다고 알려 온다. 답하지 않으면 그 화면은 끝내 열리지 않는다.
+ */
+const answering = new WeakMap<CDPSession, (event: PausedDocument) => void>();
+
+/** 문서 요청을 멈춰 세울 주소를 정한다. */
+const pauseDocuments = (session: CDPSession, urlPattern: string) =>
+  session.send("Fetch.enable", {
+    patterns: (["Request", "Response"] as const).map((requestStage) => ({
+      urlPattern,
+      resourceType: "Document" as const,
+      requestStage,
+    })),
+  });
+
+/**
+ * 새 요청을 더는 멈춰 세우지 않는다. Fetch.disable 을 쓰지 않는다.
+ * Chromium 은 막 시작해 아직 멈췄다고 알리지 않은 요청을 Fetch.disable 때 잃어버린다. 그 끼운 화면은 요청도 나가지 않고
+ * 끝내 열리지 않는다(2026-12-25 실측). 어느 주소에도 맞지 않는 형식으로 바꾸면 그 요청이 그대로 나간다.
+ */
+const pauseNothing = (session: CDPSession) =>
+  pauseDocuments(session, "fos-none:").catch(() => {});
+
 /**
  * CDP 로 켜는 장치다. Fetch 로 그 창의 문서 요청을 요청 단계와 응답 단계에서 멈춰 세운다. 리다이렉트는 단계마다 새 요청으로
  * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 출처의 끼워진 화면은 다른 프로세스라 여기서 보지 못한다.
@@ -341,14 +374,7 @@ export async function fetchGuard(
           : { requestId: id },
       )
       .catch(() => {});
-  const paused = (event: {
-    requestId: string;
-    frameId: string;
-    request: { url: string; method: string; postData?: string };
-    responseStatusCode?: number;
-    responseErrorReason?: string;
-    redirectedRequestId?: string;
-  }) => {
+  const paused = (event: PausedDocument) => {
     try {
       const id = event.requestId;
       if (
@@ -382,20 +408,16 @@ export async function fetchGuard(
       answer("failRequest", event.requestId);
     }
   };
+  const before = answering.get(session);
+  if (before) session.off("Fetch.requestPaused", before);
   session.on("Fetch.requestPaused", paused);
+  answering.set(session, paused);
   let unwatch: () => Promise<number>;
   try {
-    await session.send("Fetch.enable", {
-      patterns: (["Request", "Response"] as const).map((requestStage) => ({
-        urlPattern: "*",
-        resourceType: "Document" as const,
-        requestStage,
-      })),
-    });
+    await pauseDocuments(session, "*");
     unwatch = await watch();
   } catch (error) {
-    await session.send("Fetch.disable").catch(() => {});
-    session.off("Fetch.requestPaused", paused);
+    await pauseNothing(session);
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
@@ -404,9 +426,7 @@ export async function fetchGuard(
     stop: () =>
       (stopped ??= (async () => {
         const closed = await unwatch().catch(() => 0);
-        // 멈춰 세우기를 먼저 끈다. 처리기를 먼저 떼면 그 사이 멈춘 요청이 판정 없이 나간다
-        await session.send("Fetch.disable").catch(() => {});
-        session.off("Fetch.requestPaused", paused);
+        await pauseNothing(session);
         return { cut, closed };
       })()),
   };

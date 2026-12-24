@@ -33,7 +33,7 @@ Hermes의 [`_closed_schema_refusal`](https://github.com/NousResearch/hermes-agen
 
 Control Plane 은 `memory_remember`, `knowledge_write`, `task_knowledge_write` 의 설명에서 긴 문서를 기억해 달라는 요청을 다룬다. 남길 내용을 주제별로 나눠 모두 저장하고 답에 실제로 저장한 항목을 한 줄씩 적으라고 안내한다. 사용자 프로필을 켠 경우 그 칸에 해당하는 값은 `user_profile_update` 로 반영한다. [저장 기준](../../../docs/features/memory/memory-capture-rules/spec.md)이 항목별 판정을 정한다.
 `knowledge_write` 의 본문과 `task_knowledge_write` 의 주제 요령(`topic`) 본문은 짧은 Markdown 문서다. 맨 위에 한 줄 요약을 두고, 그 아래 `##` 절과 `-` 항목을 둔다. 항목 하나에 정보 하나다. `memory_remember` 의 한 줄 요약에는 이 형식을 적용하지 않는다.
-`task_knowledge_write` 는 사이트(`site`)에 본문을 받지 않는다. 사용자가 고른 것은 줄 배열 `overlay` 로, 화면 위치와 절차는 글 `proposal` 로 받는다. `overlay` 의 줄은 `kind`, `mode`, `about`, `text` 네 칸이다. 인자의 조합과 결과는 [작업 지식 설계](../../../docs/features/memory/task-knowledge/design.md#모델-도구)가 정한다.
+`task_knowledge_write` 는 사이트(`site`)에 본문을 받지 않는다. 사용자가 고른 것은 줄 배열 `overlay` 로, 화면 위치와 절차는 글 `proposal` 로 받는다. `proposal` 에는 화면에서 직접 확인하지 않은 내용이 있는지를 참거짓 `includes_unverified` 로 함께 받는다. `overlay` 의 줄은 `kind`, `mode`, `about`, `text` 네 칸이다. 인자의 조합과 결과는 [작업 지식 설계](../../../docs/features/memory/task-knowledge/design.md#모델-도구)가 정한다.
 
 ### MCP 도구의 등록 이름
 

@@ -263,7 +263,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `screen.ensure`(4단계 이미지 PR 에서 지웠다) | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
 
-- `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리, `shotUnsafe` 판정은 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
+- `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리는 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
 - 서비스는 창이 뜬 순서와 부모 관계를 기억한다. 이전 서버가 보내는 `pluginTabs` 와 `busyRootTabIds.relay` 는 무시한다. 연결을 복구할 때는 연 창 관계와 CDP 탭 목록으로 순서를 되살린다. 창 사건과 목록이 잠깐 어긋나면 살아 있는 목록과 다시 맞추고 한 요청에는 고른 창 하나만 쓴다. `screen.tabs` 와 두 화면 읽기는 창을 열거나 닫거나 앞으로 가져오지 않는다. 주소로 가기처럼 창이 꼭 필요한 기존 호출만 빈 화면을 만든다.
 - Control Plane 이 승인과 차례 줄, 잠금, 닫아도 되는지의 판정을 갖는다. `screen.trim` 은 기존 정리 호출 자리에서만 쓰고 사람 차지, 로그인, 지킬 창의 기존 규칙을 그대로 적용한다.
 - 사진은 지금의 비밀번호 칸 가림, 비밀 칸과 막는 사이트의 끼워진 화면 판정, 문서가 바뀌었을 때의 폐기를 그대로 옮긴다. Control Plane 은 사진을 서명된 응답에서 받은 뒤 기존 도구 응답의 모양으로 바꾸고 가림 규칙을 적용한다.
@@ -773,7 +773,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - 서비스는 `screen.close` 에서 현재 주소의 SHA-256 지문(소문자 16진수)을 대조하고 로그인 전용 창과 그 자손, 마지막 창은 남긴다.
 - `screen.windows` 는 지금 화면을 고르지 않고 창을 그대로 알려 준다. 어느 창을 지킬지와 목록에서 뺄지는 지금처럼 Control Plane 이 판정한다(`BrowserTabControl.blocked`).
 - `screen.close` 는 닫아도 되는지를 판정하지 않는다. Control Plane이 닫기 직전 창 목록을 읽어 지킬 창을 제외하고 현재 주소의 지문과 번호를 보낸다. 서비스가 만든 임시 탭은 요청에 있어도 닫지 않는다.
-- `screen.frame` 은 화면 사진과 같은 판정을 거친다(DECISION43). 비밀 칸에 값이 있거나 검사하지 못한 화면이 끼워져 있으면 `secret_visible`, 그 창이 없거나 임시 탭이면 `page_changed`, 공개 웹 주소가 아니면 `blocked_site` 로 끝내고 그림을 주지 않는다. Control Plane 은 이 실패를 지금의 "그림 없음" 으로 옮긴다. 그 창이 지금 화면이 아니어도 찍고, 지킬 창 판정은 하지 않는다. 그림은 주인의 화면에만 가고 모델과 실행 기록에는 가지 않는다.
+- `screen.frame` 은 화면 사진과 같은 판정을 거친다(DECISION43). 비밀값이 글자로 드러났거나 확인하지 못한 화면이 끼워져 있으면 `secret_visible`, 그 창이 없거나 임시 탭이면 `page_changed`, 공개 웹 주소가 아니면 `blocked_site` 로 끝내고 그림을 주지 않는다. Control Plane 은 이 실패를 지금의 "그림 없음" 으로 옮긴다. 그 창이 지금 화면이 아니어도 찍고, 지킬 창 판정은 하지 않는다. 그림은 주인의 화면에만 가고 모델과 실행 기록에는 가지 않는다.
 - `screen.blank` 는 지금 화면의 문서만 `about:blank` 로 보낸다. `screen.navigate` 가 공개 웹 주소만 받아서 따로 둔다. 페이지를 읽거나 다루지 않는다.
 
 **서버 전환 때 지킬 것**

@@ -97,6 +97,17 @@ public class HandoffButtons {
     private final CardBrowserKeys keys;
 
 
+    /** 로그인 카드를 마침으로 닫을 때 로그인됐는지를 무엇으로 아는가. */
+    private enum LoginProof {
+        /** 닫기 전에 화면을 새로 판단한다. */
+        ASK,
+        /** 서버가 앞서 확인해 적어 두었다. */
+        CONFIRMED,
+        /** 확인하지 못한 채 사람이 이어서 하기를 골랐다. 연결됐다고 알리지 않는다. */
+        UNCONFIRMED
+    }
+
+
     /**
      * 주인의 대화에 있는 넘기기 하나를 닫는다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다.
      *
@@ -129,14 +140,14 @@ public class HandoffButtons {
             }
             // 그사이 로그인이 확인됐으면 확인된 마침으로 닫는다
             boolean confirmed = logins.continueUnconfirmed(keys.of(action), handoffId);
-            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, !confirmed);
+            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, confirmed ? LoginProof.ASK : LoginProof.UNCONFIRMED);
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need().afterDone() == AfterDone.GIVE_BACK) {
             // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
             handovers.giveBack(user.id(), handoffId);
             return HandoffCloseView.of(HandoffCloseResult.RESUMED);
         }
-        return close(user, conversationId, handoffId, action, outcome, false, false);
+        return close(user, conversationId, handoffId, action, outcome, false, LoginProof.ASK);
     }
 
 
@@ -148,7 +159,13 @@ public class HandoffButtons {
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
     public HandoffCloseView closeForGiveBack(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, false);
+        return closeOnScreen(user, card, false, LoginProof.ASK);
+    }
+
+
+    /** 서버가 로그인 마침을 이미 확인해 적어 둔 카드를 닫는다. {@link #closeForGiveBack} 과 같고 화면을 다시 확인하지 않는다. */
+    public HandoffCloseView closeConfirmed(CurrentUser user, ConnectorAction card) {
+        return closeOnScreen(user, card, false, LoginProof.CONFIRMED);
     }
 
 
@@ -157,11 +174,11 @@ public class HandoffButtons {
      * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 돌려주기처럼 주문 내역만 읽는다.
      */
     public HandoffCloseView finishFromBand(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, true);
+        return closeOnScreen(user, card, true, LoginProof.ASK);
     }
 
 
-    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish) {
+    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish, LoginProof proof) {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
@@ -173,7 +190,7 @@ public class HandoffButtons {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, false);
+        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, proof);
     }
 
 
@@ -185,10 +202,10 @@ public class HandoffButtons {
 
     /**
      * @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다
-     * @param unconfirmed 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 골랐다. 다시 판단하지 않고, 연결됐다고 알리지 않는다
+     * @param proof 로그인 카드의 마침을 닫기 전에 화면으로 확인할지
      */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
-        boolean giveBack, boolean unconfirmed) {
+        boolean giveBack, LoginProof proof) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
@@ -199,8 +216,8 @@ public class HandoffButtons {
             return HandoffCloseView.of(handoffs.close(action, false, closed)
                 ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && !unconfirmed) {
-            logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && proof == LoginProof.ASK) {
+            logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
@@ -224,6 +241,7 @@ public class HandoffButtons {
         if (screenNote.isPresent() && blocked.filter(TAB_GONE::equals).isPresent()) {
             blocked = Optional.empty();
         }
+        boolean unconfirmed = proof == LoginProof.UNCONFIRMED;
         HandoffNeed need = action.handoff().need();
         boolean loginTabGone = need == HandoffNeed.LOGIN && blocked.filter(TAB_GONE::equals).isPresent();
         if (loginTabGone && logins.loggedIn(keys.of(action), handoffId)) {
@@ -438,8 +456,13 @@ public class HandoffButtons {
         if (!connected) {
             return Optional.of(CONNECTION_GONE);
         }
-        return action.handoff().tab() != null && action.handoff().need().needsTab() && tabs.gone(keys.of(action), action.handoff().tab(), action.handoff().at())
-            ? Optional.of(TAB_GONE) : Optional.empty();
+        return tabGone(action) ? Optional.of(TAB_GONE) : Optional.empty();
+    }
+
+
+    private boolean tabGone(ConnectorAction action) {
+        return action.handoff().tab() != null && action.handoff().need().needsTab()
+            && tabs.gone(keys.of(action), action.handoff().tab(), action.handoff().at());
     }
 
 

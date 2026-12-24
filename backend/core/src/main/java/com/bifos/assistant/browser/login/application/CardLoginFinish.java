@@ -1,11 +1,13 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -21,34 +23,25 @@ public class CardLoginFinish {
 
     private final BrowserLogins logins;
     private final LoginJudging judging;
-    private final LoginWaits follows;
 
 
     /**
      * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 새로 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채 거절한다. 판단이 휴대폰 승인이나
      * 값 칸을 보았으면 {@code BROWSER_LOGIN_NOT_DONE}, 로그인됐는지 모르면 {@code BROWSER_LOGIN_UNCONFIRMED} 다. 뒤의 것이면 사람이 그대로 이어서 하기를 고를
      * 수 있다({@link #continueUnconfirmed}, docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
-     * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다. 값 칸을 보이는 단계는 사람의 말을 믿고 지나간다.
+     * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다.
      *
-     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 멈춘 탭에서는 판단이 아직 사람 할 일(승인 기다림)로 볼 때만 닫지
-     * 않는다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
+     * <p>경우마다의 답은 docs/features/browser/in-chat-login/design.md 의 「마침 단추의 화면 확인」 표가 갖는다. 잠금을 얻은 뒤의 진행 기록으로만 정하므로, 앞의
+     * 카드 읽기가 바쁨으로 끝나도 답이 같다.
      *
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
-     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     * @param stuckGone 넘기기가 남긴 탭이 닫혔는가. 닫혔으면 확인할 화면이 없어 지나가고, 부르는 쪽이 이어 갈 수 없다고 닫는다
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
-    public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
-        if (follows.following(key).isPresent()) {
-            log.info("card login finish refused reason=following");
-            throw BrowserLogins.busy();
-        }
+    public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin, BooleanSupplier stuckGone) {
         if (stuckTab != null && origin != null) {
-            try {
-                // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
-                logins.view(browserKey, key, stuckTab, origin);
-            } catch (ApiException ex) {
-                log.debug("card login view before finish skipped code={}", ex.code());
-            }
+            prepare(browserKey, key, stuckTab, origin);
         }
         LoginEntry entry = logins.entry(browserKey, key).orElse(null);
         if (entry == null || entry.finished) {
@@ -64,29 +57,46 @@ public class CardLoginFinish {
             if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
                 return;
             }
-            if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE) {
-                // 값 입력 없이 끝나는 단계일 수 있어 지금 화면을 다시 판단한다
-                if (entry.tab == null) {
-                    throw notDone(entry, "provider returned without site credentials");
-                }
-                requireDone(entry);
-                return;
-            }
-            if (entry.tab == null) {
-                if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)) {
-                    judging.forgetUnfinished(entry, stuckTab);
-                    if (judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
-                        throw entry.unclearHuman ? unconfirmed(entry, JudgeStatus.HUMAN) : notDone(entry, "human step");
-                    }
+            if (entry.tab != null) {
+                if (returnedWithoutValues(entry) || entry.unconfirmed()) {
+                    requireDone(entry, logins.confirmApproval(entry).orElse(null));
                 }
                 return;
             }
-            if (entry.unconfirmed()) {
-                requireDone(entry);
+            if (returnedWithoutValues(entry)) {
+                throw notDone(entry, "provider returned without site credentials");
             }
+            if (stuckTab == null || LoginEntry.asksValues(entry.stuckStep) || stuckGone.getAsBoolean()) {
+                return;
+            }
+            judging.forgetUnfinished(entry, stuckTab);
+            requireDone(entry, judging.statusOn(entry, stuckTab).orElse(null));
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 카드를 한 번 읽어 진행 기록을 맞춘다. 기록이 없으면(Control Plane 이 다시 뜬 뒤 등) 만들고, 그사이 끝난 로그인은 끝으로 바뀐다. 읽지 못해도 이어서 기록으로
+     * 정한다.
+     */
+    private void prepare(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        try {
+            LoginCardState card = logins.view(browserKey, key, stuckTab, origin);
+            if (!LoginEntry.asksValues(card.step()) && logins.entry(browserKey, key).isEmpty() && logins.takeUnjudged(browserKey, key)) {
+                // "판단 전" 카드인데 앞서 본 사람 확인 화면이라 값 칸이 없다. 기록이 없으면 확인할 수 없으므로 지금처럼 판단하는 카드로 다시 읽는다
+                logins.view(browserKey, key, stuckTab, origin);
+            }
+        } catch (ApiException ex) {
+            log.debug("card login view before finish skipped code={}", ex.code());
+        }
+    }
+
+
+    /** 간편 로그인이 사이트의 값을 받지 않은 채 원래 사이트로 돌아왔는가. 값 입력 없이 끝나는 단계일 수 있어 값 칸을 보여도 지금 화면을 다시 판단한다. */
+    private static boolean returnedWithoutValues(LoginEntry entry) {
+        return entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE;
     }
 
 
@@ -95,12 +105,9 @@ public class CardLoginFinish {
      * 아니므로 {@link #loggedIn} 은 거짓 그대로다.
      *
      * @return 그사이 로그인이 확인돼 끝났으면 참. 부르는 쪽은 확인된 마침으로 다룬다
-     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
     public boolean continueUnconfirmed(BrowserKey browserKey, UUID key) {
-        if (follows.following(key).isPresent()) {
-            throw BrowserLogins.busy();
-        }
         LoginEntry entry = logins.entry(browserKey, key).orElse(null);
         if (entry == null) {
             return false;
@@ -121,9 +128,8 @@ public class CardLoginFinish {
     }
 
 
-    /** 카드가 보던 화면을 새로 판단해 끝이 아니면 거절한다. */
-    private void requireDone(LoginEntry entry) {
-        JudgeStatus status = logins.confirmApproval(entry).orElse(null);
+    /** 새로 판단한 답이 끝이 아니면 거절한다. 판단하지 못했으면 null 이다. */
+    private static void requireDone(LoginEntry entry, JudgeStatus status) {
         if (status == JudgeStatus.DONE) {
             return;
         }

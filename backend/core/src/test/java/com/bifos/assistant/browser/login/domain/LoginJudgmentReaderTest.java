@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -110,6 +111,41 @@ class LoginJudgmentReaderTest {
 
         assertThat(judged.title()).isNull();
         assertThat(judged.flow()).isEqualTo(LoginJudgment.Flow.NONE);
+    }
+
+
+    /** 단추 3 을 이어 가기와 스스로 누를 단추로 고르고, 간편 로그인 줄은 따로 받는 답이다. */
+    private static LoginJudgment autoWithProviders(String providers) {
+        return read("{\"login\": true, \"stage\": \"credentials\", \"providers\": [" + providers
+            + "], \"buttons\": [{\"n\": 3, \"use\": \"continue\"}], \"auto\": 3}").orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 단추로도 고른 번호는, 제공자 도메인이 등록 도메인이 아니라 그 줄을 버려도 스스로 누를 단추로 받지 않는다")
+    void autoRefusesProviderWithWrongSite() {
+        for (String row : List.of("{\"n\": 3, \"site\": \"accounts.kakao.com\"}", "{\"n\": 3, \"site\": null}", "{\"n\": 3}", "3",
+            "{\"n\": \"3\", \"site\": \"kakao.com\"}")) {
+            LoginJudgment judged = autoWithProviders(row);
+
+            assertThat(judged.providers()).as(row).isEmpty();
+            assertThat(judged.flow().auto()).as(row).isNull();
+            assertThat(judged.flow().autoDropped()).as(row).isTrue();
+        }
+        assertThat(autoWithProviders("{\"n\": 4, \"site\": \"accounts.kakao.com\"}").flow().auto()).as("다른 번호의 줄이면 그대로 받는다").isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 단추가 상한을 넘어 잘린 여섯째 줄의 번호도 스스로 누를 단추로 받지 않는다")
+    void autoRefusesSixthProvider() {
+        String five = String.join(", ", Collections.nCopies(5, "{\"n\": 4, \"site\": \"google.com\"}"));
+
+        LoginJudgment judged = autoWithProviders(five + ", {\"n\": 3, \"site\": \"kakao.com\"}");
+
+        assertThat(judged.providers()).as("여섯째 줄은 잘린다").extracting(LoginJudgment.Provider::n).doesNotContain(3);
+        assertThat(judged.flow().auto()).isNull();
+        assertThat(judged.flow().autoDropped()).isTrue();
     }
 
 

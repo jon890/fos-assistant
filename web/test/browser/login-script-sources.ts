@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { loginForm } from "../../../browser-image/service/login-form.ts";
-import { loginScreen } from "../../../browser-image/service/login-screen.ts";
+import { loginScreenExpression } from "../../../browser-image/service/login-screen.ts";
 
 export type LoginScriptSource = {
   name: string;
@@ -18,4 +18,10 @@ function source(script: (command: unknown) => unknown): LoginScriptSource {
 }
 
 export const loginFormSources = [source(loginForm)];
-export const loginScreenSources = [source(loginScreen)];
+export const loginScreenSources: LoginScriptSource[] = [
+  {
+    name: "브라우저 서비스",
+    evaluate: (page, command) => page.evaluate(loginScreenExpression(command)),
+    expression: loginScreenExpression,
+  },
+];
