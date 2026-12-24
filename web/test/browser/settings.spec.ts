@@ -20,6 +20,7 @@ test.describe("넓은 화면", () => {
       ["비서", ["내 프로필", "에이전트"]],
       ["대화", ["작업 기록", "예약 작업", "기억"]],
       ["알림", ["알림", "아침 브리핑"]],
+      ["화면", ["화면 모양"]],
       ["내 데이터", ["파일 공간"]],
       ["도움말", ["개발 문서", "데이터 보관 안내"]],
     ] as const)
@@ -35,7 +36,7 @@ test.describe("넓은 화면", () => {
       menu.getByRole("link", { name: "외부 서비스 연결" }),
     ).toHaveCount(0);
     const account = menu.getByRole("group", { name: "계정" });
-    await expect(account.getByText("화면 밝기", { exact: true })).toBeVisible();
+    await expect(account.getByRole("radio")).toHaveCount(0);
     await expect(
       account.getByRole("link", { name: "관리자 화면" }),
     ).toBeVisible();

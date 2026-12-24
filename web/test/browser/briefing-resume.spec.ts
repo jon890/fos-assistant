@@ -1,6 +1,7 @@
 import { taskCardFixture } from "./task-card-fixture.ts";
 import type { TaskCard } from "../../src/lib/task-card.ts";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
+import { startNextCondition } from "./next-condition.ts";
 import type {
   Page,
   Route,
@@ -140,137 +141,7 @@ function resumeButton(page: Page) {
 }
 
 test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-});
-
-test("멈춘 일 줄에만 44px 이상의 [이어 하기] 단추가 있고 보통 줄에는 없다 @both", async ({
-  page,
-}, testInfo) => {
-  await openRoom(page, testInfo);
-
-  const items = page.getByTestId("result-item");
-  await expect(items).toHaveCount(2);
-  await expect(items.nth(0).getByTestId("resume-button")).toHaveText(
-    "이어 하기",
-  );
-  await expect(items.nth(1).getByTestId("resume-button")).toHaveCount(0);
-  const box = await resumeButton(page).boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-  // 좁은 폭에서도 카드가 가로로 넘치지 않는다
-  const overflow = await page
-    .getByTestId("result-card")
-    .evaluate((card) => card.scrollWidth - card.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결정 요청은 내지 않는다 @both", async ({
-  page,
-}, testInfo) => {
-  const decisions: string[] = [];
-  page.on("request", (request) => {
-    if (/\/api\/connector-actions\//.test(request.url()))
-      decisions.push(request.url());
-  });
-  const roomId = await openRoom(page, testInfo, async (id) => {
-    await page.route(
-      `**/api/chat/conversations/${id}/connector-actions`,
-      (route: Route) =>
-        route.fulfill({
-          json: [
-            {
-              actionId: ACTION_ID,
-              connectorId: "demo-notes",
-              toolName: "write_note",
-              title: "메모 쓰기",
-              risk: "WRITE",
-              status: "PENDING",
-              argsJson: JSON.stringify({ title: "장보기" }),
-              resultText: null,
-              errorCode: null,
-              createdAt: new Date().toISOString(),
-              expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-              grantAllowed: true,
-              hiddenArgs: false,
-            },
-          ],
-        }),
-    );
-  });
-  await routeResume(
-    page,
-    (id) => ({
-      outcome: "LIVE",
-      conversationId: id,
-      defaultChat: true,
-      target: {
-        kind: "approval",
-        id: ACTION_ID,
-        messageId: null,
-        askIndex: null,
-      },
-    }),
-    roomId,
-  );
-  const approval = page.locator(`[data-approval-open="${ACTION_ID}"]`);
-  await expect(approval).toBeAttached();
-  await resumeButton(page).scrollIntoViewIfNeeded();
-  await expect(approval).not.toBeInViewport();
-
-  await resumeButton(page).click();
-
-  await expect(approval).toBeInViewport();
-  await expect(
-    approval.getByRole("button", { name: "승인" }).first(),
-  ).toBeEnabled();
-  expect(decisions).toEqual([]);
-});
-
-test("다른 대화의 승인이면 다른 대화에서 기다리는 것의 그 대화 줄로 간다 @both", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo, async (id) => {
-    await page.route(`**/api/chat/conversations/${id}/tasks`, (route: Route) =>
-      route.fulfill({
-        json: {
-          cards: [],
-          recheckAt: null,
-          elsewhere: [
-            {
-              conversationId: ELSEWHERE,
-              title: "주문 살펴보기",
-              approvals: 1,
-              handoffs: 0,
-            },
-          ],
-        },
-      }),
-    );
-  });
-  await routeResume(
-    page,
-    () => ({
-      outcome: "LIVE",
-      conversationId: ELSEWHERE,
-      defaultChat: false,
-      target: {
-        kind: "approval",
-        id: ACTION_ID,
-        messageId: null,
-        askIndex: null,
-      },
-    }),
-    roomId,
-  );
-  const line = page.locator(
-    `[data-testid="elsewhere-conversation"][data-conversation-id="${ELSEWHERE}"]`,
-  );
-  await expect(line).toBeAttached();
-  await resumeButton(page).scrollIntoViewIfNeeded();
-  await expect(line).not.toBeInViewport();
-
-  await resumeButton(page).click();
-
-  await expect(line).toBeInViewport();
+  await startNextCondition(page);
 });
 
 const ASK_ID = 9_000_000_039;
@@ -302,84 +173,6 @@ const ASK_LINE = {
     TAIL,
   ].join("\n"),
 };
-
-test("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다 @both", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo, undefined, [ASK_LINE]);
-  await routeResume(
-    page,
-    (id) => ({
-      outcome: "LIVE",
-      conversationId: id,
-      defaultChat: true,
-      target: { kind: "ask", id: null, messageId: ASK_ID, askIndex: 1 },
-    }),
-    roomId,
-  );
-  const row = page.locator(`[data-message-id="${ASK_ID}"]`);
-  const second = row.locator('[data-testid="ask-card"][data-ask-index="1"]');
-  await expect(second).toBeAttached();
-  await resumeButton(page).scrollIntoViewIfNeeded();
-  await expect(second).not.toBeInViewport();
-
-  await resumeButton(page).click();
-
-  await expect(second).toBeInViewport();
-  await expect(
-    row.locator('[data-testid="ask-card"][data-ask-index="0"]'),
-  ).not.toBeInViewport();
-});
-
-test("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다 @both", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo, async (id) => {
-    await page.route(
-      `**/api/chat/conversations/${id}/handoffs`,
-      (route: Route) =>
-        route.fulfill({
-          json: [
-            {
-              handoffId: HANDOFF_ID,
-              connectorId: "naver-shopping",
-              connectorTitle: "장보기",
-              need: "LOGIN",
-              tab: "tab1",
-              createdAt: new Date().toISOString(),
-              finalAmountKrw: null,
-              expectedTotalKrw: null,
-            },
-          ],
-        }),
-    );
-  });
-  await routeResume(
-    page,
-    (id) => ({
-      outcome: "LIVE",
-      conversationId: id,
-      defaultChat: true,
-      target: {
-        kind: "handoff",
-        id: HANDOFF_ID,
-        messageId: null,
-        askIndex: null,
-      },
-    }),
-    roomId,
-  );
-  const card = page.locator(
-    `[data-testid="login-card"][data-handoff-card="${HANDOFF_ID}"]`,
-  );
-  await expect(card).toBeAttached();
-  await resumeButton(page).scrollIntoViewIfNeeded();
-  await expect(card).not.toBeInViewport();
-
-  await resumeButton(page).click();
-
-  await expect(card).toBeInViewport();
-});
 
 const QUESTION_ID = 9_000_601;
 /** 첫 답과 브리핑 답 사이에 두는 긴 답이다. 첫 답 아래 일 카드가 처음에는 화면 밖에 있게 한다 */
@@ -449,61 +242,139 @@ function questionCard(answerExecutionId: number) {
   });
 }
 
-test("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다 @both", async ({
+test("이어 하기는 살아 있는 질문이나 로그인 카드의 자리로 간다 @both", async ({
   page,
 }, testInfo) => {
-  const roomId = await openRoom(
-    page,
-    testInfo,
-    async (id) => {
-      const { messages } = (await (
-        await page.request.get(`/api/chat/conversations/${id}/messages/page`)
-      ).json()) as {
-        messages: { role: string; executionId: number | null }[];
-      };
-      const executionId = messages.find(
-        (message) => message.role === "ASSISTANT",
-      )?.executionId;
-      expect(executionId).toBeTruthy();
+  await test.step("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다", async () => {
+    const roomId = await openRoom(page, testInfo, undefined, [ASK_LINE]);
+    await routeResume(
+      page,
+      (id) => ({
+        outcome: "LIVE",
+        conversationId: id,
+        defaultChat: true,
+        target: { kind: "ask", id: null, messageId: ASK_ID, askIndex: 1 },
+      }),
+      roomId,
+    );
+    const row = page.locator(`[data-message-id="${ASK_ID}"]`);
+    const second = row.locator('[data-testid="ask-card"][data-ask-index="1"]');
+    await expect(second).toBeAttached();
+    await resumeButton(page).scrollIntoViewIfNeeded();
+    await expect(second).not.toBeInViewport();
+
+    await resumeButton(page).click();
+
+    await expect(second).toBeInViewport();
+    await expect(
+      row.locator('[data-testid="ask-card"][data-ask-index="0"]'),
+    ).not.toBeInViewport();
+  });
+
+  await test.step("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다", async () => {
+    await startNextCondition(page);
+    const roomId = await openRoom(page, testInfo, async (id) => {
       await page.route(
-        `**/api/chat/conversations/${id}/tasks`,
+        `**/api/chat/conversations/${id}/handoffs`,
         (route: Route) =>
           route.fulfill({
-            json: {
-              cards: [questionCard(executionId as number)],
-              recheckAt: null,
-              elsewhere: [],
-            },
+            json: [
+              {
+                handoffId: HANDOFF_ID,
+                connectorId: "naver-shopping",
+                connectorTitle: "장보기",
+                need: "LOGIN",
+                tab: "tab1",
+                createdAt: new Date().toISOString(),
+                finalAmountKrw: null,
+                expectedTotalKrw: null,
+              },
+            ],
           }),
       );
-    },
-    [FILLER_LINE],
-  );
-  await routeResume(
-    page,
-    (id) => ({
-      outcome: "LIVE",
-      conversationId: id,
-      defaultChat: true,
-      target: {
-        kind: "question",
-        id: String(QUESTION_ID),
-        messageId: null,
-        askIndex: null,
+    });
+    await routeResume(
+      page,
+      (id) => ({
+        outcome: "LIVE",
+        conversationId: id,
+        defaultChat: true,
+        target: {
+          kind: "handoff",
+          id: HANDOFF_ID,
+          messageId: null,
+          askIndex: null,
+        },
+      }),
+      roomId,
+    );
+    const card = page.locator(
+      `[data-testid="login-card"][data-handoff-card="${HANDOFF_ID}"]`,
+    );
+    await expect(card).toBeAttached();
+    await resumeButton(page).scrollIntoViewIfNeeded();
+    await expect(card).not.toBeInViewport();
+
+    await resumeButton(page).click();
+
+    await expect(card).toBeInViewport();
+  });
+
+  await test.step("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다", async () => {
+    await startNextCondition(page);
+    const roomId = await openRoom(
+      page,
+      testInfo,
+      async (id) => {
+        const { messages } = (await (
+          await page.request.get(`/api/chat/conversations/${id}/messages/page`)
+        ).json()) as {
+          messages: { role: string; executionId: number | null }[];
+        };
+        const executionId = messages.find(
+          (message) => message.role === "ASSISTANT",
+        )?.executionId;
+        expect(executionId).toBeTruthy();
+        await page.route(
+          `**/api/chat/conversations/${id}/tasks`,
+          (route: Route) =>
+            route.fulfill({
+              json: {
+                cards: [questionCard(executionId as number)],
+                recheckAt: null,
+                elsewhere: [],
+              },
+            }),
+        );
       },
-    }),
-    roomId,
-  );
-  const question = page.locator(
-    `[data-testid="delegated-ask"][data-ask-id="${QUESTION_ID}"]`,
-  );
-  await expect(question).toBeAttached();
-  await resumeButton(page).scrollIntoViewIfNeeded();
-  await expect(question).not.toBeInViewport();
+      [FILLER_LINE],
+    );
+    await routeResume(
+      page,
+      (id) => ({
+        outcome: "LIVE",
+        conversationId: id,
+        defaultChat: true,
+        target: {
+          kind: "question",
+          id: String(QUESTION_ID),
+          messageId: null,
+          askIndex: null,
+        },
+      }),
+      roomId,
+    );
+    const question = page.locator(
+      `[data-testid="delegated-ask"][data-ask-id="${QUESTION_ID}"]`,
+    );
+    await expect(question).toBeAttached();
+    await resumeButton(page).scrollIntoViewIfNeeded();
+    await expect(question).not.toBeInViewport();
 
-  await resumeButton(page).click();
+    await resumeButton(page).click();
 
-  await expect(question).toBeInViewport();
+    await expect(question).toBeInViewport();
+  });
 });
 
 test("다시 시켰으면 정해 둔 글이 내 말풍선으로 보이고 비서의 답이 시작된다", async ({
@@ -535,26 +406,6 @@ test("다시 시켰으면 정해 둔 글이 내 말풍선으로 보이고 비서
   expect(calls.bodies).toEqual([{ messageId: BRIEFING_ID, itemId: "r1" }]);
   await expect(page.getByTestId("resume-notice")).toHaveCount(0);
 });
-
-for (const [outcome, notice] of [
-  ["ALREADY_RUNNING", "이미 이어 가고 있어요"],
-  ["STOPPED", "그만둔 일이에요"],
-] as const) {
-  test(`${outcome} 이면 그 줄 아래 "${notice}" 가 보이고 대기 줄에 아무것도 넣지 않는다`, async ({
-    page,
-  }, testInfo) => {
-    const roomId = await openRoom(page, testInfo);
-    const writes = countPendingWrites(page);
-    await routeResume(page, () => ({ outcome }), roomId);
-
-    await resumeButton(page).click();
-
-    const item = page.getByTestId("result-item").first();
-    await expect(item.getByTestId("resume-notice")).toHaveText(notice);
-    await expect(resumeButton(page)).toBeDisabled();
-    expect(writes.count).toBe(0);
-  });
-}
 
 test("빠르게 두 번 누르면 이어 하기 요청은 한 번이고 내 말풍선은 하나다", async ({
   page,
@@ -588,21 +439,173 @@ test("빠르게 두 번 누르면 이어 하기 요청은 한 번이고 내 말�
   expect(calls.count).toBe(1);
 });
 
-test("기본 대화를 쓸 수 없으면 같은 답에도 단추가 없다", async ({
+test("이어 하기 단추는 멈춘 일에만 있고 살아 있는 승인으로 가며 이어 갈 수 없으면 알린다 @both", async ({
   page,
 }, testInfo) => {
-  // 기본 대화 밖의 대화 주소는 기본 대화로 옮겨 가므로, 단추를 줄지 정하는 다른 조건인 읽기 전용을 대화 정보 응답으로 만든다.
-  await openRoom(page, testInfo, async (id) => {
-    await page.route(
-      `**/api/chat/conversations/${id}`,
-      async (route: Route) => {
-        const response = await route.fetch();
-        const info = (await response.json()) as Record<string, unknown>;
-        await route.fulfill({ response, json: { ...info, writable: false } });
-      },
+  await test.step("멈춘 일 줄에만 44px 이상의 [이어 하기] 단추가 있고 보통 줄에는 없다", async () => {
+    await openRoom(page, testInfo);
+
+    const items = page.getByTestId("result-item");
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0).getByTestId("resume-button")).toHaveText(
+      "이어 하기",
     );
+    await expect(items.nth(1).getByTestId("resume-button")).toHaveCount(0);
+    const box = await resumeButton(page).boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // 좁은 폭에서도 카드가 가로로 넘치지 않는다
+    const overflow = await page
+      .getByTestId("result-card")
+      .evaluate((card) => card.scrollWidth - card.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  await expect(page.getByTestId("result-item")).toHaveCount(2);
-  await expect(resumeButton(page)).toHaveCount(0);
+  await test.step("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결정 요청은 내지 않는다", async () => {
+    await startNextCondition(page);
+    const decisions: string[] = [];
+    page.on("request", (request) => {
+      if (/\/api\/connector-actions\//.test(request.url()))
+        decisions.push(request.url());
+    });
+    const roomId = await openRoom(page, testInfo, async (id) => {
+      await page.route(
+        `**/api/chat/conversations/${id}/connector-actions`,
+        (route: Route) =>
+          route.fulfill({
+            json: [
+              {
+                actionId: ACTION_ID,
+                connectorId: "demo-notes",
+                toolName: "write_note",
+                title: "메모 쓰기",
+                risk: "WRITE",
+                status: "PENDING",
+                argsJson: JSON.stringify({ title: "장보기" }),
+                resultText: null,
+                errorCode: null,
+                createdAt: new Date().toISOString(),
+                expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+                grantAllowed: true,
+                hiddenArgs: false,
+              },
+            ],
+          }),
+      );
+    });
+    await routeResume(
+      page,
+      (id) => ({
+        outcome: "LIVE",
+        conversationId: id,
+        defaultChat: true,
+        target: {
+          kind: "approval",
+          id: ACTION_ID,
+          messageId: null,
+          askIndex: null,
+        },
+      }),
+      roomId,
+    );
+    const approval = page.locator(`[data-approval-open="${ACTION_ID}"]`);
+    await expect(approval).toBeAttached();
+    await resumeButton(page).scrollIntoViewIfNeeded();
+    await expect(approval).not.toBeInViewport();
+
+    await resumeButton(page).click();
+
+    await expect(approval).toBeInViewport();
+    await expect(
+      approval.getByRole("button", { name: "승인" }).first(),
+    ).toBeEnabled();
+    expect(decisions).toEqual([]);
+  });
+
+  await test.step("다른 대화의 승인이면 다른 대화에서 기다리는 것의 그 대화 줄로 간다", async () => {
+    await startNextCondition(page);
+    const roomId = await openRoom(page, testInfo, async (id) => {
+      await page.route(
+        `**/api/chat/conversations/${id}/tasks`,
+        (route: Route) =>
+          route.fulfill({
+            json: {
+              cards: [],
+              recheckAt: null,
+              elsewhere: [
+                {
+                  conversationId: ELSEWHERE,
+                  title: "주문 살펴보기",
+                  approvals: 1,
+                  handoffs: 0,
+                },
+              ],
+            },
+          }),
+      );
+    });
+    await routeResume(
+      page,
+      () => ({
+        outcome: "LIVE",
+        conversationId: ELSEWHERE,
+        defaultChat: false,
+        target: {
+          kind: "approval",
+          id: ACTION_ID,
+          messageId: null,
+          askIndex: null,
+        },
+      }),
+      roomId,
+    );
+    const line = page.locator(
+      `[data-testid="elsewhere-conversation"][data-conversation-id="${ELSEWHERE}"]`,
+    );
+    await expect(line).toBeAttached();
+    await resumeButton(page).scrollIntoViewIfNeeded();
+    await expect(line).not.toBeInViewport();
+
+    await resumeButton(page).click();
+
+    await expect(line).toBeInViewport();
+  });
+
+  for (const [outcome, notice] of [
+    ["ALREADY_RUNNING", "이미 이어 가고 있어요"],
+    ["STOPPED", "그만둔 일이에요"],
+  ] as const) {
+    await test.step(`${outcome} 이면 그 줄 아래 "${notice}" 가 보이고 대기 줄에 아무것도 넣지 않는다`, async () => {
+      if (testInfo.project.name !== "desktop") return;
+      await startNextCondition(page);
+      const roomId = await openRoom(page, testInfo);
+      const writes = countPendingWrites(page);
+      await routeResume(page, () => ({ outcome }), roomId);
+
+      await resumeButton(page).click();
+
+      const item = page.getByTestId("result-item").first();
+      await expect(item.getByTestId("resume-notice")).toHaveText(notice);
+      await expect(resumeButton(page)).toBeDisabled();
+      expect(writes.count).toBe(0);
+    });
+  }
+
+  await test.step("기본 대화를 쓸 수 없으면 같은 답에도 단추가 없다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    // 기본 대화 밖의 대화 주소는 기본 대화로 옮겨 가므로, 단추를 줄지 정하는 다른 조건인 읽기 전용을 대화 정보 응답으로 만든다.
+    await openRoom(page, testInfo, async (id) => {
+      await page.route(
+        `**/api/chat/conversations/${id}`,
+        async (route: Route) => {
+          const response = await route.fetch();
+          const info = (await response.json()) as Record<string, unknown>;
+          await route.fulfill({ response, json: { ...info, writable: false } });
+        },
+      );
+    });
+
+    await expect(page.getByTestId("result-item")).toHaveCount(2);
+    await expect(resumeButton(page)).toHaveCount(0);
+  });
 });

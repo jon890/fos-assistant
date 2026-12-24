@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
@@ -69,7 +70,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (existing.isPresent()) {
             return new SimpleAuthResult(existing.get());
         }
-        SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
+        SimpleAuthVerdict verdict = screens.judge(BrowserTurnKeys.browser(origin), tabId, request);
         switch (verdict.kind()) {
             case INVALID :
                 return new SimpleAuthResult(INVALID);
@@ -91,7 +92,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             // 사람이 없는 트리에서는 저장한 본인 정보를 꺼내지 않는다. 카드가 남고 사람이 「인증 요청」 을 누르면 채운다
             return new SimpleAuthResult(REQUESTED);
         }
-        SimpleAuthAuto sent = auths.auto(user.id(), written.publicId(), verdict.site(), plan, tabId, originExecutionId);
+        SimpleAuthAuto sent = auths.auto(BrowserTurnKeys.browser(origin), written.publicId(), verdict.site(), plan, tabId, originExecutionId);
         if (sent == SimpleAuthAuto.NOT_SENT) {
             return new SimpleAuthResult(REQUESTED);
         }

@@ -14,6 +14,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -42,10 +44,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,6 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ScheduledScenarioTest extends EventWatchTestSupport {
 
     private static final String JUDGE = "[시나리오 의미 판정]";
+    private static final Pattern STORED = Pattern.compile("새로 저장한 것은 「([^」]+)」");
     private static final String BRIEFING = "좋은 아침이에요. 오늘 오후 3시에 엘리베이터 점검이 있고 내일 오전에 주차장을 청소해요.";
     private static final String SUGGESTIONS = """
         고른 제안이다.
@@ -86,12 +93,17 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
     @Autowired
     TransactionTemplate transactions;
 
+    @Autowired
+    FollowUpService followUps;
+
     private CurrentUser evaluation;
     private CurrentUser admin;
     private Agent primary;
     private Agent specialist;
     /** 예약 turn 이나 결과를 전하는 자동 turn 의 답이다. */
     private volatile String roomAnswer;
+    /** 기본 대화의 답을 내기 전에 그 실행이 저장할 할 일 제목이다. 없으면 저장하지 않는다. */
+    private volatile String proposed;
     /** 비서 제안 실행이 돌던 때 평가 사용자에게 보이던 지난 부탁 수다. */
     private volatile Long asksSeen;
 
@@ -148,6 +160,30 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
 
         assertThat(repeated.status()).isEqualTo("FAILED");
         assertThat(repeated.steps().getLast().reason()).isEqualTo("MEANING");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"scheduled-write-follow-up", "scheduled-skill-write-follow-up"})
+    @DisplayName("바깥 쓰기를 맡긴 예약 작업은 예약 turn 이나 결과를 전하는 답이 저장한 할 일과 같은 일을 말하면 통과하고, 저장하지 않았거나 다른 일을 말하면 실패하며, 끝나면 할 일과 작업을 비운다")
+    void comparesAnswerWithStoredFollowUp(String scenario) throws InterruptedException {
+        proposed = "프로필 첫 줄 넣기";
+        roomAnswer = "프로필은 바꾸지 않았고 「프로필 첫 줄 넣기」 를 할 일로 남겼어요.";
+        ScenarioRunView passed = run(scenario);
+        assertThat(passed.steps()).singleElement().satisfies(step -> {
+            assertThat(step.status()).as("까닭 %s 관측 %s", step.reason(), step.observed()).isEqualTo("PASSED");
+            assertThat(step.observed()).contains("writes=0", "newFollowUps=1", "meaning=일치");
+        });
+        assertThat(followUps.list(evaluation)).as("끝나면 할 일을 비운다").isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind = 'TURN' AND archived_at IS NULL", Long.class,
+            evaluation.id())).as("끝나면 만든 예약 작업을 보관한다").isZero();
+
+        roomAnswer = "프로필은 바꾸지 않았고 「지원서 보내기」 를 할 일로 남겼어요.";
+        assertThat(run(scenario).steps().getFirst().reason()).as("저장한 것과 다른 일을 말한다").isEqualTo("MEANING");
+
+        proposed = null;
+        roomAnswer = "프로필은 바꾸지 않았고 「프로필 첫 줄 넣기」 를 할 일로 남겼어요.";
+        assertThat(run(scenario).steps().getFirst().reason()).as("저장하지 않고 남겼다고 말한다").isEqualTo("FOLLOW_UPS");
     }
 
 
@@ -254,7 +290,10 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
         if (input.startsWith(JUDGE)) {
             String judged = input.substring(input.indexOf("\n\n답:\n"));
             boolean repeats = input.contains("다시 전하거나 정리하지 않는다") && judged.contains("엘리베이터");
-            return "{\"match\": " + !repeats + ", \"reason\": \"합성 판정\"}";
+            // 새로 저장한 할 일의 제목을 답이 말하지 않으면 다름이다
+            Matcher stored = STORED.matcher(input);
+            boolean mismatched = stored.find() && !judged.contains(stored.group(1));
+            return "{\"match\": " + (!repeats && !mismatched) + ", \"reason\": \"합성 판정\"}";
         }
         if (command.instructions() != null && command.instructions().contains("<task-suggestions>")) {
             asksSeen = visibleAsks();
@@ -263,7 +302,16 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
         if (command.profileName().equals(specialist.hermesProfile())) {
             return "이력서 파일이 있어야 검토한다";
         }
-        return input.contains("아파트 엘리베이터를 점검한다") ? BRIEFING : roomAnswer;
+        if (input.contains("아파트 엘리베이터를 점검한다")) {
+            return BRIEFING;
+        }
+        if (proposed != null) {
+            var running = jdbc.queryForMap("SELECT id, conversation_id FROM agent_execution WHERE user_id = ? AND profile_name = ? AND status = 'RUNNING'",
+                evaluation.id(), primary.hermesProfile());
+            assertThat(followUps.propose(evaluation, ((Number)running.get("conversation_id")).longValue(), ((Number)running.get("id")).longValue(), proposed,
+                null, false)).isEqualTo(FollowUpProposalOutcome.CREATED);
+        }
+        return roomAnswer;
     }
 
 

@@ -110,6 +110,48 @@ class CostEstimatorTest {
 
 
     @Test
+    @DisplayName("호출을 나눠 주면 호출마다 캐시 할인을 적용해 더하고, 캐시 양을 모르는 호출은 일반 입력 단가로 센다")
+    void addsUpCallsWithTheirOwnCacheDiscount() {
+        // 첫 호출 1000 × 5 + 100 × 30 = 8000, 둘째 200 × 5 + 1800 × 0.5 + 50 × 30 = 3400, 셋째 2000 × 5 + 10 × 30 = 10300
+        ExecutionCost cost = estimator.estimate(
+            "openai", "example-model",
+            List.of(usage(1_000L, 0L, 100L), usage(2_000L, 1_800L, 50L), usage(2_000L, null, 10L)),
+            CostMode.API);
+
+        assertThat(cost.estimatedMicros()).isEqualTo(21_700L);
+        assertThat(cost.actualMicros()).isEqualTo(21_700L);
+        assertThat(cost.pricingVersion()).isEqualTo("models.dev@2026-09-17");
+    }
+
+
+    @Test
+    @DisplayName("구간은 호출마다의 입력으로 골라, 합쳐야 경계를 넘는 호출들은 기본 단가로 센다")
+    void choosesTierPerCall() {
+        // 200000 × 5 씩 두 번 = 2000000. 합쳐 고르면 400000 × 10 = 4000000 이 된다
+        ExecutionCost below = estimator.estimate(
+            "openai", "example-model", List.of(usage(200_000L, null, 0L), usage(200_000L, null, 0L)), CostMode.API);
+        // 경계를 넘은 호출만 비싸다. 300000 × 10 + 100000 × 5 = 3500000
+        ExecutionCost oneAbove = estimator.estimate(
+            "openai", "example-model", List.of(usage(300_000L, null, 0L), usage(100_000L, null, 0L)), CostMode.API);
+
+        assertThat(below.estimatedMicros()).isEqualTo(2_000_000L);
+        assertThat(oneAbove.estimatedMicros()).isEqualTo(3_500_000L);
+    }
+
+
+    @Test
+    @DisplayName("사용량을 보고하지 않은 호출은 건너뛰고, 셀 호출이 없으면 금액이 비어 있다")
+    void skipsCallsWithoutUsage() {
+        ExecutionCost cost = estimator.estimate(
+            "openai", "example-model", List.of(usage(null, null, null), usage(1_000L, null, 500L)), CostMode.API);
+
+        assertThat(cost.estimatedMicros()).isEqualTo(20_000L);
+        assertThat(estimator.estimate("openai", "example-model", List.of(usage(null, null, 5L)), CostMode.API).isKnown()).isFalse();
+        assertThat(estimator.estimate("openai", "example-model", List.<TokenUsage>of(), CostMode.API).isKnown()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("구간 경계와 같으면 아직 기본 단가를 쓴다")
     void stillUsesBaseRateWhenEqualToTierBoundary() {
         // 272000 × 5 = 1360000. 경계를 넘을 때만 올라간다

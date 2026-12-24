@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -54,6 +55,7 @@ public class LoginCardExpirySweep {
     private final HandoffLogins logins;
     private final AppUserRepository users;
     private final Subtasks subtasks;
+    private final CardBrowserKeys keys;
 
 
     @EventListener(ApplicationReadyEvent.class)
@@ -105,7 +107,7 @@ public class LoginCardExpirySweep {
             return false;
         }
         try {
-            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(action.userId(), action.publicId())) {
+            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(keys.of(action), action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }

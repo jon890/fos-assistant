@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -74,20 +75,23 @@ class BrowserSimpleAuthRequesterTest {
     @BeforeEach
     void setUp() {
         when(executions.findById(99L)).thenReturn(Optional.of(origin));
+        when(origin.userId()).thenReturn(7L);
+        when(origin.treeRootId()).thenReturn(1L);
+        when(origin.subtaskId()).thenReturn(null);
         when(origin.conversationId()).thenReturn(10L);
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.empty());
         ConnectorAction written = mock(ConnectorAction.class);
         when(written.publicId()).thenReturn(handoff);
         when(transactions.execute(any())).thenReturn(written);
         when(auths.auto(any(), any(), any(), any(), any(), any())).thenReturn(SimpleAuthAuto.NOT_SENT);
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
     }
 
 
     @Test
     @DisplayName("사람이 연 대화에서 저장한 본인 정보로 요청했으면 알림 줄을 남기고 승인 기다림을 알린다")
     void requestsWithSavedIdentityInAttendedRun() {
-        when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
 
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
 
@@ -98,7 +102,7 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("저장한 본인 정보로 요청하다 응답을 잃었으면 비서에게 요청했다고 하지 않고 휴대폰을 확인하라는 알림 줄을 남긴다")
     void asksToCheckPhoneWhenUnsure() {
-        when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.UNSURE);
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.UNSURE);
 
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo("approval_unconfirmed");
 
@@ -170,7 +174,7 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 원격 화면의 로그인 카드로 넘긴다")
     void handsOverToRemoteScreen() {
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
         when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         var result = requester.request(USER, 99L, TAB, REQUEST, "안내");
@@ -184,9 +188,9 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("요소가 맞지 않거나 공개 https 화면이 아니면 줄을 적지 않는다")
     void writesNothingForInvalidOrBlocked() {
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, "example.com"));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, "example.com"));
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.INVALID);
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.BLOCKED, ""));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.BLOCKED, ""));
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.BLOCKED);
 
         verify(transactions, never()).execute(any());

@@ -288,8 +288,11 @@ public class MemoryService {
      * @throws ApiException 풀지 못한 줄일 때. MEMORY_ENCRYPTION_UNAVAILABLE
      */
     @Transactional
-    public Memory update(CurrentUser user, Long id, String content, boolean alwaysInject) {
+    public Memory update(CurrentUser user, Long id, String content, boolean alwaysInject, int expectedRevision) {
         Memory memory = requireMemoryForUpdate(user, id);
+        if (memory.revision() != expectedRevision) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the memory revision has changed");
+        }
         MemoryRetrieval retrieval = alwaysInject
             ? MemoryRetrieval.ALWAYS
             : memory.retrieval() == MemoryRetrieval.ARCHIVE ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -112,11 +113,11 @@ class SimpleAuthsTest {
 
     @BeforeEach
     void setUp() {
-        when(driver.open(OWNER, STUCK)).thenAnswer(call -> Optional.of(new LoginTab(AUTH, HOST, released::incrementAndGet, "https://" + HOST + "/simple", STUCK)));
-        when(screens.request(eq(OWNER), any(), eq(plan), anyString(), any()))
+        when(driver.open(browser(OWNER), STUCK)).thenAnswer(call -> Optional.of(new LoginTab(AUTH, HOST, released::incrementAndGet, "https://" + HOST + "/simple", STUCK)));
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
-        when(screens.clearAndClose(eq(OWNER), any())).thenReturn(true);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
         when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), eq(HOST), any())).thenReturn(SaveOutcome.SAVED);
@@ -138,12 +139,12 @@ class SimpleAuthsTest {
 
 
     private SimpleAuthCardState submit(SimpleAuthValues values) {
-        return auths.submit(OWNER, key, SITE, plan, STUCK, values, null);
+        return auths.submit(browser(OWNER), key, SITE, plan, STUCK, values, null);
     }
 
 
     private SimpleAuthCardState view() {
-        return auths.view(OWNER, key, SITE, plan);
+        return auths.view(browser(OWNER), key, SITE, plan);
     }
 
 
@@ -158,7 +159,7 @@ class SimpleAuthsTest {
         assertThat(state.apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
         assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("name", "rrn_back", "carrier");
         assertThat(view().step()).isEqualTo(Step.FORM);
-        assertThat(auths.humanActivityAt(OWNER, key)).contains(submitted);
+        assertThat(auths.humanActivityAt(browser(OWNER), key)).contains(submitted);
         verify(driver, never()).open(any(), any());
     }
 
@@ -183,7 +184,7 @@ class SimpleAuthsTest {
 
         assertThat(state.step()).isEqualTo(Step.APPROVAL);
         assertThat(state.app()).isEqualTo("가짜패스");
-        verify(screens).request(eq(OWNER), any(), eq(plan), eq("가짜패스"), any());
+        verify(screens).request(eq(browser(OWNER)), any(), eq(plan), eq("가짜패스"), any());
         assertThat(JSON.writeValueAsString(state)).doesNotContain(SECRET_BACK, "가짜이름");
         assertThat(released.get()).isZero();
     }
@@ -193,7 +194,7 @@ class SimpleAuthsTest {
     @DisplayName("끝 판정이면 본인 정보를 저장하고 인증 탭을 닫지 않은 채 잠금만 놓는다")
     void savesAndKeepsTabWhenDone() {
         submit(full());
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
 
         SimpleAuthCardState state = view();
 
@@ -219,7 +220,7 @@ class SimpleAuthsTest {
 
         assertThat(state.step()).isEqualTo(Step.EXPIRED);
         assertThat(state.notice()).isEqualTo("expired");
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         verify(identities, never()).save(any(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
     }
@@ -227,7 +228,7 @@ class SimpleAuthsTest {
 
     /** 요청의 응답을 잃어 갔는지 모르는 카드를 만든다. */
     private void submitUnsure() {
-        when(screens.request(eq(OWNER), any(), eq(plan), anyString(), any()))
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
         assertThat(submit(full()).step()).isEqualTo(Step.APPROVAL);
     }
@@ -237,7 +238,7 @@ class SimpleAuthsTest {
     @DisplayName("응답을 잃은 요청 뒤 화면이 넘어가면 다시 누르지 않고, 마쳤다고 하거나 본인 정보를 저장하지 않은 채 탭을 남겨 비서가 읽게 한다")
     void leavesUnsureScreenToTheAssistant() {
         submitUnsure();
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD, SimpleAuthWatch.WAITING, SimpleAuthWatch.DONE);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD, SimpleAuthWatch.WAITING, SimpleAuthWatch.DONE);
 
         assertThat(view().step()).as("서비스가 아직 답하지 않음").isEqualTo(Step.APPROVAL);
         assertThat(submit(full()).step()).as("카드를 다시 눌러도 기다린다").isEqualTo(Step.APPROVAL);
@@ -266,7 +267,7 @@ class SimpleAuthsTest {
 
         verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
         verify(screens).request(any(), any(), any(), any(), any());
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -309,11 +310,11 @@ class SimpleAuthsTest {
     @DisplayName("보내지 못한 요청과 보낸 것이 확실한 요청이 끝날 때는 휴대폰을 확인하라고 알리지 않는다")
     void doesNotTellWhenResultIsKnown() {
         submit(full());
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD);
         assertThat(view().step()).as("보낸 뒤 탭을 읽지 못함").isEqualTo(Step.EXPIRED);
 
-        when(screens.request(eq(OWNER), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
-        assertThat(auths.submit(OWNER, UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
 
         verify(events, never()).publishEvent(any(Object.class));
     }
@@ -326,7 +327,7 @@ class SimpleAuthsTest {
 
         auths.end(key, false);
 
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         verify(events, never()).publishEvent(any(Object.class));
     }
 
@@ -337,12 +338,12 @@ class SimpleAuthsTest {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
-        when(screens.request(eq(OWNER), any(), eq(plan), anyString(), any()))
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
 
-        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.UNSURE);
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.UNSURE);
 
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
         view();
         verify(workLogs).finished(55L, WorkLogResult.UNKNOWN);
         verify(identities, never()).record(OWNER, SITE, SavedLoginEvent.USED, null);
@@ -357,7 +358,7 @@ class SimpleAuthsTest {
 
         auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
 
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         verify(identities, never()).save(any(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
         assertThat(view().step()).isEqualTo(Step.EXPIRED);
@@ -383,7 +384,7 @@ class SimpleAuthsTest {
         when(humans.held(OWNER)).thenReturn(true);
 
         assertThat(view().step()).isEqualTo(Step.EXPIRED);
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
     }
 
 
@@ -395,7 +396,7 @@ class SimpleAuthsTest {
 
         auths.expire();
 
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -430,11 +431,11 @@ class SimpleAuthsTest {
 
         auths.end(key, false);
 
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
         assertThatThrownBy(() -> submit(full())).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
-        verify(driver).open(OWNER, STUCK);
+        verify(driver).open(browser(OWNER), STUCK);
     }
 
 
@@ -442,7 +443,7 @@ class SimpleAuthsTest {
     @DisplayName("사람이 끝냈다고 닫을 때 끝 판정이면 저장하고 인증 탭을 남긴다")
     void savesWhenClosedAsDoneAndScreenIsDone() {
         submit(full());
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
 
         auths.end(key, true);
 
@@ -454,13 +455,13 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("새 문서에서 넣지 못했으면 인증 탭을 비우고 닫은 뒤 멈춘 탭의 원격 화면으로 넘긴다")
     void fallsBackToRemoteScreen() {
-        when(screens.request(eq(OWNER), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
 
         SimpleAuthCardState state = submit(full());
 
         assertThat(state.step()).isEqualTo(Step.SCREEN);
         assertThat(state.tab()).isEqualTo(STUCK);
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -468,13 +469,13 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("새로 연 문서가 판정 때와 다른 호스트면 값을 넣지 않고 닫는다")
     void doesNotFillTabOfOtherHost() {
-        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(new LoginTab(AUTH, "other.example.com", released::incrementAndGet, "https://x", STUCK)));
+        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginTab(AUTH, "other.example.com", released::incrementAndGet, "https://x", STUCK)));
 
         SimpleAuthCardState state = submit(full());
 
         assertThat(state.step()).isEqualTo(Step.SCREEN);
         verify(screens, never()).request(any(), any(), any(), any(), any());
-        verify(driver).close(eq(OWNER), eq(AUTH), any());
+        verify(driver).close(eq(browser(OWNER)), eq(AUTH), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -495,15 +496,15 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신", "phone", "01000001234"), 55L)));
 
-        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
 
         ArgumentCaptor<SimpleAuthValues> filled = ArgumentCaptor.forClass(SimpleAuthValues.class);
-        verify(screens).request(eq(OWNER), any(), eq(plan), eq("가짜톡"), filled.capture());
+        verify(screens).request(eq(browser(OWNER)), any(), eq(plan), eq("가짜톡"), filled.capture());
         verify(identities).reserveAttempt(OWNER, SITE, 3);
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
         assertThat(view().saved()).isTrue();
 
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
         assertThat(view().step()).isEqualTo(Step.DONE);
         verify(identities).record(OWNER, SITE, SavedLoginEvent.USED, null);
         verify(identities, never()).save(any(), any(), any(), any());
@@ -517,12 +518,12 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
         doThrow(new IllegalStateException("db")).when(identities).record(any(), any(), any(), any());
-        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
 
-        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.GONE);
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.GONE);
 
         assertThat(view().step()).isEqualTo(Step.EXPIRED);
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -534,10 +535,10 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
 
-        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
 
-        assertThat(auths.humanActivityAt(OWNER, key)).isEmpty();
+        assertThat(auths.humanActivityAt(browser(OWNER), key)).isEmpty();
     }
 
 
@@ -546,7 +547,7 @@ class SimpleAuthsTest {
     void doesNotUseIdentityOfOtherHost() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget("login.example.com", 0)));
 
-        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
         SimpleAuthCardState state = submit(values());
 
         assertThat(state.step()).isEqualTo(Step.FORM);
@@ -558,7 +559,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장한 줄이 없는 사이트는 저장값 없이 빈 카드다")
     void showsEmptyCardForSiteWithoutIdentity() {
-        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
 
         assertThat(view().saved()).isFalse();
         verify(identities, never()).open(any(), any(), any());
@@ -610,7 +611,7 @@ class SimpleAuthsTest {
         assertThat(state.apps()).isNotEmpty();
         assertThat(state.saved()).isFalse();
         verify(screens, never()).request(any(), any(), any(), any(), any());
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
         verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
@@ -629,7 +630,7 @@ class SimpleAuthsTest {
 
         assertThat(state.step()).isEqualTo(Step.FORM);
         verify(screens, never()).request(any(), any(), any(), any(), any());
-        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
     }
