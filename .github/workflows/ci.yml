@@ -31,8 +31,8 @@ env:
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
 
-# main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
-# 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
+# main push 는 묶음 하나를 쓰고 취소하지 않는다. 도는 실행 하나와 가장 새 실행 하나만 남고 그 사이 것은 GitHub 이 취소한다.
+# 취소된 commit 을 기다리던 이미지 게시는 scripts/ci/wait-ci.ts 가 처리한다. 근거는 ADR-20261201 / publish-images 다.
 # PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
 # push 와 Ready 전환이 겹치면 같은 커밋의 실행이 둘 생기고, 둘 다 지금 PR 상태를 읽어 전체 검사를 돌았다(2026-12-24).
 # 어느 이벤트가 먼저 오든 뒤 실행도 지금 상태로 판정하므로 앞 실행을 취소하고 뒤 실행 하나만 남긴다.
@@ -40,7 +40,7 @@ concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
       (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
-      || (github.event_name == 'push' && github.sha) || github.ref }}
+      || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
