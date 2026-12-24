@@ -238,7 +238,7 @@ flowchart TD
 | --- | --- |
 | 멈춤 | turn 이 끝나는 자리의 `SteerLedger.settle` 이 같은 트랜잭션에서 "멈추는 중" 글을 정리한다. 중지로 끝났으면 `STOPPING` 은 그 turn 안의 `STOPPED` 행이 되어 대기 줄에서 빠지고, `STOPPING_THEN_SEND` 는 `SEND_FIRST` 가 된다. 행은 답 행보다 뒤에 저장되므로 멈춘 답 아래에 온다. 닫기 리스너의 `tryNext` 가 멈춘 줄에서는 `SEND_FIRST` 글만, 멈추지 않은 줄에서는 다른 대기 글과 함께 보낸다 |
 | 그 사이 답이 먼저 끝남(`EXECUTION_NOT_RUNNING`, 또는 정리가 중지 아닌 끝을 봄) | 위 표의 "답이 끝났다" 줄 |
-| 멈추지 못함(`HERMES_UNAVAILABLE`) | `steer` 로 보낸다. 받으면 그 글은 "지금 답에 반영할게요" 이고, 비서가 글을 읽고 스스로 멈춘다(이 설계 DECISION9) |
+| 멈추지 못함(`HERMES_UNAVAILABLE`) | `steer` 로 보낸다. 받으면 그 글은 "지금 답에 반영할게요" 이고, 비서가 글을 읽고 스스로 멈춘다(이 설계 DECISION9). 거절되면 `LATER` 다. 순수한 중지였으면 `judgedSince` 를 남겨 두고, 그 답이 나중에 중지로 끝나면 `STOPPED` 행으로 바꿔 대기 줄에서 뺀다. 거절이 답이 닫힌 뒤에 와도 같다. 답이 정상으로 끝나면 다음 차례로 간다 |
 
 순수한 중지 글은 비서에게 보내지 않는다(스펙 DECISION5). 글로만 멈췄을 때 대기 중이던 다른 글은 멈춘 줄에 남는다.
 

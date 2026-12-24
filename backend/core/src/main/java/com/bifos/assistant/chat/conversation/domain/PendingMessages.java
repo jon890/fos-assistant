@@ -247,6 +247,18 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /**
+     * 「지금 반영」 으로 {@code root} 의 답에 끼우는 중으로 바꾼다. 그 답을 멈추지 못한 순수한 중지 글이면 그 사실을 남긴다. 없는 번호면 그대로다.
+     */
+    public PendingMessages steeringAgain(Long id, Long root) {
+        return find(id)
+            .map(item -> item.failedStopOf(root)
+                ? withJudgment(id, null, root, item.judgedSince()).withSteering(id, true)
+                : withJudgment(id, null, null, null).withSteering(id, true))
+            .orElse(this);
+    }
+
+
     /** 그 글의 판단 상태와 그 turn, 시각을 바꾼다. 없는 번호면 그대로다. */
     public PendingMessages withJudgment(Long id, PendingJudgment judgment, Long executionId, Instant since) {
         return new PendingMessages(

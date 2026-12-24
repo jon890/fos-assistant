@@ -903,7 +903,7 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
-    @DisplayName("그만해 글의 중지가 실패한 뒤 같은 답을 단추로 멈추면 기다리던 다른 글을 한 번 보낸다")
+    @DisplayName("그만해 글의 중지가 실패한 뒤 같은 답을 단추로 멈추면 그만해는 멈췄어요로 남고 기다리던 다른 글만 한 번 보낸다")
     void buttonAfterFailedStopTextSendsOtherMessages() throws InterruptedException {
         AtomicInteger stops = new AtomicInteger();
         stub().willJudge(STOP);
@@ -926,9 +926,67 @@ class MidTurnJudgeFlowIntegrationTest {
         awaitUntil("카드 답의 차례", () -> stub().received().size() == 2);
         awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
 
-        assertThat(stub().received().get(1).input()).contains("카드 답");
+        assertThat(stub().received().get(1).input()).contains("카드 답").doesNotContain("그만해");
+        assertStopTextRow(SteerState.STOPPED);
         assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
         assertThat(pendingRows.read(conversation.id()).held()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("멈추지 못한 그만해 글을 지금 반영으로 다시 넣었다가 거절돼도 단추로 멈추면 멈췄어요로 남고 보내지 않는다")
+    void steeredAgainStopTextIsStillNotSentAfterButton() throws InterruptedException {
+        stopTextFailsOnceThenRejected();
+        stub().willSteer(SteerOutcome.REJECTED);
+        pending.steerNow(dad, conversation.id(), onlyPending().id());
+
+        chat.stop(dad, turns.findByConversation(conversation.id()).orElseThrow().getExecutionId());
+        finish();
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        assertStopTextRow(SteerState.STOPPED);
+        assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
+        assertThat(stub().received()).as("새 차례를 열지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("멈추지 못한 그만해 글의 거절 응답이 멈춘 답이 닫힌 뒤에 와도 멈췄어요로 남고 보내지 않는다")
+    void rejectionAfterStoppedTurnClosedIsNotSent() throws InterruptedException {
+        stopTextFailsOnceThenRejected();
+        Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+        Long id = onlyPending().id();
+        pendingRows.change(conversation.id(), queue -> queue.steeringAgain(id, root));
+        chat.stop(dad, root);
+        finish();
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        ledger.reject(conversation, id);
+
+        assertStopTextRow(SteerState.STOPPED);
+        assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
+        assertThat(stub().received()).as("새 차례를 열지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("멈추지 못한 그만해 글을 두고 답이 정상으로 끝나면 전처럼 다음 차례로 한 번 간다")
+    void failedStopTextGoesNextWhenAnswerCompletes() throws InterruptedException {
+        stub().willJudge(STOP);
+        stub().willReturn(result("completed", "답"));
+        stub().willSteer(SteerOutcome.REJECTED);
+        stub().onStop(runId -> {
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+        });
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        finish();
+        awaitUntil("그만해의 차례", () -> stub().received().size() == 2);
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        assertThat(stub().received().get(1).input()).contains("그만해");
+        assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
     }
 
 
@@ -1328,6 +1386,32 @@ class MidTurnJudgeFlowIntegrationTest {
         release.countDown();
         assertThat(running.join(WAIT_LIMIT)).as("검사가 띄운 turn 종료").isTrue();
         running = null;
+    }
+
+
+    /** 그만해 글의 첫 중지가 실패하고 끼우기도 거절돼 대기 줄에 남은 상태를 만든다. 다음 중지는 받아들인다. */
+    private void stopTextFailsOnceThenRejected() throws InterruptedException {
+        AtomicInteger stops = new AtomicInteger();
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        stub().willSteer(SteerOutcome.REJECTED);
+        stub().onStop(runId -> {
+            if (stops.getAndIncrement() == 0) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+    }
+
+
+    private void assertStopTextRow(SteerState state) {
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .filteredOn(message -> "그만해".equals(message.content()))
+            .extracting(ChatMessage::steerState)
+            .containsExactly(state);
     }
 
 

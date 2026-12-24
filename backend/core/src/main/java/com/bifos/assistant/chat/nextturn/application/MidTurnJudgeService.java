@@ -326,7 +326,10 @@ public class MidTurnJudgeService {
         }
         boolean steering = pendingMessages.change(conversation.id(), queue -> queue.find(item.id())
             .filter(found -> waitsForStop(found, item.judgedExecutionId()))
-            .map(found -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))
+            // 순수한 중지였다는 사실을 남긴다. 끼우기가 거절된 뒤 답이 중지로 끝나면 이 글을 질문으로 보내지 않는다
+            .map(found -> (found.judgment() == PendingJudgment.STOPPING
+                ? queue.withJudgment(item.id(), null, item.judgedExecutionId(), found.judgedSince())
+                : queue.withJudgment(item.id(), null, null, null)).withSteering(item.id(), true))
             .orElse(queue)).find(item.id()).map(PendingMessage::steering).orElse(false);
         if (steering) {
             steer.steer(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId());

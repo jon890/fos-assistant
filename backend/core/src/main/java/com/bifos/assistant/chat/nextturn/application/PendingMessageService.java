@@ -287,7 +287,7 @@ public class PendingMessageService {
                 return queue;
             }
             chosen.set(item);
-            return queue.withJudgment(pendingId, null, null, null).withSteering(pendingId, true);
+            return queue.steeringAgain(pendingId, root);
         });
         if (chosen.get() != null) {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
