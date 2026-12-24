@@ -127,11 +127,14 @@ public class LoginFill {
     /**
      * 판단이 고른 칸에 넣고 제출한다. 고른 칸을 찾지 못했거나, 칸 경계가 거절했거나, 브라우저 서비스가 지금 화면이 바뀌었다고 거절하면 바로 끝내지 않고 그
      * 까닭과 지금 화면 요약으로 판단을 다시 불러 칸을 다시 고른 뒤 다시 넣는다(처음 포함 {@link #ROUNDS} 번). 다시 고른 칸도 같은 경계를 거치고, 값은 판단에
-     * 가지 않는다. 화면 자체가 경계 밖이면(https 아님, 다른 등록 도메인, 새 비밀번호 화면, 서비스의 사이트 거절) 다시 고르지 않는다.
+     * 가지 않는다. 화면 자체가 경계 밖이면(https 아님, 다른 등록 도메인, 새 비밀번호 화면, 서비스의 사이트 거절) 다시 고르지 않는다. 다시 판단하는 사이 값을 넣는
+     * 줄이 바뀌면(계정 사이트에서 원래 사이트로 복귀) 앞 줄로 받은 값이므로 넣지 않는다.
      */
     private Judged fill(Target target, LoginEntry entry, LoginTab tab, LoginValues values) {
         LoginServiceScreen screen = read(target, entry, tab);
         LoginScreenDigest digest = screen.digest();
+        // 값을 받은 줄이다. 아래에서 화면을 다시 판단하면 간편 로그인의 복귀로 값을 넣는 줄이 바뀔 수 있다
+        String site = entry.workingSite();
         LoginForm form = screen.form();
         LoginForm.Progress before = entry.progress;
         LoginForm.Progress progress = driver.progress(entry.userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
@@ -153,7 +156,14 @@ public class LoginFill {
             }
         }
         for (int round = 1;; round++) {
-            Blocked blocked = picks.isEmpty() ? new Blocked(missed, null, null, true) : check(entry, digest, picks.get(), values.fields());
+            Blocked blocked;
+            if (!site.equals(entry.workingSite())) {
+                blocked = new Blocked("site_changed", null, null, false);
+            } else if (picks.isEmpty()) {
+                blocked = new Blocked(missed, null, null, true);
+            } else {
+                blocked = check(entry, digest, picks.get(), values.fields());
+            }
             if (blocked == null) {
                 Attempt attempt = put(target, entry, tab, values, screen, source, picks.get());
                 if (attempt.blocked() == null) {

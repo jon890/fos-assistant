@@ -459,7 +459,11 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(steps).toEqual(["screen", "screen", "done", "done"]);
   expect(posts).toEqual([
-    { username: "fos-test-user", password: "fos-test-secret-Wb1" },
+    {
+      username: "fos-test-user",
+      password: "fos-test-secret-Wb1",
+      site: "naver.com",
+    },
   ]);
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
@@ -551,4 +555,47 @@ test("원격 화면의 「다 했어요」 를 서버가 아직 확인하는 중
   finished = true;
   await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
   expect(dones).toBe(1);
+});
+
+test("원격 화면의 「다 했어요」 를 누르면 답이 올 때까지 도는 표시와 「로그인을 확인하고 있어요」 를 보이고 화면 낭독기에도 알리며, 실패하면 오류와 함께 원래 단추로 돌아온다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [] },
+    [],
+  );
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**/handoffs/${ID}/login/done`, async (route) => {
+    await held;
+    await route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_BUSY", message: "busy" },
+    });
+  });
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  const screen = page.getByTestId("login-card-screen");
+  await expect.poll(fake.opens).toHaveLength(1);
+
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  const busy = screen.getByRole("button", { name: "로그인을 확인하고 있어요" });
+  await expect(busy).toBeDisabled();
+  await expect(busy).toHaveAttribute("aria-busy", "true");
+  await expect(busy.locator("svg")).toBeVisible();
+  const status = screen
+    .getByTestId("screen-bar")
+    .getByRole("status")
+    .filter({ hasText: "로그인을 확인하고 있어요" });
+  await expect(status).toHaveCount(1);
+  await expect(
+    screen.getByRole("button", { name: "그만할래요" }),
+  ).toBeInViewport();
+
+  answer();
+  await expect(screen.getByRole("button", { name: "다 했어요" })).toBeEnabled();
+  await expect(status).toHaveCount(0);
+  await expect(screen).toContainText("로그인하는 중이에요");
 });

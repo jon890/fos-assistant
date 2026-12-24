@@ -205,7 +205,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      * plugin 의 도구 기록을 이미 저장된 도구 완료 줄 하나에 옮긴다. 바꾸는 칸만 쓴다.
      *
      * <p>엔티티를 읽어 통째로 저장하면 그 사이 대화 삭제가 비운 {@code detail} 을 다시 쓴다. 걸린 시간은 비었을 때만 채우고, 오류 두 칸과 실패한 인자는
-     * 실패 표시가 참인 줄에만 쓰고, Control Plane 이 막은 줄({@code policy_blocked})은 그 칸들을 덮지 않는다. 도구 이름이 다르면 바꾸지 않는다. Tool Search 의 {@code tool_call} 은 사건이 다리 이름을 보내므로
+     * 실패 표시가 참인 줄에만 쓰고, Control Plane 이 막은 줄({@code policy_blocked})은 그 칸들을 덮지 않는다. 오류 요약은 비었을 때만 채워 서버가 먼저 적은 거절한 까닭의 코드를 남긴다. 도구 이름이 다르면 바꾸지 않는다. Tool Search 의 {@code tool_call} 은 사건이 다리 이름을 보내므로
      * 이름을 보지 않고, 실제로 부른 도구 이름을 {@code calledToolName} 에 적는다(docs/features/agent/run-trace/design.md 「짝짓기 장부」).
      * {@code tool_describe} 줄에는 설명을 요청한 도구 이름의 JSON 배열 글을 {@code describedToolNames} 에 적는다.
      *
@@ -220,7 +220,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
                    ev.errorType = case when ev.failed = true and (ev.errorType is null or ev.errorType <> 'policy_blocked')
                                   then coalesce(:errorType, ev.errorType) else ev.errorType end,
                    ev.errorSummary = case when ev.failed = true and (ev.errorType is null or ev.errorType <> 'policy_blocked')
-                                     then coalesce(:errorSummary, ev.errorSummary) else ev.errorSummary end,
+                                     then coalesce(ev.errorSummary, :errorSummary) else ev.errorSummary end,
                    ev.failedArguments = case when ev.failed = true and (ev.errorType is null or ev.errorType <> 'policy_blocked')
                                         then coalesce(:failedArguments, ev.failedArguments) else ev.failedArguments end,
                    ev.calledToolName = case when ev.toolName = 'tool_call' then coalesce(:calledToolName, ev.calledToolName)

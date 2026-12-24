@@ -197,7 +197,7 @@ export function ActivityBlock(props: Props) {
               : setSavedExpanded(!expanded)
           }
           className={cn(
-            "flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 px-3 text-left text-[0.8125rem] font-medium",
+            "flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 px-3 text-left text-sm font-medium",
             running && "rounded-full bg-pill px-4 text-pill-foreground",
           )}
         >

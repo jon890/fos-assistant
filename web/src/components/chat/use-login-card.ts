@@ -13,6 +13,7 @@ import {
   callLoginStep,
   loginErrorMessage,
   pressedWorking,
+  shownLoginSite,
   workingText,
   type LoginCardState,
   type LoginField,
@@ -65,7 +66,7 @@ export function useLoginCard(
     handoffId,
     shared,
   );
-  const [values, setValues] = useState<LoginValues>({});
+  const { values, setValues, valuesSite } = useLoginValues(state);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const { failure, setFailure } = useStepFailure(state?.step);
@@ -202,14 +203,20 @@ export function useLoginCard(
   useStatePolling(conversationId, handoffId, pollMs, relogging, token, accept);
 
   const fields = state?.fields ?? [];
+  // 사이트를 모르면 서버가 값을 넣을 사이트와 비교할 수 없다. 카드를 다시 읽어 사이트를 알게 될 때까지 보내지 않는다
   const ready =
-    fields.length > 0 && fields.every((field) => (values[field] ?? "") !== "");
+    valuesSite !== null &&
+    fields.length > 0 &&
+    fields.every((field) => (values[field] ?? "") !== "");
 
   async function submit() {
     if (!ready || sending) return;
-    const body = Object.fromEntries(
-      fields.map((field) => [field, values[field] ?? ""]),
-    );
+    const body = {
+      ...Object.fromEntries(
+        fields.map((field) => [field, values[field] ?? ""]),
+      ),
+      site: valuesSite,
+    };
     setSending(true);
     setFailure(null);
     // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
@@ -306,6 +313,26 @@ export function useLoginCard(
     finishScreen,
     reenter: state?.notice === "reenter",
   };
+}
+
+/**
+ * 카드 칸에 넣던 값이다. 칸을 보이는 카드의 사이트가 앞과 달라지면 앞 사이트의 비밀번호와 인증번호가 새 사이트로 가지 않게 아이디만 남기고
+ * 비운다. 화면을 읽는 중처럼 칸이 없는 카드와 서버가 주소를 읽지 못해 사이트가 빈 글인 카드는 사이트가 바뀐 것으로 보지 않아, 같은 사이트의
+ * 칸이 다시 오면 넣던 값이 남는다. `valuesSite` 는 값을 넣던 카드의 사이트이고 아직 모르면 null 이다. 제출할 때 이 사이트를 보낸다.
+ */
+function useLoginValues(state: LoginCardState | null) {
+  const [values, setValues] = useState<LoginValues>({});
+  const [valuesSite, setValuesSite] = useState<string | null>(null);
+  const site =
+    state !== null && state.fields.length > 0
+      ? shownLoginSite(state) || null
+      : null;
+  if (site !== null && site !== valuesSite) {
+    setValuesSite(site);
+    if (valuesSite !== null)
+      setValues((current) => ({ username: current.username }));
+  }
+  return { values, setValues, valuesSite };
 }
 
 /**

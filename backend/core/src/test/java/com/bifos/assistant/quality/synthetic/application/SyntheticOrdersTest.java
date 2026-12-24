@@ -22,7 +22,9 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
-import com.bifos.assistant.quality.domain.EvalBundle.SyntheticOrder;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -33,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +43,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -325,14 +327,10 @@ class SyntheticOrdersTest {
 
 
     private static EvalQuestion scenarioQuestion(String scenario, String stage, int turns) {
-        var doc = (ObjectNode)JSON.valueToTree(question());
-        ((ObjectNode)doc.path("expect")).set("syntheticOrder",
-            JSON.valueToTree(new SyntheticOrder("물티슈", "무향", 1, stage, scenario)));
-        var prompts = doc.putArray("turns");
-        for (int index = 0; index < turns; index++) {
-            prompts.addObject().put("text", "모의 구매 차례 " + index);
-        }
-        return JSON.treeToValue(doc, EvalQuestion.class);
+        EvalQuestion plain = question();
+        var expect = plain.expect().with(ExpectKeys.SYNTHETIC_ORDER, new SyntheticOrder("물티슈", "무향", 1, stage, scenario));
+        var prompts = IntStream.range(0, turns).mapToObj(index -> new EvalTurn("모의 구매 차례 " + index, null, null)).toList();
+        return new EvalQuestion(plain.id(), plain.tag(), prompts, expect, plain.keepConversation(), plain.requires(), plain.primaryName(), plain.setup());
     }
 
 

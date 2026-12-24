@@ -142,8 +142,12 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
   await page.clock.runFor(2_000);
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(posts).toEqual([
-    { username: "fos-test-user", password: "fos-test-secret-Wb1" },
-    { code: "123456" },
+    {
+      username: "fos-test-user",
+      password: "fos-test-secret-Wb1",
+      site: "naver.com",
+    },
+    { code: "123456", site: "naver.com" },
   ]);
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });

@@ -3,8 +3,8 @@ import { cn } from "cn";
 import { AssistantFace } from "./assistant-face";
 import type { FaceLook } from "@/lib/jelly-mood";
 
-/** 떠 있는 알약의 반투명 유리 바탕이다. 흐림과 바탕색은 `globals.css` 의 `.presence-glass` 가 갖는다 */
-const PILL = "presence-glass rounded-full";
+/** 떠 있는 알약이다. 비치는지는 테마 팩이 정한다(`globals.css` 의 `.glass`) */
+const PILL = "glass rounded-full";
 
 /**
  * 떠 있는 묶음 아래에서 대화 첫 줄이 시작하는 여백이다(assistant-presence 스펙 DECISION26). 대화 화면에 달면 메시지 스크롤 상자가

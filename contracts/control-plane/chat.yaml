@@ -1618,7 +1618,7 @@ paths:
           type: string
           format: uuid
       requestBody:
-        description: 칸 이름은 username, password, code 다. 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다
+        description: 칸 이름은 username, password, code 이고, 그 값을 받은 카드의 사이트를 site 로 함께 보낸다. 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다
         content:
           application/json:
             schema:
@@ -4351,6 +4351,9 @@ components:
           type: string
           nullable: true
           description: 안내가 없으면 null 이다. `elsewhere` 는 같은 사이트의 다른 로그인 카드가 끝나기를 기다리는 카드다. 칸과 단추 없이 "로그인하는 중이에요" 만 보인다. `unfilled` 는 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않은 카드다. 칸을 그대로 두고 "값을 넣지 못했어요" 를 보이며 screen 이 primary 다. 다음 제출까지 읽을 때마다 붙는다. `not_accepted` 는 제출했는데 같은 칸으로 돌아왔고 사이트가 까닭을 보이지 않은 카드다. 칸을 두고 "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요" 를 보이며 screen 이 primary 다
+        unpressed:
+          type: string
+          description: 사람이 카드에서 고른 간편 로그인 단추를 사이트 화면에서 누르지 못했으면 그 방식의 이름이다(예 "네이버"). "<이름> 단추를 누르지 못했어요" 를 보이며 screen 이 primary 다. 지금 로그인 탭을 다시 읽는 동안은 칸과 선택지가 비고(JUDGING), 다 읽으면 그 화면의 것이 온다. 사람이 다른 방식을 고르거나 값을 내거나 화면을 열 때까지 읽을 때마다 붙는다. 기억한 방식을 웹이 저절로 고른 때는 붙지 않는다. 없으면 필드를 생략한다. 모르는 notice 값을 받지 않는 앞 버전의 웹에서도 카드가 그려지도록 notice 와 따로 둔다
         tab:
           type: string
           nullable: true
@@ -5898,6 +5901,11 @@ components:
           type: string
           maxLength: 512
           description: UTF-8 로 512 바이트까지다
+        site:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: 값을 받은 카드가 보이던 사이트다. 카드 응답의 provider 가 있으면 provider.site, 없으면 site 를 그대로 보낸다. 지금 로그인 탭의 사이트와 다르면 값을 넣지 않고 지금 사이트의 카드를 돌려준다. 보내지 않으면 비교하지 않는다
     LoginActionRequest:
       type: object
       additionalProperties: false

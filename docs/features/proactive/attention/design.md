@@ -141,7 +141,7 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 | --- | --- | --- |
 | `web/src/app/manifest.ts`, `app-icon/[size]/route.ts`, `apple-icon.tsx` | 요청마다 앱 이름으로 manifest(`display: standalone`, `start_url: /`)와 첫 글자 아이콘(192, 512, 180)을 만든다 | PR1 |
 | `web/public/sw.js` | `push` 에서 글을 시스템 알림으로 띄우고, `notificationclick` 에서 열린 창이 있으면 앞으로 가져와 `url` 로 옮기고 없으면 새로 연다. 글 해석과 창 고르기는 같은 파일의 작은 함수로 둬 node 테스트가 읽는다 | PR1 |
-| `web/src/app/settings/notifications/page.tsx` 와 부품, `web/src/components/shell/settings-area.ts` | 설정 묶음 「알림」. `SETTINGS_GROUPS` 에 묶음을 더하고, `/settings/...` 아래면 늘 「에이전트」 를 고르던 `selectedSettingsHref` 를 `/settings` 자체만 「에이전트」 로 고치게 바꾼다. [화면 틀 스펙](../../chat/app-shell/spec.md) 의 묶음 설명도 함께 고친다. PR1 은 이 기기 상태와 기기 목록, PR2 는 기기 이름 고치기와 지우기, 묶음 스위치, 조용한 시간 | PR1, PR2 |
+| `web/src/app/settings/notifications/page.tsx` 와 부품, `web/src/components/shell/settings-area.ts` | 설정 묶음 「알림」. `SETTINGS_GROUPS` 에 묶음을 더하고, `/settings/...` 아래면 늘 「에이전트」 를 고르던 `selectedSettingsHref` 를 `/settings` 자체만 「에이전트」 로 고치게 바꾼다. [화면 틀 스펙](../../chat/app-shell/spec.md) 의 묶음 설명도 함께 고친다. PR1 은 이 기기 상태와 기기 목록, PR2 는 조용한 시간(`quiet-hours-settings.tsx`)과 (아직 없음) 기기 이름 고치기와 지우기, 묶음 스위치 | PR1, PR2 |
 | `web/src/lib/push.ts` | 지원과 허락 상태, iOS 판정, 기기 이름, 구독 만들기와 끊기, 주소 해시 | PR1 |
 | `web/src/app/api/push/**` | Control Plane 으로 넘기는 경로 | PR1, PR2 |
 | `web/src/app/n/[notificationId]/page.tsx` | 서버에서 읽음 표시를 부르고 `notificationHref` 로 `redirect`. 갈 곳이 없거나 읽기가 404 면 알림 목록(「지금 볼 것」 의 알림 탭 `/now?tab=notifications`. 전의 주소 `/notifications` 의 넘김을 거치지 않고 바로 연다). 로그인이 없으면 `/signin?next=` 로 보낸다 | PR1 |
@@ -156,7 +156,7 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 - 기기 목록을 읽은 뒤 기기가 지워지면 그 기기로 한 번 더 갈 수 있다. 410 을 받으면 지운다. 받아들인다
 - 등록과 410 정리가 같은 줄을 동시에 바꾸면 잠금 순서로 하나씩 돈다. 정리는 번호와 `registeredAt` 이 보낼 때와 같은 기기만 뺀다. 그 사이 같은 주소로 다시 등록하면 번호는 같고 `registeredAt` 이 바뀌므로 지우지 않는다(rule-68)
 - 서버 한 대 전제(ADR-070)는 바뀌지 않는다. 사건 수신자가 Control Plane 하나다
-- 조용한 시간의 설정 화면이 없는 앞 버전 웹은 설정 API 를 부르지 않는다. 그동안 모든 사용자가 처음 값인 22:00~07:00 을 쓴다
+- 조용한 시간을 저장하지 못하면 서버는 전에 저장한 값을 계속 쓴다. 화면은 고른 값을 칸에 두고 실패를 알린다. 읽지 못하면 처음 값을 대신 보이지 않고 다시 읽기를 보인다
 - 배포 순서: 마이그레이션과 backend 를 먼저 올리고 웹을 올린다. backend 만 올라간 동안 웹은 푸시 API 를 부르지 않는다. 웹만 먼저 올라가면 `config` 가 404 라 화면이 「아직 보낼 수 없어요」 를 보인다
 - 서버에 키를 넣지 않고 배포해도 기동한다. `enabled: false` 로 보내기를 건너뛴다
 
@@ -172,6 +172,7 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 | REQ11, REQ12 | 시작과 끝의 경계, 자정을 넘는 시간과 넘지 않는 시간은 `QuietHoursTest`. 모든 종류의 푸시 멈춤과 목록 보존, 사용자 둘의 다른 설정, 미룬 뒤 시각을 바꾸거나 끌 때 한 번만 보내는 것은 고정 시계 통합 테스트(`QuietHoursPushTest`, `EventWatchNoticesTest`, `McpAskToolTest`, `BriefingRunTest`) |
 | REQ2, REQ3, REQ6 | 웹 node 테스트: 기기 이름, iOS 와 홈 화면 판정, `next` 검증, 서비스 워커의 글 해석과 창 고르기 |
 | REQ1~REQ4 화면 | 브라우저 테스트: API 를 흉내 내 「알림」 화면의 상태(받는 중, 단추, 거절, 미지원, 아이폰 안내)를 본다 |
+| REQ11 화면 | 안내 문장과 시작과 끝이 같은지는 웹 node 테스트(`quiet-hours.test.ts`). 켜고 끄기, 시각 바꾸기, 거절, 저장 실패는 API 를 흉내 낸 브라우저 테스트(`quiet-hours-settings.spec.ts`) |
 | 실제 기기 | 배포 뒤 아이폰 홈 화면 앱과 PC Chrome 에서 등록, 받기, 누르기, 로그아웃을 사람이 확인한다. 스펙 인수 조건의 실제 환경 확인이다 |
 
 ## 결정
