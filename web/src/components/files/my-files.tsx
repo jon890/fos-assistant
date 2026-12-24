@@ -69,6 +69,7 @@ export function MyFiles() {
   const [viewer, setViewer] = useState<ViewerTarget | null>(null);
   const [linked, setLinked] = useState<VaultItem | null>(null);
   const [deleting, setDeleting] = useState<VaultItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -155,10 +156,11 @@ export function MyFiles() {
   async function confirmDelete() {
     if (deleting === null) return;
     setBusy(true);
+    setDeleteError(null);
     try {
       const response = await deleteVaultItem(deleting.id);
       if (!response.ok && response.status !== 404) {
-        setNotice(await describeFailure(response, VAULT_ERRORS));
+        setDeleteError(await describeFailure(response, VAULT_ERRORS));
         return;
       }
       if (preview?.id === deleting.id) setPreview(null);
@@ -166,7 +168,7 @@ export function MyFiles() {
       await list.removed(deleting.id);
       setDeleting(null);
     } catch {
-      setNotice("지우지 못했어요. 다시 시도해 주세요.");
+      setDeleteError("지우지 못했어요. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -319,7 +321,11 @@ export function MyFiles() {
         <DeleteFileDialog
           name={displayName(deleting.path, deleting.title)}
           busy={busy}
-          onCancel={() => setDeleting(null)}
+          error={deleteError}
+          onCancel={() => {
+            setDeleting(null);
+            setDeleteError(null);
+          }}
           onConfirm={() => void confirmDelete()}
         />
       ) : null}

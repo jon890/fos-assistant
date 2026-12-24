@@ -66,7 +66,10 @@ export function BriefingSettings() {
   const [quietNote, setQuietNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  // 방금 저장했고 그 뒤로 바꾼 것이 없을 때만 참이다.
+  const saved =
+    justSaved && setting?.enabled === enabled && setting.time === time;
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +106,7 @@ export function BriefingSettings() {
     if (setting === null || saving) return;
     setSaving(true);
     setError(null);
-    setSaved(false);
+    setJustSaved(false);
     try {
       const response = await saveBriefing({ enabled, time });
       if (!response.ok) {
@@ -118,9 +121,8 @@ export function BriefingSettings() {
           ? current
           : { ...next, connectors: current.connectors },
       );
-      setEnabled(next.enabled);
-      setTime(next.time);
-      setSaved(true);
+      // 저장하는 사이 바꾼 칸을 덮지 않게 고른 값은 그대로 둔다(rule-69).
+      setJustSaved(true);
     } catch {
       setError(
         "아침 브리핑 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.",

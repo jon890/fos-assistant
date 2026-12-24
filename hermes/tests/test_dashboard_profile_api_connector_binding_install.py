@@ -641,7 +641,8 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
                 patch_plugin(self.plugin, "_run_connector_execute", side_effect=execute_runner), \
                 patch_plugin(self.plugin, "_run_connector_tool", side_effect=call_runner):
             executed = self.request("/api/connectors/%s/execute" % REMOTE, "POST", token="valid", full_response=True,
-                                    body={"profile": "alice", "hermes_tool": "mcp__remote__list_items", "args": {}})
+                                    body={"profile": "alice", "hermes_tool": "mcp__remote__list_items", "args": {},
+                                          "values": {"token": REMOTE_VALUE}})
             called = self.request("/api/connectors/%s/call" % REMOTE, "POST", token="valid", full_response=True,
                                   body={"tool": "list_items", "values": {"token": REMOTE_VALUE}})
         # 대역은 도구를 찾지 못한 것처럼 None 을 돌려준다. 원격에는 실행 파일이 없어 `PATH` 를 주지 않는다.

@@ -4,7 +4,7 @@
 「취소 범위」 가 갖는다. 제공자마다 다른 주소와 오류 낱말은 `connector_oauth_providers.py` 의 표에서 읽는다.
 
 refresh token 은 Control Plane 이 요청 본문으로 넘기고 바뀐 값을 응답으로 받는다. 대시보드는 OAuth 파일과 대기 파일을 쓰지도 읽지도 않는다
-(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」, 「PR3c 구현 개정」).
+(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」, 「구현하며 정한 것」).
 client secret 은 요청 본문으로만 받고 파일과 로그에 쓰지 않는다. 서비스 응답 원문과 토큰도 로그에 쓰지 않는다.
 로그에는 경로, 플러그인 id, `outcome` 과 까닭 낱말만 둔다. 서비스 HTTP 는 표준 라이브러리로 하고 스레드에서 부른다.
 """
@@ -32,7 +32,7 @@ TEXT_MAX = 4096
 
 # 경로마다 받는 본문 키다. 두 번째 집합은 선택 키다.
 # 대기 OAuth 파일 없이 교환하라는 표시다. refresh token 은 응답으로만 나간다(설계 「PR2 단추 연결」). 이 표시가 없는 옛 교환과
-# begin, commit, token-url, 본문에 refresh token 이 없는 갱신과 취소는 OAuth 파일을 쓰던 갈래라 지웠다(설계 「PR3c 구현 개정」).
+# begin, commit, token-url, 본문에 refresh token 이 없는 갱신과 취소는 OAuth 파일을 쓰던 갈래라 지웠다(설계 「구현하며 정한 것」).
 STATELESS = "stateless"
 # 갱신과 취소의 본문에 Control Plane 이 넣는 refresh token 이다.
 REFRESH_TOKEN = "refresh_token"
