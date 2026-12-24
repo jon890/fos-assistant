@@ -216,6 +216,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         CompletableFuture<BrowserTurnAnswer> waited = CompletableFuture.supplyAsync(() -> requests.await(turn));
         release(sub);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "차례를 쥔 하위 작업이 끝난다");
+        eventually(() -> turns.holder(dad.id()).filter(key::equals).isPresent(), "하위 작업이 끝나며 기다리던 답에 차례를 넘긴다");
         // BrowserTurns.await 는 줄을 확인한 뒤 잠들기 전에 온 알림을 놓치면 wait-max(20초)를 다 기다리고, 그동안 대화 답의 문이 먼저 WAIT_LIMIT(15초)를 넘긴다.
         // 운영에서는 주기 훑기가 다시 깨우지만 테스트 설정은 훑기를 꺼 두므로, 훑기가 하는 다시 보기를 여기서 되풀이한다
         eventually(() -> {
