@@ -14,7 +14,8 @@ import { ConnectorConnectedNotice } from "@/components/connector/connector-conne
 import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorChanges } from "@/components/connector/connector-changes";
-import { ConnectorToolsSection } from "@/components/connector/connector-tools";
+import { ConnectionAbilities } from "@/components/connector/connection-abilities";
+import { SecretNotice } from "@/components/connector/secret-notice";
 import { useConnectionPoll } from "@/components/connector/use-binding-poll";
 import { ConnectorFieldInput } from "@/components/connector/connector-field-input";
 import {
@@ -41,6 +42,7 @@ import {
   type ConnectorOption,
 } from "@/lib/connection";
 import {
+  providerName,
   safeAuth,
   startOAuth,
   type OAuthOutcome,
@@ -111,6 +113,9 @@ export function ConnectorConnectionPanel({
     (field) => !field.required || values[field.key]?.trim(),
   );
   const buttonFields = fields.filter((field) => !folded.has(field.key));
+  const manualFields = fields.filter(
+    (field) => folded.size === 0 || folded.has(field.key),
+  );
   const startValues = oauthStartValues(buttonFields, values, connection);
   const canStart = buttonFields.every(
     (field) => !field.required || startValues[field.key],
@@ -357,14 +362,21 @@ export function ConnectorConnectionPanel({
                   onStart={() => void connectWithOAuth()}
                 />
               ) : null}
+              {oauth?.ready ? (
+                <SecretNotice
+                  secretCopied={connection.secretCopied}
+                  provider={providerName(oauth.provider)}
+                />
+              ) : null}
               <ConnectionEntryFold
                 key={saveRound}
                 byButton={folded.size > 0}
                 folded={status === "READY" && !auth.reconnectRequired}
               >
-                {fields
-                  .filter((field) => folded.size === 0 || folded.has(field.key))
-                  .map(renderField)}
+                {manualFields.map(renderField)}
+                {manualFields.some((field) => field.secret) ? (
+                  <SecretNotice secretCopied={connection.secretCopied} />
+                ) : null}
                 {manualSubmit}
               </ConnectionEntryFold>
             </form>
@@ -380,10 +392,11 @@ export function ConnectorConnectionPanel({
               연결 다시 확인
             </Button>
           ) : null}
-          <ConnectorToolsSection
-            tools={connector?.tools ?? []}
-            undeclaredTools={connection.undeclaredTools}
-            standard={connector?.standardPlugin ? connection : undefined}
+          <ConnectionAbilities
+            connector={connector}
+            connection={connection}
+            autoSpecialist={autoSpecialist ?? connection.autoSpecialist}
+            reconnectRequired={auth.reconnectRequired}
           />
           <ConnectorChanges connector={connector} title={title} />
           {status !== "DISCONNECTED" ? (

@@ -318,20 +318,6 @@ export function toolRiskLabel(risk: ToolRisk): string {
   return TOOL_RISK_LABELS[risk];
 }
 
-/** 금융 보호 흐름으로 준비할 수 없는 돈 도구는 목록에서 실행할 수 없다. */
-export function toolBlocked(tool: ConnectorTool): boolean {
-  return (
-    !tool.guarded && (tool.risk === "FINANCIAL" || tool.risk === "PURCHASE")
-  );
-}
-
-/** 플러그인 도구가 실행 직전에 사용자에게 무엇을 요청하는지 보여 준다. */
-export function toolPolicyLabel(tool: ConnectorTool): string {
-  if (toolBlocked(tool)) return "아직 쓸 수 없어요";
-  if (tool.guarded) return "실행 전에 확인해요";
-  return "바로 실행해요";
-}
-
 const ICON_DATA_URL =
   /^data:image\/(svg\+xml|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 
@@ -367,24 +353,4 @@ export function connectorAppearanceLinkHref(
     /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#](?:[A-Za-z0-9\-._~!$&'()*+,;=:@/?#]|%[0-9A-Fa-f]{2})*)?$/;
   if (!link || link.length > 500 || shape.exec(link)?.[0] !== link) return null;
   return connectorLinkHref(link);
-}
-
-const TOOL_RISK_ORDER: ToolRisk[] = [
-  "READ",
-  "SENSITIVE",
-  "WRITE",
-  "DESTRUCTIVE",
-  "FINANCIAL",
-  "PURCHASE",
-];
-
-/** 위험도별 도구 수다. 위험도 순서로 늘어놓고 0개인 것은 뺀다. */
-export function toolRiskCounts(
-  tools: ConnectorTool[],
-): { risk: ToolRisk; label: string; count: number }[] {
-  return TOOL_RISK_ORDER.map((risk) => ({
-    risk,
-    label: toolRiskLabel(risk),
-    count: tools.filter((tool) => tool.risk === risk).length,
-  })).filter(({ count }) => count > 0);
 }
