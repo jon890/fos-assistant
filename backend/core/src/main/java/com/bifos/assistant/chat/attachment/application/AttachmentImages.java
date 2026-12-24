@@ -73,6 +73,12 @@ public class AttachmentImages {
      */
     static final long MAX_ENCODED_BYTES = 7L * 1024 * 1024;
 
+    /**
+     * 한 요청에 넣는 이미지 수의 상한이다. Hermes 는 실행 입력의 이미지가 이보다 많으면 요청을 거절한다
+     * (hermes/docs/contract/runs-api.md). 넘은 사진은 비서가 원본 조회 도구로 연다.
+     */
+    static final int MAX_IMAGES = 10;
+
     private static final String DATA_URL_PREFIX = "data:image/jpeg;base64,";
 
     private final AttachmentStore store;
@@ -129,7 +135,8 @@ public class AttachmentImages {
 
 
     /**
-     * 보내는 메시지의 사진마다 에이전트에게 어떻게 보일지를 첨부 순서대로 정한다.
+     * 보내는 메시지의 사진마다 에이전트에게 어떻게 보일지를 첨부 순서대로 정한다. 앞에서부터 {@link #MAX_IMAGES} 장까지만
+     * 고르고, 그 뒤 사진은 넣지 않으므로 사본도 읽지 않는다.
      *
      * <p>사본이 없는 사진은 디코딩 차례를 {@link #SEND_WAIT_SECONDS} 초까지 기다려 한 번 만든다. 사본을 만들 때와 다시 줄일 때의
      * 대기는 이 호출을 시작한 때부터 {@link #SEND_DEADLINE_SECONDS} 초 안으로 줄인다.
@@ -154,7 +161,8 @@ public class AttachmentImages {
 
     /**
      * {@link #photos} 와 같이 고르되, 답장으로 집은 사진과 그림({@code extras})을 이번 메시지 사진 뒤에 두고 같은 예산과 디코딩
-     * 제한으로 고른다(스펙 chat-reference REQ7, 설계 DECISION9). 이번 메시지 사진이 먼저 담긴다. 함께 넣을 이미지를 줄이지 못하면 그 자리는
+     * 제한으로 고른다(스펙 chat-reference REQ7, 설계 DECISION9). 이번 메시지 사진이 먼저 담기고, 집은 것은
+     * {@link #MAX_IMAGES} 장에서 남은 자리에만 담긴다. 함께 넣을 이미지를 줄이지 못하면 그 자리는
      * 비어 있고 실패하지 않는다.
      */
     public EmbeddedImages embed(List<ChatAttachment> attached, Map<Long, Integer> order, List<ExtraImage> extras) {
@@ -167,14 +175,14 @@ public class AttachmentImages {
                 throw new IllegalStateException("attachment " + attachment.id() + " is not bound to a message");
             }
             int index = ordinals.size();
-            byte[] copy = smallCopy(attachment, deadlineNanos);
+            byte[] copy = candidates.size() < MAX_IMAGES ? smallCopy(attachment, deadlineNanos) : null;
             if (copy != null) {
                 AgentImageResizer.dimensions(copy)
                     .ifPresent(size -> candidates.add(new Candidate(index, attachment.id(), copy, size)));
             }
             ordinals.add(ordinal);
         }
-        for (int k = 0; k < extras.size(); k++) {
+        for (int k = 0; k < extras.size() && candidates.size() < MAX_IMAGES; k++) {
             ExtraImage extra = extras.get(k);
             int index = attached.size() + k;
             byte[] copy = extra.attachment() != null

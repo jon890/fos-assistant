@@ -88,11 +88,15 @@ import java.util.Comparator;
 import java.time.Instant;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
@@ -139,8 +143,20 @@ class ChatAttachmentTurnTest {
     private static final String AGENT_ROOT = "/agent-side/attachments";
     private static final byte[] IMAGE = "not really a png".getBytes(StandardCharsets.UTF_8);
 
-    /** 지시문에서 「입력에 싣지 못한 사진: …번째 사진. 」 뒤에 붙는 안내다. */
-    private static final String NOT_EMBEDDED_GUIDANCE = "attachment_inspect로 원본을 자동 조회한다. 실패하면 판독하지 못했다고 알린다.\n";
+    /** 한 요청에 넣는 이미지 수의 상한이다. Hermes 가 이보다 많으면 요청을 거절한다. */
+    private static final int MAX_IMAGES = 10;
+
+    /** 실행 입력에서 넣지 못한 사진을 모두 열게 하는 안내다. */
+    private static String notEmbedded(int count, String ordinals) {
+        return "입력에 넣지 못한 사진 " + count + "장: " + ordinals + " 사진. 아직 보이지 않는다. 답하기 전에 이 사진마다 attachment_inspect를 불러 "
+            + count + "장을 모두 열어 본다. 일부만 열고 답하지 않는다. 열지 못한 사진은 판독하지 못했다고 알린다.\n";
+    }
+
+
+    /** {@code from} 번째부터 {@code to} 번째까지의 순번을 쉼표로 이은 글이다. */
+    private static String ordinals(int from, int to) {
+        return IntStream.rangeClosed(from, to).mapToObj(i -> i + "번째").collect(Collectors.joining(", "));
+    }
 
     @Autowired
     ChatService chat;
@@ -324,17 +340,10 @@ class ChatAttachmentTurnTest {
                 .append(photo.originalName())
                 .append(")\n");
         }
-        // 이미지가 아닌 바이트라 사본이 생기지 않는다. 아무것도 싣지 않고 싣지 못한 사진의 순번을 한 줄로 안내한다.
-        List<String> ordinals = new ArrayList<>();
-        for (int i = 1; i <= selected.size(); i++) {
-            ordinals.add(i + "번째");
-        }
+        // 이미지가 아닌 바이트라 사본이 생기지 않는다. 아무것도 넣지 않고 넣지 못한 사진의 순번을 한 줄로 안내한다.
         expected.append("\n")
             .append("이번 메시지의 사진은 30장이다.\n")
-            .append("입력에 싣지 못한 사진: ")
-            .append(String.join(", ", ordinals))
-            .append(" 사진. ")
-            .append(NOT_EMBEDDED_GUIDANCE);
+            .append(notEmbedded(30, ordinals(1, 30)));
         assertThat(input).startsWith(expected.toString());
         assertThat(input)
             .contains("작은 글자·가격·품번", "attachment_inspect", "region=[x1,y1,x2,y2]", "재업로드나 분할 전송을 요구하지 않는다.");
@@ -443,8 +452,7 @@ class ChatAttachmentTurnTest {
         assertThat(stub().received().getLast().input())
             .contains(
                 "attachment_id=" + photo.id(),
-                "입력에 싣지 못한 사진",
-                "attachment_inspect로 원본을 자동 조회",
+                notEmbedded(1, "1번째"),
                 "overview=true",
                 "첫 표시 프레임만 본다");
         chat.send(dad, conversationId, "아까 사진의 작은 글자는?", null, List.of());
@@ -473,19 +481,20 @@ class ChatAttachmentTurnTest {
             .contains(
                 "이번 메시지의 사진은 2장이다.\n",
                 "이 메시지에 이미지로 함께 실은 사진: 1번째 사진. 이미 보이므로 파일로 다시 읽지 않아도 된다.\n",
-                "입력에 싣지 못한 사진: 2번째 사진. " + NOT_EMBEDDED_GUIDANCE,
+                notEmbedded(1, "2번째"),
                 "파일을 올리거나 고치는 도구에는 위 목록의 원본 파일을 쓴다.\n")
             .doesNotContain("싣지 못한 사진은 아래 경로를", "- 1번째 사진: " + agentDirectory(conversationId));
     }
 
 
-    @Test
-    @DisplayName("작은 사진 서른 장을 보내면 서른 장 모두 줄이지 않고 싣는다")
-    void thirtySmallImagesAreAllEmbeddedWithoutShrinking() throws IOException {
+    @ParameterizedTest(name = "사진 {0}장")
+    @ValueSource(ints = {10, 11, 30})
+    @DisplayName("앞 열 장만 줄이지 않고 넣고, 나머지는 장수와 순번을 적어 답하기 전에 모두 열어 보게 한다")
+    void embedsFirstTenAndGuidesRestToBeOpened(int count) throws IOException {
         Long conversationId = freshRoom(dad).id();
         byte[] png = png(8, 6);
         List<ChatAttachment> photos = new ArrayList<>();
-        for (int i = 1; i <= 30; i++) {
+        for (int i = 1; i <= count; i++) {
             photos.add(uploadPng(dad, conversationId, "사진-" + i + ".png", png));
         }
 
@@ -497,24 +506,48 @@ class ChatAttachmentTurnTest {
             photos.stream().map(ChatAttachment::id).toList());
 
         HermesRunCommand command = stub().received().getFirst();
-        List<String> expectedLabels = new ArrayList<>();
-        for (int i = 1; i <= 30; i++) {
-            expectedLabels.add(i + "번째 사진");
+        assertThat(command.images()).extracting(RunImage::label).containsExactlyElementsOf(firstTenLabels());
+        assertThat(command.input()).contains("이번 메시지의 사진은 " + count + "장이다.\n");
+        if (count > MAX_IMAGES) {
+            assertThat(command.input()).contains(notEmbedded(count - MAX_IMAGES, ordinals(MAX_IMAGES + 1, count)));
+        } else {
+            assertThat(command.input()).doesNotContain("입력에 넣지 못한 사진");
         }
-        assertThat(command.images()).extracting(RunImage::label).containsExactlyElementsOf(expectedLabels);
-        assertThat(command.input().lines().filter(line -> line.startsWith("- ") && line.endsWith(".small.jpg")))
-            .isEmpty();
-        assertThat(command.input()).doesNotContain("사진이 많아 긴 변");
     }
 
 
     @Test
-    @DisplayName("바이트 예산에 드는 1600×1200 사진 서른 장은 순서와 사본 바이트를 그대로 유지한다")
-    void thirtyFullSizeImagesPreserveCopiesWhenEncodedBytesFit() throws IOException {
+    @DisplayName("앞쪽 사진의 사본을 만들지 못하면 그 자리에 뒤 사진을 넣고, 못 넣은 사진을 순번으로 안내한다")
+    void fillsSlotOfUnreadablePhotoWithLaterOne() throws IOException {
+        Long conversationId = freshRoom(dad).id();
+        List<Long> ids = new ArrayList<>();
+        ids.add(upload(dad, conversationId, "깨진.png").id());
+        for (int i = 2; i <= 12; i++) {
+            ids.add(uploadPng(dad, conversationId, "사진-" + i + ".png", png(8, 6)).id());
+        }
+
+        chat.send(dad, conversationId, "모두 봐 줘", null, ids);
+
+        HermesRunCommand command = stub().received().getFirst();
+        assertThat(command.images()).hasSize(MAX_IMAGES);
+        assertThat(command.images().getFirst().label()).isEqualTo("2번째 사진");
+        assertThat(command.images().getLast().label()).isEqualTo("11번째 사진");
+        assertThat(command.input()).contains(notEmbedded(2, "1번째, 12번째"));
+    }
+
+
+    private static List<String> firstTenLabels() {
+        return IntStream.rangeClosed(1, MAX_IMAGES).mapToObj(i -> i + "번째 사진").toList();
+    }
+
+
+    @Test
+    @DisplayName("바이트 예산에 드는 1600×1200 사진 열 장은 순서와 사본 바이트를 그대로 유지한다")
+    void tenFullSizeImagesPreserveCopiesWhenEncodedBytesFit() throws IOException {
         Long conversationId = freshRoom(dad).id();
         byte[] png = png(1600, 1200);
         List<ChatAttachment> photos = new ArrayList<>();
-        for (int i = 1; i <= 30; i++) {
+        for (int i = 1; i <= MAX_IMAGES; i++) {
             photos.add(uploadPng(dad, conversationId, "사진-" + i + ".png", png));
         }
 
@@ -526,7 +559,7 @@ class ChatAttachmentTurnTest {
             photos.stream().map(ChatAttachment::id).toList());
 
         HermesRunCommand command = stub().received().getFirst();
-        assertThat(command.images()).hasSize(30);
+        assertThat(command.images()).hasSize(MAX_IMAGES);
         assertThat(command.images().stream()
             .mapToLong(image -> image.dataUrl().length())
             .sum())
@@ -580,44 +613,8 @@ class ChatAttachmentTurnTest {
 
 
     @Test
-    @DisplayName("잡음 사진 서른 장은 768 단계에서 품질을 0.4 까지 낮춰 모두 싣는다")
-    void embedsThirtyNoiseImagesByLoweringQualityAtSmallestStep() throws IOException {
-        Long conversationId = freshRoom(dad).id();
-        byte[] noise = noisePng(768, 640);
-        List<ChatAttachment> photos = new ArrayList<>();
-        for (int i = 1; i <= properties.maxFiles(); i++) {
-            photos.add(uploadPng(dad, conversationId, "잡음-" + i + ".png", noise));
-        }
-
-        chat.send(
-            dad,
-            conversationId,
-            "서른 장",
-            null,
-            photos.stream().map(ChatAttachment::id).toList());
-
-        // 사본이 이미 768×640 이라 1600 부터 768 까지 사본 그대로 넘친다. 768 단계는 품질 0.85 에서 약 14.9MB,
-        // 0.6 에서 약 8.3MB 로 넘치고, 0.4 에서 약 6.2MB 로 들어간다.
-        HermesRunCommand command = stub().received().getFirst();
-        List<String> expectedLabels = new ArrayList<>();
-        for (int i = 1; i <= properties.maxFiles(); i++) {
-            expectedLabels.add(i + "번째 사진");
-        }
-        assertThat(command.images()).extracting(RunImage::label).containsExactlyElementsOf(expectedLabels);
-        assertThat(command.images().stream()
-            .mapToLong(image -> image.dataUrl().length())
-            .sum())
-                .isLessThanOrEqualTo(7L * 1024 * 1024);
-        for (RunImage image : command.images()) {
-            assertThat(longSide(image)).as(image.label()).isEqualTo(768);
-        }
-        assertThat(command.input()).doesNotContain("입력에 싣지 못한 사진");
-    }
-
-
-    @Test
-    @DisplayName("정사각형 잡음 사진 서른 장은 768 단계에서 품질을 0.3 까지 낮춰 모두 싣는다")
-    void embedsThirtySquareNoiseImagesAtLowestQuality() throws IOException {
+    @DisplayName("정사각형 잡음 사진 서른 장은 앞 열 장만 넣고, 그 열 장은 품질을 낮추지 않고도 본문 예산 안에 든다")
+    void tenSquareNoiseImagesFitWithoutLoweringQuality() throws IOException {
         Long conversationId = freshRoom(dad).id();
         byte[] noise = noisePng(768, 768);
         List<ChatAttachment> photos = new ArrayList<>();
@@ -632,32 +629,29 @@ class ChatAttachmentTurnTest {
             null,
             photos.stream().map(ChatAttachment::id).toList());
 
-        // 768 단계는 품질 0.85 에서 약 17.9MB, 0.6 에서 약 9.95MB, 0.4 에서 약 7.42MB(7,422,330)로 넘치고,
-        // 0.3 에서 약 6.86MB(6,858,570)로 들어간다. 화소 합은 약 1,770만이라 예산 안이다.
+        // 768 정사각형 잡음은 가장 작은 단계의 최악이다. 품질 0.85 에서 한 장 약 600KB 라 열 장이 약 6MB 다.
         HermesRunCommand command = stub().received().getFirst();
-        List<String> expectedLabels = new ArrayList<>();
-        for (int i = 1; i <= properties.maxFiles(); i++) {
-            expectedLabels.add(i + "번째 사진");
-        }
-        assertThat(command.images()).extracting(RunImage::label).containsExactlyElementsOf(expectedLabels);
+        assertThat(command.images()).extracting(RunImage::label).containsExactlyElementsOf(firstTenLabels());
         assertThat(command.images().stream()
             .mapToLong(image -> image.dataUrl().length())
             .sum())
                 .isLessThanOrEqualTo(7L * 1024 * 1024);
-        for (RunImage image : command.images()) {
-            assertThat(imageSize(image)).as(image.label()).isEqualTo(new Dimension(768, 768));
+        for (int i = 0; i < MAX_IMAGES; i++) {
+            assertThat(Base64.getDecoder()
+                .decode(command.images().get(i).dataUrl().substring(command.images().get(i).dataUrl().indexOf(',') + 1)))
+                    .as("사본을 다시 줄이지 않는다")
+                    .isEqualTo(Files.readAllBytes(privateDirectory(conversationId).resolve(photos.get(i).id() + ".small.jpg")));
         }
-        assertThat(command.input()).doesNotContain("입력에 싣지 못한 사진");
     }
 
 
     @Test
-    @DisplayName("잡음 사진 스물네 장과 작은 사진 한 장은 768 단계의 낮춘 품질로 스물다섯 장 모두 싣는다")
-    void embedsAllTwentyFiveImagesAtSmallestStepWithLowerQuality() throws IOException {
+    @DisplayName("큰 잡음 사진 아홉 장과 작은 사진 한 장은 함께 줄여 열 장 모두 넣고 작은 사진은 키우지 않는다")
+    void shrinksNineNoiseImagesAndKeepsSmallOne() throws IOException {
         Long conversationId = freshRoom(dad).id();
         byte[] noise = noisePng(1600, 1200);
         List<ChatAttachment> photos = new ArrayList<>();
-        for (int i = 1; i <= 24; i++) {
+        for (int i = 1; i <= 9; i++) {
             photos.add(uploadPng(dad, conversationId, "잡음-" + i + ".png", noise));
         }
         photos.add(uploadPng(dad, conversationId, "작은.png", png(8, 6)));
@@ -665,26 +659,21 @@ class ChatAttachmentTurnTest {
         chat.send(
             dad,
             conversationId,
-            "스물다섯 장",
+            "열 장",
             null,
             photos.stream().map(ChatAttachment::id).toList());
 
-        // 잡음 한 장의 768 단계 주소는 품질 0.85 에서 약 342KB 라 스물네 장이 7MB 를 넘고, 품질 0.6 에서 약 200KB 라
-        // 스물다섯 장이 모두 든다.
+        // 잡음 한 장이 1280 단계에서 약 1MB 라 아홉 장이 7MB 를 넘고, 1024 단계에서 든다.
         HermesRunCommand command = stub().received().getFirst();
         List<RunImage> images = command.images();
-        List<String> expectedLabels = new ArrayList<>();
-        for (int i = 1; i <= 25; i++) {
-            expectedLabels.add(i + "번째 사진");
-        }
-        assertThat(images).extracting(RunImage::label).containsExactlyElementsOf(expectedLabels);
+        assertThat(images).extracting(RunImage::label).containsExactlyElementsOf(firstTenLabels());
         assertThat(images.stream().mapToLong(image -> image.dataUrl().length()).sum())
             .isLessThanOrEqualTo(7L * 1024 * 1024);
-        for (RunImage image : images.subList(0, 24)) {
-            assertThat(longSide(image)).as(image.label()).isEqualTo(768);
+        for (RunImage image : images.subList(0, 9)) {
+            assertThat(longSide(image)).as(image.label()).isEqualTo(1024);
         }
-        assertThat(imageSize(images.get(24))).as("작은 사진은 키우지 않는다").isEqualTo(new Dimension(8, 6));
-        assertThat(command.input()).doesNotContain("입력에 싣지 못한 사진");
+        assertThat(imageSize(images.get(9))).as("작은 사진은 키우지 않는다").isEqualTo(new Dimension(8, 6));
+        assertThat(command.input()).doesNotContain("입력에 넣지 못한 사진");
     }
 
 
@@ -743,7 +732,7 @@ class ChatAttachmentTurnTest {
             .contains(
                 "- 1번째 사진: attachment_id=" + photo.id() + ", 원본 표시 크기=확인 불가, 파일=" + photo.storedName()
                     + " (올린 이름: a.png)\n",
-                "입력에 싣지 못한 사진: 1번째 사진. " + NOT_EMBEDDED_GUIDANCE)
+                notEmbedded(1, "1번째"))
             .doesNotContain("이미지로 함께 실은 사진");
     }
 

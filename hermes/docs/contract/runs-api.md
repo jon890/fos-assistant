@@ -126,13 +126,14 @@ v0.21.5(`v2026.9.24`)의 소스를 읽어 확인했다. 운영 Hermes 에서 왕
 | --- | --- |
 | 마지막이 아닌 `input` 항목 | 목록이면 글 파트만 이어 붙이고 이미지는 버린다(`_resolve_conversation_history`). 사진은 마지막 항목에만 싣는다 |
 | 요청 본문 `conversation_history` | `str()` 로 바뀐다. 목록을 넣으면 base64 가 글로 모델에 간다. 쓰지 않는다 |
+| 이미지 수 상한 | 한 요청에 10장이다(`gateway/session_api_media.py` 의 `_IMAGE_LIMIT`). 넘으면 요청 전체를 거절한다. Control Plane 은 앞 10장만 넣고 나머지는 `attachment_inspect` 로 열게 한다 |
 | 요청 본문 상한 | 10MB(`MAX_REQUEST_BYTES`, `client_max_size`). `Content-Length` 로 판정해 넘으면 413 이다 |
 | provider 로 가는 모양 | Chat Completions 는 파트를 그대로 보낸다. Responses(codex 계열)는 `input_image` 로, Anthropic 은 base64 이미지 블록으로, Gemini native 는 `inlineData` 로 바꾼다 |
 | 모델이 이미지를 받지 않는다 | 요청마다 그 모델의 vision 지원을 판정한다(`image_routing.py` 의 `_lookup_supports_vision`, config 재정의, models.dev 순서). 지원하지 않거나 판정하지 못하면 보조 vision 모델의 설명 글로 바꿔 보낸다(`vision_message_prep.py`) |
 | 상류가 이미지를 거절한다 | 오류 문구로 알아보고 그 요청 사본에서 이미지를 뗀 뒤 다시 시도한다(`turn_recovery.py`). 너무 크다는 거절은 줄여 한 번 다시 시도한다 |
 | fallback provider 로 넘어갔다 | 위 판정이 넘어간 모델 기준으로 다시 돈다 |
 | session 기록 | 이미지 파트는 `[screenshot]` 글로 저장된다(`session_persistence.py` 의 `_durable_content`). 다음 실행의 기록에 이미지가 다시 실리지 않는다 |
-| 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지가 다시 실린다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다 |
+| 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지가 다시 들어간다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다. 한 변이 2,000px 를 넘는 이미지가 있으면 20장, 없으면 100장, 또는 24MB 를 넘을 때 먼저 연 것부터 뺀다(`agent/image_eviction_policy.py`). 원본을 많이 열면 앞에 연 사진이 뒤의 모델 호출에는 없을 수 있다 |
 | 압축이 그 턴에 돈다 | 원본 파트가 기록에 남을 수 있다. 압축은 가장 최근 이미지 메시지 앞의 이미지를 "[Attached image — stripped after compression]" 으로 바꾼다 |
 | API 오류 | upstream 기본 writer는 비밀값을 가린 요청을 `request_dump_*.json`으로 남긴다. 본문과 base64가 남을 수 있다. 끄는 공식 설정은 아직 없다([본문 없는 요청 진단](#본문-없는-요청-진단)) |
 | `pre_llm_call`, `post_llm_call` hook | `user_message` 로 목록을 그대로 받는다. 우리 plugin 은 두 hook 을 쓰지 않는다 |
@@ -152,7 +153,7 @@ Control Plane 이 이 모양으로 사진을 넣기로 한 결정은 [ADR-202610
 - 답이 사진 내용을 말하고, 그 실행의 도구 사건에 `vision_analyze` 가 없다
 - 그 실행에 413 이나 `invalid_image_url` 같은 오류가 없다
 - 다음 메시지에서 지난 사진을 물으면 매 turn 복원한 첨부 참조로 `attachment_inspect`를 자동 호출하고 현재 실행 권한으로 원본을 조회한다
-- 사본 생성·읽기·치수 판정과 필요한 재축소에 성공하고 최종 바이트 예산 안에 드는 11장 이상, 30장까지의 표본에서 모든 사본이 최초 입력에 실리고, 그 실행에 413 이 없으며 `vision_analyze` 가 없다
+- 11장 이상, 30장까지의 표본에서 앞 10장만 최초 입력에 들어가고 나머지는 모두 `attachment_inspect` 로 열며, 그 실행에 이미지 수 거절과 413 이 없고 `vision_analyze` 가 없다
 - 사본 처리·대기 실패나 최종 예산 초과 표본에서는 최초 입력에 빠진 사진의 순번을 안내하고 `attachment_inspect`로 원본을 자동 조회한다. 원본도 읽지 못하면 판독 실패를 알린다
 - 지난 사진 여러 장은 `attachment_inspect`로 한 장씩 조회한다. 큰 사진은 원본 `region`을 조회하고, 위치를 모르면 `overview=true`로 축소 전체 개요를 본 뒤 원본 영역을 고른다
 - 원본 조회가 실패하거나 모델에 native 이미지가 전달되지 않으면 판독 실패를 알린다. 개요만 보고 작은 글자를 읽었다고 하거나 사용자에게 재업로드·분할 전송을 요구하지 않는다

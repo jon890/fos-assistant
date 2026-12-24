@@ -12,7 +12,8 @@ final class PhotoInputGuidance {
 
     /**
      * 이번 메시지의 사진과 지난 사진을 나눠 적는다. 「모두」 라고 쓰면 대화 전체로 읽혀, 이번 메시지에 사진이 없을 때 지난 사진이 없는 것으로 오해하기 때문이다.
-     * 싣지 못한 사진의 순번은 한 줄에 적고 원본 도구로 조회하게 한다.
+     * 입력에 넣지 못한 사진은 장수와 순번을 적고, 답하기 전에 원본 조회 도구로 한 장씩 모두 열게 한다. 한 요청에 넣는 이미지 수에 상한이 있어
+     * ({@link AttachmentImages#MAX_IMAGES}) 사진이 많으면 늘 생기는 일이다.
      * 설명을 부탁하지 말라는 문장은 이번 메시지에 사진이 없을 때만 붙인다. 사진이 있으면 에이전트가 이미 사진을 보고 있어 지난 사진도 같은 도구로 보라는 안내로 충분하다.
      */
     static String of(List<AgentPhoto> photos, int pastCount) {
@@ -41,11 +42,13 @@ final class PhotoInputGuidance {
         if (notEmbedded.isEmpty()) {
             return guidance.toString();
         }
-        guidance.append("입력에 싣지 못한 사진: ")
+        guidance.append("입력에 넣지 못한 사진 ").append(notEmbedded.size()).append("장: ")
             .append(notEmbedded.stream()
                 .map(photo -> photo.ordinal() + "번째")
                 .collect(Collectors.joining(", ")))
-            .append(" 사진. attachment_inspect로 원본을 자동 조회한다. 실패하면 판독하지 못했다고 알린다.\n");
+            .append(" 사진. 아직 보이지 않는다. 답하기 전에 이 사진마다 attachment_inspect를 불러 ")
+            .append(notEmbedded.size())
+            .append("장을 모두 열어 본다. 일부만 열고 답하지 않는다. 열지 못한 사진은 판독하지 못했다고 알린다.\n");
         return guidance.toString();
     }
 }

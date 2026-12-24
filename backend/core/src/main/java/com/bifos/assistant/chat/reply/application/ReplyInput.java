@@ -160,7 +160,7 @@ public class ReplyInput {
         if (!lines.isEmpty()) {
             text.append(reply.wholeMessage() ? "이 메시지의 사진과 그림:\n" : "집은 사진이나 그림:\n")
                 .append(String.join("\n", lines)).append('\n')
-                .append("입력 이미지가 없으면 넣지 못한 것이니 보았다고 하지 않는다. 그림을 고치거나 참고할 때는 괄호 안의 가리킴을 쓴다.\n");
+                .append("입력 이미지가 없으면 넣지 못한 것이니 보았다고 하지 않는다. attachment 번호가 있는 사진은 attachment_inspect로 연다. 그림을 고치거나 참고할 때는 괄호 안의 가리킴을 쓴다.\n");
             if (lines.size() > 1) {
                 text.append("사진이나 그림이 여럿인데 사용자 글이 어느 것인지 말하지 않으면 먼저 되묻는다.\n");
             }

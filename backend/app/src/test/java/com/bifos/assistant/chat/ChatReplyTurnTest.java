@@ -67,6 +67,7 @@ import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import javax.imageio.ImageIO;
@@ -74,6 +75,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -243,6 +246,37 @@ class ChatReplyTurnTest {
         HermesRunCommand command = stub().received().getLast();
         assertThat(command.images()).extracting(RunImage::label).containsExactly("집은 그림 1");
         assertThat(command.input()).contains("쓴 사람: 사용자", "1번째 사진(attachment:" + photo.id() + ")");
+    }
+
+
+    @ParameterizedTest(name = "새 사진 {0}장이면 집은 사진 {1}장")
+    @CsvSource({"8, 2", "9, 1", "10, 0", "11, 0"})
+    @DisplayName("집은 사진은 이번에 올린 사진이 열 장을 채우고 남은 자리에만 들고, 못 든 사진은 도구로 열게 한다")
+    void pickedPhotosTakeOnlyRemainingSlots(int fresh, int picked) throws IOException {
+        byte[] red = png(Color.RED);
+        List<Long> first = uploadMany(2, red);
+        chat.stream(dad, conversationId, "먼저 보낸 두 장", null, first, null, null, event -> {
+        });
+        ChatMessage mine = lastUser();
+
+        chat.stream(dad, conversationId, "함께 봐 줘", null, uploadMany(fresh, red), null, new ReplyPick(mine.id(), null, null), event -> {
+        });
+
+        HermesRunCommand command = stub().received().getLast();
+        List<String> labels = command.images().stream().map(RunImage::label).toList();
+        assertThat(labels).hasSizeLessThanOrEqualTo(10);
+        assertThat(labels.stream().filter(it -> it.endsWith("번째 사진"))).hasSize(Math.min(fresh, 10));
+        assertThat(labels.stream().filter(it -> it.startsWith("집은 그림"))).hasSize(picked);
+        assertThat(command.input()).contains("attachment 번호가 있는 사진은 attachment_inspect로 연다.");
+    }
+
+
+    private List<Long> uploadMany(int count, byte[] bytes) {
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            ids.add(attachments.upload(dad, conversationId, "사진-" + i + ".png", "image/png", bytes.length, resource(bytes)).id());
+        }
+        return ids;
     }
 
 
