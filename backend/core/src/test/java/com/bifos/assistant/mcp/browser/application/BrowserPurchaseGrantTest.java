@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -1394,9 +1396,10 @@ class BrowserPurchaseGrantTest {
     }
 
 
-    @Test
-    @DisplayName("결제 단추가 다른 사이트로 가는 링크면 그 누르기가 옮긴 한 번만 빼고, 그동안 다른 이동이 겹쳤으면 결제 문서로 보지 않는다")
-    void ownLinkIsTheOnlyMoveAllowedWhileSubmitting() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("결제 단추가 다른 사이트로 가는 링크면 그 누르기가 옮긴 한 번만 빼고, 그동안 다른 이동이 겹쳤으면 결제 문서로 보지 않는다. 누르는 도중 확인 창에 막힌 제출도 같다")
+    void ownLinkIsTheOnlyMoveAllowedWhileSubmitting(boolean stoppedByDialog) {
         for (long overlapped : List.of(0L, 1L)) {
             var execution = mock(AgentExecution.class);
             var submissions = mock(PurchaseSubmissions.class);
@@ -1416,7 +1419,9 @@ class BrowserPurchaseGrantTest {
             when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
             when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
                 when(tabs.ledMoves(any())).thenReturn(Optional.of(5L + overlapped));
-                return new PageActResult(PageActStatus.DONE, 1, "T1", null);
+                return stoppedByDialog ? new PageActResult(PageActStatus.STOPPED, 0, "T1", null)
+                    .with(new PageDialogs(new PageDialog("confirm", "결제하시겠습니까?", "T1", false), List.of()))
+                    : new PageActResult(PageActStatus.DONE, 1, "T1", null);
             });
             var sheet = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
                 List.of(Map.of("ref", "e1", "kind", "link", "label", "결제하기", "delegatable", true, "destination", "https://pay.example.org/")),
@@ -1425,7 +1430,7 @@ class BrowserPurchaseGrantTest {
             gate.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> sheet);
             when(submissions.awaitingResult(execution)).thenReturn(true);
 
-            assertThat(gate.paymentDocument(caller, paymentScreen("pay.example.org", "S2", "2")).isPresent()).isEqualTo(overlapped == 0);
+            assertThat(gate.paymentDocument(caller, paymentScreen("pay.example.org", "S2", "2")).isPresent()).as("겹친 이동 " + overlapped).isEqualTo(overlapped == 0);
         }
     }
 
