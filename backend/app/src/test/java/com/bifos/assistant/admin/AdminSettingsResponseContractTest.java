@@ -90,6 +90,7 @@ class AdminSettingsResponseContractTest {
         var selection = new AgentToolsetsView(List.of(), List.of(), false, true);
         when(tools.readAsAdmin(ADMIN, "dad")).thenReturn(selection);
         when(tools.writeAsAdmin(ADMIN, "dad", List.of())).thenReturn(selection);
+        when(tools.toggleAsAdmin(ADMIN, "dad", "web", false)).thenReturn(selection);
         var mvc = mvc(new ToolsetAdminController(currentUser, catalog, visibility),
             new AgentToolAdminController(tools, currentUser));
 
@@ -98,6 +99,8 @@ class AdminSettingsResponseContractTest {
             .andExpect(status().isNoContent());
         mvc.perform(get(AGENT + "/tools")).andExpect(status().isOk());
         mvc.perform(put(AGENT + "/tools").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":[]}"))
+            .andExpect(status().isOk());
+        mvc.perform(put(AGENT + "/tools/web/enabled").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
             .andExpect(status().isOk());
     }
 
