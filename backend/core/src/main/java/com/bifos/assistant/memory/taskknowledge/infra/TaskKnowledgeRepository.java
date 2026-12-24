@@ -4,7 +4,6 @@ import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import java.time.LocalDate;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -83,10 +82,6 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     Optional<Memory> lockProposal(@Param("id") Long id);
 
 
-    @Query("select m from Memory m where " + PROPOSAL + " and m.id in :ids")
-    List<Memory> proposals(@Param("ids") Collection<Long> ids);
-
-
     @Modifying
     @Query("update Memory m set m.lastUsedOn = :today where " + PROPOSAL + SAME_REVISION
         + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED")
@@ -100,11 +95,6 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
 
     @Query("select m from Memory m where " + PERSONAL + " order by m.documentKey")
     List<Memory> owned(@Param("userId") Long userId);
-
-
-    /** 그 번호 가운데 살아 있는 overlay 다. 주제 요령의 key 에는 {@code --} 가 없다. */
-    @Query("select m.id from Memory m where " + PERSONAL + " and m.id in :ids and m.documentKey like '%--%'")
-    List<Long> overlayIds(@Param("userId") Long userId, @Param("ids") Collection<Long> ids);
 
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

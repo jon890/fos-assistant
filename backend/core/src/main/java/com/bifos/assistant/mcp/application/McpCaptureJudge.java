@@ -78,9 +78,9 @@ public class McpCaptureJudge {
         "tool_search",
         "tool_describe");
 
-    /** 말로 들은 사실을 남기기 전에 부르는 읽기를 더한 목록이다. 읽은 것의 출처는 따로 본다. */
-    private static final Set<String> TOOLS_AROUND_SPOKEN_FACT = Stream.concat(INTERNAL_TOOLS.stream(),
-        Stream.of("mcp__fos_assistant__task_knowledge_read")).collect(Collectors.toUnmodifiableSet());
+    /** 사이트의 overlay 와 제안을 남기기 전에 부르는 읽기를 더한 목록이다. 그 읽기가 무엇을 돌려줬는지는 따로 본다. */
+    private static final Set<String> TOOLS_AROUND_SITE_WRITE = Stream.concat(INTERNAL_TOOLS.stream(),
+        Stream.of(TaskKnowledgeTrail.READ_TOOL)).collect(Collectors.toUnmodifiableSet());
 
     private final TaskKnowledgeTrail knowledgeTrail;
     private final TurnQuestions turnQuestions;
@@ -134,12 +134,28 @@ public class McpCaptureJudge {
      * 대화에 섞인 무인 실행의 결과는 바깥 글처럼 {@code EXTERNAL} 로 본다.
      */
     public CaptureOrigin originOf(McpCaller caller, AgentExecution origin) {
+        return originOf(caller, origin, origin.conversationId() != null && externalRead(origin.conversationId()));
+    }
+
+
+    /**
+     * 사이트의 절에 덧대는 overlay 에 남길 출처 표시다. {@link #originOf} 와 같고, {@code task_knowledge_read} 만 무엇을 돌려줬는지로 센다. 남기기 전에
+     * 읽기를 먼저 부르므로 그대로 세면 모든 overlay 에 표시가 붙는다({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지
+     * 세는 법").
+     */
+    public CaptureOrigin siteOriginOf(McpCaller caller, AgentExecution origin) {
+        Long conversation = origin.conversationId();
+        return originOf(caller, origin, conversation != null && (externalRead(conversation, TOOLS_AROUND_SITE_WRITE)
+            || !knowledgeTrail.readOnlyInternal(conversation, turnQuestions.externalReadSince(conversation).orElse(null))));
+    }
+
+
+    private CaptureOrigin originOf(McpCaller caller, AgentExecution origin, boolean externalRead) {
         Instant now = clock.instant();
         List<Mark> marks = new ArrayList<>();
         if (unattended(caller, origin)) {
             marks.add(new Mark(Kind.UNATTENDED, origin.conversationId(), origin.id(), now));
         }
-        boolean externalRead = origin.conversationId() != null && externalRead(origin.conversationId());
         if (externalRead || origin.conversationId() != null && hasUnaskedRun(origin.conversationId(), origin.id())) {
             marks.add(new Mark(Kind.EXTERNAL, origin.conversationId(), origin.id(), now));
         }
@@ -150,15 +166,9 @@ public class McpCaptureJudge {
     /**
      * 사용자가 직접 한 말만 있는 실행인가. 사람이 보낸 질문의 실행이고 그 대화가 바깥 글을 읽지 않았다. 말로 들은 사이트의 사실을 공용 제안으로 받을 때 쓴다
      * ({@code docs/features/memory/task-knowledge/design.md} 의 「공용 제안(PR4c)」).
-     *
-     * <p>남기기 전에 읽기를 먼저 부르므로 {@code task_knowledge_read} 는 무엇을 돌려줬는지로 가린다. 기억의 출처 표시는 그 읽기를 지금처럼 바깥 글로 센다.
      */
     public boolean spoken(McpCaller caller, AgentExecution origin) {
-        return !unattended(caller, origin)
-            && !externalRead(origin.conversationId(), TOOLS_AROUND_SPOKEN_FACT)
-            && !hasUnaskedRun(origin.conversationId(), origin.id())
-            && knowledgeTrail.onlyReviewedOrSpoken(caller.user().id(), origin.conversationId(),
-                turnQuestions.externalReadSince(origin.conversationId()).orElse(null));
+        return siteOriginOf(caller, origin).marks().isEmpty();
     }
 
 

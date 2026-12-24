@@ -1,7 +1,5 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
-import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
-import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import java.util.stream.Collectors;
 import java.util.List;
 import java.time.Instant;
@@ -9,8 +7,11 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,11 +20,16 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TaskKnowledgeTrail {
+    /** Hermes 가 도구 시작 사건에 적는 읽기 도구의 이름이다. */
+    public static final String READ_TOOL = "mcp__fos_assistant__task_knowledge_read";
+    private static final String INTERNAL = "internal";
+    private static final String EXTERNAL = "external";
+
     private final ServicePlaybooks playbooks;
     private final ExecutionContextSourceWriter sources;
     private final ExecutionToolOutcomes trees;
     private final ExecutionContextSourceRepository recorded;
-    private final TaskKnowledgeRepository entries;
+    private final ExecutionEventRepository events;
 
 
     public Set<String> readsOf(Long rootExecutionId) {
@@ -32,25 +38,31 @@ public class TaskKnowledgeTrail {
 
 
     /**
-     * 그 대화가 읽은 작업 지식이 모두 관리자가 검토한 공용 절이거나 사용자의 말인가. 주제 요령과 사이트에서 읽어 낸 제안에는 바깥 글이 섞였을 수 있다
-     * ({@code docs/features/memory/task-knowledge/design.md} 의 DECISION10).
+     * 그 대화의 작업 지식 읽기가 모두 바깥 글 없이 끝났는가. 읽을 때 남긴 값으로 정하므로 그 뒤 주인이 고치거나 제안이 닫혀도 바뀌지 않는다
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지 세는 법").
+     *
+     * <p>호출 id 는 실행 사이에서 겹칠 수 있어 실행 번호와 함께 짝짓는다. 시작한 호출보다 남긴 줄이 적으면 기록이 실패한 것이라 바깥 글로 본다.
      *
      * @param since 이 시각부터 본다. null 이면 대화 전체다
      */
-    public boolean onlyReviewedOrSpoken(Long userId, Long conversationId, Instant since) {
-        List<String> refs = recorded.taskKnowledgeRefsInConversation(conversationId, since == null ? Instant.EPOCH : since).stream()
-            .filter(ref -> PlaybookReadRef.parse(ref).isEmpty()).toList();
-        Set<Long> memories = ids(refs, "memory:");
-        Set<Long> proposals = ids(refs, "proposal:");
-        // 그사이 지운 줄은 무엇이었는지 알 수 없어 바깥 글로 본다
-        return (memories.isEmpty() || entries.overlayIds(userId, memories).size() == memories.size())
-            && (proposals.isEmpty() || entries.proposals(proposals).stream().filter(row -> row.taskProposal().heard()).count() == proposals.size());
+    public boolean readOnlyInternal(Long conversationId, Instant since) {
+        Instant from = since == null ? Instant.EPOCH : since;
+        List<ExecutionContextSource> origins = recorded.taskKnowledgeOriginsInConversation(conversationId, from);
+        if (origins.stream().anyMatch(row -> !INTERNAL.equals(row.sourceRef()))) {
+            return false;
+        }
+        Map<ReadCall, Long> internal = origins.stream()
+            .collect(Collectors.groupingBy(row -> new ReadCall(row.executionId(), row.toolCallId()), Collectors.counting()));
+        return events.toolStartsInConversation(conversationId, from, READ_TOOL).stream()
+            .collect(Collectors.groupingBy(event -> new ReadCall(event.executionId(), event.toolCallId()), Collectors.counting()))
+            .entrySet().stream()
+            .allMatch(started -> started.getKey().callId() != null && internal.getOrDefault(started.getKey(), 0L) >= started.getValue());
     }
 
 
-    private static Set<Long> ids(List<String> refs, String prefix) {
-        return refs.stream().filter(ref -> ref.startsWith(prefix))
-            .map(ref -> Long.valueOf(ref.substring(prefix.length(), ref.indexOf('@')))).collect(Collectors.toSet());
+    /** 읽기 호출 하나가 돌려준 글에 바깥 글이 섞였을 수 있는지를 남긴다. 호출마다 한 줄이다. */
+    public void origin(Long executionId, boolean external, String callId) {
+        sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_ORIGIN", external ? EXTERNAL : INTERNAL, "NONE", "UNKNOWN"), callId);
     }
 
 
@@ -86,5 +98,9 @@ public class TaskKnowledgeTrail {
 
     private void visit(Long executionId, String site) {
         sources.appendOnce(executionId, new ContextSourceRef("TASK_SITE_VISIT", site, "NONE", "UNKNOWN"));
+    }
+
+
+    private record ReadCall(Long executionId, String callId) {
     }
 }

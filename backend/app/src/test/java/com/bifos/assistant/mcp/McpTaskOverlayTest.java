@@ -17,10 +17,12 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
 import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalView;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -120,6 +122,9 @@ class McpTaskOverlayTest {
     OwnTaskProposals ownProposals;
 
     @Autowired
+    ServicePlaybookEdits edits;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -133,6 +138,7 @@ class McpTaskOverlayTest {
     private Conversation conversation;
     private String root;
     private AgentExecution run;
+    private int sequence;
 
 
     @BeforeEach
@@ -195,13 +201,15 @@ class McpTaskOverlayTest {
 
 
     @Test
-    @DisplayName("있는 overlay 는 읽은 버전을 줘야 바뀌고, 읽지 않고 쓰면 지금 줄을 돌려받아 합쳐 다시 쓸 수 있으며 절마다 하나만 남는다")
+    @DisplayName("있는 overlay 는 읽은 버전을 줘야 바뀌고, 읽지 않고 쓰면 저장된 줄 없이 먼저 읽으라는 안내만 오며 절마다 하나만 남는다")
     void replacesOnlyReadRevision() throws Exception {
         write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
         ObjectNode next = overlay(SECTION, "배송 방법", "빠른 배송을 고른다");
 
-        assertThat(write(next)).contains("이미 overlay 가 있다", "묶음 배송을 고른다", "expected_revision 1");
+        assertThat(write(next)).contains("task_knowledge_read").doesNotContain("묶음 배송");
+        assertThat(write(next.put("expected_revision", 1))).as("버전만 맞히고 읽지 않았다").contains("task_knowledge_read").doesNotContain("묶음 배송");
         assertThat(only().content()).contains("묶음 배송");
+        read(site(SECTION));
         assertThat(write(next.put("expected_revision", 1))).contains("overlay 를 고쳤다");
         assertThat(only().content()).contains("빠른 배송").doesNotContain("묶음 배송");
         assertThat(write(next.put("expected_revision", 1))).contains("이미 그대로다");
@@ -294,9 +302,10 @@ class McpTaskOverlayTest {
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
 
-        // 첫 응답이 옛 제안을 돌려주며 읽은 것으로 적으므로 두 번째는 저장된다
         ObjectNode next = proposal(SECTION, "아래쪽 메뉴에서 내역을 연다.");
-        assertThat(write(next)).contains("검토 전 제안이 있다", "위쪽 메뉴에서");
+        assertThat(write(next)).contains("검토 전 제안이 있다", "task_knowledge_read").doesNotContain("위쪽 메뉴");
+        assertThat(write(next)).as("안내를 받은 것은 읽은 것이 아니다").contains("검토 전 제안이 있다");
+        read(site(SECTION));
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
         assertThat(write(next)).contains("공용 제안을 저장했다");
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
@@ -350,10 +359,146 @@ class McpTaskOverlayTest {
         read(site(SECTION));
         assertThat(write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
         assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
+        read(site(SECTION));
         assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("말로 들은 자기 제안을 읽은 대화다").contains("공용 제안을 저장했다");
 
-        toolStarted("web_search");
+        toolStarted("web_search", null);
         assertThat(write(proposal("returns", "아래쪽에서 반품을 연다."))).contains("저장하지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("같은 글을 다시 내면 이번 실행이 지금 절을 읽었을 때만 대상 절이 바뀜 표시가 풀리고 다시 온다")
+    void rebasesOnlyAfterReadingCurrentSection() throws Exception {
+        ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        read(site(SECTION));
+        write(proposal);
+        withEditedSection(() -> {
+            assertThat(write(proposal)).contains("공용 제안을 저장했다");
+            assertThat(open()).as("고치기 전 절을 읽은 실행이 늦게 냈다").singleElement().satisfies(row -> assertThat(row.sectionChanged()).isTrue());
+
+            nextRun();
+            trail.visitHost(run.id(), "https://www.coupang.com");
+            assertThat(write(proposal)).contains("공용 제안을 저장했다");
+            assertThat(open()).as("앞 답에서만 읽었다").singleElement().satisfies(row -> assertThat(row.sectionChanged()).isTrue());
+
+            assertThat(read(site(SECTION))).doesNotContain("위쪽 메뉴에서");
+            assertThat(write(proposal)).contains("공용 제안을 저장했다");
+            assertThat(open()).singleElement().satisfies(row -> assertThat(row.sectionChanged()).isFalse());
+            assertThat(read(site(SECTION))).contains("위쪽 메뉴에서");
+        });
+    }
+
+
+    @Test
+    @DisplayName("받아들인 제안과 같은 글은 이번 실행이 지금 절을 읽었을 때만 다시 열고, 목록에서 없는 것을 본 절도 읽은 것으로 본다")
+    void reopensAcceptedOnlyAfterReadingCurrentSection() throws Exception {
+        for (String section : List.of(SECTION, "new-section")) {
+            nextRun();
+            trail.visitHost(run.id(), "https://www.coupang.com");
+            ObjectNode proposal = proposal(section, "위쪽 메뉴에서 내역을 연다.");
+            write(proposal);
+            jdbc.update("UPDATE memory SET status = 'ACCEPTED', content = '' WHERE id = ?", open().getFirst().id());
+
+            assertThat(write(proposal)).contains("이미 처리됐다");
+            assertThat(open()).isEmpty();
+            read(SECTION.equals(section) ? site(section) : json.createObjectNode().put("site", SITE));
+            assertThat(write(proposal)).contains("공용 제안을 저장했다");
+            assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴에서"));
+            jdbc.update("DELETE FROM memory WHERE id = ?", open().getFirst().id());
+        }
+    }
+
+
+    @Test
+    @DisplayName("같은 글을 사이트에서 일한 실행과 사용자의 말로 섞어 내면 순서와 상관없이 말로 들은 제안이 아니다")
+    void mixedProposalIsNotHeard() throws Exception {
+        for (boolean spokenFirst : List.of(true, false)) {
+            ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다. " + spokenFirst);
+            submit(proposal, spokenFirst);
+            assertThat(heard()).isEqualTo(spokenFirst);
+            submit(proposal, !spokenFirst);
+            assertThat(heard()).isFalse();
+            submit(proposal, true);
+            assertThat(heard()).as("사용자가 같은 말을 또 해도 돌아가지 않는다").isFalse();
+            jdbc.update("DELETE FROM memory WHERE id = ?", open().getFirst().id());
+        }
+    }
+
+
+    private void submit(ObjectNode proposal, boolean spoken) throws Exception {
+        nextRun();
+        asked("내역은 위쪽 메뉴에 있어");
+        if (!spoken) {
+            trail.visitHost(run.id(), "https://www.coupang.com");
+        }
+        assertThat(write(proposal)).contains("공용 제안을 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("출처 표시가 있는 overlay 를 읽은 대화는 주인이 뒤에 고쳐도 말로 들은 사실을 받지 않고, 고친 뒤 새로 읽은 대화는 받는다")
+    void countsMarkedOverlayAsOfReading() throws Exception {
+        asked("묶음 배송으로 해 줘");
+        read(site(SECTION));
+        write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
+        assertThat(only().provenance().isEmpty()).as("공용 절만 읽고 남긴 overlay").isTrue();
+        read(site(SECTION));
+        assertThat(write(proposal("returns", "아래쪽에서 반품을 연다."))).contains("공용 제안을 저장했다");
+
+        toolStarted("web_search", null);
+        assertThat(write(overlay(SECTION, "배송 방법", "빠른 배송을 고른다").put("expected_revision", 1))).contains("overlay 를 고쳤다");
+        assertThat(only().provenance().isEmpty()).isFalse();
+
+        nextConversation();
+        read(site(SECTION));
+        assertThat(write(proposal("returns", "가운데에서 반품을 연다."))).contains("저장하지 않았다");
+        String lines = "{\"expectedRevision\":2,\"lines\":[{\"kind\":\"DO_NOT\",\"mode\":\"ADD\",\"about\":\"추가 구매\",\"text\":\"담지 않는다\"}]}";
+        body(http(owner, "PATCH", TASK_KNOWLEDGE + "/" + only().id(), lines));
+        assertThat(only().provenance().isEmpty()).isTrue();
+        assertThat(write(proposal("returns", "가운데에서 반품을 연다."))).as("이미 바깥 글을 받은 대화다").contains("저장하지 않았다");
+
+        nextConversation();
+        read(site(SECTION));
+        assertThat(write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("사이트에서 읽어 만든 제안이나 주제 요령을 읽은 대화에서는 말로 들은 사실을 받지 않는다")
+    void countsUnheardProposalAndTopic() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        write(json.createObjectNode().put("topic", "정산").put("title", "정산").put("content", "양식을 연다"));
+
+        for (ObjectNode seen : List.of(site(SECTION), json.createObjectNode().put("topic", "정산"), json.createObjectNode().put("topic", "휴가"))) {
+            nextConversation();
+            read(json.createObjectNode().put("site", SITE));
+            read(seen);
+            assertThat(write(proposal("returns", "아래쪽에서 반품을 연다."))).contains("저장하지 않았다");
+        }
+    }
+
+
+    @Test
+    @DisplayName("읽기의 출처 줄이 없거나 같은 실행의 겹친 호출 id 가운데 하나가 빠지면 다른 실행의 줄로 채우지 않고 바깥 글로 본다")
+    void pairsOriginWithExecutionAndCall() throws Exception {
+        ObjectNode fact = proposal("returns", "아래쪽에서 반품을 연다.");
+        asked("반품은 아래쪽에 있어");
+        toolStarted(TaskKnowledgeTrail.READ_TOOL, "call_lost");
+        assertThat(write(fact)).as("기록이 없다").contains("저장하지 않았다");
+
+        nextConversation();
+        read(site(SECTION), "call_same");
+        toolStarted(TaskKnowledgeTrail.READ_TOOL, "call_same");
+        AgentExecution first = run;
+        nextRun();
+        asked("반품은 아래쪽에 있어");
+        trail.origin(run.id(), false, "call_same");
+        assertThat(write(fact)).as("같은 id 두 건 가운데 한 건만 남았다").contains("저장하지 않았다");
+        trail.origin(first.id(), false, "call_same");
+        assertThat(write(fact)).contains("공용 제안을 저장했다");
     }
 
 
@@ -485,9 +630,47 @@ class McpTaskOverlayTest {
     }
 
 
-    private void toolStarted(String tool) {
-        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
-            .toolName(tool).occurredAt(Instant.now()).build());
+    private void toolStarted(String tool, String callId) {
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(++sequence).eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName(tool).toolCallId(callId).occurredAt(Instant.now()).build());
+    }
+
+
+    /** 같은 대화의 다음 답이다. 앞 답이 읽은 것은 이 실행 트리의 기록이 아니다. */
+    private void nextRun() {
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    private void nextConversation() {
+        conversation = conversations.save(Conversation.startedBy(owner.id(), "다음 대화", agent.id(), Instant.now()));
+        nextRun();
+        asked("알려 줄 게 있어");
+    }
+
+
+    private boolean heard() {
+        return memories.findById(open().getFirst().id()).orElseThrow().taskProposal().heard();
+    }
+
+
+    /** 관리자가 대상 절을 고친 동안 돌린다. */
+    private void withEditedSection(Check check) throws Exception {
+        var main = edits.read(SITE, PlaybookFormat.MAIN).file();
+        try {
+            assertThat(edits.save(other.id(), SITE, PlaybookFormat.MAIN, main.revision(),
+                main.content().replace("결제일을 확인한다", "결제일과 금액을 본다")).conflict()).isFalse();
+            check.run();
+        } finally {
+            jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND revision >= ?", main.id(), main.revision());
+            jdbc.update("UPDATE memory SET content = ?, revision = ? WHERE id = ?", main.content(), main.revision(), main.id());
+        }
+    }
+
+
+    private interface Check {
+        void run() throws Exception;
     }
 
 
@@ -497,7 +680,16 @@ class McpTaskOverlayTest {
 
 
     private String read(ObjectNode arguments) throws Exception {
-        return text(call(root, "task_knowledge_read", arguments));
+        return read(arguments, "call_" + UUID.randomUUID());
+    }
+
+
+    /** Hermes 처럼 도구 시작 사건을 남기고 같은 호출 id 로 부른다. */
+    private String read(ObjectNode arguments, String callId) throws Exception {
+        toolStarted(TaskKnowledgeTrail.READ_TOOL, callId);
+        ObjectNode signed = arguments.deepCopy();
+        signed.set("_fos_ctx", McpCallSigner.context(token, "task_knowledge_read", root, root, callId));
+        return text(call(root, "task_knowledge_read", signed));
     }
 
 

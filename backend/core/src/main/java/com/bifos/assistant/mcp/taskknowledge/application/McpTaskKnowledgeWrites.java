@@ -10,8 +10,6 @@ import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
-import com.bifos.assistant.memory.taskknowledge.application.dto.PendingProposal;
-import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalOverlay;
 import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteResult;
 import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteRequest;
 import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
@@ -265,7 +263,7 @@ public class McpTaskKnowledgeWrites {
 
     private Part saveOverlay(McpCaller caller, String site, String section, JsonNode args) {
         var origin = caller.originExecution();
-        var source = judge.originOf(caller, origin);
+        var source = judge.siteOriginOf(caller, origin);
         Optional<PlaybookSite> visible = routes.visible(site, purchases.usesChoice(origin));
         List<TaskOverlay.Line> lines = StreamSupport.stream(args.path("overlay").spliterator(), false)
             .map(line -> new TaskOverlay.Line(OverlayKind.valueOf(line.path("kind").asString()), OverlayMode.valueOf(line.path("mode").asString()),
@@ -291,22 +289,10 @@ public class McpTaskKnowledgeWrites {
             case UNKNOWN_SECTION -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: "
                 + visible.orElseThrow().playbook().sections().stream().map(item -> item.key() + "(" + item.title() + ")").collect(Collectors.joining(", ")),
                 "그 선택을 실제로 하는 절의 key 로 다시 부른다"));
-            case READ_FIRST -> readFirst(caller, saved.current());
+            case READ_FIRST -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 이 실행이 지금 overlay 를 읽지 않았거나 읽은 뒤 바뀌었다.",
+                "task_knowledge_read 로 그 절을 읽고, overlay 가 있으면 남길 줄을 합쳐 읽은 revision 을 expected_revision 에 주고 없으면 expected_revision 없이 다시 부른다"));
             case FORGOTTEN -> Part.failed(ToolFailureText.askUser("같은 절의 overlay 를 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
         };
-    }
-
-
-    /** 지금 값을 돌려주고 읽은 것으로 적는다. 비서가 합쳐서 바로 다시 보낼 수 있다. */
-    private Part readFirst(McpCaller caller, PersonalOverlay current) {
-        if (current == null) {
-            return Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 읽은 뒤 그 절의 overlay 가 없어졌다.",
-                "expected_revision 없이 다시 부른다"));
-        }
-        trail.read(caller.executionId(), current.ref(), current.version(), "INLINE", caller.context().toolCallId());
-        return Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 그 절에 이미 overlay 가 있다.\n"
-            + McpTaskKnowledgeRead.reference(McpTaskKnowledgeRead.overlayView(current)),
-            "남길 줄을 합쳐 expected_revision " + current.revision() + " 로 다시 부른다"));
     }
 
 
@@ -315,19 +301,14 @@ public class McpTaskKnowledgeWrites {
             var origin = caller.originExecution();
             ProposalSubmission sent = proposals.submitFromExecution(caller.user(), origin.treeRootId(), site, section, content,
                 judge.spoken(caller, origin));
-            return switch (sent.outcome()) {
+            return switch (sent) {
                 case STORED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. 그 전에는 이 사용자에게만 돌아온다.");
                 case EVALUATION -> Part.done("이 실행의 공용 제안은 저장하지 않았다.");
                 case ALREADY_ACCEPTED -> Part.done("같은 제안이 이미 처리됐다. 지금 공용 절을 따른다.");
                 case NOT_ALLOWED -> Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행은 그 사이트에서 일하지 않았고, 바깥 글을 읽었거나 사용자가 직접 시킨 실행이 아니다.",
                     "저장했다고 말하지 않고, 그 사이트에서 일할 때 확인하겠다고 답한다"));
-                case READ_FIRST -> {
-                    PendingProposal previous = sent.previous();
-                    trail.read(caller.executionId(), previous.ref(), previous.version(), "INLINE", caller.context().toolCallId());
-                    yield Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 같은 절에 이 사용자가 낸 검토 전 제안이 있다.\n"
-                        + McpTaskKnowledgeRead.reference(McpTaskKnowledgeRead.pendingView(previous)),
-                        "옛 제안에서 맞는 것과 새로 안 것을 합쳐 proposal 을 다시 보낸다"));
-                }
+                case READ_FIRST -> Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 같은 절에 이 사용자가 낸 검토 전 제안이 있다.",
+                    "task_knowledge_read 로 그 절을 읽고, 옛 제안에서 맞는 것과 새로 안 것을 합쳐 proposal 을 다시 보낸다"));
             };
         } catch (ApiException ex) {
             return Part.failed(ex.code() == ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE

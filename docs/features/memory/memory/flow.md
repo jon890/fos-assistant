@@ -402,6 +402,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 - `EXTERNAL` 의 두 조건은 같은 시작 시각부터 본다. 기본 대화는 지금 Hermes session 의 첫 실행부터, 그 밖의 대화는 대화 전체다. 날이 바뀌어 새 session 이면 어제의 바깥 글과 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12, 사용자 2026-11-30)
 - 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
+- 작업 지식의 overlay 에 붙일 표시와 말로 들은 사실의 제안을 정할 때만 `task_knowledge_read` 를 무엇을 돌려줬는지로 센다(`McpCaptureJudge.siteOriginOf`, [작업 지식 설계](../task-knowledge/design.md#바깥-글을-읽었는지-세는-법)). 기억, 지식 문서, 주제 요령에서는 늘 바깥 글이다
 - 새로 만들기, 고치기, 남은 제안 받아들이기는 이번 호출의 표시를 지금 표시에 더한다. 같은 종류와 대화의 표시는 하나이고, 종류마다 최근 대화 5개까지 둔다. 합친 새 기억은 옛 기억들의 표시를 이어받는다
 - 사람이 `/memory` 에서 본문을 고치면(`PATCH /api/v1/memories/{id}`, `PUT /api/v1/memory-documents/{id}`) 비운다. 항상 넣기만 바꾸거나 보관, 되살리기를 하면 그대로다. 대화로 고치거나 되돌려도 그대로다
 - 기억 목록(`GET /api/v1/memories`)과 문서 목록(`GET /api/v1/memory-documents`)은 줄마다 `provenance` 에 표시의 종류, 때, 대화 링크를 낸다. 링크는 `memory` 의 port `ConversationRefs` 로 풀고 `chat` 이 구현한다. 요청자가 주인이고 지우지 않은 대화만 푼다. 대화 화면이 그리는 기본 대화방은 공개 식별자(`conversationId`)를, 대화 화면이 없는 지난 대화는 그 표시의 실행 번호(`executionId`)를 낸다. 남의 대화, 지운 대화, 점검 자리, 대화 밖 실행은 둘 다 비워 표시만 보인다. 한 줄만 돌려주는 응답은 링크를 풀지 않는다

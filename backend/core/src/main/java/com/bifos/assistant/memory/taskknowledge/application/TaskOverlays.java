@@ -53,7 +53,7 @@ public class TaskOverlays {
     public OverlayWriteResult write(CurrentUser user, OverlayWriteRequest request) {
         String section = TaskOverlay.sectionKey(request.section());
         String key = request.site() + "--" + section;
-        // 같은 절의 첫 overlay 두 개가 동시에 와도 하나만 만들고, 진 쪽은 지금 값을 받는다.
+        // 같은 절의 첫 overlay 두 개가 동시에 와도 하나만 만들고, 진 쪽은 먼저 읽으라는 안내를 받는다.
         limit.lockWrites(user);
         Memory current = memories.findUserDocumentId(user.id(), TASK_KNOWLEDGE, key).flatMap(memories::findByIdForUpdate)
             .filter(row -> row.status() != MemoryStatus.FORGOTTEN && row.retrieval() != MemoryRetrieval.ARCHIVE).orElse(null);
@@ -71,7 +71,7 @@ public class TaskOverlays {
         TaskOverlay overlay = TaskOverlayRules.normalize(request.overlay().lines());
         Optional<String> problem = rules.problem(overlay, target.map(Playbook.Section::body).orElse(""));
         if (problem.isPresent()) {
-            return new OverlayWriteResult(Outcome.INVALID, problem.get(), null);
+            return new OverlayWriteResult(Outcome.INVALID, problem.get());
         }
         String content = overlay.markdown();
         if (current != null) {
@@ -81,10 +81,10 @@ public class TaskOverlays {
             PersonalOverlay saved = view(current, request.visible());
             if (request.expectedRevision() == null || request.expectedRevision() != current.revision()
                 || !request.readRefs().contains(saved.ref() + "@" + saved.version())) {
-                return new OverlayWriteResult(Outcome.READ_FIRST, null, saved);
+                return OverlayWriteResult.of(Outcome.READ_FIRST);
             }
         } else if (request.expectedRevision() != null) {
-            return new OverlayWriteResult(Outcome.READ_FIRST, null, null);
+            return OverlayWriteResult.of(Outcome.READ_FIRST);
         }
         if (archive) {
             return archive(user, request, current);
@@ -160,6 +160,6 @@ public class TaskOverlays {
         String section = TaskKnowledge.sectionOf(item);
         Optional<Playbook.Section> target = now.flatMap(site -> site.playbook().overlaySection(section));
         return new PersonalOverlay(item.id(), item.revision(), section, target.map(Playbook.Section::title).orElse(item.title()), item.content(),
-            now.isEmpty() || target.isPresent());
+            !item.provenance().isEmpty(), now.isEmpty() || target.isPresent());
     }
 }

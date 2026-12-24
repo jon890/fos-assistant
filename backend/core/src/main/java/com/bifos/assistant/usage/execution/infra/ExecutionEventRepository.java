@@ -184,6 +184,16 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
         @Param("internalTools") Collection<String> internalTools);
 
 
+    /** 그 대화에서 그 시각 뒤에 시작한 실행이 그 도구를 시작한 사건이다. 같은 호출 id 가 겹쳐도 사건마다 한 줄이다. */
+    @Query("""
+            select event from ExecutionEvent event, AgentExecution e
+            where event.executionId = e.id and e.conversationId = :conversationId and e.startedAt >= :since
+                and event.eventType = 'TOOL_STARTED' and event.toolName = :toolName
+            """)
+    List<ExecutionEvent> toolStartsInConversation(
+        @Param("conversationId") Long conversationId, @Param("since") Instant since, @Param("toolName") String toolName);
+
+
     /**
      * 그 대화의 실행이 낳은 자식 가운데 아직 사용량 작업 줄이 없는 것이 있는가. {@link #findUnscheduledChildren} 과 같은 조건을 그
      * 대화로 한정한다. 작업 줄이 생기기 전에 Hermes session 을 지우면 자식 사용량을 읽지 못한다.

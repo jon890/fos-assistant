@@ -1,15 +1,14 @@
 package com.bifos.assistant.memory.taskknowledge.application.dto;
 
 /**
- * overlay 저장 결과다.
+ * overlay 저장 결과다. 저장돼 있던 줄은 담지 않는다. 그 글은 읽기 도구로만 나간다.
  *
  * @param problem {@link Outcome#INVALID} 의 걸린 줄과 까닭
- * @param current {@link Outcome#READ_FIRST} 일 때 지금 저장된 overlay. 그사이 없어졌으면 null 이다
  */
-public record OverlayWriteResult(Outcome outcome, String problem, PersonalOverlay current) {
+public record OverlayWriteResult(Outcome outcome, String problem) {
 
     public static OverlayWriteResult of(Outcome outcome) {
-        return new OverlayWriteResult(outcome, null, null);
+        return new OverlayWriteResult(outcome, null);
     }
 
 
@@ -22,7 +21,7 @@ public record OverlayWriteResult(Outcome outcome, String problem, PersonalOverla
         INVALID,
         /** 그 실행에 보이는 절이 아니다. */
         UNKNOWN_SECTION,
-        /** 지금 overlay 를 읽지 않고 고치려 했거나 읽은 뒤 바뀌었다. */
+        /** 지금 overlay 를 읽지 않고 고치려 했거나 읽은 뒤 바뀌었거나 없어졌다. */
         READ_FIRST,
         /** 사용자가 방금 지워 되돌리기를 기다린다. */
         FORGOTTEN

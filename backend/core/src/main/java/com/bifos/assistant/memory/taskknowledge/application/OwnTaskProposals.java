@@ -72,7 +72,7 @@ public class OwnTaskProposals {
 
 
     static PendingProposal pending(Memory row) {
-        return new PendingProposal(row.id(), row.revision(), row.taskProposal().section(), row.content());
+        return new PendingProposal(row.id(), row.revision(), row.taskProposal().section(), row.content(), row.taskProposal().heard());
     }
 
 

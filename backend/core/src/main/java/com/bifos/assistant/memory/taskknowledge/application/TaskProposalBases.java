@@ -12,6 +12,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -39,20 +40,26 @@ class TaskProposalBases {
 
 
     /**
-     * 같은 실행 트리가 마지막으로 읽은 버전의 절에서 지문을 낸다. 읽은 기록이 없으면 지금 본문을 쓴다. 읽는 사이 관리자가 고친 절에 옛 제안이 붙지 않게 하려는
-     * 것이다.
+     * 같은 실행 트리가 마지막으로 읽은 버전의 절이다. 읽은 기록이 없으면 비어 있다. 읽는 사이 관리자가 고친 절에 옛 제안이 붙지 않게 하려는 것이다.
+     *
+     * @param current 지금 공용 절 본문의 지문. 절이 없으면 null 이다
      */
-    String of(Set<String> readRefs, String site, String section, Optional<PlaybookSite> now) {
+    Optional<SectionRead> lastRead(Set<String> readRefs, String site, String section, String current) {
         String wanted = PlaybookFormat.common(site) ? PlaybookFormat.ALL : section;
-        return readRefs.stream().map(PlaybookReadRef::parse).flatMap(Optional::stream)
-            .filter(PlaybookReadRef::isFile).filter(ref -> wanted.equals(ref.section()))
-            .sorted(Comparator.comparingInt((PlaybookReadRef ref) -> Integer.parseInt(ref.version())).reversed())
-            .map(ref -> read(ref, site, section)).flatMap(Optional::stream).findFirst()
-            .orElseGet(() -> current(now, section));
+        List<PlaybookReadRef> refs = readRefs.stream().map(PlaybookReadRef::parse).flatMap(Optional::stream).filter(PlaybookReadRef::isFile)
+            .sorted(Comparator.comparingInt((PlaybookReadRef ref) -> Integer.parseInt(ref.version())).reversed()).toList();
+        Optional<SectionRead> body = refs.stream().filter(ref -> wanted.equals(ref.section()))
+            .map(ref -> read(ref, site, section)).flatMap(Optional::stream).findFirst();
+        if (body.isPresent() || current != null) {
+            return body;
+        }
+        // 지금 없는 절은 본문을 읽을 수 없다. 절 목록에서 없는 것을 봤으면 빈 절을 읽은 것이다.
+        return refs.stream().filter(PlaybookReadRef::isIndex).map(ref -> read(ref, site, section)).flatMap(Optional::stream).findFirst()
+            .filter(read -> read.base() == null);
     }
 
 
-    private Optional<String> read(PlaybookReadRef ref, String site, String section) {
+    private Optional<SectionRead> read(PlaybookReadRef ref, String site, String section) {
         Memory file = entries.publicFile(ref.fileId()).filter(row -> site.equals(PlaybookFormat.siteOf(row.documentKey()))).orElse(null);
         if (file == null) {
             return Optional.empty();
@@ -60,6 +67,16 @@ class TaskProposalBases {
         int version = Integer.parseInt(ref.version());
         Optional<String> content = file.revision() == version ? Optional.of(file.content())
             : revisions.findById(new MemoryRevisionId(file.id(), version)).map(MemoryRevision::content);
-        return content.flatMap(source -> PlaybookFormat.sectionBody(site, PlaybookFormat.pathOf(file.documentKey()), source, section)).map(Sha256::hex);
+        return content.map(source -> new SectionRead(
+            PlaybookFormat.sectionBody(site, PlaybookFormat.pathOf(file.documentKey()), source, section).map(Sha256::hex).orElse(null)));
+    }
+
+
+    /**
+     * 실행 트리가 읽은 절이다.
+     *
+     * @param base 읽은 본문의 지문. 읽을 때 그 절이 없었으면 null 이다
+     */
+    record SectionRead(String base) {
     }
 }
