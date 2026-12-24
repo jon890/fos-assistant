@@ -80,13 +80,6 @@ public class MemoryService {
     }
 
 
-    /** 요청자가 주인인 USER 범위의 기억 항목 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. 지식 문서 제안은 화면 목록에서 검토한다. */
-    public List<Memory> proposalsOf(CurrentUser user) {
-        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.PROPOSED)
-            .stream().filter(memory -> memory.entryType() == MemoryEntryType.MEMORY).toList();
-    }
-
-
     /** 번호로 문서 하나를 읽는다. 없는 문서와 남의 문서와 문서가 아닌 항목은 같은 MEMORY_NOT_FOUND 다. */
     public Memory documentFor(CurrentUser user, Long id) {
         return requireOwnDocument(user, memories.findById(id).orElseThrow(MemoryService::notFound));
@@ -252,7 +245,7 @@ public class MemoryService {
         }
         Memory created = Memory.accepted(scope, user.id(), null, title, content, placement, user.id(), clock.instant());
         // 화면에는 요약 칸이 없다(PR2 전). 이관과 같은 규칙으로 짧은 개인 사실은 본문을 요약으로 둔다
-        return texts.insert(created.fillSummary(MemorySummaryBackfill.ruleSummary(created, content, retrieval), null));
+        return texts.insert(created.fillSummary(MemorySummaryRule.summaryOf(created, content, retrieval)));
     }
 
 
@@ -305,14 +298,14 @@ public class MemoryService {
 
 
     /**
-     * 이 화면은 요약 칸이 없다(PR2 전). 본문이 바뀌면 요약을 이관과 같은 규칙으로 다시 정한다. 짧은 본문은 새 본문이 요약이고 아니면 비운다. 비서가 쓴 요약도
+     * 이 화면은 요약 칸이 없다(PR2 전). 본문이 바뀌면 요약을 {@link MemorySummaryRule} 로 다시 정한다. 짧은 본문은 새 본문이 요약이고 아니면 비운다. 비서가 쓴 요약도
      * 덮는다. 화면에서 고친 사실이 옛 요약으로 매 실행에 남지 않게 한다(설계 DECISION8). 본문이 그대로면 요약도 그대로다.
      */
     private static String screenSummary(Memory memory, String content, MemoryRetrieval retrieval) {
         if (content.equals(memory.content()) && memory.storedSummary() != null) {
             return memory.summary();
         }
-        return MemorySummaryBackfill.ruleSummary(memory, content, retrieval);
+        return MemorySummaryRule.summaryOf(memory, content, retrieval);
     }
 
 

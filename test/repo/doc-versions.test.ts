@@ -87,10 +87,7 @@ test("버전 표기를 잡고 예외 표기와 코드 펜스는 건너뛴다", (
   );
   assert.equal(isTarget("docs/features/chat/chat/design.md"), false);
   assert.equal(isTarget("docs/features/chat/chat/README.md"), true);
-  assert.equal(
-    isTarget(".github/workflows/architecture-audit-prompt.txt"),
-    true,
-  );
+  assert.equal(isTarget(".github/prompts/architecture-audit.md"), true);
 });
 
 test("지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않는다", () => {

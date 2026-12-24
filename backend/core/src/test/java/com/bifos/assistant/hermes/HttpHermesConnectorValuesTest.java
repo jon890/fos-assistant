@@ -1,12 +1,10 @@
 package com.bifos.assistant.hermes;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -14,15 +12,8 @@ import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
-import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Exported;
-import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.ExportedOAuth;
-import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
-import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.PurgeBlocked;
-import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Purged;
-import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Source;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
-import com.bifos.assistant.hermes.infra.HttpHermesConnectorSecretsClient;
 import com.bifos.assistant.hermes.infra.HttpHermesEventFeedClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import java.nio.file.Path;
@@ -36,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -179,65 +169,6 @@ class HttpHermesConnectorValuesTest {
             .andRespond(withSuccess("{\"ok\":true,\"items\":[],\"truncated\":false}", MediaType.APPLICATION_JSON));
 
         assertThat(feed.listEvents(DEMO, PROFILE, Instant.EPOCH).error()).isNull();
-        server.verify();
-    }
-
-
-    @Test
-    @DisplayName("옮기기의 export 는 값의 출처를 읽고, purge 는 profile 마다 재시작 필요를 읽으며 409 는 바꾸지 못한 것이다")
-    void secretsExportAndPurge() {
-        HttpHermesConnectorSecretsClient secrets = new HttpHermesConnectorSecretsClient(PROPERTIES);
-        ReflectionTestUtils.setField(secrets, "client", rest);
-        server.expect(requestTo(BASE + "/api/connector-secrets/export"))
-            .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"profiles\":[\"p1\"]}", true))
-            .andRespond(withSuccess("{\"source\":\"vault\",\"values\":{\"token\":\"" + SECRET + "\"}}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-secrets/export"))
-            .andRespond(withSuccess("{\"source\":\"unreadable\"}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-secrets/purge"))
-            .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"values_url\":\"https://cp.example.test/v\","
-                + "\"profiles\":[\"p1\"]}", true))
-            .andRespond(withSuccess("{\"ok\":true,\"profiles\":[{\"profile\":\"p1\",\"restart_required\":true}]}",
-                MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-secrets/purge")).andRespond(withStatus(HttpStatus.CONFLICT));
-        server.expect(requestTo(BASE + "/api/connector-secrets/export"))
-            .andRespond(withSuccess("{\"source\":\"none\",\"oauth\":{\"provider\":\"github\",\"refresh_token\":\"" + SECRET
-                + "\",\"granted_scopes\":[\"repo\"]}}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-secrets/export"))
-            .andRespond(withSuccess("{\"source\":\"none\",\"oauth\":{\"provider\":\"github\",\"granted_scopes\":[]}}",
-                MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-secrets/purge"))
-            .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"values_url\":\"https://cp.example.test/v\","
-                + "\"profiles\":[]}", true))
-            .andRespond(withSuccess("{\"ok\":true,\"profiles\":[]}", MediaType.APPLICATION_JSON));
-
-        Exported exported = secrets.export("c1", DEMO, List.of("p1"));
-        assertThat(exported.source()).isEqualTo(Source.VAULT);
-        assertThat(exported.values()).isEqualTo(Map.of("token", SECRET));
-        assertThat(exported.toString()).doesNotContain(SECRET);
-        assertThat(secrets.export("c1", DEMO, List.of("p1"))).isEqualTo(new Exported(Source.UNREADABLE, null));
-        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"))).containsExactly(new Purged("p1", true));
-        assertThatThrownBy(() -> secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1")))
-            .isInstanceOf(PurgeBlocked.class);
-        // 단추 연결은 보관 파일이 없어도 OAuth 파일의 refresh token 을 준다. 모양이 틀리면 원문 없는 실패다.
-        Exported oauth = secrets.export("c1", DEMO, List.of());
-        assertThat(oauth.source()).isEqualTo(Source.NONE);
-        assertThat(oauth.oauth()).isEqualTo(new ExportedOAuth("github", SECRET, List.of("repo")));
-        assertThat(oauth.toString() + oauth.oauth()).doesNotContain(SECRET);
-        assertThatThrownBy(() -> secrets.export("c1", DEMO, List.of())).isInstanceOf(DashboardCallFailed.class);
-        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of())).isEmpty();
-        server.verify();
-        server.reset();
-        // 원격 purge 는 profile 마다의 중계 주소를 보내고 값 받기 주소를 보내지 않는다.
-        server.expect(requestTo(BASE + "/api/connector-secrets/purge"))
-            .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"relay_urls\":{\"p1\":\"https://cp.example.test/r1\"},"
-                + "\"profiles\":[\"p1\"]}", true))
-            .andRespond(withSuccess("{\"ok\":true,\"profiles\":[{\"profile\":\"p1\",\"restart_required\":true}]}",
-                MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-secrets/purge")).andRespond(withStatus(HttpStatus.CONFLICT));
-        assertThat(secrets.purgeRemote("c1", DEMO, Map.of("p1", "https://cp.example.test/r1"), List.of("p1")))
-            .containsExactly(new Purged("p1", true));
-        assertThatThrownBy(() -> secrets.purgeRemote("c1", DEMO, Map.of("p1", "https://cp.example.test/r1"), List.of("p1")))
-            .isInstanceOf(PurgeBlocked.class);
         server.verify();
     }
 

@@ -434,18 +434,33 @@ export function stackImages(values: Record<string, string>) {
 
 export type LocalImage = { name: string; created: number };
 
-/** 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것을 뺀 나머지다. */
+/** `stackImages` 가 지은 이름에서 그 이미지를 만들 때 쓴 바탕 이미지의 이름을 꺼낸다. 바탕이 없으면 빈 배열이다. */
+function baseImage(name: string): string[] {
+  const hermes = /^fos-local-hermes:([^-]+)-/.exec(name);
+  if (hermes) return [`fos-local-hermes-base:${hermes[1]}`];
+  const browser = /^(fos-local-browser:.+)-u\d+$/.exec(name);
+  return browser ? [browser[1]] : [];
+}
+
+/**
+ * 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것, 그 둘의 바탕 이미지를 뺀 나머지다.
+ * 바탕은 컨테이너가 직접 쓰지 않지만, 없으면 그 슬롯의 다음 `up` 이 다시 만든다. hermes-base 는 5~9분이 걸린다.
+ */
 export function staleImages(images: LocalImage[], used: string[]): string[] {
-  return Object.entries(KEPT_IMAGES).flatMap(([kind, keep]) =>
-    images
+  const kinds = Object.entries(KEPT_IMAGES).map(([kind, keep]) => {
+    const names = images
       .filter(
         ({ name }) => name.startsWith(`${kind}:`) && !name.endsWith(":<none>"),
       )
       .sort((a, b) => b.created - a.created)
-      .slice(keep)
-      .map(({ name }) => name)
-      .filter((name) => !used.includes(name)),
-  );
+      .map(({ name }) => name);
+    return { recent: names.slice(0, keep), old: names.slice(keep) };
+  });
+  const kept = [...used, ...kinds.flatMap(({ recent }) => recent)];
+  const keptOrBase = new Set([...kept, ...kept.flatMap(baseImage)]);
+  return kinds
+    .flatMap(({ old }) => old)
+    .filter((name) => !keptOrBase.has(name));
 }
 
 /** compose.env 를 적고 이 시간이 지나지 않은 슬롯은 아직 `up` 이 도는 중일 수 있다고 본다. 첫 빌드 30분과 빌드 차례를 기다리는 시간보다 넉넉하게 둔다. */
@@ -784,8 +799,7 @@ const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n
 
 /**
  * root 설정에 model 절이 없으면 운영과 같은 Codex 기본값을 앞에 더한다. 이미 있으면 건드리지 않는다.
- * 새 profile 은 root 의 model 절을 물려받는다. 없으면 profile 이 provider 없이 만들어져 실행마다
- * "Hermes is not connected to any AI provider" 로 끝난다(이 절이 생기기 전에 만든 데이터 자리가 그랬다).
+ * 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 기본 모델을 쓴다. root 자신의 실행이 이 절을 쓴다.
  */
 export function withRootModel(text: string): string {
   return /^model:/m.test(text) ? text : ROOT_MODEL + text;
@@ -1338,7 +1352,7 @@ export function envText(values: Record<string, string>): string {
  * 에이전트 profile 하나의 agent.log 에서 Control Plane MCP(fos-assistant) 연결의 마지막 상태를 읽는다.
  * 쉬게 두는 줄은 "parking" 을 쓰고, 다시 붙은 줄은 "revived", 붙은 줄은 "(<전송>): registered N tool(s)" 다.
  * 0개로 붙은 줄과 연결 실패 줄은 붙지 않은 것이다. 기록에 그 서버 줄이 없으면 unknown 이다.
- * 로그 문구는 hermes/tests/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
+ * 로그 문구는 hermes/tests/contract/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
  */
 export function fosMcpState(log: string): "connected" | "down" | "unknown" {
   let state: "connected" | "down" | "unknown" = "unknown";

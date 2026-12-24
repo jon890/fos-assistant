@@ -109,8 +109,8 @@ flowchart TD
 | 기억에서 꺼내기 | 구현했다. 모든 살펴보기의 입력에 싣는다 |
 | 도구 호출 | 살펴보기를 시작한 계기로 판정한다. 일반 플러그인 쓰기를 허용한 호출은 작업 기록에 남긴다 |
 | 제안 저장 | 구현했다. 결과 블록의 `suggestions` 를 `follow_up` 의 `PROPOSED` 줄로 저장한다. 깨우기 지시(`ProactiveCheckInstructions.COMMON_RULES`)가 이 배열을 알린다. 아래 「제안 저장」 이다 |
-| 제안 카드 | 구현했다. "내 차례" 의 "먼저 다룰 문제" 자리를 제안 카드가 대신한다. `SuggestionCandidates` 가 만료되지 않은 `PROPOSED` 줄을 낸다([attention.md](../attention/flow.md) 의 "후보와 trigger") |
-| 반응을 신호로 | 아직 만들지 않았다. 지금은 판단 피드백 사건이다. 지금 화면의 노출, 열기, 숨김, 미루기, 복원은 이 반응 기록에 남는다([attention.md](../attention/flow.md) 의 "저장"). 반응을 기억 정비의 신호로 읽는 일은 아직 없다 |
+| 제안 카드 | 구현했다. 만료되지 않은 `PROPOSED` 줄을 기본 대화의 제안 카드로 보인다([지금 화면과 알림, 할 일](../attention/flow.md) 의 "할 일") |
+| 반응을 신호로 | 아직 만들지 않았다. 지금은 판단 피드백 사건이다. 반응을 기억 정비의 신호로 읽는 일은 아직 없다 |
 
 바뀌지 않아야 하는 경계는 판단 로직이 아니라 계약 테스트가 지킨다.
 
@@ -402,7 +402,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 사용자에게 보인 제안에 사용자가 어떻게 반응했고 실행이 어떻게 끝났는지를 남긴다.
 결정은 [ADR-20261007 / decision-feedback](../../../../backend/docs/adr/ADR-20261007-decision-feedback.md)에, 저장 모델은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 에 있다.
-이 기록은 개인화 모델이 아니다. Memory, 할 일의 억제 규칙, 지금 화면의 판정을 바꾸지 않는다.
+이 기록은 개인화 모델이 아니다. Memory 와 할 일의 억제 규칙을 바꾸지 않는다.
 사건은 `origin_execution_id` 가 살펴보기의 `root_execution_id` 와 같은지로 상황에 이어진다. 살펴보기 번호를 직접 담던 `source_check_id` 칸은 읽는 곳이 없어 지웠다.
 
 ### 사건
@@ -411,7 +411,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 "참고한 기억" 의 단추 사건은 [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "참고한 기억의 단추" 가 갖는다. 기억 내용을 바꾸지 않고 반응 읽기에도 들지 않는다.
 각 도메인 서비스가 동작을 마친 자리에서 `DecisionFeedbackRecorder.record` 를 부른다. `feedback` 은 부르는 쪽을 모른다.
 무응답은 사건이 아니라 `SURFACED` 뒤에 사용자 사건이 없다는 사실로 읽는다. 승인 줄의 만료, 결과를 모르는 실행, 보고 열기도 사건이 아니다.
-사용자가 직접 더한 할 일과 사람이 고르는 지금 화면의 `FOLLOW_UP_OPEN` 항목은 제안이 아니라 사건을 남기지 않는다.
+사용자가 직접 더한 할 일은 제안이 아니라 사건을 남기지 않는다.
 보고를 남기지 않은 살펴보기는 침묵이다. 사건이 아니라 상황의 `reportSurfaced = false` 로 읽는다.
 
 `DecisionFeedbackRecorder.record` 는 부르는 쪽이 커밋한 뒤 새 트랜잭션으로 넣으므로 되돌려진 동작의 사건은 남지 않는다. 실패해도 부르는 쪽으로 던지지 않는다.
