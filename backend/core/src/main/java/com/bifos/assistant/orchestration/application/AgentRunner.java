@@ -42,6 +42,7 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -123,7 +124,7 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false));
+            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false, false));
     }
 
 
@@ -177,10 +178,12 @@ public class AgentRunner {
             started = modelExecutionStart.start(user, agent,
                 current -> resolveModel(user, conversation, current, parentExecutionId, tier, unattended),
                 (current, resolved) -> new ChildStart(current, startExecution(
-                    user, conversation, current, parentExecutionId, rootExecutionId, snapshot,
+                    user, conversation, current, parentExecutionId, rootExecutionId,
+                    snapshot.withQuotaScope(resolved.quotaScope(known.evaluation())),
                     resolved.choice(), runSession.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt, resumedGrandchildOf)));
         } catch (ModelResolutionFailure failure) {
-            AgentExecution execution = startExecution(user, conversation, agent, parentExecutionId, rootExecutionId, snapshot,
+            AgentExecution execution = startExecution(user, conversation, agent, parentExecutionId, rootExecutionId,
+                snapshot.withQuotaScope(known.evaluation() ? QuotaScope.EVALUATION : null),
                 ModelChoice.defaults(), runSession.correlationSessionId(), delegationKey, null, requestReceivedAt, resumedGrandchildOf);
             onStarted.accept(execution);
             return fail(childRunEvents.unobserved(execution), execution, failure.failure());

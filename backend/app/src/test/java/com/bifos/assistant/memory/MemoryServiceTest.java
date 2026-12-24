@@ -199,7 +199,7 @@ class MemoryServiceTest {
     @DisplayName("저장소도 동시에 들어온 중복 공용 제안을 막는다")
     void repositoryAlsoBlocksConcurrentDuplicateProposals() {
         String key = "a".repeat(64);
-        TaskProposal proposal = new TaskProposal(TaskProposal.Kind.FIX, "example.com", null, "제안", List.of(), null, false, null, false);
+        TaskProposal proposal = TaskProposal.of(TaskProposal.Kind.FIX, "example.com", null, "제안", false);
         repository.saveAndFlush(Memory.proposedForService(proposal, "내용", key, NOW));
 
         assertThatThrownBy(() -> repository.saveAndFlush(Memory.proposedForService(proposal, "내용", key, NOW)))

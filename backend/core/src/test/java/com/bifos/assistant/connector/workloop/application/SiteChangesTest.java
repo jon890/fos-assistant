@@ -21,8 +21,6 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
-import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.workloop.infra.SiteChangeRepository;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeView;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -74,7 +72,7 @@ class SiteChangesTest {
             mock(ConnectorHandoffs.class), mock(AppUserRepository.class), runs, mock(ConversationAccess.class),
             new CardPlaceMessages(mock(ChatMessageRepository.class), runs, new ExecutionAgentQuery(runs)), mock(ConversationEntry.class),
             mock(ObjectProvider.class), mock(TransactionTemplate.class),
-            LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)), Clock.systemUTC(), mock(UserBrowserRepository.class),
+            Clock.systemUTC(), mock(UserBrowserRepository.class),
             new ReloginGate(), mock(Subtasks.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -128,7 +126,7 @@ class SiteChangesTest {
         }).when(transactions).executeWithoutResult(any());
         var service = new SiteChanges(mock(ConnectorActionRepository.class), cards, mock(ConnectorActionBodies.class),
             mock(ConnectorHandoffs.class), users, runs, mock(ConversationAccess.class), mock(CardPlaceMessages.class), mock(ConversationEntry.class),
-            provider, transactions, LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)), Clock.systemUTC(), mock(UserBrowserRepository.class),
+            provider, transactions, Clock.systemUTC(), mock(UserBrowserRepository.class),
             new ReloginGate(), mock(Subtasks.class));
         var card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(12L);

@@ -293,7 +293,8 @@ class EvalRunner {
             usage = !duringRejected || driver.awaitStopped(conversationId) ? usageReader.read(opened.setupIds(), conversationId) : null;
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
-            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
+            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage,
+                executionId -> observer.answerMissing(evaluation, conversationId, executionId));
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;

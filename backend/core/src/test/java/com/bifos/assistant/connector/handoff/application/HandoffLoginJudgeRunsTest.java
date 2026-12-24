@@ -97,7 +97,7 @@ class HandoffLoginJudgeRunsTest {
         when(users.findById(USER)).thenReturn(Optional.of(user));
         when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq("personal-provider"), eq(ModelTier.INSTANT)))
             .thenReturn(new ResolvedModelTier(CHOICE, ModelTier.INSTANT));
-        when(recorder.startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin))).thenReturn(judge);
+        when(recorder.startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin), any())).thenReturn(judge);
         when(judge.id()).thenReturn(90L);
         when(judge.userId()).thenReturn(USER);
         when(judge.hermesSessionId()).thenReturn("login-judge-x");
@@ -112,7 +112,7 @@ class HandoffLoginJudgeRunsTest {
         ModelChoice personal = ModelChoice.of("personal-provider", "personal-fast", null);
         when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq("personal-provider"), eq(ModelTier.INSTANT)))
             .thenReturn(new ResolvedModelTier(personal, ModelTier.INSTANT, "personal"));
-        when(recorder.startJudgment(any(), eq(agent), eq(personal), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin)))
+        when(recorder.startJudgment(any(), eq(agent), eq(personal), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin), any()))
             .thenReturn(judge);
         RunResult result = mock(RunResult.class);
         when(result.succeeded()).thenReturn(true);
@@ -140,7 +140,7 @@ class HandoffLoginJudgeRunsTest {
 
         assertThat(answer).contains("{\"login\": true}");
         ArgumentCaptor<String> session = ArgumentCaptor.forClass(String.class);
-        verify(recorder).startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), session.capture(), eq(ExecutionAdmission.CHILD), eq(origin));
+        verify(recorder).startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), session.capture(), eq(ExecutionAdmission.CHILD), eq(origin), any());
         assertThat(session.getValue()).startsWith("login-judge-");
         InOrder order = inOrder(judges, runtime);
         order.verify(judges).markJudge(90L);
@@ -186,7 +186,7 @@ class HandoffLoginJudgeRunsTest {
     @Test
     @DisplayName("사용자 실행 한도에 닿으면 실행을 보내지 않고 빈 값이다")
     void userBusyIsEmpty() {
-        when(recorder.startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin)))
+        when(recorder.startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin), any()))
             .thenThrow(new ApiException(ErrorCode.USER_BUSY, "busy"));
 
         assertThat(runs.run(request(false))).isEmpty();
@@ -205,7 +205,7 @@ class HandoffLoginJudgeRunsTest {
         when(agent.runtimeTarget()).thenReturn(new RuntimeTarget(RuntimeKind.ACP, "acp", "dad"));
         assertThat(runs.run(request(false))).isEmpty();
 
-        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin));
+        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin), any());
     }
 
 
@@ -216,7 +216,7 @@ class HandoffLoginJudgeRunsTest {
 
         assertThat(runs.run(request(true))).isEmpty();
         verify(runtime, never()).submit(any());
-        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(), any());
+        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(), any(), any());
     }
 
 

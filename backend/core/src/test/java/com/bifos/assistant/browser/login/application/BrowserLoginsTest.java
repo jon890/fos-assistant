@@ -135,17 +135,14 @@ class BrowserLoginsTest {
 
     /** 받은 대역으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved) {
-        return cards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
+        return cards(driver, saved, Clock.systemUTC());
     }
 
 
     /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
-    static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, LoginWaits waits) {
-        return new LoginCards(driver, saved, waits);
+    static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, Clock clock) {
+        return new LoginCards(driver, saved, clock);
     }
-
-
-    private LoginWaits waits;
 
 
     @BeforeEach
@@ -153,8 +150,7 @@ class BrowserLoginsTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        waits = new LoginWaits(driver, clock);
-        LoginCards cards = cards(driver, saved, waits);
+        LoginCards cards = cards(driver, saved, clock);
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, keepRecords, cards, passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
@@ -341,31 +337,6 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("열린 카드를 이어받아 기다리던 다른 탭도 로그인을 마치면 그 주소에 그대로 있을 때만 새로 고친다")
-    void waitingTabsAreReloadedAfterFinish() {
-        UUID key = UUID.randomUUID();
-        LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
-        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(fromStuck));
-        when(driver.inspect(browser(OWNER), "WAIT")).thenReturn(Optional.of(form(LOGIN, 1, "username")));
-        when(driver.inspect(browser(OWNER), "MOVED")).thenReturn(Optional.of(form(LOGIN, 1, "username")),
-            Optional.of(form("https://order.naver.com/checkout", 1, "text")));
-        waits.waitOn(browser(OWNER), "naver.com", "WAIT");
-        waits.waitOn(browser(OWNER), "naver.com", "MOVED");
-        waits.waitOn(browser(OWNER), "naver.com", STUCK);
-        LoginValues filled = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(fromStuck), any(), eq(filled), any()))
-            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
-
-        assertThat(CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, filled)).step()).isEqualTo(LoginStep.DONE);
-
-        verify(driver).reload(browser(OWNER), "WAIT");
-        verify(driver, never()).reload(browser(OWNER), "MOVED");
-        verify(driver).resumeWork(browser(OWNER), fromStuck);
-        verify(driver, never()).reload(browser(OWNER), STUCK);
-    }
-
-
-    @Test
     @DisplayName("작업 주소로 돌아가지 못해도 끝을 뒤집지 않고 저장한 뒤 로그인 탭을 닫는다")
     void workFailureStillFinishes() {
         UUID key = UUID.randomUUID();
@@ -451,15 +422,15 @@ class BrowserLoginsTest {
             .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, done, logins.submit(browser(OWNER), done, STUCK, values("username", USER, "password", SECRET)));
 
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER), done)).isTrue();
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER + 1), done)).as("다른 사용자").isFalse();
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER), UUID.randomUUID())).as("진행 기록 없음").isFalse();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER), done)).isTrue();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER + 1), done)).as("다른 사용자").isFalse();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER), UUID.randomUUID())).as("진행 기록 없음").isFalse();
 
         UUID settled = UUID.randomUUID();
         when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any()))
             .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, settled, logins.submit(browser(OWNER), settled, STUCK, values("username", USER, "password", SECRET)));
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER), settled)).as("휴대폰 승인 기다림").isFalse();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER), settled)).as("휴대폰 승인 기다림").isFalse();
     }
 
 
@@ -960,7 +931,7 @@ class BrowserLoginsTest {
 
         LoginCardState refused = logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET).shownOn("example.com"));
 
-        assertThat(refused).as("같은 칸에 까닭만 더한다").isEqualTo(asked.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
+        assertThat(refused).as("같은 칸에 까닭만 더한다").isEqualTo(asked.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED, "naver.com"));
         assertThat(savedValues).isEmpty();
         assertThat(logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET).shownOn("naver.com")).notice()).isEqualTo("saved");
     }
@@ -1363,6 +1334,23 @@ class BrowserLoginsTest {
         judgedNext(key, 6, AUTO_ANSWER);
 
         verify(elements).attempt(eq(browser(OWNER)), eq(tab), any(), eq(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")));
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면에서 접힌 간편 로그인을 펼쳤는데 화면 지문이 그대로여도, 「다 했어요」 를 누를 때마다 앞 판단을 쓰지 않고 새로 판단한다")
+    void doneJudgesAgainWithSamePrint() {
+        UUID key = screenHeldEntry();
+        nextScreen(5, "{\"login\": true, \"stage\": \"human\"}");
+        logins.done(browser(OWNER), key);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        int before = judge.runs.size();
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}]}");
+
+        LoginCardState opened = logins.done(browser(OWNER), key);
+
+        assertThat(judge.runs).as("돌려받은 화면을 한 번만 새로 판단한다").hasSize(before + 1);
+        assertThat(opened.choices()).singleElement().satisfies(choice -> assertThat(choice.label()).isEqualTo("다음에 하기"));
     }
 
 
