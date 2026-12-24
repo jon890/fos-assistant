@@ -75,7 +75,7 @@ public class MemoryTexts implements MemoryTextOpener {
      * 그 자리의 제목과 본문, 요약을 암호화한다.
      *
      * @param where 암호문이 놓일 줄. 기억 번호와 범위, 주인만 쓴다
-     * @param summary 요약. null 이면 이관 전 줄이라 암호문도 null 로 둔다
+     * @param summary 요약. null 이면 요약을 정한 적이 없는 줄이라 암호문도 null 로 둔다
      * @return 암호화가 꺼져 있으면 빈 값이다. 부르는 쪽은 평문으로 둔다
      * @throws ApiException 데이터 key 를 풀지 못할 때. MEMORY_ENCRYPTION_UNAVAILABLE
      */
@@ -95,21 +95,6 @@ public class MemoryTexts implements MemoryTextOpener {
     }
 
 
-    /**
-     * 그 자리의 요약 하나를 암호화한다. 이관 전 줄에 요약을 처음 적을 때 쓴다.
-     *
-     * @return 암호화가 꺼져 있으면 빈 값이다. 부르는 쪽은 평문으로 둔다
-     * @throws ApiException 데이터 key 를 풀지 못할 때. MEMORY_ENCRYPTION_UNAVAILABLE
-     */
-    public Optional<String> sealSummary(StoredMemoryText where, String summary) {
-        if (!sealing()) {
-            warnPlainOnce();
-            return Optional.empty();
-        }
-        return Optional.of(sealOrReject(where, () -> cipher.seal(owner(where), aad(where, "summary"), summary)).content());
-    }
-
-
     @Override
     public Optional<MemoryText> open(StoredMemoryText stored) {
         if (stored.dataKeyId() != null) {
@@ -121,7 +106,7 @@ public class MemoryTexts implements MemoryTextOpener {
             if (content.isEmpty()) {
                 return Optional.empty();
             }
-            // 이관 전 줄은 요약이 없다. 요약을 풀지 못하면 줄 전체를 풀지 못한 것으로 본다
+            // 요약을 정한 적이 없는 줄이면 빈 글이다. 요약을 풀지 못하면 줄 전체를 풀지 못한 것으로 본다
             Optional<String> summary = stored.summary() == null
                 ? Optional.of("")
                 : cipher.open(stored.dataKeyId(), owner, aad(stored, "summary"), stored.summary());

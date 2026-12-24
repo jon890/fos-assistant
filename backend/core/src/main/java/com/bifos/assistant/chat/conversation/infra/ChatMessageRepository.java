@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat.conversation.infra;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
-import com.bifos.assistant.chat.conversation.domain.TurnTiming;
 import com.bifos.assistant.chat.conversation.domain.UserLastMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
@@ -154,10 +153,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<Long> findReplyMessageIdsSince(@Param("conversationId") Long conversationId, @Param("since") Instant since);
 
 
-    /** 그 시각까지 그 대화에 저장된 가장 최근 메시지를 읽는다. */
-    Optional<ChatMessage> findTopByConversationIdAndCreatedAtLessThanEqualOrderByIdDesc(Long conversationId, Instant createdAt);
-
-
     /** 대화에서 그 역할이 그 시각 뒤에 남긴 메시지 수. 먼저 살펴보기가 지난 살펴보기 뒤 사용자가 보낸 메시지를 센다. */
     long countByConversationIdAndRoleAndCreatedAtAfter(Long conversationId, MessageRole role, Instant after);
 
@@ -198,34 +193,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     /** 그 대화에 그 사람이 보낸 그 역할의 메시지가 {@code after} 보다 뒤에 있는가. 기억 지우기의 되돌리기 시간이 쓴다. */
     boolean existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
         Long conversationId, MessageRole role, Long senderUserId, Instant after);
-
-
-    /**
-     * 기간 안에 요청을 받은 사용자 turn 의 루트 실행에서 첫 반응 시간 집계가 쓰는 칸만 읽는다.
-     *
-     * <p>사용자 turn 인지는 그 실행의 답 메시지보다 앞선 메시지 가운데 {@code ASSISTANT} 가 아닌 가장 최근 줄의 역할로 가린다.
-     * {@code USER} 면 사용자 turn 이고 {@code SYSTEM} 이면 자동 turn 이다. 답 메시지가 없는 실행은 가릴 수 없어 빠진다.
-     */
-    @Query("""
-            select new com.bifos.assistant.chat.conversation.domain.TurnTiming(
-                e.id, e.requestReceivedAt, e.submittedAt, e.firstDeltaAt, e.modelTier)
-            from AgentExecution e, ChatMessage a
-            where a.executionId = e.id
-                and a.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT
-                and e.userId = :userId
-                and e.conversationId is not null
-                and e.parentExecutionId is null
-                and e.requestReceivedAt >= :from
-                and e.requestReceivedAt < :to
-                and (select q.role from ChatMessage q
-                        where q.id = (select max(p.id) from ChatMessage p
-                            where p.conversationId = a.conversationId
-                                and p.id < a.id
-                                and p.role <> com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT))
-                    = com.bifos.assistant.chat.conversation.domain.type.MessageRole.USER
-            """)
-    List<TurnTiming> findUserTurnTimings(
-        @Param("userId") Long userId, @Param("from") Instant from, @Param("to") Instant to);
 
 
     /**

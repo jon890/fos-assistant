@@ -8,6 +8,10 @@
 - `pr/`: PR 의 규모를 다룬다. `pr-size.yml` workflow 와 PR 작성자가 부른다. 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다. 머지 보류와 머지 판정은 orch 머지 큐가 한다.
 - `docs/`: 기능 문서 목록 도구다. `area-index.ts` 가 기능 README 에서 기능 목록과 영역 목록을 다시 만든다. 영역은 `feature-areas.json` 이 갖는다.
 
+Claude 클라우드 세션에서는 웹 의존성을 설치하면 `dev/check-local.ts --fast`, 서버 대상 테스트, Hermes Python 테스트, 미리 설치된 Chromium 을 쓰는 브라우저 테스트가 돈다. Python 테스트의 패키지는 직접 설치한다.
+Docker daemon 은 떠 있지 않다. MySQL 테스트는 `dockerd` 를 백그라운드로 띄운 뒤 돌린다.
+Maven Central 은 클라우드의 요청을 자주 제한하고, 그때 있는 파일에도 404 를 준다. 훅이 Gradle 에 공식 미러를 먼저 쓰게 하므로 `~/.gradle/init.d` 의 스크립트를 지우지 않는다.
+
 로컬 실제 검증 스택과 그 위에서 `dev/local-regress.ts` 로 돌리는 시나리오 회귀는 [로컬 실제 검증 스택 안내](../infra/local/README.md) 를 본다.
 
 새 스크립트는 누가 부르는지를 보고 위 폴더 중 하나에 둔다.

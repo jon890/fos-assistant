@@ -52,7 +52,7 @@
 - Control Plane 은 사용자 메일의 식별자와 받은 시각, 라벨을 15분마다 받는다. 그 값은 바인딩 줄의 상태(`event_watch_state`)에 겹침 구간만큼만 남고 로그에 싣지 않는다
 - 플러그인 하나가 선언만 더하면 같은 틀로 원천이 늘어난다. 대시보드 plugin 과 Control Plane 은 서비스 이름을 모른다(rule-65)
 - (2026-11-05 개정) 셸·파일·위임 도구가 켜진 메인 에이전트에서도 사건 감지를 켠다. 메일 본문의 숨은 지시가 그 도구를 부르면 호출이 거절된다. 그 대신 안전 목록 밖의 도구는 보통 대화에서도 호출마다 Control Plane 왕복이 하나 늘고, Control Plane 이 답하지 않으면 막힌다
-- Hermes 를 올릴 때 내장 도구 목록이 바뀌면 계약 테스트(`hermes/tests/test_tool_guard_contract.py`)가 실패한다. 새 도구는 안전 목록에 넣지 않는 한 사건 실행에서 막힌다
+- Hermes 를 올릴 때 내장 도구 목록이 바뀌면 계약 테스트(`hermes/tests/contract/test_tool_guard_contract.py`)가 실패한다. 새 도구는 안전 목록에 넣지 않는 한 사건 실행에서 막힌다
 
 ### 감당하는 위험
 

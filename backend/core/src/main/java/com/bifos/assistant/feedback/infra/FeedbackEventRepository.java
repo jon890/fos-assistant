@@ -73,18 +73,7 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
         @Param("keepIds") Collection<Long> keepIds);
 
 
-    /**
-     * 그 사용자의 카드마다 항목마다 마지막 제어 사건이다(숨김, 미루기, 복원). {@code (user_id, card_key, subject_key, id)} 색인을 따라
-     * 카드와 항목별 가장 큰 번호를 고른다. 번호가 가장 큰 사건이 가장 나중에 넣은 사건이다.
-     */
-    @Query("select e from FeedbackEvent e where e.id in (select max(x.id) from FeedbackEvent x"
-        + " where x.userId = :userId and x.cardKey is not null and x.eventType in :types"
-        + " group by x.cardKey, x.subjectKey)")
-    List<FeedbackEvent> findCurrentControls(
-        @Param("userId") Long userId, @Param("types") Collection<FeedbackEventType> types);
-
-
-    /** 그 사용자의 그 카드에서 그 종류의 항목마다 마지막 제어 사건이다. {@link #findCurrentControls} 를 카드 하나로 좁힌 것이다. */
+    /** 그 사용자의 그 카드에서 그 종류의 항목마다 마지막 제어 사건이다(숨김, 미루기, 복원). 번호가 가장 큰 사건이 가장 나중에 넣은 사건이다. */
     @Query("select e from FeedbackEvent e where e.id in (select max(x.id) from FeedbackEvent x"
         + " where x.userId = :userId and x.cardKey = :cardKey and x.subjectType = :subjectType and x.eventType in :types"
         + " group by x.subjectKey)")
@@ -109,16 +98,6 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
         @Param("types") Collection<FeedbackEventType> types);
 
 
-    /** 그 카드의 그 항목의 마지막 제어 사건이다. */
-    Optional<FeedbackEvent> findFirstByUserIdAndCardKeyAndSubjectKeyAndEventTypeInOrderByIdDesc(
-        Long userId, String cardKey, String subjectKey, Collection<FeedbackEventType> types);
-
-
-    /** 그 사용자의 그 항목의 그 상태에서 가장 나중에 남긴 노출 사건이다. 열기와 동작이 그때의 계기와 판정을 이어 받는다. */
-    Optional<FeedbackEvent> findFirstByUserIdAndSubjectKeyAndSubjectVersionAndEventTypeOrderByIdDesc(
-        Long userId, String subjectKey, String subjectVersion, FeedbackEventType eventType);
-
-
     boolean existsByUserIdAndEventKey(Long userId, String eventKey);
 
 
@@ -128,34 +107,6 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
     /** 그 사용자의 그 대화에 묶인 그 종류의 사건을 넣은 순서로 낸다. */
     List<FeedbackEvent> findByUserIdAndConversationIdAndSubjectTypeOrderByIdAsc(
         Long userId, Long conversationId, FeedbackSubjectType subjectType);
-
-
-    /** 그 사용자의 줄 가운데 {@code eventKeys} 에 이미 있는 열쇠다. 이미 남긴 노출을 거르는 데 쓴다. */
-    @Query("select e.eventKey from FeedbackEvent e where e.userId = :userId and e.eventKey in :eventKeys")
-    List<String> findEventKeys(@Param("userId") Long userId, @Param("eventKeys") Collection<String> eventKeys);
-
-
-    /**
-     * {@code since} 뒤의 지금 화면 지표 사건이다. 노출, 열기, 동작과, 카드가 있는 제어 사건 가운데 숨김과 미루기를 읽는다. 모든
-     * 사용자의 것이다. 지표가 센다.
-     */
-    @Query("select e from FeedbackEvent e where e.occurredAt >= :since and ("
-        + "(e.subjectType = com.bifos.assistant.feedback.domain.type.FeedbackSubjectType.ATTENTION_ITEM"
-        + " and e.eventType in :views)"
-        + " or (e.cardKey is not null and e.eventType in :controls and e.reasonCode in :reasons))")
-    List<FeedbackEvent> findAttentionMetricEvents(
-        @Param("since") Instant since,
-        @Param("views") Collection<FeedbackEventType> views,
-        @Param("controls") Collection<FeedbackEventType> controls,
-        @Param("reasons") Collection<String> reasons);
-
-
-    /** {@code before} 보다 먼저 남긴 지금 화면의 노출, 열기, 동작 사건을 지운다. 제어 사건은 지우지 않는다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("delete from FeedbackEvent e where e.subjectType = com.bifos.assistant.feedback.domain.type.FeedbackSubjectType.ATTENTION_ITEM"
-        + " and e.eventType in :views and e.occurredAt < :before")
-    int deleteAttentionViewsBefore(
-        @Param("views") Collection<FeedbackEventType> views, @Param("before") Instant before);
 
 
     /** 그 사용자의 그 종류 사건을 일어난 순서로 낸다. */
