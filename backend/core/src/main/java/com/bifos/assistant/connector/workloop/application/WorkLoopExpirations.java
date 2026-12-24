@@ -57,7 +57,7 @@ public class WorkLoopExpirations {
 
     /**
      * 카드를 띄운 뒤 그 하위 작업의 다시 찾기를 눌러 새 검색이 대신하는 카드인가. 승인 줄과 결제 묶음의 카드는 아니다. 다른 하위 작업의 줄에
-     * 이 카드를 기다린다고 적혀 있어도 아니다. 자기 넘기기로 따라가는 하위 작업은 보지 않는다. 앞 카드가 닫히면 그 넘기기가 보통 로그인 카드가 된다.
+     * 이 카드를 기다린다고 적혀 있어도 아니다.
      */
     public boolean retried(ConnectorAction action) {
         Long id = executions.findSubtaskId(action.originExecutionId());

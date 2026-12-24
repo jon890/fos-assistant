@@ -7,11 +7,13 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.orchestration.application.ChildExecutionRunner;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
@@ -29,14 +31,21 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,6 +89,15 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
     @Autowired
     TextCipher cipher;
+
+    @Autowired
+    ChildExecutionRunner childRunner;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ConversationRepository conversations;
 
     private CurrentUser user;
     private Agent primary;
@@ -355,6 +373,60 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(last.trigger()).isEqualTo(CheckTrigger.MANUAL);
         assertThat(last.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(checks.findById(running.id()).orElseThrow().status()).isEqualTo(CheckStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("품질 평가가 연 비서 제안과 거기서 맡긴 실행은 평가로 적혀 하루 한도에서 빠진다")
+    void evaluationSuggestionAndItsDelegationAreEvaluation() throws Exception {
+        jdbc.update("UPDATE app_user SET evaluation = TRUE WHERE id = ?", user.id());
+        AtomicReference<Long> child = delegatesOnce();
+
+        assertThat(cards.openEvaluation(user)).isPresent();
+        awaitIdle();
+
+        assertThat(scopeOf(onlyRow().rootExecutionId())).as("제안 실행").isEqualTo(QuotaScope.EVALUATION);
+        assertThat(scopeOf(child.get())).as("맡긴 실행").isEqualTo(QuotaScope.EVALUATION);
+    }
+
+
+    @Test
+    @DisplayName("사람이 연 비서 제안과 거기서 맡긴 실행은 공용으로 적혀 하루 한도에 든다. 평가용 사용자가 화면에서 직접 열어도 같다")
+    void openedSuggestionAndItsDelegationAreShared() throws Exception {
+        jdbc.update("UPDATE app_user SET evaluation = TRUE WHERE id = ?", user.id());
+        AtomicReference<Long> child = delegatesOnce();
+
+        assertThat(cards.open(user)).isTrue();
+        awaitIdle();
+
+        assertThat(scopeOf(onlyRow().rootExecutionId())).as("제안 실행").isEqualTo(QuotaScope.SHARED);
+        assertThat(scopeOf(child.get())).as("맡긴 실행").isEqualTo(QuotaScope.SHARED);
+    }
+
+
+    /** 제안 실행이 도는 동안 다른 에이전트에게 한 번 맡긴다. 맡긴 실행 번호를 담을 자리를 돌려준다. */
+    private AtomicReference<Long> delegatesOnce() {
+        Agent helper = newAgent(user);
+        AtomicBoolean delegated = new AtomicBoolean();
+        AtomicReference<Long> child = new AtomicReference<>();
+        answers(suggestions());
+        stub().beforeAwait(() -> {
+            if (!delegated.compareAndSet(false, true)) {
+                return;
+            }
+            ProactiveCheck check = onlyRow();
+            AgentExecution origin = executions.findById(check.rootExecutionId()).orElseThrow();
+            childRunner.delegate(user, conversations.findById(check.conversationId()).orElseThrow(), origin, helper, "안내 메일을 읽어 줘",
+                DelegationKey.of(primary.hermesProfile(), origin.hermesSessionId(), origin.hermesSessionId(), "call_" + UUID.randomUUID()),
+                started -> child.set(started.id()), (started, runId) -> {
+                }, () -> false);
+        });
+        return child;
+    }
+
+
+    private QuotaScope scopeOf(Long executionId) {
+        return executions.findById(executionId).orElseThrow().quotaScope();
     }
 
 
