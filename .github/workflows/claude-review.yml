@@ -24,8 +24,10 @@ on:
 permissions: {}
 
 # 새 push 는 앞 커밋의 리뷰를 취소한다.
+# Draft 라 건너뛸 실행은 묶음을 따로 둔다. Ready 전환과 push 가 겹치면 옛 Draft 값을 담은 push 이벤트가 뒤에 와서,
+# 돌던 리뷰를 취소하고 자기는 건너뛰어 리뷰가 빠졌다(2026-12-24).
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 
 env:

@@ -46,9 +46,24 @@ class SharedAuthLinkContractTest(unittest.TestCase):
         return ast.get_source_segment(source, _function(ast.parse(source), function))
 
     def test_auth_lock_is_sibling_of_auth_file(self):
-        """로그인 잠금은 auth.json 경로의 접미사를 .lock 으로 바꾼 파일이다. 다르면 슬롯끼리 다른 파일을 잠가 갱신이 겹친다."""
-        path, function, expression = contract.AUTH_STORE_LOCK
-        self.assertIn(expression, self.body(path, function))
+        """로그인 잠금은 링크를 따라간 auth.json 옆의 auth.lock 이다. 다르면 슬롯끼리 다른 파일을 잠가 갱신이 겹친다."""
+        path, function, (caller_path, caller) = contract.AUTH_STORE_LOCK
+        node = _function(ast.parse((self.root / path).read_text(encoding="utf-8")), function)
+        node.returns = None
+        for arg in node.args.args + node.args.kwonlyargs:
+            arg.annotation = None
+        namespace = {"os": os, "Path": pathlib.Path}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), path, "exec"), namespace)
+        lock = namespace[function]
+        with tempfile.TemporaryDirectory() as folder:
+            shared = pathlib.Path(folder, "codex-auth")
+            shared.mkdir()
+            (shared / "auth.json").write_text("{}", encoding="utf-8")
+            link = pathlib.Path(folder, "auth.json")
+            link.symlink_to("codex-auth/auth.json")
+            self.assertEqual(os.path.realpath(shared / "auth.lock"), str(lock(link)))
+            self.assertEqual(shared / "auth.lock", lock(shared / "auth.json"))
+        self.assertIn("%s(auth_path)" % function, self.body(caller_path, caller))
 
     def test_publish_path_follows_symlink(self):
         """저장할 자리는 링크면 링크가 가리키는 진짜 파일이다. 링크를 덮어쓰면 그 슬롯만의 파일이 생겨 토큰이 갈라진다."""
