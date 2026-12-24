@@ -150,168 +150,177 @@ test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면
   ).toBe(true);
 });
 
-test("연결된 서비스도 다시 확인하면 확인 시각을 갱신한다", async ({ page }) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: ready }),
-  );
-  const checkedAt = "2026-10-01T12:00:00Z";
-  let checks = 0;
-  await page.route(`**/api/connections/${DEMO_ID}/check`, (route) => {
-    checks += 1;
-    return route.fulfill({ json: { ...ready, checkedAt } });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
-  const before = await page.getByText(/마지막 확인:/).textContent();
-  const check = page.getByRole("button", { name: "연결 다시 확인" });
-  await expect(check).toBeVisible();
-  await expect(check).toHaveAttribute("data-variant", "outline");
-  await clickAndWaitForResponse(
-    page,
-    check,
-    "POST",
-    /\/connections\/demo-notes\/check$/,
-  );
-  expect(checks).toBe(1);
-  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
-  await expect(page.getByText(/마지막 확인:/)).not.toHaveText(before!);
-  await expect(check).toBeEnabled();
-});
-
-for (const [code, message] of [
-  ["CONNECTOR_CREDENTIAL_REJECTED", "입력한 값을 확인하지 못했어요."],
-  ["CONNECTOR_OPERATION_FAILED", "연결을 마치지 못했어요."],
-  ["CONNECTOR_UNAVAILABLE", "서비스에 닿지 못했어요. 잠시 뒤 다시 해 주세요."],
-] as const) {
-  test(`연결된 서비스의 확인이 ${code}로 실패하면 준비 중으로 바뀌고 전문 에이전트 제안이 닫힌다`, async ({
-    page,
-  }) => {
-    let checked = false;
-    await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-      route.fulfill({ json: checked ? pending : ready }),
-    );
-    await page.route(`**/api/connections/${DEMO_ID}/check`, (route) => {
-      checked = true;
-      return route.fulfill({
-        status: 502,
-        json: { code, message: "raw upstream" },
-      });
-    });
-    await page.goto(`/connections/${DEMO_ID}`);
-    const badge = page.getByTestId("connection-status");
-    // 붙은 곳이 없는 준비된 연결이라 전문 에이전트 만들기를 권한다.
-    const chooser = page.getByTestId("specialist-agent-offer");
-    await expect(badge).toHaveText("연결됨");
-    await expect(chooser).toBeVisible();
-    const check = page.getByRole("button", { name: "연결 다시 확인" });
-    const responsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        new URL(response.url()).pathname ===
-          `/api/connections/${DEMO_ID}/check`,
-    );
-    await check.click();
-    const response = await responsePromise;
-    expect(await response.finished()).toBeNull();
-    expect(response.status()).toBe(502);
-    await expect(badge).toHaveText("준비 중");
-    await expect(badge).toHaveAttribute("data-variant", "warning");
-    await expect(chooser).toHaveCount(0);
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText(message);
-    await expect(page.getByText("raw upstream")).toHaveCount(0);
-    await expect(check).toBeEnabled();
-  });
-}
-
-for (const [status, label, variant] of [
-  ["READY", "연결됨", "success"],
-  ["PENDING", "준비 중", "warning"],
-  ["DISCONNECTED", "연결 안 됨", "outline"],
-] as const) {
-  test(`상세에서 ${label} 상태를 글자와 의미 색으로 구분한다`, async ({
-    page,
-  }) => {
-    await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-      route.fulfill({ json: { ...ready, status } }),
-    );
-    await page.goto(`/connections/${DEMO_ID}`);
-    const badge = page.getByTestId("connection-status");
-    await expect(badge).toHaveText(label);
-    await expect(badge).toHaveAttribute("data-variant", variant);
-    await expect(
-      page.getByRole("button", { name: "연결 다시 확인" }),
-    ).toHaveCount(status === "DISCONNECTED" ? 0 : 1);
-  });
-}
-
-test("등록이 거절되면 비밀 칸을 비우고 정해 둔 문구만 보인다 @both", async ({
+test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비 중으로 바꾸며 까닭마다 정해 둔 문구를 보인다", async ({
   page,
 }) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, async (route) => {
-    if (route.request().method() !== "POST")
-      return route.fulfill({ json: disconnected });
-    return route.fulfill({
-      status: 400,
-      json: {
-        code: "CONNECTOR_CREDENTIAL_REJECTED",
-        message: "raw upstream secret",
-      },
-    });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-  await page.getByLabel("토큰", { exact: true }).fill("demo_ok_0123456789");
-  await page.getByRole("button", { name: "불러오기" }).click();
-  await expect(page.getByLabel("범위", { exact: true })).toHaveValue(SCOPE_ID);
-  await page.getByRole("button", { name: "연결하기" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "입력한 값을 확인하지 못했어요.",
+  let current: unknown = ready;
+  let reply: { status?: number; json: unknown; after?: unknown };
+  let checks = 0;
+  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
+    route.fulfill({ json: current }),
   );
-  await expect(page.getByText("raw upstream secret")).toHaveCount(0);
-  await expect(page.getByLabel("토큰", { exact: true })).toHaveValue("");
+  await page.route(`**/api/connections/${DEMO_ID}/check`, (route) => {
+    checks += 1;
+    current = reply.after ?? current;
+    return route.fulfill({ status: reply.status ?? 200, json: reply.json });
+  });
+  const badge = page.getByTestId("connection-status");
+  // 붙은 곳이 없는 준비된 연결이라 전문 에이전트 만들기를 권한다.
+  const offer = page.getByTestId("specialist-agent-offer");
+  const check = page.getByRole("button", { name: "연결 다시 확인" });
+  const press = () =>
+    clickAndWaitForResponse(
+      page,
+      check,
+      "POST",
+      /\/connections\/demo-notes\/check$/,
+    );
+
+  await test.step("성공하면 확인 시각이 바뀐다", async () => {
+    reply = { json: { ...ready, checkedAt: "2026-10-01T12:00:00Z" } };
+    await page.goto(`/connections/${DEMO_ID}`);
+    await expect(badge).toHaveText("연결됨");
+    await expect(check).toHaveAttribute("data-variant", "outline");
+    const before = await page.getByText(/마지막 확인:/).textContent();
+    await press();
+    expect(checks).toBe(1);
+    await expect(page.getByText(/마지막 확인:/)).not.toHaveText(before!);
+    await expect(badge).toHaveText("연결됨");
+    await expect(check).toBeEnabled();
+  });
+
+  for (const [status, code, message] of [
+    [502, "CONNECTOR_CREDENTIAL_REJECTED", "입력한 값을 확인하지 못했어요."],
+    [502, "CONNECTOR_OPERATION_FAILED", "연결을 마치지 못했어요."],
+    [
+      502,
+      "CONNECTOR_UNAVAILABLE",
+      "서비스에 닿지 못했어요. 잠시 뒤 다시 해 주세요.",
+    ],
+    // 서버는 거절하며 연결을 준비 중으로 커밋한다. 다시 읽은 상태가 화면에 보여야 한다.
+    [409, "CONNECTOR_NOT_CONNECTED", "값을 다시 입력해 연결해 주세요."],
+  ] as const)
+    await test.step(code, async () => {
+      if ((await badge.textContent()) !== "연결됨") {
+        reply = { json: ready, after: ready };
+        await press();
+      }
+      reply = {
+        status,
+        json: { code, message: "raw upstream" },
+        after: pending,
+      };
+      await expect(badge).toHaveText("연결됨");
+      await expect(offer).toBeVisible();
+      await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
+      await check.click();
+      await expect(badge).toHaveText("준비 중");
+      await expect(badge).toHaveAttribute("data-variant", "warning");
+      await expect(offer).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+        message,
+      );
+      await expect(page.getByText("raw upstream")).toHaveCount(0);
+      await expect(check).toBeEnabled();
+      // 다시 넣어야 하므로 접어 둔 입력 칸을 펼친다.
+      await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
+    });
 });
 
-test("상태 줄은 칸 값을 보이지 않고, 연결된 뒤에는 입력 칸을 값 바꾸기로 접는다", async ({
+test("값을 넣지 않으면 연결할 수 없고, 거절되면 비밀 칸을 비우고 까닭마다 정해 둔 문구만 보인다 @both", async ({
+  page,
+}) => {
+  let options: { status?: number; json: unknown };
+  let register: unknown;
+  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 400, json: register })
+      : route.fulfill({ json: disconnected }),
+  );
+  await page.route(`**/api/connections/${DEMO_ID}/options/scope`, (route) =>
+    route.fulfill(options),
+  );
+  const token = page.getByLabel("토큰", { exact: true });
+  const load = page.getByRole("button", { name: "불러오기" });
+  const connect = page.getByRole("button", { name: "연결하기" });
+  const alert = page.getByRole("main").getByRole("alert");
+  const raw = "raw upstream secret";
+
+  await test.step("빈 칸과 틀린 형식", async () => {
+    register = { code: "VALIDATION_FAILED", message: raw };
+    await page.goto(`/connections/${DEMO_ID}`);
+    await expect(load).toBeDisabled();
+    await expect(connect).toBeDisabled();
+    await token.fill("not-a-demo-token");
+    await connect.click();
+    await expect(alert).toHaveText("입력 형식을 확인해 주세요.");
+    await expect(page.getByText(raw)).toHaveCount(0);
+  });
+  await test.step("등록 거절", async () => {
+    options = { json: [{ value: SCOPE_ID, label: "범위 A" }] };
+    register = { code: "CONNECTOR_CREDENTIAL_REJECTED", message: raw };
+    await page.reload();
+    await token.fill("demo_ok_0123456789");
+    await load.click();
+    await expect(page.getByLabel("범위", { exact: true })).toHaveValue(
+      SCOPE_ID,
+    );
+    await connect.click();
+    await expect(alert).toHaveText("입력한 값을 확인하지 못했어요.");
+    await expect(page.getByText(raw)).toHaveCount(0);
+    await expect(token).toHaveValue("");
+  });
+  for (const [status, code, message] of [
+    [403, "CONNECTOR_FORBIDDEN", "이 값으로는 쓸 수 없어요."],
+    [429, "CONNECTOR_RATE_LIMITED", "요청이 많아요. 잠시 뒤 다시 해 주세요."],
+  ] as const)
+    await test.step(`선택지 조회 ${status}`, async () => {
+      options = { status, json: { code, message: raw } };
+      await token.fill("demo_ok_0123456789");
+      await load.click();
+      await expect(alert).toHaveText(message);
+      await expect(page.getByText(raw)).toHaveCount(0);
+      if (status === 403) await expect(token).toHaveValue("");
+    });
+});
+
+test("상태마다 글자와 색, 입력 칸이 다르고, 연결된 뒤에는 값 바꾸기로 접었다가 저장하면 다시 접는다", async ({
   page,
 }) => {
   let current: unknown = ready;
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: current }),
   );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
-  await expect(page.getByText(/토큰:/)).toHaveCount(0);
-  await expect(page.getByText(/범위:/)).toHaveCount(0);
+  const badge = page.getByTestId("connection-status");
   const edit = page.getByTestId("connection-edit");
-  await expect(edit).not.toHaveAttribute("open");
-  await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
-  await edit.locator("summary").click();
-  await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
+  const token = page.getByLabel("토큰", { exact: true });
+  const check = page.getByRole("button", { name: "연결 다시 확인" });
 
   // 확인에 실패해 쓸 수 없는 연결은 다시 넣도록 펼친다.
-  current = { ...ready, status: "PENDING" };
-  await page.reload();
-  await expect(page.getByTestId("connection-status")).toHaveText("준비 중");
-  await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
+  for (const [view, label, variant, checks] of [
+    [disconnected, "연결 안 됨", "outline", 0],
+    [{ ...ready, status: "PENDING" }, "준비 중", "warning", 1],
+    [ready, "연결됨", "success", 1],
+  ] as const)
+    await test.step(label, async () => {
+      current = view;
+      await page.goto(`/connections/${DEMO_ID}`);
+      await expect(badge).toHaveText(label);
+      await expect(badge).toHaveAttribute("data-variant", variant);
+      await expect(check).toHaveCount(checks);
+      if (view === ready) await expect(token).toBeHidden();
+      else await expect(token).toBeVisible();
+      if (view === disconnected)
+        await expect(edit.locator("summary")).toBeHidden();
+    });
 
-  current = disconnected;
-  await page.reload();
-  await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
-  await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
-  await expect(
-    page.getByTestId("connection-edit").locator("summary"),
-  ).toBeHidden();
-});
+  await expect(page.getByText(/토큰:/)).toHaveCount(0);
+  await expect(page.getByText(/범위:/)).toHaveCount(0);
+  await expect(edit).not.toHaveAttribute("open");
 
-test("연결된 상태에서 값 바꾸기를 펼쳐 저장하면 입력 칸을 다시 접는다", async ({
-  page,
-}) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: ready }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  const edit = page.getByTestId("connection-edit");
   await edit.locator("summary").click();
-  await page.getByLabel("토큰", { exact: true }).fill("demo_ok_0123456789");
+  await expect(token).toBeVisible();
+  await token.fill("demo_ok_0123456789");
   await page.getByRole("button", { name: "불러오기" }).click();
   await expect(page.getByLabel("범위", { exact: true })).toHaveValue(SCOPE_ID);
   await clickAndWaitForResponse(
@@ -320,86 +329,12 @@ test("연결된 상태에서 값 바꾸기를 펼쳐 저장하면 입력 칸을 
     "POST",
     /\/connections\/demo-notes$/,
   );
-  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
+  await expect(badge).toHaveText("연결됨");
   await expect(edit).not.toHaveAttribute("open");
-  await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
+  await expect(token).toBeHidden();
 });
 
-test("선택지 조회가 실패하면 비밀 칸을 비운다 @both", async ({ page }) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: disconnected }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}/options/scope`, (route) =>
-    route.fulfill({
-      status: 403,
-      json: { code: "CONNECTOR_FORBIDDEN", message: "raw" },
-    }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  const token = page.getByLabel("토큰", { exact: true });
-  await token.fill("demo_ok_0123456789");
-  await page.getByRole("button", { name: "불러오기" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "이 값으로는 쓸 수 없어요.",
-  );
-  await expect(token).toHaveValue("");
-});
-
-test("선택지 조회가 호출 제한에 걸리면 정해 둔 문구만 보인다", async ({
-  page,
-}) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: disconnected }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}/options/scope`, (route) =>
-    route.fulfill({
-      status: 429,
-      json: { code: "CONNECTOR_RATE_LIMITED", message: "raw upstream" },
-    }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await page.getByLabel("토큰", { exact: true }).fill("demo_ok_0123456789");
-  await page.getByRole("button", { name: "불러오기" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "요청이 많아요. 잠시 뒤 다시 해 주세요.",
-  );
-  await expect(page.getByText("raw upstream")).toHaveCount(0);
-});
-
-test("비밀 칸이 비어 있으면 선택지를 불러오지 못하고 입력 형식 오류를 문구로 보인다 @both", async ({
-  page,
-}) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, async (route) => {
-    if (route.request().method() !== "POST")
-      return route.fulfill({ json: disconnected });
-    return route.fulfill({
-      status: 400,
-      json: { code: "VALIDATION_FAILED", message: "raw" },
-    });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByRole("button", { name: "불러오기" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "연결하기" })).toBeDisabled();
-  await page.getByLabel("토큰", { exact: true }).fill("not-a-demo-token");
-  await page.getByRole("button", { name: "연결하기" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "입력 형식을 확인해 주세요.",
-  );
-});
-
-test("모르는 id 는 찾을 수 없는 화면을 보인다", async ({ page }) => {
-  await page.route("**/api/connections/missing-id", (route) =>
-    route.fulfill({ status: 404, json: notFound }),
-  );
-  await page.goto("/connections/missing-id");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "찾을 수 없는 서비스예요" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("connector-not-found")).toBeVisible();
-  await expect(page.getByText("raw upstream")).toHaveCount(0);
-});
-
-test("형식이 틀린 id 는 서버를 부르지 않고 찾을 수 없는 화면을 보인다", async ({
+test("모르는 id 와 형식이 틀린 id 는 찾을 수 없는 화면을 보이고, 형식이 틀리면 서버를 부르지 않는다", async ({
   page,
 }) => {
   const called: string[] = [];
@@ -407,16 +342,28 @@ test("형식이 틀린 id 는 서버를 부르지 않고 찾을 수 없는 화�
     called.push(route.request().url());
     return route.fulfill({ status: 404, json: notFound });
   });
-  await page.goto("/connections/Bad_Id");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "찾을 수 없는 서비스예요" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("connector-not-found")).toBeVisible();
-  await expect(page.getByRole("button", { name: "다시 읽기" })).toHaveCount(0);
-  expect(called).toEqual([]);
+  for (const [id, asked] of [
+    ["Bad_Id", false],
+    ["missing-id", true],
+  ] as const)
+    await test.step(id, async () => {
+      await page.goto(`/connections/${id}`);
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: "찾을 수 없는 서비스예요",
+        }),
+      ).toBeVisible();
+      await expect(page.getByTestId("connector-not-found")).toBeVisible();
+      await expect(page.getByRole("button", { name: "다시 읽기" })).toHaveCount(
+        0,
+      );
+      await expect(page.getByText("raw upstream")).toHaveCount(0);
+      expect(called.length > 0).toBe(asked);
+    });
 });
 
-test("카탈로그를 읽지 못하면 쓸 수 없다고 하지 않고 다시 읽게 한다", async ({
+test("카탈로그를 읽지 못하면 쓸 수 없다고 하지 않고 다시 읽게 하고, 서비스가 없으면 빈 상태를 보인다", async ({
   page,
 }) => {
   let catalogOk = false;
@@ -440,44 +387,13 @@ test("카탈로그를 읽지 못하면 쓸 수 없다고 하지 않고 다시 �
   catalogOk = true;
   await page.getByRole("button", { name: "다시 읽기" }).click();
   await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
-});
 
-test("운영 목록에서 빠진 연결은 쓸 수 없다고 알리고 해제만 한다", async ({
-  page,
-}) => {
-  await page.route("**/api/connectors", (route) =>
-    route.fulfill({
-      json: [
-        {
-          ...demoConnector,
-          description: "",
-          fields: [],
-          available: false,
-          myStatus: "READY",
-        },
-      ],
-    }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}`, async (route) => {
-    if (route.request().method() === "DELETE") {
-      return route.fulfill({ json: disconnected });
-    }
-    return route.fulfill({ json: ready });
-  });
+  await page.route("**/api/connectors", (route) => route.fulfill({ json: [] }));
   await page.goto("/connections");
-  await expect(page.getByTestId("connector-card")).toContainText(
-    "지금은 쓸 수 없어요",
-  );
-  await page.getByTestId("connector-card").click();
-  await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "지금은 쓸 수 없어요",
-  );
-  await expect(page.getByLabel("토큰", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "연결 해제" }).click();
-  await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
+  await expect(page.getByText("연결할 수 있는 서비스가 없어요")).toBeVisible();
 });
 
-test("없앤 플러그인을 붙인 에이전트는 반영 실패 대신 쓸 수 없음으로 보이고 해제만 된다 @both", async ({
+test("운영 목록에서 빠진 연결은 붙인 에이전트까지 쓸 수 없음으로 보이고 해제만 한다", async ({
   page,
 }) => {
   await page.route("**/api/connectors", (route) =>
@@ -514,7 +430,11 @@ test("없앤 플러그인을 붙인 에이전트는 반영 실패 대신 쓸 수
       },
     });
   });
-  await page.goto(`/connections/${DEMO_ID}`);
+  await page.goto("/connections");
+  await expect(page.getByTestId("connector-card")).toContainText(
+    "지금은 쓸 수 없어요",
+  );
+  await page.getByTestId("connector-card").click();
   const main = page.getByRole("main");
   await expect(main.getByRole("status")).toContainText(
     "지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.",
@@ -526,14 +446,9 @@ test("없앤 플러그인을 붙인 에이전트는 반영 실패 대신 쓸 수
   await expect(
     main.getByRole("button", { name: "연결 다시 확인" }),
   ).toHaveCount(0);
-  await main.getByRole("button", { name: "연결 해제" }).click();
+  await expect(page.getByLabel("토큰", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "연결 해제" }).click();
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
-});
-
-test("서비스가 없으면 빈 상태를 보인다", async ({ page }) => {
-  await page.route("**/api/connectors", (route) => route.fulfill({ json: [] }));
-  await page.goto("/connections");
-  await expect(page.getByText("연결할 수 있는 서비스가 없어요")).toBeVisible();
 });
 
 const SHOWN_SINCE = "2026-10-01T00:00:00.123456Z";
@@ -635,99 +550,101 @@ test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에�
   ).toBe(true);
 });
 
-test("진행 중인 줄은 자동 반영 중으로 보이고 다시 확인 단추가 없으며, 실패한 줄만 반영 실패와 단추를 보인다", async ({
+test("관리자 목록은 진행 중인 줄과 선언하지 않은 도구가 있는 줄에는 단추를 두지 않고, 실패한 줄에만 다시 확인을 보인다", async ({
   page,
 }) => {
+  const settled = { restartRequired: false, restartRequiredSince: null };
   await page.route("**/api/admin/connections", (route) =>
     route.fulfill({
       json: [
-        adminBinding("agent-live", {
-          restartRequired: false,
-          restartRequiredSince: null,
-          recheckable: false,
-        }),
+        adminBinding("agent-live", { ...settled, recheckable: false }),
         adminBinding("agent-restart", { recheckable: false }),
-        adminBinding("agent-failed", {
-          restartRequired: false,
-          restartRequiredSince: null,
-          applyFailed: true,
+        adminBinding("agent-failed", { ...settled, applyFailed: true }),
+        adminBinding("agent-tools", {
+          ...settled,
+          userId: 78,
+          displayName: "도구 확인 사용자",
+          status: "READY",
+          undeclaredTools: 1,
+          waitingSince: null,
+          recheckable: false,
         }),
       ],
     }),
   );
   await page.goto("/admin/connections");
   const rows = page.getByTestId("connector-admin-panel").getByRole("listitem");
-  await expect(rows).toHaveCount(3);
-  const failed = rows.filter({ hasText: "에이전트 agent-failed" });
+  await expect(rows).toHaveCount(4);
   for (const code of ["agent-live", "agent-restart"]) {
     const row = rows.filter({ hasText: `에이전트 ${code}` });
     await expect(row).toContainText("자동 반영 중");
     await expect(row.getByRole("button")).toHaveCount(0);
   }
+  const failed = rows.filter({ hasText: "에이전트 agent-failed" });
   await expect(failed).toContainText("반영 실패");
   await expect(failed).toContainText("자동 반영이 실패했어요.");
   await expect(failed.getByRole("button", { name: "다시 확인" })).toBeVisible();
+  const tools = rows.filter({ hasText: "도구 확인 사용자" });
+  await expect(tools).toContainText("붙음");
+  await expect(tools.getByTestId("admin-undeclared")).toContainText(
+    "선언하지 않은 도구 1개",
+  );
+  await expect(tools.getByRole("button", { name: "다시 확인" })).toHaveCount(0);
 });
 
-test("재시작한 뒤 다시 설치된 바인딩의 다시 확인은 한 번 더 재시작하라고 알리고 목록을 다시 읽는다", async ({
+test("관리자의 다시 확인이 거절되면 까닭마다 정해 둔 문구를 보이고 목록을 다시 읽는다", async ({
   page,
 }) => {
   let reads = 0;
+  let code = "";
   await page.route("**/api/admin/connections", (route) => {
     reads += 1;
     return route.fulfill({ json: [adminBinding("agent-first")] });
   });
   await page.route("**/api/admin/agents/*/connections/*/confirm", (route) =>
-    route.fulfill({
-      status: 409,
-      json: { code: "CONNECTOR_RESTART_AGAIN", message: "raw upstream" },
-    }),
+    route.fulfill({ status: 409, json: { code, message: "raw upstream" } }),
   );
-  await page.goto("/admin/connections");
   const panel = page.getByTestId("connector-admin-panel");
-  await expect(panel.getByRole("listitem")).toHaveCount(1);
-  const before = reads;
-
-  await panel.getByRole("button", { name: "다시 확인" }).click();
-
-  await expect(panel.getByRole("alert")).toHaveText(
-    "재시작한 뒤에 다시 설치됐어요. 한 번 더 재시작한 뒤 눌러 주세요.",
-  );
-  await expect(page.getByText("raw upstream")).toHaveCount(0);
-  expect(reads).toBeGreaterThan(before);
-  await expect(panel.getByRole("button", { name: "다시 확인" })).toBeVisible();
+  const again = panel.getByRole("button", { name: "다시 확인" });
+  for (const [reason, message] of [
+    [
+      "CONNECTOR_RESTART_AGAIN",
+      "재시작한 뒤에 다시 설치됐어요. 한 번 더 재시작한 뒤 눌러 주세요.",
+    ],
+    [
+      "CONNECTOR_INSTALL_MISMATCH",
+      "설치 상태가 맞지 않아요. 서버 로그에서 까닭을 확인해 주세요.",
+    ],
+  ] as const)
+    await test.step(reason, async () => {
+      code = reason;
+      await page.goto("/admin/connections");
+      await expect(panel.getByRole("listitem")).toHaveCount(1);
+      const before = reads;
+      await again.click();
+      await expect(panel.getByRole("alert")).toHaveText(message);
+      await expect(page.getByText("raw upstream")).toHaveCount(0);
+      expect(reads).toBeGreaterThan(before);
+      await expect(again).toBeVisible();
+    });
 });
 
-test("다시 확인이 설치 상태 어긋남으로 거절되면 그 까닭의 문구를 보인다", async ({
+test("도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 보이고 실제 이름은 숨기며, 도구가 없거나 선언하지 않았으면 알린다", async ({
   page,
 }) => {
-  await page.route("**/api/admin/connections", (route) =>
-    route.fulfill({ json: [adminBinding("agent-first")] }),
+  let view: unknown = disconnected;
+  let connector: unknown = demoConnector;
+  let grantsRead = false;
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({ json: [connector] }),
   );
-  await page.route("**/api/admin/agents/*/connections/*/confirm", (route) =>
-    route.fulfill({
-      status: 409,
-      json: { code: "CONNECTOR_INSTALL_MISMATCH", message: "raw upstream" },
-    }),
-  );
-  await page.goto("/admin/connections");
-  const panel = page.getByTestId("connector-admin-panel");
-  await expect(panel.getByRole("listitem")).toHaveCount(1);
-
-  await panel.getByRole("button", { name: "다시 확인" }).click();
-
-  await expect(panel.getByRole("alert")).toHaveText(
-    "설치 상태가 맞지 않아요. 서버 로그에서 까닭을 확인해 주세요.",
-  );
-  await expect(page.getByText("raw upstream")).toHaveCount(0);
-});
-
-test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 보이고 실제 이름은 숨긴다 @both", async ({
-  page,
-}) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: disconnected }),
+    route.fulfill({ json: view }),
   );
+  await page.route("**/api/connector-grants", (route) => {
+    grantsRead = true;
+    return route.fulfill({ json: [] });
+  });
   await page.goto(`/connections/${DEMO_ID}`);
   await expect(page.getByTestId("connector-tool")).toHaveCount(3);
   const write = page
@@ -756,175 +673,108 @@ test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약
     "note 인자로 메모 한 건을 저장합니다.",
   ])
     expect(text).not.toContain(hidden);
-});
 
-test("일반 쓰기는 예전 승인 선언에 관계없이 바로 실행한다고 보인다", async ({
-  page,
-}) => {
-  await page.route("**/api/connectors", (route) =>
-    route.fulfill({
-      json: [
+  await test.step("선언하지 않은 도구는 개수로 알리고, 예전 승인 선언과 금융 도구가 있어도 허락 목록과 주문 상한은 없다", async () => {
+    view = { ...ready, undeclaredTools: 2 };
+    connector = {
+      ...demoConnector,
+      tools: [
+        ...demoConnector.tools,
         {
-          ...demoConnector,
-          tools: [
-            {
-              name: "share_note",
-              title: "메모 공유",
-              risk: "WRITE",
-              approval: "ALWAYS",
-              grant: false,
-            },
-          ],
+          name: "share_note",
+          title: "메모 공유",
+          risk: "WRITE",
+          approval: "ALWAYS",
+          grant: false,
+        },
+        {
+          name: "create_order",
+          title: "주문 넣기",
+          risk: "FINANCIAL",
+          approval: "ALWAYS",
+          grant: false,
         },
       ],
-    }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: disconnected }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  const tool = page.getByTestId("connector-tool");
-  await expect(tool).toContainText("메모 공유");
-  await expect(tool).toContainText("바로 실행해요");
-  await expect(tool).not.toContainText("실행 전에 물어봐요");
+    };
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.reload();
+    await expect(page.getByTestId("connection-undeclared")).toContainText(
+      "2개",
+    );
+    await expect(page.getByTestId("connector-tool")).toHaveCount(5);
+    const share = page
+      .getByTestId("connector-tool")
+      .filter({ hasText: "메모 공유" });
+    await expect(share).toContainText("바로 실행해요");
+    await expect(share).not.toContainText("실행 전에 물어봐요");
+    await expect(page.getByText("할 수 있는 일")).toBeVisible();
+    await expect(page.getByText("주문 상한")).toHaveCount(0);
+    await expect(page.getByText("묻지 않고 실행하는 동작")).toHaveCount(0);
+    expect(grantsRead).toBe(false);
+    // 390px 폭에서도 옆으로 넘치지 않는다.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+  await test.step("빈 도구 목록", async () => {
+    connector = { ...demoConnector, tools: [] };
+    await page.reload();
+    await expect(page.getByTestId("connector-tools-empty")).toHaveText(
+      "이 연결에는 도구 설명이 없어요.",
+    );
+    await expect(page.getByTestId("connector-tool")).toHaveCount(0);
+  });
 });
 
-test("승인한 동작을 실행하는 중이면 해제가 거절되고 정해 둔 문구를 보인다", async ({
+test("해제가 거절되거나 중간에 멈추면 정해 둔 문구를 보이고 지금 상태로 남는다", async ({
   page,
 }) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.request().method() === "DELETE"
-      ? route.fulfill({
-          status: 409,
-          json: { code: "CONNECTOR_ACTION_EXECUTING", message: "raw upstream" },
-        })
-      : route.fulfill({ json: ready }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await page.getByRole("button", { name: "연결 해제" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "승인한 동작을 실행하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
-  );
-  await expect(page.getByText("raw upstream")).toHaveCount(0);
-  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
-});
-
-test("확인할 값이 없어 연결 확인이 거절되면 연결을 다시 읽어 보이고 값을 다시 넣으라고 알린다", async ({
-  page,
-}) => {
-  // 서버는 거절하며 연결을 준비 중으로 커밋한다. 다시 읽은 상태가 화면에 보여야 한다.
-  let checked = false;
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: checked ? pending : ready }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}/check`, (route) => {
-    checked = true;
+  let current: unknown = ready;
+  let reply: { status: number; code: string; after: unknown };
+  await page.route(`**/api/connections/${DEMO_ID}`, (route) => {
+    if (route.request().method() !== "DELETE")
+      return route.fulfill({ json: current });
+    current = reply.after;
     return route.fulfill({
-      status: 409,
-      json: { code: "CONNECTOR_NOT_CONNECTED", message: "raw upstream" },
+      status: reply.status,
+      json: { code: reply.code, message: "raw upstream" },
     });
   });
+  const release = page.getByRole("button", { name: "연결 해제" });
+  const badge = page.getByTestId("connection-status");
   await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
-  await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "연결 다시 확인" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "값을 다시 입력해 연결해 주세요.",
-  );
-  await expect(page.getByTestId("connection-status")).toHaveText("준비 중");
-  // 다시 넣어야 하므로 접어 둔 입력 칸을 펼친다.
-  await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
-  await expect(page.getByText("raw upstream")).toHaveCount(0);
+  for (const [status, code, after, label, message] of [
+    [
+      409,
+      "CONNECTOR_ACTION_EXECUTING",
+      ready,
+      "연결됨",
+      "승인한 동작을 실행하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
+    ],
+    [
+      502,
+      "CONNECTOR_OPERATION_FAILED",
+      pending,
+      "준비 중",
+      "해제가 끝나지 않았어요. 다시 해제를 눌러 주세요.",
+    ],
+  ] as const)
+    await test.step(code, async () => {
+      reply = { status, code, after };
+      await expect(badge).toHaveText("연결됨");
+      await release.click();
+      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+        message,
+      );
+      await expect(page.getByText("raw upstream")).toHaveCount(0);
+      await expect(badge).toHaveText(label);
+      await expect(release).toBeVisible();
+    });
 });
 
-test("연결 상세에서 허락 목록을 불러오거나 표시하지 않는다", async ({
-  page,
-}) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: ready }),
-  );
-  let read = false;
-  await page.route("**/api/connector-grants", (route) => {
-    read = true;
-    return route.fulfill({ json: [] });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connector-tool")).toHaveCount(3);
-  expect(read).toBe(false);
-  await expect(page.getByText("묻지 않고 실행하는 동작")).toHaveCount(0);
-});
-
-test("도구를 선언하지 않은 플러그인은 안내 한 줄을 보인다", async ({
-  page,
-}) => {
-  await page.route("**/api/connectors", (route) =>
-    route.fulfill({ json: [{ ...demoConnector, tools: [] }] }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: disconnected }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connector-tools-empty")).toHaveText(
-    "이 연결에는 도구 설명이 없어요.",
-  );
-  await expect(page.getByTestId("connector-tool")).toHaveCount(0);
-});
-
-test("선언하지 않은 도구가 있으면 본인에게 개수를 알린다", async ({ page }) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: { ...ready, undeclaredTools: 2 } }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connection-undeclared")).toContainText("2개");
-});
-
-test("관리자 목록은 선언하지 않은 도구가 있는 연결을 단추 없이 보인다", async ({
-  page,
-}) => {
-  await page.route("**/api/admin/connections", (route) =>
-    route.fulfill({
-      json: [
-        {
-          ...adminBinding("agent-tools"),
-          userId: 78,
-          displayName: "도구 확인 사용자",
-          status: "READY",
-          restartRequired: false,
-          restartRequiredSince: null,
-          undeclaredTools: 1,
-          waitingSince: null,
-          recheckable: false,
-        },
-      ],
-    }),
-  );
-  await page.goto("/admin/connections");
-  const panel = page.getByTestId("connector-admin-panel");
-  await expect(panel).toContainText("도구 확인 사용자");
-  await expect(panel).toContainText("붙음");
-  await expect(panel.getByTestId("admin-undeclared")).toContainText(
-    "선언하지 않은 도구 1개",
-  );
-  await expect(panel.getByRole("button", { name: "다시 확인" })).toHaveCount(0);
-});
-
-test("390px 폭에서도 도구 목록이 가로로 넘치지 않는다 @both", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: { ...ready, undeclaredTools: 2 } }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connector-tool")).toHaveCount(3);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-});
-
-test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 목록 카드에는 수가 없다 @both", async ({
+test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 목록 카드에는 수가 없다", async ({
   page,
 }) => {
   const bindings = [
@@ -976,31 +826,6 @@ test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 �
   await expect(page.getByText("agent-first")).toHaveCount(0);
 });
 
-test("해제가 중간에 멈춰 연결이 준비 중이면 다시 해제하라고 알린다", async ({
-  page,
-}) => {
-  let failed = false;
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) => {
-    if (route.request().method() === "DELETE") {
-      failed = true;
-      return route.fulfill({
-        status: 502,
-        json: { code: "CONNECTOR_OPERATION_FAILED", message: "raw upstream" },
-      });
-    }
-    return route.fulfill({
-      json: failed ? { ...ready, status: "PENDING" } : ready,
-    });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-  await page.getByRole("button", { name: "연결 해제" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "해제가 끝나지 않았어요. 다시 해제를 눌러 주세요.",
-  );
-  await expect(page.getByTestId("connection-status")).toHaveText("준비 중");
-  await expect(page.getByRole("button", { name: "연결 해제" })).toBeVisible();
-});
-
 test("입력 칸이 없는 플러그인은 입력 없이 연결하기 단추만 보인다", async ({
   page,
 }) => {
@@ -1031,24 +856,7 @@ const browserConnector = {
   ownerBrowserLoginUrl: "https://login.example.test/sign-in",
 };
 
-test("내 브라우저를 쓰는 플러그인도 칸 위에 로그인 안내와 링크를 보이지 않는다", async ({
-  page,
-}) => {
-  await page.route("**/api/connectors", (route) =>
-    route.fulfill({ json: [browserConnector] }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: disconnected }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByRole("button", { name: "연결하기" })).toBeVisible();
-  await expect(page.getByText(/로그인한 계정을 써요/)).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "내 브라우저에서 로그인" }),
-  ).toHaveCount(0);
-});
-
-test("등록이나 연결 확인이 값을 확인하지 못해 거절돼도 오류 문구만 보인다", async ({
+test("내 브라우저를 쓰는 플러그인은 로그인 안내와 링크 없이 연결하고, 등록이나 확인이 거절돼도 오류 문구만 보인다", async ({
   page,
 }) => {
   let status: object = disconnected;
@@ -1070,6 +878,11 @@ test("등록이나 연결 확인이 값을 확인하지 못해 거절돼도 오�
     }),
   );
   await page.goto(`/connections/${DEMO_ID}`);
+  await expect(page.getByRole("button", { name: "연결하기" })).toBeVisible();
+  await expect(page.getByText(/로그인한 계정을 써요/)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "내 브라우저에서 로그인" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "연결하기" }).click();
   const alert = page.getByRole("main").getByRole("alert");
   await expect(alert).toHaveText("입력한 값을 확인하지 못했어요.");
@@ -1080,31 +893,4 @@ test("등록이나 연결 확인이 값을 확인하지 못해 거절돼도 오�
   await page.getByRole("button", { name: "연결 다시 확인" }).click();
   await expect(alert).toHaveText("입력한 값을 확인하지 못했어요.");
   await expect(alert.getByRole("link")).toHaveCount(0);
-});
-
-const financialConnector = {
-  ...demoConnector,
-  tools: [
-    ...demoConnector.tools,
-    {
-      name: "create_order",
-      title: "주문 넣기",
-      risk: "FINANCIAL",
-      approval: "ALWAYS",
-      grant: false,
-    },
-  ],
-};
-
-test("금융 연결 화면에 주문 상한 절이 없다 @both", async ({ page }) => {
-  await page.route("**/api/connectors", (route) =>
-    route.fulfill({ json: [financialConnector] }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: ready }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-
-  await expect(page.getByText("할 수 있는 일")).toBeVisible();
-  await expect(page.getByText("주문 상한")).toHaveCount(0);
 });

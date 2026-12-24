@@ -248,7 +248,7 @@ export function ActivityBlock(props: Props) {
               <div
                 ref={scrollRef}
                 data-testid="activity-scroll"
-                className="relative max-h-64 overflow-y-auto overscroll-contain"
+                className="relative -mt-2 max-h-64 overflow-y-auto py-3 overscroll-contain"
                 onScroll={(event) => {
                   // 접을 때 맨 위로 돌린 것은 사용자가 올려 읽은 것이 아니다.
                   if (!expanded) return;
@@ -287,7 +287,7 @@ export function ActivityBlock(props: Props) {
                   작업 과정을 읽지 못했어요
                   <button
                     type="button"
-                    className="ml-2 underline"
+                    className="ml-2 inline-flex min-h-11 items-center underline"
                     onClick={() => {
                       setLoadFailed(false);
                       setLoadVersion((value) => value + 1);
@@ -306,7 +306,7 @@ export function ActivityBlock(props: Props) {
               <ActivityReferences sourceReads={props.sourceReads} />
             ) : null}
             {duration !== null || props.onOpenPanel ? (
-              <div className="mt-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <div className="mt-4 flex min-w-0 items-center gap-2 pb-1.5 text-xs text-muted-foreground">
                 {duration !== null ? (
                   <span
                     data-testid="activity-duration"
@@ -320,7 +320,7 @@ export function ActivityBlock(props: Props) {
                     type="button"
                     data-testid="activity-open-panel"
                     onClick={props.onOpenPanel}
-                    className="ml-auto underline underline-offset-4"
+                    className="touch-area ml-auto underline underline-offset-4"
                   >
                     자세히 보기
                   </button>

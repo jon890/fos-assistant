@@ -20,7 +20,6 @@ import type { Handoff } from "@/lib/handoff";
 import { DelegatedAskCard } from "./delegated-ask-card";
 import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
@@ -109,7 +108,7 @@ export function WorkSubtaskRow({
       data-testid="work-subtask"
       data-subtask-id={line.subtaskId}
       data-state={line.state}
-      className="py-2 outline-none"
+      className="py-2.5 outline-none"
     >
       <div className="flex min-w-0 items-center gap-2">
         <AgentAvatar
@@ -225,8 +224,7 @@ function RowName({
       aria-expanded={expanded}
       onClick={onToggle}
       className={cn(
-        touchTarget,
-        "flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "touch-area flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
       )}
     >
       <ChevronRight

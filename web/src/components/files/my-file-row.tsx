@@ -78,7 +78,7 @@ export function MyFileRow({
         onClick={(event) =>
           selecting ? onToggle?.() : onOpen(event.currentTarget)
         }
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
         aria-label={selecting ? `${name} 고르기` : `${name} 미리보기`}
         aria-pressed={selecting ? picked : undefined}
       >
@@ -123,10 +123,10 @@ export function MyFileRow({
             type="button"
             data-testid="my-file-conversation"
             onClick={() => onConversation(conversationId, conversationTitle)}
-            className="max-w-28 truncate underline-offset-4 hover:underline sm:max-w-full"
+            className="touch-area max-w-28 underline-offset-4 hover:underline sm:max-w-full"
             title={conversationTitle}
           >
-            {conversationTitle}
+            <span className="block truncate">{conversationTitle}</span>
           </button>
         ) : (
           <span data-testid="my-file-conversation">
@@ -138,7 +138,7 @@ export function MyFileRow({
         </span>
       </div>
       {selecting ? null : (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-4">
           <Button variant="ghost" size="icon-sm" asChild>
             <a
               href={downloadUrl(item)}
