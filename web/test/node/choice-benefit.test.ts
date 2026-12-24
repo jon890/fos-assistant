@@ -736,6 +736,33 @@ test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 
   );
 });
 
+test("카드가 없는 주문의 전액이 예산을 넘으면 합계를 읽기 전에도 읽은 뒤에도 진행할 수 있다고 하지 않고 예산을 넘는다고 알린다", () => {
+  const rows = [{ pointsKrw: 0, discountKrw: 0, orderTotalKrw: 20000 }];
+  const paid = { pointsKrw: 20000, discountKrw: 0, orderTotalKrw: 20000 };
+  for (const combinations of [rows, [...rows, paid]]) {
+    const order = (budgetKrw: number) =>
+      gift({
+        budgetKrw,
+        conditions: {
+          ...conditions,
+          cards: [],
+          balanceKrw: 30000,
+          usableKrw: 30000,
+          combinations,
+        },
+      });
+    for (const pointsKrw of [0, 20000])
+      assert.equal(
+        commitBlocked(order(19000), { pointsKrw, cardId: null }),
+        "예산 19,000원을 넘어 고를 수 없어요.",
+      );
+    assert.match(
+      commitBlocked(order(20000), { pointsKrw: 0, cardId: null }) ?? "",
+      /진행할 수 있어요/,
+    );
+  }
+});
+
 test("보유 포인트가 주문 합계보다 많아도 다른 카드로 쓸 수 있는 가장 많은 포인트의 조합을 보인다", () => {
   const choice = gift({
     cardId: CARD,

@@ -343,19 +343,25 @@ export function commitBlocked(
   return overBudgetReason(choice, total);
 }
 
-/** 확인한 카드가 없는 주문은 포인트로 전액을 내야만 진행한다. 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 읽게 한다 */
+/** 확인한 카드가 없는 주문은 포인트로 전액을 내야만 진행한다. 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 읽게 한다. 전액이 예산을 넘으면 읽어도 진행할 수 없으므로 권하지 않는다 */
 function cardlessReason(choice: LastChoice, pick: ChoicePick): string {
-  if (
-    readPoints(choice, null).some(
-      (pointsKrw) => chargeOf(choice, { pointsKrw, cardId: null }) === 0,
-    )
-  )
-    return "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요.";
+  const paid = readPoints(choice, null).filter(
+    (pointsKrw) => chargeOf(choice, { pointsKrw, cardId: null }) === 0,
+  );
+  if (paid.length > 0)
+    // 많은 것부터 있으므로 마지막 금액이 예산을 넘으면 나머지도 넘는다.
+    return (
+      overBudgetReason(choice, paid[paid.length - 1]) ??
+      "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요."
+    );
   const whole = { pointsKrw: pointsLimit(choice), cardId: null };
   if (whole.pointsKrw === choice.orderTotalKrw && unread(choice, whole))
-    return pick.pointsKrw === whole.pointsKrw
-      ? UNREAD
-      : "카드를 고를 수 없어요. 포인트 전액을 고른 뒤 합계를 읽으면 진행할 수 있어요.";
+    return (
+      overBudgetReason(choice, whole.pointsKrw) ??
+      (pick.pointsKrw === whole.pointsKrw
+        ? UNREAD
+        : "카드를 고를 수 없어요. 포인트 전액을 고른 뒤 합계를 읽으면 진행할 수 있어요.")
+    );
   return "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
 }
 
