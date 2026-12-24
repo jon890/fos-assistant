@@ -2,27 +2,64 @@ package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Block;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Kind;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultBlock;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultItem;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.task.application.BriefingResumeJudge;
+import com.bifos.assistant.task.application.BriefingResumeRecords;
+import com.bifos.assistant.task.application.BriefingStops;
+import com.bifos.assistant.task.application.BriefingWebReads;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class BriefingStopLinesTest {
     private static final Instant STOPPED = Instant.parse("2026-12-04T06:02:00Z");
     private static final Stop LOGIN = stop("r1", "장보기 주문", "장보기 사이트 로그인");
     private static final Stop ASK = stop("r2", "여행 날짜 정하기", "날짜");
     private static final List<Stop> STOPS = List.of(LOGIN, ASK);
+
+
+    @Test
+    @DisplayName("서버가 채운 멈춘 일 줄은 모델에 준 자리의 주소를 쓰고, 가장 긴 등록 도메인도 자르지 않는다")
+    void fallbackKeepsAddress() {
+        String address = "a".repeat(63) + ".co.kr";
+        Stop stop = new Stop("r1", "장보기", "네이버 (" + address + ") 로그인", STOPPED, true, List.of("action:r1"), "action:r1", 1L, "answer:r1");
+
+        String line = BriefingStopLines.defaultLine(stop);
+        ResultItem item = AnswerBlocks.parseResult("<result title=\"오늘\">\n" + line + "\n</result>").orElseThrow().items().getFirst();
+
+        assertThat(item.note()).contains("(" + address + ")");
+        assertThat(item.note()).endsWith("에서 멈췄어요");
+    }
 
 
     @Test
@@ -217,6 +254,50 @@ class BriefingStopLinesTest {
         assertThat(input).contains("<external-data").contains("멈춘 일")
             .contains("- r1 | 이름 후보: 장보기 주문 | 멈춘 자리: 장보기 사이트 로그인 | 멈춘 때: 2026-12-04 15:02 (Asia/Seoul) | 기본 대화");
         assertThat(input.indexOf("<external-data")).isLessThan(input.indexOf("- r1"));
+    }
+
+
+    @Test
+    @DisplayName("브리핑 모델 입력의 멈춘 자리는 이름표와 주소를 함께 보여 준다")
+    void stopSectionShowsAddress() {
+        BriefingContext context = BriefingContext.EMPTY.withStops(List.of(stop("r1", "장보기", "네이버 (naver.com) 로그인")));
+
+        String input = BriefingInput.sections(context, LocalDate.parse("2026-12-04"), ZoneId.of("Asia/Seoul"), "Asia/Seoul");
+
+        assertThat(input).contains("멈춘 자리: 네이버 (naver.com) 로그인");
+    }
+
+
+    @Test
+    @DisplayName("저장한 멈춘 일 줄을 이어 하기 기록으로 읽으면 브리핑 메모에 이름표와 주소만 있다")
+    void resumeRecordKeepsLabelAndAddress() {
+        UUID actionId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        Stop stop = new Stop("r1", "장보기", "네이버 (naver.com) 로그인", STOPPED, true, List.of("action:" + actionId),
+            "action:" + actionId, 4L, null);
+        String content = "<result title=\"오늘\">\n" + BriefingStopLines.defaultLine(stop) + "\n</result>";
+        ChatMessage message = ChatMessage.fromAssistant(4L, content, 10L, STOPPED);
+        ReflectionTestUtils.setField(message, "id", 8L);
+        ResumeItems.Item item = new ResumeItems.Item("r1", List.of("action:" + actionId), "action:" + actionId, 4L, null, STOPPED, null, List.of());
+        ProactiveCheck check = mock(ProactiveCheck.class);
+        when(check.resumeItems()).thenReturn(ResumeItems.of(List.of(item)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        when(messages.findById(8L)).thenReturn(Optional.of(message));
+        BriefingResumeJudge judge = mock(BriefingResumeJudge.class);
+        when(judge.checkIdOf(1L, 8L)).thenReturn(Optional.of(3L));
+        ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
+        when(checks.findById(3L)).thenReturn(Optional.of(check));
+        StoppedWorkReads works = mock(StoppedWorkReads.class);
+        when(works.place(actionId)).thenReturn(Optional.of("네이버 (naver.com) 로그인"));
+        BriefingStops stops = mock(BriefingStops.class);
+        when(stops.revisit(any(), any(), any(), any())).thenReturn(Map.of());
+        CurrentUser user = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
+        BriefingResumeRecords records = new BriefingResumeRecords(judge, stops, checks, messages, works, new ServiceTimeProperties("Asia/Seoul"),
+            Clock.systemUTC(), mock(BriefingWebReads.class));
+
+        String section = records.sectionOf(user, 4L, List.of(new ResumeRef(8L, "r1")));
+
+        assertThat(section).contains("브리핑 메모: 네이버 (naver.com) 로그인에서 멈췄어요");
+        assertThat(section).contains("멈춘 자리: 네이버 (naver.com) 로그인");
     }
 
 
