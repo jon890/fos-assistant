@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  candidateShipping,
   candidateTotal,
   commitBlocked,
   commitLabel,
@@ -10,6 +11,7 @@ import {
   missingOptionText,
   needsOptionStep,
   personStage,
+  orderShipping,
   pointsLimit,
   prefilledOptions,
   safeCommitBody,
@@ -493,4 +495,33 @@ test("아직 고르지 않은 옵션 묶음의 이름을 알맞은 조사로 알
     options: candidate.options.map((option) => ({ ...option, group: "크기" })),
   };
   assert.equal(missingOptionText(sizes, {}), "크기를 골라 주세요");
+});
+
+test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무료배송, 모르면 주문서에서 확인한다고 알린다", () => {
+  const fee = (shipping: Record<string, unknown>) => {
+    const { shippingKrw: _, ...row } = view().candidates[0];
+    return candidateShipping(
+      parsed({ candidates: [{ ...row, ...shipping }] }).candidates[0],
+    );
+  };
+  assert.equal(fee({ noShipping: true }), null);
+  assert.equal(fee({ noShipping: true, shippingKrw: 0 }), null);
+  assert.equal(fee({ shippingKrw: 0 }), "무료배송");
+  assert.equal(fee({}), "배송비는 주문서에서 확인돼요");
+  assert.equal(fee({ shippingKrw: 3000 }), "배송비 3,000원 포함");
+});
+
+test("마지막 확인 카드의 배송비는 배송 없음이면 없고, 0원이면 무료, 모르면 줄을 두지 않으며, 주문서에 붙은 배송비는 숨기지 않는다", () => {
+  const fee = (noShipping: boolean, shippingKrw: number | null) =>
+    orderShipping(
+      parsed({
+        candidates: [{ ...view().candidates[0], shippingKrw: 0, noShipping }],
+        conditions: { ...view().conditions, ready: false, shippingKrw },
+      }),
+    );
+  assert.equal(fee(true, 0), null);
+  assert.equal(fee(false, 0), "무료");
+  assert.equal(fee(false, null), null);
+  assert.equal(fee(false, 3000), "3,000원");
+  assert.equal(fee(true, 3000), "3,000원");
 });

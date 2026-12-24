@@ -11,6 +11,7 @@ import {
 } from "@/lib/choice-benefit";
 import {
   chargeOf,
+  orderShipping,
   pointsLimit,
   won,
   type ChoicePick,
@@ -42,6 +43,7 @@ export function PurchaseChoiceTerms({
   const buying = choice.intent === "BUY";
   const reason = defaultReason(choice, pick);
   const reward = rewardOf(choice, pick);
+  const shipping = orderShipping(choice);
   return (
     <>
       <dl
@@ -51,11 +53,7 @@ export function PurchaseChoiceTerms({
         {terms.destination ? (
           <Row name="배송지">{terms.destination}</Row>
         ) : null}
-        {terms.shippingKrw !== undefined ? (
-          <Row name="배송비">
-            {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
-          </Row>
-        ) : null}
+        {shipping !== null ? <Row name="배송비">{shipping}</Row> : null}
         {terms.discountKrw !== undefined && terms.discountKrw > 0 ? (
           <Row name="할인">
             -{won(terms.discountKrw)}
