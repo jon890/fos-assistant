@@ -581,6 +581,90 @@ test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두
   }
 });
 
+test("긴 제안의 글과 단추가 잘리지 않고 정리 후보를 누르면 그 설정이 화면 안으로 온다 @both", async ({
+  page,
+}, testInfo) => {
+  const { conversationId } = await createConversation(page, "긴 제안 검사");
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const site = "naver-shopping";
+  const ids: number[] = [];
+  let proposalId: number | undefined;
+  // 줄을 나눌 자리가 없는 주소라 줄바꿈 규칙이 없으면 줄 밖으로 나간다.
+  const address = `https://example.org/${"menu".repeat(50)}`;
+  const ending = `마지막에 주문 내역을 연다. ${suffix}`;
+  // 데스크톱 높이보다 길어 펼친 줄의 끝이 화면 아래로 나간다.
+  const steps = Array.from(
+    { length: 45 },
+    (_, index) => `- ${index + 1}번째 메뉴를 연다.`,
+  );
+  try {
+    ids.push(
+      await seedTaskKnowledge(
+        TEST_EMAIL,
+        conversationId,
+        "배송 방법",
+        "묶음 배송을 고른다",
+        { site, section: "access" },
+      ),
+    );
+    const unplaced = await seedTaskKnowledge(
+      TEST_EMAIL,
+      conversationId,
+      "없어진 절",
+      "알림을 받지 않는다",
+      { site, section: `gone-${suffix}` },
+    );
+    ids.push(unplaced);
+    proposalId = await seedTaskProposal(TEST_EMAIL, {
+      site,
+      section: "access",
+      content: [address, "", ...steps, "", ending].join("\n"),
+    });
+    await page.goto("/memory?knowledge");
+
+    await test.step("접힌 사이트 안의 정리 후보를 누르면 그 설정이 화면 안에 보인다", async () => {
+      await page
+        .getByRole("region", { name: "정리 후보", exact: true })
+        .getByRole("button", { name: "없어진 절", exact: true })
+        .click();
+      await expect(
+        page
+          .locator(`#task-knowledge-${unplaced}`)
+          .getByTestId("overlay-lines"),
+      ).toBeInViewport({ ratio: 1 });
+    });
+
+    await test.step("긴 제안의 주소와 끝 글, 거두기 단추가 가로로 잘리지 않는다", async () => {
+      const proposal = page
+        .getByTestId("own-proposal")
+        .filter({ hasText: ending });
+      // 펼친 줄은 넘친 내용을 잘라 문서 폭이 늘지 않으므로 줄 안의 폭도 본다.
+      const row = page
+        .getByRole("region", { name: "사이트", exact: true })
+        .getByRole("listitem")
+        .filter({ has: proposal });
+      const overflow = await row.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      await expectNoHorizontalOverflow(page);
+      for (const part of [
+        proposal.getByText(address, { exact: true }),
+        proposal.getByText(ending, { exact: true }),
+        proposal.getByRole("button", { name: "거두기" }),
+      ]) {
+        await part.scrollIntoViewIfNeeded();
+        await expect(part).toBeInViewport({ ratio: 1 });
+      }
+    });
+  } finally {
+    if (proposalId)
+      await page.request.delete(`/api/task-knowledge/proposals/${proposalId}`);
+    for (const id of ids)
+      await page.request.delete(`/api/task-knowledge/${id}`);
+  }
+});
+
 test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다 @both", async ({
   page,
 }, testInfo) => {
