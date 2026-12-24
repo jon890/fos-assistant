@@ -1,6 +1,6 @@
 package com.bifos.assistant.hermes.application.port;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import java.util.Optional;
 
 /**

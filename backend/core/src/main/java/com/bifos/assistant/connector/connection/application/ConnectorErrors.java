@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import lombok.AccessLevel;

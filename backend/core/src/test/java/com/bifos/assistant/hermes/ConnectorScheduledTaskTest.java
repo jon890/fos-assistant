@@ -2,7 +2,7 @@ package com.bifos.assistant.hermes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
