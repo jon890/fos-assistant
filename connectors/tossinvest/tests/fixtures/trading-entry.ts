@@ -11,21 +11,42 @@ import { registerAccountTools } from "../../src/account-tools.ts";
 import { TRADE_OPERATIONS } from "../../src/trading-body.ts";
 import { randomUUID } from "node:crypto";
 import { sha256, strictJson } from "../../src/execution-guard.ts";
+import type { JsonObject } from "../../src/values.ts";
+import { record } from "../support.ts";
+
+/** 발급한 ticket 의 서명 전 내용이다. */
+interface ClaimPayload {
+  v: number;
+  ticketId: string;
+  actionId: string;
+  userId: number;
+  agentId: number;
+  connectionId: number;
+  bindingId: number;
+  profile: string;
+  connectorId: string;
+  tool: string;
+  argsSha256: string;
+  scopeSha256: string;
+  issuedAt: string;
+  expiresAt: string;
+}
 
 /** 실제 서명 인증·DB 소비를 대신하지 않는 protocol 대역이다. */
 export class ClaimFixture {
-  readonly requests: any[] = [];
-  readonly issued = new Map<string, any>();
+  readonly requests: unknown[] = [];
+  readonly issued = new Map<string, ClaimPayload>();
   readonly consumed = new Set<string>();
-  respond?: (body: any) => Response | Promise<Response>;
+  respond?: (body: JsonObject) => Response | Promise<Response>;
   readonly server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: async (request) => {
-      let body: any;
+      let body: JsonObject;
       try {
-        body = strictJson(await request.text(), 8192);
-        this.requests.push(body);
+        const parsed = strictJson(await request.text(), 8192);
+        this.requests.push(parsed);
+        body = record(parsed);
         if (!Object.hasOwn(body, "ticket"))
           return new Response("{}", { status: 401 });
         if (Object.keys(body).sort().join() !== "argsSha256,scope,ticket,tool")
@@ -34,17 +55,18 @@ export class ClaimFixture {
         return new Response("{}", { status: 400 });
       }
       if (this.respond) return this.respond(body);
-      const payload = this.issued.get(body.ticket);
+      const ticket = String(body.ticket);
+      const payload = this.issued.get(ticket);
       if (!payload) return new Response("{}", { status: 401 });
       if (
-        this.consumed.has(body.ticket) ||
+        this.consumed.has(ticket) ||
         payload.expiresAt <= new Date().toISOString() ||
         body.tool !== payload.tool ||
         body.argsSha256 !== payload.argsSha256 ||
         sha256(JSON.stringify(body.scope)) !== payload.scopeSha256
       )
         return new Response("{}", { status: 409 });
-      this.consumed.add(body.ticket);
+      this.consumed.add(ticket);
       return Response.json({
         v: 1,
         allowed: true,
@@ -61,11 +83,11 @@ export class ClaimFixture {
   }
   authority(
     tool: string,
-    args: Record<string, any>,
+    args: JsonObject,
     duration = 59000,
     raw = JSON.stringify(args),
   ) {
-    const payload = {
+    const payload: ClaimPayload = {
       v: 1,
       ticketId: randomUUID(),
       actionId: randomUUID(),
@@ -171,7 +193,7 @@ if (import.meta.main) {
     const destination = requireLoopback(process.argv[3]!);
     // SDK 자식의 모든 fetch를 확인한다. 금융 목적지·claim 모두 loopback만 허용한다.
     const original = globalThis.fetch;
-    globalThis.fetch = ((input: any, init: any) => {
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
       requireLoopback(input instanceof Request ? input.url : String(input));
       return original(input, init);
     }) as typeof fetch;
