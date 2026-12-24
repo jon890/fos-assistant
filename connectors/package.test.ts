@@ -15,6 +15,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPackage, verifyPackage } from "./package.ts";
 
+// 변조 검사가 고치는 묶음 manifest 의 칸이다.
+type BundleManifest = {
+  connectors: Record<
+    string,
+    {
+      entry: string;
+      files: Record<string, string>;
+      modes: Record<string, string>;
+    }
+  >;
+};
+
 const temporary: string[] = [];
 afterEach(async () => {
   for (const root of temporary.splice(0))
@@ -380,16 +392,16 @@ test("다른 SHA, path traversal, 다른 entry와 추가 connector를 거절한�
   const name = join(f.output, "manifest.json");
   const original = await readFile(name, "utf8");
   for (const mutate of [
-    (m: any) => {
+    (m: BundleManifest) => {
       m.connectors.sample.files["../../escape"] = "a".repeat(64);
     },
-    (m: any) => {
+    (m: BundleManifest) => {
       m.connectors.sample.entry = "../escape";
     },
-    (m: any) => {
+    (m: BundleManifest) => {
       m.connectors.extra = m.connectors.sample;
     },
-    (m: any) => {
+    (m: BundleManifest) => {
       m.connectors.sample.modes["scripts/check.sh"] = "0644";
     },
   ]) {
