@@ -130,8 +130,7 @@
 rule-66 은 합치지 않는다. 배포의 짝과 옛 호출의 길을 다뤄, Hermes core 의 경계와 내부 의존을 다루는 rule-63 과 막는 결함이 다르다.
 묶음은 가장 낮은 번호를 남긴다. 남은 일은 아래와 같고, 모두 끝나면 이 절을 지운다.
 
-1. rule-46 에 rule-67 을, rule-63 에 rule-64 를 합쳤다. `hermes/AGENTS.md`, `connectors/AGENTS.md`, `docs/code-review.md` 의 번호와 검사 소스의 주석을 지금 번호로 고친다. `test/repo/rule-index.test.ts` 의 `RULE_LIMIT` 는 31 로 줄이고 `REVIEW_ONLY` 에서 63 을 뺀다.
-2. 코드 주석과 검사 소스에 남은 합친 번호를 지금 번호로 바꾼다. ArchRule 의 `/** rule-N: */` 주석, `checkstyle.xml`, `SourceCodeRules` 의 실패 메시지가 든다.
-3. 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 rule-26 의 검사 범위를 모든 기능으로 넓힌다.
+1. 코드 주석과 검사 소스에 남은 합친 번호를 지금 번호로 바꾼다. ArchRule 의 `/** rule-N: */` 주석, `checkstyle.xml`, `SourceCodeRules` 의 실패 메시지가 든다.
+2. 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 rule-26 의 검사 범위를 모든 기능으로 넓힌다.
 
 합치는 PR 은 묶음의 검사 링크를 남길 번호의 행으로 모은다. `AGENTS.md` 와 `docs/code-review.md` 의 규칙 표도 그 PR 에서 맞춘다.

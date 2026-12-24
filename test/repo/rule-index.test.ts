@@ -248,7 +248,7 @@ test("모든 ArchRule은 목록에 한 번씩 연결된다", () => {
  * 도구로 지킬 방법을 찾지 못해 리뷰로만 보는 규칙이다. 늘리지 않는다.
  * 새 조건은 있는 규칙에 합치거나 모듈 문서에 둔다(INDEX.md 의 "채택 기준").
  */
-const REVIEW_ONLY = new Set([63, 66]);
+const REVIEW_ONLY = new Set([66]);
 
 /** 검사 칸이 리뷰뿐인 번호다. */
 function reviewOnlyOf(index: string): number[] {
@@ -269,7 +269,7 @@ test("리뷰로만 지키는 규칙은 정해진 번호뿐이고 새로 늘지 �
  * 지금 쓰는 규칙 수의 상한이다. 늘리지 않는다.
  * 새 조건은 있는 규칙에 합친다(INDEX.md 의 "채택 기준"). 규칙을 합치면 이 값도 줄인다.
  */
-const RULE_LIMIT = 33;
+const RULE_LIMIT = 31;
 
 test("지금 쓰는 규칙은 상한을 넘지 않는다", () => {
   const rows = rowsOf(
