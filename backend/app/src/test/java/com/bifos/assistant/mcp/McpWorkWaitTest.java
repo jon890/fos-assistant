@@ -154,7 +154,8 @@ class McpWorkWaitTest {
 
         JsonNode result = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
             .add(step("shop", "컵 사기", "컵을 산다", TARGET_CODE).put("purchase_scope", "BUY")
-                .set("purchase_sites", json.createArrayNode().add("example.com")))), root));
+                .set("purchase_sites", json.createArrayNode().add("example.com")))),
+            root));
 
         assertThat(asked.get()).as("하위 작업이 기다리는 동안 물었다").isNotNull();
         assertThat(asked.get().sites()).isEmpty();

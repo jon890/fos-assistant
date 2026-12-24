@@ -12,8 +12,8 @@ import java.util.Map;
  */
 public record PurchaseReachNotice(Long executionId, List<String> sites, Map<String, Object> body) {
 
-    public static final PurchaseReachNotice NONE = new PurchaseReachNotice(null, List.of(), Map.of());
 
+    public static final PurchaseReachNotice NONE = new PurchaseReachNotice(null, List.of(), Map.of());
 
     /** 도구 결과에 항목을 넣는다. 알릴 것이 없으면 그대로 둔다. */
     public void putInto(Map<String, Object> result) {
