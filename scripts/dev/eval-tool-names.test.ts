@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import "../../infra/local/test-slot.ts";
+import { fakePluginDeclarations } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -131,10 +133,25 @@ function pluginTools(): string[] {
   });
 }
 
+/** 로컬 스택의 가짜 플러그인이 등록하는 도구다. 선언은 스택이 실제 선언에서 만들고, 서버 이름은 플러그인 id 와 같다. */
+function fakePluginTools(): string[] {
+  return Object.entries(fakePluginDeclarations()).flatMap(([id, declared]) => {
+    const servers = Object.keys(
+      json<{ mcpServers: object }>(`infra/local/fake-plugins/${id}/.mcp.json`)
+        .mcpServers,
+    );
+    assert.deepEqual(servers, [id], `${id} 의 서버 이름이 다르다`);
+    return Object.keys(declared.tools as object).map(
+      (tool) => `mcp__${id.replaceAll("-", "_")}__${tool}`,
+    );
+  });
+}
+
 const KNOWN = new Set([
   ...controlPlaneTools(),
   ...hermesTools(),
   ...pluginTools(),
+  ...fakePluginTools(),
 ]);
 
 /** 모르는 이름이면 까닭을 낸다. 플러그인 도구의 짧은 이름이면 적을 이름도 알린다. */
@@ -195,6 +212,7 @@ test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이�
   for (const tool of [
     "mcp__tossinvest__prepare_trade",
     "mcp__valuation_ontology__submit_proposals",
+    "mcp__gasang_securities__prepare_trade",
     "memory_read",
     "browser_handoff",
     "browser_page_act",
@@ -206,6 +224,7 @@ test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이�
   for (const tool of [
     "order_limit_read",
     "mcp__tossinvest__order_limit_read",
+    "mcp__gasang_securities__create_order",
     "browser_tabs",
     "web",
   ])
