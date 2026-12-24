@@ -21,6 +21,7 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskState;
+import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.worktree.application.WorkTreeService;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -72,7 +73,7 @@ class EntrustedWorks {
                 .map(FollowUpSnapshot::title)
                 .toList()),
             read("예약 작업", user, () -> Stream.concat(
-                tasks.list(user).stream().map(TaskDetail::task).map(EntrustedWorks::title),
+                tasks.list(user).stream().map(TaskDetail::task).filter(task -> !fired(task)).map(EntrustedWorks::title),
                 tasks.activeBriefing(user).stream().map(briefing -> title(briefing) + ": " + BRIEFING_WORK)).toList()));
     }
 
@@ -146,6 +147,12 @@ class EntrustedWorks {
     /** 이름도 질문도 찾지 못한 맡긴 일이다. 화면처럼 맡은 에이전트 이름으로 만든다. */
     private static String agentTitle(AgentLabelView agent) {
         return agent != null && agent.name() != null ? agent.name() + "에게 맡긴 일" : "맡긴 일";
+    }
+
+
+    /** 이미 발화한 한 번짜리 작업인가. 지울 때까지 켜진 채 남지만 앞으로 할 일이 아니라, 넣으면 비슷한 제안을 계속 막는다. */
+    private static boolean fired(Task task) {
+        return task.type() == TriggerType.ONCE && task.state() == TaskState.ACTIVE && task.nextFireAt() == null;
     }
 
 

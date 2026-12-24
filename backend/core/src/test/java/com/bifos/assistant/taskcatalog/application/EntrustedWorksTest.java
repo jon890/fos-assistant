@@ -31,6 +31,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.type.TaskState;
+import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.worktree.application.WorkTreeService;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -99,6 +101,20 @@ class EntrustedWorksTest {
 
 
     @Test
+    @DisplayName("이미 발화한 한 번짜리 작업은 예약 작업에서 빠지고, 발화 전인 한 번짜리 작업과 멈춘 작업, 반복 작업은 남는다")
+    void leavesOutFiredOnceTask() {
+        List<TaskDetail> listed = List.of(
+            scheduled("보험 갱신 알림", TriggerType.ONCE, TaskState.ACTIVE, null),
+            scheduled("치과 예약 알림", TriggerType.ONCE, TaskState.ACTIVE, NOW.plusSeconds(3600)),
+            scheduled("세차 알림", TriggerType.ONCE, TaskState.PAUSED, null),
+            scheduled("주간 날씨", TriggerType.CRON, TaskState.ACTIVE, NOW.plusSeconds(7200)));
+        doReturn(listed).when(tasks).list(user);
+
+        assertThat(works.of(user).schedules()).isEqualTo(Facts.of(List.of("치과 예약 알림", "세차 알림 (멈춤)", "주간 날씨")));
+    }
+
+
+    @Test
     @DisplayName("켜진 아침 브리핑을 읽지 못하면 예약 작업 갈래는 없는 것이 아니라 읽지 못한 것이다")
     void treatsUnreadBriefingAsUnread() {
         when(tasks.activeBriefing(user)).thenThrow(new IllegalStateException("briefing"));
@@ -150,6 +166,16 @@ class EntrustedWorksTest {
 
         assertThat(works.finished(user, NOW).items()).hasSize(kept);
         verify(names, times(kept)).of(any(), anyString());
+    }
+
+
+    private static TaskDetail scheduled(String title, TriggerType type, TaskState state, Instant nextFireAt) {
+        Task task = mock(Task.class);
+        when(task.title()).thenReturn(title);
+        when(task.type()).thenReturn(type);
+        when(task.state()).thenReturn(state);
+        when(task.nextFireAt()).thenReturn(nextFireAt);
+        return new TaskDetail(task, null);
     }
 
 
