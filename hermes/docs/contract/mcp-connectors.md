@@ -1,6 +1,6 @@
 # Hermes 계약: 플러그인 MCP 서버
 
-플러그인 MCP 서버에 값을 넘기는 길, 원격 MCP 서버의 헤더, 카탈로그 응답, 토스증권 REST 호출 한도를 갖는다.
+플러그인 MCP 서버에 값을 넘기는 길, 원격 MCP 서버의 헤더, 도구 정의의 갱신, 카탈로그 응답, 토스증권 REST 호출 한도를 갖는다.
 
 ## MCP 프로세스의 환경 값
 
@@ -121,6 +121,32 @@ scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization
 [redirect 헤더 처리](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_errors.py)가 근거다.
 
 대시보드 plugin 의 `call` 과 `execute` 는 Hermes 를 거치지 않고 같은 주소에 직접 붙는다. 이 경로는 redirect 를 따라가지 않고 호출 실패로 답한다.
+
+### 도구 정의의 갱신
+
+2026-12-24 에 Hermes `v0.23.5` 의 소스를 읽고, 같은 버전의 이미지에서 실제 MCP 클라이언트로 확인했다.
+
+Hermes 는 연결할 때 `tools/list` 를 읽어 도구를 프로세스 메모리에 등록하고, 같은 내용을 profile 의 `mcp_schema_cache.json` 에도 쓴다.
+이 파일을 읽어 등록하는 것은 서버 정의에 `lazy: true` 가 있을 때뿐이다. 우리는 이 키를 쓰지 않으므로 파일은 메모리에 등록한 정의의 사본이다. 파일을 지워도 메모리의 정의는 바뀌지 않는다.
+
+| 일어난 일 | 등록한 도구 정의와 파일 |
+| --- | --- |
+| MCP 서버만 다시 떴다. 연결이 끊기지 않았다 | 그대로다. keepalive 의 `tools/list` 응답은 버린다 |
+| 연결이 끊겨 다시 연결했다 | 그대로다. 목록을 다시 읽지만 도구가 이미 등록돼 있으면 읽기 전용 표시만 새로 쓴다 |
+| 연결이 쉬는 상태(parked)가 됐다가 되살아났다 | 바뀐다. 쉴 때 도구를 등록에서 뺐기 때문이다 |
+| `serverInfo.version` 이 바뀌었다 | 그대로다. 비교하지 않는다 |
+| `notifications/tools/list_changed` 를 받았다 | 바뀐다. 목록을 다시 읽어 같은 이름의 도구를 새 정의로 바꾼다. 연결과 진행 중인 호출은 끊기지 않는다 |
+| gateway 를 다시 띄웠다 | 바뀐다 |
+
+[다시 연결할 때의 등록](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/mcp_tool_transport.py), [알림 처리](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/mcp_tool_health.py), [캐시 파일](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/mcp_schema_cache.py)이 근거다.
+
+그래서 Control Plane 은 정의가 바뀐 연결에 이 알림을 보낸다(`McpToolListSessions`).
+
+- `initialize` 응답의 `Mcp-Session-Id` 에 그때의 도구 정의 지문을 넣는다. 세션을 저장하지 않으므로 Control Plane 이 다시 떠도 연결이 돌려주는 값만으로 옛 정의인지 안다.
+- 지문이 지금과 다르면 그 연결의 다음 요청에 SSE 로 답하고, 응답 앞에 알림을 끼운다. 서버가 먼저 보내는 스트림(`GET`)은 열지 않는다.
+- 알린 뒤 60초 안에 `tools/list` 가 오지 않으면 알림이 사라진 것으로 보고 다음 요청에 다시 알린다.
+- 정의가 그대로면 응답은 전과 같은 JSON 이다. 한 번 갱신한 연결은 처음 받은 값을 계속 보내므로, Control Plane 이 다시 뜨면 정의가 그대로여도 목록을 한 번 더 읽는다.
+- 대화가 없는 연결은 다음 keepalive(기본 180초)에 알림을 받는다. 그 전에 시작한 실행은 옛 정의로 돈다.
 
 ## 토스증권 REST 전체 지원의 호출 한도
 

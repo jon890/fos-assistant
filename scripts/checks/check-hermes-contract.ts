@@ -38,6 +38,8 @@ export const CONTRACT_TESTS = [
   "test_shared_auth_link_contract.py",
   // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
   "test_mcp_park_log_contract.py",
+  // Control Plane 이 도구 정의가 바뀐 연결에 알림을 보내며 기대는 목록 다시 읽기다(hermes/docs/contract/mcp-connectors.md 「도구 정의의 갱신」).
+  "test_mcp_list_changed_contract.py",
   // 로컬 검증 스택이 공용 모델 계정의 한도를 로그인 파일에서 읽으며 기대는 상태 값과 시각 형식이다(infra/local/provider-route.ts 의 providerStates).
   "test_account_limit_contract.py",
   // 이름만 있는 기본 제공자가 기대는 답하기 전 요약 함수와 요약 설정 이름, 한도 실패 글이다(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저 준비된다」).
