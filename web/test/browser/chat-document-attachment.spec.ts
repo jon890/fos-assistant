@@ -62,6 +62,28 @@ test("셸이나 파일 도구가 없는 에이전트는 파일 고르기를 막�
   );
 });
 
+test("파일을 막은 까닭이 보이는 메뉴도 360px 에서 글 칸을 다 덮지 않아, 글 칸을 누르면 닫히고 초점이 글 칸에 남는다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  await agentTools(page, false);
+  await page.goto("/");
+  await page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "사진 첨부" })
+    .click();
+  await expect(page.getByTestId("document-blocked-notice")).toBeInViewport({
+    ratio: 1,
+  });
+  const input = page.getByRole("textbox", { name: "메시지" });
+  await input.click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.pressSequentially("바로 쓴다");
+  await expect(input).toHaveValue("바로 쓴다");
+});
+
 test("문서를 고르면 파일 이름 칩으로 붙고, 보낸 메시지에는 펼치지 않고 내려받기 칩으로 보인다", async ({
   page,
 }) => {

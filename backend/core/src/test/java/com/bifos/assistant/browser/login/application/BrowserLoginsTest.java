@@ -902,6 +902,25 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("원격 화면으로 끝낸 로그인의 값을 다시 받을 때도 다른 사이트를 보이던 카드의 값은 저장하지 않고 같은 칸을 다시 보인다")
+    void reenterRefusesValuesShownOnOtherSite() {
+        UUID key = UUID.randomUUID();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        when(saved.available()).thenReturn(true);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        LoginCardState asked = logins.done(OWNER, key);
+
+        LoginCardState refused = logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET).shownOn("example.com"));
+
+        assertThat(refused).isEqualTo(asked);
+        assertThat(savedValues).isEmpty();
+        assertThat(logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET).shownOn("naver.com")).notice()).isEqualTo("saved");
+    }
+
+
+    @Test
     @DisplayName("판단이 로그인 칸이 남았다고 보면 「다 했어요」 뒤 값 받기 카드로 돌아가 받은 값을 저장하지 않고, 새 비밀번호 화면으로 끝나면 저장도 다시 묻기도 하지 않는다")
     void doneWithoutSaving() {
         UUID key = UUID.randomUUID();

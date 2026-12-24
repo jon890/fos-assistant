@@ -1618,7 +1618,7 @@ paths:
           type: string
           format: uuid
       requestBody:
-        description: 칸 이름은 username, password, code 다. 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다
+        description: 칸 이름은 username, password, code 이고, 그 값을 받은 카드의 사이트를 site 로 함께 보낸다. 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다
         content:
           application/json:
             schema:
@@ -5920,6 +5920,11 @@ components:
           type: string
           maxLength: 512
           description: UTF-8 로 512 바이트까지다
+        site:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: 값을 받은 카드가 보이던 사이트다. 카드 응답의 provider 가 있으면 provider.site, 없으면 site 를 그대로 보낸다. 지금 로그인 탭의 사이트와 다르면 값을 넣지 않고 지금 사이트의 카드를 돌려준다. 보내지 않으면 비교하지 않는다
     LoginActionRequest:
       type: object
       additionalProperties: false

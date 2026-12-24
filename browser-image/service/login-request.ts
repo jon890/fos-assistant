@@ -14,7 +14,8 @@ export type Picked = { n: number; signature: string; identity: string };
 export type Field = Picked & { kind: string; options?: string[] };
 export type LoginRequest = {
   tabId: string;
-  purpose: "work" | "login" | "auth";
+  // payment 는 승인한 구매가 연 작업 탭의 결제 창에 본인 정보를 넣는 login.auth 에만 쓴다.
+  purpose: "work" | "login" | "auth" | "payment";
   site: string;
   host: string;
   documents: DocumentId[];
@@ -25,10 +26,12 @@ export type LoginRequest = {
   submitted: boolean;
   submit: Picked | null;
   keep?: Picked;
-  app: Picked;
+  app?: Picked;
   entry?: Picked;
   consent?: Picked;
   approved?: boolean;
+  // 승인한 결제에 필요한 필수 약관의 체크 칸이다. 결제 창(payment)에서만 받는다. 무엇이 필수인지는 비서가 고른다.
+  agree?: Picked[];
   target: Picked;
   dialog?: boolean;
   refs?: string[];
@@ -48,6 +51,7 @@ const authKinds = [
   "phone",
   "carrier",
 ];
+const paymentKinds = ["phone", "birth"];
 const domain = (s: unknown) =>
   typeof s === "string" &&
   s.length <= 253 &&
@@ -77,7 +81,7 @@ export function allowed(
     parsed.username ||
     parsed.password ||
     !sameSite(host, r.site) ||
-    ((r.purpose === "auth" || r.authRefs !== undefined) &&
+    ((["auth", "payment"].includes(r.purpose) || r.authRefs !== undefined) &&
       (host !== r.host || parsed.origin !== new URL(topUrl).origin))
   )
     throw new ScreenFailure("blocked_site");
@@ -112,7 +116,11 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     );
     return;
   }
-  requireLogin(tabId(r.tabId) && ["work", "login", "auth"].includes(r.purpose));
+  const payment = op === "login.auth" && r.purpose === "payment";
+  requireLogin(
+    tabId(r.tabId) &&
+      (payment || ["work", "login", "auth"].includes(r.purpose)),
+  );
   if (op === "login.tabs" || op === "login.close") {
     requireLogin(r.purpose !== "work");
     return;
@@ -191,8 +199,9 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   const auth = op === "login.auth";
   requireLogin(
     auth
-      ? r.purpose === "auth" &&
-          picked(r.app) &&
+      ? (payment
+          ? !r.app && !r.entry && !r.consent
+          : r.purpose === "auth" && picked(r.app)) &&
           picked(r.submit!) &&
           (!r.entry || picked(r.entry)) &&
           (!r.consent || (picked(r.consent) && r.approved === true))
@@ -206,7 +215,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   requireLogin(
     Array.isArray(r.fields) &&
       r.fields.length <= (auth ? 7 : 5) &&
-      (auth || r.fields.length > 0) &&
+      ((auth && !payment) || r.fields.length > 0) &&
       r.values &&
       typeof r.values === "object" &&
       !Array.isArray(r.values),
@@ -216,15 +225,16 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   for (const field of r.fields) {
     requireLogin(picked(field) && !targets.has(field.n));
     targets.add(field.n);
-    const prefix = auth && field.kind === "phone_prefix";
+    const prefix = auth && !payment && field.kind === "phone_prefix";
+    const allowedKinds = payment ? paymentKinds : auth ? authKinds : loginKinds;
     requireLogin(
-      (prefix || (auth ? authKinds : loginKinds).includes(field.kind)) &&
-        !kinds.has(field.kind),
+      (prefix || allowedKinds.includes(field.kind)) && !kinds.has(field.kind),
     );
     kinds.add(field.kind);
     if (field.options !== undefined)
       requireLogin(
         auth &&
+          !payment &&
           Array.isArray(field.options) &&
           field.options.length > 0 &&
           field.options.length <= 30 &&
@@ -242,6 +252,20 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
         typeof r.values.phone === "string" &&
         /^\d{11}$/.test(r.values.phone),
     );
+  if (r.agree !== undefined) {
+    requireLogin(
+      payment &&
+        Array.isArray(r.agree) &&
+        r.agree.length > 0 &&
+        r.agree.length <= 10,
+    );
+    for (const term of r.agree) {
+      requireLogin(
+        picked(term) && !targets.has(term.n) && term.n !== r.submit!.n,
+      );
+      targets.add(term.n);
+    }
+  }
   requireLogin(Object.keys(r.values).length === kinds.size);
   for (const kind of kinds) {
     const v = r.values[kind];
@@ -254,7 +278,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     );
   }
   if (auth) {
-    requireLogin(!r.keep && !r.dialog && r.app.n !== r.submit!.n);
+    requireLogin(!r.keep && !r.dialog && r.app?.n !== r.submit!.n);
     for (const field of r.fields) {
       if (!field.options) continue;
       const choice =

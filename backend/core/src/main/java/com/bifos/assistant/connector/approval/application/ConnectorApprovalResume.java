@@ -29,7 +29,7 @@ import com.bifos.assistant.connector.financial.application.ConnectorFinancialGat
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionCatalog;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionReadContext;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.notification.application.NotificationService;

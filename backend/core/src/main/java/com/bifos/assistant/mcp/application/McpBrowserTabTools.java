@@ -101,8 +101,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final String PURPOSE = "purpose";
     /** {@link #PURPOSE} 의 글자 수 상한이다. 저장은 가린 뒤 더 짧게 자른다. */
     public static final int MAX_PURPOSE = 200;
+    /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
+    public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
+    /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
+    private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
+        + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
+    /** 다른 결제 신호 없이 결제 단추와 낼 금액만 보여 잠근 화면의 규칙 코드다. 브라우저 서비스가 정한다. */
+    private static final String DUE_ONLY = "payment_submit:due";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -158,7 +165,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 지금 화면의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않고 카드를 띄우지 않는다. */
     public Map<String, Object> read(McpCaller caller) {
-        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, null, root))));
+        return read(caller, null, null);
+    }
+
+
+    /** @param find 요소가 많아 목록에서 빠진 것도 담을 이름. 찾지 않으면 null 이다 */
+    public Map<String, Object> find(McpCaller caller, String find) {
+        return read(caller, null, find);
+    }
+
+
+    private Map<String, Object> read(McpCaller caller, String tabId, String find) {
+        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, tabId, root, find))));
     }
 
 
@@ -314,7 +332,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
-        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root)));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, null)));
     }
 
 
@@ -337,9 +355,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
+    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root, String find) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, false, root);
+        ScreenRead screen = readPage(caller, tabId, failure, false, root, find);
         if (screen == null) {
             return failure;
         }
@@ -347,13 +365,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
-        if (read.paymentScreen()) {
+        if (DUE_ONLY.equals(read.paymentRule())) {
+            body.put("message", dueScreenMessage(caller));
+        } else if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
             body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
+        noteLeftOnLogin(caller, screen, body);
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         purchase.remember(caller, screen);
@@ -377,8 +398,34 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
         body.put("elements", read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields));
         body.put("elements_truncated", read.elementsTruncated());
+        if (find != null) {
+            body.put("found", read.refsNamed(find));
+        }
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));
+    }
+
+
+    /** 로그인을 마쳤지만 작업 주소로 돌아가지 못하고 남은 화면이면 그 사실과 다음 행동을 결과에 적는다. 로그인됐는지는 새로 연 화면을 보고 비서가 정한다. */
+    private void noteLeftOnLogin(McpCaller caller, ScreenRead screen, Map<String, Object> body) {
+        if (workPages.leftOnLogin(caller.user().id(), screen.tabId(), screen.documentUrl())) {
+            body.put("login_notice", LEFT_ON_LOGIN);
+        }
+    }
+
+
+    /**
+     * 결제 단추와 낼 금액만 보여 잠근 화면의 안내다. 예매는 고르는 화면에 둘이 함께 있다. 마지막 선택 흐름은 단계마다 부를 도구가 달라, 도구 이름 없이 맡은 지시를
+     * 이어 가라고만 한다. 어느 도구인지는 그 지시를 받은 모델이 정한다.
+     * 보낸 결제의 결과를 기다리는 중이면 새 구매를 권하지 않고 주문 내역부터 보게 한다.
+     */
+    private String dueScreenMessage(McpCaller caller) {
+        if (purchase.checkingOrders(caller).isPresent()) {
+            return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
+        }
+        String next = purchase.usesChoice(caller) ? "화면이 잠긴 것이지 실패가 아니다. 읽은 조건과 금액으로 맡은 지시의 다음 구매 단계를 이어 간다. "
+            : "사용자가 구매를 요청했을 때만 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다. ";
+        return "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. " + next + "조회만 맡았으면 읽은 내용으로 답한다.";
     }
 
 
@@ -396,7 +443,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> screenshotPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, true, root);
+        ScreenRead screen = readPage(caller, tabId, failure, true, root, null);
         if (screen == null) {
             return failure;
         }
@@ -404,6 +451,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", shot.site());
+        noteLeftOnLogin(caller, screen, body);
         body.put("notice", resources.text(BrowserToolText.NOTICE_SHOT));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("content", List.of(Map.of("type", "text", "text",
@@ -455,10 +503,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return paymentHeld.get();
             }
         }
-        if (BrowserScreenTools.RULES.get(name).requiresWrite()) {
-            return refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action));
-        }
-        return afterRetryWait(caller, action);
+        Map<String, Object> result = BrowserScreenTools.RULES.get(name).requiresWrite()
+            ? refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action)) : afterRetryWait(caller, action);
+        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller).isPresent()) : result;
     }
 
 
@@ -487,9 +534,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated);
+        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, null);
         if (screen == null) {
             return failure;
+        }
+        if (delegated && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
+            // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다. 인증 화면은 아래에서 사람에게 넘긴다
+            var checking = purchase.checkingOrders(caller);
+            if (checking.isPresent()) {
+                return actPlan.purchaseResult(requests, caller, screen.tabId(),
+                    checking.get().with(McpBrowserActPlan.withDialogs(resources, checking.get().body(), screen.dialogs())));
+            }
         }
         if (!screen.dialogs().closed().isEmpty()) {
             // 단계를 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
@@ -508,9 +563,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         List<PageStep> steps;
         boolean rebound;
-        if (!handoff && !paymentHandoff && !delegated && order == null && !read.paymentScreen() && !read.authenticationRequired()
+        boolean choiceTab = purchase.choiceTab(caller);
+        if (!handoff && !paymentHandoff && (!delegated || choiceTab) && order == null && !read.paymentScreen() && !read.authenticationRequired()
             && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
-            && !purchase.restrictFreeClick(caller, tabId, screen.documentUrl())) {
+            && (choiceTab || !purchase.restrictFreeClick(caller, tabId, screen.documentUrl()))) {
             var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
             if (click.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
@@ -558,7 +614,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return McpBrowserActPlan.paymentRequired();
             }
             if (delegated) {
-                var outcome = purchase.delegated(caller, view, steps, actLog);
+                var outcome = purchase.delegated(caller, view, requested, actLog);
                 // 확인 창에서 멈췄으면 읽어도 같은 창에 막힌다. 끝낸 단계 수가 있는 조작의 결과를 그대로 돌려준다
                 if (outcome.nextTab() != null && !McpBrowserActPlan.DIALOG_OPEN.equals(outcome.body().get("status"))) {
                     Map<String, Object> afterFailure = new LinkedHashMap<>();
@@ -601,19 +657,20 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      *
      * @param expectedTab 읽으려던 탭 번호. 지금 화면이 그 탭이 아니면 화면이 바뀐 것으로 본다. 지금 화면을 그대로 읽으면 null 이다
      */
-    private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot, BrowserScopeRoot root) {
+    private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot, BrowserScopeRoot root,
+        String find) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
             failure.putAll(ownedSites.listUnavailable());
             return null;
         }
-        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null);
+        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null, find);
     }
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
         BrowserScopeRoot root) {
-        return readPage(caller, sites, expectedTab, failure, screenshot, root, false);
+        return readPage(caller, sites, expectedTab, failure, screenshot, root, false, null);
     }
 
 
@@ -660,10 +717,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
-        BrowserScopeRoot root, boolean assigned) {
+        BrowserScopeRoot root, boolean assigned, String find) {
         BrowserTabScope scope = caller.browserTabScope();
         return accept(caller, sites, expectedTab, failure, screenshot, root, () -> {
-            ScreenRead screen = screenshot ? tabs.screenshot(caller.user().id(), scope, sites) : tabs.read(caller.user().id(), scope, sites);
+            ScreenRead screen = screenshot ? tabs.screenshot(caller.user().id(), scope, sites)
+                : find == null ? tabs.read(caller.user().id(), scope, sites) : tabs.find(caller.user().id(), scope, sites, find);
             return assigned ? assignedRead(caller, screen, sites) : screen;
         });
     }
@@ -725,6 +783,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
+        if (read.paymentScreen()) {
+            toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, read));
+        }
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         frame(caller, root, screen.tabId(), read.site());
         return screen;

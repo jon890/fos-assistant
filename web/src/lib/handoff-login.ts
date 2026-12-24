@@ -481,11 +481,19 @@ export type LoginCallResult =
   | { ok: true; state: LoginCardState }
   | { ok: false; code: string; message: string };
 
-/** 로그인 카드의 상태를 읽거나(`values` 없음) 값을 넣어 제출한다. 오류 문구는 코드로 정한다. */
+/** 카드가 값을 받는다고 보이는 사이트다. 간편 로그인의 계정 화면이면 계정 사이트다. */
+export function shownLoginSite(state: LoginCardState): string {
+  return state.provider?.site ?? state.site;
+}
+
+/**
+ * 로그인 카드의 상태를 읽거나(`values` 없음) 값을 넣어 제출한다. `values.site` 는 그 값을 받은 카드의 사이트다. 로그인 탭이 다른 사이트로
+ * 옮겨 갔으면 서버가 값을 넣지 않고 새 사이트의 카드를 돌려준다. 오류 문구는 코드로 정한다.
+ */
 export function callLoginCard(
   conversationId: string,
   handoffId: string,
-  values?: Partial<Record<LoginField, string>>,
+  values?: Partial<Record<LoginField | "site", string>>,
 ): Promise<LoginCallResult> {
   return loginRequest(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login`,
