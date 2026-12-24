@@ -115,8 +115,8 @@ def _tool_identifiers(declared_tool: dict, approval: str, risk: str | None = Non
 def _tool_secret_arguments(declared_tool: dict, identifiers: list) -> list:
     """`tools.<이름>.secret_arguments` 를 검증해 선언한 순서대로 낸다. 틀리면 예외다.
 
-    Control Plane 이 기록과 로그에서 값을 가릴 인자의 이름이다(ADR-20261225 / plugin-secret-arguments). 경로가 아니라 칸
-    이름이고 배열과 객체 안의 같은 이름도 가린다. 값을 보이라는 `identifiers` 와 겹치면 뜻이 부딪치므로 거절한다.
+    기록에 남기면 안 되는 값을 받는 인자의 이름이다(ADR-20261225 / plugin-secret-arguments). 경로가 아니라 칸 이름이다.
+    Control Plane 은 선언한 도구의 기록에 값을 모두 가리고 인자의 모양만 남긴다. 값을 보이라는 `identifiers` 와 겹치면 뜻이 부딪치므로 거절한다.
     빈 배열은 선언하려다 빠뜨린 것으로 보고 거절한다.
     """
     names = declared_tool["secret_arguments"]
@@ -162,7 +162,7 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
     선언이다. `READ` 도구에만 둔다. 참이라고 선언한 도구의 정책에만 싣는다.
     `pending` 은 그 도구의 새 승인 줄이 같은 사용자의 같은 도구의 앞선 승인 대기 줄을 닫는다는 선언이다. 값은 `"replace"`
     하나이고 `approval` 이 `required` 인 도구에만 둔다. 선언한 도구의 정책에만 싣는다.
-    `secret_arguments` 는 기록과 로그에서 값을 가릴 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
+    `secret_arguments` 는 기록에 남기면 안 되는 값을 받는 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
     """
     call_tools = {verify_tool} | set(option_tools)
     if declared["schema"] == 1:

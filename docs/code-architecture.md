@@ -217,7 +217,7 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록에는 넣지 않는다.
-실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳에 값을 모두 가린 인자의 모양만 남기고, 작업 기록에서는 선언한 칸의 값을 가린다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
+실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
 
 **칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
 중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.
