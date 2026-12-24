@@ -14,6 +14,8 @@ function tool(change: Partial<ConnectorTool>): ConnectorTool {
     risk: "WRITE",
     approval: "REQUIRED",
     grant: true,
+    summary: null,
+    guarded: false,
     ...change,
   };
 }
@@ -68,7 +70,7 @@ test("금융 보호로 여는 구매와 주문은 실행 전에 확인한다고 
     assert.equal(toolPolicyLabel(guarded), "실행 전에 확인해요", guarded.name);
     assert.equal(toolBlocked(guarded), false, guarded.name);
   }
-  // 금융 보호 표시가 없는 옛 응답과 선언 밖의 구매 도구는 지금처럼 막힌 도구다.
+  // 금융 보호로 열지 않은 도구와 선언 밖의 구매 도구는 지금처럼 막힌 도구다.
   assert.equal(
     toolPolicyLabel(
       tool({ risk: "PURCHASE", approval: "ALWAYS", grant: false }),

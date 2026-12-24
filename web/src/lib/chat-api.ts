@@ -54,10 +54,6 @@ export function createConversation(agentCode: string): Promise<Response> {
   });
 }
 
-export function deleteConversation(conversationId: string): Promise<Response> {
-  return fetch(conversationPath(conversationId), { method: "DELETE" });
-}
-
 /** 그 대화에서 지금 도는 turn 이 있는지 묻는다. */
 export function fetchRunningTurn(conversationId: string): Promise<Response> {
   return fetch(`${conversationPath(conversationId)}/running`, {
@@ -96,15 +92,6 @@ export function openConversationEvents(
   return fetch(`${conversationPath(conversationId)}/events`, {
     cache: "no-store",
     signal,
-  });
-}
-
-/** 스트림 없이 메시지를 보내고 완성된 답을 한 번에 받는다. */
-export function sendChatMessage(body: unknown): Promise<Response> {
-  return fetch("/api/chat", {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
   });
 }
 
