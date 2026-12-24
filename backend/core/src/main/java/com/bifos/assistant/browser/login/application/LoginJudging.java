@@ -103,7 +103,7 @@ public class LoginJudging {
             JudgeSlot.Start start = after ? entry.judges.begin(print, now, false)
                 : entry.judges.beginChanging(print, shownFits(entry, digest, tab) ? null : digest.formPrint(), shownSame(entry, digest, tab), now);
             if (start == JudgeSlot.Start.STARTED) {
-                startJudging(entry, digest, print);
+                startJudging(entry, tab, digest, print);
                 entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
                 found = entry.judges.result(print);
             } else if (start == JudgeSlot.Start.LIMIT) {
@@ -242,7 +242,7 @@ public class LoginJudging {
                 return failed(entry, formState);
             }
             if (start == JudgeSlot.Start.STARTED) {
-                startJudging(entry, digest, print);
+                startJudging(entry, tab, digest, print);
                 entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
                 found = entry.judges.result(print);
             }
@@ -346,7 +346,11 @@ public class LoginJudging {
 
     /** 그 탭의 화면 요약을 읽어 {@link #now} 로 판단한다. 요약을 읽지 못하면 빈 값이다. */
     Optional<JudgeSlot.Result> nowOn(LoginEntry entry, String tab) {
-        return elements.digest(entry.browserKey, tab).flatMap(digest -> now(entry, digest));
+        return elements.digest(entry.browserKey, tab).flatMap(digest -> {
+            Optional<JudgeSlot.Result> result = now(entry, digest);
+            result.map(JudgeSlot.Result::judgment).ifPresent(found -> note(entry, tab, digest, found));
+            return result;
+        });
     }
 
 
@@ -464,7 +468,7 @@ public class LoginJudging {
 
 
     /** 판단을 뒤에서 시작한다. 띄우지 못하면 그 지문을 판단 실패로 끝내 진행 중 표시가 남지 않게 한다. 카드는 {@code UNKNOWN} 이 된다. */
-    private void startJudging(LoginEntry entry, LoginScreenDigest digest, String print) {
+    private void startJudging(LoginEntry entry, String tab, LoginScreenDigest digest, String print) {
         JudgeSlot slot = entry.judges;
         try {
             LoginJudgeAsk ask = ask(entry, digest);
@@ -475,6 +479,7 @@ public class LoginJudging {
                     judged = judge.judge(ask, digest);
                 } finally {
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
+                    judged.ifPresent(found -> note(entry, tab, digest, found));
                 }
             });
         } catch (RuntimeException ex) {
@@ -489,6 +494,16 @@ public class LoginJudging {
         String before = entry.judgedPrint;
         entry.judgedPrint = print;
         log.info("로그인 판단 화면: site={}, question={}, changed={}", ask.site(), ask.question(), before == null ? "first" : !before.equals(print));
+    }
+
+
+    /** 그 판단이 로그인 화면으로 본 문서면 공개 표시 읽기를 예약한다. 입력 칸이 없어도 읽는다. */
+    private void note(LoginEntry entry, String tab, LoginScreenDigest digest, LoginJudgment judgment) {
+        if (digest == null || !digest.https() || !LoginPages.readable(judgment)) {
+            return;
+        }
+        String site = entry.site == null || entry.site.isBlank() ? LoginSites.site(digest.host()).orElse(digest.host()) : entry.site;
+        driver.noteJudgedScreen(entry.browserKey, tab, site, digest.host(), judgment);
     }
 
 

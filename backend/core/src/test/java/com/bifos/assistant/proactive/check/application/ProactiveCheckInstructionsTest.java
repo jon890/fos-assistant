@@ -3,7 +3,10 @@ package com.bifos.assistant.proactive.check.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,16 @@ class ProactiveCheckInstructionsTest {
         assertThat(rules).contains("읽지 못한 서비스는 새 소식이나 일정이 없다고 말하지 않는다", "확인하지 못했다고 짧게 적고",
             "[SILENT] 로 답하지 않는다");
         assertThat(rules).contains("메일 주소, 전화번호, 계좌와 카드와 주문 번호, 집 주소는 답에 옮겨 적지 않고");
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일이 있으면 브리핑 지시는 자리의 주소를 사용자에게 보이는 줄에 그대로 옮기라고 한다")
+    void briefingCopiesAddressIntoTheNote() {
+        Stop stop = new Stop("r1", "장보기", "네이버 (naver.com) 로그인", Instant.EPOCH, true, List.of("action:r1"), "action:r1", 1L, null);
+        String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY.withStops(List.of(stop)));
+
+        assertThat(rules).contains("멈춘 자리에 이름과 주소가 함께 있으면 그 괄호 안의 주소도 note 에 그대로 옮겨 적고, 주소만 있으면 주소만 적는다.");
     }
 
 

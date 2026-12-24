@@ -118,8 +118,8 @@ function MemoryNavigation({ personal }: { personal: boolean }) {
           aria-current={current ? "page" : undefined}
           className={
             current
-              ? "focus-visible:control-focus -mb-px border-b-2 border-primary px-1 py-2 text-sm font-semibold text-primary"
-              : "focus-visible:control-focus -mb-px border-b-2 border-transparent px-1 py-2 text-sm text-muted-foreground hover:text-foreground"
+              ? "focus-visible:control-focus -mb-px flex min-h-11 items-center border-b-2 border-primary px-1 py-2 text-sm font-semibold text-primary"
+              : "focus-visible:control-focus -mb-px flex min-h-11 items-center border-b-2 border-transparent px-1 py-2 text-sm text-muted-foreground hover:text-foreground"
           }
         >
           {label}

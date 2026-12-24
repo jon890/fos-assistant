@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -43,7 +46,8 @@ class LoginPagesTest {
     private final JudgeDoubles judge = new JudgeDoubles();
     private final LoginScreens elements = mock(LoginScreens.class);
     private final TestClock clock = new TestClock();
-    private final LoginPages pages = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(judge.port), clock);
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final LoginPages pages = new LoginPages(driver, elements, new LoginJudge(judge.port), clock);
 
 
     @Test
@@ -60,6 +64,24 @@ class LoginPagesTest {
             assertThat(run.child()).isTrue();
             assertThat(run.input()).contains("\"question\":\"" + JudgeQuestion.FIRST.name().toLowerCase() + "\"", "\"site\":\"naver.com\"");
         });
+    }
+
+
+    @Test
+    @DisplayName("입력 칸이 없어도 판단이 로그인 화면으로 본 https 문서면 카드 전에 공개 표시 읽기를 시작하고, 로그인 화면이 아니면 시작하지 않는다")
+    void readsPublicDisplayFromJudgedLoginScreen() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://id.example.com/login", "이메일로 계속")));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
+
+        pages.screen(browser(USER), ORIGIN, ROOT, "T1", false);
+
+        verify(driver).noteJudgedScreen(eq(browser(USER)), eq("T1"), eq("example.com"), eq("id.example.com"), any());
+
+        when(elements.digest(browser(USER), "T2", List.of())).thenReturn(Optional.of(screen("https://id.example.com/home", "홈")));
+        judge.answer.set("{\"login\": false}");
+        pages.screen(browser(USER), ORIGIN, ROOT, "T2", false);
+
+        verify(driver, never()).noteJudgedScreen(eq(browser(USER)), eq("T2"), any(), any(), any());
     }
 
 

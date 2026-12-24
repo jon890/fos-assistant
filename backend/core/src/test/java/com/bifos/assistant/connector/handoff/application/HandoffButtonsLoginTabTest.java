@@ -80,7 +80,8 @@ class HandoffButtonsLoginTabTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(true);
-        when(siteNames.of(action)).thenReturn("네이버");
+        when(siteNames.shown(action)).thenReturn("네이버 (naver.com)");
+        when(siteNames.reference(action)).thenReturn("naver.com");
         when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenReturn(true);
         // 비서 turn 의 카드다. 모의 객체의 기본값 0 은 하위 작업 번호로 읽힌다
         when(subtaskExecutions.findSubtaskId(501L)).thenReturn(null);
@@ -113,7 +114,7 @@ class HandoffButtonsLoginTabTest {
         when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
         when(continuation.resume(any())).thenAnswer(call -> {
             var request = call.getArgument(0, LoginContinuationRequest.class);
-            assertThat(request.text()).contains(reason);
+            assertThat(request.text()).startsWith("[naver.com]").contains(reason).doesNotContain("네이버");
             assertThat(request.close().getAsBoolean()).isTrue();
             return HandoffCloseResult.RESUMED;
         });

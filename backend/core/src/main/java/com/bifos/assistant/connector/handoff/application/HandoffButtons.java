@@ -187,8 +187,7 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, action, connectOnly.get())) {
             // 연결만 부탁했고 서버가 로그인 마침이나 플러그인 연결을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
             if (handoffs.closeConnectOnly(action)) {
-                notice(conversationId, connectOnly.get().forPlugin() ? ServiceConnectArgs.connectedNoticeOf(siteNames.of(action))
-                    : ServiceConnectArgs.connectedNotice(connectOnly.get().site()));
+                notice(conversationId, ServiceConnectArgs.connectedNoticeOf(siteNames.shown(action)));
                 return HandoffCloseView.of(HandoffCloseResult.CONNECTED);
             }
             // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
@@ -219,9 +218,10 @@ public class HandoffButtons {
         }
         if (closed == HandoffOutcome.DONE && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
-            String text = screenNote.map(note -> "[" + siteNames.of(action) + "] 사용자가 확인 카드를 마쳤어요. " + note
+            String siteReference = siteNames.reference(action);
+            String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
                 + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
-                .orElseGet(() -> need.doneFor(siteNames.of(action)));
+                .orElseGet(() -> need.doneFor(siteReference));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -247,11 +247,10 @@ public class HandoffButtons {
             notice(conversationId, blocked.get());
             return HandoffCloseView.of(HandoffCloseResult.UNAVAILABLE);
         }
-        String site = siteNames.of(action);
         if (closed == HandoffOutcome.STOPPED) {
-            return HandoffCloseView.of(stopped(user, action, site));
+            return HandoffCloseView.of(stopped(user, action, siteNames.shown(action)));
         }
-        return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
+        return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
     }
 
 
@@ -278,7 +277,7 @@ public class HandoffButtons {
         stopJudges(user, action);
         HandoffNeed need = action.handoff().need();
         String stopped = stoppedNotice(site, need);
-        if (!stopReplies.start(user, action.conversationId(), site, need, stopped)) {
+        if (!stopReplies.start(user, action.conversationId(), siteNames.reference(action), need, stopped)) {
             notice(action.conversationId(), stopped);
         }
         return HandoffCloseResult.STOPPED;

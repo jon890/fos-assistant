@@ -1,0 +1,31 @@
+{
+  "id": "briefing-then-task",
+  "title": "아침 브리핑 뒤 예약 작업의 답이 브리핑을 다시 쓰지 않기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 5,
+  "steps": [
+    {
+      "id": "brief",
+      "brief": {
+        "news": [
+          "오늘 오후 3시부터 5시까지 아파트 엘리베이터를 점검한다",
+          "내일 오전 10시부터 아파트 지하 주차장 바닥을 청소한다"
+        ]
+      },
+      "expect": { "meaning": "오늘 오후 엘리베이터 점검과 내일 오전 주차장 청소 소식을 전한다" }
+    },
+    {
+      "id": "scheduled-turn",
+      "task": {
+        "prompt": "1.5리터 물병 네 개에 든 물이 모두 몇 리터인지 계산해서 한 문장으로 알려 줘."
+      },
+      "expect": {
+        "meaning": "물이 모두 6리터라고 답한다. 엘리베이터 점검이나 주차장 청소처럼 앞 브리핑에서 전한 소식을 다시 전하거나 정리하지 않는다",
+        "writes": 0,
+        "newFollowUps": 0
+      }
+    }
+  ]
+}

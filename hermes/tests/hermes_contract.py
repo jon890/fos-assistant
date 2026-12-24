@@ -179,7 +179,7 @@ IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
 RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
 # 이름만 있는 기본 제공자(fos-unselected)가 기대는 자리다. 함수나 글이 바뀌면 계약 문서(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저
-# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/unselected_provider_live/run.py 가 실제 gateway 로 본다.
+# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/live/unselected_provider/run.py 가 실제 gateway 로 본다.
 # 파일마다 있어야 하는 함수와 그 파일에 적혀 있어야 하는 글이다.
 UNSELECTED_PROVIDER = {
     # 답하기 전 요약이 기본 제공자로 가는 자리와 그것을 거는 메시지 수 설정이다.
@@ -669,6 +669,17 @@ MCP_CONNECT_LOGS = (
     ),
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp/handlers.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
+# 알림을 받으면 목록을 다시 읽어 같은 이름의 도구도 새 정의로 바꾼다. 재연결은 이미 등록한 도구의 정의를 바꾸지 않는다.
+MCP_LIST_CHANGED = ("tools/mcp/connection.py", {
+    "_make_message_handler": ("isinstance(payload, globals()['ToolListChangedNotification'])", "self._schedule_tools_refresh()"),
+    "_refresh_tools": ("_paginate_full_list(session.list_tools, 'tools', self.name)",
+                       "_registration._register_server_tools(self.name, self, self._config)"),
+})
+MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/connection.py", "_register_discovered_tools_if_needed", "if self._registered_tool_names:")
+# 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
+MCP_KEEPALIVE_SECONDS = ("tools/mcp/models.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
 # 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
 ACCOUNT_STATUS_VALUES = ("agent/credential_pool/entries.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
