@@ -5,6 +5,7 @@
 """
 
 import ast
+import contextlib
 import asyncio
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -133,6 +134,8 @@ class HermesModelCallsContractTest(unittest.TestCase):
             and any(isinstance(target, ast.Name) and target.id == "future" for target in n.targets)
             and any(isinstance(arg, ast.Name) and arg.id == child_runner.name for arg in getattr(n.value, "args", ())))
         submit = compile(ast.Expression(body=submit_child), "child_run.py", "eval")
+        # 자식 실행 함수가 부르는 같은 모듈의 함수다. execute_code 커널의 주인 session 을 처음 값으로 고정한다
+        owner = next(n for n in ast.walk(child_tree) if isinstance(n, ast.FunctionDef) and n.name == "_kernel_owner_session_id")
 
         with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=1) as executor:
             modules = {
@@ -155,7 +158,8 @@ class HermesModelCallsContractTest(unittest.TestCase):
                 session_scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_session_scope")
                 prefixes = [n for n in functions if isinstance(n, ast.Assign) and any(
                     isinstance(target, ast.Name) and target.id in {"PREFIX", "CONTROL_PLANE_PREFIX"} for target in n.targets)]
-                exec(compile(ast.Module(body=[bind, *prefixes, session_scope, scope, child_runner], type_ignores=[]),
+                namespace.update(Any=object, contextlib=contextlib)
+                exec(compile(ast.Module(body=[bind, *prefixes, session_scope, scope, owner, child_runner], type_ignores=[]),
                              "model-calls-contract", "exec"), namespace)
                 scope_of = namespace[scope.name]
                 trace_scope_of = namespace[session_scope.name]

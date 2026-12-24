@@ -16,6 +16,7 @@ import re
 
 from .connector_policy import _block
 from .context import logger
+from .moved_modules import moved_module
 from .next_step import alternative, ask_user
 
 
@@ -74,7 +75,7 @@ def _terminal_block_message(args, _task_id) -> str | None:
         return SECRET_PATH_MESSAGE
     if _in_sandbox():
         return None
-    detection = importlib.import_module("tools.approval_detection")
+    detection = moved_module("approval.detection.patterns", "tools.approval_detection")
     return DANGEROUS_COMMAND_MESSAGE if detection.detect_dangerous_command(command)[0] else None
 
 
@@ -85,7 +86,7 @@ def _write_block_message(tool_name: str, args, task_id: str) -> str | None:
     paths = _write_paths(tool_name, args)
     if not paths:
         return None
-    guards = importlib.import_module("tools.file_tools_write_guards")
+    guards = moved_module("tools.builtin.files.guards", "tools.file_tools_write_guards")
     resolved = [guards._resolved_or_raw(path, task_id) for path in paths]
     if any(_secret_referenced(path) for path in paths + resolved):
         return SECRET_PATH_MESSAGE
@@ -97,7 +98,7 @@ def _write_block_message(tool_name: str, args, task_id: str) -> str | None:
 
 def _in_sandbox() -> bool:
     """Hermes 가 현재 실행에 묶은 정책만 본다. 없거나 읽지 못한 정책은 격리로 보지 않는다."""
-    terminal_scope = importlib.import_module("tools.terminal_scope")
+    terminal_scope = moved_module("terminal_backends.terminal_scope", "tools.terminal_scope")
     policy = terminal_scope.get_terminal_scope()
     return isinstance(policy, dict) and policy.get("TERMINAL_ENV") == "docker"
 
@@ -118,7 +119,7 @@ def _write_paths(tool_name: str, args: dict) -> list:
     paths = [path] if isinstance(path, str) and path else []
     # Hermes 는 v0.23.6 부터 `mode` 없이도 본문이 있으면 V4A 패치로 적용한다. `mode` 를 보지 않고 머리줄 경로를 모두 검사한다
     if tool_name == "patch" and isinstance(args.get("patch"), str) and args["patch"]:
-        file_tools = importlib.import_module("tools.file_tools")
+        file_tools = moved_module("tools.builtin.files.tool", "tools.file_tools")
         collected = file_tools._collect_v4a_header_paths(args["patch"])
         # 글이 오면 경로에 `..` 가 있어 Hermes 의 처리기가 쓰기 전에 거절한다.
         if not isinstance(collected, str):
