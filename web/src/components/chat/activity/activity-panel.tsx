@@ -146,7 +146,7 @@ export function ActivityPanel({ target, onClose }: Props) {
           focusWithoutTooltip(closeRef.current);
         }}
         className={cn(
-          "min-w-0 gap-0 border-border bg-card",
+          "min-w-0 gap-0 border-border bg-popover",
           // md 미만은 화면 전체, md 부터는 w-96 으로 겹친다.
           "data-[side=right]:w-full data-[side=right]:sm:max-w-none data-[side=right]:md:w-96",
         )}

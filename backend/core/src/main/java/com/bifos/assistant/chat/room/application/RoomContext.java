@@ -16,17 +16,19 @@ import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
-import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
+import com.bifos.assistant.usage.execution.application.ModelAskRuns;
+import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -79,9 +81,8 @@ public class RoomContext {
     private final ModelTierService modelTiers;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
-    private final AgentRuntimes runtimes;
+    private final ModelAskRuns asks;
     private final LostRunRelease lostRunRelease;
-    private final UserExecutionLimiter limiter;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
     private final DeployIntake intake;
@@ -197,8 +198,6 @@ public class RoomContext {
     private Optional<String> summarize(
         CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous) {
         AgentExecution execution = null;
-        String runId = null;
-        boolean awaited = false;
         try {
             StartedModelExecution<AgentExecution> started;
             try {
@@ -222,15 +221,13 @@ public class RoomContext {
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
             intake.checkSubmit("room-summary");
             lostRunRelease.beforeSubmit(command);
-            runId = runtimes.of(command.target()).submit(command);
-            executions.attachRunId(execution, runId);
-            RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);
-            awaited = true;
+            // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
+            RunResult result = asks.run(new ModelAsk(execution, command, RunWait.CONVERSATION, UnfinishedRun.HOLD_SLOT));
             String output = result.output() == null ? "" : result.output().strip();
             if (!result.succeeded() || output.isEmpty()) {
                 executions.fail(
                     execution, agent, result, choice,
-                    result.succeeded() ? SUMMARY_FAILED : statusOf(result));
+                    result.succeeded() ? SUMMARY_FAILED : ModelAskRuns.failureCode(result));
                 personalFailures.handle(started, agent.id(), execution.id(), result);
                 log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={} status={}", conversation.id(), result.statusLabel());
                 return Optional.empty();
@@ -238,25 +235,11 @@ public class RoomContext {
             executions.complete(execution, agent, result, choice);
             return Optional.of(cut(output));
         } catch (RuntimeException ex) {
-            if (runId != null && !awaited) {
-                // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
-                limiter.holdUntilRemoteEnds(
-                    user.id(), execution.id(), agent.runtimeTarget(), runId, false);
-            }
             if (execution != null) {
-                failQuietly(execution, ex);
+                asks.failQuietly(execution, ex instanceof ApiException api ? api.code().name() : SUMMARY_FAILED);
             }
             log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={}", conversation.id(), ex);
             return Optional.empty();
-        }
-    }
-
-
-    private void failQuietly(AgentExecution execution, RuntimeException cause) {
-        try {
-            executions.fail(execution, cause instanceof ApiException api ? api.code().name() : SUMMARY_FAILED);
-        } catch (RuntimeException ex) {
-            log.warn("요약 실행을 실패로 남기지 못했다 executionId={}", execution.id(), ex);
         }
     }
 
@@ -278,11 +261,6 @@ public class RoomContext {
             .filter(content -> content.startsWith(head))
             .findFirst()
             .map(content -> content.substring(head.length()));
-    }
-
-
-    private static String statusOf(RunResult result) {
-        return result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase();
     }
 
 
