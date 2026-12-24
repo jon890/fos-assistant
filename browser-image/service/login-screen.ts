@@ -469,6 +469,8 @@ export const loginScreen = (command, parts) => {
       href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
       disabled:
         Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
+      // 숨은 체크 상자는 누르기가 그 label 을 누른다
+      pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
     });
     // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
     // 링크가 많은 화면 끝에 붙은 로그인 창도 판단에 보이게 하려는 것이다. 번호는 문서 차례 그대로다

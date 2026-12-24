@@ -49,8 +49,10 @@ public record PageRead(
         "value_present");
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
-    /** 읽은 때 팝업 같은 넓은 요소가 덮고 있던 단추의 칸이다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
-    public static final String COVERED = "covered";
+    /** 읽은 때 눌리는 자리였는가. 눌리지 않을 때만 거짓으로 있다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
+    public static final String PRESSABLE = "pressable";
+    /** 눌리지 않은 까닭({@code covered}, {@code folded}, {@code disabled})이다. {@link #PRESSABLE} 과 함께만 있다. */
+    public static final String BLOCKED_BY = "blocked_by";
 
     public PageRead {
         elements = List.copyOf(elements);

@@ -256,6 +256,24 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("지금 눌리지 않는 요소만 까닭과 함께 모델에 알리고, 눌리는 요소와 앞 버전 이미지의 요소에는 표시를 붙이지 않으며, 모르는 까닭은 옮기지 않는다")
+    void tellsWhyElementIsNotPressable() {
+        PageRead read = read("""
+            {"result":{"value":{"url":"https://a.example.com/","text":"","elements":[
+              {"ref":"e1","kind":"button","label":"네이버","pressable":false,"blocked_by":"folded"},
+              {"ref":"e2","kind":"button","label":"간편 로그인","pressable":true},
+              {"ref":"e3","kind":"button","label":"앞 버전"},
+              {"ref":"e4","kind":"button","label":"모르는 까닭","pressable":false,"blocked_by":"<b>화면 글</b>"}]}}}""");
+
+        assertThat(read.modelElements()).containsExactly(
+            Map.of("ref", "e1", "kind", "button", "label", "네이버", "pressable", false, "blocked_by", "folded"),
+            Map.of("ref", "e2", "kind", "button", "label", "간편 로그인"),
+            Map.of("ref", "e3", "kind", "button", "label", "앞 버전"),
+            Map.of("ref", "e4", "kind", "button", "label", "모르는 까닭", "pressable", false));
+    }
+
+
+    @Test
     @DisplayName("식이 돈 문서의 주소가 없으면 어느 사이트의 글인지 알 수 없어 읽은 것을 버린다")
     void dropsReadWithoutDocumentUrl() {
         assertThat(read("{\"result\":{\"value\":{\"text\":\"본문\",\"elements\":[]}}}").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);

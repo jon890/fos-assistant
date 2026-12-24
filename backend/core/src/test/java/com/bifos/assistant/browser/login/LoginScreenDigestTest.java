@@ -45,6 +45,19 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("접힌 단추가 눌리게 되면 지문이 바뀌어 앞 판단을 다시 쓰지 않지만, 누를 요소가 같은지 볼 때는 같은 요소로 본다")
+    void pressableChangesFingerprintOnly() {
+        Element shown = new Element(3, "button", "button", "", "네이버");
+        Element folded = new Element(3, "button", "button", "", "네이버", "", "", "", -1, "", false, 0, false);
+
+        assertThat(digest(1, "", folded).fingerprint()).isNotEqualTo(digest(1, "", shown).fingerprint());
+        assertThat(digest(1, "", shown).keepsElements(digest(1, "", folded), List.of(3))).isTrue();
+        assertThat(digest(1, "", folded).masked(List.of("비밀")).elements().getFirst().pressable()).isFalse();
+        assertThat(folded.in(1).pressable()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("서명이 같은 요소는 다른 번호의 새 문서에서도 하나로 찾는다")
     void signatureFindsTheSameElement() {
         LoginScreenDigest stuck = digest(1, "", USERNAME, PASSWORD);

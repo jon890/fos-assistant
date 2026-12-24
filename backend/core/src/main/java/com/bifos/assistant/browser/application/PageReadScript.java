@@ -54,6 +54,8 @@ final class PageReadScript {
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
+    /** 지금 눌리지 않는 까닭이다. 다른 요소가 덮음, 접힌 상자 안, 꺼짐 차례다. */
+    private static final Set<String> BLOCKS = Set.of("covered", "folded", "disabled");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 읽기 식이 돌려주는 넓힌 누르기 종류다. 탭과 선택지 모양, 정할 수 없는 단추와 링크다. */
@@ -176,8 +178,13 @@ final class PageReadScript {
             if (row.path("delegatable").asBoolean(false) && (href.isEmpty() || allowed.test(href))) {
                 element.put("delegatable", true);
             }
-            if (row.path(PageRead.COVERED).asBoolean(false)) {
-                element.put(PageRead.COVERED, true);
+            // 눌리지 않는 요소에만 붙인다. 요소마다 참을 붙이면 읽을 때마다 모델 입력이 커진다
+            if (!row.path(PageRead.PRESSABLE).asBoolean(true)) {
+                element.put(PageRead.PRESSABLE, false);
+                String blocked = row.path(PageRead.BLOCKED_BY).asString("");
+                if (BLOCKS.contains(blocked)) {
+                    element.put(PageRead.BLOCKED_BY, blocked);
+                }
             }
             states(row, kind, element, options);
             if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind)) {

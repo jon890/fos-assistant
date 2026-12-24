@@ -322,7 +322,8 @@ class BrowserPurchaseGrantTest {
         row.put("label", "담기");
         row.put("delegatable", true);
         Map<String, Object> hiddenRow = new LinkedHashMap<>(row);
-        hiddenRow.put("covered", true);
+        hiddenRow.put("pressable", false);
+        hiddenRow.put("blocked_by", "covered");
         var hidden = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(hiddenRow), false, "S1");
         var shown = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(row), false, "S1");
         var view = PageActScreen.seen(new ScreenRead("T1", hidden, null, PRODUCT, "1"), List.of());

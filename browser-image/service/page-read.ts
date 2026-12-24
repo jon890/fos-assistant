@@ -50,7 +50,7 @@ const readPage = (
   loginScreen,
 ) => {
   const parts = screenParts();
-  const { visible, selector, labelText, topAt, wide, blockOf } = parts;
+  const { visible, selector, labelText, topAt, blockOf } = parts;
   const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -117,7 +117,10 @@ const readPage = (
           el.getAttribute("title"),
       );
     return clip(
-      el.innerText || el.getAttribute("title") || el.getAttribute("alt"),
+      (el.innerText || "").trim() ||
+        el.getAttribute("title") ||
+        el.getAttribute("alt") ||
+        parts.caption(el),
     );
   };
   // name="action"인 칸이 form.action을 가려도 브라우저가 해석한 실제 제출 주소를 읽는다.
@@ -1839,45 +1842,11 @@ const readPage = (
       delete row.click_key;
   }
   if (reading) {
-    // 보이는 영역의 절반 넘게 덮은 요소 아래의 것만 표시한다. 고정 머리글처럼 좁은 것은 누르기가 화면을 굴려 피한다.
-    // 목적지로 바로 가는 링크는 덮여 있어도 열 수 있어 표시하지 않는다
-    const known = new Map();
-    const wide = (layer) => {
-      if (!known.has(layer)) {
-        const box = layer.getBoundingClientRect();
-        known.set(
-          layer,
-          (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * 2 >
-            innerWidth &&
-            (Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) * 2 >
-              innerHeight,
-        );
-      }
-      return known.get(layer);
-    };
+    // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
-      if (row.kind !== "button" && (row.kind !== "link" || row.free_click))
-        return;
-      const el = nodes[index];
-      const hit = topAt(el);
-      if (!coverOf(el)) return;
-      if (wide(hit)) {
-        row.covered = true;
-        return;
-      }
-      // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다.
-      // 층을 모두 묻는 것은 느려서 맨 위의 요소가 좁을 때만 묻는다
-      const box = el.getBoundingClientRect();
-      for (const layer of document.elementsFromPoint(
-        box.left + box.width / 2,
-        box.top + box.height / 2,
-      )) {
-        if (layer.contains(el) || el.contains(layer)) break;
-        if (wide(layer)) {
-          row.covered = true;
-          break;
-        }
-      }
+      const blocked = blockOf(nodes[index]);
+      row.pressable = !blocked;
+      if (blocked) row.blocked_by = blocked;
     });
   }
   if (command && command.op !== "read") {
