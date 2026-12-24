@@ -93,8 +93,10 @@ function typeOf(schema: ContractSchema): string {
   }
   if (Array.isArray(schema.type))
     return schema.type.map((type) => typeOf({ ...schema, type })).join(" | ");
-  if (schema.type === "object" || schema.properties)
-    return `{ ${Object.entries(schema.properties ?? {})
+  if (schema.type === "object" && !schema.properties)
+    return "Record<string, unknown>";
+  if (schema.properties)
+    return `{ ${Object.entries(schema.properties)
       .map(
         ([name, child]) =>
           `${JSON.stringify(name)}${schema.required?.includes(name) ? "" : "?"}: ${typeOf(child)}`,
