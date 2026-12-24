@@ -34,7 +34,7 @@ The Control Plane starts runs using the Hermes profile bound to the requester. H
 
 Follow the [local verification guide](infra/local/README.md) to run the real Control Plane and Hermes Agent with model calls. For browser flows, use Chromium against the actual website.
 
-Before pushing changes, run the lightweight checks with `node scripts/dev/check-local.ts --fast` from the repository root. After pushing, open a draft PR so CI runs the remaining checks, and mark it ready once they pass. See [AGENTS.md](AGENTS.md) for development rules and where to start reading, and the [plugin contribution guide](connectors/README.md) for adding an external service plugin.
+Before pushing changes, run the lightweight checks with `node scripts/dev/check-local.ts --fast` from the repository root. After pushing, open a draft PR so CI runs the lightweight checks, and mark it ready once they pass to run the full CI. If you changed the backend or Hermes, run the tests for the modules you touched locally before marking it ready. See [AGENTS.md](AGENTS.md) for development rules and where to start reading, and the [plugin contribution guide](connectors/README.md) for adding an external service plugin.
 
 ## License
 
