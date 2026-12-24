@@ -42,4 +42,14 @@ public record CallResult(JsonNode result, ConnectorCallError error, ConnectorErr
     public boolean ok() {
         return error == null;
     }
+
+
+    /**
+     * 오류는 아니지만 연결 칸, 로그인, 보안문자처럼 사람이 할 일에서 멈춰 끝나지 않은 결과인가(ADR-20261111 / connector-handoff). fos-ctx 의 도구
+     * 기록이 보내는 {@code handed_off} 와 같은 기준이다.
+     */
+    public boolean handedOff() {
+        return result != null && result.isObject()
+            && ("HUMAN_ACTION_REQUIRED".equals(result.path("status").asString("")) || result.path("handoff").isObject());
+    }
 }

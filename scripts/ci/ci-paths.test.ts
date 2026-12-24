@@ -11,13 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  BACKEND_JOBS,
-  BROWSER_SHARDS,
-  REQUIRED,
-  SHARDS,
-  judge,
-} from "./ci-required.ts";
+import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
 import {
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
@@ -98,10 +92,11 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   assert.deepEqual(running(["test/model-eval/shared.ts"]), JOBS);
 });
 
-test("main 에서만 도는 이미지 게시와 캐시 정리 workflow, 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
+test("main 에서만 도는 이미지 게시, 의존성 감사, 캐시 정리 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
   assert.deepEqual(
     running([
       ".github/workflows/publish-images.yml",
+      ".github/workflows/bun-audit.yml",
       ".github/workflows/trim-gradle-cache.yml",
       "scripts/ci/release-bundle.ts",
       "scripts/ci/release-bundle.Dockerfile",
@@ -362,6 +357,8 @@ test("job 이 부르는 스크립트는 그 job 을 돌린다", () => {
 test("판정 규칙과 workflow 를 바꾸거나 규칙에 없는 파일이면 모두 돌린다", () => {
   for (const file of [
     ".github/workflows/ci.yml",
+    ".github/workflows/ci-backend.yml",
+    ".github/workflows/ci-browser.yml",
     "scripts/ci/ci-paths.mjs",
     ".github/actions/setup/action.yml",
     "scripts/new-script.sh",
@@ -799,6 +796,10 @@ async function simulatePrRequest({
   pushed = "" as "" | "before" | "after",
   rerunFailures = 0,
   rerunByOther = false,
+  // 취소를 요청한 뒤 Ready 전환이 같은 커밋의 새 실행을 만든다.
+  readyAfterCancel = false,
+  // 뒷정리 job 이 runner 를 기다려 보통 취소로는 끝나지 않는다.
+  stuckCancel = false,
   synchronize = false,
   returnedToPrevious = false,
 } = {}) {
@@ -824,6 +825,7 @@ async function simulatePrRequest({
   };
   const reruns: unknown[] = [];
   const cancellations: unknown[] = [];
+  let forced = 0;
   const failures: string[] = [];
   let waits = 0;
   const reached = (when: string) =>
@@ -857,6 +859,9 @@ async function simulatePrRequest({
               { ...run, id: 99, display_title: "PR #70: 다른 변경" },
               { ...run, id: 98, head_sha: "다른 커밋" },
               { ...run, id: 97, head_repository: { id: 4 } },
+              ...(readyAfterCancel && cancellations.length > 0
+                ? [{ ...run, id: 43, status: "pending" }]
+                : []),
               { ...run },
               ...(synchronize ? [{ ...run, id: 96, status: "completed" }] : []),
             ],
@@ -888,7 +893,8 @@ async function simulatePrRequest({
         assert.equal(input.run_id, run.id);
         return { data: { ...run } };
       }
-      if (route.endsWith("/cancel")) cancellations.push(input);
+      if (route.endsWith("/force-cancel")) forced += 1;
+      else if (route.endsWith("/cancel")) cancellations.push(input);
       else {
         assert.match(route, /^POST .*\/rerun$/);
         assert.equal(run.status, "completed", "끝나지 않은 실행을 다시 돌렸다");
@@ -919,7 +925,7 @@ async function simulatePrRequest({
     (resume: () => void) => {
       waits += 1;
       // 취소를 요청해야만 끝난다. 요청하지 않고 기다리면 한도까지 가서 실패한다.
-      if (cancellations.length > 0) {
+      if (cancellations.length > 0 && (!stuckCancel || forced > 0)) {
         run.status = "completed";
         run.conclusion = "cancelled";
         if (rerunByOther) run.run_attempt = 2;
@@ -927,7 +933,7 @@ async function simulatePrRequest({
       resume();
     },
   );
-  return { waits, reruns, cancellations, failures };
+  return { waits, reruns, cancellations, failures, forced };
 }
 
 const target = { owner: "owner", repo: "repo", run_id: 42 };
@@ -938,7 +944,23 @@ test("라벨을 붙이면 끝나기를 기다리지 않고 같은 커밋의 CI �
     reruns: [target],
     cancellations: [target],
     failures: [],
+    forced: 0,
   });
+});
+
+test("취소한 실행의 뒷정리가 runner 를 오래 기다리면 한 번만 강제로 취소하고 다시 돌린다", async () => {
+  const stuck = await simulatePrRequest({ stuckCancel: true });
+  assert.deepEqual(
+    [stuck.cancellations, stuck.forced, stuck.reruns, stuck.failures],
+    [[target], 1, [target], []],
+  );
+});
+
+test("라벨을 붙이고 바로 Ready 로 바꿔 새 실행이 생겼으면 앞 실행을 다시 돌려 새 실행을 취소하지 않는다", async () => {
+  const { reruns, failures } = await simulatePrRequest({
+    readyAfterCancel: true,
+  });
+  assert.deepEqual([reruns, failures], [[], []]);
 });
 
 test("막 시작한 CI 는 라벨을 스스로 읽을 때까지 잠깐 기다리고, 전체 검사를 고르면 취소하지 않는다", async () => {
@@ -959,6 +981,7 @@ test("이미 끝난 CI 는 취소 없이 다시 돌리고, 재시도를 잠깐 �
     reruns: [target],
     cancellations: [],
     failures: [],
+    forced: 0,
   });
   const retried = await simulatePrRequest({ ...done, rerunFailures: 2 });
   assert.deepEqual(retried.reruns, [target]);
@@ -1011,9 +1034,9 @@ test("새 커밋은 같은 PR 의 직전 커밋에서 진행 중인 CI 만 취�
   );
 });
 
-// ci.yml 을 job 단위 본문으로 나눈다. 들여쓰기 두 칸의 `<id>:` 줄이 job 의 시작이다.
-function workflowJobs(): Map<string, string> {
-  const text = readFileSync(".github/workflows/ci.yml", "utf8");
+// workflow 를 job 단위 본문으로 나눈다. 들여쓰기 두 칸의 `<id>:` 줄이 job 의 시작이다.
+function workflowJobs(file = "ci.yml"): Map<string, string> {
+  const text = readFileSync(`.github/workflows/${file}`, "utf8");
   const body = text.slice(text.indexOf("\njobs:\n") + 7);
   const jobs = new Map<string, string>();
   const parts = body.split(/^ {2}([a-z0-9-]+):\n/m);
@@ -1021,8 +1044,56 @@ function workflowJobs(): Map<string, string> {
   return jobs;
 }
 
-// PR 에서 돌지 않거나 실패 이슈만 여는 job 이다. required 가 기다리지 않는다.
-const NOT_JUDGED = ["bun-audit", "browser-failures", "e2e-failures"];
+// ci.yml 의 job 이 부르는 재사용 workflow 다. 부르는 job 의 id 가 판정 값의 이름과 같다.
+const CALLED = ["backend", "hermes", "browser", "e2e"];
+const BROWSER_SHARDS = Object.entries(SHARDS).flatMap(([project, length]) =>
+  Array.from({ length }, (_, index) => `browser-${project}-shard-${index + 1}`),
+);
+// browser 는 실패 이슈에 쓸 browser-pure 의 결과를 기다린다. 그것이 실패해도 shard 는 자기 판정 값으로 돈다.
+const startsWhen = (id: string) =>
+  id === "browser"
+    ? "    needs: [changes, browser-pure]\n    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' }}\n"
+    : `    needs: changes\n    if: needs.changes.outputs.${id} == 'true'\n`;
+
+test("PR 에서 고르지 않은 무거운 검사는 재사용 workflow 를 부르는 job 한 줄로 남고, 그 안의 job 은 스스로 건너뛰지 않는다", () => {
+  const jobs = workflowJobs();
+  for (const id of CALLED) {
+    const caller = jobs.get(id) ?? assert.fail(id);
+    assert.ok(
+      caller.startsWith(
+        `${startsWhen(id)}    uses: ./.github/workflows/ci-${id}.yml\n`,
+      ),
+      id,
+    );
+    const text = readFileSync(`.github/workflows/ci-${id}.yml`, "utf8");
+    assert.match(text, /^on:\n {2}workflow_call:\n/m);
+    // needs 는 부르는 쪽의 job 을 읽지 못한다. 남아 있으면 조건이 늘 거짓이 되어 검사 없이 통과한다.
+    assert.doesNotMatch(text, /needs\.changes/, id);
+    // 부르는 쪽의 env 는 넘어오지 않는다. Gradle 캐시 이름이 빠지면 main 이 저장한 캐시를 찾지 못한다.
+    if (text.includes("setup-gradle@"))
+      for (const line of [
+        "GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle",
+        "GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared",
+      ])
+        assert.ok(text.includes(`\n  ${line}\n`), `${id} ${line}`);
+    for (const [work, body] of workflowJobs(`ci-${id}.yml`)) {
+      const condition = /^ {4}if: ([\s\S]*?)\n {4}\w/m.exec(body)?.[1];
+      // browser 의 job 은 밖의 browser-pure 가 실패해도 돌도록 조건을 적는다. 준비 job 의 결과 말고는 보지 않는다.
+      const expected = work.endsWith("-failures")
+        ? condition
+        : id !== "browser"
+          ? undefined
+          : work === "browser-backend"
+            ? "${{ !cancelled() }}"
+            : "${{ !cancelled() && needs.browser-backend.result == 'success' }}";
+      assert.equal(condition, expected, `${work} 의 조건`);
+      if (work.endsWith("-failures")) assert.ok(condition, work);
+    }
+  }
+  // PR 에서 돌 수 없는 검사는 PR 이 부르는 workflow 에 두지 않는다.
+  for (const id of ["bun-audit", "browser-failures", "e2e-failures"])
+    assert.equal(jobs.has(id), false, id);
+});
 
 test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거운 job 은 자기 판정 값으로만 돈다", () => {
   const jobs = workflowJobs();
@@ -1036,9 +1107,7 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   // 새 검사 job 을 더하고 판정에 빠뜨리면 여기서 실패한다.
   assert.deepEqual(
     needs.toSorted(),
-    [...jobs.keys()]
-      .filter((id) => id !== "required" && !NOT_JUDGED.includes(id))
-      .toSorted(),
+    [...jobs.keys()].filter((id) => id !== "required").toSorted(),
   );
   assert.deepEqual(
     needs.toSorted(),
@@ -1046,11 +1115,9 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
       ...new Set(["changes", ...REQUIRED.flatMap(({ works }) => works)]),
     ].toSorted(),
   );
-  // 검사나 변경 판정이 실패해도 실행하고, CI 자체가 취소됐거나 main push 면 건너뛴다.
+  // 검사나 변경 판정이 실패하거나 CI 자체가 취소돼도 실행하고, main push 면 건너뛴다.
   assert.ok(
-    body.includes(
-      "    if: ${{ !cancelled() && github.event_name != 'push' }}\n",
-    ),
+    body.includes("    if: ${{ always() && github.event_name != 'push' }}\n"),
   );
   assert.match(body, /run: node scripts\/ci\/ci-required\.ts\n/);
   assert.match(body, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
@@ -1062,12 +1129,8 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
     assert.ok([...JOBS, PURE_OUTPUT, "browser-related"].includes(flag), flag);
     for (const work of works) {
       if (work === "quality") continue;
-      // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
-      const condition =
-        /^ {4}needs: (?:changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9-]+) == 'true'\n/m.exec(
-          jobs.get(work)!,
-        );
-      assert.equal(condition?.[1], flag, work);
+      assert.equal(work, flag, "job 의 id 는 판정 값의 이름과 같다");
+      assert.ok(jobs.get(work)!.includes(startsWhen(flag)), work);
     }
   }
   for (const job of JOBS)
@@ -1079,11 +1142,10 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
 });
 
 test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
-  const jobs = workflowJobs();
+  const jobs = workflowJobs("ci-backend.yml");
   const body = jobs.get("backend-unit-core")!;
   const steps = body.split(/^ {6}- /m);
-  const modules = BACKEND_JOBS.flatMap((id) => {
-    const job = jobs.get(id)!;
+  const modules = [...jobs.values()].flatMap((job) => {
     if (!job.includes("BACKEND_SUITE: mysql")) return [];
     assert.match(job, /steps: \*backend-steps/);
     return [/BACKEND_MODULE: (\S+)/.exec(job)![1]];
@@ -1108,8 +1170,7 @@ test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 �
 });
 
 test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고 Python 테스트 job 은 커넥터 entry 를 직접 만든다", () => {
-  const jobs = workflowJobs();
-  assert.equal(jobs.has("hermes-tests"), false);
+  const jobs = workflowJobs("ci-hermes.yml");
   const python =
     jobs.get("hermes-python") ?? assert.fail("hermes-python job 이 없다");
   // 새 checkout 에서 도는 Python 테스트는 커넥터의 dist 와 node_modules 를 읽으므로 설치와 빌드가 unittest 보다 앞서야 한다.
@@ -1204,23 +1265,26 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
 });
 
 test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 shard 는 다른 shard 를 기다리지 않는다", () => {
-  const jobs = workflowJobs();
-  // required 만 Draft 에서 이름을 바꾼다. 건너뛴 실행에 식이 그대로 남아도 필수 체크 이름과 달라 통과로 읽히지 않는다.
-  for (const [id, body] of jobs)
+  // required 만 이름을 바꾼다. 취소된 실행에서도 돌아 식이 그대로 남지 않는다.
+  for (const [id, body] of [
+    "ci.yml",
+    ...CALLED.map((name) => `ci-${name}.yml`),
+  ].flatMap((file) => [...workflowJobs(file)]))
     if (id !== "required")
       assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
+  const jobs = workflowJobs("ci-browser.yml");
   const work = jobs.get(BROWSER_SHARDS[0])!;
   assert.match(work, /steps: &browser-steps/);
   for (const [index, id] of BROWSER_SHARDS.entries()) {
     const shard = jobs.get(id)!;
     assert.ok(shard.includes(`name: ${id}\n`));
-    assert.match(shard, /^ {4}needs: \[changes, browser-backend\]$/m);
+    assert.match(shard, /^ {4}needs: browser-backend$/m);
     if (index > 0) assert.match(shard, /steps: \*browser-steps/);
   }
 });
 
 test("브라우저 실행 명령과 폭별 필수 검사가 같은 shard 수를 쓴다", () => {
-  const jobs = workflowJobs();
+  const jobs = workflowJobs("ci-browser.yml");
   const work = jobs.get(BROWSER_SHARDS[0])!;
   const shard =
     "\${{ env.BROWSER_SHARD_NUMBER }}/\${{ env.BROWSER_SHARD_COUNT }}";
@@ -1326,18 +1390,23 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   const jobs = workflowJobs();
   const changes = jobs.get("changes")!;
   const quality = jobs.get("quality")!;
-  const browser = jobs.get(BROWSER_SHARDS[0])!;
+  const browser = workflowJobs("ci-browser.yml").get(BROWSER_SHARDS[0])!;
+  assert.match(
+    jobs.get("browser")!,
+    /with:\n +web-build-key: \$\{\{ needs\.changes\.outputs\.web-build-key \}\}/,
+  );
   assert.match(
     changes,
     /git ls-tree -r -z HEAD -- .tool-versions contracts web/,
   );
-  assert.match(browser, /^ {4}needs: \[changes, browser-backend\]$/m);
-  for (const work of [quality, browser]) {
+  assert.match(browser, /^ {4}needs: browser-backend$/m);
+  for (const [work, key] of [
+    [quality, "needs.changes.outputs.web-build-key"],
+    [browser, "inputs.web-build-key"],
+  ]) {
     assert.match(work, /uses: actions\/cache\/restore@/);
-    assert.match(
-      work,
-      /path: web\/\.next\/standalone\n +key: \$\{\{ needs\.changes\.outputs\.web-build-key \}\}/,
-    );
+    assert.match(work, /path: web\/\.next\/standalone\n +key: /);
+    assert.ok(work.includes(`key: \${{ ${key} }}\n`), key);
   }
   assert.match(
     browser,
@@ -1359,16 +1428,33 @@ test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이
   const expression =
     /^ {4}name: \$\{\{ (.+) \}\}$/m.exec(body)?.[1] ??
     assert.fail("required 의 이름 식이 없다");
-  const nameFor = (light?: string) =>
-    new Function("needs", `return ${expression};`)({
-      changes: { outputs: { light } },
-    });
+  // GitHub 식의 needs.*.result 를 쓰면 이 테스트의 배열로 바꿔 계산한다.
+  const nameFor = (light?: string, ...results: string[]) =>
+    new Function(
+      "needs",
+      "results",
+      "contains",
+      `return ${expression.replaceAll("needs.*.result", "results")};`,
+    )(
+      { changes: { outputs: { light } } },
+      results,
+      (list: string[], item: string) => list.includes(item),
+    );
   assert.equal(nameFor("false"), "required");
   assert.equal(nameFor(""), "required");
   assert.equal(nameFor(undefined), "required");
   // 성공이나 건너뜀으로 required 를 내면 Ready 직후 새 실행이 생기기 전에 머지될 수 있다.
-  assert.notEqual(nameFor("true"), "required");
-  assert.doesNotMatch(body, /^ {4}if: .*light/m);
+  assert.equal(nameFor("true"), "draft-checks");
+  assert.equal(nameFor("true", "cancelled"), "draft-checks");
+  // GitHub 은 시간을 넘긴 job 도 cancelled 로 낸다. 이름을 바꾸면 같은 커밋의 앞선 required 성공이 그대로 남아 머지된다.
+  for (const result of ["success", "failure", "skipped", "cancelled"])
+    assert.equal(nameFor("false", "success", result), "required", result);
+  assert.equal(nameFor(undefined, "cancelled"), "required");
+  // 취소된 실행에서도 돌아야 이름 식이 풀리지 않은 체크가 남지 않고 required 가 실패로 끝난다.
+  assert.match(
+    body,
+    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m,
+  );
 });
 
 test("브랜치 보호의 나머지 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
@@ -1432,15 +1518,40 @@ test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control
   assert.doesNotMatch(body, /setup-java|setup-gradle|test:browser(?!:pure)/);
 });
 
+test("서버 없는 브라우저 spec 의 실패도 보고서와 결과를 넘겨 정기 실행의 실패 이슈로 모은다", () => {
+  const jobs = workflowJobs();
+  const pure = jobs.get(PURE_OUTPUT)!;
+  // 실패 이슈는 이름이 browser-report-*-attempt-<시도> 인 산출물만 받아 browser-report-pure.json 을 읽는다.
+  assert.match(pure, /run: pnpm test:browser:pure --reporter=list,json\n/);
+  assert.match(
+    pure,
+    /if: always\(\)\n +uses: actions\/upload-artifact@.+\n +with:\n +name: browser-report-pure-attempt-\$\{\{ github\.run_attempt \}\}\n +path: .+\/browser-report-pure\.json\n/,
+  );
+  assert.ok(
+    jobs
+      .get("browser")!
+      .includes("      pure-result: ${{ needs.browser-pure.result }}\n"),
+  );
+  const called = workflowJobs("ci-browser.yml");
+  const failures = called.get("browser-failures")!;
+  // shard 가 모두 통과하고 browser-pure 만 실패해도 이슈를 연다.
+  for (const result of ["failure", "cancelled"])
+    assert.ok(failures.includes(`inputs.pure-result == '${result}'`), result);
+  assert.deepEqual(
+    /^ {4}needs: \[(.+)\]$/m.exec(failures)?.[1].split(", "),
+    BROWSER_SHARDS,
+  );
+});
+
 test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이 있는 패키지마다 high 이상을 실패로 본다", () => {
   const audit =
-    workflowJobs().get("bun-audit") ?? assert.fail("bun-audit job 이 없다");
-  // PR CI 를 느리게 하지 않는다. needs 없이 이벤트 조건만 둔다.
+    workflowJobs("bun-audit.yml").get("bun-audit") ??
+    assert.fail("bun-audit job 이 없다");
+  const text = readFileSync(".github/workflows/bun-audit.yml", "utf8");
   assert.match(
-    audit,
-    /^ {4}if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\n/m,
+    text,
+    /^on:\n {2}workflow_dispatch:\n {2}schedule:\n {4}- cron: .+\n\n/m,
   );
-  assert.doesNotMatch(audit, /needs:/);
   assert.match(audit, /bun-version-file: \.tool-versions/);
   assert.match(audit, /git ls-files '\*bun\.lock'/);
   assert.match(audit, /bun audit --audit-level=high/);
@@ -1459,9 +1570,10 @@ test("job 이 부르는 스크립트는 그 job 을 돌리는 규칙에 있다",
     ["quality", "quality"],
   ];
   for (const [flag, work] of owners) {
-    for (const [file] of (jobs.get(work) ?? "").matchAll(
-      /scripts\/[\w./-]+\.(?:mjs|sh)/g,
-    )) {
+    const body = CALLED.includes(work)
+      ? readFileSync(`.github/workflows/ci-${work}.yml`, "utf8")
+      : (jobs.get(work) ?? "");
+    for (const [file] of body.matchAll(/scripts\/[\w./-]+\.(?:mjs|sh)/g)) {
       assert.ok(
         jobsFor(file).includes(flag),
         `${work} 가 부르는 ${file} 이 ${flag} 를 돌리지 않는다`,
@@ -1489,7 +1601,7 @@ test("main push 는 가벼운 검사만 돌고 전체 검사는 정기 실행과
   for (const [index, hour] of hours.entries())
     assert.equal(hour, hours[0] + index * 6);
   // push 에서 생략된 browser 로 실패 이슈를 열지 않는다. 정기 실행과 수동 실행의 main 실패만 이슈로 모은다.
-  const failures = workflowJobs().get("browser-failures") ?? "";
+  const failures = workflowJobs("ci-browser.yml").get("browser-failures") ?? "";
   assert.doesNotMatch(failures, /github\.event_name == 'push'/);
   assert.match(failures, /github\.event_name == 'schedule'/);
   assert.match(failures, /github\.event_name == 'workflow_dispatch'/);
@@ -1497,7 +1609,10 @@ test("main push 는 가벼운 검사만 돌고 전체 검사는 정기 실행과
 
 // 저장하는 job 이 라이브러리를 모두 받아 두지 않으면, 의존성을 올린 뒤 PR job 마다 빠진 것을 새로 받다 Maven Central 의 429 로 막힌다.
 test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job 이 쓰는 라이브러리를 모두 받는다", () => {
-  const jobs = workflowJobs();
+  const jobs = new Map([
+    ...workflowJobs(),
+    ...CALLED.flatMap((id) => [...workflowJobs(`ci-${id}.yml`)]),
+  ]);
   // backend-unit-core 가 setup-gradle 단계를 갖고 나머지 backend job 이 그 단계를 함께 쓴다.
   const savers = [...jobs].filter(
     ([, body]) =>
@@ -1538,11 +1653,21 @@ test("일부러 실패하는 포맷 회귀 테스트의 Gradle 결과는 캐시 
     ci.match(/GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE/g)?.length,
     1,
   );
-  assert.doesNotMatch(ci, /^ +cache-cleanup:/m);
+  for (const file of [
+    "ci.yml",
+    "ci-backend.yml",
+    "ci-browser.yml",
+    "ci-e2e.yml",
+  ])
+    assert.doesNotMatch(
+      readFileSync(`.github/workflows/${file}`, "utf8"),
+      /^ +cache-cleanup:/m,
+      file,
+    );
 });
 
 test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패한 시나리오 이름을 올린다", () => {
-  const jobs = workflowJobs();
+  const jobs = workflowJobs("ci-e2e.yml");
   const failures =
     jobs.get("e2e-failures") ?? assert.fail("e2e-failures job 이 없다");
   // push 에서는 e2e 를 돌리지 않고, 취소된 실행은 테스트 실패가 아니다.
