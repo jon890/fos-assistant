@@ -1555,6 +1555,19 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("승인 줄이 실패로 끝난 로그인 카드는 다시 찾기를 눌러도 닫지 않는다")
+    void retryKeepsLoginOfFailedApproval() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        UUID login = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set status = 'FAILED' where public_id = ?", bytes(login));
+        retryAfterExpiry(id);
+
+        assertThat(closedAt(login)).isNull();
+    }
+
+
+    @Test
     @DisplayName("다른 하위 작업의 넘기기가 따라가는 로그인 카드는 다시 찾기를 눌러도 닫지 않고, 따라가는 넘기기도 그대로 둔다")
     void retryKeepsLoginAnotherHandoffFollows() throws Exception {
         var caller = withChoice("BUY");
