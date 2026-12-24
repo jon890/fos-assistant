@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
+import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
@@ -78,6 +79,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final ConnectorGatewayRestarts restarts;
     private final HomeAgents homeAgents;
     private final Clock clock;
+    private final ConnectorBindingProperties properties;
 
 
     /**
@@ -108,7 +110,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         ConnectorInstallAttempts attempts,
         ConnectorGatewayRestarts restarts,
         HomeAgents homeAgents,
-        Clock clock) {
+        Clock clock,
+        ConnectorBindingProperties properties) {
         this.bindings = bindings;
         this.connections = connections;
         this.agents = agents;
@@ -121,6 +124,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         this.restarts = restarts;
         this.homeAgents = homeAgents;
         this.clock = clock;
+        this.properties = properties;
     }
 
 
@@ -402,7 +406,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     List<BoundAgentSummary> boundAgents(ConnectorConnection connection) {
         return bindings.findByConnectionId(connection.id()).stream()
-            .map(binding -> BoundAgentSummary.from(binding, now()))
+            .map(binding -> BoundAgentSummary.from(binding, now(), properties.applyDelay()))
             .toList();
     }
 

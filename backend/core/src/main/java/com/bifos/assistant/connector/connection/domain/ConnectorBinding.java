@@ -50,6 +50,8 @@ import org.hibernate.annotations.ColumnDefault;
 public class ConnectorBinding extends CreatedAtEntity {
     /** 설치 시도 하나가 결과를 적기까지 걸릴 수 있는 시간의 넉넉한 상한이다. 설치와 상태 조회, probe 의 HTTP 를 덮는다. */
     private static final Duration INSTALL_IN_FLIGHT = Duration.ofMinutes(10);
+    /** 반영 예정과 껐다 켜기를 진행하는 예약 작업의 주기다. 준비될 시각을 어림할 때만 쓴다. */
+    private static final Duration CHECK_PERIOD = Duration.ofSeconds(30);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -362,6 +364,30 @@ public class ConnectorBinding extends CreatedAtEntity {
     public boolean installStalled(Instant now) {
         return this.status == BindingStatus.PENDING && !this.desiredEnabled && !this.restartRequired && this.cyclePhase == null
             && this.applyDueAt == null && !installInFlight(now);
+    }
+
+
+    /**
+     * 준비하는 중인 바인딩이 늦어도 준비될 시각의 어림이다. 새 설정을 읽었는지 확인하면 더 일찍 끝난다. 껐다 켜기의 {@code IDLE_WAIT} 는 주인의 실행이
+     * 지금 끝난다고 보고 센다.
+     *
+     * @return 이미 준비됐거나, 재시작을 기다리거나 실패해 언제 끝날지 모르면 null
+     */
+    public Instant readyBy(Instant now, Duration applyDelay) {
+        if (this.status == BindingStatus.READY || this.restartRequired || this.applyFailedAt != null) {
+            return null;
+        }
+        if (this.cyclePhase == CyclePhase.IDLE_WAIT) {
+            return now.plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD);
+        }
+        if (this.cyclePhase == CyclePhase.OFF) {
+            Instant onAt = this.cycleAt.plus(applyDelay);
+            return (onAt.isAfter(now) ? onAt : now).plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD);
+        }
+        if (this.applyDueAt == null) {
+            return null;
+        }
+        return (this.applyDueAt.isAfter(now) ? this.applyDueAt : now).plus(CHECK_PERIOD);
     }
 
 
