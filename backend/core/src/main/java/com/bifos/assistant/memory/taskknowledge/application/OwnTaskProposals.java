@@ -21,7 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -145,13 +147,26 @@ public class OwnTaskProposals {
         if (readRefs.stream().noneMatch(ref -> proposal(ref) && !refs.contains(ref))) {
             return List.of();
         }
-        return open(user.id(), null).stream().map(OwnTaskProposals::pending).map(item -> item.ref() + "@" + item.version())
+        List<Memory> rows = open(user.id(), null);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        String proposer = fingerprints.proposer(user.id());
+        // 막혔다고 적은 뒤 같은 글을 다시 내면 줄은 열려 있어도 이미 결과를 받은 것이다.
+        return rows.stream().filter(row -> !row.taskProposal().hasFailed(proposer)).map(OwnTaskProposals::pending).map(item -> item.ref() + "@" + item.version())
             .filter(ref -> readRefs.contains(ref) && !refs.contains(ref)).toList();
     }
 
 
     public static boolean proposal(String ref) {
         return REF.matcher(ref).matches();
+    }
+
+
+    /** 참조들이 가리키는 제안의 번호다. 버전은 가리지 않는다. */
+    static Set<Long> ids(Set<String> refs) {
+        return refs.stream().map(REF::matcher).filter(Matcher::matches).map(match -> Long.valueOf(match.group(1)))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
 

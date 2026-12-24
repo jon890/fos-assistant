@@ -35,8 +35,18 @@ class TaskProposalFingerprints {
         if (blockedVersion != null) {
             return hmac(key("task_knowledge_proposal"), "blocked\n" + blockedVersion + "\n" + subject);
         }
-        String normalized = Normalizer.normalize(content, Normalizer.Form.NFKC).strip().replaceAll("(?U)\\s+", " ");
-        return hmac(key("task_knowledge_proposal"), "edit\n" + subject + normalized);
+        return hmac(key("task_knowledge_proposal"), "edit\n" + subject + normalized(content));
+    }
+
+
+    /** 막힌 까닭의 지문이다. 닫은 줄에는 원문이 없으므로 같은 까닭인지를 이 값으로 견준다. */
+    String blockReason(String reason) {
+        return hmac(key("task_knowledge_proposal"), "reason\n" + normalized(reason));
+    }
+
+
+    private static String normalized(String content) {
+        return Normalizer.normalize(content, Normalizer.Form.NFKC).strip().replaceAll("(?U)\\s+", " ");
     }
 
 

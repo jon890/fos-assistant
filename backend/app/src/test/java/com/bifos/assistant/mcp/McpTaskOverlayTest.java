@@ -22,6 +22,8 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
+import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalAcceptance;
 import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalView;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.shared.auth.AuthProperties;
@@ -293,7 +295,8 @@ class McpTaskOverlayTest {
         for (String value : List.of(owner.email(), owner.displayName(), "010-1234-5678", "주문번호: TEST-123456")) {
             assertThat(write(proposal("returns", "내역을 열면 " + value))).contains("개인정보가 들어 있어");
         }
-        ObjectNode both = overlay(SECTION, "배송 방법", "묶음 배송을 고른다").put("proposal", "내역을 열면 010-1234-5678 이 보인다.");
+        ObjectNode both = overlay(SECTION, "배송 방법", "묶음 배송을 고른다").put("proposal", "내역을 열면 010-1234-5678 이 보인다.")
+            .put("includes_unverified", false);
         assertThat(write(both)).contains("overlay 를 남겼다", "개인정보가 들어 있어");
         assertThat(only().content()).contains("묶음 배송");
         assertThat(open()).isEmpty();
@@ -432,7 +435,7 @@ class McpTaskOverlayTest {
 
 
     @Test
-    @DisplayName("들은 사실로 낸 제안을 사이트에서 일한 실행이 새 글이나 닫혔던 글로 대신해도 들은 사실 표시가 남고, 사이트에서만 찾은 길에는 없다")
+    @DisplayName("들은 사실로 낸 제안을 사이트에서 일한 실행이 새 글이나 닫혔던 글로 대신해도 화면 미확인 표시가 남고, 사이트에서만 찾은 길에는 없다")
     void keepsHeardMarkWhenReplaced() throws Exception {
         ObjectNode found = proposal(SECTION, "아래쪽 메뉴에서 내역을 연다.");
         submit(found, false);
@@ -458,12 +461,134 @@ class McpTaskOverlayTest {
 
 
     @Test
+    @DisplayName("들은 제안대로 하다 막혔다고 먼저 적고 새 제안을 내도 같은 답과 다음 답 모두 표시가 남고, 다른 절이나 다른 대화의 새 제안에는 붙지 않는다")
+    void keepsHeardMarkAfterFailure() throws Exception {
+        for (boolean sameAnswer : List.of(true, false)) {
+            submit(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."), true);
+            Long id = open().getFirst().id();
+            nextRun();
+            trail.visitHost(run.id(), "https://www.coupang.com");
+            read(site(SECTION));
+            assertThat(result("failed", null, "proposal:" + id + "@r" + memories.findById(id).orElseThrow().revision())).contains("1개");
+            assertThat(open()).isEmpty();
+            if (!sameAnswer) {
+                nextRun();
+                trail.visitHost(run.id(), "https://www.coupang.com");
+            }
+
+            assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
+            assertThat(open()).singleElement().satisfies(row -> assertThat(row.includesHeard()).as("같은 답 " + sameAnswer).isTrue());
+            assertThat(write(proposal("returns", "아래쪽에서 반품을 연다."))).contains("공용 제안을 저장했다");
+            assertThat(open()).filteredOn(row -> "returns".equals(row.section())).singleElement()
+                .satisfies(row -> assertThat(row.includesHeard()).isFalse());
+
+            jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL");
+            conversation = conversations.save(Conversation.startedBy(owner.id(), "다음 대화", agent.id(), Instant.now()));
+            submit(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."), false);
+            assertThat(open().getFirst().includesHeard()).isFalse();
+            jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL");
+        }
+    }
+
+
+    @Test
+    @DisplayName("사이트에서 일한 실행도 확인하지 않은 내용이 있다고 알리면 표시가 붙고, 사이트에 가지 않은 실행은 확인했다고 알려도 표시가 붙는다")
+    void marksUnverifiedProposal() throws Exception {
+        submit(proposal(SECTION, "위쪽 메뉴에서 내역을 연다.").put("includes_unverified", true), false);
+        assertThat(open().getFirst().includesHeard()).isTrue();
+        assertThat(heard()).as("사이트에서 읽은 글이 섞였을 수 있다").isFalse();
+        ownProposals.withdraw(user(owner), open().getFirst().id());
+
+        submit(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."), true);
+        assertThat(open().getFirst().includesHeard()).as("비서의 거짓보다 서버 기록이 앞선다").isTrue();
+        assertThat(heard()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("확인 여부가 빠진 제안은 저장하지 않고 값을 넣어 다시 내라고 알리며, 참거짓이 아니거나 제안 없이 온 값은 인자 오류다")
+    void requiresUnverifiedFlag() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        ObjectNode missing = overlay(SECTION, "배송 방법", "묶음 배송을 고른다").put("proposal", "위쪽 메뉴에서 내역을 연다.");
+        assertThat(write(missing)).contains("overlay 를 남겼다", "includes_unverified 가 없다");
+        assertThat(open()).isEmpty();
+        assertThat(invalid(site(SECTION).put("proposal", "위쪽 메뉴에서 내역을 연다.").put("includes_unverified", "false"))).isTrue();
+        assertThat(invalid(overlay(SECTION, "배송 방법", "묶음 배송을 고른다").put("includes_unverified", true))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 확인한 막힘은 같은 까닭이면 닫힌 채 두고, 다른 까닭이 오면 그 까닭으로 다시 연다")
+    void reopensConfirmedBlockWithNewReason() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        read(site(SECTION));
+        int failures = failures();
+        String first = "내역 화면에 기간 단추가 없고 연도 목록만 있다.";
+        String second = "내역 메뉴를 누르면 빈 화면만 나온다.";
+        try {
+            result("failed", first, shared());
+            TaskProposalView block = open().getFirst();
+            proposals.accept(owner.id(), block.id(), new TaskProposalAcceptance(block.revision(), null, null, null, null));
+
+            result("failed", " " + first.replace("없고 ", "없고  "), shared());
+            assertThat(open()).as("빈칸만 다른 같은 까닭").isEmpty();
+            result("failed", second, shared());
+            result("failed", first, shared());
+            assertThat(open()).singleElement().satisfies(row -> {
+                assertThat(row.id()).isEqualTo(block.id());
+                assertThat(row.content()).as("열린 줄은 다시 열 때의 까닭을 둔다").isEqualTo(second);
+            });
+        } finally {
+            jdbc.update("UPDATE memory SET failure_count = ? WHERE id = ?", failures, main());
+        }
+    }
+
+
+    @Test
+    @DisplayName("뒤에 생긴 칸이 없는 옛 제안도 읽어 표시 없이 목록에 내고 막힘을 적을 수 있다")
+    void readsProposalWithoutNewFields() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        Long id = open().getFirst().id();
+        ObjectNode saved = (ObjectNode)json.readTree(jdbc.queryForObject("SELECT task_proposal FROM memory WHERE id = ?", String.class, id));
+        assertThat(saved.has("includesHeard")).isTrue();
+        saved.remove(List.of("heard", "includesHeard", "failedProposers", "blockReason"));
+        jdbc.update("UPDATE memory SET task_proposal = ? FORMAT JSON WHERE id = ?", json.writeValueAsString(saved), id);
+
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.includesHeard()).isFalse());
+        assertThat(read(site(SECTION))).contains("위쪽 메뉴에서");
+        assertThat(result("failed", null, "proposal:" + id + "@r1")).contains("1개");
+        assertThat(open()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("막혔다고 적은 제안을 같은 글로 다시 내 줄이 열려 있어도 결과를 빠뜨렸다고 다시 알리지 않는다")
+    void doesNotRemindFailedPending() throws Exception {
+        ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal);
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        String pending = "proposal:" + open().getFirst().id() + "@r1";
+        read(site(SECTION));
+        assertThat(result("failed", null, pending)).contains("1개");
+        write(proposal);
+        assertThat(open()).singleElement().satisfies(row -> {
+            assertThat(row.proposerCount()).isEqualTo(2);
+            assertThat(row.revision()).as("읽은 참조와 같은 버전이다").isEqualTo(1);
+        });
+
+        assertThat(result("followed", null, shared())).contains("1개").doesNotContain(pending);
+    }
+
+
+    @Test
     @DisplayName("막혔다고 적은 제안은 같은 글을 다시 내도 그 사람에게 오지 않고, 같은 제안을 낸 다른 사람에게는 그대로 온다")
     void failedTextNeverReturnsToProposer() throws Exception {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), -1L, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true);
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         Long id = open().getFirst().id();
         read(site(SECTION));
 
@@ -805,7 +930,7 @@ class McpTaskOverlayTest {
 
 
     private ObjectNode proposal(String section, String content) {
-        return site(section).put("proposal", content);
+        return site(section).put("proposal", content).put("includes_unverified", false);
     }
 
 

@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteResult;
@@ -59,7 +60,9 @@ public class McpTaskKnowledgeWrites {
     private static final int REF_MAX = 80;
     /** 구역 이름의 모양이다. 평가 묶음의 준비 검사도 이 값을 쓴다. */
     public static final Pattern SECTION = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
-    private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "overlay", "proposal",
+    /** 제안에 화면에서 직접 확인하지 않은 내용이 들어 있는지를 비서가 알리는 칸이다. */
+    private static final String UNVERIFIED = "includes_unverified";
+    private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "overlay", "proposal", UNVERIFIED,
         "item_id", "expected_revision");
     private static final Set<String> LINE_FIELDS = Set.of("kind", "mode", "about", "text");
     private static final Set<String> KINDS = Arrays.stream(OverlayKind.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
@@ -86,6 +89,8 @@ public class McpTaskKnowledgeWrites {
             definition(WRITE, "작업 지식을 남긴다. 먼저 task_knowledge_read 로 찾는다. 무엇을 알았는지에 따라 칸을 고른다. "
                 + "사이트의 화면 위치와 절차, 사용자가 말해 준 사이트의 사실은 site, section 과 proposal 에 쓴다. 관리자가 검토해 모두가 쓰고, 검토 전에는 이 사용자에게만 돌아온다. "
                 + "proposal 에는 공용 절과 다른 점 전체를 화면 위치와 절차로만 쓴다. 이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다. "
+                + "proposal 에는 includes_unverified 를 꼭 함께 준다. proposal 의 모든 내용을 이 일에서 그 화면을 열어 직접 봤을 때만 false 다. "
+                + "사용자가 말해 준 것이나 검토 전 제안에서 옮긴 것 가운데 화면에서 보지 못한 내용이 하나라도 있으면 그 사이트에서 일했어도 true 다. 관리자가 이 값을 보고 살핀다. "
                 + "사용자가 늘 고르는 것과 하지 말라고 한 것은 site, section 과 overlay 에 쓴다. overlay 는 그 절의 줄 전체라 남길 줄을 모두 보낸다. 빈 배열은 그 절의 overlay 를 보관한다. "
                 + "이미 있는 overlay 를 고칠 때는 읽은 revision 을 expected_revision 에 준다. "
                 + "overlay 의 kind 는 USUAL_OPTION(늘 쓰는 옵션) 과 DO_NOT(하지 않기) 이고, mode 는 ADD(공용에 덧붙임) 와 REPLACE(공용이 적은 기본 선택을 대신함) 다. "
@@ -101,12 +106,14 @@ public class McpTaskKnowledgeWrites {
                 + "예:\n휴가 신청\n\n## 신청\n- 사내 포털에서 신청한다.",
                 Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(SECTION_MAX),
                     "title", text(TaskKnowledge.TITLE_MAX), "content", text(TaskKnowledge.CONTENT_MAX), "overlay", overlaySchema(),
-                    "proposal", text(TaskKnowledge.CONTENT_MAX), "item_id", positiveInteger(), "expected_revision", positiveInteger()),
+                    "proposal", text(TaskKnowledge.CONTENT_MAX), UNVERIFIED, Map.of("type", "boolean"), "item_id", positiveInteger(),
+                    "expected_revision", positiveInteger()),
                 List.of(),
-                List.of(writeShape(List.of("site", "section", "overlay"), List.of("topic", "title", "content", "item_id")),
-                    writeShape(List.of("site", "section", "proposal"), List.of("topic", "title", "content", "item_id", "overlay", "expected_revision")),
-                    writeShape(List.of("topic", "title", "content"), List.of("site", "section", "overlay", "proposal", "item_id", "expected_revision")),
-                    writeShape(List.of("item_id", "expected_revision", "content"), List.of("site", "topic", "section", "title", "overlay", "proposal")))),
+                List.of(writeShape(List.of("site", "section", "overlay"), List.of("topic", "title", "content", "item_id", "proposal", UNVERIFIED)),
+                    writeShape(List.of("site", "section", "overlay", "proposal", UNVERIFIED), List.of("topic", "title", "content", "item_id")),
+                    writeShape(List.of("site", "section", "proposal", UNVERIFIED), List.of("topic", "title", "content", "item_id", "overlay", "expected_revision")),
+                    writeShape(List.of("topic", "title", "content"), List.of("site", "section", "overlay", "proposal", UNVERIFIED, "item_id", "expected_revision")),
+                    writeShape(List.of("item_id", "expected_revision", "content"), List.of("site", "topic", "section", "title", "overlay", "proposal", UNVERIFIED)))),
             definition(RESULT, "읽은 공용 절, overlay, 검토 전 제안(pending), 주제 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다. 결과가 다르면 나눠 부른다. "
                 + "검토 전 제안대로 하다 막혔으면 공용 절로 일을 마쳤어도 그 제안의 ref 로 failed 를 쓴다. 그러면 다시 받지 않는다. 막힌 글을 새 proposal 에 옮겨 적지 않는다. "
                 + "공용 절의 ref 로 failed 를 쓸 때는 reason 에 막힌 화면과 까닭을 한 문장으로 적는다. 이 실행에서 직접 다룬 사이트면 관리자가 그 문장을 보고 절을 고친다. "
@@ -147,6 +154,7 @@ public class McpTaskKnowledgeWrites {
             && (args.has("overlay") || args.has("proposal"))
             && (!args.has("overlay") || acceptsLines(args.path("overlay")))
             && (!args.has("proposal") || validText(args.path("proposal"), TaskKnowledge.CONTENT_MAX))
+            && (!args.has(UNVERIFIED) || args.has("proposal") && args.path(UNVERIFIED).isBoolean())
             && (!args.has("expected_revision") || args.has("overlay") && positiveInt(args.path("expected_revision")));
     }
 
@@ -256,7 +264,7 @@ public class McpTaskKnowledgeWrites {
             parts.add(saveOverlay(caller, site.get(), section, args));
         }
         if (args.has("proposal")) {
-            parts.add(submitProposal(caller, site.get(), section, args.path("proposal").asString()));
+            parts.add(submitProposal(caller, site.get(), section, args));
         }
         if (parts.stream().anyMatch(Part::saved)) {
             return McpToolService.success(parts.stream().map(Part::text).collect(Collectors.joining("\n")));
@@ -304,7 +312,12 @@ public class McpTaskKnowledgeWrites {
     }
 
 
-    private Part submitProposal(McpCaller caller, String site, String section, String content) {
+    private Part submitProposal(McpCaller caller, String site, String section, JsonNode args) {
+        if (!args.has(UNVERIFIED)) {
+            // 빠진 값을 거짓으로 보면 확인하지 않은 내용이 표시 없이 관리자에게 간다.
+            return Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. includes_unverified 가 없다.",
+                "이 일에서 화면을 열어 직접 보지 않은 내용이 하나라도 있으면 true, 모두 직접 봤으면 false 를 넣어 proposal 을 다시 보낸다"));
+        }
         try {
             var origin = caller.originExecution();
             Optional<PlaybookSite> visible = routes.visible(site, purchases.usesChoice(origin));
@@ -312,8 +325,8 @@ public class McpTaskKnowledgeWrites {
                 return Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: " + sections(visible.orElseThrow()),
                     "그 화면을 다루는 절의 key 로 다시 부르고, 맞는 절이 없으면 공용에 없는 새 key 를 쓴다"));
             }
-            ProposalSubmission sent = proposals.submitFromExecution(caller.user(), origin.treeRootId(), site, section, content,
-                judge.spoken(caller, origin));
+            ProposalSubmission sent = proposals.submitFromExecution(caller.user(), new ProposalRequest(origin.treeRootId(), origin.conversationId(),
+                site, section, args.path("proposal").asString(), judge.spoken(caller, origin), args.path(UNVERIFIED).asBoolean()));
             return switch (sent) {
                 case STORED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. 그 전에는 이 사용자에게만 돌아온다.");
                 case EVALUATION -> Part.done("이 실행의 공용 제안은 저장하지 않았다.");

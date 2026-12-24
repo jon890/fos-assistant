@@ -1,6 +1,7 @@
 package com.bifos.assistant.admin.taskknowledge;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import java.util.function.Supplier;
@@ -21,6 +22,7 @@ import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
+import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
@@ -49,6 +51,7 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -104,6 +107,9 @@ class TaskKnowledgeAdminApiTest {
 
     @Autowired
     TaskProposalWriter writer;
+
+    @Autowired
+    OwnTaskProposals ownProposals;
 
     @Autowired
     ServicePlaybookEdits edits;
@@ -388,6 +394,34 @@ class TaskKnowledgeAdminApiTest {
 
 
     @Test
+    @DisplayName("막힌 사람이 있는 제안도 관리자 목록과 본인 목록에 막힌 사람의 지문을 내보내지 않는다")
+    void hidesFailedProposers() throws Exception {
+        String site = "naver-shopping";
+        String content = "목록에서 배송 메뉴를 확인한다.";
+        propose(member, site, "access", content);
+        propose(admin, site, "access", content);
+        var row = body(call(other, "GET", PROPOSALS + "?site=" + site, null), 200).get(0);
+        long id = row.path("id").asLong();
+        try {
+            String ref = "proposal:" + id + "@r" + row.path("revision").asInt();
+            assertThat(ownProposals.record(current(member), Set.of(ref), List.of(ref), false)).isEqualTo(1);
+            propose(member, site, "access", content);
+            String failed = JSON.readTree(jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, id))
+                .path("failedProposers").path(0).asString();
+            assertThat(failed).matches("[0-9a-f]{64}");
+
+            var reviewed = body(call(other, "GET", PROPOSALS + "?site=" + site, null), 200);
+            assertThat(reviewed.at("/0/id").asLong()).isEqualTo(id);
+            var own = body(call(member, "GET", USER_API + "?site=" + site, null), 200);
+            assertThat(own.at("/0/proposals/0/id").asLong()).isEqualTo(id);
+            assertThat(reviewed + "\n" + own).doesNotContain("failedProposers", "blockReason", failed);
+        } finally {
+            jdbc.update("delete from memory where id = ?", id);
+        }
+    }
+
+
+    @Test
     @DisplayName("파일 충돌에는 열린 제안을 유지하고 반영할 때 파일과 제안을 함께 저장한다")
     void appliesOnlyToReviewedFileVersion() throws Exception {
         propose(member, "naver-shopping", "access", "접근 화면을 열고 메뉴를 펼친다.");
@@ -576,8 +610,12 @@ class TaskKnowledgeAdminApiTest {
 
     /** 사용자가 말해 준 사이트의 사실로 제안을 낸다. */
     private void propose(AppUser user, String site, String section, String content) {
-        var requester = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        assertThat(writer.submitFromExecution(requester, -1L, site, section, content, true)).isEqualTo(ProposalSubmission.STORED);
+        assertThat(writer.submitFromExecution(current(user), new ProposalRequest(-1L, null, site, section, content, true, true))).isEqualTo(ProposalSubmission.STORED);
+    }
+
+
+    private static CurrentUser current(AppUser user) {
+        return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
 

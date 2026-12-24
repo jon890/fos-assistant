@@ -8,11 +8,13 @@ import java.util.stream.Stream;
  *
  * @param baseSection 제안의 바탕이 된 공용 절 본문의 SHA-256. 그 절이 없었거나 막힘 제안이면 null 이다
  * @param heard 이 줄에 온 글이 모두 사이트에서 일하지 않고 사용자에게 직접 들은 것이다. 거짓이면 사이트에서 읽은 글이 섞였을 수 있다
- * @param includesHeard 사용자에게 들은 글이 하나라도 들어 있거나 그런 제안을 대신했다. 한 번 참이면 돌아가지 않는다. 관리자에게 보이는 표시가 쓴다
+ * @param includesHeard 화면에서 직접 확인하지 않은 내용(사용자에게 들은 말 따위)이 하나라도 들어 있거나 그런 제안을 이어받았다. 한 번 참이면 돌아가지 않는다. 관리자에게 보이는 표시가 쓴다
  * @param failedProposers 이 제안대로 하다 막힌 사람의 지문이다. 같은 글을 다시 내도 그 사람에게는 주지 않는다
+ * @param blockReason 막힘 제안이 지금 담았거나 관리자가 확인할 때 담았던 까닭의 지문이다. 원문은 닫을 때 비우므로 까닭이 달라졌는지를 이 값으로 본다. 다른 종류면 null 이다
  */
 public record TaskProposal(Kind kind, String site, String filePath, String section, List<String> proposers,
-    String rejectedReason, boolean rejectedBefore, String baseSection, Boolean heard, Boolean includesHeard, List<String> failedProposers) {
+    String rejectedReason, boolean rejectedBefore, String baseSection, Boolean heard, Boolean includesHeard, List<String> failedProposers,
+    String blockReason) {
 
     public TaskProposal {
         proposers = List.copyOf(proposers);
@@ -25,7 +27,7 @@ public record TaskProposal(Kind kind, String site, String filePath, String secti
 
     /** 아직 제안자와 바탕이 없는 새 제안이다. */
     public static TaskProposal of(Kind kind, String site, String filePath, String section, boolean heard) {
-        return new TaskProposal(kind, site, filePath, section, List.of(), null, false, null, heard, heard, List.of());
+        return new TaskProposal(kind, site, filePath, section, List.of(), null, false, null, heard, heard, List.of(), null);
     }
 
 
@@ -40,23 +42,31 @@ public record TaskProposal(Kind kind, String site, String filePath, String secti
 
 
     public TaskProposal withProposers(List<String> next) {
-        return new TaskProposal(kind, site, filePath, section, next, rejectedReason, rejectedBefore, baseSection, heard, includesHeard, failedProposers);
+        return new TaskProposal(kind, site, filePath, section, next, rejectedReason, rejectedBefore, baseSection, heard, includesHeard, failedProposers,
+            blockReason);
     }
 
 
     public TaskProposal withBase(String nextBase) {
         return new TaskProposal(kind, site, filePath, section, proposers, rejectedReason, rejectedBefore, nextBase, heard, includesHeard,
-            failedProposers);
+            failedProposers, blockReason);
     }
 
 
     /**
      * @param only 이 줄에 온 글이 모두 사용자에게 들은 것인가
-     * @param included 사용자에게 들은 글이 하나라도 들어 있는가
+     * @param included 화면에서 확인하지 않은 내용이 하나라도 들어 있는가
      */
     public TaskProposal withHeard(boolean only, boolean included) {
         return new TaskProposal(kind, site, filePath, section, proposers, rejectedReason, rejectedBefore, baseSection, only, included,
-            failedProposers);
+            failedProposers, blockReason);
+    }
+
+
+    /** @param next 막힘 제안에 담은 까닭의 지문 */
+    public TaskProposal withBlockReason(String next) {
+        return new TaskProposal(kind, site, filePath, section, proposers, rejectedReason, rejectedBefore, baseSection, heard, includesHeard,
+            failedProposers, next);
     }
 
 
@@ -64,7 +74,7 @@ public record TaskProposal(Kind kind, String site, String filePath, String secti
     public TaskProposal failedBy(String proposer) {
         List<String> next = hasFailed(proposer) ? failedProposers : Stream.concat(failedProposers.stream(), Stream.of(proposer)).toList();
         return new TaskProposal(kind, site, filePath, section, withoutProposer(proposer).proposers(), rejectedReason, rejectedBefore, baseSection,
-            heard, includesHeard, next);
+            heard, includesHeard, next, blockReason);
     }
 
 
@@ -74,7 +84,8 @@ public record TaskProposal(Kind kind, String site, String filePath, String secti
 
 
     public TaskProposal rejected(String reason) {
-        return new TaskProposal(kind, site, filePath, section, proposers, reason, true, baseSection, heard, includesHeard, failedProposers);
+        return new TaskProposal(kind, site, filePath, section, proposers, reason, true, baseSection, heard, includesHeard, failedProposers,
+            blockReason);
     }
 
 
