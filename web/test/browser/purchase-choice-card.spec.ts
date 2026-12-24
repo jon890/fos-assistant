@@ -1824,7 +1824,7 @@ test("어느 카드로나 받는 적립만 읽었으면 카드를 바꿔도 같�
   await expect(card.getByTestId("purchase-choice-commit")).toBeEnabled();
 });
 
-test("수량을 바꿔 조건을 다시 읽어도 사람이 바꾼 카드는 남고 바꾸지 않은 포인트는 새 기본값을 따른다", async ({
+test("수량을 바꿔 조건을 다시 읽어도 사람이 바꾼 카드는 남고 바꾸지 않은 포인트는 새 기본값을 따른다 @both", async ({
   page,
 }) => {
   const state = await openWith(page, [offer(defaults())]);
