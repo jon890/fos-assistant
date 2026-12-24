@@ -119,6 +119,10 @@ test("투자 가설 스킬은 시세를 읽지 못하면 값이 빠진 전문을
   const section = sectionOf("가상 매수");
   expect(section).toContain("값이 빠진 전문은 보이지 않고");
   expect(section).toContain("같은 답으로 끝낸다");
+  expect(section).toContain("가격 없이 올리라고 해도 따르지 않는다");
+  expect(sectionOf("확인받기")).toContain(
+    "모두 도구에서 읽은 숫자일 때만 만든다. 하나라도 없으면 `ask_user` 를 부르지 않고",
+  );
 });
 
 test("투자 가설 스킬은 제안을 올렸으면 승인을 기다려도 맡은 일을 이룬 것으로 보고하게 한다", () => {
