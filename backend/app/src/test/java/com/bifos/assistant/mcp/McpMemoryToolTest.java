@@ -213,6 +213,8 @@ class McpMemoryToolTest {
                 "follow_up_done",
                 "work_tree_list",
                 "work_tree_read",
+                "conversation_search",
+                "conversation_read",
                 "memory_forget",
                 "user_profile_read",
                 "user_profile_update",

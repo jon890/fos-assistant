@@ -90,18 +90,6 @@ class TaskRunFinisher {
     }
 
 
-    /** 도는 줄에 방금 만든 루트 실행을 적는다. 적지 못해도 발화는 계속하고, 그 발화가 만든 할 일에 시작 글이 붙지 않을 뿐이다. */
-    void recordRoot(Long runId, Long executionId) {
-        try {
-            transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
-                .filter(run -> run.status() == TaskRunStatus.RUNNING)
-                .ifPresent(run -> run.openedBy(executionId)));
-        } catch (RuntimeException ex) {
-            log.warn("예약 작업의 발화에 루트 실행을 적지 못했다 taskRunId={}", runId, ex);
-        }
-    }
-
-
     /** 그 대화의 가장 최근 알림 줄 번호다. 없으면 0 이다. */
     Long latestSystemId(Long conversationId) {
         return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 1)).stream()

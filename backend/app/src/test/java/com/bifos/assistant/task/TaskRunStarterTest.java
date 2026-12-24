@@ -57,6 +57,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.mcp.application.port.UserTaskRuns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -111,6 +112,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -233,6 +235,12 @@ class TaskRunStarterTest {
     @Autowired
     DeployIntake deployIntake;
 
+    @Autowired
+    UserTaskRuns userTasks;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
     private final List<Long> createdUsers = new ArrayList<>();
     private final List<Long> createdChecks = new ArrayList<>();
     private final List<TurnSlot> heldSlots = new ArrayList<>();
@@ -340,13 +348,13 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("예약 작업 turn 은 도는 동안 이미 사람이 없는 실행으로 적혀 있어 도구 판정이 그 트리를 사람이 없는 실행으로 본다")
+    @DisplayName("예약 작업 turn 은 도는 동안 이미 사람이 없는 실행이고 사용자가 등록한 예약 작업으로도 알아본다. 플러그인이 만든 작업은 아니다")
     void scheduledTurnIsUnattendedWhileRunning() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         List<Boolean> seen = new ArrayList<>();
         stub().willAnswer(command -> {
-            // 도구 호출은 Hermes 가 도는 동안 온다. 그때 이미 task_run 에 이 실행의 번호가 있어 할 일에 작업의 시작 글을 붙일 수 있다.
+            // 도구 호출은 Hermes 가 도는 동안 온다. 끝나기 전에 task_run 에 실행 번호가 적혀 있어야 사용자의 작업인지 알고, 할 일에 시작 글도 붙인다.
             AgentExecution running = executions.findAll().stream()
                 .filter(execution -> execution.userId().equals(fixture.owner().id()))
                 .filter(execution -> execution.status() == ExecutionStatus.RUNNING)
@@ -354,13 +362,17 @@ class TaskRunStarterTest {
                 .orElseThrow();
             seen.add(owners.unattendedTree(running));
             seen.add(running.id().equals(runs.findById(run.id()).orElseThrow().executionId()));
+            seen.add(userTasks.startedByUserTask(running.id()));
+            jdbc.update("UPDATE task SET connector_id = 'sample', connector_task_key = 'weekly' WHERE id = ?", fixture.task().id());
+            seen.add(userTasks.startedByUserTask(running.id()));
+            jdbc.update("UPDATE task SET connector_id = NULL, connector_task_key = NULL WHERE id = ?", fixture.task().id());
             return HermesRunResult.of("run-task", "session", "completed", "정리한 답", "model", "provider", TokenUsage.empty());
         });
 
         starter.startQueued(NOW);
 
         assertThat(awaitFinished(run).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(seen).as("도는 중의 판정과 task_run 에 이 실행의 번호가 있는지").containsExactly(true, true);
+        assertThat(seen).as("사람 없음, 적힌 실행 번호, 사용자의 작업, 플러그인의 작업").containsExactly(true, true, true, false);
     }
 
 

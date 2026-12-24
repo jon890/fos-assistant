@@ -5,6 +5,14 @@ import { useEffect } from "react";
 const LEAVE_MESSAGE =
   "아직 보내지 못한 사진이 있어요. 페이지를 떠나면 이 메시지가 사라져요. 떠날까요?";
 
+/** 출처와 경로가 지금과 같은 링크다. 질의만 달라 화면이 그대로 있으므로 묻지 않는다. */
+function staysHere(anchor: HTMLAnchorElement): boolean {
+  return (
+    anchor.origin === window.location.origin &&
+    anchor.pathname === window.location.pathname
+  );
+}
+
 /** 아직 보내지 못한 사진이 있으면 페이지를 떠나기 전에 확인한다. */
 export function useOutgoingNavigation(active: boolean) {
   useEffect(() => {
@@ -32,7 +40,7 @@ export function useOutgoingNavigation(active: boolean) {
         !anchor ||
         anchor.target === "_blank" ||
         anchor.hasAttribute("download") ||
-        anchor.href === window.location.href
+        staysHere(anchor)
       )
         return;
       if (!confirmLeave()) {
