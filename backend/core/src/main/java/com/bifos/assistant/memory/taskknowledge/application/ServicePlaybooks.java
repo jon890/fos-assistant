@@ -96,6 +96,16 @@ public class ServicePlaybooks {
     }
 
 
+    /** 글 전체가 공용 사이트의 key, 이름, 도메인 가운데 하나인 playbook 이다. 다른 낱말이 섞인 글은 찾지 않는다. */
+    public Optional<Playbook> named(String text) {
+        List<Playbook> playbooks = all();
+        String name = TaskKnowledge.normalizeTopic(text);
+        String key = PlaybookFormat.siteKey(text, playbooks).orElse("");
+        return playbooks.stream()
+            .filter(playbook -> playbook.site().equals(key) || TaskKnowledge.normalizeTopic(playbook.title()).equals(name)).findFirst();
+    }
+
+
     /** 그 호스트가 속한 공용 playbook 의 약관 안내다. 그 사이트에 playbook 이 없거나 {@code terms} 절이 없으면 빈 값이다. */
     public Optional<SiteTerms> termsForHost(String host, boolean lastChoice) {
         List<Playbook> playbooks = all();
