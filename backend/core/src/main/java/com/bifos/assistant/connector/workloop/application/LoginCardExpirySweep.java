@@ -33,6 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 열린 로그인 카드를 주기적으로 다시 읽어, 사람 조작과 로그인 완료를 보호한 채 수명이 지난 카드만 닫는다.
  * 카드 닫기와 맡긴 일 전이는 조건부 갱신이 성공한 한 트랜잭션에서 처리한다.
+ *
+ * <p>다시 찾기를 누른 하위 작업의 카드는 예외다. 새 검색이 대신하므로 수명이 남아도 닫고, 맡긴 일을 끝내지 않고 다시 실행되게 둔다
+ * (docs/features/connectors/purchase-flow/design.md 의 「다시 찾기」).
  */
 @Slf4j
 @Component

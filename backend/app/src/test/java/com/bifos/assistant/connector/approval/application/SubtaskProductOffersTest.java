@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -118,6 +119,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     ApplicationEventPublisher events;
     @Autowired
     ConnectorHandoffs handoffs;
+    @Autowired
+    LoginWaits loginWaits;
     @Autowired
     ConnectorExecutionClaims claims;
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 판매처가 최종 결제 승인을 쓰지 못해 버린 답이다({@code ProductOfferIntakeService}). */
@@ -1548,6 +1551,25 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         retryAfterExpiry(id);
 
         assertThat(closedAt(login)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 하위 작업의 넘기기가 따라가는 로그인 카드는 다시 찾기를 눌러도 닫지 않고, 따라가는 넘기기도 그대로 둔다")
+    void retryKeepsLoginAnotherHandoffFollows() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        UUID login = openLogin(caller, "example.com");
+        UUID follower = UUID.randomUUID();
+        loginWaits.follow(follower, login, "example.com");
+        try {
+            retryAfterExpiry(id);
+
+            assertThat(closedAt(login)).as("앞 카드").isNull();
+            assertThat(loginWaits.following(follower)).as("따라가는 넘기기").isPresent();
+        } finally {
+            loginWaits.release(login);
+        }
     }
 
 

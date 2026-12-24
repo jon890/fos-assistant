@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
@@ -29,6 +30,7 @@ public class WorkLoopExpirations {
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks workSubtasks;
     private final SubtaskOfferWaits offers;
+    private final LoginWaits loginWaits;
 
 
     private List<DelegatedSubtask> waiting(ConnectorAction action) {
@@ -55,10 +57,14 @@ public class WorkLoopExpirations {
     }
 
 
-    /** 카드를 띄운 뒤 그 하위 작업의 다시 찾기를 눌러 새 검색이 대신하는 카드인가. 다른 하위 작업도 이 로그인을 기다리면 아니다. */
+    /**
+     * 카드를 띄운 뒤 그 하위 작업의 다시 찾기를 눌러 새 검색이 대신하는 카드인가. 승인 줄과 결제 묶음의 카드는 아니다. 다른 하위 작업도 이 로그인을 기다리면
+     * 아니다. 기다림은 옮겨 온 것이면 하위 작업 줄에, 자기 넘기기로 따라가는 것이면 {@link LoginWaits} 에 있다.
+     */
     public boolean retried(ConnectorAction action) {
         Long id = executions.findSubtaskId(action.originExecutionId());
-        return id != null && action.paymentRootId() == null && offers.retriedSince(id, action.handoff().at())
+        return id != null && action.status() == null && action.paymentRootId() == null && !loginWaits.leads(action.publicId())
+            && offers.retriedSince(id, action.handoff().at())
             && subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream().allMatch(row -> id.equals(row.id()));
     }
 
