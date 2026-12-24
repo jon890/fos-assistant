@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  readingCareerValueSchema,
   readingCandidateKindSchema,
   readingCategorySchema,
   readingSourceAdapterIdSchema,
