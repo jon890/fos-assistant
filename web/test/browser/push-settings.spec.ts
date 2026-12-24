@@ -153,6 +153,12 @@ async function fakeBrowser(page: Page, setup: Partial<BrowserSetup> = {}) {
   );
 }
 
+/** 다음 조건을 구독한 적 없는 브라우저로 시작한다. 대역 상태가 남으면 앞 조건의 구독이 이번 설정보다 먼저 쓰인다. */
+async function startNextBrowser(page: Page) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.evaluate(() => sessionStorage.removeItem("__push_fake"));
+}
+
 type Device = {
   id: string;
   name: string;
@@ -274,7 +280,7 @@ test("이 기기를 등록하고 그만 받으며 서버에서 지운 기기는 
   });
 
   await test.step("서버에서 지운 기기는 브라우저에 구독이 남아도 다시 등록하지 않고 단추를 보인다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextBrowser(page);
     await fakeBrowser(page, {
       permission: "granted",
       existingKey: [4, 1, 2, 3, 4],
@@ -298,7 +304,7 @@ test("이 기기를 등록하고 그만 받으며 서버에서 지운 기기는 
   });
 
   await test.step("이 기기에서 그만 받으면 서버 목록에서 빼고 구독을 끊는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextBrowser(page);
     await fakeBrowser(page, {
       permission: "granted",
       existingKey: [4, 1, 2, 3, 4],
@@ -350,7 +356,7 @@ test("서버가 등록을 거절하면 키가 바뀐 때는 다시 구독하고 
 
   await test.step("서버가 알림 주소를 거절하면 한국어로 다시 시도할 방법을 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextBrowser(page);
     await fakeBrowser(page);
     const calls = await routePush(page, {
       devices: [],
@@ -397,7 +403,7 @@ test("알림을 받을 수 없는 브라우저와 서버는 단추 대신 까닭
   });
 
   await test.step("허락 창에서 거절하면 등록하지 않고 거절 안내로 바뀐다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextBrowser(page);
     await fakeBrowser(page, { answer: "denied" });
     const calls = await routePush(page, { devices: [] });
     await page.goto("/settings/notifications");
@@ -411,7 +417,7 @@ test("알림을 받을 수 없는 브라우저와 서버는 단추 대신 까닭
   });
 
   await test.step("웹 푸시를 지원하지 않는 브라우저는 까닭을 보인다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextBrowser(page);
     await fakeBrowser(page, { supported: false });
     await routePush(page, { devices: [] });
     await page.goto("/settings/notifications");
@@ -424,7 +430,7 @@ test("알림을 받을 수 없는 브라우저와 서버는 단추 대신 까닭
   });
 
   await test.step("서버에 키가 없으면 아직 보낼 수 없다고 보인다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextBrowser(page);
     await fakeBrowser(page);
     await routePush(page, {
       config: { enabled: false, publicKey: null },
@@ -511,7 +517,7 @@ test.describe("아이폰", () => {
     });
 
     await test.step("홈 화면 앱에서 알림을 막았으면 기기 설정에서 다시 켜는 방법을 보인다", async () => {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await startNextBrowser(page);
       await fakeBrowser(page, { standalone: true, permission: "denied" });
       await routePush(page, { devices: [] });
       await page.goto("/settings/notifications");
@@ -527,7 +533,7 @@ test.describe("아이폰", () => {
     });
 
     await test.step("홈 화면 앱으로 열면 단추를 보이고 이름에 「앱」 이 붙는다", async () => {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await startNextBrowser(page);
       await fakeBrowser(page, { standalone: true });
       const calls = await routePush(page, { devices: [] });
       await page.goto("/settings/notifications");
