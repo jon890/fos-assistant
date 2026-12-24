@@ -200,6 +200,7 @@ class UserBrowserServiceTest {
     void removesLeftoverContainersOfSameProfileBeforeStart() {
         UserBrowserService service = service(true, 2);
         seat(101L);
+        seat(102L);
         runtime.plant("leftover", profileKey(101L), true);
         runtime.plant("other", profileKey(102L), true);
 

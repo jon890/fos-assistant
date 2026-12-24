@@ -54,8 +54,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -474,14 +472,11 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     }
 
 
-    @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 확인 창의 답으로 카드를 마치면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
-    void giveBackNeverConfirms(boolean newMessage) throws Exception {
+    @Test
+    @DisplayName("인증 카드 뒤에 새 글을 보냈으면 화면의 다 했어요는 확정 단추를 누르지 않고 내역만 읽는다")
+    void finishAfterNewMessageNeverConfirms() throws Exception {
         var waiting = readyToConfirm();
-        if (newMessage) {
-            sayAfter(waiting);
-        }
+        sayAfter(waiting);
 
         assertThat(handoffButtons.finish(user, waiting.publicId()).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
@@ -489,19 +484,29 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     }
 
 
-    @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("직접 결제하던 주문서에서 확인 창의 답으로 카드를 마치면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
-    void giveBackOfOrderSheetLooksUp(boolean newMessage) {
+    @Test
+    @DisplayName("새 글이 없으면 화면의 다 했어요는 카드의 다 했어요처럼 확정 단추를 한 번 누른다")
+    void finishConfirmsLikeCard() throws Exception {
+        var waiting = readyToConfirm();
+        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+
+        handoffButtons.finish(user, waiting.publicId());
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+    }
+
+
+    @Test
+    @DisplayName("직접 결제하던 주문서 카드 뒤에 새 글을 보냈으면 화면의 다 했어요는 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
+    void finishOfOrderSheetAfterNewMessageLooksUp() {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
         paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 15900L));
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
             .findFirst().orElseThrow();
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        if (newMessage) {
-            sayAfter(handoff);
-        }
+        sayAfter(handoff);
 
         assertThat(handoffButtons.finish(user, handoff.publicId()).result()).isEqualTo(HandoffCloseResult.CHECKING);
 

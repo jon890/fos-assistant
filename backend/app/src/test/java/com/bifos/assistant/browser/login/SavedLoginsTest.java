@@ -350,8 +350,8 @@ class SavedLoginsTest {
             .isEqualTo(SaveOutcome.SAVED);
 
         jdbc.update("""
-            INSERT INTO user_browser (user_id, status, profile_key, created_at, updated_at, version)
-            VALUES (?, 'STOPPED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+            INSERT INTO user_browser (user_id, status, profile_key, created_at, updated_at, version, seat_no)
+            VALUES (?, 'STOPPED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0, 1)
             """, owner, String.format("%064x", owner));
         new TransactionTemplate(transactions).executeWithoutResult(status -> browserPurge.purgeUser(owner));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_browser WHERE user_id = ?", Integer.class, owner)).isZero();
