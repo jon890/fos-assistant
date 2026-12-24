@@ -13,21 +13,9 @@ export type PersonalTierPatch = Partial<
   Pick<ModelTier, "model" | "modelLabel" | "reasoningEffort">
 >;
 
-/** 강도를 비운 채 저장할 수 없는 모델인가. 강도를 받는 목록의 모델만 그렇다 */
+/** 새로 고를 때 강도를 비울 수 없는 모델인가. 강도를 받는 목록의 모델만 그렇다 */
 function needsEffort(model: CategoryModel | undefined): boolean {
   return model?.source === "LISTED" && model.efforts.length > 0;
-}
-
-/** 모델과 강도의 짝이 맞지 않아 저장할 수 없는 단계인가 */
-export function personalTierIncomplete(
-  item: ModelTier,
-  models: readonly CategoryModel[],
-): boolean {
-  if (item.model === null) return item.reasoningEffort !== null;
-  return (
-    item.reasoningEffort === null &&
-    needsEffort(models.find((row) => row.id === item.model))
-  );
 }
 
 /** 모델을 바꾼 뒤의 값이다. 쓰던 강도를 새 모델도 받으면 그대로 둔다 */
@@ -131,11 +119,12 @@ function EffortField({
           onChange({ reasoningEffort: event.target.value || null })
         }
       >
-        {model?.source === "ADDED" ? (
-          <option value="">강도 없음</option>
-        ) : (
-          <option value="">고르지 않음</option>
-        )}
+        {/* 강도 없이 저장한 모델이 나중에 목록에 올라오면 저장값을 그대로 보인다. 강도를 고르면 다시 비울 수 없다 */}
+        {item.reasoningEffort === null || !needsEffort(model) ? (
+          <option value="">
+            {item.model === null ? "고르지 않음" : "강도 없음"}
+          </option>
+        ) : null}
         {item.reasoningEffort !== null &&
         !efforts.includes(item.reasoningEffort) ? (
           <option value={item.reasoningEffort}>{item.reasoningEffort}</option>

@@ -44,6 +44,11 @@ export function AddedModels({ category, lock, onSaved }: Props) {
       target.focus();
   }, [lock.busy]);
 
+  /** 저장하는 동안 다음 이름을 넣었으면 그 글을 남긴다 */
+  function clearName(submitted: string) {
+    setName((current) => (current.trim() === submitted ? "" : current));
+  }
+
   async function add() {
     const added = name.trim();
     if (added === "") return;
@@ -77,11 +82,11 @@ export function AddedModels({ category, lock, onSaved }: Props) {
           kind: "FAILED",
           text: result.reason === "UNREAD" ? UNREAD : FAILED,
         });
-        if (result.reason === "UNREAD") setName("");
+        if (result.reason === "UNREAD") clearName(added);
         return;
       }
       onSaved(result.category);
-      setName("");
+      clearName(added);
       setMessage({ kind: "DONE", text: `${added} 모델을 추가했어요.` });
     });
   }

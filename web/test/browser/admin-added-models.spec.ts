@@ -369,6 +369,57 @@ test("저장은 됐는데 다시 읽지 못하면 저장하지 못했다고 하�
   expect(server.added).toEqual(["claude-opus-5-5"]);
 });
 
+test("강도 없이 저장한 추가 모델이 나중에 목록에 올라와도 저장이 막히지 않고, 새로 고를 때는 강도를 비울 수 없다", async ({
+  page,
+}) => {
+  const listed = {
+    id: "claude-opus-5-5",
+    label: "Opus 5.5",
+    efforts: ["low", "high"],
+  };
+  const server = await serve(page, {
+    listed: [SONNET, listed],
+    added: [listed.id],
+    tiers: tiersWith({ model: listed.id, reasoningEffort: null }),
+  });
+  await page.goto("/admin/models");
+  const group = claude(page);
+  const effort = group.getByLabel("Instant 강도");
+  await expect(effort.locator("option:checked")).toHaveText("강도 없음");
+  await saveAll(page).click();
+  await expect(page.getByText("저장했어요")).toBeVisible();
+  expect(server.tiers[0]).toEqual({
+    tier: "INSTANT",
+    model: listed.id,
+    reasoningEffort: null,
+  });
+
+  await effort.selectOption("high");
+  await expect(effort.locator("option")).toHaveText(["low", "high"]);
+  await group.getByLabel("Medium 모델").selectOption(listed.id);
+  await expect(group.getByLabel("Medium 강도")).toHaveValue("low");
+});
+
+test("이름을 저장하는 동안 넣은 다음 이름은 저장이 끝나도 남는다", async ({
+  page,
+}) => {
+  const saving = gate();
+  const server = await serve(page, { hold: saving.held });
+  await page.goto("/admin/models");
+  const group = claude(page);
+  const name = group.getByLabel("추가할 모델 이름");
+  await name.fill("claude-opus-5-5");
+  await name.press("Enter");
+  await expect.poll(() => server.saves.length).toBe(1);
+  await name.fill("claude-haiku-5-5");
+  saving.open();
+
+  await expect(group.getByRole("status")).toHaveText(
+    "claude-opus-5-5 모델을 추가했어요.",
+  );
+  await expect(name).toHaveValue("claude-haiku-5-5");
+});
+
 test("강도를 받지 않는 모델을 고르면 강도 칸 대신 강도 없음이 보이고 그대로 저장된다", async ({
   page,
 }) => {

@@ -11,7 +11,6 @@ import { sharedCategoryName } from "@fos/shared/lib/provider-label.ts";
 import { AddedModels } from "./added-models.tsx";
 import {
   PersonalTierFields,
-  personalTierIncomplete,
   type PersonalTierPatch,
 } from "./personal-tier-fields.tsx";
 
@@ -172,10 +171,7 @@ export function personalCategoryIncomplete(
   category: PersonalCategory,
 ): boolean {
   return (
-    category.tiers.some((item) =>
-      personalTierIncomplete(item, category.models),
-    ) ||
-    (category.enabled && category.tiers.every((item) => item.model === null))
+    category.enabled && category.tiers.every((item) => item.model === null)
   );
 }
 
