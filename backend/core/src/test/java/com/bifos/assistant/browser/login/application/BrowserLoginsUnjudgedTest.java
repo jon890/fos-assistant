@@ -47,6 +47,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -432,6 +436,109 @@ class BrowserLoginsUnjudgedTest {
 
         assertThat(wiped(held)).isTrue();
         assertThat(logins.entry(OWNER, key).orElseThrow().tab).isEqualTo(tab);
+    }
+
+
+    /** 다시 로그인이 사람 할 일에서 멈춰 카드에 넘기는 로그인 탭이다. */
+    private static Relogin leftByRelogin(LoginTab left) {
+        return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "coupang.com", LoginStep.HUMAN, LoginForm.Progress.FRESH, left);
+    }
+
+
+    /** 다른 요청이 그 진행 기록의 잠금을 기다릴 때까지 기다린다. */
+    private static void awaitQueued(LoginEntry entry) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (!entry.lock.hasQueuedThreads() && System.nanoTime() < until) {
+            Thread.sleep(5);
+        }
+        assertThat(entry.lock.hasQueuedThreads()).as("잠금을 기다리는 요청").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인이 앞 기록의 요청이 끝나기를 기다리는 동안 카드를 읽어도, 다시 로그인이 남긴 탭을 닫지 않고 카드가 이어받는다")
+    void viewWhileReplacingKeepsReloginTab() throws Exception {
+        UUID key = firstSubmitWithoutTab("coupang.com");
+        when(driver.judge(eq(OWNER), any(), any())).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, "code"), LoginForm.Progress.FRESH));
+        LoginEntry before = logins.lockedLoginEntry(OWNER, key);
+        CompletableFuture<Void> adopting;
+        try {
+            adopting = CompletableFuture.runAsync(() -> logins.adopt(key, OWNER, leftByRelogin(tab)));
+            awaitQueued(before);
+
+            logins.view(OWNER, key, STUCK, ORIGIN);
+        } finally {
+            before.lock.unlock();
+        }
+        adopting.get(5, TimeUnit.SECONDS);
+
+        assertThat(logins.entry(OWNER, key).orElseThrow().tab).isEqualTo(tab);
+        verify(driver, never()).close(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("만료가 기록을 빼는 순간 잠금을 기다리던 제출은 빠진 기록이 아니라 새 기록에 값을 받고, 그 값도 10분이 지나면 지운다")
+    void submitWaitingForExpiredEntryUsesNewEntry() throws Exception {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.empty());
+        LoginEntry expired = logins.lockedLoginEntry(OWNER, key);
+        CompletableFuture<LoginCardState> submitting;
+        try {
+            submitting = CompletableFuture.supplyAsync(() -> logins.submit(OWNER, key, STUCK, values(), ORIGIN));
+            awaitQueued(expired);
+            now = now.plusSeconds(10 * 60 + 1);
+            logins.expire();
+            assertThat(logins.entry(OWNER, key).isPresent()).as("만료가 기록을 뺐다").isFalse();
+        } finally {
+            expired.lock.unlock();
+        }
+        assertThat(submitting.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.UNKNOWN);
+
+        assertThat(expired.heldToMask().isEmpty()).as("빠진 기록에는 값이 없다").isTrue();
+        LoginEntry current = logins.entry(OWNER, key).orElseThrow();
+        List<byte[]> held = current.heldToMask();
+        assertThat(held.size()).isEqualTo(2);
+        now = now.plusSeconds(10 * 60 + 1);
+        logins.expire();
+        assertThat(wiped(held)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("제출이 로그인 탭을 여는 중에 다시 로그인이 기록을 바꾸면, 제출이 끝난 뒤 그 탭과 로그인 잠금을 놓고 값을 지우며 다시 로그인이 남긴 탭은 둔다")
+    void tabOpenedByReplacedSubmitIsClosed() throws Exception {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        CountDownLatch opening = new CountDownLatch(1);
+        CountDownLatch opened = new CountDownLatch(1);
+        AtomicInteger released = new AtomicInteger();
+        LoginTab submitted = new LoginTab("LOGIN1", "login.coupang.com", released::incrementAndGet);
+        LoginTab left = new LoginTab("RELOGIN1", "login.coupang.com", () -> {
+        });
+        when(driver.open(OWNER, STUCK)).thenAnswer(call -> {
+            opening.countDown();
+            assertThat(opened.await(5, TimeUnit.SECONDS)).isTrue();
+            return Optional.of(submitted);
+        });
+        loginTabShows("로그인");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 확인해 주세요\"}");
+        CompletableFuture<LoginCardState> submitting = CompletableFuture.supplyAsync(() -> logins.submit(OWNER, key, STUCK, values(), ORIGIN));
+        assertThat(opening.await(5, TimeUnit.SECONDS)).isTrue();
+        LoginEntry before = logins.entry(OWNER, key).orElseThrow();
+
+        CompletableFuture<Void> adopting = CompletableFuture.runAsync(() -> logins.adopt(key, OWNER, leftByRelogin(left)));
+        awaitQueued(before);
+        opened.countDown();
+        assertThat(submitting.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.HUMAN);
+        adopting.get(5, TimeUnit.SECONDS);
+
+        verify(driver).close(eq(OWNER), eq("LOGIN1"), anySet());
+        assertThat(released.get()).as("앞 제출의 로그인 잠금").isEqualTo(1);
+        assertThat(before.heldToMask().isEmpty()).isTrue();
+        assertThat(logins.entry(OWNER, key).orElseThrow().tab).isEqualTo(left);
+        verify(driver, never()).close(eq(OWNER), eq("RELOGIN1"), anySet());
     }
 
 
