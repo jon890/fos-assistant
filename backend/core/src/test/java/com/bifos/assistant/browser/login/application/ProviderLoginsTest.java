@@ -2493,7 +2493,7 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("간편 로그인의 계정 화면이 다른 사이트로 옮겨 간 뒤 앞 카드의 간편 로그인을 다시 누르면, 그 사이트의 칸을 계정 사이트 이름으로 보이지 않는다")
+    @DisplayName("간편 로그인의 계정 화면이 다른 사이트로 옮겨 간 뒤 앞 카드의 간편 로그인을 다시 누르면, 그 사이트의 칸을 계정 사이트 이름으로 보이지 않고 값을 넣지 않은 까닭도 계속 보인다")
     void methodAgainOnMovedAwayAccountTabKeepsFieldsHidden() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         String id = idOf(card(), LABEL);
@@ -2507,6 +2507,8 @@ class ProviderLoginsTest {
         assertThat(again.site()).isEqualTo("other-login.com");
         assertThat(again.fields()).isEmpty();
         assertThat(again.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(again.refusedReason()).as("새로 누른 단추가 없어 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(card().refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
         assertThat(typed).isEmpty();
     }
 

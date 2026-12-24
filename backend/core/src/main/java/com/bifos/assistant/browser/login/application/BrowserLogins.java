@@ -323,7 +323,8 @@ public class BrowserLogins {
      * 사람이 낸 값을 다른 사이트라 넣지 않은 뒤의 카드면 그 까닭을 단다. 새 사이트의 화면이 어느 단계든 다음 제출이나 누르기, 원격 화면 열기까지 카드 읽기마다
      * 단다. 로그인이 끝난 카드에는 달지 않는다. 다시 넣어 달라는 카드({@code reenter})는 끝난 단계여도 값을 다시 받으므로 단다.
      *
-     * <p>까닭은 진행 기록에만 두고 카드가 나가는 {@link #view} 와 {@link #submit} 에서만 붙인다. 기록에 둔 마지막 카드({@code viewed})에는 붙이지 않아,
+     * <p>까닭은 진행 기록에만 두고 카드가 나가는 {@link #view} 와 {@link #submit}, 이미 간편 로그인을 따라가는 중에 다른 방법을 누른
+     * {@link ProviderLogins#method} 의 응답에서만 붙인다. 그 누르기는 새로 누르는 단추가 없어 까닭을 지우지 않는다. 기록에 둔 마지막 카드({@code viewed})에는 붙이지 않아,
      * 잠금 없이 읽은 카드도 기록의 지금 까닭을 받는다.
      */
     static LoginCardState refusal(LoginEntry entry, LoginCardState state) {
