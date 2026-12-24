@@ -440,6 +440,22 @@
     {"ref": "e180", "kind": "link", "label": "삭제 17", "human": true, "state": ""},
     {"ref": "e181", "kind": "link", "label": "삭제 18", "human": true, "state": ""}
    ]
+  },
+  {
+   "name": "끼워진 화면의 요소는 화면 번호가 앞에 붙은 번호를 받고, 모양이 틀린 화면 번호는 뺀다",
+   "page": {"elements": [
+    {"ref": "e1", "kind": "button", "label": "확인"},
+    {"ref": "f12e1", "kind": "button", "label": "확인"},
+    {"ref": "f999999e9999", "kind": "input", "label": "검색", "input_type": "text"},
+    {"ref": "f0e2", "kind": "button", "label": "0번 화면"},
+    {"ref": "f1234567e2", "kind": "button", "label": "범위 밖 화면"},
+    {"ref": "f12", "kind": "button", "label": "요소 번호 없음"}
+   ]},
+   "rows": [
+    {"ref": "e1", "kind": "button", "label": "확인", "human": false, "state": ""},
+    {"ref": "f12e1", "kind": "button", "label": "확인", "human": false, "state": ""},
+    {"ref": "f999999e9999", "kind": "input", "label": "검색", "human": false, "state": ""}
+   ]
   }
  ]
 }
