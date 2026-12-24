@@ -329,21 +329,21 @@ class TaskRunStarterTest {
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         List<Boolean> seen = new ArrayList<>();
         stub().willAnswer(command -> {
-            // 도구 호출은 Hermes 가 도는 동안 온다. task_run 의 실행 번호는 아직 비어 있다.
+            // 도구 호출은 Hermes 가 도는 동안 온다. 그때 이미 task_run 에 이 실행의 번호가 있어 할 일에 작업의 시작 글을 붙일 수 있다.
             AgentExecution running = executions.findAll().stream()
                 .filter(execution -> execution.userId().equals(fixture.owner().id()))
                 .filter(execution -> execution.status() == ExecutionStatus.RUNNING)
                 .findFirst()
                 .orElseThrow();
             seen.add(owners.unattendedTree(running));
-            seen.add(runs.findById(run.id()).orElseThrow().executionId() == null);
+            seen.add(running.id().equals(runs.findById(run.id()).orElseThrow().executionId()));
             return HermesRunResult.of("run-task", "session", "completed", "정리한 답", "model", "provider", TokenUsage.empty());
         });
 
         starter.startQueued(NOW);
 
         assertThat(awaitFinished(run).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(seen).as("도는 중의 판정과 task_run 실행 번호가 비었는지").containsExactly(true, true);
+        assertThat(seen).as("도는 중의 판정과 task_run 에 이 실행의 번호가 있는지").containsExactly(true, true);
     }
 
 

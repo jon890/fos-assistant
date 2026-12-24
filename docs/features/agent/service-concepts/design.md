@@ -111,8 +111,8 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 인자 | 하는 일 |
 | --- | --- | --- |
 | `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다 |
-| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`) |
-| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`) 하나 이상 | 고친다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
+| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
+| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상 | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
 | `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다 |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 

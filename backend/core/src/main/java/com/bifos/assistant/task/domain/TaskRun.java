@@ -77,7 +77,7 @@ public class TaskRun {
     @Column(name = "conversation_id")
     private Long conversationId;
 
-    /** 이 발화의 루트 실행 번호다. */
+    /** 이 발화의 루트 실행 번호다. turn 이 실행 줄을 만들면 적는다. 스킬 맡기기는 끝날 때 적는다. */
     @Column(name = "execution_id")
     private Long executionId;
 
@@ -138,6 +138,12 @@ public class TaskRun {
     public void start(Instant now) {
         this.status = TaskRunStatus.RUNNING;
         this.startedAt = micros(now);
+    }
+
+
+    /** 도는 발화의 루트 실행을 적는다. 도는 중에 그 실행이 어느 작업의 것인지 찾는다. */
+    public void openedBy(Long rootExecutionId) {
+        this.executionId = Objects.requireNonNull(rootExecutionId, "rootExecutionId");
     }
 
 
