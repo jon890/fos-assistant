@@ -30,6 +30,7 @@ import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
 import com.bifos.assistant.followup.application.FollowUpService;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -85,6 +86,8 @@ import tools.jackson.databind.node.ObjectNode;
 class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     ProductOffers offers;
+    @Autowired
+    LastChoiceOffers lastChoices;
     @Autowired
     PurchaseCandidates candidates;
     @Autowired
@@ -1038,6 +1041,73 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(answered.lookup().entry()).as("사람의 응답이 남는다").isEqualTo(PaymentEntry.FINISH);
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다 했어요나 인증하지 않을래요를 누른 뒤 같은 결제의 인증 화면이 한 번 더 떠서 만료돼도, 내역이 비었다고 같은 선택으로 다시 제출하지 않고 결과 모름으로 닫는다")
+    void earlierAnswerBlocksRetryAfterAnotherVerification(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), done);
+        assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+
+        empty(expired());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다시 여는 중으로 남은 결제라도 같은 시도의 앞선 인증 카드에 사람이 응답했으면, 마지막 카드에 응답이 없어도 이전 선택으로 다시 제출하지 않는다")
+    void earlierAnsweredCardBlocksReopening(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), done);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        // 이 상태를 만드는 길은 막았으므로 제출 직전 검사만 보려고 상태를 직접 적는다
+        var offerId = flow().choice().current().offerId();
+        tx().executeWithoutResult(status -> {
+            var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
+            lastChoices.recover(user.id(), offerId, root.id(), clock.instant(), clock.instant().plus(Duration.ofMinutes(20)));
+            codec.seal(root, codec.open(root).orElseThrow().withPhase(PaymentPhase.REOPENING), clock.instant());
+        });
+
+        assertThatThrownBy(() -> click(order("컵", 0, 18900, true), true)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(flow().choice().attempts()).as("새 시도를 남기지 않는다").hasSize(1);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("앞선 시도의 인증 카드에 응답했어도 사람이 새로 고른 선택의 결제는 보내고, 새 시도의 인증이 만료되면 그 선택으로 한 번 다시 제출할 수 있다")
+    void answerOnEarlierAttemptDoesNotBlockFreshSelection() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), true);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        clock.advance(Duration.ofMinutes(30));
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).as("새 선택의 결제").isTrue();
+
+        clock.advance(Duration.ofMinutes(1));
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).as("새 선택의 한 번뿐인 재시도").isTrue();
+        assertThat(clicks).hasValue(3);
     }
 
 

@@ -537,6 +537,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline);
+        if (retry && answeredAttempt(first.id(), flow)) {
+            // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않는다
+            close(locked, false, now);
+            return REPORT_UNKNOWN;
+        }
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null);
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
@@ -553,8 +558,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(at -> now.isBefore(at.plus(properties.resubmitWithin()))).isEmpty()) {
             throw new IllegalStateException("retry expired");
         }
-        if (flow.phase() == PaymentPhase.REOPENING && handedRow(rootId, flow).filter(PaymentFlows::answered).isPresent()) {
-            // 다시 열기는 이전 선택을 그대로 쓴다. 사람이 마지막 화면을 마쳤거나 그만뒀으면 새 선택 없이 다시 보내지 않는다
+        if (flow.phase() == PaymentPhase.REOPENING && answeredAttempt(rootId, flow)) {
+            // 다시 열기는 이전 선택을 그대로 쓴다. 사람이 그 시도의 화면을 하나라도 마쳤거나 그만뒀으면 새 선택 없이 다시 보내지 않는다
             throw new IllegalStateException("handoff already answered");
         }
         var next = flow.sendingAgain(attempt);
@@ -1317,6 +1322,16 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 사람이 마침 단추("다 했어요", "인증하지 않을래요")로 닫은 넘기기인가. 이런 넘기기의 결제는 같은 승인이나 선택으로 다시 보내지 않는다(스펙 DECISION4). */
     static boolean answered(ConnectorAction row) {
         return row.handoff() != null && (row.handoff().outcome() == HandoffOutcome.DONE || row.handoff().outcome() == HandoffOutcome.STOPPED);
+    }
+
+
+    /**
+     * 마지막 선택의 지금 시도에서 넘긴 화면 가운데 사람이 응답한 것이 있는가. 응답한 뒤 인증 화면이 또 떠 새 줄이 생겨도 앞선 응답은 남는다. 앞선 시도의 줄은 세지 않아 새로 고른
+     * 선택의 결제를 막지 않는다.
+     */
+    private boolean answeredAttempt(Long rootId, PaymentFlow flow) {
+        Instant sentAt = flow.choice().current().sentAt();
+        return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream().anyMatch(row -> answered(row) && !row.handoff().at().isBefore(sentAt));
     }
 
 
