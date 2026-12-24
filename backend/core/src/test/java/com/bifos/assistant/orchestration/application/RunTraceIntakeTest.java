@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
@@ -147,7 +148,7 @@ class RunTraceIntakeTest {
     @DisplayName("성공한 도구 기록은 인자가 와도 넘기지 않는다")
     void dropsArgumentsOfSuccessfulTool() {
         intake.receive(PROFILE, List.of(new ToolTraceRecord(
-            "root-1", "root-1", "call_1", "terminal", 1_200L, false, null, null, STARTED, null, "{\"command\":\"ls\"}")));
+            "root-1", "root-1", "call_1", "terminal", 1_200L, false, null, null, STARTED, null, "{\"command\":\"ls\"}", false)));
 
         ToolTrace trace = captured();
         assertThat(trace.failedArguments()).isNull();
@@ -237,6 +238,8 @@ class RunTraceIntakeTest {
 
         ArgumentCaptor<PluginCallEnded> ended = ArgumentCaptor.forClass(PluginCallEnded.class);
         verify(events, times(2)).publishEvent(ended.capture());
+        // 성공한 MCP 도구는 연결의 마지막 사용 시각을 적는 사건도 낸다.
+        verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__search"));
         assertThat(ended.getAllValues()).containsExactly(
             new PluginCallEnded(PROFILE, "root-1", "child-1", "call_2", false),
             new PluginCallEnded(PROFILE, "root-1", "root-1", "call_1", true));
@@ -263,7 +266,7 @@ class RunTraceIntakeTest {
 
 
     private static ToolTraceRecord failedWith(String tool, String arguments) {
-        return new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L, true, "tool_error", "실패", STARTED, null, arguments);
+        return new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L, true, "tool_error", "실패", STARTED, null, arguments, false);
     }
 
 
