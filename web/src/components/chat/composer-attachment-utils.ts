@@ -58,6 +58,25 @@ export function isPhotoType(contentType: string): boolean {
 export const MAX_ATTACHMENTS = 30;
 /** 비서가 처음부터 한꺼번에 보는 사진 수다. 서버의 `HermesAgentRuntime.MAX_IMAGES` 와 같다. 넘은 사진은 비서가 하나씩 연다. 안내는 Hermes 런타임을 기준으로 하고, 상한이 없는 ACP 런타임을 따로 나누지 않는다 */
 export const DIRECT_PHOTOS = 10;
+
+/**
+ * 비서가 처음부터 볼 수 있는 수보다 사진이 많을 때의 안내다. 많지 않으면 null 이다. 답장으로 집은 비서의 그림은 비서가 따로 열 수 없어
+ * 서버가 그 자리를 먼저 남기므로(`AttachmentImages.embed`) 그만큼 앞 장수가 준다.
+ */
+export function manyPhotosNotice(
+  photoCount: number,
+  reply?: Pick<ReplyTarget, "images">,
+): string | null {
+  const pictures =
+    reply?.images.filter((it) => it.kind === "GENERATED" && !it.deleted)
+      .length ?? 0;
+  const direct = Math.max(0, DIRECT_PHOTOS - pictures);
+  if (photoCount <= direct) return null;
+  return direct === 0
+    ? "사진을 하나씩 열어 봐요"
+    : `앞 ${direct}장을 먼저 보고 나머지는 하나씩 열어 봐요`;
+}
+
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 /** 미리보기의 긴 변 길이다. 열 장에 33MB 였던 실측이 있어 원본을 그대로 그리지 않는다 */
 export const THUMBNAIL_MAX_SIDE = 192;
