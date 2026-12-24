@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -135,8 +136,16 @@ public class ChatService {
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, List<PlanChoice> planChoices, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planChoices, false, onEvent);
+    }
+
+
+    /** {@code card} 가 참이면 카드 단추가 만든 이어 가기 글이라 저장하는 질문에 그 표시를 남긴다. 실행 입력은 같다. */
+    public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, List<PlanChoice> planChoices, boolean card, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
-        TurnIntent intent = new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, ""));
+        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, ""));
+        TurnIntent intent = card ? fresh.withParts(SentParts.ofCard(text, clock.instant())) : fresh;
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);

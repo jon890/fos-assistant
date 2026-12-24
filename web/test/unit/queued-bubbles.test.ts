@@ -22,6 +22,7 @@ import {
   sentBubbles,
   visibleQueued,
   type QueuedItem,
+  isCardOnly,
 } from "../../src/components/chat/queued-bubbles.ts";
 
 function turn(
@@ -31,6 +32,27 @@ function turn(
 ): Turn {
   return { id, role, content: `${role}-${id}`, senderName: null, ...extra };
 }
+
+test("카드 단추가 만든 조각만 있는 행은 그리지 않고, 사람이 쓴 조각이 섞인 행은 남긴다", () => {
+  const part = (length: number, card?: boolean) => ({
+    pendingId: 0,
+    length,
+    sentAt: "2026-12-03T01:00:00Z",
+    ...(card ? { card } : {}),
+  });
+  const row = turn(1, "USER", { content: "로그인", parts: [part(3, true)] });
+  assert.equal(isCardOnly(row), true);
+  const mixed = turn(2, "USER", {
+    content: "창가로\n\n2명",
+    parts: [part(3, true), part(2)],
+  });
+  assert.equal(isCardOnly(mixed), false);
+  assert.deepEqual(
+    sentBubbles(mixed).map((bubble) => Boolean(bubble.card)),
+    [true, false],
+  );
+  assert.equal(isCardOnly(turn(3, "USER")), false);
+});
 
 function pendingMessage(id: number, text = `글${id}`): PendingMessage {
   return { id, text, createdAt: `2026-12-03T00:00:0${id % 10}Z` };
@@ -365,4 +387,16 @@ test("취소 응답보다 user 사건이 먼저 와 행이 이미 화면에 있�
     7,
   );
   assert.equal(afterRow, null);
+});
+
+test("읽음 자리는 그리지 않는 카드 이어 가기 글을 건너뛰고 앞의 내 말풍선을 고른다", () => {
+  const card: Turn = {
+    ...turn(2, "USER"),
+    content: "마쳤어요",
+    parts: [{ pendingId: 1, length: 4, sentAt: "", card: true }],
+  };
+  assert.deepEqual(
+    readMarkerTarget([turn(1, "USER"), card], [], { tempStarted: true }),
+    { kind: "turn", id: 1 },
+  );
 });
