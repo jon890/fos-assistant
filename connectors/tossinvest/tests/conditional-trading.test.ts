@@ -5,12 +5,15 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Tossinvest } from "../src/client.ts";
-import { OPERATIONS } from "../src/api-contract.ts";
+import { OPERATIONS, type ContractSchema } from "../src/api-contract.ts";
+import type { JsonObject } from "../src/values.ts";
+import type { OfficialOperation } from "./official-document.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import { prepareConditionalTrade } from "../src/prepare-conditional.ts";
 import {
   FakeToss,
   credentials,
+  record,
   stockInfo,
   tool,
   withMcp,
@@ -57,7 +60,7 @@ async function connect(root: string, destination: string, env: object) {
   return client;
 }
 
-const expectedBodies = (args: any) => ({
+const expectedBodies = (args: JsonObject) => ({
   create_conditional_order: {
     symbol: "ABC",
     type: "OCO",
@@ -98,8 +101,8 @@ for (const name of Object.keys(PATHS) as ConditionalTool[]) {
         args: model,
       });
       expect(prepared.result.isError).toBeUndefined();
-      const args = prepared.body.executionArgs as any;
-      const summary = prepared.body.summary as any;
+      const args = record(prepared.body.executionArgs);
+      const summary = record(prepared.body.summary);
       expect(summary.orderKind).toBe("CONDITIONAL");
       expect(summary.account).toBe("1234");
       expect(args.confirmHighValueOrder).toBeUndefined();
@@ -199,7 +202,7 @@ for (const name of Object.keys(PATHS) as ConditionalTool[]) {
 
 test("공식 fixture 의 세 operation method·path·본문·응답 schema 를 원문에서 직접 읽는다", async () => {
   const source = JSON.parse(await readFile(OFFICIAL_OPENAPI_URL, "utf8"));
-  const ref = (value: any) => value?.$ref?.split("/").pop();
+  const ref = (value?: ContractSchema) => value?.$ref?.split("/").pop();
   const create = source.paths["/api/v1/conditional-orders"].post;
   const modify =
     source.paths["/api/v1/conditional-orders/{conditionalOrderId}/modify"].post;
@@ -219,10 +222,10 @@ test("공식 fixture 의 세 operation method·path·본문·응답 schema 를 �
   expect(cancel.requestBody).toBeUndefined();
   expect(Object.keys(cancel.responses)).toContain("204");
   expect(cancel.responses["204"].content).toBeUndefined();
-  const result = (operation: any) =>
+  const result = (operation: OfficialOperation) =>
     ref(
-      operation.responses["200"].content["application/json"].schema.allOf[1]
-        .properties.result,
+      operation.responses["200"]!.content["application/json"]!.schema.allOf![1]!
+        .properties!.result,
     );
   expect([result(create), result(modify)]).toEqual([
     "ConditionalOrderCreateResponse",
@@ -249,8 +252,17 @@ test("공식 fixture 의 세 operation method·path·본문·응답 schema 를 �
   ]);
 });
 
+/** 공통 원문 vector 하나다. */
+interface SnapshotVector {
+  name: string;
+  tool: ConditionalTool;
+  modelArgsJson: string;
+  executionArgsJson: string;
+  summaryJson: string;
+}
+
 test("prepare 결과가 공통 원문 vector 와 같은 UTF-8 원문이다", async () => {
-  const vectors = JSON.parse(
+  const vectors: SnapshotVector[] = JSON.parse(
     await readFile(
       resolve(
         import.meta.dir,
@@ -263,8 +275,8 @@ test("prepare 결과가 공통 원문 vector 와 같은 UTF-8 원문이다", asy
   setSystemTime(new Date("2026-10-11T03:00:00Z"));
   try {
     for (const label of ["KEY-AAPL", "KEY-MODIFY", "KEY-CANCEL"]) {
-      const vector = vectors.find((item: any) => item.name === label);
-      const name = vector.tool as ConditionalTool;
+      const vector = vectors.find((item) => item.name === label)!;
+      const name = vector.tool;
       const fake = new FakeToss(new Set(OPERATIONS.map((item) => item.id)));
       try {
         fake.routes.set(
@@ -385,7 +397,7 @@ test("운영 서버는 승인 권한을 한 번만 꺼내 일반 주문과 조�
     const claims = new ClaimFixture();
     try {
       // 실행 원문은 운영 준비 도구 prepare_trade 가 만든다.
-      let args: any;
+      let args: JsonObject = {};
       await withMcp(
         createTossinvestServer({ apiBase: fake.url, env: { ...env } }),
         async (sdk) => {
@@ -404,7 +416,7 @@ test("운영 서버는 승인 권한을 한 번만 꺼내 일반 주문과 조�
                 : models()[name],
           });
           expect(prepared.result.isError).toBeUndefined();
-          args = prepared.body.executionArgs;
+          args = record(prepared.body.executionArgs);
         },
       );
       const path =
