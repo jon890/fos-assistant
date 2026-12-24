@@ -40,7 +40,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 공개로 받은 SVG 를 작은 그림으로 그린다. 허용한 도형만 든 문서인지 먼저 훑고, 하나라도 벗어나면 일부만 그리지 않고 버린다.
+ * 공개로 받은 SVG 를 작은 그림으로 그린다. 허용한 요소와 값({@link SiteIconSvgValues})만 든 문서인지 먼저 훑고, 하나라도 벗어나면 일부만 그리지 않고 버린다.
  *
  * <p>외부 주소, 파일, 스크립트, 글꼴은 읽지 않는다. 그리는 일은 이 스레드에서 하고 도형마다 시간과 좌표를 확인하므로 멈춘 작업이 뒤에 남지 않는다.
  */
@@ -48,6 +48,7 @@ import lombok.NoArgsConstructor;
 final class SiteIconSvg {
 
     private static final String SVG = "http://www.w3.org/2000/svg";
+    private static final String XLINK = "http://www.w3.org/1999/xlink";
     private static final int MAX_ELEMENTS = 500;
     private static final int MAX_DEPTH = 20;
     /** 겹쳐 쓰는 깊이가 이 값이면 요소 상한 안에서 도형 수가 int 를 넘지 않아 라이브러리의 도형 수 상한이 그대로 듣는다. */
@@ -58,15 +59,6 @@ final class SiteIconSvg {
     private static final long MAX_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final Set<String> SHAPES = Set.of("path", "rect", "circle", "ellipse", "line", "polyline", "polygon");
     private static final Set<String> STRUCTURE = Set.of("g", "defs", "use", "lineargradient", "radialgradient", "stop", "title", "desc", "metadata");
-    /** 자르기는 도형을 합치는 계산({@code Area})으로 이어져 작은 문서로도 끝나지 않을 수 있고, 획 모양을 미리 계산하는 선언은 좌표 확인을 건너뛴다. */
-    private static final Set<String> REFUSED_ATTRIBUTES = Set.of("clip-path", "vector-effect");
-    /**
-     * {@code style} 속성으로 받는 선언이다. 라이브러리는 선언을 같은 이름의 속성으로 덮어쓰므로, 도형({@code d})이나 주소({@code href})처럼 속성에서 확인한
-     * 값을 바꾸는 이름은 넣지 않는다.
-     */
-    private static final Set<String> STYLES = Set.of("color", "display", "visibility", "opacity", "fill", "fill-opacity", "fill-rule", "clip-rule",
-        "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
-        "stroke-dashoffset", "stop-color", "stop-opacity");
     private static final DocumentLimits LIMITS = new DocumentLimits(MAX_DEPTH, MAX_USE_DEPTH, MAX_ELEMENTS);
 
 
@@ -143,6 +135,7 @@ final class SiteIconSvg {
         // 그리기 도구가 흔히 남기는 DOCTYPE 은 받되 해석기가 풀지 않는다. 엔티티를 선언한 문서는 쓰는지 보지 않고 버린다.
         require(!text.contains("<!ENTITY"));
         XMLEventReader events = reader(text);
+        var values = new SiteIconSvgValues();
         int elements = 0;
         int depth = 0;
         int foreign = 0;
@@ -163,7 +156,7 @@ final class SiteIconSvg {
                 }
                 String tag = element.getName().getLocalPart().toLowerCase(Locale.ROOT);
                 require(depth == 1 ? "svg".equals(tag) : SHAPES.contains(tag) || STRUCTURE.contains(tag));
-                checkAttributes(element);
+                checkAttributes(element, values);
             } else if (event.isEndElement()) {
                 depth--;
                 foreign = Math.max(0, foreign - 1);
@@ -172,37 +165,17 @@ final class SiteIconSvg {
     }
 
 
-    private static void checkAttributes(StartElement element) {
+    /** 라이브러리가 읽는 이름으로 확인한다. 다른 이름공간의 속성은 접두어까지 붙은 이름이 되어 읽히지 않는다. */
+    private static void checkAttributes(StartElement element, SiteIconSvgValues values) {
         for (var attributes = element.getAttributes(); attributes.hasNext();) {
             Attribute attribute = attributes.next();
-            String name = attribute.getName().getLocalPart().toLowerCase(Locale.ROOT);
-            String value = attribute.getValue();
-            require(!REFUSED_ATTRIBUTES.contains(name) && (!"href".equals(name) || value.strip().startsWith("#")));
-            checkAddresses(value.toLowerCase(Locale.ROOT));
-            if ("style".equals(name)) {
-                checkStyle(value);
+            String space = attribute.getName().getNamespaceURI();
+            String name = attribute.getName().getLocalPart();
+            if (space.isEmpty() || SVG.equals(space) || XLINK.equals(space) && "href".equals(name)) {
+                require(values.attribute(name, attribute.getValue()));
+            } else {
+                require(XLINK.equals(space) || !"xlink".equals(attribute.getName().getPrefix()));
             }
-        }
-    }
-
-
-    /** 이름을 감추는 주석과 이스케이프, 묶음을 받지 않아 여기서 나눈 선언이 라이브러리가 읽는 선언과 같다. */
-    private static void checkStyle(String style) {
-        require(!style.contains("/*") && style.chars().noneMatch(letter -> letter == '\\' || letter == '@' || letter == '{' || letter == '}'));
-        for (String declaration : style.split(";")) {
-            int colon = declaration.indexOf(':');
-            require(declaration.isBlank() || colon > 0 && STYLES.contains(declaration.substring(0, colon).strip()));
-        }
-    }
-
-
-    private static void checkAddresses(String lower) {
-        for (int at = lower.indexOf("url("); at >= 0; at = lower.indexOf("url(", at)) {
-            at += "url(".length();
-            while (at < lower.length() && (Character.isWhitespace(lower.charAt(at)) || lower.charAt(at) == '\'' || lower.charAt(at) == '"')) {
-                at++;
-            }
-            require(at < lower.length() && lower.charAt(at) == '#');
         }
     }
 

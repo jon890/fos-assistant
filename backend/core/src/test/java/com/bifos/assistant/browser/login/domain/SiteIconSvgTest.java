@@ -17,12 +17,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import javax.xml.stream.XMLStreamException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -141,11 +143,11 @@ class SiteIconSvgTest {
         }
         String root = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>" + RED;
 
-        withinTwoSeconds("<!DOCTYPE svg [" + entities + "]>" + root + "<title>&a11;</title></svg>");
-        withinTwoSeconds("<!DOCTYPE svg [" + entities + "]>" + root + "<g id='&a11;'/></svg>");
-        withinTwoSeconds("<!DOCTYPE svg [<!ENTITY f SYSTEM 'file:///etc/hostname'>]>" + root + "<title>&f;</title></svg>");
-        withinTwoSeconds("<!DOCTYPE svg [<!ENTITY % d SYSTEM 'http://127.0.0.1:1/d'> %d;]>" + root + "</svg>");
-        withinTwoSeconds("<!DOCTYPE svg [<!ENTITY a 'b'>]>" + root + "</svg>");
+        rejectsBeforeLibrary("<!DOCTYPE svg [" + entities + "]>" + root + "<title>&a11;</title></svg>");
+        rejectsBeforeLibrary("<!DOCTYPE svg [" + entities + "]>" + root + "<g id='&a11;'/></svg>");
+        rejectsBeforeLibrary("<!DOCTYPE svg [<!ENTITY f SYSTEM 'file:///etc/hostname'>]>" + root + "<title>&f;</title></svg>");
+        rejectsBeforeLibrary("<!DOCTYPE svg [<!ENTITY % d SYSTEM 'http://127.0.0.1:1/d'> %d;]>" + root + "</svg>");
+        rejectsBeforeLibrary("<!DOCTYPE svg [<!ENTITY a 'b'>]>" + root + "</svg>");
     }
 
 
@@ -170,7 +172,7 @@ class SiteIconSvgTest {
     @MethodSource("styleSheets")
     @DisplayName("스타일시트가 든 SVG 는 라이브러리에 넘기지 않고 바로 버린다")
     void rejectsStyleSheet(String name, String content) {
-        rejectsBeforeLibrary(svg(content).getBytes(StandardCharsets.UTF_8));
+        rejectsBeforeLibrary(svg(content));
     }
 
 
@@ -204,7 +206,7 @@ class SiteIconSvgTest {
     @MethodSource("clips")
     @DisplayName("도형을 자르는 요소나 속성이 든 SVG 는 라이브러리에 넘기지 않고 바로 버린다")
     void rejectsClip(String name, String content) {
-        rejectsBeforeLibrary(svg(content).getBytes(StandardCharsets.UTF_8));
+        rejectsBeforeLibrary(svg(content));
     }
 
 
@@ -259,6 +261,128 @@ class SiteIconSvgTest {
     }
 
 
+    static Stream<String> brokenPaths() {
+        return Stream.of("M0 0z5", "M0 0Z 5", "M0 0z,-1", "M0 0z.", "M0 0z,", "M0 0zz-", "M0 0h9z 1 1", "5", "z", "L1 1", "none", ",M0 0",
+            "M", "M0", "M0 0 1", "M0 0L", "M0 0L1", "M0 0L1 1 1", "M0 0h", "M0 0C1 1 1 1 1", "M0 0S1 1 1", "M0 0Q1 1 1", "M0 0T1", "M0 0A9 9 0 1 1 1",
+            "M0 0A9 9 0 2 1 9 9", "M0 0A9 9 0 1.0 1 9 9", "M0 0A9 9 0 -1 1 9 9", "M0 0LNaN 1", "M0 0L1e999 1", "M0 0L-1e999 1", "M0 0LInfinity 1",
+            "M0 0L1e 1", "M0 0L1e+ 1", "M0 0L1. 1", "M0 0L00 1", "M0 0L0x1p3 1", "M0 0L1f 1", "M0 0L1,,1", "M0 0L1 1,", "M0 0L,1 1", "M0 0L+-1 1",
+            "M0 0L--1 1", "M0 0L.-1 1", "M0 0L. 1", "M0 0L- 1", "M0 0B1 1", "M0 0 ; L1 1", "M0 0L" + "1".repeat(40) + " 1", "M0 0" + "z".repeat(10_001),
+            "M0 0L" + "1 ".repeat(30_000));
+    }
+
+
+    @ParameterizedTest(name = "{index}")
+    @MethodSource("brokenPaths")
+    @DisplayName("문법에 맞지 않는 path 는 라이브러리에 넘기지 않고 바로 버린다")
+    void rejectsBrokenPath(String path) {
+        rejectsBeforeLibrary(svg(RED + "<path d='" + path + "'/>"));
+    }
+
+
+    static Stream<Arguments> brokenValues() {
+        return Stream.of(
+            Arguments.of("points", "1 1 1"), Arguments.of("points", "1 1z"), Arguments.of("points", "1,,1"), Arguments.of("points", "NaN 1"),
+            Arguments.of("transform", "scale(1"), Arguments.of("transform", "scale"), Arguments.of("transform", "scale()"),
+            Arguments.of("transform", "scale(1 1 1)"), Arguments.of("transform", "matrix(1 0 0 1)"), Arguments.of("transform", "rotate(1 1)"),
+            Arguments.of("transform", "spin(1)"), Arguments.of("transform", "scale(1),"), Arguments.of("transform", "scale(1))"),
+            Arguments.of("transform", "scale(1e999)"), Arguments.of("transform", "translate(1px)"), Arguments.of("gradientTransform", "scale(z)"),
+            Arguments.of("x", ""), Arguments.of("x", "1 1"), Arguments.of("x", "1vw"), Arguments.of("x", "calc(1px)"), Arguments.of("x", "NaN"),
+            Arguments.of("width", "-1"), Arguments.of("r", "1e7"), Arguments.of("offset", "-1"), Arguments.of("opacity", "1px"),
+            Arguments.of("fill", "#12"), Arguments.of("fill", "#12345"), Arguments.of("fill", "#ggg"), Arguments.of("fill", "rgb(1,2)"),
+            Arguments.of("fill", "rgb(1,2,3"), Arguments.of("fill", "rgb(1,2,3)1"), Arguments.of("fill", "rgb(1,2,3,4,5)"),
+            Arguments.of("fill", "url(#a"), Arguments.of("fill", "url(#)"), Arguments.of("fill", "url(#a) red"), Arguments.of("fill", "url(a)"),
+            Arguments.of("href", "#"), Arguments.of("href", "a#b"), Arguments.of("href", "#a b"), Arguments.of("stroke-width", "-1"),
+            Arguments.of("stroke-miterlimit", "0"), Arguments.of("stroke-dasharray", "1 1"), Arguments.of("preserveAspectRatio", "xMid"),
+            Arguments.of("pathLength", "1"), Arguments.of("path", "z5"), Arguments.of("overflow", "hidden"), Arguments.of("onload", "a()"));
+    }
+
+
+    @ParameterizedTest(name = "{0}=\"{1}\"")
+    @MethodSource("brokenValues")
+    @DisplayName("문법에 맞지 않는 값과 모르는 속성은 라이브러리에 넘기지 않고 바로 버린다")
+    void rejectsBrokenValue(String name, String value) {
+        rejectsBeforeLibrary(svg(RED + "<rect " + name + "='" + value + "'/>"));
+    }
+
+
+    @Test
+    @DisplayName("다른 주소에 xlink 접두어를 붙인 href 는 라이브러리에 넘기지 않고 버린다")
+    void rejectsDisguisedLink() {
+        rejectsBeforeLibrary(svg(RED + "<use xmlns:xlink='https://example.org/other' xlink:href='https://example.org/a.svg#x'/>"));
+    }
+
+
+    @Test
+    @DisplayName("그리기 도구가 흔히 쓰는 값과 붙여 적은 path 는 바꾼다")
+    void convertsCommonValues() throws IOException {
+        BufferedImage image = converted("""
+            <svg version="1.1" id="레이어_1" xmlns="http://www.w3.org/2000/svg" xmlns:i="https://example.org/tool" i:label="a b" x="0px" y="0px"
+              viewBox="0 0 16 16" style="enable-background:new 0 0 16 16;" xml:space="preserve" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+              <defs><radialGradient id="g" cx="50%" cy=".5" r="5e-1" gradientUnits="objectBoundingBox" gradientTransform="translate(0-0) rotate(0 .5 .5)">
+                <stop offset="0%" style="stop-color:#00F;stop-opacity:1"/><stop offset="1" stop-color="rgb(0, 0, 255)"/></radialGradient></defs>
+              <path d="M0,0h8v8H0zm8 0l8-0 0,8h-8z" fill="rgb(100%,0%,0%)" stroke-linejoin="round"/>
+              <path d="m.5.5-.5-.5M0 8v8h8V8c-1-0-2 0-3 0s-1 0-2 0q-1 0-2 0t-1 0Z" fill="url(#g)" fill-rule="evenodd"/>
+              <path d="M12 9a3 3 0 11-.1 0z" transform="matrix(1,0,0,1,0,0)" style="fill:currentColor;display:inline"/>
+              <polygon points="8,8 9,8 9,9 8,9"/>
+            </svg>
+            """);
+
+        assertThat(image.getRGB(16, 16)).isEqualTo(0xffff0000);
+        assertThat(image.getRGB(16, 48)).isEqualTo(0xff0000ff);
+        assertThat(image.getRGB(48, 48)).isEqualTo(0xff000000);
+        assertThat(image.getRGB(62, 62) >>> 24).isZero();
+    }
+
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("무작위로 바꾼 SVG 를 넣어도 멈추거나 메모리가 모자라지 않는다")
+    void survivesMutatedDocuments() {
+        var random = new Random(20261225);
+        for (int i = 0; i < 500; i++) {
+            convert(mutated(random));
+        }
+    }
+
+
+    /** 문법에 맞는 값으로 문서를 만들고 절반은 글자 몇 개를 바꾼다. 그대로 둔 문서는 라이브러리까지 간다. */
+    static String mutated(Random random) {
+        var content = new StringBuilder("<linearGradient id='g'><stop offset='" + number(random) + "' stop-color='red'/><stop offset='1'/></linearGradient>");
+        for (int i = 1 + random.nextInt(4); i > 0; i--) {
+            var path = new StringBuilder("M0 0");
+            for (int j = random.nextInt(12); j > 0; j--) {
+                int command = random.nextInt(10);
+                path.append(random.nextBoolean() ? "MLHVCSQTAZ".charAt(command) : "mlhvcsqtaz".charAt(command));
+                for (int k = new int[]{2, 2, 1, 1, 6, 4, 4, 2, 7, 0}[command], argument = 0; argument < k; argument++) {
+                    path.append(argument > 0 ? " " : "").append(k == 7 && (argument == 3 || argument == 4) ? "" + random.nextInt(2) : number(random));
+                }
+            }
+            content.append("<path d='").append(path).append("' transform='rotate(").append(number(random)).append(")' style='stroke:url(#g);stroke-width:")
+                .append(random.nextInt(9)).append("'/><polygon points='").append(number(random)).append(' ').append(number(random))
+                .append(" 9 9 1 7' fill='#").append(100 + random.nextInt(900)).append("'/>");
+        }
+        var document = new StringBuilder(svg(content.toString()));
+        String letters = "0159.,-+eEzZmMaAcL ()#%;:'\"<>/\n";
+        for (int i = random.nextInt(2) * (1 + random.nextInt(3)); i > 0; i--) {
+            int at = random.nextInt(document.length());
+            String letter = String.valueOf(letters.charAt(random.nextInt(letters.length())));
+            document.replace(at, Math.min(document.length(), at + random.nextInt(2)), random.nextInt(4) == 0 ? "" : letter);
+        }
+        return document.toString();
+    }
+
+
+    private static String number(Random random) {
+        return switch (random.nextInt(5)) {
+            case 0 -> "" + random.nextInt(20);
+            case 1 -> "-" + random.nextInt(20);
+            case 2 -> "." + random.nextInt(1_000);
+            case 3 -> random.nextInt(9) + "e-" + random.nextInt(9);
+            default -> "" + random.nextInt(1_600) / 100.0;
+        };
+    }
+
+
     @Test
     @DisplayName("요소 수, 깊이, 크기, 좌표, 다시 쓰기의 상한을 넘으면 버린다")
     void rejectsOversizedDocuments() {
@@ -269,26 +393,17 @@ class SiteIconSvgTest {
         assertThat(convert("<svg xmlns='http://www.w3.org/2000/svg' width='1e9' height='1e9' viewBox='0 0 16 16'>" + RED + "</svg>")).isEmpty();
         assertThat(convert("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1e30 1e30'>" + RED + "</svg>")).isEmpty();
         assertThat(convert("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 0 16'>" + RED + "</svg>")).isEmpty();
-        withinTwoSeconds(svg(RED + "<path d='M0 0C1e30 1e30 -1e30 1e30 16 16'/>"));
-        withinTwoSeconds(svg(RED + "<path transform='scale(1e9)' d='M0 0C9 9 -9 9 16 16'/>"));
-        withinTwoSeconds(svg(RED + "<path d='M0 0h16' stroke='red' stroke-width='1e20'/>"));
-        withinTwoSeconds(svg(RED + "<path d='M0 0h16' stroke='red' stroke-dasharray='1e-7'/>"));
-        withinTwoSeconds(svg(RED + "<style>path{vector-effect:non-scaling-stroke;stroke:red;stroke-dasharray:1e-7}</style><path d='M0 0h16'/>"));
-        withinTwoSeconds(svg(RED + "<g id='a'><use href='#a'/></g>"));
+        rejectsBeforeLibrary(svg(RED + "<path d='M0 0C1e30 1e30 -1e30 1e30 16 16'/>"));
+        rejectsBeforeLibrary(svg(RED + "<path transform='scale(1e9)' d='M0 0C9 9 -9 9 16 16'/>"));
+        rejectsBeforeLibrary(svg(RED + "<path d='M0 0h16' stroke='red' stroke-width='1e20'/>"));
+        rejectsBeforeLibrary(svg(RED + "<path d='M0 0h16' stroke='red' stroke-dasharray='1e-7'/>"));
+        rejectsBeforeLibrary(svg(RED + "<style>path{vector-effect:non-scaling-stroke;stroke:red;stroke-dasharray:1e-7}</style><path d='M0 0h16'/>"));
+        assertThat(convert(svg(RED + "<g id='a'><use href='#a'/></g>"))).isEmpty();
         var chain = new StringBuilder(RED + "<g id='u0'>" + RED + "</g>");
         for (int i = 1; i < 12; i++) {
             chain.append("<g id='u").append(i).append("'>").append(("<use href='#u" + (i - 1) + "'/>").repeat(20)).append("</g>");
         }
-        withinTwoSeconds(svg(chain.toString()));
-    }
-
-
-    @Test
-    @DisplayName("길게 그려야 하는 SVG 는 정한 시간 안에 멈춘다")
-    void stopsAtDeadline() {
-        String path = "<path id='p' stroke='red' d='M0 0" + "C99 0 0 99 9 9".repeat(7_000) + "'/>";
-
-        withinSeconds(3, svg(path + "<use href='#p'/>".repeat(450)));
+        assertThat(convert(svg(chain.toString()))).isEmpty();
     }
 
 
@@ -333,21 +448,14 @@ class SiteIconSvgTest {
 
 
     /** 라이브러리에 넘기기 전의 확인만 부른다. 시계를 멈춰 두어 시간이 지나서 버려진 것과 섞이지 않는다. */
+    private static void rejectsBeforeLibrary(String svg) {
+        rejectsBeforeLibrary(svg.getBytes(StandardCharsets.UTF_8));
+    }
+
+
     private static void rejectsBeforeLibrary(byte[] body) {
         assertThatThrownBy(() -> SiteIconSvg.checked(body, new SiteIconSvg.Deadline(() -> 0, 1)))
             .isInstanceOfAny(IllegalArgumentException.class, XMLStreamException.class, CharacterCodingException.class);
-    }
-
-
-    private static void withinTwoSeconds(String svg) {
-        withinSeconds(2, svg);
-    }
-
-
-    private static void withinSeconds(int seconds, String svg) {
-        long started = System.nanoTime();
-        assertThat(SiteIconPng.convert(svg.getBytes(StandardCharsets.UTF_8))).isEmpty();
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(seconds));
     }
 
 
