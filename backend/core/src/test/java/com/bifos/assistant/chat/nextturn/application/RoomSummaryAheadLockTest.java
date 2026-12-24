@@ -66,6 +66,7 @@ class RoomSummaryAheadLockTest {
         when(intake.admitAuto()).thenAnswer(call -> Optional.of(new Admission(() -> {
         })));
         when(turns.openBackground(USER_ID, ROOM_ID)).thenReturn(handle);
+        when(turns.canOpenBackground(USER_ID, null)).thenReturn(true);
         when(openEnds.any(before)).thenReturn(false);
         when(openEnds.any(locked)).thenReturn(true);
 

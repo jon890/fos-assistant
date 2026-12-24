@@ -38,7 +38,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestAutoTurnResultSource;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -125,6 +127,9 @@ class RoomSummaryAheadTest {
 
     @Autowired
     TurnCancellation turns;
+
+    @Autowired
+    UserExecutionLimiter limiter;
 
     @Autowired
     TestAutoTurnResultSource testResults;
@@ -275,6 +280,34 @@ class RoomSummaryAheadTest {
         ahead.runOnce();
         assertThat(summaryRequests()).hasSize(5);
         assertThat(summaryRequests()).extracting(HermesRunCommand::sessionId).doesNotHaveDuplicates();
+    }
+
+
+    @Test
+    @DisplayName("요약 실행의 자리가 모자라 부르지 못한 방은 해 본 것으로 세지 않고, 자리가 나면 다음 차례에 요약한다")
+    void roomWithoutSummarySlotIsTriedAgain() {
+        Long roomId = usedRoom(dad);
+        clock.set(DAY_TWO);
+        List<TurnSlot> taken = new ArrayList<>();
+        try {
+            // turn 자리 하나는 얻을 수 있지만 그 뒤 요약 실행의 자리는 남지 않게 채운다
+            while (limiter.hasBackgroundTurnRoom(dad.id())) {
+                taken.add(limiter.acquireTurn(dad.id()));
+            }
+            taken.removeLast().release();
+
+            ahead.runOnce();
+
+            assertThat(summaryRequests()).as("자리가 없으면 요약을 부르지 않는다").isEmpty();
+            assertThat(turns.markOf(roomId).running()).as("대화 잠금을 놓는다").isFalse();
+        } finally {
+            taken.forEach(TurnSlot::release);
+        }
+
+        ahead.runOnce();
+
+        assertThat(summaryRequests()).hasSize(1);
+        assertThat(notices(roomId)).hasSize(1);
     }
 
 

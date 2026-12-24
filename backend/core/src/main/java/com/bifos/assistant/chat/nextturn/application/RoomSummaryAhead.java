@@ -130,6 +130,10 @@ public class RoomSummaryAhead {
             if (openEnds.any(room)) {
                 return false;
             }
+            // 요약 실행이 자리를 하나 더 쓴다. 방금 쥔 turn 자리까지 세어 모자라면 요약이 거절되므로 해 본 것으로 적지 않는다
+            if (!turns.canOpenBackground(user.id(), null)) {
+                return false;
+            }
             attempted.put(conversationId, today);
             roomContext.rollIfNewDay(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()),
