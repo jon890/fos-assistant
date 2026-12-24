@@ -2,8 +2,10 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
+import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +19,11 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
 
     /** 그 사용자의 버전 기록 가운데 그 까닭으로 시작하고 그 시각부터 남은 것의 수다. 하루 정리의 그날 알림이 코드 단계의 바뀜을 센다. */
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
+
+
+    /** 그 사용자의 그 종류 버전 가운데 까닭이 그 글로 끝나고 그 시각 뒤에 남은 첫 번째 것이다. 합쳐 지운 옛 key 가 어느 문서로 이어졌는지 지문으로 찾는다. */
+    Optional<MemoryRevision> findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithAndChangedAtAfterOrderByChangedAtAscIdMemoryIdAsc(
+        Long ownerUserId, MemoryChangeType changeType, String reason, Instant after);
 
 
     /** 공용 파일을 다른 원문으로 교체한 시각이다. 초기화 때는 이전 원문이 없다. */
