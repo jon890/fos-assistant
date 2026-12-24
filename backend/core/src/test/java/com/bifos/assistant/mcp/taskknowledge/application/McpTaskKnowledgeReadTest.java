@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalLayer;
+import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
@@ -22,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,8 +36,9 @@ class McpTaskKnowledgeReadTest {
         var books = mock(ServicePlaybooks.class);
         var knowledge = mock(TaskKnowledge.class);
         var routes = new PlaybookRoutes(books);
+        var layers = mock(PersonalLayers.class);
         var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
-            mock(PurchaseRequests.class));
+            mock(PurchaseRequests.class), layers);
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);
@@ -45,7 +50,8 @@ class McpTaskKnowledgeReadTest {
             new Playbook.Section("old", "이전 절", main, "플러그인 본문"),
             new Playbook.Section("browser-find", "검색 절", main, "브라우저 본문")));
         when(books.findAvailable("store")).thenReturn(Optional.of(new PlaybookSite(book, Map.of(main, new PlaybookFile(1L, main, "", 2, null)))));
-        when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));
+        when(layers.of(eq(user), eq("store"), any())).thenReturn(PersonalLayer.EMPTY);
+        when(layers.resolveSite(user, "store")).thenReturn(Optional.of("store"));
         var json = JsonMapper.builder().build();
         var index = json.valueToTree(Map.of("site", "store"));
         var old = json.valueToTree(Map.of("site", "store", "section", "old"));
@@ -67,8 +73,9 @@ class McpTaskKnowledgeReadTest {
         var books = mock(ServicePlaybooks.class);
         var knowledge = mock(TaskKnowledge.class);
         var purchases = mock(PurchaseRequests.class);
+        var layers = mock(PersonalLayers.class);
         var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
-            new PlaybookRoutes(books), purchases);
+            new PlaybookRoutes(books), purchases, layers);
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);
@@ -82,8 +89,10 @@ class McpTaskKnowledgeReadTest {
         when(books.findAvailable(PlaybookFormat.COMMON)).thenReturn(Optional.of(new PlaybookSite(new Playbook(PlaybookFormat.COMMON, "공통", List.of(), null, List.of(
             new Playbook.Section("payment", "결제 넘기기", main, "ORDER_SHEET 로 넘긴다"),
             new Playbook.Section("payment-choice", "맡긴 구매의 결제", main, "인증 화면만 넘긴다"))), files)));
-        when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));
-        when(knowledge.resolveSite(user, books, PlaybookFormat.COMMON)).thenReturn(Optional.of(PlaybookFormat.COMMON));
+        when(layers.of(eq(user), eq("store"), any())).thenReturn(PersonalLayer.EMPTY);
+        when(layers.resolveSite(user, "store")).thenReturn(Optional.of("store"));
+        when(layers.of(eq(user), eq(PlaybookFormat.COMMON), any())).thenReturn(PersonalLayer.EMPTY);
+        when(layers.resolveSite(user, PlaybookFormat.COMMON)).thenReturn(Optional.of(PlaybookFormat.COMMON));
         var json = JsonMapper.builder().build();
         var index = json.valueToTree(Map.of("site", "store"));
         var common = json.valueToTree(Map.of("site", PlaybookFormat.COMMON));

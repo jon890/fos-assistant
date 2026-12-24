@@ -33,6 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 열린 로그인 카드를 주기적으로 다시 읽어, 사람 조작과 로그인 완료를 보호한 채 수명이 지난 카드만 닫는다.
  * 카드 닫기와 맡긴 일 전이는 조건부 갱신이 성공한 한 트랜잭션에서 처리한다.
+ *
+ * <p>다시 찾기를 누른 하위 작업의 카드는 예외다. 새 검색이 대신하므로 수명이 남아도 닫고, 맡긴 일을 끝내지 않고 다시 실행되게 둔다
+ * (docs/features/connectors/purchase-flow/design.md 의 「다시 찾기」).
  */
 @Slf4j
 @Component
@@ -101,6 +104,12 @@ public class LoginCardExpirySweep {
     }
 
 
+    /** 다시 찾기를 누른 하위 작업의 로그인 카드를 바로 본다. 로그인이 진행 중이면 닫지 않고 다음 점검이 다시 본다. */
+    void closeRetried(ConnectorAction action) {
+        expire(action, clock.instant().minus(LIFETIME));
+    }
+
+
     /** @return 조건부 닫기와 관련 하위 작업 전이를 처음 적용했으면 참 */
     boolean expire(ConnectorAction action, Instant cutoff) {
         if (!gate.enterExpiry(action.userId())) {
@@ -119,15 +128,24 @@ public class LoginCardExpirySweep {
                 closed = subtasks.locked(action.userId(), now -> {
                     users.findByIdForUpdate(action.userId());
                     LoginExpiryResult result = expirations.classify(action);
-                    if (result == LoginExpiryResult.STALE_ACTIVE || result != LoginExpiryResult.INVALID_TERMINAL && !expired(action, cutoff)) {
+                    // 다시 찾기를 누른 일의 카드는 수명을 기다리지 않고 닫으며, 멈춘 일을 끝내지 않고 이어 가게 한다
+                    boolean retried = result == LoginExpiryResult.EXPIRED && expirations.retried(action);
+                    if (retried && (loginFinish.inProgress(keys.of(action), action.publicId())
+                        || loginFinish.loggedIn(keys.of(action), action.publicId()))) {
+                        // 접힌 카드의 로그인을 끊지 않는다. 끝나면 마친 것으로 닫히고, 펼쳐지면 다음 점검이 닫는다. 위에서 마침을 본 뒤 끝났을 수
+                        // 있어 진행 중인지 본 다음 마침을 다시 본다. 순서를 바꾸면 그 사이 끝난 로그인을 놓친다
+                        return false;
+                    }
+                    if (result == LoginExpiryResult.STALE_ACTIVE
+                        || result != LoginExpiryResult.INVALID_TERMINAL && !retried && !expired(action, cutoff)) {
                         return false;
                     }
                     HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
-                        ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
+                        ? HandoffOutcome.INVALID : retried ? HandoffOutcome.SUPERSEDED : HandoffOutcome.LOGIN_EXPIRED;
                     if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
                         return false;
                     }
-                    if (result == LoginExpiryResult.EXPIRED && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
+                    if (result == LoginExpiryResult.EXPIRED && !retried && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
                         throw new OptimisticLockingFailureException("로그인 만료 대상이 바뀌었다");
                     }
                     closer.finishClosed(action, true, outcome);

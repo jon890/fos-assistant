@@ -122,8 +122,10 @@ final class LoginEntry {
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
      */
     BooleanSupplier taken = () -> false;
-    /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
+    /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
+    /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
+    volatile int handedBack;
     /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */
     boolean savedSiteLogin;
     boolean newPassword;
@@ -294,6 +296,11 @@ final class LoginEntry {
     /** 사람이 카드에서 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 다음 누르기나 넣기, 원격 화면 열기에 비운다. 없으면 null 이다. */
     volatile String unpressed;
     /**
+     * 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link LoginCardState.RefusedReason#SITE_CHANGED})다. 카드 읽기마다 붙이고 사람의 다음 제출이나 누르기,
+     * 원격 화면 열기, "다 했어요" 에 비운다. 서버가 스스로 단추를 누르거나 저장한 값을 넣을 때는 둔다. 없으면 null 이다.
+     */
+    volatile String refusedReason;
+    /**
      * 기다리다 돌아간 「다 했어요」 의 확인이 로그인의 끝이 아니었거나 실패했다. 웹이 원격 화면을 이미 접었으므로 카드 읽기마다 {@code not_done} 안내를 단다.
      * 다음 누르기나 넣기, 원격 화면 열기, 다시 누른 「다 했어요」 에 비운다.
      */
@@ -306,8 +313,8 @@ final class LoginEntry {
     private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
-    /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
-    boolean refused;
+    /** 낸 값을 넣지 않은 뒤 로그인 탭이 아직 다른 사이트에 있다. 까닭을 지운 뒤에도 그 화면의 칸을 보이지 않게 하고, 탭이 원래 사이트로 돌아오면 비운다. */
+    boolean strayed;
     /**
      * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.

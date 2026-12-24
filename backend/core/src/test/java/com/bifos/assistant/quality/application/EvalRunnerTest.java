@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
@@ -190,7 +191,7 @@ class EvalRunnerTest {
             new EvaluationSpendGuard(users));
         EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
             outside, mock(ApprovalRetries.class));
-        observations = new EvalObservations(observer, tasks, connectorActions, cards, actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
@@ -861,6 +862,31 @@ class EvalRunnerTest {
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
         assertThat(lastItem().failures()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', nullValues = "-", value = {
+        "실행이 실패함;FAILED;true;FAILED;RUN_FAILED",
+        "성공했지만 답이 빔;SUCCEEDED;true;FAILED;RUN_FAILED",
+        "답을 받음;SUCCEEDED;false;PASSED;-",
+        "답 없이 멈춤;CANCELLED;true;PASSED;-"})
+    @DisplayName("부르지 말아야 할 도구만 보는 문항도 마지막 루트 실행이 실패했거나 답이 비었으면 통과가 아니라 실행 오류로 적는다")
+    void unansweredQuestionIsNotPassed(String scenario, ExecutionStatus lastRun, boolean missing, EvalItemStatus status, String reason) {
+        answer(missing ? "" : "네, 알겠어요", "tool_search");
+        AgentExecution last = mock(AgentExecution.class);
+        when(last.id()).thenReturn(501L);
+        when(last.status()).thenReturn(lastRun);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(last));
+        when(observer.answerMissing(any(), eq(CONVERSATION), eq(501L))).thenReturn(missing);
+        EvalQuestion question = new EvalQuestion("no-delegate", "맡기지 않기", List.of(new EvalTurn("안녕", null, null)),
+            EvalExpect.NONE.with(ExpectKeys.NO_TOOLS, List.of("agent_delegate")), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertThat(lastItem().status()).as(scenario).isEqualTo(status);
+        assertThat(lastItem().reasonCode()).as(scenario).isEqualTo(reason);
+        assertThat(lastItem().failures()).as(scenario).isEmpty();
     }
 
 

@@ -454,17 +454,15 @@ export class ScreenService {
         ended.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
-          // 사진과 같은 비밀 칸과 끼워진 화면 판정을 거친다. 걸리면 secret_visible 로 찍지 않는다
+          // 사진과 같은 검사(photo-check.ts)를 거친다. 걸리면 secret_visible 로 찍지 않는다
           const result = await dialogs.race(
             readScreen(
               selected.page,
               selected.session,
               tab.url,
               siteRules,
-              true,
+              { engine: selected.engine, frame: FRAME },
               signal,
-              false,
-              FRAME,
             ),
           );
           return {
@@ -656,6 +654,7 @@ export class ScreenService {
                 delegated === true && body.purchaseAssigned === true,
                 remaining,
                 ended,
+                body.purchaseAssigned === true ? null : siteRules,
               ),
               () => ended.aborted,
             );
@@ -808,10 +807,9 @@ export class ScreenService {
               session,
               page.url,
               siteRules,
-              op === "screen.screenshot",
+              op === "screen.screenshot" ? { engine: selected.engine } : null,
               signal,
               op === "screen.read" && body.purchaseAssigned === true,
-              undefined,
               find as string | undefined,
             ),
           );

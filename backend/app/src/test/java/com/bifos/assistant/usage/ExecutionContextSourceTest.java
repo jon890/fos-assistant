@@ -154,7 +154,7 @@ class ExecutionContextSourceTest {
         AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
-        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
+        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null, null);
         trail.visitHost(execution.id(), "www.coupang.com");
         trail.visitHost(execution.id(), "shop.coupang.com");
         trail.visitHost(execution.id(), "shop.coupang.com");
@@ -173,7 +173,7 @@ class ExecutionContextSourceTest {
         AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
-        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
+        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null, null);
         trail.visitScreen(execution.id(), "www.coupang.com");
         trail.visitScreen(execution.id(), "www.example.com");
 

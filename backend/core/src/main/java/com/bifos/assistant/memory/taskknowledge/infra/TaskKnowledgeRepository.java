@@ -4,6 +4,7 @@ import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import java.time.LocalDate;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -67,6 +68,17 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     List<Memory> openProposals();
 
 
+    /** 열린 제안의 번호와 대상만 읽는다. 뒤이어 잠근 줄이 옛 상태로 보이지 않게 줄 자체는 읽지 않는다. */
+    @Query("select m.id as id, m.taskProposal as taskProposal from Memory m where " + PROPOSAL
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED order by m.id")
+    List<ProposalTarget> openProposalTargets();
+
+
+    /** 닫힌 것까지 그 번호의 제안 대상을 읽는다. */
+    @Query("select m.id as id, m.taskProposal as taskProposal from Memory m where " + PROPOSAL + " and m.id in :ids")
+    List<ProposalTarget> proposalTargets(@Param("ids") Collection<Long> ids);
+
+
     @Query("select m.id from Memory m where " + PROPOSAL + " and m.proposalDedupKey = :key")
     Optional<Long> proposalId(@Param("key") String key);
 
@@ -74,6 +86,12 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Memory m where " + PROPOSAL + " and m.id = :id")
     Optional<Memory> lockProposal(@Param("id") Long id);
+
+
+    @Modifying
+    @Query("update Memory m set m.lastUsedOn = :today where " + PROPOSAL + SAME_REVISION
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED")
+    int recordProposal(@Param("id") Long id, @Param("revision") int revision, @Param("today") LocalDate today);
 
 
     @Modifying

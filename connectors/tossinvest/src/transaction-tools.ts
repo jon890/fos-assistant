@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SCHEMAS } from "./api-contract.ts";
+import { SCHEMAS, type PaginatedTransactionResponse } from "./api-contract.ts";
 import type { Tossinvest } from "./client.ts";
 import { TossinvestError } from "./errors.ts";
 import { officialFields } from "./official-response.ts";
@@ -90,7 +90,7 @@ export function registerTransactionTools(
       const result = officialFields(
         envelope.result,
         SCHEMAS.PaginatedTransactionResponse,
-      );
+      ) as PaginatedTransactionResponse;
       return { result, count: result.transactions.length, metadata: {} };
     },
   );

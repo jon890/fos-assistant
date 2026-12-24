@@ -34,7 +34,7 @@ function objectProperties(
 export function officialFields(
   value: unknown,
   schema: ContractSchema | undefined,
-): any {
+): unknown {
   if (value === null) return null;
   if (!schema || schema.anyOf || schema.additionalProperties)
     return unsupported();
