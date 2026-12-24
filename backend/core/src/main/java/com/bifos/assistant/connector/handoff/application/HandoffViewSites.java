@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Component;
 public class HandoffViewSites {
 
     private final BrowserLeftTabs tabs;
+    private final CardBrowserKeys keys;
     private final LoginSiteDisplays displays;
     private final HandoffLoginDisplays loginDisplays;
     private final ConnectorActionRepository actions;
@@ -43,14 +45,16 @@ public class HandoffViewSites {
 
 
     private List<HandoffView> named(Long userId, List<HandoffView> views) {
-        if (views.stream().noneMatch(HandoffViewSites::needsTab)) {
+        Optional<HandoffView> first = views.stream().filter(HandoffViewSites::needsTab).findFirst();
+        if (first.isEmpty()) {
             return views;
         }
-        Optional<LeftTabUrls> urls = tabs.urls(userId);
-        if (urls.isEmpty()) {
+        // 브라우저가 사용자마다 하나라 어느 카드의 일로 읽어도 같다. 카드마다 읽으면 같은 창 목록을 거듭 읽는다
+        Optional<LeftTabUrls> read = tabs.urls(keys.of(userId, first.get().originExecutionId(), first.get().handoffId()));
+        if (read.isEmpty()) {
             return views;
         }
-        return views.stream().map(view -> needsTab(view) ? namedFromTab(view, urls.get()) : view).toList();
+        return views.stream().map(view -> needsTab(view) ? namedFromTab(view, read.get()) : view).toList();
     }
 
 

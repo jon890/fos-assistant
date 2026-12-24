@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
@@ -63,7 +65,7 @@ class HandoffLoginTurnsMovedOnTest {
     private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
         agents, bindings, mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), Clock.systemUTC(),
         LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)), mock(BrowserHumanCharge.class),
-        mock(BrowserLoginHold.class));
+        mock(BrowserLoginHold.class), cardKeys());
     private final AgentExecution later = execution(200L, null);
 
 
@@ -107,14 +109,14 @@ class HandoffLoginTurnsMovedOnTest {
     @DisplayName("에이전트 브라우저 도구의 로그인 카드는 카드 로그인 기록의 사이트로 보고, 같은 등록 도메인의 다른 호스트를 쓰면 닫고 로그인 기록과 차례를 놓는다")
     void closesByLoginEntrySite() {
         ConnectorAction action = card(ControlPlaneActions.CONNECTOR_ID, execution(100L, null), "T1");
-        when(logins.site(USER, action.publicId())).thenReturn(Optional.of("naver.com"));
+        when(logins.site(browser(USER), action.publicId())).thenReturn(Optional.of("naver.com"));
 
         moved.siteUsed(later, "https://shopping.naver.com/home");
 
         verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
         verify(loginFinish).release(action.publicId(), false);
         verify(turns).refresh(USER);
-        verify(tabs, never()).url(anyLong(), any(), any());
+        verify(tabs, never()).url(any(), any(), any());
     }
 
 
@@ -122,8 +124,8 @@ class HandoffLoginTurnsMovedOnTest {
     @DisplayName("카드 로그인 기록이 없으면 남긴 탭의 지금 주소로 사이트를 읽는다")
     void fallsBackToTabAddress() {
         ConnectorAction action = card(ControlPlaneActions.CONNECTOR_ID, execution(100L, null), "T1");
-        when(logins.site(USER, action.publicId())).thenReturn(Optional.empty());
-        when(tabs.url(USER, "T1", action.handoff().at())).thenReturn(Optional.of(NAVER_LOGIN));
+        when(logins.site(browser(USER), action.publicId())).thenReturn(Optional.empty());
+        when(tabs.url(browser(USER), "T1", action.handoff().at())).thenReturn(Optional.of(NAVER_LOGIN));
 
         moved.siteUsed(later, "www.naver.com");
 
@@ -147,7 +149,7 @@ class HandoffLoginTurnsMovedOnTest {
     @DisplayName("맡길 에이전트에 붙은 플러그인이 선언한 로그인 사이트와 같은 카드를 맡기기 전에 닫는다")
     void delegatingClosesByBoundPluginSite() {
         ConnectorAction action = card(ControlPlaneActions.CONNECTOR_ID, execution(100L, null), "T1");
-        when(logins.site(USER, action.publicId())).thenReturn(Optional.of("naver.com"));
+        when(logins.site(browser(USER), action.publicId())).thenReturn(Optional.of("naver.com"));
         Agent shopper = mock(Agent.class);
         when(shopper.id()).thenReturn(3L);
         when(agents.findByCode("shopper")).thenReturn(Optional.of(shopper));
@@ -169,7 +171,7 @@ class HandoffLoginTurnsMovedOnTest {
     void keepsOtherCards() {
         AgentExecution origin = execution(100L, null);
         ConnectorAction action = card(ControlPlaneActions.CONNECTOR_ID, origin, "T1");
-        when(logins.site(USER, action.publicId())).thenReturn(Optional.of("naver.com"));
+        when(logins.site(browser(USER), action.publicId())).thenReturn(Optional.of("naver.com"));
 
         moved.siteUsed(later, "https://www.example.com/");
         moved.siteUsed(execution(100L, null), "https://www.naver.com/");
@@ -210,7 +212,7 @@ class HandoffLoginTurnsMovedOnTest {
 
         verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
         verify(turns).refresh(USER);
-        verify(tabs, never()).url(anyLong(), any(), any());
+        verify(tabs, never()).url(any(), any(), any());
     }
 
 

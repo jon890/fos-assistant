@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -87,7 +89,7 @@ class CheckoutReloginTurnTest {
         CountDownLatch relogging = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         List<String> seen = new CopyOnWriteArrayList<>();
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
             relogging.countDown();
             release.await(5, TimeUnit.SECONDS);
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
@@ -121,7 +123,7 @@ class CheckoutReloginTurnTest {
         CheckoutRelogins checkout = checkout(turns);
         List<String> attempts = new CopyOnWriteArrayList<>();
         List<String> resumed = new CopyOnWriteArrayList<>();
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
             attempts.add(turns.holder(OWNER).orElse(""));
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
@@ -154,7 +156,7 @@ class CheckoutReloginTurnTest {
         BrowserTurns turns = turns();
         CheckoutRelogins checkout = checkout(turns);
         List<String> attempts = new CopyOnWriteArrayList<>();
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
             attempts.add(turns.holder(OWNER).orElse(""));
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
@@ -218,10 +220,10 @@ class CheckoutReloginTurnTest {
         when(subtasks.findSubtaskId(anyLong())).thenReturn(null);
         relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
             mock(SavedLoginAlerts.class), mock(HandoffLoginContinuation.class),
-            mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC());
+            mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC(), cardKeys());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),
             mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class));
         return new CheckoutRelogins(actions, mock(ConnectorHandoffs.class), relogins, relogin, mock(BrowserLogins.class), mock(SavedLoginAlerts.class),
-            resumes, tasks, browser);
+            resumes, tasks, browser, cardKeys());
     }
 }
