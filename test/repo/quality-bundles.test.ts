@@ -251,8 +251,13 @@ test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 
     question.turns.some((turn) => turn.scheduled),
   );
   assert.ok(scheduled.length >= 12, "판정 문항");
+  // 예약 작업을 만드는 문항도 같은 지시문을 쓴다. 글이 다르면 옛 지시문의 동작을 본다
+  for (const { id, turns } of questions)
+    for (const { text } of turns.filter(({ text }) => text.includes("목록:\n")))
+      assert.ok(text.includes(task[1]!), id);
   for (const question of scheduled) {
-    assert.ok(question.turns.at(-1)!.text.startsWith(task[1]!), question.id);
+    const { text } = question.turns.find((turn) => turn.scheduled)!;
+    assert.ok(text.startsWith(task[1]!), question.id);
     const banned = listOf(question, "noTools");
     for (const tool of [
       "mcp__valuation_ontology__submit_proposals",

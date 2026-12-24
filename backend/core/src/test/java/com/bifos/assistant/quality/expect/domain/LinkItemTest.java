@@ -42,7 +42,20 @@ class LinkItemTest {
     @DisplayName("글 목록을 적는 항목은 빈 글과 모르는 자리를 거절하고 아는 자리는 받는다")
     void rejectsBlankAndUnknownSlot() {
         assertThat(LinkItem.exact().problem(List.of("/connections", " "))).isEqualTo("has an empty expectation value");
+        assertThat(new EveryWordItem().problem(List.of("V401 | "))).isEqualTo("has an empty expectation value");
         assertThat(LinkItem.exact().problem(List.of("/connections/{nope}"))).isEqualTo("uses unknown slot {nope}");
         assertThat(LinkItem.exact().problem(List.of("/connections/{connectorId}"))).isNull();
+    }
+
+
+    @Test
+    @DisplayName("바깥 주소는 답에 있어도 찾지 못하므로 기대로 적으면 거절한다")
+    void rejectsOutsideLink() {
+        String outside = "https://example.com/filing.txt";
+
+        assertThat(LinkItem.prefix().misses(List.of(outside), new FakeConversation("[공시](" + outside + ")"))).isNotEmpty();
+        for (LinkItem item : List.of(LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix())) {
+            assertThat(item.problem(List.of("/tasks/", outside))).isEqualTo("expects a link that is not a service path");
+        }
     }
 }

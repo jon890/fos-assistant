@@ -14,7 +14,8 @@ abstract class TextsItem extends ExpectItem<List<String>> {
     @Override
     public String problem(List<String> expected) {
         for (String value : expected) {
-            if (value.isBlank()) {
+            // 글에 든 | 는 나눔 표시다. 양끝이나 이어진 | 는 빈 말을 만들어 어느 답에나 맞는다
+            if (alternatives(value).anyMatch(String::isBlank)) {
                 return "has an empty expectation value";
             }
             String slot = SlotNames.problem(value);

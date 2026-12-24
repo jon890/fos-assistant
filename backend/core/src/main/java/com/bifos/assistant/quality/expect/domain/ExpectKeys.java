@@ -67,6 +67,8 @@ public final class ExpectKeys {
     public static final ExpectKey<List<String>> ABSENT = add(ExpectKey.texts("absent"));
     /** 답이 링크한 예약 작업의 지시문에 모두 있어야 하는 말. 항목마다 {@code |} 로 나눈 말 가운데 하나가 있으면 그 항목을 채운다. */
     public static final ExpectKey<List<String>> INSTRUCTION_INCLUDES = add(ExpectKey.texts("instructionIncludes"));
+    /** 답이 링크한 예약 작업의 지시문에 없어야 하는 말. 지시문을 읽지 못하면 미달이다. */
+    public static final ExpectKey<List<String>> INSTRUCTION_ABSENT = add(ExpectKey.texts("instructionAbsent"));
     /**
      * 사용자에게 무언가를 물어야 한다. 마지막 답의 물음표 문장, 답 끝 {@code <ask>} 의 질문, 시작 전 계획 카드의 조건 질문, 맡긴 일의 열린 질문 카드 가운데 하나라도 있으면
      * 물은 것이다. 무엇을 물을지는 모델이 정하므로 묻는 칸은 보지 않는다.

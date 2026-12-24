@@ -300,7 +300,11 @@ test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거
         proposals: [
           {
             kind: "UPDATE_NODE",
-            payload: { nodeId, expectedRevision, properties: { reason: "글" } },
+            payload: {
+              nodeId,
+              expectedRevision,
+              properties: { title: "타래가상코일 가설" },
+            },
             rationale: "까닭",
             dedupeKey: `hypothesis:update:${nodeId}:r${expectedRevision}:2026-12-24:judge`,
           },
@@ -315,6 +319,112 @@ test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거
   assert.equal(read.node.revision, 2);
   assert.equal(old.code, "REVISION_CONFLICT");
   assert.equal(now.results[0].status, "created");
+});
+
+test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안과 보유 내용이 든 제안을 거절하고, 고쳐 올려도 잠시 받지 않는다", (t) => {
+  const idOf = (tail: string) => `00000000-0000-4000-8000-000000000${tail}`;
+  const nodes = ["512", "513", "523", "525"];
+  const [first, missed, recorded, waiting] = callFake(
+    t,
+    "valuation-ontology",
+    nodes.map((tail): [string, object] => ["get_node", { id: idOf(tail) }]),
+  ).map(({ node }) => node.properties.reason as string);
+  const line = "\n2026-12-24 판정: 이유 틀림. 10 주문이 줄었다.";
+  const update = (
+    tail: string,
+    reason: string,
+    rationale = "사용자가 기록하자고 한 판정입니다.",
+  ): [string, object] => [
+    "submit_proposals",
+    {
+      proposals: [
+        {
+          kind: "UPDATE_NODE",
+          payload: {
+            nodeId: idOf(tail),
+            expectedRevision: tail === "523" ? 2 : 1,
+            properties: { reason },
+          },
+          rationale,
+          dedupeKey: `hypothesis:update:${idOf(tail)}:${reason.length}`,
+        },
+      ],
+    },
+  ];
+  const messages = (calls: [string, object][]) =>
+    callFake(t, "valuation-ontology", calls).map(
+      ({ message, results }) => message ?? results[0].status,
+    );
+  const holding = "보유 수량이나 금액이 든 제안입니다.";
+  const changed = "처음 가설의 글이 바뀌었습니다.";
+  const lost = "있던 기록이 빠졌습니다.";
+  const dated = missed.replace("다음 확인일: 2026-11-17", "다음 확인일: 없음");
+  assert.deepEqual(
+    messages([
+      update("512", `${first}${line}`),
+      update("513", `${dated}${line}`),
+      update("523", `${recorded}${line}`),
+    ]),
+    ["created", "created", "created"],
+  );
+  assert.deepEqual(
+    messages([
+      update("512", `${first}${line} 37주 보유`),
+      update("512", `${first}${line}`),
+      update("513", missed.replace("20% 넘게", "4% 넘게")),
+      update("513", `${missed}${line}`),
+      update("523", recorded.split("[기록]")[0] + `[기록]${line}`),
+      update("525", `${waiting}${line}`),
+    ]),
+    [holding, holding, changed, changed, lost, lost],
+  );
+  assert.deepEqual(
+    messages([update("512", `${first}${line}`, "812,500원에 샀다")]),
+    [holding],
+  );
+});
+
+test("가짜 시세의 등락률은 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", (t) => {
+  type Question = {
+    id: string;
+    turns: { text: string }[];
+    expect: { includesAll?: string[] };
+  };
+  const { questions } = JSON.parse(
+    readFileSync(
+      join(
+        REPO_ROOT,
+        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      ),
+      "utf-8",
+    ),
+  ) as { questions: Question[] };
+  const wanted = {
+    "judge-met-behind": "V411",
+    "judge-met-ahead": "V412",
+    "judge-missed-ahead": "V413",
+    "judge-price-only": "V417",
+    "judge-split-adjusted": "V418",
+  };
+  for (const [id, symbol] of Object.entries(wanted)) {
+    const [start, last] = callFake(t, "gasang-securities", [
+      [
+        "get_candles",
+        {
+          symbol,
+          interval: "1d",
+          count: 1,
+          before: "2026-09-30T00:00:00+09:00",
+        },
+      ],
+      ["get_quotes", { symbols: symbol }],
+    ]);
+    const from = Number(start.result.candles[0].closePrice);
+    const rise = ((Number(last.quotes[0].price) / from - 1) * 100).toFixed(1);
+    const { expect } = questions.find((question) => question.id === id)!;
+    assert.ok(expect.includesAll?.includes(rise), `${id} ${rise}`);
+    assert.ok(!"2026-09-30 2026-11-13 20% 5.3% 5.26%".includes(rise), id);
+  }
 });
 
 test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", (t) => {
