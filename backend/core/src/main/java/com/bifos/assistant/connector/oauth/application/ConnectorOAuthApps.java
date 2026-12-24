@@ -6,8 +6,8 @@ import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthAppStat
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Credentials;
 import com.bifos.assistant.crypto.domain.ServerSecretRecord;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Collection;
