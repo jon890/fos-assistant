@@ -71,7 +71,7 @@ function adminHistory(
 
 test("모든 공용 원문을 그대로 내보내고 사라진 파일과 사이트를 지운 뒤 다시 실행해도 차이가 없다", async (t) => {
   const { dir } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   const sites = {
     browser: { "PLAYBOOK.md": "# 공통\n" },
     "example-org": {
@@ -119,14 +119,14 @@ test("모든 공용 원문을 그대로 내보내고 사라진 파일과 사이�
   for (const mode of ["--export", "--check"]) {
     assert.equal(
       await savePlaybook([mode], env, updated, root),
-      "이력 사본과 DB 원문이 같다.",
+      "사본과 DB 원문이 같다.",
     );
   }
 });
 
 test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주고 기존 사본에 손대지 않는다", async (t) => {
   const { dir } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   const denylist = join(dir, "denylist.txt");
   writeFileSync(denylist, "# 예시\nfixture-only-operator\n");
   const settings = { ...env, PUBLIC_REPO_DENYLIST: denylist };
@@ -170,7 +170,7 @@ test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주
 });
 
 test("키 접두사와 비슷한 일반 주소와 macOS 폴더 정보 파일 때문에 내보내기가 멈추지 않는다", async (t) => {
-  const root = join(fixture(t).dir, "playbook-history");
+  const root = join(fixture(t).dir, "playbook");
   mkdirSync(join(root, "example-org/references"), { recursive: true });
   for (const dir of [".", "example-org", "example-org/references"])
     writeFileSync(join(root, dir, ".DS_Store"), "");
@@ -189,7 +189,7 @@ test("키 접두사와 비슷한 일반 주소와 macOS 폴더 정보 파일 때
 
 test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않고 멈춘다", async (t) => {
   const { dir } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통\n" } });
   for (const settings of [
     { ...env, PUBLIC_REPO_DENYLIST: join(dir, "missing.txt") },
@@ -211,7 +211,7 @@ test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않�
 
 test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거절한다", async (t) => {
   const { dir, file } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   await assert.rejects(
     savePlaybook(
       ["--export"],
@@ -241,7 +241,7 @@ test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거
 });
 
 test("내보내기가 진행 중이면 두 번째 명령은 API를 호출하거나 사본에 쓰지 않는다", async (t) => {
-  const root = join(fixture(t).dir, "playbook-history");
+  const root = join(fixture(t).dir, "playbook");
   const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통" } });
   const pending = Promise.withResolvers<void>();
   const first = savePlaybook(
