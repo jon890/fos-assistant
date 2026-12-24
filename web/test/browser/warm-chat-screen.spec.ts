@@ -13,6 +13,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { expectCorner, waitForStartComposer } from "./helpers.ts";
+import { startNextCondition } from "./next-condition.ts";
 import { asPage } from "./message-pages.ts";
 
 // 대화 화면의 위 막대 얼굴, 말풍선, 작업 과정 알약, 입력창, 탭 바와 옆 막대를 본다(docs/features/chat/warm-companion/spec.md REQ9, REQ10, REQ11).
@@ -158,7 +159,7 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
   });
 
   await test.step("결과 카드가 든 답은 결론 문장만 말풍선이고 카드는 말풍선 아래 대화 폭이다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextCondition(page);
     await openRoom(page, testInfo);
     const answer = await answerOf(page, RESULT_RECEIPT_PROBE);
 
@@ -179,7 +180,7 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
   });
 
   await test.step("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르면 펼쳐지며 끝나면 접힌 상자 줄이다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextCondition(page);
     const input = `작업 과정 알약 검사 ${testInfo.project.name} ${Date.now()}`;
     await script(input, `${input} 답`, [
       { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
@@ -325,7 +326,7 @@ test("기본 대화의 위 막대와 탭, 입력창, 버전 넘기기가 정한 
   });
 
   await test.step("사람 말풍선 안의 버전 넘기기는 주색 면 위 글자색이다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextCondition(page);
     const input = `버전 넘기기 검사 ${testInfo.project.name} ${Date.now()}`;
     await openRoom(page, testInfo);
     await answerOf(page, input);

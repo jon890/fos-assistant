@@ -1,5 +1,6 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
+import { startNextCondition } from "./next-condition.ts";
 import {
   ARTIFACT_PROBE,
   ARTIFACT_SAME_NAME_PROBE,
@@ -214,7 +215,7 @@ test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보�
   });
 
   await test.step("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 같은 이름을 보인다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextCondition(page);
     const rows = await sendProbe(page, ARTIFACT_SAME_NAME_PROBE, 2);
     // 줄 순서는 Control Plane 이 정하므로 이름만 본다.
     await expect(rows.filter({ hasText: "가/초안" })).toHaveCount(1);
@@ -230,7 +231,7 @@ test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보�
   });
 
   await test.step("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패널이 닫힌다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextCondition(page);
     const rows = await sendProbe(page);
     const block = page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
@@ -253,7 +254,7 @@ test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보�
   });
 
   await test.step("파일 공간에 자동 보관 스위치가 없고 답 아래 결과물 옆에 보관 상태가 보인다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await startNextCondition(page);
     await page.goto("/files");
     await expect(page.getByTestId("my-files")).toBeVisible();
     await expect(

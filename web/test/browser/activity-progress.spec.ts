@@ -1,5 +1,6 @@
 import { expect, hermesBaseUrl, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
+import { startNextCondition } from "./next-condition.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
@@ -56,7 +57,8 @@ test("도는 답의 한 줄은 지금 쓰는 도구를 사람 말로 보인다 @
   });
 
   await test.step("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽기로 바뀌고 펼치면 앞의 검색 줄이 있다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // 앞 조건의 답이 남아 있으면 이번 답이 저장되기 전에 확인이 통과한다.
+    await startNextCondition(page);
     const input = "작업 과정 한 줄 검사";
     await script(input, [
       { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
@@ -218,7 +220,8 @@ test("끝난 답의 접힌 줄은 쓴 종류와 끝까지 하지 못했는지를
   });
 
   await test.step("끝까지 하지 못한 답은 다시 열어도 접힌 줄이 「끝까지 하지 못했어요」 로 시작한다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // 앞 조건의 답이 남아 있으면 이번 답이 끝나기를 기다리지 않고 통과한다.
+    await startNextCondition(page);
     const input = "작업 과정 실패 다시 열기 검사";
     await script(input, tool("web_search", "실패 검색어"));
     await send(page, input);
