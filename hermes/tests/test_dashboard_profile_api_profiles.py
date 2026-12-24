@@ -151,15 +151,38 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
 
     def test_create_adds_only_allowed_shared_env(self):
         """운영이 허용한 이름만 대시보드 profile 에서 옮기고, 원본에 없는 이름은 건너뛴다."""
-        with mock.patch.dict(os.environ, {SHARED_ENV: "TAVILY_API_KEY, EXA_API_KEY"}):
+        with mock.patch.dict(os.environ, {SHARED_ENV: "TAVILY_API_KEY, MISSING_KEY"}):
             self.assertEqual(self.create({"name": "alice", "no_skills": True, "mcp_token": TOKEN}), 200)
         self.assertEqual(self.created_env(), [("TAVILY_API_KEY", '"fake search#1"'),
                                               ("MCP_FOS_ASSISTANT_API_KEY", TOKEN)])
         self.assertEqual((self.root / "alice/.env").stat().st_mode & 0o777, 0o600)
 
+    def test_create_reads_shared_env_like_hermes(self):
+        """사람이 적은 줄 끝 주석은 값에 들어가지 않는다."""
+        with mock.patch.dict(os.environ, {SHARED_ENV: "EXA_API_KEY"}):
+            self.assertEqual(self.create(), 200)
+        self.assertEqual(self.created_env(), [("EXA_API_KEY", "fake-exa")])
+
+    def test_create_warns_about_skipped_shared_env_without_values(self):
+        """원본에 없어 건너뛴 이름은 경고로 남기고, 옮긴 값은 로그에 없다."""
+        profiles = sys.modules[self.plugin.__name__ + ".profiles"]
+        with mock.patch.dict(os.environ, {SHARED_ENV: "EXA_API_KEY,MISSING_KEY"}), \
+                mock.patch.object(profiles.logger, "warning") as warning:
+            self.assertEqual(self.create(), 200)
+        logged = [call.args[0] % call.args[1:] for call in warning.call_args_list]
+        self.assertEqual(len([line for line in logged if "MISSING_KEY" in line]), 1)
+        self.assertNotIn("EXA_API_KEY", "".join(logged))
+        self.assertNotIn("fake-exa", "".join(logged))
+
+    def test_create_removes_profile_that_got_a_login_file(self):
+        """Hermes 가 로그인 파일을 복사했으면 .env 가 비어 있어도 만든 profile 을 지운다."""
+        self.handler_copies_login = True
+        self.assert_rolled_back(self.create())
+
     def test_create_refuses_reserved_or_malformed_shared_env(self):
         """profile 마다 달라야 하는 key 나 모양이 틀린 이름을 허용 목록에 적으면 만든 profile 을 지운다."""
-        for names in ("API_SERVER_KEY", "MCP_FOS_ASSISTANT_API_KEY", "bad-name"):
+        for names in ("API_SERVER_KEY", "API_SERVER_ENABLED", "API_SERVER_HOST", "API_SERVER_PORT",
+                      "HERMES_DASHBOARD_PROFILE_API_SECRET", "MCP_FOS_ASSISTANT_API_KEY", "bad-name"):
             with self.subTest(names=names), mock.patch.dict(os.environ, {SHARED_ENV: names}):
                 self.deleted.clear()
                 self.assert_rolled_back(self.create())

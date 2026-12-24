@@ -99,8 +99,8 @@ SYMBOLS = {
     ("hermes_cli.profiles", "delete_profile"): Call(positional=1, keywords=("yes",)),
     ("hermes_cli.profiles", "NO_BUNDLED_SKILLS_MARKER"): Value(),
     ("hermes_cli.config", "save_config"): Call(positional=1, keywords=("strip_defaults",)),
+    ("hermes_cli.config", "load_env"): Call(),
     ("hermes_constants", "get_default_hermes_root"): Call(),
-    ("hermes_constants", "get_hermes_home"): Call(),
     ("hermes_constants", "set_hermes_home_override"): Call(positional=1),
     ("hermes_constants", "reset_hermes_home_override"): Call(positional=1),
     ("gateway.control_socket", "reload_gateway_plugins"): Call(

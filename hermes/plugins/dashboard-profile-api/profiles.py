@@ -72,7 +72,6 @@ from .common import (
     _atomic_private_write,
     _env_line,
     _env_line_key,
-    _env_value,
     _failure_kind,
     _json_object,
     _missing_profile,
@@ -112,6 +111,9 @@ MCP_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{16,256}")
 # 새 에이전트 profile 에 대시보드 profile 의 값을 넣을 env 이름 목록이다. 쉼표로 나누고, 없거나 비면 아무것도 넣지 않는다.
 SHARED_ENV = "FOS_ASSISTANT_PROFILE_SHARED_ENV"
 SHARED_ENV_NAME_RE = re.compile(r"[A-Z][A-Z0-9_]*")
+# 허용 목록에 적어도 옮기지 않는 이름의 앞부분이다. 공유 listener 를 쓰는 profile 에 `API_SERVER_*` 가 들어가면 listener 를
+# 따로 열려고 한다. `HERMES_DASHBOARD_*` 는 대시보드 자신의 서비스 토큰과 설정이다.
+SHARED_ENV_REFUSED_PREFIXES = ("API_SERVER_", "HERMES_DASHBOARD_")
 # 만들기 본문의 kind 로 받는 값이다. 없으면 에이전트 profile 이다.
 PROFILE_KINDS = frozenset({"judge"})
 
@@ -187,17 +189,26 @@ def _require_no_credentials(profile_dir: pathlib.Path) -> None:
 
 
 def _write_shared_env(profile_dir: pathlib.Path) -> None:
-    """운영이 허용한 이름만 대시보드 profile 의 `.env` 에서 새 profile 로 옮겨 적는다. 원본에 없는 이름은 건너뛴다."""
+    """운영이 허용한 이름만 대시보드 profile 의 `.env` 에서 새 profile 로 옮겨 적는다. 원본에 없는 이름은 건너뛰고 경고로 남긴다.
+
+    원본은 사람이 쓴 파일이라 Hermes 의 읽기로 읽는다. 줄 끝 주석과 따옴표가 Hermes 가 보는 값과 같게 풀린다.
+    """
     names = [name.strip() for name in os.environ.get(SHARED_ENV, "").split(",") if name.strip()]
     if not names:
         return
-    if any(not SHARED_ENV_NAME_RE.fullmatch(name) or name in BASE_ENV_KEYS for name in names):
+    if any(not SHARED_ENV_NAME_RE.fullmatch(name) or name in BASE_ENV_KEYS
+           or name.startswith(SHARED_ENV_REFUSED_PREFIXES) for name in names):
         raise ValueError("%s 에 넣을 수 없는 이름이 있다" % SHARED_ENV)
-    from hermes_constants import get_hermes_home
+    from hermes_cli.config import load_env
 
-    source = pathlib.Path(get_hermes_home()) / ".env"
-    text = source.read_text(encoding="utf-8") if source.exists() else ""
-    values = {name: _env_value(text, name) for name in names}
+    source = load_env()
+    values = {name: source.get(name) or "" for name in names}
+    if any(ch in value for value in values.values() for ch in "\r\n\0"):
+        raise ValueError("%s 의 값에 `.env` 한 줄로 옮길 수 없는 글자가 있다" % SHARED_ENV)
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        logger.warning("dashboard-profile-api: %s 의 %s 는 대시보드 profile 에 값이 없어 건너뛰었다",
+                       SHARED_ENV, ", ".join(missing))
     env_path = profile_dir / ".env"
     kept = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
     if kept and not kept.endswith("\n"):

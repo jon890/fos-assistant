@@ -74,7 +74,11 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
 
 
 # 대시보드 profile 의 `.env` 를 흉내 낸 가짜 값이다.
-LAUNCH_ENV = "OPENAI_API_KEY=fake-ai\nTAVILY_API_KEY='fake search#1'\nGITHUB_TOKEN=fake-tool\n"
+LAUNCH_ENV = ("OPENAI_API_KEY=fake-ai\nTAVILY_API_KEY='fake search#1'\nGITHUB_TOKEN=fake-tool\n"
+              "EXA_API_KEY=fake-exa # 사람이 적은 메모\n")
+# Hermes 의 `load_env` 가 위 파일을 읽은 결과다. 따옴표와 줄 끝 주석이 풀려 있다.
+LAUNCH_VALUES = {"OPENAI_API_KEY": "fake-ai", "TAVILY_API_KEY": "fake search#1", "GITHUB_TOKEN": "fake-tool",
+                 "EXA_API_KEY": "fake-exa"}
 
 
 def fake_platform_tools(config, platform):
@@ -164,8 +168,9 @@ class ProfileApiRouteTest(unittest.TestCase):
         constants.set_hermes_home_override = lambda path: cls.home.update(dir=path) or "token"
         constants.reset_hermes_home_override = lambda token: cls.home.update(dir=None)
         constants.get_default_hermes_root = lambda: "/opt/data"
-        # 대시보드 자기 profile 의 집이다. 새 profile 로 복사될 수 있는 key 가 여기 있다.
-        constants.get_hermes_home = lambda: cls.launch_home
+        # 대시보드 자기 profile 의 `.env` 를 읽는다. 새 profile 로 복사될 수 있는 key 가 여기 있다.
+        # 함수가 Hermes 에 있는지는 계약 검사가 본다.
+        cls.config.load_env = lambda: dict(LAUNCH_VALUES)
 
         # gateway 에 plugin 을 다시 읽으라고 보낸 요청을 남긴다.
         def reload_gateway_plugins(home, profile_home=None):
@@ -297,6 +302,8 @@ class ProfileApiRouteTest(unittest.TestCase):
         (pathlib.Path(launch.name) / ".env").write_text(LAUNCH_ENV, encoding="utf-8")
         # 처리기가 `mirror_credentials` 를 따르는지다. 거짓이면 이 칸이 사라진 Hermes 를 흉내 낸다.
         self.handler_reads_mirror = True
+        # 처리기가 로그인 파일을 새 profile 에 복사하는 Hermes 를 흉내 낸다.
+        self.handler_copies_login = False
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -719,6 +726,8 @@ class ProfileApiRouteTest(unittest.TestCase):
                         self.make_profile(name)
                         env = LAUNCH_ENV if mirror else "# profile secrets\n#OPENAI_API_KEY=\n"
                         (self.root / name / ".env").write_text(env, encoding="utf-8")
+                        if self.handler_copies_login:
+                            (self.root / name / "auth.json").write_text("{}", encoding="utf-8")
                         if not mirror:
                             (self.root / name / "config.yaml").write_text("{}\n", encoding="utf-8")
                 return types.SimpleNamespace(status_code=self.handler_status)
