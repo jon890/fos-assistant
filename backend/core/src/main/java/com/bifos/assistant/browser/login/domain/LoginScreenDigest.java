@@ -408,17 +408,15 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
 
     /**
-     * 서버가 칸을 비우며 바뀐 글을 비우기 전으로 돌려놓은 요약이다. 사라진 글({@code lost})을 맨 앞에 두고 새로 생긴 글({@code added})을 뺀 뒤 번호를 차례로
-     * 다시 매긴다. 판단 답의 번호가 이 요약을 가리키므로 지문과 판단이 모두 이 요약으로 한다. 요소와 칸은 지금 화면 그대로다.
+     * 서버가 칸을 비우며 사라진 글({@code lost})을 맨 앞에 되살리고 번호를 차례로 다시 매긴 요약이다. 새로 생긴 글은 빼지 않는다. 그 틈에 도착한 거절
+     * 안내일 수 있고, 칸을 채우라고만 하는 글은 판단이 까닭으로 보지 않는다. 판단 답의 번호가 이 요약을 가리키므로 지문과 판단이 모두 이 요약으로 한다. 요소와 칸은 지금 화면 그대로다.
      */
-    public LoginScreenDigest beforeClear(List<Text> lost, List<Text> added) {
-        Set<String> dropped = added.stream().map(Text::text).collect(Collectors.toSet());
+    public LoginScreenDigest beforeClear(List<Text> lost) {
         Set<String> shown = texts.stream().map(Text::text).collect(Collectors.toSet());
         List<Text> all = new ArrayList<>();
         lost.stream().filter(text -> !shown.contains(text.text()))
             .forEach(text -> all.add(new Text(all.size(), text.text(), -1, text.frame(), text.dialog())));
-        texts.stream().filter(text -> !dropped.contains(text.text()))
-            .forEach(text -> all.add(new Text(all.size(), text.text(), text.within(), text.frame(), text.dialog())));
+        texts.forEach(text -> all.add(new Text(all.size(), text.text(), text.within(), text.frame(), text.dialog())));
         return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);
     }
 

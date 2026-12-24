@@ -247,13 +247,13 @@ final class LoginEntry {
     /** 닫지 않은 확인 창(confirm, prompt, beforeunload)이 떠 있다. 요약을 읽지 않고 사람이 할 화면으로 본다. */
     volatile boolean dialogOpen;
     /**
-     * 제출 뒤 서버가 비밀번호 칸을 비우면서 사라지고 생긴 글이다. 사이트가 입력이 바뀐 것으로 보고 거절 안내를 지우거나 "비밀번호를 입력해 주세요" 로 바꿔도
+     * 제출 뒤 서버가 비밀번호 칸을 비우면서 사라진 글이다. 사이트가 입력이 바뀐 것으로 보고 거절 안내를 지우거나 "비밀번호를 입력해 주세요" 로 바꿔도
      * 판단이 비우기 전 안내를 보게 한다. 그 누르기의 같은 문서에서만 쓰고, 다음 넣기나 원격 화면 열기에 잊는다.
      */
     private Cleared cleared;
 
 
-    private record Cleared(int presses, double origin, List<LoginScreenDigest.Text> lost, List<LoginScreenDigest.Text> added) {
+    private record Cleared(int presses, double origin, List<LoginScreenDigest.Text> lost) {
 
         @Override
         public String toString() {
@@ -425,14 +425,14 @@ final class LoginEntry {
     }
 
 
-    /** 서버가 칸을 비우기 앞뒤의 화면을 비교해 바뀐 글을 적어 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    /** 서버가 칸을 비우기 앞뒤의 화면을 비교해 사라진 글을 적어 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     void cleared(LoginScreenDigest before, LoginScreenDigest after) {
         cleared = before.timeOrigin() == after.timeOrigin()
-            ? new Cleared(presses, after.timeOrigin(), before.textsMissingIn(after), after.textsMissingIn(before)) : null;
+            ? new Cleared(presses, after.timeOrigin(), before.textsMissingIn(after)) : null;
     }
 
 
-    /** 칸을 비우며 바뀐 글을 잊는다. 사람이 원격 화면에서 직접 하면 그 뒤의 글은 사람이 한 일의 결과다. */
+    /** 칸을 비우며 사라진 글을 잊는다. 사람이 원격 화면에서 직접 하면 그 뒤의 글은 사람이 한 일의 결과다. */
     void forgetCleared() {
         cleared = null;
     }
@@ -445,13 +445,13 @@ final class LoginEntry {
 
 
     /**
-     * 판단에 보일 요약이다. 칸을 비우며 바뀐 글을 비우기 전으로 돌려놓고 브라우저 확인 창의 글을 붙인다. 비밀번호 칸이 사라졌으면 같은 문서에서 다음 단계로 넘어간
+     * 판단에 보일 요약이다. 칸을 비우며 사라진 글을 되살리고 브라우저 확인 창의 글을 붙인다. 비밀번호 칸이 사라졌으면 같은 문서에서 다음 단계로 넘어간
      * 것이라 앞 안내를 돌려놓지 않는다.
      */
     LoginScreenDigest withDialog(LoginScreenDigest read) {
         Cleared change = cleared;
         boolean same = change != null && change.presses() == presses && change.origin() == read.timeOrigin() && read.passwords() > 0;
-        return withAlert(same ? read.beforeClear(change.lost(), change.added()) : read);
+        return withAlert(same ? read.beforeClear(change.lost()) : read);
     }
 
 

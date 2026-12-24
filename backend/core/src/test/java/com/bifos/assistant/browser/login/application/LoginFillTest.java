@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -383,7 +384,7 @@ class LoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 서버가 비밀번호 칸을 비워 사이트의 거절 안내가 빈 칸 안내로 바뀌어도 판단에는 비우기 전 거절 안내를 보인다")
+    @DisplayName("제출 뒤 서버가 비밀번호 칸을 비워 사이트의 거절 안내가 빈 칸 안내로 바뀌어도 판단에는 비우기 전 거절 안내를 맨 앞에 함께 보인다")
     void keepsSiteReasonAcrossClear() {
         siteReplacesDialogWhenCleared();
         LoginEntry entry = shown(CREDENTIALS);
@@ -392,10 +393,30 @@ class LoginFillTest {
         LoginScreenDigest now = screen().digest();
 
         assertThat(now.texts()).extracting(LoginScreenDigest.Text::text).containsExactly("비밀번호를 입력해 주세요");
-        assertThat(entry.withDialog(now).texts()).singleElement().satisfies(text -> {
-            assertThat(text.text()).isEqualTo("아이디 또는 비밀번호가 맞지 않아요");
-            assertThat(text.dialog()).isTrue();
+        assertThat(entry.withDialog(now).texts()).extracting(LoginScreenDigest.Text::n, LoginScreenDigest.Text::text, LoginScreenDigest.Text::dialog)
+            .containsExactly(tuple(0, "아이디 또는 비밀번호가 맞지 않아요", true), tuple(1, "비밀번호를 입력해 주세요", false));
+    }
+
+
+    @Test
+    @DisplayName("서버가 비밀번호 칸을 비우는 사이에 사이트의 거절 안내가 뜨면 그 안내를 판단에 보인다")
+    void keepsReasonThatArrivesWhileClearing() {
+        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
+            texts = List.of(text("로그인하고 있어요", true));
+            return new Judged(LoginStep.UNKNOWN, screen().form(), call.getArgument(3));
         });
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.CLEAR) {
+                texts = List.of(text("아이디 또는 비밀번호가 맞지 않아요", true));
+            }
+            return Map.of("submitted", true);
+        };
+        LoginEntry entry = shown(CREDENTIALS);
+
+        fill.fill(entry, values());
+
+        assertThat(entry.withDialog(screen().digest()).texts()).extracting(LoginScreenDigest.Text::text)
+            .contains("아이디 또는 비밀번호가 맞지 않아요");
     }
 
 

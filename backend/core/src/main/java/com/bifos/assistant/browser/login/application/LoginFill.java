@@ -542,7 +542,7 @@ public class LoginFill {
             LoginServiceScreen now = read(target, entry, tab);
             service.call(target, BrowserLoginLink.Action.CLEAR, Map.of("tabId", tab.tab(), "purpose", "login", "site", entry.workingSite(), "host",
                 now.digest().host(), "documents", now.documents(), "frameId", frameId));
-            // 비우기를 입력으로 본 사이트가 거절 안내를 지우거나 바꾼다. 판단이 비우기 전 안내를 보게 바뀐 글을 적어 둔다
+            // 비우기를 입력으로 본 사이트가 거절 안내를 지우거나 바꾼다. 판단이 비우기 전 안내를 보게 사라진 글을 적어 둔다
             reread(target, entry, tab).ifPresent(cleared -> entry.cleared(now.digest(), cleared.digest()));
         } catch (RuntimeException ex) {
             log.debug("login fill clear failed cause={}", FailureCause.trace(ex));
