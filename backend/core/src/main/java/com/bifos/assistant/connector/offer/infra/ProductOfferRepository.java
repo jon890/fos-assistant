@@ -27,6 +27,15 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findWaitingDrafts(@Param("userId") Long userId, @Param("status") OfferStatus status);
 
 
+    /** 그 상태의 구매 선택 카드다. 인증이 만료돼 다시 준비하는 카드는 승인 줄이 붙은 채 사람을 기다리므로 {@link #findWaitingDrafts} 와 달리 함께 읽는다. */
+    @Query("select o from ProductOffer o where o.userId = :userId and o.status = :status and o.lastChoice = true and o.sealedCheckoutDraft is not null")
+    List<ProductOffer> findLastChoices(@Param("userId") Long userId, @Param("status") OfferStatus status);
+
+
+    /** 그 시각 뒤에 띄운 그 상태의 수명 안 카드가 있는가. 브라우저 자동 중지가 사람을 기다리는지 볼 때 쓴다. */
+    boolean existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(Long userId, OfferStatus status, Instant now, Instant since);
+
+
     Optional<ProductOffer> findByDedupeKey(String dedupeKey);
 
 

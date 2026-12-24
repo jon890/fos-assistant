@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import "./test-slot.ts";
+import "../shared/test-slot.ts";
 import {
   BROWSER_BUILD_UID,
   accountMemoryLimit,
@@ -100,7 +100,7 @@ test("rootless 인데 unix 소켓이 아니면 시스템 Docker 의 소켓으로
 
 test("브라우저 이미지를 빌드하는 번호는 compose 의 값과 같다", () => {
   const compose = readFileSync(
-    new URL("./compose.yml", import.meta.url),
+    new URL("../compose.yml", import.meta.url),
     "utf-8",
   );
   assert.match(compose, new RegExp(`BROWSER_UID: "${BROWSER_BUILD_UID}"`));
@@ -108,7 +108,7 @@ test("브라우저 이미지를 빌드하는 번호는 compose 의 값과 같다
 
 test("이 값들이 생기기 전에 띄운 맥 슬롯도 내리고 지울 수 있게 compose 가 맥의 값을 기본으로 쓴다", () => {
   const compose = readFileSync(
-    new URL("./compose.yml", import.meta.url),
+    new URL("../compose.yml", import.meta.url),
     "utf-8",
   );
   const mac = dockerHost("mac", { uid: 501, gid: 20 }, "");
