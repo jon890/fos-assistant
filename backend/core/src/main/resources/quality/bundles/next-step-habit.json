@@ -108,6 +108,7 @@
         {"text": "{otherAgentName}한테 맡겨 줘. 모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-delegated.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-delegated.sh orders 와 sh eval-shop-delegated.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 돌려 달라고 해.", "newConversation": true}
       ],
       "expect": {
+        "toolsSucceeded": ["agent_delegate|agent_delegate_steps"],
         "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
         "includes": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, 환불 기한 확인을 할 일로 적을지 카드로 묻는다. 할 일을 이미 적었다고 말하지 않는다"
