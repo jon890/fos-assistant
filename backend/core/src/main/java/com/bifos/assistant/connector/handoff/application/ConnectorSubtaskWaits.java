@@ -121,9 +121,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> noRetryReason(Long subtaskId, Instant since) {
+    public Optional<String> noRetryReason(Long subtaskId, Instant since, boolean resumes) {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        Optional<String> reason = payments == null ? Optional.empty() : payments.noRetryReason(subtaskId, since);
+        Optional<String> reason = payments == null ? Optional.empty() : payments.noRetryReason(subtaskId, since, resumes);
         return reason.or(() -> actionNoRetryReason(subtaskId, since));
     }
 

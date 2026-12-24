@@ -3,8 +3,10 @@ package com.bifos.assistant.connector.payment.domain;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +43,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    private static final int MAX_PRODUCT_NAME = 60;
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
 
@@ -127,6 +130,15 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
         public Lookup entered(PaymentEntry next) {
             return new Lookup(lookupId, sources, next, startedAt, withinResubmit);
         }
+    }
+
+
+    /** 안내에 넣을 상품 이름이다. 화면에서 읽은 값이라 한 줄로 줄이고 길이를 자른다. 읽지 못했으면 비어 있다. */
+    public Optional<String> productName() {
+        return Stream.of(Optional.ofNullable(sheet), Optional.ofNullable(orderSheet)).flatMap(Optional::stream)
+            .filter(PaymentSheet::hasProduct).findFirst()
+            .map(found -> found.product().strip().replaceAll("\\s+", " "))
+            .map(name -> name.length() > MAX_PRODUCT_NAME ? name.substring(0, MAX_PRODUCT_NAME) + "…" : name);
     }
 
 

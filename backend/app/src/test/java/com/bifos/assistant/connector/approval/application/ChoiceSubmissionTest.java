@@ -740,7 +740,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(line), false, true));
         assertThat(reply).contains("결제는 완료됐고 주문 상세만 확인하지 못했다", "agent_report");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("결제완료 내역을 확인했다").doesNotContain("agent_report"));
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).hasValueSatisfying(reason -> assertThat(reason).contains("결제완료 내역을 확인했다").doesNotContain("agent_report"));
         empty(lookup);
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
@@ -762,7 +762,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(1));
         jdbc.update("update delegated_subtask set queued_at = ?, status = 'FAILED' where id = ?",
             Timestamp.from(clock.instant()), subtaskId);
-        assertThat(waits.noRetryReason(subtaskId, clock.instant())).isEmpty();
+        assertThat(waits.noRetryReason(subtaskId, clock.instant(), false)).isEmpty();
         assertThat(views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result())
             .doesNotContain("결제완료", "결제는 완료");
     }
@@ -774,7 +774,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         assertThat(click(order("컵", 0, 18900, false), false)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).as("내역 읽기는 재시도할 수 있다").isEmpty();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).as("내역 읽기는 재시도할 수 있다").isEmpty();
 
         jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
         jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
@@ -852,7 +852,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void doneTodoPreservesPayment() {
         closeTodo(true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).isPresent();
         assertThat(failedResult()).contains("사용자가 결제를 마쳤다고 했다", "다시 구매하지 않는다");
     }
 
@@ -862,7 +862,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void droppedTodoPreservesSubmission() {
         closeTodo(false);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).isPresent();
         assertThat(failedResult()).contains("결제를 제출한 적이 있", "그만", "다시 결제하거나 구매하지 않는다");
     }
 
@@ -1283,7 +1283,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private long unknownNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
-            .filter("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요."::equals).count();
+            .filter(text -> text.endsWith("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.")).count();
     }
 
 
@@ -1366,11 +1366,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("오른 금액을 거절하면 하위 작업을 다시 시도하지 않고, 다시 준비하던 결제는 10분 제한이 닫는다")
     void declinedPriceStopsRetry() {
         waitForRaisedPrice();
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).as("답하기 전").isEmpty();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).as("답하기 전").isEmpty();
 
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
 
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("거절"));
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).hasValueSatisfying(reason -> assertThat(reason).contains("거절"));
         clock.advance(Duration.ofMinutes(11));
         limits.closeOverdue(clock.instant());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
@@ -1383,12 +1383,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).as("받은 금액").isEmpty();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).as("받은 금액").isEmpty();
         assertThat(click(order("컵", 0, 19500, false), false)).isFalse();
 
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
 
-        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH, false)).isPresent();
         assertThat(clicks).hasValue(0);
     }
 

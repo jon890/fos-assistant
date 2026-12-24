@@ -287,7 +287,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      */
     private boolean retryOrFail(Long userId, DelegatedSubtask subtask, Instant now) {
         int max = properties.current().subtaskMaxRetries();
-        if (max > 0 && !views.siteBlocked(subtask) && waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
+        if (max > 0 && !views.siteBlocked(subtask) && waits.noRetryReason(subtask.id(), subtask.queuedAt(), resumeSince(subtask) != null).isEmpty()
             && subtasks.retry(subtask.id(), subtask.updatedAt(), now, max) == 1) {
             log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
             return true;
@@ -425,7 +425,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         int max = properties.current().subtaskMaxRetries();
         Boolean retried = locked(userId, now -> {
             DelegatedSubtask row = subtasks.findById(subtaskId).orElseThrow();
-            return max > 0 && waits.noRetryReason(subtaskId, row.queuedAt()).isEmpty() && subtasks.retry(subtaskId, startedAt, now, max) == 1;
+            return max > 0 && waits.noRetryReason(subtaskId, row.queuedAt(), resumeSince(row) != null).isEmpty() && subtasks.retry(subtaskId, startedAt, now, max) == 1;
         });
         if (Boolean.TRUE.equals(retried)) {
             log.info("시작하지 못한 하위 작업을 다시 줄 세운다 subtaskId={}", subtaskId);

@@ -15,11 +15,14 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -131,72 +134,80 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> noRetryReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, false);
+    public Optional<String> noRetryReason(Long subtaskId, Instant since, boolean resumes) {
+        return paymentReason(subtaskId, since, flow -> flow.phase() != PaymentPhase.LOOKUP
+            || flow.kind() == PaymentKind.ORDER_SHEET && !(resumes && flow.lookup() != null));
     }
 
 
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, true);
+        return paymentReason(subtaskId, since, flow -> true);
     }
 
 
-    private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeLookup) {
-        return choiceReason(subtaskId, since, includeLookup).or(() -> sheetReason(subtaskId, since));
+    /** 결제마다의 까닭을 나중 결제부터 한 줄씩 모두 전한다. */
+    private Optional<String> paymentReason(Long subtaskId, Instant since, Predicate<PaymentFlow> included) {
+        List<Reason> reasons = new ArrayList<>();
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            PaymentFlow flow = codec.open(first).filter(included).orElse(null);
+            if (flow == null) {
+                continue;
+            }
+            Instant at = reasonAt(first, flow);
+            String text = at == null || since != null && at.isBefore(since) ? null : reasonText(flow);
+            if (text != null) {
+                reasons.add(new Reason(at, flow.productName().orElse(null), text));
+            }
+        }
+        if (reasons.isEmpty()) {
+            return Optional.empty();
+        }
+        boolean several = reasons.size() > 1;
+        return Optional.of(reasons.stream().sorted(Comparator.comparing(Reason::at).reversed()).map(reason -> reason.line(several))
+            .collect(Collectors.joining("\n")));
+    }
+
+
+    /** 이번 지시의 결제인지 볼 시각이다. 마지막 선택은 제출한 때, 주문서는 마지막으로 응답이 있었던 때다. 그런 적이 없으면 null 이다. */
+    private Instant reasonAt(ConnectorAction first, PaymentFlow flow) {
+        return switch (flow.kind()) {
+            case LAST_CHOICE -> flow.choice() == null ? null : flow.choice().current().sentAt();
+            case ORDER_SHEET -> Stream.concat(Stream.ofNullable(flow.stoppedAt()),
+                actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentFlows::answered).map(row -> row.handoff().closedAt()))
+                .max(Comparator.naturalOrder()).orElse(null);
+            case AUTH -> null;
+        };
     }
 
 
     /**
-     * 사람이 이번 지시에서 마치거나 그만둔 주문서 결제를 자동으로 다시 하지 않는 까닭이다. 다시 하면 새 주문서를 넘겨 같은 주문을 두 번 결제할 수 있다(스펙 DECISION4). 사람이
-     * 고쳐 다시 시키면 줄 선 시각이 응답보다 뒤라 걸리지 않는다.
+     * 사람이 이번 지시에서 제출하거나 마치거나 그만둔 결제를 다시 하지 않는 까닭이다. 다시 하면 같은 주문을 두 번 결제할 수 있다(스펙 DECISION4). 사람이 고쳐 다시 시키면 줄 선
+     * 시각이 더 뒤라 걸리지 않는다. 주문서 화면은 시간 제한으로 서버가 닫기도 해 누가 닫았는지 적지 않는다.
      */
-    private Optional<String> sheetReason(Long subtaskId, Instant since) {
-        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
-            PaymentFlow flow = codec.open(first).filter(found -> found.kind() == PaymentKind.ORDER_SHEET).orElse(null);
-            if (flow == null || !answeredSince(first, flow, since)) {
-                continue;
-            }
-            String reason = switch (flow.phase()) {
-                case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
-                case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
-                case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-                case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-                case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
-                default -> null;
-            };
-            if (reason != null) {
-                return Optional.of(reason);
-            }
+    private static String reasonText(PaymentFlow flow) {
+        boolean submitted = flow.kind() == PaymentKind.LAST_CHOICE;
+        return switch (flow.phase()) {
+            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
+            case UNKNOWN -> submitted ? "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다."
+                : "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case STOPPED -> submitted ? "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다."
+                : "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
+            case LOOKUP -> submitted ? "결제를 제출했고 결과를 확인하지 못했다. 내역 확인만 이어 간다. 다시 구매하지 않는다."
+                : "결제 화면이 닫혔고 결제 결과를 아직 확인하지 못했다. 내역 확인만 이어 간다. 다시 구매하지 않는다.";
+            default -> null;
+        };
+    }
+
+
+    private record Reason(Instant at, String product, String text) {
+
+        private String line(boolean several) {
+            return (product != null ? "「" + product + "」: " : several ? "상품 이름을 읽지 못한 결제: " : "") + text;
         }
-        return Optional.empty();
-    }
-
-
-    private boolean answeredSince(ConnectorAction first, PaymentFlow flow, Instant since) {
-        return Stream.concat(Stream.ofNullable(flow.stoppedAt()),
-            actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentFlows::answered).map(row -> row.handoff().closedAt()))
-            .anyMatch(at -> since == null || !at.isBefore(since));
-    }
-
-
-    private Optional<String> choiceReason(Long subtaskId, Instant since, boolean includeLookup) {
-        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
-            .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && flow.choice() != null)
-            .filter(flow -> flow.choice().current().sentAt() != null
-                && (since == null || !flow.choice().current().sentAt().isBefore(since)))
-            // 한 지시에서 다시 제출했으면 나중 결제의 사실을 먼저 전한다
-            .sorted(Comparator.comparing((PaymentFlow flow) -> flow.choice().current().sentAt()).reversed())
-            .map(flow -> switch (flow.phase()) {
-                case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
-                case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-                case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
-                case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-                case STOPPED -> "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다.";
-                case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 내역 확인만 이어 간다. 다시 구매하지 않는다." : null;
-                default -> null;
-            }).filter(Objects::nonNull).findFirst();
     }
 
 
