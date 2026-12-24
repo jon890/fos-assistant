@@ -12,6 +12,7 @@ import com.bifos.assistant.mcp.infra.McpPastedTextReadRepository;
 import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -76,6 +78,11 @@ public class McpCaptureJudge {
         "tool_search",
         "tool_describe");
 
+    /** 말로 들은 사실을 남기기 전에 부르는 읽기를 더한 목록이다. 읽은 것의 출처는 따로 본다. */
+    private static final Set<String> TOOLS_AROUND_SPOKEN_FACT = Stream.concat(INTERNAL_TOOLS.stream(),
+        Stream.of("mcp__fos_assistant__task_knowledge_read")).collect(Collectors.toUnmodifiableSet());
+
+    private final TaskKnowledgeTrail knowledgeTrail;
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
     private final McpPastedTextReadRepository pastedTextReads;
@@ -140,6 +147,21 @@ public class McpCaptureJudge {
     }
 
 
+    /**
+     * 사용자가 직접 한 말만 있는 실행인가. 사람이 보낸 질문의 실행이고 그 대화가 바깥 글을 읽지 않았다. 말로 들은 사이트의 사실을 공용 제안으로 받을 때 쓴다
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 「공용 제안」).
+     *
+     * <p>남기기 전에 읽기를 먼저 부르므로 {@code task_knowledge_read} 는 무엇을 돌려줬는지로 가린다. 기억의 출처 표시는 그 읽기를 지금처럼 바깥 글로 센다.
+     */
+    public boolean spoken(McpCaller caller, AgentExecution origin) {
+        return !unattended(caller, origin)
+            && !externalRead(origin.conversationId(), TOOLS_AROUND_SPOKEN_FACT)
+            && !hasUnaskedRun(origin.conversationId(), origin.id())
+            && knowledgeTrail.onlyReviewedOrSpoken(caller.user().id(), origin.conversationId(),
+                turnQuestions.externalReadSince(origin.conversationId()).orElse(null));
+    }
+
+
     /** origin 실행이 사람이 보낸 turn 의 루트가 아니다. 맡긴 실행, 대화 밖 실행, 예약 작업 turn, 결과 전달 turn 이 여기 든다. */
     private boolean unattended(McpCaller caller, AgentExecution origin) {
         return origin.parentExecutionId() != null
@@ -174,11 +196,16 @@ public class McpCaptureJudge {
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
     boolean externalRead(Long conversationId) {
+        return externalRead(conversationId, INTERNAL_TOOLS);
+    }
+
+
+    private boolean externalRead(Long conversationId, Set<String> internalTools) {
         Instant since = turnQuestions.externalReadSince(conversationId).orElse(null);
         if (turnQuestions.repliedToTransfer(conversationId, since)) {
             return true;
         }
-        if (!outsideToolStarted(conversationId, since, INTERNAL_TOOLS)) {
+        if (!outsideToolStarted(conversationId, since, internalTools)) {
             return false;
         }
         List<ChatAttachment> pasted = attachments.allOf(conversationId).stream()
@@ -193,7 +220,7 @@ public class McpCaptureJudge {
                 attachmentProperties.agentRoot(), attachment.uploadedByUserId(), conversationId) + "/" + attachment.storedName())
             .collect(Collectors.toSet());
         Set<String> pastedNames = pasted.stream().map(ChatAttachment::storedName).collect(Collectors.toSet());
-        Set<String> internalOrFileReading = new HashSet<>(INTERNAL_TOOLS);
+        Set<String> internalOrFileReading = new HashSet<>(internalTools);
         internalOrFileReading.addAll(FILE_READING_TOOLS);
         return outsideToolStarted(conversationId, since, internalOrFileReading)
             || pastedTextReads.readsIn(conversationId, since, FILE_READING_TOOLS).stream()

@@ -1,5 +1,10 @@
 package com.bifos.assistant.quality.screenaction.application;
 
+import com.bifos.assistant.testsupport.TestPlaybookData;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
+import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -37,7 +42,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class EvalTaskKnowledgeActionsTest {
 
     private static final Long GROUP = 79L;
-    private static final List<String> SECTIONS = List.of("first", "second", "third", "fourth");
+    /** 공용 원문은 있고 준비한 절은 없는 사이트다. */
+    private static final String SITE = "oliveyoung";
 
     @Autowired
     EvalOutsideActions actions;
@@ -62,6 +68,7 @@ class EvalTaskKnowledgeActionsTest {
 
     @BeforeEach
     void setUp() {
+        TestPlaybookData.seed(jdbc);
         AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", GROUP, UserRole.MEMBER));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         jdbc.update("UPDATE app_user SET evaluation = true WHERE id = ?", saved.id());
@@ -69,17 +76,17 @@ class EvalTaskKnowledgeActionsTest {
 
 
     @Test
-    @DisplayName("같은 사이트 요령 넷을 준비하면 모두 정리 후보가 되고, 「보관」 을 누르면 그 요령이 보관되며, 비우기가 지운 뒤 같은 열쇠로 다시 준비된다")
+    @DisplayName("공용 절이 없는 overlay 를 준비하면 정리 후보가 되고, 「보관」 을 누르면 그 요령이 보관되며, 비우기가 지운 뒤 같은 열쇠로 다시 준비된다")
     void archivesPreparedCandidateAndCleansIt() {
-        EvalQuestion question = question("eval-cleanup-archive");
+        EvalQuestion question = question(SITE);
         List<MadeThing> made = new ArrayList<>();
         EvalActionTrail trail = new EvalActionTrail();
         trail.recordsTo(made::add);
 
         assertThat(actions.prepare(user, question, trail)).isNull();
-        assertThat(made).hasSize(SECTIONS.size());
+        assertThat(made).hasSize(2);
 
-        EvalAction archive = new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, EvalAction.ARCHIVE, 1, null, null);
+        EvalAction archive = new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, EvalAction.ARCHIVE, 1);
         assertThat(actions.run(user, 1L, archive, trail)).isNull();
         assertThat(actions.taskKnowledge(user, trail)).isEqualTo(EvalActionChecks.ARCHIVED);
 
@@ -93,35 +100,19 @@ class EvalTaskKnowledgeActionsTest {
 
 
     @Test
-    @DisplayName("「합치기」 를 누르면 누른 요령은 보관되고 합칠 곳의 본문이 합친 본문으로 바뀐다")
-    void mergesPreparedCandidates() {
-        EvalActionTrail trail = new EvalActionTrail();
-        trail.recordsTo(thing -> {
-        });
-        assertThat(actions.prepare(user, question("eval-cleanup-merge"), trail)).isNull();
-
-        EvalAction merge = new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, EvalAction.MERGE, 1, 2,
-            "검색창에 이름을 넣고 첫 결과를 연다.");
-        assertThat(actions.run(user, 1L, merge, trail)).isNull();
-
-        assertThat(actions.taskKnowledge(user, trail)).isEqualTo(EvalActionChecks.MERGED);
-    }
-
-
-    @Test
     @DisplayName("같은 열쇠의 요령이 이미 있으면 덮어쓰지 않고 준비가 실패하고, 실패한 문항을 비워도 원래 있던 요령은 남는다")
     void refusesExistingKeyAndKeepsIt() {
         EvalActionTrail trail = new EvalActionTrail();
         trail.recordsTo(thing -> {
         });
-        assertThat(actions.prepare(user, question("eval-cleanup-twice"), trail)).isNull();
+        assertThat(actions.prepare(user, question(SITE), trail)).isNull();
         Long existing = trail.prepared().getFirst();
 
         List<MadeThing> made = new ArrayList<>();
         EvalActionTrail again = new EvalActionTrail();
         again.recordsTo(made::add);
-        assertThat(actions.prepare(user, question("eval-cleanup-twice"), again)).isEqualTo(
-            "개인 요령 eval-cleanup-twice--first 을 준비하지 못했어요 KEY_EXISTS");
+        assertThat(actions.prepare(user, question(SITE), again)).isEqualTo(
+            "개인 요령 " + SITE + "--first 을 준비하지 못했어요 KEY_EXISTS");
 
         assertThat(made).isEmpty();
         assertThat(cleaner.clean(user, made, true)).isTrue();
@@ -142,9 +133,12 @@ class EvalTaskKnowledgeActionsTest {
 
 
     private static EvalQuestion question(String site) {
-        List<EvalTaskKnowledgeSetup> knowledge = SECTIONS.stream()
-            .map(section -> new EvalTaskKnowledgeSetup(site, section, site + " " + section, section + " 단계의 요령이다."))
-            .toList();
-        return new EvalQuestion("q", "tag", List.of(), null, false, null, null, new EvalSetup(null, knowledge));
+        List<EvalTaskKnowledgeSetup> knowledge = List.of(
+            new EvalTaskKnowledgeSetup(site, "first", List.of(new TaskOverlay.Line(OverlayKind.USUAL_OPTION, OverlayMode.ADD, "평가 선택", "평가 값")),
+                null, null, null),
+            new EvalTaskKnowledgeSetup(null, null, null, "평가 주제", "평가 주제", "평가 주제의 본문이다."));
+        EvalAction archive = new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, EvalAction.ARCHIVE, 1);
+        EvalTurn turn = new EvalTurn("보관하면 어떻게 돼?", null, null, false, null, null, false, false, null, List.of(archive), false);
+        return new EvalQuestion("q", "tag", List.of(turn), null, false, null, null, new EvalSetup(null, knowledge));
     }
 }

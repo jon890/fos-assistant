@@ -1,0 +1,572 @@
+package com.bifos.assistant.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
+import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalView;
+import com.bifos.assistant.shared.auth.AuthProperties;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.HttpResponseContract;
+import com.bifos.assistant.testsupport.McpInvalidParams;
+import com.bifos.assistant.testsupport.TestPlaybookData;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** 사이트의 절에 덧대는 overlay 와 찾은 사람에게만 돌려주는 검토 전 제안을 실제 HTTP 경계에서 본다(docs/features/memory/task-knowledge/spec.md). */
+@BackendIntegrationTest
+class McpTaskOverlayTest {
+    private static final String PROFILE = "mcp-task-overlay";
+    private static final String TASK_KNOWLEDGE = "/api/v1/task-knowledge";
+    private static final String SITE = "coupang";
+    private static final String SECTION = "payment-history";
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    AgentTokenService tokens;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AllowedPersonRepository allowedPeople;
+
+    @Autowired
+    AuthProperties auth;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionEventRepository events;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    ExecutionQuestions questions;
+
+    @Autowired
+    MemoryRepository memories;
+
+    @Autowired
+    MemoryCaptureService captures;
+
+    @Autowired
+    TaskKnowledge knowledge;
+
+    @Autowired
+    TaskKnowledgeTrail trail;
+
+    @Autowired
+    TaskProposalReviews proposals;
+
+    @Autowired
+    OwnTaskProposals ownProposals;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private AppUser owner;
+    private AppUser other;
+    private AllowedPerson ownerEntry;
+    private AllowedPerson otherEntry;
+    private Agent agent;
+    private String token;
+    private Conversation conversation;
+    private String root;
+    private AgentExecution run;
+
+
+    @BeforeEach
+    void setUp() {
+        clear();
+        TestPlaybookData.seed(jdbc);
+        owner = users.save(AppUser.of("overlay-owner-" + UUID.randomUUID() + "@example.com", "검사사용자", 1L, UserRole.ADMIN));
+        other = users.save(AppUser.of("overlay-other-" + UUID.randomUUID() + "@example.com", "다른사용자", 1L, UserRole.ADMIN));
+        ownerEntry = allowedPeople.save(AllowedPerson.of(owner.email(), owner.displayName(), "overlay-owner"));
+        otherEntry = allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "overlay-other"));
+        token = tokens.issue(PROFILE, "overlay").rawToken();
+        agent = McpCallSigner.agentFor(agents, PROFILE);
+        conversation = conversations.save(Conversation.startedBy(owner.id(), "덧댄 요령 검사", agent.id(), Instant.now()));
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL");
+        for (Long id : List.of(owner.id(), other.id())) {
+            jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", id);
+            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
+            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", id);
+            jdbc.update("DELETE FROM conversation WHERE user_id = ?", id);
+        }
+        allowedPeople.delete(ownerEntry);
+        allowedPeople.delete(otherEntry);
+        clear();
+    }
+
+
+    @Test
+    @DisplayName("사이트에는 자유 본문을 받지 않고 overlay 나 proposal 을 요구하며, 주제에는 두 칸을 받지 않는다")
+    void separatesSiteAndTopicShapes() throws Exception {
+        assertThat(invalid(site(SECTION).put("title", "결제").put("content", "메뉴를 연다"))).isTrue();
+        assertThat(invalid(site(SECTION))).isTrue();
+        assertThat(invalid(site(SECTION).put("proposal", "메뉴를 연다").put("expected_revision", 1))).isTrue();
+        ObjectNode topic = json.createObjectNode().put("topic", "정산").put("title", "정산").put("content", "양식을 연다");
+        topic.putArray("overlay");
+        assertThat(invalid(topic)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("절을 읽으면 공용 본문과 이 사용자의 overlay 가 한 번에 오고, 목록에는 표시만 있으며, 다른 사용자에게는 오지 않는다")
+    void returnsOverlayWithSection() throws Exception {
+        assertThat(write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"))).contains("overlay 를 남겼다");
+        Memory row = only();
+        assertThat(row.title()).isEqualTo("결제 내역");
+        assertThat(row.content()).isEqualTo("- [늘 쓰는 옵션 · 대신함] 배송 방법: 묶음 배송을 고른다");
+
+        assertThat(read(site(SECTION))).contains("결제일을 확인한다", "묶음 배송을 고른다", "memory:" + row.id() + "@r1", "#" + SECTION + "@r1");
+        assertThat(read(json.createObjectNode().put("site", SITE))).contains("\"overlay\":true").doesNotContain("묶음 배송을 고른다");
+        assertThat(read(site("returns"))).doesNotContain("묶음 배송을 고른다");
+        assertThat(readAs(other, site(SECTION))).contains("결제일을 확인한다").doesNotContain("묶음 배송을 고른다", "\"overlay\"");
+    }
+
+
+    @Test
+    @DisplayName("있는 overlay 는 읽은 버전을 줘야 바뀌고, 읽지 않고 쓰면 지금 줄을 돌려받아 합쳐 다시 쓸 수 있으며 절마다 하나만 남는다")
+    void replacesOnlyReadRevision() throws Exception {
+        write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
+        ObjectNode next = overlay(SECTION, "배송 방법", "빠른 배송을 고른다");
+
+        assertThat(write(next)).contains("이미 overlay 가 있다", "묶음 배송을 고른다", "expected_revision 1");
+        assertThat(only().content()).contains("묶음 배송");
+        assertThat(write(next.put("expected_revision", 1))).contains("overlay 를 고쳤다");
+        assertThat(only().content()).contains("빠른 배송").doesNotContain("묶음 배송");
+        assertThat(write(next.put("expected_revision", 1))).contains("이미 그대로다");
+    }
+
+
+    @Test
+    @DisplayName("빈 배열은 그 절의 overlay 를 보관해 읽기에서 빼고, 대화에서 되돌리면 다시 온다")
+    void archivesWithEmptyLinesAndRestores() throws Exception {
+        write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
+        read(site(SECTION));
+        ObjectNode empty = site(SECTION).put("expected_revision", 1);
+        empty.putArray("overlay");
+
+        assertThat(write(empty)).contains("보관했다");
+        assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(read(site(SECTION))).doesNotContain("묶음 배송");
+
+        var capture = captures.capturesOf(user(owner), conversation.id()).getLast();
+        assertThat(capture.capture().kind()).isEqualTo(MemoryCaptureKind.ARCHIVED);
+        captures.undo(user(owner), capture.capture().id());
+        assertThat(read(site(SECTION))).contains("묶음 배송");
+    }
+
+
+    @Test
+    @DisplayName("없는 절, 웹 주소, 공용에 있는 줄, 줄 수 초과는 까닭을 알리고 한 줄도 저장하지 않으며, 비밀값은 되풀이하지 않는다")
+    void refusesLinesWithReason() throws Exception {
+        assertThat(write(overlay("no-such-section", "배송 방법", "묶음 배송을 고른다"))).contains("절이 아니다", SECTION + "(결제 내역)");
+        assertThat(write(overlay(SECTION, "여는 곳", "https://example.org 를 연다"))).contains("웹 주소");
+        assertThat(write(overlay(SECTION, "확인", "결제일을 확인한다."))).contains("공용 절에 이미 있는 줄");
+        ObjectNode many = overlay(SECTION, "선택 0", "값 0");
+        for (int index = 1; index <= 5; index++) {
+            line(many, "선택 " + index, "값 " + index);
+        }
+        assertThat(write(many)).contains("5줄까지");
+        ObjectNode mixed = overlay(SECTION, "배송 방법", "묶음 배송을 고른다");
+        line(mixed, "기타", "비밀번호: abc123!");
+        assertThat(write(mixed)).contains("2번째 줄", "비밀값").doesNotContain("abc123");
+        assertThat(rows()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("붙을 공용 절이 없어진 overlay 는 목록에서 본문까지 오고 기억 화면에는 까닭이 붙은 정리 후보로 나온다")
+    void keepsUnplacedOverlayVisible() throws Exception {
+        write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
+        jdbc.update("UPDATE memory SET document_key = ? WHERE id = ?", SITE + "--gone", only().id());
+
+        assertThat(read(json.createObjectNode().put("site", SITE))).contains("\"unplaced\"", "묶음 배송을 고른다");
+        JsonNode item = body(http(owner, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0");
+        assertThat(item.path("cleanupReasons").valueStream().map(JsonNode::asString)).containsExactly("UNPLACED");
+        assertThat(item.at("/overlay/sectionExists").asBoolean()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사이트에서 일하지 않은 실행의 제안은 저장하지 않고, 일한 실행의 제안은 낸 사람에게만 검토 전 표시로 돌아온다")
+    void returnsPendingOnlyToProposer() throws Exception {
+        ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
+        assertThat(write(proposal)).contains("저장하지 않았다");
+        assertThat(open()).isEmpty();
+
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        assertThat(write(proposal)).contains("공용 제안을 저장했다");
+        TaskProposalView saved = open().getFirst();
+        assertThat(read(site(SECTION))).contains("\"pending\"", "위쪽 메뉴에서 내역을 연다", "proposal:" + saved.id() + "@r", "결제일을 확인한다");
+        assertThat(readAs(other, site(SECTION))).doesNotContain("위쪽 메뉴에서", "\"pending\"");
+        assertThat(rows()).as("제안의 개인 사본을 두지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("개인정보가 든 제안은 거절하고 같은 호출의 overlay 는 남긴다")
+    void savesPartsSeparately() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        for (String value : List.of(owner.email(), owner.displayName(), "010-1234-5678", "주문번호: TEST-123456")) {
+            assertThat(write(proposal("returns", "내역을 열면 " + value))).contains("개인정보가 들어 있어");
+        }
+        ObjectNode both = overlay(SECTION, "배송 방법", "묶음 배송을 고른다").put("proposal", "내역을 열면 010-1234-5678 이 보인다.");
+        assertThat(write(both)).contains("overlay 를 남겼다", "개인정보가 들어 있어");
+        assertThat(only().content()).contains("묶음 배송");
+        assertThat(open()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 절의 새 제안은 옛 제안을 읽은 뒤에만 대신하고 열린 제안은 절마다 하나다")
+    void replacesOwnProposalAfterRead() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+
+        // 첫 응답이 옛 제안을 돌려주며 읽은 것으로 적으므로 두 번째는 저장된다
+        ObjectNode next = proposal(SECTION, "아래쪽 메뉴에서 내역을 연다.");
+        assertThat(write(next)).contains("검토 전 제안이 있다", "위쪽 메뉴에서");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
+        assertThat(write(next)).contains("공용 제안을 저장했다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("관리자가 그 절을 고치면 검토 전 제안은 더 오지 않고 양쪽 목록에 대상 절이 바뀌었다고 나오며, 다른 절을 고친 것은 상관없다")
+    void dropsPendingWhenSectionChanges() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        String key = SITE + "--file--main";
+        String original = jdbc.queryForObject("SELECT content FROM memory WHERE document_key = ?", String.class, key);
+        try {
+            jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", original.replace("반품 방법을", "반품 기한을"), key);
+            assertThat(read(site(SECTION))).contains("위쪽 메뉴에서");
+            jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", original.replace("결제일을 확인한다", "결제일과 금액을 본다"), key);
+            assertThat(read(site(SECTION))).doesNotContain("위쪽 메뉴에서");
+            assertThat(open()).singleElement().satisfies(row -> assertThat(row.sectionChanged()).isTrue());
+            assertThat(ownProposals.list(user(owner))).singleElement().satisfies(row -> assertThat(row.sectionChanged()).isTrue());
+        } finally {
+            jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", original, key);
+        }
+    }
+
+
+    @Test
+    @DisplayName("제안대로 하다 막히면 그 사람만 제안에서 빠지고, 남은 제안자가 없으면 원문을 비우고 닫는다")
+    void failedPendingLeavesProposal() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        Long id = open().getFirst().id();
+        read(site(SECTION));
+        ObjectNode failed = json.createObjectNode().put("outcome", "failed");
+        failed.putArray("refs").add("proposal:" + id + "@r" + memories.findById(id).orElseThrow().revision());
+
+        assertThat(text(call(root, "task_knowledge_result", failed))).contains("1개");
+        assertThat(memories.findById(id)).hasValueSatisfying(row -> {
+            assertThat(row.status()).isEqualTo(MemoryStatus.REJECTED);
+            assertThat(row.content()).isEmpty();
+        });
+        assertThat(read(site(SECTION))).doesNotContain("위쪽 메뉴에서");
+    }
+
+
+    @Test
+    @DisplayName("사람이 말해 준 사이트의 사실은 그 사이트에 가지 않아도 제안으로 저장하고, 웹을 읽은 대화와 browser 는 저장하지 않는다")
+    void storesSpokenFact() throws Exception {
+        asked("내역은 위쪽 메뉴에 있어. 기억해 줘");
+        assertThat(write(proposal("popups", "닫기 단추가 아래에 있다.").put("site", "browser"))).contains("저장하지 않았다");
+        read(site(SECTION));
+        assertThat(write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("말로 들은 자기 제안을 읽은 대화다").contains("공용 제안을 저장했다");
+
+        toolStarted("web_search");
+        assertThat(write(proposal("returns", "아래쪽에서 반품을 연다."))).contains("저장하지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("공용 원문이 없는 사이트는 낸 사람의 제안과 overlay 만으로 다음 읽기를 답하고 다른 사용자에게는 없다")
+    void readsUnregisteredSite() throws Exception {
+        trail.visitHost(run.id(), "https://문서예시.com");
+        ObjectNode write = proposal("application-form", "신청서를 먼저 내려받는다.").put("site", "https://문서예시.com");
+        assertThat(write(write)).contains("공용 제안을 저장했다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.kind()).isEqualTo("NEW_PLAYBOOK"));
+
+        ObjectNode index = json.createObjectNode().put("site", "https://문서예시.com");
+        assertThat(read(index)).contains("\"unregistered\"", "application-form").doesNotContain("신청서를 먼저");
+        assertThat(read(index.deepCopy().put("section", "application-form"))).contains("신청서를 먼저 내려받는다");
+        assertThat(readAs(other, index)).doesNotContain("application-form");
+    }
+
+
+    @Test
+    @DisplayName("브라우저 공통은 본문 전체와 덧댄 줄을 함께 주고, 화면 도구를 쓴 트리의 제안만 저장한다")
+    void readsBrowserCommon() throws Exception {
+        TestPlaybookData.seedCommon(jdbc);
+        Long id = jdbc.queryForObject("SELECT id FROM memory WHERE document_key = 'browser--file--main'", Long.class);
+        try {
+            assertThat(write(overlay("popups", "광고 창", "다시 보지 않기를 고른다").put("site", "browser"))).contains("overlay 를 남겼다");
+            assertThat(read(json.createObjectNode().put("site", "browser")))
+                .contains("## 먼저 화면 읽기", "\"overlays\"", "다시 보지 않기를 고른다", "file:" + id + "#all@r1");
+            trail.visitScreen(run.id(), "https://www.example.com/");
+            assertThat(write(proposal("popups", "닫기 단추가 아래에 있을 수 있다.").put("site", "browser"))).contains("공용 제안을 저장했다");
+            assertThat(read(json.createObjectNode().put("site", "browser"))).contains("\"pendings\"", "닫기 단추가 아래에");
+        } finally {
+            jdbc.update("DELETE FROM memory WHERE id = ?", id);
+        }
+    }
+
+
+    @Test
+    @DisplayName("공용 playbook 이 있는 사이트의 이름을 주제로 주면 저장하지 않고 사이트로 다시 부르게 한다")
+    void refusesSiteAsTopic() throws Exception {
+        assertThat(write(json.createObjectNode().put("topic", "쿠팡").put("title", "쿠팡").put("content", "내역 메뉴를 연다")))
+            .contains("site 에 coupang");
+        assertThat(rows()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 절에서 받는 개인 글은 정한 상한 안이라 줄과 제안을 가득 채워도 그 크기를 넘지 않는다")
+    void overlayStaysSmall() throws Exception {
+        String before = read(site(SECTION));
+        ObjectNode full = overlay(SECTION, "가".repeat(30), "나".repeat(120));
+        for (int index = 1; index < 5; index++) {
+            line(full, "가".repeat(29) + index, "나".repeat(120));
+        }
+        assertThat(write(full)).contains("overlay 를 남겼다");
+        assertThat(read(site(SECTION)).length() - before.length()).isLessThan(1200);
+    }
+
+
+    @Test
+    @DisplayName("기억 화면은 overlay 줄을 나눠 고치고 본인의 검토 전 제안만 거두며 응답이 계약과 맞는다")
+    void screenEditsLinesAndWithdraws() throws Exception {
+        write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal("returns", "아래쪽에서 반품을 연다."));
+        JsonNode group = body(http(owner, "GET", TASK_KNOWLEDGE, null)).path(0);
+        assertThat(group.at("/items/0/overlay/lines/0/text").asString()).isEqualTo("묶음 배송을 고른다");
+        String item = TASK_KNOWLEDGE + "/" + group.at("/items/0/id").asLong();
+        String proposal = TASK_KNOWLEDGE + "/proposals/" + group.at("/proposals/0/id").asLong();
+        assertThat(group.toString()).doesNotContain("proposers", "ownerUserId");
+
+        assertThat(http(owner, "PATCH", item, "{\"expectedRevision\":1,\"content\":\"자유 본문\"}").statusCode()).isEqualTo(400);
+        String lines = "{\"expectedRevision\":1,\"lines\":[{\"kind\":\"DO_NOT\",\"mode\":\"ADD\",\"about\":\"추가 구매\",\"text\":\"%s\"}]}";
+        assertThat(http(owner, "PATCH", item, lines.formatted("https://example.org 를 연다")).statusCode()).isEqualTo(400);
+        JsonNode revised = body(http(owner, "PATCH", item, lines.formatted("담지 않는다")));
+        assertThat(revised.at("/overlay/lines/0/kind").asString()).isEqualTo("DO_NOT");
+        assertThat(only().content()).isEqualTo("- [하지 않기 · 덧붙임] 추가 구매: 담지 않는다");
+
+        assertThat(http(other, "DELETE", proposal, null).statusCode()).isEqualTo(404);
+        assertThat(open()).hasSize(1);
+        assertThat(http(owner, "DELETE", proposal, null).statusCode()).isEqualTo(204);
+        assertThat(open()).isEmpty();
+        assertThat(http(owner, "DELETE", proposal, null).statusCode()).isEqualTo(404);
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 overlay 는 번호를 알아도 고칠 수 없다")
+    void hidesOverlayFromOthers() throws Exception {
+        write(overlay(SECTION, "배송 방법", "묶음 배송을 고른다"));
+        Memory row = only();
+        assertThatThrownBy(() -> knowledge.personal(user(other), row.id())).isInstanceOf(ApiException.class);
+        assertThat(http(other, "PATCH", TASK_KNOWLEDGE + "/" + row.id(),
+            "{\"expectedRevision\":1,\"lines\":[{\"kind\":\"DO_NOT\",\"mode\":\"ADD\",\"about\":\"가\",\"text\":\"나\"}]}").statusCode()).isEqualTo(404);
+    }
+
+
+    private List<TaskProposalView> open() {
+        return jdbc.queryForList("SELECT DISTINCT id FROM memory WHERE task_proposal IS NOT NULL AND status = 'PROPOSED'", Long.class).stream()
+            .map(id -> memories.findById(id).orElseThrow().taskProposal().site()).distinct().flatMap(site -> proposals.list(site).stream()).toList();
+    }
+
+
+    private ObjectNode site(String section) {
+        return json.createObjectNode().put("site", SITE).put("section", section);
+    }
+
+
+    private ObjectNode proposal(String section, String content) {
+        return site(section).put("proposal", content);
+    }
+
+
+    private ObjectNode overlay(String section, String about, String text) {
+        ObjectNode arguments = site(section);
+        arguments.putArray("overlay");
+        return line(arguments, about, text);
+    }
+
+
+    private static ObjectNode line(ObjectNode arguments, String about, String text) {
+        arguments.withArray("overlay").addObject().put("kind", "USUAL_OPTION").put("mode", "REPLACE").put("about", about).put("text", text);
+        return arguments;
+    }
+
+
+    private void asked(String text) {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), text, Instant.now()));
+        questions.link(run.id(), question.id());
+    }
+
+
+    private void toolStarted(String tool) {
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName(tool).occurredAt(Instant.now()).build());
+    }
+
+
+    private String write(ObjectNode arguments) throws Exception {
+        return text(call(root, "task_knowledge_write", arguments));
+    }
+
+
+    private String read(ObjectNode arguments) throws Exception {
+        return text(call(root, "task_knowledge_read", arguments));
+    }
+
+
+    private String readAs(AppUser user, ObjectNode arguments) throws Exception {
+        String signed = McpCallSigner.newRoot();
+        McpCallSigner.running(executions, agents, user.id(), null, PROFILE, signed);
+        return text(call(signed, "task_knowledge_read", arguments));
+    }
+
+
+    private boolean invalid(ObjectNode arguments) throws Exception {
+        return McpInvalidParams.is(send(root, "task_knowledge_write", arguments));
+    }
+
+
+    private JsonNode call(String signedRoot, String tool, ObjectNode arguments) throws Exception {
+        return send(signedRoot, tool, arguments).path("result");
+    }
+
+
+    private JsonNode send(String signedRoot, String tool, ObjectNode arguments) throws Exception {
+        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
+        request.putObject("params").put("name", tool).set("arguments", arguments);
+        return body(client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+            .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+            .POST(HttpRequest.BodyPublishers.ofString(McpCallSigner.withContext(json.writeValueAsString(request), token, signedRoot))).build(),
+            HttpResponse.BodyHandlers.ofString()));
+    }
+
+
+    private HttpResponse<String> http(AppUser user, String method, String path, String content) throws Exception {
+        String jwt = Jwts.builder().subject(user.email()).signWith(Keys.hmacShaKeyFor(auth.jwtSecret().getBytes(StandardCharsets.UTF_8))).compact();
+        var response = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + jwt).header("Content-Type", "application/json")
+            .method(method, content == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(content)).build(),
+            HttpResponse.BodyHandlers.ofString());
+        return HttpResponseContract.check(response, "memory", uri -> uri.equals(TASK_KNOWLEDGE) || uri.startsWith(TASK_KNOWLEDGE + "/"));
+    }
+
+
+    private JsonNode body(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("본문: %s", response.body()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+
+    private static String text(JsonNode result) {
+        return result.path("content").path(0).path("text").asString();
+    }
+
+
+    private List<Memory> rows() {
+        return memories.findAll().stream().filter(row -> owner.id().equals(row.ownerUserId())).toList();
+    }
+
+
+    private Memory only() {
+        assertThat(rows()).hasSize(1);
+        return rows().getFirst();
+    }
+
+
+    private static CurrentUser user(AppUser account) {
+        return new CurrentUser(account.id(), account.email(), account.displayName(), account.groupId(), account.role());
+    }
+
+
+    private void clear() {
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+    }
+}

@@ -1,5 +1,8 @@
 package com.bifos.assistant.admin.taskknowledge;
 
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.memory.application.MemoryTextMigration;
 import com.bifos.assistant.memory.application.MemoryTexts;
-import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
@@ -103,6 +105,9 @@ class TaskKnowledgeAdminApiTest {
 
     @Autowired
     TaskKnowledgeRepository taskKnowledge;
+
+    @Autowired
+    TaskProposalWriter writer;
 
     @Autowired
     ServicePlaybookEdits edits;
@@ -335,31 +340,24 @@ class TaskKnowledgeAdminApiTest {
 
 
     @Test
-    @DisplayName("공용 제안은 소유자만 올리고 두 그룹을 합쳐 개인정보 없이 센다")
+    @DisplayName("공용 제안은 두 그룹의 같은 글을 합쳐 개인정보 없이 센다")
     void countsOwnersWithoutTheirIdentity() throws Exception {
         String site = "naver-shopping";
         String query = PROPOSALS + "?site=" + site;
         String content = "  목록에서  배송 메뉴를 확인한다. ";
-        long memberTip = tip(member, site + "--access", content);
-        long adminTip = tip(admin, site + "--access", "목록에서 배송 메뉴를 확인한다.");
-        long topic = tip(member, "topic-test", "메뉴를 확인한다.");
         String login = "saved-shopping-account";
         assertThat(savedLogins.save(member.id(), "example.org", "example.org",
             new LoginCredentials(login.getBytes(StandardCharsets.UTF_8), "synthetic-login-value".getBytes(StandardCharsets.UTF_8))))
                 .isEqualTo(SaveOutcome.SAVED);
-        long privateTip = tip(member, site + "--other", "이용 메뉴에서 " + login + " 계정을 고른다.");
         long proposalId = 0;
         try {
-            assertThat(call(other, "POST", proposeUrl(memberTip), null).statusCode()).isEqualTo(404);
-            assertThat(body(call(member, "POST", proposeUrl(topic), null), 422).path("code").asString())
-                .isEqualTo("TASK_KNOWLEDGE_PROPOSAL_INVALID");
-            assertThat(body(call(member, "POST", proposeUrl(privateTip), null), 422).path("code").asString())
-                .isEqualTo("TASK_KNOWLEDGE_PROPOSAL_PRIVATE");
+            assertThatThrownBy(() -> propose(member, site, "other", "이용 메뉴에서 " + login + " 계정을 고른다."))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE));
             assertThat(body(call(other, "GET", query, null), 200).isEmpty()).isTrue();
 
-            assertThat(call(member, "POST", proposeUrl(memberTip), null).statusCode()).isEqualTo(204);
-            assertThat(call(member, "POST", proposeUrl(memberTip), null).statusCode()).isEqualTo(204);
-            assertThat(call(admin, "POST", proposeUrl(adminTip), null).statusCode()).isEqualTo(204);
+            propose(member, site, "access", content);
+            propose(member, site, "access", content);
+            propose(admin, site, "access", "목록에서 배송 메뉴를 확인한다.");
             assertThat(call(member, "GET", query, null).statusCode()).isEqualTo(403);
             var proposals = body(call(other, "GET", query, null), 200);
             assertThat(proposals.size()).isEqualTo(1);
@@ -381,7 +379,7 @@ class TaskKnowledgeAdminApiTest {
                 Map.of("expectedProposalRevision", 1, "reason", "이미 같은 안내가 있어요.")).statusCode()).isEqualTo(204);
             assertClosed(proposalId, "REJECTED");
 
-            assertThat(call(member, "POST", proposeUrl(memberTip), null).statusCode()).isEqualTo(204);
+            propose(member, site, "access", content);
             var reopened = body(call(other, "GET", query, null), 200).get(0);
             assertThat(reopened.path("id").asLong()).isEqualTo(proposalId);
             assertThat(reopened.path("proposerCount").asInt()).isEqualTo(2);
@@ -390,7 +388,7 @@ class TaskKnowledgeAdminApiTest {
             assertThat(call(other, "POST", PROPOSALS + "/" + proposalId + "/reject",
                 Map.of("expectedProposalRevision", 1, "reason", "옛 화면에서 버리기")).statusCode()).isEqualTo(409);
         } finally {
-            jdbc.update("delete from memory where id in (?, ?, ?, ?, ?)", memberTip, adminTip, topic, privateTip, proposalId);
+            jdbc.update("delete from memory where id = ?", proposalId);
         }
     }
 
@@ -398,8 +396,7 @@ class TaskKnowledgeAdminApiTest {
     @Test
     @DisplayName("파일 충돌에는 열린 제안을 유지하고 반영할 때 파일과 제안을 함께 저장한다")
     void appliesOnlyToReviewedFileVersion() throws Exception {
-        long tip = tip(member, "naver-shopping--access", "접근 화면을 열고 메뉴를 펼친다.");
-        assertThat(call(member, "POST", proposeUrl(tip), null).statusCode()).isEqualTo(204);
+        propose(member, "naver-shopping", "access", "접근 화면을 열고 메뉴를 펼친다.");
         var proposal = body(call(other, "GET", PROPOSALS + "?site=naver-shopping", null), 200).get(0);
         long id = proposal.path("id").asLong();
         var original = body(call(other, "GET", FILE, null), 200);
@@ -425,7 +422,7 @@ class TaskKnowledgeAdminApiTest {
         } finally {
             jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", fileId, version);
             jdbc.update("update memory set content = ?, revision = ? where id = ?", original.path("content").asString(), version, fileId);
-            jdbc.update("delete from memory where id in (?, ?)", id, tip);
+            jdbc.update("delete from memory where id = ?", id);
         }
     }
 
@@ -502,14 +499,14 @@ class TaskKnowledgeAdminApiTest {
     @Test
     @DisplayName("새 사이트는 필수 파일을 한 번에 만들고 막힘은 파일 변경 없이 닫는다")
     void createsSiteAndAcknowledgesBlock() throws Exception {
-        long tip = tip(member, "example-org--history", "내역 메뉴를 연다.");
-        assertThat(call(member, "POST", proposeUrl(tip), null).statusCode()).isEqualTo(204);
+        propose(member, "example-org", "history", "내역 메뉴를 연다.");
         var proposal = body(call(other, "GET", PROPOSALS + "?site=example-org", null), 200).get(0);
         assertThat(proposal.path("kind").asString()).isEqualTo("NEW_PLAYBOOK");
         long id = proposal.path("id").asLong();
+        assertThat(body(call(member, "GET", USER_API + "?site=example-org", null), 200).at("/0/proposals/0/id").asLong()).isEqualTo(id);
         long blockId = transactions.execute(status -> {
             var metadata = new TaskProposal(TaskProposal.Kind.BLOCKED,
-                "example-org", "PLAYBOOK.md", "history", List.of("a".repeat(64)), null, false);
+                "example-org", "PLAYBOOK.md", "history", List.of("a".repeat(64)), null, false, null, false);
             return memories.save(Memory.proposedForService(metadata, "이 절에서 막혔어요.", "b".repeat(64), Instant.now())).id();
         });
         var files = exampleFiles();
@@ -524,15 +521,14 @@ class TaskKnowledgeAdminApiTest {
             assertThat(call(other, "POST", PROPOSALS + "/" + blockId + "/accept",
                 Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(204);
             assertClosed(blockId, "ACCEPTED");
-            var visible = body(call(member, "GET", USER_API + "?site=example-org", null), 200).get(0);
-            assertThat(visible.path("items").valueStream().map(item -> item.path("id").asLong())).containsExactly(tip);
+            assertThat(body(call(member, "GET", USER_API + "?site=example-org", null), 200).isEmpty()).isTrue();
             for (var file : files.entrySet()) {
                 String url = "/api/v1/admin/task-knowledge/playbooks/example-org?path=" + file.getKey();
                 assertThat(body(call(other, "GET", url, null), 200).path("content").asString()).isEqualTo(file.getValue());
                 assertThat(call(member, "GET", url, null).statusCode()).isEqualTo(403);
             }
         } finally {
-            jdbc.update("delete from memory where id in (?, ?, ?) or (scope = 'SERVICE' and document_key like 'example-org--file--%')", id, blockId, tip);
+            jdbc.update("delete from memory where id in (?, ?) or (scope = 'SERVICE' and document_key like 'example-org--file--%')", id, blockId);
         }
     }
 
@@ -545,7 +541,7 @@ class TaskKnowledgeAdminApiTest {
         var main = edits.read(site, PlaybookFormat.MAIN).file();
         var sibling = edits.read(site, siblingPath).file();
         var proposal = new TaskProposal(TaskProposal.Kind.NEW_PLAYBOOK,
-            site, null, "pending-section", List.of("c".repeat(64)), null, false);
+            site, null, "pending-section", List.of("c".repeat(64)), null, false, null, false);
         long id = memories.save(Memory.proposedForService(proposal, "메뉴를 열어 확인한다.", "d".repeat(64), clock.instant())).id();
         String duplicateSection = "\n## 다시 확인 {#concurrent-step}\n화면을 다시 열어 확인한다.\n";
 
@@ -585,14 +581,10 @@ class TaskKnowledgeAdminApiTest {
     }
 
 
-    private long tip(AppUser user, String key, String content) {
-        return transactions.execute(status -> texts.insert(Memory.document(user.id(), MemoryCollection.TASK_KNOWLEDGE,
-            key, "작업 요령", content, Instant.now())).id());
-    }
-
-
-    private static String proposeUrl(long id) {
-        return USER_API + "/" + id + "/propose";
+    /** 사용자가 말해 준 사이트의 사실로 제안을 낸다. */
+    private void propose(AppUser user, String site, String section, String content) {
+        var requester = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        assertThat(writer.submitFromExecution(requester, -1L, site, section, content, true).outcome()).isEqualTo(ProposalSubmission.Outcome.STORED);
     }
 
 

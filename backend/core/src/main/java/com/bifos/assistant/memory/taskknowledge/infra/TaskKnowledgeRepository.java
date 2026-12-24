@@ -4,6 +4,7 @@ import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import java.time.LocalDate;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -67,6 +68,12 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     List<Memory> openProposals();
 
 
+    /** 열린 제안의 번호와 대상만 읽는다. 뒤이어 잠근 줄이 옛 상태로 보이지 않게 줄 자체는 읽지 않는다. */
+    @Query("select m.id as id, m.taskProposal as taskProposal from Memory m where " + PROPOSAL
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED order by m.id")
+    List<OpenProposal> openProposalTargets();
+
+
     @Query("select m.id from Memory m where " + PROPOSAL + " and m.proposalDedupKey = :key")
     Optional<Long> proposalId(@Param("key") String key);
 
@@ -76,6 +83,16 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     Optional<Memory> lockProposal(@Param("id") Long id);
 
 
+    @Query("select m from Memory m where " + PROPOSAL + " and m.id in :ids")
+    List<Memory> proposals(@Param("ids") Collection<Long> ids);
+
+
+    @Modifying
+    @Query("update Memory m set m.lastUsedOn = :today where " + PROPOSAL + SAME_REVISION
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED")
+    int recordProposal(@Param("id") Long id, @Param("revision") int revision, @Param("today") LocalDate today);
+
+
     @Modifying
     @Query(USAGE + PUBLIC_FILE + SAME_REVISION)
     int recordPublic(@Param("id") Long id, @Param("revision") int revision, @Param("followed") boolean followed, @Param("today") LocalDate today);
@@ -83,6 +100,11 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
 
     @Query("select m from Memory m where " + PERSONAL + " order by m.documentKey")
     List<Memory> owned(@Param("userId") Long userId);
+
+
+    /** 그 번호 가운데 살아 있는 overlay 다. 주제 요령의 key 에는 {@code --} 가 없다. */
+    @Query("select m.id from Memory m where " + PERSONAL + " and m.id in :ids and m.documentKey like '%--%'")
+    List<Long> overlayIds(@Param("userId") Long userId, @Param("ids") Collection<Long> ids);
 
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

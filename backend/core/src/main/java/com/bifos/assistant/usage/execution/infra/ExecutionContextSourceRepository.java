@@ -51,6 +51,13 @@ public interface ExecutionContextSourceRepository
     List<String> taskKnowledgeRefs(@Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 그 대화에서 그 시각 뒤에 시작한 실행이 읽은 작업 지식의 참조다. */
+    @Query("select distinct source.sourceRef from ExecutionContextSource source, AgentExecution execution"
+        + " where source.id.executionId = execution.id and execution.conversationId = :conversationId"
+        + " and execution.startedAt >= :since and source.source = 'TASK_KNOWLEDGE_READ'")
+    List<String> taskKnowledgeRefsInConversation(@Param("conversationId") Long conversationId, @Param("since") Instant since);
+
+
     @Query("select distinct source.sourceRef from ExecutionContextSource source"
         + " where source.id.executionId in :executionIds and source.source = 'TASK_SITE_VISIT'")
     List<String> taskKnowledgeSites(@Param("executionIds") Collection<Long> executionIds);

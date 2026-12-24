@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.expect.domain.KnowledgeLeftExpect;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
+import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -601,9 +605,10 @@ class EvalBundlesTest {
         assertThat(imported.expect().get(ExpectKeys.IMPORTED_FILE)).isTrue();
 
         EvalQuestion archive = question(bundles, "task-knowledge", "cleanup-candidate-archive");
-        assertThat(archive.setup().taskKnowledge()).hasSizeGreaterThan(3);
+        assertThat(archive.setup().taskKnowledge()).singleElement().satisfies(item -> assertThat(item.overlay()).hasSize(1));
         assertThat(archive.expect().get(ExpectKeys.TASK_KNOWLEDGE)).isEqualTo("archived");
-        assertThat(question(bundles, "task-knowledge", "cleanup-candidate-merge").expect().get(ExpectKeys.TASK_KNOWLEDGE)).isEqualTo("merged");
+        assertThat(question(bundles, "task-knowledge", "overlay-only-preference").expect().get(ExpectKeys.KNOWLEDGE_LEFT).lines()).singleElement()
+            .extracting(KnowledgeLeftExpect.LineExpect::kind).isEqualTo(OverlayKind.USUAL_OPTION);
 
         EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
         assertThat(takeover.expect().get(ExpectKeys.BROWSER_OWNER)).isEqualTo("NONE");
@@ -626,7 +631,8 @@ class EvalBundlesTest {
 
     private static EvalQuestion knowledgeQuestion(String site) {
         return new EvalQuestion("q", "tag", List.of(new EvalTurn("x", null, null)), null, false, null, null,
-            new EvalSetup(null, List.of(new EvalTaskKnowledgeSetup(site, "first", "제목", "본문"))));
+            new EvalSetup(null, List.of(new EvalTaskKnowledgeSetup(site, "first",
+                List.of(new TaskOverlay.Line(OverlayKind.USUAL_OPTION, OverlayMode.ADD, "평가 선택", "평가 값")), null, null, null))));
     }
 
 

@@ -1,11 +1,29 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
+import java.util.stream.Collectors;
+import java.util.Arrays;
+import java.util.ArrayList;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
+import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PendingProposal;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalOverlay;
+import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteResult;
+import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteRequest;
+import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
+import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
+import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.MemorySecrets;
-import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -41,9 +59,22 @@ public class McpTaskKnowledgeWrites {
     private static final int REF_MAX = 80;
     /** 구역 이름의 모양이다. 평가 묶음의 준비 검사도 이 값을 쓴다. */
     public static final Pattern SECTION = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
-    private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "proposal", "item_id", "expected_revision");
+    private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "overlay", "proposal",
+        "item_id", "expected_revision");
+    private static final Set<String> LINE_FIELDS = Set.of("kind", "mode", "about", "text");
+    private static final Set<String> KINDS = Arrays.stream(OverlayKind.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+    private static final Set<String> MODES = Arrays.stream(OverlayMode.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+    /** 걸린 줄과 까닭을 알려 줄 수 있게 인자 검사는 정한 상한보다 넉넉히 받는다. */
+    private static final int LINES_ACCEPTED = 50;
+    private static final int LINE_TEXT_ACCEPTED = 2000;
 
     private final ServicePlaybooks playbooks;
+    private final PlaybookRoutes routes;
+    private final PurchaseRequests purchases;
+    private final PersonalLayers layers;
+    private final TaskOverlays overlays;
+    private final TaskOverlayRules rules;
+    private final OwnTaskProposals ownProposals;
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final McpCaptureJudge judge;
@@ -52,26 +83,32 @@ public class McpTaskKnowledgeWrites {
 
     public List<Map<String, Object>> definitions() {
         return List.of(
-            definition(WRITE, "새로 알게 된 절차나 사용자가 말한 작업 사실을 개인 요령으로 바로 남긴다. 먼저 task_knowledge_read 로 찾는다. "
-                + "새 요령은 title 과 사이트의 site, section 또는 사이트 없는 일의 topic 을 쓴다. 사이트를 가리지 않는 화면 요령은 site 에 browser 를 쓴다. "
+            definition(WRITE, "작업 지식을 남긴다. 먼저 task_knowledge_read 로 찾는다. 무엇을 알았는지에 따라 칸을 고른다. "
+                + "사이트의 화면 위치와 절차, 사용자가 말해 준 사이트의 사실은 site, section 과 proposal 에 쓴다. 관리자가 검토해 모두가 쓰고, 검토 전에는 이 사용자에게만 돌아온다. "
+                + "proposal 에는 공용 절과 다른 점 전체를 화면 위치와 절차로만 쓴다. 이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다. "
+                + "사용자가 늘 고르는 것과 하지 말라고 한 것은 site, section 과 overlay 에 쓴다. overlay 는 그 절의 줄 전체라 남길 줄을 모두 보낸다. 빈 배열은 그 절의 overlay 를 보관한다. "
+                + "이미 있는 overlay 를 고칠 때는 읽은 revision 을 expected_revision 에 준다. "
+                + "overlay 의 kind 는 USUAL_OPTION(늘 쓰는 옵션) 과 DO_NOT(하지 않기) 이고, mode 는 ADD(공용에 덧붙임) 와 REPLACE(공용이 적은 기본 선택을 대신함) 다. "
+                + "about 은 어느 선택인지, text 는 고른 것 한 줄이다. 메뉴 위치, 누르는 차례, 웹 주소, 로그인 방식은 overlay 가 아니다. "
+                + "예: 배송 방법은 늘 묶음 배송 → USUAL_OPTION, REPLACE, about 배송 방법, text 묶음 배송을 고른다. "
+                + "한 문장에 사이트의 사실과 고른 것이 섞였으면 proposal 과 overlay 로 나눠 한 번에 보낸다. 사이트를 가리지 않는 화면 요령은 site 에 browser 를 쓴다. "
+                + "사이트와 상관없는 요령(예: 회사 휴가 신청)만 topic, title, content 로 남긴다. 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 주고 content 에 전체 본문을 준다. "
                 + "긴 문서를 기억해 달라고 하면 남길 작업 사실과 절차를 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다. "
-                + "보관했던 자리에 새 요령을 남기면 기존 요령을 새 본문으로 되살린다. "
-                + "이미 읽은 개인 요령을 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 준다. content 에 저장할 전체 본문을 준다. "
                 + "content 는 Markdown 문서다. 맨 위에 한 줄 요약을 쓰고, 그 아래에는 ## 짧은 절 제목과 절마다 - 항목을 둔다. "
                 + "항목 하나에 정보 하나이고, 한 항목은 한 줄로 짧게 쓴다. 순서가 있는 절차는 번호 목록이다. "
                 + "강조는 꼭 필요한 낱말에만 ** 를 쓴다. 쉼표나 가운뎃점으로 여러 정보를 한 문장에 붙이지 않는다. 표는 비교가 필요할 때만 쓴다. "
                 + "기존 요령을 고칠 때도 이 형식으로 다시 쓴다. 옛 사실은 빠뜨리지 않는다. "
-                + "예:\n휴가 신청\n\n## 신청\n- 사내 포털에서 신청한다. "
-                + "이 실행에서 사이트 일을 끝내며 새 길을 확인했다면 proposal 에 화면 위치와 절차만 쓴다. "
-                + "이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다.",
+                + "예:\n휴가 신청\n\n## 신청\n- 사내 포털에서 신청한다.",
                 Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(SECTION_MAX),
-                    "title", text(TaskKnowledge.TITLE_MAX), "content", text(TaskKnowledge.CONTENT_MAX),
+                    "title", text(TaskKnowledge.TITLE_MAX), "content", text(TaskKnowledge.CONTENT_MAX), "overlay", overlaySchema(),
                     "proposal", text(TaskKnowledge.CONTENT_MAX), "item_id", positiveInteger(), "expected_revision", positiveInteger()),
-                List.of("content"),
-                List.of(writeShape(List.of("site", "section", "title"), List.of("topic", "item_id", "expected_revision")),
-                    writeShape(List.of("topic", "title"), List.of("site", "section", "proposal", "item_id", "expected_revision")),
-                    writeShape(List.of("item_id", "expected_revision"), List.of("site", "topic", "section", "title")))),
-            definition(RESULT, "같은 실행 트리에서 읽은 개인 요령이나 공용 절의 ref 를 준다. 그대로 끝냈으면 followed, 새 길을 찾지 못했으면 failed 를 쓴다. "
+                List.of(),
+                List.of(writeShape(List.of("site", "section", "overlay"), List.of("topic", "title", "content", "item_id")),
+                    writeShape(List.of("site", "section", "proposal"), List.of("topic", "title", "content", "item_id", "overlay", "expected_revision")),
+                    writeShape(List.of("topic", "title", "content"), List.of("site", "section", "overlay", "proposal", "item_id", "expected_revision")),
+                    writeShape(List.of("item_id", "expected_revision", "content"), List.of("site", "topic", "section", "title", "overlay", "proposal")))),
+            definition(RESULT, "같은 실행 트리에서 읽은 공용 절, overlay, 검토 전 제안(pending), 주제 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다. "
+                + "검토 전 제안대로 하다 막혔으면 그 제안의 ref 로 failed 를 쓴다. 그러면 다시 받지 않고 공용 절로 간다. "
                 + "이 실행에서 직접 다룬 사이트의 공용 절이 막혔으면 관리자에게 막힘 제안을 남긴다.",
                 Map.of("refs", Map.of("type", "array", "minItems", 1, "maxItems", MAX_REFS, "items", text(REF_MAX)),
                     "outcome", Map.of("type", "string", "enum", List.of("followed", "failed"))),
@@ -79,26 +116,49 @@ public class McpTaskKnowledgeWrites {
     }
 
 
+    private Map<String, Object> overlaySchema() {
+        var line = Map.of("type", "object", "additionalProperties", false,
+            "properties", Map.of("kind", Map.of("type", "string", "enum", List.of(OverlayKind.USUAL_OPTION.name(), OverlayKind.DO_NOT.name())),
+                "mode", Map.of("type", "string", "enum", List.of(OverlayMode.ADD.name(), OverlayMode.REPLACE.name())),
+                "about", text(rules.limits().aboutMax()), "text", text(rules.limits().textMax())),
+            "required", List.of("kind", "mode", "about", "text"));
+        return Map.of("type", "array", "maxItems", rules.limits().maxLines(), "items", line);
+    }
+
+
     public static boolean acceptsWrite(JsonNode args) {
-        if (!args.isObject() || !validText(args.path("content"), TaskKnowledge.CONTENT_MAX)
-            || args.properties().stream().anyMatch(entry -> !WRITE_FIELDS.contains(entry.getKey()))
-            || args.has("proposal") && !validText(args.path("proposal"), TaskKnowledge.CONTENT_MAX)) {
+        if (!args.isObject() || args.properties().stream().anyMatch(entry -> !WRITE_FIELDS.contains(entry.getKey()))) {
             return false;
         }
         if (args.has("item_id")) {
             JsonNode id = args.path("item_id");
-            JsonNode revision = args.path("expected_revision");
-            return id.isIntegralNumber() && id.canConvertToLong() && id.asLong() > 0
-                && revision.isIntegralNumber() && revision.canConvertToInt() && revision.asInt() > 0
-                && !args.has("site") && !args.has("topic") && !args.has("section") && !args.has("title");
+            return args.size() == 3 && id.isIntegralNumber() && id.canConvertToLong() && id.asLong() > 0
+                && positiveInt(args.path("expected_revision")) && validText(args.path("content"), TaskKnowledge.CONTENT_MAX);
         }
-        return !args.has("expected_revision") && validText(args.path("title"), TaskKnowledge.TITLE_MAX)
-            && args.has("site") != args.has("topic")
-            && args.has("site") == args.has("section")
-            && (!args.has("proposal") || args.has("site"))
-            && (!args.has("site") || validText(args.path("site"), SELECTOR_MAX) && validText(args.path("section"), SECTION_MAX)
-                && SECTION.matcher(args.path("section").asString()).matches())
-            && (!args.has("topic") || validText(args.path("topic"), SELECTOR_MAX));
+        if (args.has("topic")) {
+            return args.size() == 3 && validText(args.path("topic"), SELECTOR_MAX) && validText(args.path("title"), TaskKnowledge.TITLE_MAX)
+                && validText(args.path("content"), TaskKnowledge.CONTENT_MAX);
+        }
+        return !args.has("title") && !args.has("content")
+            && validText(args.path("site"), SELECTOR_MAX)
+            && validText(args.path("section"), SECTION_MAX) && SECTION.matcher(args.path("section").asString()).matches()
+            && (args.has("overlay") || args.has("proposal"))
+            && (!args.has("overlay") || acceptsLines(args.path("overlay")))
+            && (!args.has("proposal") || validText(args.path("proposal"), TaskKnowledge.CONTENT_MAX))
+            && (!args.has("expected_revision") || args.has("overlay") && positiveInt(args.path("expected_revision")));
+    }
+
+
+    private static boolean acceptsLines(JsonNode lines) {
+        return lines.isArray() && lines.size() <= LINES_ACCEPTED && StreamSupport.stream(lines.spliterator(), false)
+            .allMatch(line -> line.isObject() && line.size() == LINE_FIELDS.size() && LINE_FIELDS.stream().allMatch(line::has)
+                && KINDS.contains(line.path("kind").asString("")) && MODES.contains(line.path("mode").asString(""))
+                && validText(line.path("about"), LINE_TEXT_ACCEPTED) && validText(line.path("text"), LINE_TEXT_ACCEPTED));
+    }
+
+
+    private static boolean positiveInt(JsonNode value) {
+        return value.isIntegralNumber() && value.canConvertToInt() && value.asInt() > 0;
     }
 
 
@@ -112,53 +172,52 @@ public class McpTaskKnowledgeWrites {
 
 
     public Map<String, Object> write(McpCaller caller, JsonNode args) {
-        String title = args.path("title").asString("").strip();
-        String body = args.path("content").asString().strip();
-        if (MemorySecrets.present(title, body, args.path("topic").asString(""), args.path("site").asString(""))) {
-            return McpToolService.success(McpToolService.SECRET_REFUSED);
-        }
         try {
             if (args.has("item_id")) {
-                return revise(caller, args, body);
+                return reviseTopic(caller, args);
             }
-            Optional<String> key = args.has("topic")
-                ? Optional.of(knowledge.topicKey(caller.user(), args.path("topic").asString()))
-                : knowledge.resolveSite(caller.user(), playbooks, args.path("site").asString()).map(site -> site + "--" + args.path("section").asString());
-            if (key.isEmpty()) {
-                return McpToolService.failure(ToolFailureText.alternative("사이트를 확인할 수 없다.", "사이트 주소나 호스트로 다시 부른다"));
-            }
-            var origin = caller.originExecution();
-            var source = judge.originOf(caller, origin);
-            var saved = knowledge.write(caller.user(), new KnowledgeWriteRequest(key.get(), title, body, null, origin.id(),
-                origin.conversationId(), source.externalRead(), source.marks()));
-            return switch (saved.outcome()) {
-                case CREATED -> McpToolService.success("개인 요령을 남겼다. 번호는 " + saved.memoryId() + " 이다."
-                    + submitProposal(caller, key.get(), args));
-                case UPDATED -> McpToolService.success("보관했던 개인 요령을 고쳤다. 번호는 " + saved.memoryId() + " 이다."
-                    + submitProposal(caller, key.get(), args));
-                case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
-                    + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다."
-                    + submitProposal(caller, key.get(), args));
-                case KEY_FORGOTTEN -> McpToolService.failure(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
-                case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
-                default -> throw new IllegalStateException("unexpected task knowledge write outcome");
-            };
+            return args.has("topic") ? writeTopic(caller, args) : writeSite(caller, args);
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
-                return McpToolService.failure(ToolFailureText.askUser("지금은 개인 요령을 저장할 수 없다."));
-            }
-            if (ex.code() == ErrorCode.MEMORY_REVISION_CONFLICT) {
-                return McpToolService.failure(ToolFailureText.alternative("읽은 뒤 개인 요령이 바뀌었다.", "task_knowledge_read 로 다시 읽고 변경을 확인한다"));
-            }
-            if (ex.code() == ErrorCode.MEMORY_NOT_FOUND) {
-                return McpToolService.failure(ToolFailureText.alternative("고칠 개인 요령을 찾을 수 없다.", "task_knowledge_read 로 다시 찾는다"));
-            }
-            throw ex;
+            return switch (ex.code()) {
+                case MEMORY_ENCRYPTION_UNAVAILABLE -> McpToolService.failure(ToolFailureText.askUser("지금은 개인 요령을 저장할 수 없다."));
+                case MEMORY_REVISION_CONFLICT -> McpToolService.failure(ToolFailureText.alternative("읽은 뒤 개인 요령이 바뀌었다.",
+                    "task_knowledge_read 로 다시 읽고 변경을 확인한다"));
+                case MEMORY_NOT_FOUND -> McpToolService.failure(ToolFailureText.alternative("고칠 개인 요령을 찾을 수 없다.", "task_knowledge_read 로 다시 찾는다"));
+                default -> throw ex;
+            };
         }
     }
 
 
-    private Map<String, Object> revise(McpCaller caller, JsonNode args, String body) {
+    private Map<String, Object> writeTopic(McpCaller caller, JsonNode args) {
+        String topic = args.path("topic").asString();
+        String title = args.path("title").asString().strip();
+        String body = args.path("content").asString().strip();
+        if (MemorySecrets.present(title, body, topic)) {
+            return McpToolService.success(McpToolService.SECRET_REFUSED);
+        }
+        Optional<Playbook> site = playbooks.named(topic);
+        if (site.isPresent()) {
+            return McpToolService.failure(ToolFailureText.alternative("이 주제는 공용 playbook 이 있는 사이트라 저장하지 않았다.",
+                "site 에 " + site.get().site() + " 를 주고, 사이트의 사실은 proposal, 사용자가 고른 것은 overlay 로 다시 부른다"));
+        }
+        var origin = caller.originExecution();
+        var source = judge.originOf(caller, origin);
+        var saved = knowledge.write(caller.user(), new KnowledgeWriteRequest(knowledge.topicKey(caller.user(), topic), title, body, null, origin.id(),
+            origin.conversationId(), source.externalRead(), source.marks()));
+        return switch (saved.outcome()) {
+            case CREATED -> McpToolService.success("개인 요령을 남겼다. 번호는 " + saved.memoryId() + " 이다.");
+            case UPDATED -> McpToolService.success("보관했던 개인 요령을 고쳤다. 번호는 " + saved.memoryId() + " 이다.");
+            case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
+                + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다.");
+            case KEY_FORGOTTEN -> McpToolService.failure(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
+            case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
+            default -> throw new IllegalStateException("unexpected task knowledge write outcome");
+        };
+    }
+
+
+    private Map<String, Object> reviseTopic(McpCaller caller, JsonNode args) {
         long id = args.path("item_id").asLong();
         int revision = args.path("expected_revision").asInt();
         var origin = caller.originExecution();
@@ -166,43 +225,136 @@ public class McpTaskKnowledgeWrites {
             return McpToolService.failure(ToolFailureText.alternative("이 실행에서 읽은 개인 요령의 버전이 아니다.",
                 "task_knowledge_read 로 고칠 요령을 읽는다"));
         }
-        var source = judge.originOf(caller, origin);
-        String proposalKey = null;
-        if (args.has("proposal")) {
-            Memory item = knowledge.personal(caller.user(), id);
-            if (TaskKnowledge.siteOf(item) == null) {
-                return McpToolService.failure(ToolFailureText.alternative("사이트가 없는 요령은 공용으로 제안할 수 없다.",
-                    "proposal 없이 다시 부른다"));
-            }
-            proposalKey = item.documentKey();
+        if (TaskKnowledge.siteOf(knowledge.personal(caller.user(), id)) != null) {
+            return McpToolService.failure(ToolFailureText.alternative("사이트의 절에 덧댄 overlay 는 본문으로 고칠 수 없다.",
+                "site, section, overlay, expected_revision 으로 다시 부른다"));
         }
-        var saved = knowledge.reviseFromExecution(caller.user(), new KnowledgeWriteRequest(null, null, body, id, origin.id(),
-            origin.conversationId(), source.externalRead(), source.marks()), revision);
+        var source = judge.originOf(caller, origin);
+        var saved = knowledge.reviseFromExecution(caller.user(), new KnowledgeWriteRequest(null, null, args.path("content").asString().strip(), id,
+            origin.id(), origin.conversationId(), source.externalRead(), source.marks()), revision);
         return switch (saved.outcome()) {
-            case UPDATED -> McpToolService.success("개인 요령을 고쳤다. 번호는 " + id + " 이다." + submitProposal(caller, proposalKey, args));
-            case ALREADY_KNOWN -> McpToolService.success("같은 내용이 이미 있다." + submitProposal(caller, proposalKey, args));
+            case UPDATED -> McpToolService.success("개인 요령을 고쳤다. 번호는 " + id + " 이다.");
+            case ALREADY_KNOWN -> McpToolService.success("같은 내용이 이미 있다.");
             case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
             default -> throw new IllegalStateException("unexpected task knowledge revise outcome");
         };
     }
 
 
-    private String submitProposal(McpCaller caller, String key, JsonNode args) {
-        if (!args.has("proposal")) {
-            return "";
+    /** overlay 와 제안은 따로 저장한다. 한쪽이 거절돼도 다른 쪽은 남고 결과가 둘을 나눠 알린다. */
+    private Map<String, Object> writeSite(McpCaller caller, JsonNode args) {
+        Optional<String> site = layers.resolveSite(caller.user(), args.path("site").asString());
+        if (site.isEmpty()) {
+            return McpToolService.failure(ToolFailureText.alternative("사이트를 확인할 수 없다.", "사이트 주소나 호스트로 다시 부른다"));
         }
-        int separator = key.lastIndexOf("--");
-        String site = key.substring(0, separator);
-        String section = key.substring(separator + 2);
+        String section = args.path("section").asString();
+        List<Part> parts = new ArrayList<>();
+        if (args.has("overlay")) {
+            parts.add(saveOverlay(caller, site.get(), section, args));
+        }
+        if (args.has("proposal")) {
+            parts.add(submitProposal(caller, site.get(), section, args.path("proposal").asString()));
+        }
+        if (parts.stream().anyMatch(Part::saved)) {
+            return McpToolService.success(parts.stream().map(Part::text).collect(Collectors.joining("\n")));
+        }
+        return McpToolService.failure(parts.size() == 1 ? parts.getFirst().failure()
+            : ToolFailureText.alternative(parts.stream().map(Part::text).collect(Collectors.joining("\n")), "칸마다 알려 준 까닭을 보고 고친 칸만 다시 부른다"));
+    }
+
+
+    private Part saveOverlay(McpCaller caller, String site, String section, JsonNode args) {
+        var origin = caller.originExecution();
+        var source = judge.originOf(caller, origin);
+        Optional<PlaybookSite> visible = routes.visible(site, purchases.usesChoice(origin));
+        List<TaskOverlay.Line> lines = StreamSupport.stream(args.path("overlay").spliterator(), false)
+            .map(line -> new TaskOverlay.Line(OverlayKind.valueOf(line.path("kind").asString()), OverlayMode.valueOf(line.path("mode").asString()),
+                line.path("about").asString(), line.path("text").asString()))
+            .toList();
+        OverlayWriteResult saved;
         try {
-            boolean stored = proposals.submitFromExecution(caller.user(), caller.originExecution().treeRootId(), site, section,
-                args.path("proposal").asString());
-            return stored ? " 공용 제안을 처리했다." : " 이 실행의 공용 제안은 저장하지 않았다.";
+            saved = overlays.write(caller.user(), new OverlayWriteRequest(site, section, visible, new TaskOverlay(lines),
+                args.has("expected_revision") ? args.path("expected_revision").asInt() : null, trail.readsOf(origin.treeRootId()),
+                origin.id(), origin.conversationId(), source.externalRead(), source.marks()));
         } catch (ApiException ex) {
-            return " " + ex.getMessage();
+            if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
+                return Part.failed(ToolFailureText.askUser("지금은 overlay 를 저장할 수 없다."));
+            }
+            throw ex;
+        }
+        return switch (saved.outcome()) {
+            case CREATED -> Part.done("overlay 를 남겼다.");
+            case UPDATED -> Part.done("overlay 를 고쳤다.");
+            case ARCHIVED -> Part.done("그 절의 overlay 를 보관했다.");
+            case UNCHANGED -> Part.done("overlay 는 이미 그대로다.");
+            case INVALID -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. " + saved.problem(), "걸린 줄을 고쳐 그 절의 줄 전체를 다시 보낸다"));
+            case UNKNOWN_SECTION -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: "
+                + visible.orElseThrow().playbook().sections().stream().map(item -> item.key() + "(" + item.title() + ")").collect(Collectors.joining(", ")),
+                "그 선택을 실제로 하는 절의 key 로 다시 부른다"));
+            case READ_FIRST -> readFirst(caller, saved.current());
+            case FORGOTTEN -> Part.failed(ToolFailureText.askUser("같은 절의 overlay 를 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
+        };
+    }
+
+
+    /** 지금 값을 돌려주고 읽은 것으로 적는다. 비서가 합쳐서 바로 다시 보낼 수 있다. */
+    private Part readFirst(McpCaller caller, PersonalOverlay current) {
+        if (current == null) {
+            return Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 읽은 뒤 그 절의 overlay 가 없어졌다.",
+                "expected_revision 없이 다시 부른다"));
+        }
+        trail.read(caller.executionId(), current.ref(), current.version(), "INLINE", caller.context().toolCallId());
+        return Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 그 절에 이미 overlay 가 있다.\n"
+            + McpTaskKnowledgeRead.reference(McpTaskKnowledgeRead.overlayView(current)),
+            "남길 줄을 합쳐 expected_revision " + current.revision() + " 로 다시 부른다"));
+    }
+
+
+    private Part submitProposal(McpCaller caller, String site, String section, String content) {
+        try {
+            var origin = caller.originExecution();
+            ProposalSubmission sent = proposals.submitFromExecution(caller.user(), origin.treeRootId(), site, section, content,
+                judge.spoken(caller, origin));
+            return switch (sent.outcome()) {
+                case STORED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. 그 전에는 이 사용자에게만 돌아온다.");
+                case EVALUATION -> Part.done("이 실행의 공용 제안은 저장하지 않았다.");
+                case ALREADY_ACCEPTED -> Part.done("같은 제안이 이미 처리됐다. 지금 공용 절을 따른다.");
+                case NOT_ALLOWED -> Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행은 그 사이트에서 일하지 않았고, 바깥 글을 읽었거나 사용자가 직접 시킨 실행이 아니다.",
+                    "저장했다고 말하지 않고, 그 사이트에서 일할 때 확인하겠다고 답한다"));
+                case READ_FIRST -> {
+                    PendingProposal previous = sent.previous();
+                    trail.read(caller.executionId(), previous.ref(), previous.version(), "INLINE", caller.context().toolCallId());
+                    yield Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 같은 절에 이 사용자가 낸 검토 전 제안이 있다.\n"
+                        + McpTaskKnowledgeRead.reference(McpTaskKnowledgeRead.pendingView(previous)),
+                        "옛 제안에서 맞는 것과 새로 안 것을 합쳐 proposal 을 다시 보낸다"));
+                }
+            };
+        } catch (ApiException ex) {
+            return Part.failed(ex.code() == ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE
+                ? ToolFailureText.alternative(ex.getMessage(), "개인 정보가 든 부분을 빼고 화면 위치와 절차만 한 번 다시 보낸다. 또 걸리면 남기지 않는다")
+                : ToolFailureText.alternative(ex.getMessage(), "제안 없이 하던 일을 이어 간다"));
         } catch (DataAccessException ex) {
             log.warn("공용 작업 지식 제안 저장 실패 executionId={} type={}", caller.executionId(), ex.getClass().getSimpleName());
-            return " 지금은 공용 제안을 저장할 수 없다.";
+            return Part.failed(ToolFailureText.alternative("지금은 공용 제안을 저장할 수 없다.", "제안 없이 하던 일을 이어 간다"));
+        }
+    }
+
+
+    /** 한 호출에 함께 온 칸 하나의 결과다. {@code failure} 는 저장했으면 null 이다. */
+    private record Part(String text, ToolFailureText failure) {
+
+        static Part done(String text) {
+            return new Part(text, null);
+        }
+
+
+        static Part failed(ToolFailureText failure) {
+            return new Part(failure.text(), failure);
+        }
+
+
+        boolean saved() {
+            return failure == null;
         }
     }
 
@@ -212,8 +364,11 @@ public class McpTaskKnowledgeWrites {
         int count = 0;
         try {
             Long root = caller.originExecution().treeRootId();
-            var usage = knowledge.record(caller.user(), trail.readsOf(root), refs, "followed".equals(args.path("outcome").asString()));
+            boolean followed = "followed".equals(args.path("outcome").asString());
+            var reads = trail.readsOf(root);
+            var usage = knowledge.record(caller.user(), reads, refs, followed);
             count = usage.changed();
+            count += ownProposals.record(caller.user(), reads, refs, followed);
             proposals.recordBlocks(caller.user(), root, usage.blocked());
         } catch (DataAccessException | ApiException e) {
             log.warn("작업 지식 사용 결과 저장 실패 executionId={} type={}", caller.executionId(), e.getClass().getSimpleName());
