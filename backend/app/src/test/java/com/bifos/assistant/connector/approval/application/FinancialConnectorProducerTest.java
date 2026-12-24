@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
@@ -21,6 +22,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -174,6 +177,51 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
         assertThat(jdbc.queryForObject("select count(*) from notification where user_id = ?", Long.class, user.id())).isZero();
         assertThat(counters().path("prepare").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("준비가 기한을 넘기면 판정을 기다리던 쪽이 끊었으므로 승인 카드와 snapshot을 만들지 않는다")
+    void lateFinancialPreparationMakesNoCard() {
+        doAnswer(invocation -> {
+            var prepared = client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+            clock.set(now.plus(ConnectorFinancialProducer.PREPARE_DEADLINE).plusMillis(1));
+            return prepared;
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        long snapshots = contents.count();
+        assertRejectedAt(FinancialPrepareStage.DEADLINE);
+        assertThat(actions.count()).isEqualTo(count);
+        assertThat(contents.count()).isEqualTo(snapshots);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("준비가 도는 동안 같은 호출을 다시 물어도 승인 카드는 하나이고 두 답의 번호가 같다")
+    void repeatedCallDuringPreparationSharesOneCard() {
+        String call = UUID.randomUUID().toString();
+        var repeated = new AtomicReference<ConnectorPolicyAnswer>();
+        var entered = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (entered.compareAndSet(false, true)) {
+                repeated.set(sameCall(call));
+            }
+            return client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        var first = sameCall(call);
+        assertThat(first.actionId()).isNotNull().isEqualTo(repeated.get().actionId());
+        assertThat(sameCall(call).actionId()).isEqualTo(first.actionId());
+        assertThat(actions.count()).isEqualTo(count + 1);
+        // 카드가 생긴 뒤 다시 물은 호출은 준비를 부르지 않는다.
+        assertThat(counters().path("prepare").intValue()).isEqualTo(2);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    private ConnectorPolicyAnswer sameCall(String toolCallId) {
+        return producer.request(profile, session, session, toolCallId, "mcp__tossinvest__create_order", "create_order", ARGS);
     }
 
 

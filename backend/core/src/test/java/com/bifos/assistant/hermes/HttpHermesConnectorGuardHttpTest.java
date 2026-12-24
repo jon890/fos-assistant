@@ -315,7 +315,7 @@ class HttpHermesConnectorGuardHttpTest {
 
 
     @Test
-    @DisplayName("실제 준비 HTTP가 멈춰도 2초 제한 뒤 실패하고 요청은 한 번이다")
+    @DisplayName("실제 준비 HTTP가 멈춰도 읽기 제한(17초) 뒤 실패하고 요청은 한 번이다")
     void prepareTimeoutHasNoRetry() throws Exception {
         blocked = true;
         try {
