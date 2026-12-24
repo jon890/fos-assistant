@@ -113,16 +113,43 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("이어진 답의 블록에 새 발견 없이 제안만 있어도 제안 줄이 남고 제안 카드로 저장된다")
+    @DisplayName("이어진 답의 블록에 새 발견 없이 제안만 있어도 제안 줄과 요약에 적은 결과가 남고 제안 카드로 저장된다")
     void suggestionOnlyBlockIsSaved() throws InterruptedException {
         UUID action = checkWithPendingApproval();
 
         Long autoRoot = approveAndContinue(action,
-            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\"," + suggestions("하나") + "\"findings\":[]}"));
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"summary\":\"메일을 보냈어요\"," + suggestions("하나") + "\"findings\":[]}"));
 
         assertThat(continuedResult().lines()).extracting(Line::type, Line::text).containsExactly(tuple("SUGGESTIONS", "할 일 1건을 제안했어요"));
+        assertThat(continuedResult().detail()).startsWith("메일을 보냈어요");
         assertThat(jdbc.queryForObject(
             "SELECT COUNT(*) FROM follow_up WHERE status = 'PROPOSED' AND proposed_by_execution_id = ?", Long.class, autoRoot)).isEqualTo(1L);
+    }
+
+
+    @Test
+    @DisplayName("이어진 답의 블록에 새 발견 없이 질문만 있어도 요약에 적은 결과가 자세히 보기에 남는다")
+    void questionOnlyBlockKeepsSummary() throws InterruptedException {
+        UUID action = checkWithPendingApproval();
+
+        approveAndContinue(action,
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"summary\":\"메일을 보냈어요\",\"findings\":[],\"questions\":[\"더 보낼까요\"]}"));
+
+        assertThat(continuedResult().lines()).extracting(Line::type, Line::text).containsExactly(tuple("QUESTION", "더 보낼까요"));
+        assertThat(continuedResult().detail()).startsWith("메일을 보냈어요");
+    }
+
+
+    @Test
+    @DisplayName("이어진 답의 블록에 요약만 있으면 그 글을 이스케이프해 CHECK_ANSWER 로 남긴다")
+    void summaryOnlyBlockBecomesCheckAnswer() throws InterruptedException {
+        UUID action = checkWithPendingApproval();
+
+        approveAndContinue(action,
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"summary\":\"메일을 [보냈어요](x)\",\"findings\":[]}"));
+
+        assertThat(continuedResult().kind()).isEqualTo(RoomResult.CHECK_ANSWER);
+        assertThat(continuedResult().detail()).isEqualTo("메일을 \\[보냈어요\\]\\(x\\)");
     }
 
 
@@ -143,7 +170,7 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("이어진 답의 결과 블록이 무소식이고 제안도 없으면 기본 대화에 새 결과 메시지를 남기지 않는다")
+    @DisplayName("이어진 답의 결과 블록이 무소식이고 요약과 제안도 없으면 기본 대화에 새 결과 메시지를 남기지 않는다")
     void emptyBlockLeavesNothing() throws InterruptedException {
         UUID action = checkWithPendingApproval();
 

@@ -48,12 +48,18 @@ class CheckSpotAnswerResults implements CheckSpotAnswers {
         CheckResultMaterial material = material(block);
         saveSuggestions(answer.rootExecutionId(), block);
         return resultMessages.message(
-            check.get().agentId(), answer.conversationId(), answer.rootExecutionId(), null, material);
+            check.get().agentId(), answer.conversationId(), answer.rootExecutionId(), null, material)
+            .or(() -> answerOf(answer, check.get().agentId(), summaryOf(block)));
     }
 
 
     private Optional<RoomResult> plainAnswer(CheckSpotAnswer answer, Long agentId) {
-        String detail = parser.withoutBlock(answer.text());
+        return answerOf(answer, agentId, parser.withoutBlock(answer.text()));
+    }
+
+
+    /** 줄 없이 글만 있는 결과 메시지다. 글이 비면 없다. */
+    private Optional<RoomResult> answerOf(CheckSpotAnswer answer, Long agentId, String detail) {
         if (detail.isEmpty()) {
             return Optional.empty();
         }
@@ -63,13 +69,27 @@ class CheckSpotAnswerResults implements CheckSpotAnswers {
     }
 
 
-    /** 블록의 발견을 처음 살펴보기와 같은 규칙으로 판정한 재료다. 자세히 보기는 보고 없는 점검 답의 렌더링이다. */
+    /** 승인한 동작이나 맡긴 일의 결과를 적은 요약이다. 모델이 쓴 글이라 렌더링과 같이 이스케이프한다. 없으면 빈 글이다. */
+    private static String summaryOf(CheckResultBlock block) {
+        return block.summary() == null || block.summary().isBlank() ? "" : CheckAnswerRenderer.escape(block.summary());
+    }
+
+
+    /**
+     * 블록의 발견을 처음 살펴보기와 같은 규칙으로 판정한 재료다. 자세히 보기는 보고 없는 점검 답의 렌더링이다. 렌더링은 새 발견이 없으면 요약을 빼지만, 이어진 답의
+     * 요약은 끝난 일의 결과라 앞에 둔다.
+     */
     private CheckResultMaterial material(CheckResultBlock block) {
         List<JudgedFinding> judged = block.findings().stream()
             .map(FindingJudgement::judge)
             .toList();
         List<JudgedFinding> fresh = judged.stream().filter(each -> each.kind() == FindingKind.NEW).toList();
-        return new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), renderer.render(block, judged));
+        String detail = renderer.render(block, judged);
+        String summary = summaryOf(block);
+        if (fresh.isEmpty() && !summary.isEmpty()) {
+            detail = summary + "\n\n" + detail;
+        }
+        return new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), detail);
     }
 
 
