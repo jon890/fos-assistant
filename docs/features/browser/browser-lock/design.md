@@ -2,7 +2,7 @@
 
 2026-12-25 에 [일마다 브라우저 스펙](../browser-per-subtask/spec.md) DECISION5 가 이 문서의 가져오기와 돌려주기, 화면 위 띠와 그 API 를 없앴다. 그 절은 지난 설계의 기록이다. 지금 동작은 [흐름 문서](flow.md) 가 갖는다.
 
-[비서의 작업 상태 관리](../../agent/agent-work-loop/design.md) 적용 시 아래의 기존 규칙보다 이 절을 먼저 따른다. 새 로그인 전이가 켜지면 카드가 열린 시각과 마지막 유효 조작 시각 중 늦은 때부터 10분을 센다. 차례를 먼저 놓아도 카드 기한을 점검한다. 유효한 결제 승인과 실제 사람 조작을 보호하되 로그인 차례를 이유로 승인 수명을 늘리지 않는다.
+[비서의 작업 상태 관리](../../agent/agent-work-loop/design.md) 적용 시 아래의 기존 규칙보다 이 절을 먼저 따른다. 로그인 기한은 카드가 열린 시각과 마지막 유효 조작 시각 중 늦은 때부터 10분을 센다. 차례를 먼저 놓아도 카드 기한을 점검한다. 유효한 결제 승인과 실제 사람 조작을 보호하되 로그인 차례를 이유로 승인 수명을 늘리지 않는다.
 
 고침: 2026-12-08 [브라우저 화면 하나 스펙](../browser-single-screen/spec.md)이 이 설계의 탭 부분을 대신한다. PR1 에서 비서 일의 탭(`BrowserWorkTabs`), 탭 하나 규칙, 남길 탭 표시 도구(`browser_tab_keep`), 일이 끝날 때 탭 닫기가 빠지고 주인 판정만 구현한다. 그 스펙의 PR1 뒤에는 사람을 기다리는 카드가 화면을 붙잡은 동안의 기다림 상한이 5분이고, 사람이 가져간 동안과 일끼리의 기다림 상한은 이 설계의 값 그대로다. PR2 의 "열어 둔 탭" 카드는 만들지 않는다. 계획 단계는 이 고침에 맞춰 이 문서의 해당 절을 고친 뒤 시작한다.
 
@@ -34,7 +34,7 @@
 | --- | --- |
 | `browser` | 주인 판정(`BrowserOwnership`), 차례 줄(`BrowserTurns`), 기다리는 승인(`BrowserQueuedApprovals`), 사람 잠금 칸(`BrowserHumanHold`), 로그인 잠금(`BrowserLoginHold`), 화면의 입력 막기, 중계의 거절. 사건 `BrowserOwnerChanged`, `BrowserGivenBack`. 줄과 주인 판정은 하위 패키지 `browser.lock` 에 둔다 |
 | `connector` | 넘기기 카드와 승인 줄. 열린 브라우저 넘기기 카드를 `browser` 의 포트로 답한다. 돌려주기 사건을 듣고 이어 간다(`BrowserGiveBackResumer`). 승인한 실행의 길마다 `BrowserQueuedApprovals` 에 "차례가 오면 다시 부를 길" 을 넘긴다. 가져간 일의 `HUMAN_BROWSER` 넘기기 적기 |
-| `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다(지금 `EarlierLoginCards` 와 같은 방향) |
+| `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다 |
 | `orchestration` | 하위 작업의 브라우저 대기와 이어 가기. 포기한 브라우저 대기는 다시 세우지 않는다 |
 | `chat` | 돌려주기의 글을 대기 메시지(`PendingMessageService.enqueue`, `NextTurnDispatcher.tryNext`)나 읽기 전용 대화의 이어 가는 turn(`ChatService.runContinuation`)으로 받는다 |
 | web | PR2. 띠, 보기 전용, 돌려주기 단추, 기다림 글. PR1 은 한 곳(대화 패널의 돌려주기 글 보내기 지우기)만 |

@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.browserlock.application;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
-import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
@@ -17,6 +16,8 @@ import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -108,7 +109,9 @@ public class BrowserHandoffFinisher {
         }
         try {
             // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다
-            pending.enqueue(user, conversation.id(), text, false, null, PlanEdit.NONE, true);
+            boolean evaluation = card.originExecutionId() != null && executions.findById(card.originExecutionId())
+                .map(AgentExecution::quotaScope).orElse(null) == QuotaScope.EVALUATION;
+            pending.enqueueCard(user, conversation.id(), text, evaluation);
         } catch (RuntimeException ex) {
             log.warn("browser handoff finish pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             buttons.continueAfterFinish(user, card, text);

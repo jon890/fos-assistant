@@ -551,9 +551,19 @@ public class LoginJudging {
     }
 
 
-    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이나 비서의 로그인 요청 맥락이 다르면 같은 화면도 다시 판단한다. */
+    /**
+     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인, 사람이 화면을 돌려준 횟수가 다르면 같은
+     * 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
+     */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
-        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "");
+        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "")
+            + (rememberedProvider(entry) == null ? "" : "#remembered") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack);
+    }
+
+
+    /** 판단에 알릴 기억한 간편 로그인 단추의 글이다. 간편 로그인 단추를 누른 뒤에는 알리지 않는다. */
+    private static String rememberedProvider(LoginEntry entry) {
+        return entry.provider == null ? entry.remembered : null;
     }
 
 
@@ -597,7 +607,7 @@ public class LoginJudging {
         // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
         boolean submitted = entry.progress.submitted().isPresent() || entry.following;
         String provider = entry.provider == null ? null : entry.provider.accountSite;
-        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
                 .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
@@ -874,6 +884,7 @@ public class LoginJudging {
      * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
      * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다. 유지 길이 대화 상자의 글도 본다(REQ7)</li>
      * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
+     * <li>판단이 간편 로그인 단추로도 고른 번호가 아니다. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않는다(스펙 REQ30)</li>
      * <li>인증번호 화면이면 {@link #requestBlock} 에 걸리지 않는다. 문자가 거듭 가지 않게 한다</li>
      * </ul>
      */
@@ -979,11 +990,21 @@ public class LoginJudging {
     }
 
 
+    /** 판단이 그 번호를 간편 로그인 단추로도 골랐는가. */
+    static boolean providerButton(LoginJudgment judgment, Integer n) {
+        return judgment.providers().stream().anyMatch(provider -> n.equals(provider.n()));
+    }
+
+
     /** 스스로 누를 단추를 막는 조건의 이름이다. 막는 것이 없으면 null 이다. */
     private String autoBlock(LoginEntry entry, LoginTab tab, LoginJudgment judgment, LoginScreenDigest digest, LoginScreenDigest.Element element,
         Integer auto, boolean afterScreen) {
         if (judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT) {
             return "consent";
+        }
+        if (providerButton(judgment, auto)) {
+            // 간편 로그인 단추는 기억한 제공자인지 확인하는 길(ProviderSteps)로만 누른다
+            return "provider_button";
         }
         boolean keepAsk = judgment.stage() == JudgeStage.KEEP_ASK;
         JudgeStatus status = LoginJudgment.statusOf(judgment, true);

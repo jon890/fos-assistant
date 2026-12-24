@@ -26,7 +26,7 @@ class TurnIntentResponseTimeTest {
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.DelegationResults(null, false, List.of()))).isEqualTo(ResponseTimeMode.NONE);
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.ProactiveCheck(null))).isEqualTo(ResponseTimeMode.NONE);
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.LoginContinuation(7L))).isEqualTo(ResponseTimeMode.NONE);
-        assertThat(TurnIntent.responseTimeMode(new TurnIntent.StopReply())).isEqualTo(ResponseTimeMode.NONE);
+        assertThat(TurnIntent.responseTimeMode(new TurnIntent.StopReply(null))).isEqualTo(ResponseTimeMode.NONE);
     }
 
 

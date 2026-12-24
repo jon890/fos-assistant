@@ -320,9 +320,9 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
     @Query("""
         select a from ConnectorAction a where a.id > :afterId and a.handoff.need = LOGIN
-        and a.handoff.closedAt is null and (:enabled = true or a.loginDispatch = 'CONFIRMED') order by a.id
+        and a.handoff.closedAt is null order by a.id
         """)
-    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, @Param("enabled") boolean enabled, Pageable pageable);
+    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, Pageable pageable);
 
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

@@ -335,7 +335,7 @@ public class SavedLoginFill {
     /** 모델이 자체 로그인 칸으로 가는 단추를 골랐다. 단추 번호는 새 탭에서 다시 판단하고 누르기 경계를 거친다. */
     static boolean opensSiteLogin(LoginEntry entry, LoginJudgment judgment) {
         return needsSiteButton(entry, judgment) && judgment.flow() != null
-            && judgment.flow().auto() != null && judgment.providers().stream().noneMatch(provider -> judgment.flow().auto().equals(provider.n()));
+            && judgment.flow().auto() != null && !LoginJudging.providerButton(judgment, judgment.flow().auto());
     }
 
 

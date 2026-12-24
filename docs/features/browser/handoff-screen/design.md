@@ -177,7 +177,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 3. 그 글은 `ConnectorActionBodies` 가 봉인해 넘기기의 새 컬럼에 둔다. `BrowserLoginRequester.requestLogin` 의 경로마다 이렇게 한다
    - 새 `LOGIN` 넘기기 줄을 적는다(사이트 연결 탭에서 적는 경우 포함): 그 글을 둔다
    - 같은 실행과 탭의 열린 카드를 가리킨다(`dedupe_key`): 앞 글을 둔다. 같은 일이 같은 화면을 다시 알린 것이다
-   - 같은 대화의 같은 사이트의 열린 카드를 다시 쓴다(`openCard` 와 `touch`): 새 글로 덮는다. 새 글이 없으면 앞 글을 지운다. 다른 실행이 다시 쓰는 카드에 앞 실행의 안내가 남지 않게 한다
+   - 같은 사이트의 열린 카드를 새 카드로 바꾼다: 새 카드에 새 글을 둔다. 앞 카드의 글은 옮기지 않는다
    - 다시 로그인으로 넘기기 줄을 적지 않는다: 글을 버린다
 4. 넘기기 응답 `HandoffView` 에 `guide`(nullable)와 `siteName`(nullable)을 더한다. 플러그인 넘기기는 `siteName` 을 null 로 두고 웹이 `connectorTitle` 을 쓴다(DECISION6). Control Plane 이 낸 넘기기만 채운다
    - 읽기 트랜잭션(`ConnectorHandoffs.open`, `readOnly`) 안에서는 CDP 없이 정할 수 있는 값만 채운다. 사이트 연결 인자의 사이트(`ServiceConnectArgs.site` 의 `LoginSites.name`)가 그것이다

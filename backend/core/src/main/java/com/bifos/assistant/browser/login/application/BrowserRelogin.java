@@ -257,8 +257,8 @@ public class BrowserRelogin {
         base.progress = driver.progress(browserKey, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
         base.savedSiteLogin = siteRow != null && siteRow.valuesUsable() && known != null && known.kind() == LoginMethod.Kind.SITE;
-        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected() && known.providerSite() == null) {
-            // 제공자 등록 도메인 없이 기억한 옛 방식이다. 판단이 같은 제공자 단추를 찾게 그 글을 맥락으로 준다(설계 DECISION41)
+        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected()) {
+            // 판단이 같은 제공자 단추를 찾고, 그 단추가 접혀 있으면 여는 탭을 고르게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();
         }
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
@@ -293,6 +293,11 @@ public class BrowserRelogin {
         }
         List<LoginMethod.Option> buttons = LoginJudging.offered(base, judged.get()).stream().map(OfferedProvider::option).toList();
         List<LoginMethod.Option> remembered = buttons.stream().filter(button -> ReloginOrder.remembers(known, button)).toList();
+        if (remembered.isEmpty() && base.remembered != null && judgment.flow() != null && judgment.flow().auto() != null
+            && !LoginJudging.providerButton(judgment, judgment.flow().auto())) {
+            // 기억한 단추가 접혀 있어 판단이 여는 탭을 골랐다. 새 로그인 탭에서 그 탭을 누른 뒤 같은 제공자의 단추를 찾는다(ProviderSteps.unfold)
+            remembered = List.of(new LoginMethod.Option(known.name(), known.label(), known.providerSite()));
+        }
         if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected() && remembered.isEmpty()) {
             // 기억한 방식의 단추가 이 화면에 없다. 다른 방식이 있으면 그것으로 하고, 없으면 카드가 선택지를 보인다
             savedLogins.record(browserKey.userId(), site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
