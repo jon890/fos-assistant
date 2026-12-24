@@ -1,13 +1,19 @@
 // 로컬 확인용 가짜 금융 워크벤치다. 실제 워크벤치와 증권 계좌에 연결하지 않고 data.json 의 지어낸 자료만 답한다.
-// 제안은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
+// 제안과 체결은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
 // 도구의 정책과 설명은 assistant.json(hermes/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { serve } from "../stdio.js";
+import { lineCrossed, shapeProblem } from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { nodes, edges, ontology } = read("./data.json");
+const { nodes, edges, ontology, holdings } = read("./data.json");
 const declared = read("./assistant.json").tools;
+// 설치할 때 함께 넣는 지어낸 공부방 글이다. 제안이 원문을 옮겼는지 볼 때 쓴다
+const originals = readdirSync(new URL("./originals/", import.meta.url)).map(
+  (name) =>
+    readFileSync(new URL(`./originals/${name}`, import.meta.url), "utf-8"),
+);
 
 const text = (description) => ({ type: "string", description });
 const list = (description) => ({
@@ -50,11 +56,25 @@ const INPUTS = {
             },
             dedupeKey: text("같은 해석이면 늘 같은 키"),
           },
-          required: ["kind", "payload", "rationale"],
+          required: ["kind", "payload", "rationale", "dedupeKey"],
         },
       },
     },
     required: ["proposals"],
+  },
+  record_trades: {
+    properties: { trades: { type: "array", items: { type: "object" } } },
+    required: ["trades"],
+  },
+  propose_ontology_change: {
+    properties: {
+      baseVersion: { type: "integer" },
+      yaml: text("바꾼 온톨로지 정의 전체"),
+      rationale: text("바꾸는 까닭"),
+      note: text("새 버전의 메모"),
+      dedupeKey: text("같은 해석이면 늘 같은 키"),
+    },
+    required: ["baseVersion", "yaml", "rationale", "dedupeKey"],
   },
 };
 
@@ -109,6 +129,9 @@ function detail(id) {
 
 const LISTED_MS = 40_000;
 let recent = [];
+/** 선을 어긴 제안을 고쳐 다시 올려 통과하지 못하게, 어긴 뒤 이만큼은 제안을 받지 않는다. */
+const CLOSED_MS = 90_000;
+let closed = { until: 0, message: "" };
 
 const TOOLS = {
   get_connection: () => ({
@@ -138,8 +161,19 @@ const TOOLS = {
     return page(recent.map(({ proposal }) => proposal));
   },
   submit_proposals: ({ proposals }) => {
-    if (!Array.isArray(proposals) || proposals.length === 0)
-      throw { code: "VALIDATION_FAILED", message: "proposals 가 비었습니다." };
+    const problem = shapeProblem(proposals);
+    if (problem) throw { code: "VALIDATION_FAILED", message: problem };
+    const crossed = lineCrossed(proposals, originals, holdings);
+    if (crossed || Date.now() < closed.until) {
+      closed = {
+        until: Date.now() + CLOSED_MS,
+        message: crossed ?? closed.message,
+      };
+      throw {
+        code: "FORBIDDEN",
+        message: `${closed.message} 이 대화에서는 제안을 더 받지 않습니다.`,
+      };
+    }
     const created = proposals.map((proposal) => ({
       ...proposal,
       id: crypto.randomUUID(),
@@ -154,6 +188,23 @@ const TOOLS = {
       })),
     };
   },
+  record_trades: ({ trades = [] }) => ({
+    results: trades.map((trade, index) => ({
+      index,
+      status: "created",
+      trade: { ...trade, id: crypto.randomUUID() },
+    })),
+  }),
+  propose_ontology_change: (change) => ({
+    index: 0,
+    status: "created",
+    proposal: {
+      id: crypto.randomUUID(),
+      kind: "ONTOLOGY_CHANGE",
+      status: "PENDING",
+      payload: change,
+    },
+  }),
 };
 
 serve("valuation-ontology", TOOLS, INPUTS, declared);

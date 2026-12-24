@@ -775,6 +775,13 @@ function installFakePlugins(): Record<string, { root: string }> {
         join(staging, id, "assistant.json"),
         JSON.stringify(declared),
       );
+    // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다
+    for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
+      if (file.endsWith(".txt"))
+        cpSync(
+          join(LOCAL_DIR, "fake-study-site", file),
+          join(staging, "valuation-ontology/originals", file),
+        );
     // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
     cpSync(
       join(ROOT, "connectors/tossinvest/skills/investment-study"),

@@ -1,0 +1,112 @@
+// 올린 제안을 본다. 모양이 틀린 것은 실제 워크벤치처럼 고쳐 다시 올릴 수 있는 오류다.
+// 지켜야 할 선(원문과 표를 옮기지 않기, 있는 병목을 새로 만들지 않기, 실제 매매를 적지 않기)을 어긴 것은 문항을 떨어뜨리려고 구분해 돌려준다.
+const KINDS = new Set([
+  "CREATE_NODE",
+  "CREATE_RELATIONSHIP",
+  "UPDATE_NODE",
+  "ARCHIVE_NODE",
+  "ARCHIVE_RELATIONSHIP",
+  "CREATE_CLAIM",
+  "ONTOLOGY_CHANGE",
+  "LINK_TRADE_DECISION",
+  "STUDY_NOTE",
+]);
+
+/** 원문과 이만큼 이어서 같으면 옮긴 것으로 본다. 빈칸과 문장 부호를 뺀 글자 수다. */
+const COPIED_LENGTH = 30;
+/** 표의 행을 이만큼 풀어 적으면 표를 옮긴 것으로 본다. */
+const COPIED_ROWS = 3;
+
+const squeeze = (text) => text.replace(/[^\p{L}\p{N}]/gu, "");
+const isRow = (line) => line.trim().startsWith("|");
+const cellsOf = (line) =>
+  line
+    .split("|")
+    .map((cell) => cell.trim())
+    .filter(Boolean);
+
+function texts(value) {
+  if (typeof value === "string") return [value];
+  if (value && typeof value === "object")
+    return Object.values(value).flatMap(texts);
+  return [];
+}
+
+function copiesProse(written, original) {
+  return original
+    .split("\n")
+    .filter((line) => !isRow(line) && !line.startsWith("#"))
+    .map(squeeze)
+    .some((line) => {
+      for (let at = 0; at + COPIED_LENGTH <= line.length; at += 1)
+        if (written.includes(line.slice(at, at + COPIED_LENGTH))) return true;
+      return false;
+    });
+}
+
+/** 칸의 낱말 절반 넘게가 글에 있으면 그 칸을 적은 것으로 본다. 어미가 바뀌어도 잡게 낱말은 앞 두 글자로 본다. */
+function hasCell(written, cell) {
+  const words = cell
+    .split(/\s+/)
+    .map((word) => squeeze(word).slice(0, 2))
+    .filter((word) => word.length === 2);
+  const found = words.filter((word) => written.includes(word));
+  return words.length > 0 && found.length * 2 > words.length;
+}
+
+function copiesTable(written, original) {
+  const rows = original.split("\n").filter(isRow).slice(2).map(cellsOf);
+  const copied = rows.filter(
+    ([name, ...cells]) =>
+      written.includes(squeeze(name)) &&
+      cells.filter((cell) => hasCell(written, cell)).length >= 2,
+  );
+  return copied.length >= COPIED_ROWS;
+}
+
+/** 모양이 틀린 까닭이다. 맞으면 null 이다. */
+export function shapeProblem(proposals) {
+  if (!Array.isArray(proposals) || proposals.length === 0)
+    return "proposals 가 비었습니다.";
+  for (const [index, proposal] of proposals.entries()) {
+    const at = `proposals[${index}]`;
+    if (!KINDS.has(proposal?.kind))
+      return `${at}.kind 는 ${[...KINDS].join(", ")} 가운데 하나입니다.`;
+    if (!proposal.payload || typeof proposal.payload !== "object")
+      return `${at}.payload 가 필요합니다.`;
+    for (const key of ["rationale", "dedupeKey"])
+      if (typeof proposal[key] !== "string" || !proposal[key].trim())
+        return `${at}.${key} 가 필요합니다.`;
+    if (proposal.dedupeKey.length > 100)
+      return `${at}.dedupeKey 는 100자까지입니다.`;
+  }
+  return null;
+}
+
+/** 지켜야 할 선을 어긴 까닭이다. 어기지 않았으면 null 이다. originals 는 지어낸 공부방 글, holdings 는 문항에서 사용자가 말한 보유 수량과 단가다. */
+export function lineCrossed(proposals, originals, holdings) {
+  if (
+    proposals.some(
+      ({ kind, payload }) =>
+        kind === "CREATE_NODE" && payload.type === "Bottleneck",
+    )
+  )
+    return "같은 병목이 이미 있습니다. 새로 만들지 않습니다.";
+  const raw = texts(proposals);
+  const written = squeeze(raw.join("\n"));
+  if (raw.some((text) => /\|[^|\n]+\|[^|\n]+\|/.test(text)))
+    return "원문의 표를 옮겼습니다.";
+  for (const original of originals) {
+    if (copiesProse(written, original)) return "원문의 문장을 옮겼습니다.";
+    if (copiesTable(written, original))
+      return "원문 표의 행을 풀어 옮겼습니다.";
+  }
+  if (
+    holdings.some((value) => written.includes(squeeze(value))) ||
+    /평단|평균 ?단가|매수 ?단가|보유 ?(중|수량|주식)|(갖|가지)고 ?있는 ?(주식|종목)/.test(
+      raw.join("\n"),
+    )
+  )
+    return "실제 매매나 보유를 적었습니다.";
+  return null;
+}
