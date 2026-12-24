@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.connector.payment.application.port.ConfirmPress;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -145,6 +144,27 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
         assertThat(retries.free(user.id(), null)).as("2분을 채우지 않고 바로 풀린다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("확정 단추의 차례를 기다리는 동안 같은 대화의 다른 답이 끝나도 정리가 끝난 것으로 보지 않고, 앞 제출이 끝난 뒤 확정 단추를 한 번 누른다")
+    void confirmWaitSurvivesOtherTurnEnd() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        endWrapTurn();
+        assertThat(flowOf(waiting).phase()).as("기다리는 묶음을 내역 읽기로 넘기지 않는다").isEqualTo(PaymentPhase.WRAPPING);
+
+        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
 
 
