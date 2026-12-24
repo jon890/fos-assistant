@@ -48,6 +48,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.pricing.domain.CatalogPrice;
@@ -167,11 +168,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             modelTiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -229,11 +229,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             tiers,
             modelExecutionStart, failures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -263,11 +262,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             tiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -327,11 +325,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             rejecting,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -362,11 +359,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             failing,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -493,11 +489,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, failingRecorder),
             failingRecorder,
             modelTiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
