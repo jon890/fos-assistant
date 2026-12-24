@@ -129,14 +129,33 @@ public class HandoffButtons {
     /**
      * 돌려주기가 그 카드를 「다 했어요」 와 같은 길로 닫는다(browser-lock 설계의 「돌려주기와 이어 가기」). 대화의 답 카드(하위 작업이 아닌 카드)이고 카드 뒤에
      * 사람이 그 대화에 글을 보냈으면 이어 가지 않고 {@code MOVED_ON} 으로 닫는다(스펙 DECISION32). 사람이 쓰는 중 카드도 돌려주기로 다시 넘기지 않는다.
+     * 결제 묶음의 카드는 글을 보냈든 아니든 응답한 것으로 남기고 주문 내역만 읽는다. 확정 단추를 누르지 않고 같은 결제를 다시 제출하지 않는다.
      *
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
     public HandoffCloseView closeForGiveBack(CurrentUser user, ConnectorAction card) {
+        return closeOnScreen(user, card, false);
+    }
+
+
+    /**
+     * 브라우저 띠의 「다 했어요」 가 그 카드를 닫는다. {@link #closeForGiveBack} 과 같고, 결제 묶음의 카드는 명시한 마침이라 카드의 「다 했어요」 와 같은 길로 닫는다.
+     * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 돌려주기처럼 주문 내역만 읽는다.
+     */
+    public HandoffCloseView finishFromBand(CurrentUser user, ConnectorAction card) {
+        return closeOnScreen(user, card, true);
+    }
+
+
+    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish) {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        if (subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card)) {
+        boolean movedOn = subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card);
+        if (PaymentBundleHandoffs.closedByBundle(card) && (!finish || movedOn)) {
+            return paymentView(paymentFlows.getObject().givenBack(card));
+        }
+        if (movedOn) {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
@@ -155,11 +174,7 @@ public class HandoffButtons {
         boolean giveBack) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
-            return HandoffCloseView.of(switch (paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE)) {
-                case CHECKING -> HandoffCloseResult.CHECKING;
-                case STOPPED -> HandoffCloseResult.STOPPED;
-                case ALREADY_CLOSED -> HandoffCloseResult.ALREADY_CLOSED;
-            });
+            return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
         }
         if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH) {
             HandoffOutcome closed = outcome == HandoffCloseOutcome.DONE ? HandoffOutcome.DONE : HandoffOutcome.STOPPED;
@@ -303,6 +318,15 @@ public class HandoffButtons {
                 .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent();
         }
         return logins.loggedIn(user.id(), handoffId);
+    }
+
+
+    private static HandoffCloseView paymentView(PaymentFlowHooks.FinishResult result) {
+        return HandoffCloseView.of(switch (result) {
+            case CHECKING -> HandoffCloseResult.CHECKING;
+            case STOPPED -> HandoffCloseResult.STOPPED;
+            case ALREADY_CLOSED -> HandoffCloseResult.ALREADY_CLOSED;
+        });
     }
 
 

@@ -115,7 +115,7 @@ class BrowserGiveBackResumerTest {
         when(origin.treeRootId()).thenReturn(30L);
         when(card.originExecutionId()).thenReturn(31L);
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
-        when(buttons.closeForGiveBack(USER, card)).thenThrow(new IllegalStateException("close"));
+        when(buttons.finishFromBand(USER, card)).thenThrow(new IllegalStateException("close"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
         verify(turns).holdForHandOver(USER.id(), "turn:30", false);
