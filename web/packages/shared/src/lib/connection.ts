@@ -295,18 +295,20 @@ export function connectionStatusLabel(status: ConnectionStatus): string {
 }
 
 /**
- * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄만 「반영 실패」 이고, 재시작 대기를 포함해 반영 중인 줄은
+ * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄은 「반영 실패」, 첫 설치가 실패해 멈춘 줄은 「붙이지 못함」 이고, 재시작 대기를 포함해 반영 중인 줄은
  * 「붙이는 중」 이다. 없앤 플러그인은 반영 상태와 상관없이 「쓸 수 없음」 이다. 반영 중의 자세한 안내는 `boundReadiness` 가 맡는다.
  */
 export function bindingStateLabel(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
-  applyFailed?: boolean;
+  applyFailed: boolean;
+  installStalled: boolean;
   removed?: boolean;
 }): string {
   if (view.removed) return "쓸 수 없음";
   if (view.status === "READY" && !view.restartRequired) return "붙음";
-  return view.applyFailed ? "반영 실패" : "붙이는 중";
+  if (view.applyFailed) return "반영 실패";
+  return view.installStalled ? "붙이지 못함" : "붙이는 중";
 }
 
 const TOOL_RISK_LABELS: Record<ToolRisk, string> = {

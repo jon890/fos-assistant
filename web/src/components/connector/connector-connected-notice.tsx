@@ -118,6 +118,22 @@ export function ConnectorConnectedNotice({
     );
   }
 
+  if (notice.kind === "stopped") {
+    return (
+      <section
+        data-testid="connector-connected-notice"
+        className="mb-4 space-y-3 rounded-md border border-border bg-card p-4"
+      >
+        <Notice variant="error" role="alert">
+          {notice.text}
+        </Notice>
+        <Button variant="outline" size="sm" onClick={onClose}>
+          닫기
+        </Button>
+      </section>
+    );
+  }
+
   return (
     <section
       data-testid="connector-connected-notice"

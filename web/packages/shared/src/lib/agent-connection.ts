@@ -30,7 +30,7 @@ export function hasShellOrFileTool(enabled: readonly string[]): boolean {
   return enabled.some((name) => SHELL_OR_FILE_TOOLSETS.includes(name));
 }
 
-/** 줄의 상태를 화면 말로 바꾼다. 붙었지만 아직 쓸 수 있다고 확인되지 않았으면 붙이는 중이고, 자동 반영이 실패했으면 반영 실패다. */
+/** 줄의 상태를 화면 말로 바꾼다. 붙었지만 아직 쓸 수 있다고 확인되지 않았으면 붙이는 중이고, 자동 반영이 실패했으면 반영 실패, 첫 설치가 실패해 멈췄으면 붙이지 못함이다. */
 export function agentConnectionLabel(view: AgentConnectionView): string {
   if (!view.bound) return "붙지 않음";
   return bindingStateLabel(view);

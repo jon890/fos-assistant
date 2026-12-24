@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -154,6 +155,7 @@ function ConnectionRow({
   onUnbind(): void;
 }) {
   const ready = view.connectionStatus === "READY";
+  const stalled = view.installStalled && !view.applyFailed && !view.removed;
   return (
     <li
       data-testid="agent-connection"
@@ -166,7 +168,22 @@ function ConnectionRow({
         </ConnectorDetailsFold>
         {view.bound ? (
           <p className="mt-1 text-xs text-muted-foreground">
-            {boundReadiness(view)}
+            {/* 이 화면에는 「연결 다시 확인」 이 없어 그 단추가 있는 연결 화면으로 보낸다. */}
+            {stalled ? (
+              <>
+                붙이지 못했어요.{" "}
+                <Link
+                  prefetch={false}
+                  href={`/connections/${view.connectorId}`}
+                  className="touch-area underline underline-offset-4"
+                >
+                  연결 화면
+                </Link>
+                에서 「연결 다시 확인」 을 눌러 주세요.
+              </>
+            ) : (
+              boundReadiness(view)
+            )}
           </p>
         ) : null}
         {!view.bound && view.removed ? (

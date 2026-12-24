@@ -188,6 +188,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       status: "READY",
       restartRequired: false,
       applyFailed: false,
+      installStalled: false,
     }),
     "바로 쓸 수 있어요.",
   );
@@ -196,6 +197,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       status: "PENDING",
       restartRequired: false,
       applyFailed: false,
+      installStalled: false,
     }),
     "몇 분 안에 자동으로 반영돼요.",
   );
@@ -204,6 +206,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       status: "PENDING",
       restartRequired: true,
       applyFailed: false,
+      installStalled: false,
     }),
     "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.",
   );
@@ -212,6 +215,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       status: "PENDING",
       restartRequired: true,
       applyFailed: true,
+      installStalled: false,
     }),
     "반영하지 못했어요. 관리자에게 알렸어요.",
   );
@@ -223,12 +227,14 @@ test("없앤 플러그인은 반영에 실패했거나 붙어 있어도 쓸 수 
       status: "PENDING" as const,
       restartRequired: true,
       applyFailed: true,
+      installStalled: false,
       skippedSkills: [],
     },
     {
       status: "READY" as const,
       restartRequired: false,
       applyFailed: false,
+      installStalled: false,
       skippedSkills: [],
     },
   ]) {
@@ -238,6 +244,59 @@ test("없앤 플러그인은 반영에 실패했거나 붙어 있어도 쓸 수 
     );
     assert.equal(bindingStateLabel({ ...view, removed: true }), "쓸 수 없음");
     assert.equal(startReady({ ...view, removed: true }), false);
+  }
+});
+
+test("첫 설치가 실패해 멈춘 바인딩은 배지와 안내 모두 붙이지 못했다고 알린다", () => {
+  const stalled = {
+    status: "PENDING" as const,
+    restartRequired: false,
+    applyFailed: false,
+    installStalled: true,
+  };
+  assert.equal(bindingStateLabel(stalled), "붙이지 못함");
+  assert.equal(
+    boundReadiness(stalled),
+    "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
+  );
+  assert.equal(
+    bindingStateLabel({ ...stalled, installStalled: false }),
+    "붙이는 중",
+  );
+  assert.equal(
+    bindingStateLabel({ ...stalled, applyFailed: true }),
+    "반영 실패",
+  );
+  assert.equal(bindingStateLabel({ ...stalled, removed: true }), "쓸 수 없음");
+});
+
+test("막 연결했어도 반영이 실패했거나 설치가 멈췄으면 비서가 쓴다는 말 없이 실패만 알린다", () => {
+  for (const [change, text] of [
+    [{ applyFailed: true }, "반영하지 못했어요. 관리자에게 알렸어요."],
+    [
+      { installStalled: true },
+      "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
+    ],
+  ] as const) {
+    const bindings = [bound("chief", { status: "PENDING", ...change })];
+    assert.deepEqual(
+      connectedNotice({
+        ...READY,
+        autoSpecialist: null,
+        bindings,
+        justConnected: true,
+      }),
+      { kind: "stopped", text },
+    );
+    assert.deepEqual(
+      connectedNotice({
+        ...READY,
+        needsShell: true,
+        autoSpecialist: auto("ATTACHED", "chief"),
+        bindings,
+      }),
+      { kind: "stopped", text },
+    );
   }
 });
 

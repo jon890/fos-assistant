@@ -10,6 +10,7 @@ import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
  * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
  *
  * - `connected`: 방금 붙였거나 막 연결했다. 비서가 쓰는지, 다른 에이전트가 쓰는지와 사용 시점을 알린다
+ * - `stopped`: 방금 붙였거나 막 연결했지만 그 바인딩의 반영이 실패했거나 첫 설치가 멈췄다. 쓴다는 말 없이 실패만 알린다
  * - `waiting`: 준비됐는데 붙은 곳이 없다. 서버가 다음 주기에 붙인다
  * - `failed`: 붙이지 못했다. 까닭과 다시 붙이는 단추를 둔다
  */
@@ -20,6 +21,7 @@ export type ConnectedNotice =
       /** 안내가 가리키는 바인딩이다. 시작 단추와 셸 안내가 쓴다. */
       binding: BoundAgent;
     }
+  | { kind: "stopped"; text: string }
   | { kind: "waiting"; text: string; binding: null }
   | { kind: "failed"; title: string; reason: string | null };
 
@@ -63,6 +65,8 @@ export function connectedNotice(input: {
       : undefined) ??
     input.bindings.find((item) => item.agentCode === input.primaryCode) ??
     first;
+  if (binding.applyFailed || binding.installStalled)
+    return { kind: "stopped", text: boundReadiness(binding) };
   return { kind: "connected", text: connectedText(input, binding), binding };
 }
 
@@ -113,7 +117,7 @@ export function boundReadiness(view: {
   restartRequired: boolean;
   applyFailed: boolean;
   removed?: boolean;
-  installStalled?: boolean;
+  installStalled: boolean;
 }): string {
   if (view.removed) return CONNECTOR_REMOVED_MESSAGE;
   if (view.applyFailed) return "반영하지 못했어요. 관리자에게 알렸어요.";
