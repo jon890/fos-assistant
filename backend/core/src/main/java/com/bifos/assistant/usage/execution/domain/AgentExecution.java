@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -151,6 +152,11 @@ public class AgentExecution {
      */
     @Column(name = "view_only", updatable = false)
     private Boolean viewOnly;
+
+    /** 하루 한도의 어느 쪽에 드는 실행인가. 시작할 때 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있고 한도에 세지 않는다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quota_scope", length = 16, updatable = false)
+    private QuotaScope quotaScope;
 
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
@@ -315,6 +321,7 @@ public class AgentExecution {
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
+        this.quotaScope = builder.quotaScope;
     }
 
 
@@ -555,6 +562,7 @@ public class AgentExecution {
         private Instant firstDeltaAt;
         private Boolean fromUnattendedWork;
         private Boolean viewOnly;
+        private QuotaScope quotaScope;
 
 
         public Builder userId(Long userId) {
@@ -744,6 +752,13 @@ public class AgentExecution {
         /** 바깥 서비스를 보기만 하는 실행인가. 모르면 null 이다. */
         public Builder viewOnly(Boolean viewOnly) {
             this.viewOnly = viewOnly;
+            return this;
+        }
+
+
+        /** 하루 한도의 어느 쪽에 드는 실행인가. 모델을 정하지 못했으면 null 이다. */
+        public Builder quotaScope(QuotaScope quotaScope) {
+            this.quotaScope = quotaScope;
             return this;
         }
 

@@ -274,9 +274,9 @@ public class StarterSuggestionService {
             try {
                 started = modelExecutionStart.start(user, agent,
                     current -> modelTiers.ownerDetachedChoice(user, current),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier()));
+                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(false)));
             } catch (ModelResolutionFailure failure) {
-                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null);
+                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();
             }
             execution = started.execution();

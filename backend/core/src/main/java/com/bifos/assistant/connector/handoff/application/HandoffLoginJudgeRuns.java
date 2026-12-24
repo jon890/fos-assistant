@@ -126,7 +126,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                 }
                 ResolvedModelTier resolved = modelTiers.judgeChoice(user.get(), current, origin.orElseThrow().provider(), properties.judgeTier());
                 AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(), SESSION_PREFIX + UUID.randomUUID(),
-                    run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND, origin.orElseThrow());
+                    run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND, origin.orElseThrow(), resolved.quotaScope(false));
                 return new PreparedJudge(current, execution, resolved);
             });
         } catch (RuntimeException ex) {
