@@ -6,6 +6,7 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -132,18 +133,29 @@ class ProactiveCheckInstructionsTest {
     @DisplayName("맞춤 제안 품질 묶음의 문항은 제안을 고르는 실제 지시 줄을 그대로 담는다. 지시를 고치면 문항도 함께 고쳐야 같은 판단을 본다")
     void suggestBundleCarriesCurrentRules() throws IOException {
         List<String> picking = ProactiveCheckInstructions.TASK_SUGGEST_RULES.lines()
-            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「지난 제안」에서",
-                "- 기억이나 「지난 부탁」", "- basis 는").anyMatch(line::startsWith))
+            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「최근 끝난 일」", "- 「지난 제안」에서",
+                "- 기억이나 「지난 부탁」", "- 근거 사실에는", "- basis 는", "- 메일, 일정, 웹 페이지와").anyMatch(line::startsWith))
             .toList();
-        assertThat(picking).hasSize(8);
+        assertThat(picking).hasSize(11);
         try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/task-catalog.json")) {
             List<String> texts = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
                 .filter(question -> question.path("tag").asString().equals("맞춤 제안 고르기"))
                 .map(question -> question.path("turns").get(0).path("text").asString())
                 .toList();
 
-            assertThat(texts).hasSize(7).allSatisfy(text -> assertThat(text).contains(picking));
+            assertThat(texts).isNotEmpty().allSatisfy(text -> assertThat(text).contains(picking));
+            String notice = ExternalData.wrap("").lines().findFirst().orElseThrow();
+            assertThat(texts).allSatisfy(text -> assertThat(text.split("<external-data>\n", -1)).as("바깥 데이터 구역마다 실제 입력의 안내문이 앞에 있다")
+                .satisfies(parts -> assertThat(List.of(parts).subList(0, parts.length - 1)).allMatch(part -> part.endsWith(notice + "\n"))));
         }
+    }
+
+
+    @Test
+    @DisplayName("비밀번호와 인증번호는 제안의 어느 칸에도 쓰지 않게 한다")
+    void suggestRulesForbidSecrets() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES.lines().filter(line -> line.endsWith("옮기지 않는다.")))
+            .singleElement().asString().contains("비밀번호", "인증번호", "어느 칸에도 쓰지 않는다");
     }
 
 
