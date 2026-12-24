@@ -3264,7 +3264,7 @@ test(
 );
 
 test(
-  "공개 화면의 글 제목 링크와 슬라이드 쪽 번호는 본인 인증으로 보지 않고, 본인 인증 화면과 공개 화면 위에 뜬 인증 창은 그대로 막는다",
+  "공개 화면의 슬라이드 쪽 번호는 본인 인증으로 보지 않고, 본인 인증 화면과 인증을 말하는 제목 링크, 공개 화면 위에 뜬 인증 창은 그대로 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -3290,7 +3290,7 @@ test(
         `<ul>${titles.map((title, index) => `<li><h3><a href="/board/${index}">${title}</a></h3></li>`).join("")}</ul>`;
       const news = [
         "가을 특별전을 엽니다",
-        "인증번호 문자가 오지 않아요",
+        "전시 해설 신청",
         "주차장 이용 안내",
         "단체 관람 예약 방법",
       ];
@@ -3311,15 +3311,6 @@ test(
       };
 
       const open: [string, string][] = [
-        ["제목 안에 링크가 있는 글 목록", site(list(news))],
-        [
-          "링크가 제목을 감싼 글 목록",
-          site(
-            news
-              .map((title, i) => `<a href="/b/${i}"><h3>${title}</h3></a>`)
-              .join(""),
-          ),
-        ],
         ["탭으로 밝힌 쪽 번호 아홉 개와 화살표", site(slides)],
         ["열두 쪽까지 이어진 번호와 화살표", site(row(pages(1, 12) + arrows))],
         ["글 목록과 쪽 번호가 함께 있는 첫 화면", home],
@@ -3359,6 +3350,22 @@ test(
           "one_time_code",
         ],
         [
+          "제목 링크가 결제 비밀번호 입력 하나인 화면",
+          '<h2><a href="/pay/password">결제 비밀번호 입력</a></h2>',
+          "heading",
+        ],
+        [
+          "인증번호 입력 안내와 도움말 제목 링크가 있는 화면",
+          `<p>문자로 받은 인증번호를 입력해 주세요</p><input><button>확인</button>
+          <h3><a href="/help/code">인증번호가 오지 않아요</a></h3>${list(["이용 안내", "자주 묻는 질문"])}`,
+          "heading",
+        ],
+        [
+          "공개 글 목록에 인증번호를 말하는 제목 링크가 있는 화면",
+          site(list([...news, "인증번호 문자가 오지 않아요"])),
+          "heading",
+        ],
+        [
           "제목 링크로 인증 방법을 고르는 화면",
           `<h1>본인 확인 방법</h1>${list(["OTP 인증", "휴대폰", "우편", "방문"])}`,
           "heading",
@@ -3369,35 +3376,6 @@ test(
           "heading",
         ],
         [
-          "문서 제목만 인증이라고 말하는 화면",
-          `<title>본인인증</title>${list(["OTP", "휴대폰", "아이핀", "방문"])}`,
-          "heading",
-        ],
-        [
-          "지금 화면 안에서 움직이는 제목 링크",
-          site(
-            '<h3><a href="#code">인증번호 입력</a></h3>' +
-              list(["전시", "교육"]),
-          ),
-          "heading",
-        ],
-        [
-          "단추처럼 동작하는 제목 링크",
-          site(
-            '<h3><a href="/code" onclick="return false">인증번호 받기</a></h3>' +
-              list(["전시", "교육"]),
-          ),
-          "heading",
-        ],
-        [
-          "링크가 일부뿐인 제목",
-          site(
-            '<h3>인증번호를 입력하세요 <a href="/help">도움말</a></h3>' +
-              list(["전시", "교육"]),
-          ),
-          "heading",
-        ],
-        [
           "0 이 있는 한 줄 키패드",
           site(row(pages(1, 9) + key(0) + arrows)),
           "keypad",
@@ -3405,6 +3383,23 @@ test(
         [
           "0 의 이름이 없는 한 줄 키패드",
           site(row(pages(1, 9) + key(""))),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 와 같은 탭 묶음 안의 이름 없는 0 과 지움 단추",
+          site(row(pages(1, 9, "role=tab") + arrows, "role=tablist")),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 의 다음 줄에 놓인 이름 없는 0 과 지움 단추",
+          site(row(pages(1, 9, "role=tab"), "role=tablist") + row(arrows)),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 옆에 단추가 있고 다음 줄에 0 이 있는 묶음",
+          site(
+            `<div>${row(row(pages(1, 9, "role=tab"), "role=tablist") + key(""))}</div>${row(key(0))}`,
+          ),
           "keypad",
         ],
         [

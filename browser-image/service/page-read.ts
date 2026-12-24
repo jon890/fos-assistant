@@ -724,50 +724,10 @@ const readPage = (
   );
   const AUTHENTICATION =
     /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i;
-  const TITLES = "h1,h2,h3,[role=heading]";
-  // 제목 전체가 다른 화면으로 가는 링크인가. 공지나 자주 묻는 질문의 목록에서 글 제목이 이렇게 놓인다. 지금 화면이 아니라 갈 화면의 제목이다
-  const entryTitle = (el) => {
-    if (!el.matches(TITLES)) return false;
-    // 창 안의 제목은 링크여도 그 창이 하는 일을 말할 수 있다
-    for (let node = el; node; node = node.parentElement)
-      if (
-        node.matches("form,dialog,[role=dialog],[role=alertdialog]") ||
-        node.matches("[aria-modal=true]") ||
-        getComputedStyle(node).position === "fixed"
-      )
-        return false;
-    const inside = el.querySelectorAll("a");
-    const link =
-      el.closest("a[href]") ??
-      (inside.length === 1 && inside[0].innerText.trim() === el.innerText.trim()
-        ? inside[0]
-        : null);
-    return (
-      !!link &&
-      /^https?:$/.test(link.protocol) &&
-      withoutHash(link.href) !== withoutHash(location.href) &&
-      !link.matches("[onclick],[role=button],[role=tab]")
-    );
-  };
-  // 인증 방법을 고르는 화면도 방법마다 제목 링크를 둔다. 비밀 칸이 있거나, 문서 제목이나 링크가 아닌 제목이 인증이나 로그인을 말하거나,
-  // 그런 말을 하는 제목 링크가 절반 이상이면 글 목록으로 보지 않는다
-  const verifying = () => {
-    const asks = (name) =>
-      /인증|본인|신원|승인|로그인|\bOTP\b|log\s*-?in|sign\s*-?in|verif|authenti|identity/i.test(
-        name,
-      );
-    const entries = headingRows.filter(({ el }) => entryTitle(el));
-    const others = headingRows.filter((row) => !entries.includes(row));
-    return (
-      hasSecret ||
-      [document.title, ...others.map(({ name }) => name)].some(asks) ||
-      entries.filter(({ name }) => asks(name)).length * 2 >= entries.length
-    );
-  };
   // 인증 화면으로 본 규칙의 이름이다. 막은 까닭을 알릴 때도 쓴다
   const authenticationRules = new Set();
   for (const element of document.querySelectorAll(
-    `input,textarea,legend,[role=dialog],${TITLES}`,
+    "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
   )) {
     if (!visible(element)) continue;
     if (element.autocomplete === "one-time-code") {
@@ -778,8 +738,7 @@ const readPage = (
     if (element.matches("input,textarea")) authenticationRules.add("field");
     else if (element.matches("[role=dialog]"))
       authenticationRules.add("dialog");
-    else if (!entryTitle(element) || verifying())
-      authenticationRules.add("heading");
+    else authenticationRules.add("heading");
   }
   const authenticationSignal = authenticationRules.size > 0;
   const submitSelector = keySelector + ",a";
@@ -818,6 +777,22 @@ const readPage = (
       a.width >= b.width / 2 &&
       a.width <= b.width * 2;
     const middle = (box) => box.top + box.height / 2;
+    // 줄마다 감싼 여러 줄 키패드다. 조상 깊이와 상관없이 화면의 자리로 본다
+    const stackedKeys = (main, line, area) => {
+      const height = Math.min(...line.map((box) => box.height));
+      return keys.some((other) => {
+        const box = boxes.get(other);
+        const gap = Math.abs(middle(box) - middle(line[0]));
+        return (
+          !main.includes(other) &&
+          similar(box, line[0]) &&
+          gap >= height / 2 &&
+          gap <= height * 2.5 &&
+          box.right > area.left - box.width &&
+          box.left < area.right + box.width
+        );
+      });
+    };
     // 덩어리의 같은 크기 키가 10개 이상 겹치지 않고 한 줄에 있고, 바로 위아래에 비슷한 키가 없어야 목록이다
     const lineOf = (group) => {
       if (group.some(numbered)) return null;
@@ -845,23 +820,11 @@ const readPage = (
         top: Math.min(...line.map((box) => box.top)),
         bottom: Math.max(...line.map((box) => box.bottom)),
       };
-      // 줄마다 감싼 여러 줄 키패드다. 조상 깊이와 상관없이 화면의 자리로 본다
-      const stacked = keys.some((other) => {
-        const box = boxes.get(other);
-        const gap = Math.abs(middle(box) - centers[0]);
-        return (
-          !main.includes(other) &&
-          similar(box, line[0]) &&
-          gap >= height / 2 &&
-          gap <= height * 2.5 &&
-          box.right > area.left - box.width &&
-          box.left < area.right + box.width
-        );
-      });
-      return stacked ? null : { main, area };
+      return stackedKeys(main, line, area) ? null : { main, area };
     };
     // 슬라이드의 쪽 번호와 그 옆의 화살표, 멈춤 단추다. 번호가 1부터 빠짐없이 한 줄로 이어지고, 탭으로 밝혔거나 10 이상까지 있어야 한다.
-    // 키패드의 키는 탭이 아니고 두 자리 수가 없다. 0 이 있거나 1~9 뿐이면 키패드일 수 있어 빼지 않는다
+    // 키패드의 키는 탭이 아니고 두 자리 수가 없다. 0 이 있거나 1~9 뿐이면 키패드일 수 있어 빼지 않는다.
+    // 이름 없는 단추가 탭 묶음 안에 있거나 번호와 다른 줄에 있으면 이름을 숨긴 0 과 지움 단추일 수 있어 빼지 않는다
     const pagerOf = (node, group) => {
       const nameOf = (el) =>
         (
@@ -871,7 +834,11 @@ const readPage = (
           ""
         ).trim();
       const unnamed = group.filter((key) => !nameOf(key));
-      if (unnamed.length > 3 || unnamed.some(numbered)) return null;
+      if (
+        unnamed.length > 3 ||
+        unnamed.some((key) => numbered(key) || key.closest("[role=tablist]"))
+      )
+        return null;
       const pages = Array.from(
         node.querySelectorAll("button,[role=button],input[type=button]"),
       ).filter((el) => visible(el) && /^\d+$/.test(nameOf(el)));
@@ -885,22 +852,22 @@ const readPage = (
       );
       if (!tabs && pages.length < 10) return null;
       const line = pages.map((el) => el.getBoundingClientRect());
-      const centers = line.map(middle);
+      const centers = [...line, ...unnamed.map((key) => boxes.get(key))].map(
+        middle,
+      );
       if (
         Math.max(...centers) - Math.min(...centers) >=
           Math.min(...line.map((box) => box.height)) / 2 ||
         line.some((box, i) => i > 0 && box.left < line[i - 1].right - 1)
       )
         return null;
-      return {
-        main: pages,
-        area: {
-          left: line[0].left,
-          right: line[line.length - 1].right,
-          top: Math.min(...line.map((box) => box.top)),
-          bottom: Math.max(...line.map((box) => box.bottom)),
-        },
+      const area = {
+        left: line[0].left,
+        right: line[line.length - 1].right,
+        top: Math.min(...line.map((box) => box.top)),
+        bottom: Math.max(...line.map((box) => box.bottom)),
       };
+      return stackedKeys(pages, line, area) ? null : { main: pages, area };
     };
     const lines = [];
     for (const [node, group] of keyGroups) {
