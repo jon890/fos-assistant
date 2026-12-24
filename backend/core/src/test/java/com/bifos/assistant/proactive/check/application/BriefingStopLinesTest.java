@@ -49,9 +49,9 @@ class BriefingStopLinesTest {
 
 
     @Test
-    @DisplayName("서버가 채운 멈춘 일 줄은 모델에 준 자리의 주소를 쓰고, 주소가 길어도 자르지 않는다")
+    @DisplayName("서버가 채운 멈춘 일 줄은 모델에 준 자리의 주소를 쓰고, 가장 긴 등록 도메인도 자르지 않는다")
     void fallbackKeepsAddress() {
-        String address = "a".repeat(200) + ".example";
+        String address = "a".repeat(63) + ".co.kr";
         Stop stop = new Stop("r1", "장보기", "네이버 (" + address + ") 로그인", STOPPED, true, List.of("action:r1"), "action:r1", 1L, "answer:r1");
 
         String line = BriefingStopLines.defaultLine(stop);

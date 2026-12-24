@@ -184,7 +184,7 @@ public final class LoginSites {
      */
     public static String withAddress(String name, String address) {
         String place = address == null ? "" : address;
-        String cleaned = cleanShownName(name, place);
+        String cleaned = shownName(name, place);
         if (cleaned == null) {
             return place;
         }
@@ -195,8 +195,11 @@ public final class LoginSites {
     }
 
 
-    /** 사이트가 밝힌 이름을 사용자 문장에 쓸 수 있게 다듬는다. 주소를 흉내 내거나 비어 있으면 null 이다. */
-    private static String cleanShownName(String raw, String address) {
+    /**
+     * 사이트가 밝힌 이름을 저장하거나 사용자 문장에 쓸 수 있게 다듬는다. 다른 주소나 이름표를 흉내 내거나 보이지 않는 글자가 하나라도 남으면 다른 이름처럼 보일 수
+     * 있어 통째로 버리고 null 이다. 저장할 때와 보일 때가 같은 규칙을 쓴다.
+     */
+    public static String shownName(String raw, String address) {
         if (raw == null || raw.codePointCount(0, raw.length()) > MAX_CANDIDATE_NAME) {
             return null;
         }

@@ -212,7 +212,7 @@ public class BrowserLoginDriver {
                 loginHost.set(form.host());
                 // 로그인을 시작하는 지금 작업 주소를 정해 둔다. 멈춘 탭의 로그인 주소와 같으면 작업 주소가 아니다
                 String work = workPages.last(userId, stuckTab).filter(page -> !page.equals(url)).orElse(null);
-                return new LoginTab(created, form.host(), releasing(hold, guard), url, stuckTab, work, form.anonymousForm(form.host()));
+                return new LoginTab(created, form.host(), releasing(hold, guard), url, stuckTab, work);
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed cause={}", FailureCause.trace(ex));
                 if (created != null) {

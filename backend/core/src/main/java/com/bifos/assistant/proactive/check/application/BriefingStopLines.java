@@ -92,7 +92,7 @@ final class BriefingStopLines {
         String name = limited(stop.name(), AnswerBlocks.MAX_LABEL);
         String place = oneLine(stop.place());
         String note = place.isEmpty() ? "사람을 기다리다 멈췄어요" : place + "에서 멈췄어요";
-        return "<item emoji=\"⏸\" note=\"" + AnswerBlocks.escape(AnswerBlocks.fitNote(note)) + "\" " + RESUME
+        return "<item emoji=\"⏸\" note=\"" + AnswerBlocks.escape(limited(note, AnswerBlocks.MAX_NOTE)) + "\" " + RESUME
             + "=\"" + AnswerBlocks.escape(stop.id()) + "\">" + AnswerBlocks.escape(name.isEmpty() ? NEW_BLOCK_TITLE : name)
             + "</item>";
     }

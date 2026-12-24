@@ -45,15 +45,6 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
     }
 
 
-    /** 사용자 값이나 계정 확인 화면을 읽기 전에 볼 수 있는 첫 로그인 칸인가. */
-    public boolean anonymousForm(String expectedHost) {
-        LoginStep initial = step(Progress.FRESH);
-        return https() && host().equals(expectedHost)
-            && (initial == LoginStep.USERNAME || initial == LoginStep.CREDENTIALS)
-            && fields.stream().allMatch(field -> field.empty() && !field.invalid());
-    }
-
-
     /** 그 종류의 칸 수다. */
     public long count(String kind) {
         return fields.stream().filter(field -> field.kind().equals(kind)).count();

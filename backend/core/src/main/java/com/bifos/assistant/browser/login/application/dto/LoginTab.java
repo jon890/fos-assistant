@@ -8,13 +8,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
  * {@code stuckTab} 은 이 로그인 탭을 연 멈춘 탭이다. 로그인이 끝나면 그 탭을 {@code workUrl} 로 돌린다. 모르면 null 이다.
  * {@code workUrl} 은 로그인을 시작할 때 기억한 작업 주소다. 비서가 그 탭에서 마지막으로 일하던 화면이고({@code BrowserWorkPages}), 모르면 null 이다.
  */
-public record LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab, String workUrl,
-    boolean anonymousForm) {
-
-    public LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab, String workUrl) {
-        this(tab, loginHost, release, startUrl, stuckTab, workUrl, false);
-    }
-
+public record LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab, String workUrl) {
 
     /** 작업 주소를 모르는 로그인 탭이다. */
     public LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab) {

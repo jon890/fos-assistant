@@ -189,7 +189,7 @@ public final class AnswerBlocks {
                 return Optional.empty();
             }
             String emoji = itemAttributes.get("emoji");
-            items.add(new ResultItem(label, fitNote(itemAttributes.get("note")), value,
+            items.add(new ResultItem(label, text(itemAttributes.get("note"), MAX_NOTE), value,
                 emoji == null || trim(emoji).isEmpty() ? null : trim(emoji), split.href(), itemAttributes));
         }
         if (items.isEmpty() || items.size() > MAX_ITEMS) {
@@ -352,58 +352,6 @@ public final class AnswerBlocks {
             return trimmed;
         }
         return trimmed.substring(0, trimmed.offsetByCodePoints(0, limit)) + "…";
-    }
-
-
-    /**
-     * 브리핑 멈춘 일 노트를 상한에 맞춘다. {@code 이름 (주소)} 로 끝나면 이름은 줄여도 주소와 뒤 문장은 자르지 않는다. 그 밖은 {@link #text} 와 같다.
-     */
-    public static String fitNote(String value) {
-        String trimmed = value == null ? "" : trim(value);
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        if (trimmed.codePointCount(0, trimmed.length()) <= MAX_NOTE) {
-            return trimmed;
-        }
-        int open = addressOpen(trimmed);
-        if (open >= 0) {
-            String tail = trimmed.substring(open);
-            if (oneParenPair(tail)) {
-                int tailLength = tail.codePointCount(0, tail.length());
-                if (tailLength >= MAX_NOTE) {
-                    return tail.strip();
-                }
-                int room = MAX_NOTE - tailLength;
-                String head = trimmed.substring(0, open);
-                if (room <= 1 || head.codePointCount(0, head.length()) > room) {
-                    int keep = Math.max(room - 1, 0);
-                    head = keep == 0 ? "" : head.substring(0, head.offsetByCodePoints(0, keep)) + "…";
-                }
-                return (head + tail).strip();
-            }
-        }
-        return text(trimmed, MAX_NOTE);
-    }
-
-
-    /** {@code 이름 (주소) …에서 멈췄어요} 의 주소 시작이다. 이미 이름만 빠진 줄은 여는 괄호에서 시작한다. */
-    private static int addressOpen(String trimmed) {
-        if (!trimmed.endsWith("에서 멈췄어요")) {
-            return -1;
-        }
-        int spaced = trimmed.lastIndexOf(" (");
-        if (spaced >= 0) {
-            return spaced;
-        }
-        return trimmed.startsWith("(") ? 0 : -1;
-    }
-
-
-    private static boolean oneParenPair(String tail) {
-        int open = tail.indexOf('(');
-        int close = tail.indexOf(')');
-        return open >= 0 && close > open + 1 && tail.indexOf('(', open + 1) < 0 && tail.indexOf(')', close + 1) < 0;
     }
 
 
