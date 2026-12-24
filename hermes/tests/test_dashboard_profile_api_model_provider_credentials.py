@@ -531,9 +531,9 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
 
         async def scenario():
             lock = asyncio.Lock()
-            await module._put_and_check("alice", self.declaration, TOKEN, "r1", lock)
+            await module._put_and_check("alice", self.listed_declaration(), TOKEN, "r1", lock)
             self.assertTrue(await asyncio.to_thread(replacing.wait, 5))
-            await module._delete_and_stop("alice", self.declaration["id"], self.declaration, lock)
+            await module._delete_and_stop("alice", self.declaration["id"], self.listed_declaration(), lock)
             self.assertTrue(await asyncio.to_thread(replaced.wait, 5))
 
         self.put()
@@ -558,7 +558,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         async def scenario():
             lock = asyncio.Lock()
             request = asyncio.create_task(
-                module._delete_and_stop("alice", self.declaration["id"], self.declaration, lock))
+                module._delete_and_stop("alice", self.declaration["id"], self.listed_declaration(), lock))
             self.assertTrue(await asyncio.to_thread(deleting.wait, 5))
             loading.start("alice", self.home, self.provider, False, None, restarted=True)
             check = loading._CHECKS["alice", self.provider]
