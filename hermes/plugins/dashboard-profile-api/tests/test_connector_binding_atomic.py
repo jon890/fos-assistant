@@ -1,11 +1,13 @@
 """바인딩 설치의 부분 쓰기와 소유 기록 복구를 합성 오류로 검사한다."""
 
+import contextlib
 import json
 import os
 import stat
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
-from dashboard_profile_api_support import DEMO
+from dashboard_profile_api_support import DEMO, OTHER
 import dashboard_profile_api_support as support
 import shared_path  # noqa: F401
 from plugin_loading import patch_plugin
@@ -204,9 +206,181 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
                 before = self.tree("alice")
                 self.assertEqual(self.bind().status_code, 409)
                 self.assertEqual(self.tree("alice"), before)
-        original["mcp_servers"]["demo"]["tools"] = {"exclude": ["place_order"]}
+        original["mcp_servers"]["demo"].update(tools={"exclude": ["place_order"]}, enabled=False)
         self.write_config("alice", original)
         (self.root / "alice/.fos-connectors.json").unlink()
         before = self.tree("alice")
         self.assertEqual(self.bind().status_code, 409)
         self.assertEqual(self.tree("alice"), before)
+
+
+class Stopped(BaseException):
+    """대시보드 프로세스가 강제 종료된 자리다. `Exception` 이 아니라 설치의 되돌리기가 돌지 않는다."""
+
+
+class ProfileApiConnectorBindingStoppedTest(support.ProfileApiRouteTest):
+    """붙이기와 떼기가 파일을 쓰다 멈춘 profile 을 다시 붙이고 뗄 수 있는지 본다."""
+
+    def setUp(self):
+        super().setUp()
+        self.connector, _ = self.bind_fixture()
+        self.profile = self.root / "alice"
+
+    @contextlib.contextmanager
+    def stopped_before(self, name):
+        """profile 의 그 파일을 쓰기 직전에 프로세스가 멈춘다. 백업 사본은 세지 않는다."""
+        write = self.plugin._atomic_private_write
+
+        def stop(target, value):
+            if target == self.profile / name:
+                raise Stopped()
+            return write(target, value)
+
+        with patch_plugin(self.plugin, "_atomic_private_write", side_effect=stop), self.assertRaises(Stopped):
+            yield
+
+    def server(self):
+        return self.alice_config()["mcp_servers"].get("demo")
+
+    def record(self):
+        return json.loads((self.profile / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))
+
+    def assert_bound(self):
+        self.assertEqual(self.record()[DEMO]["server"], self.server())
+        self.assertIs({item["plugin"]: item for item in self.status_of()["connectors"]}[DEMO]["configured"], True)
+        self.assertIs(self.policy_hook(), True)
+
+    def test_bind_resumes_after_stopping_before_the_owner_record(self):
+        """설정에만 이번에 쓸 정의가 남았으면 다시 붙이기가 이어서 쓰고, 그 뒤 뗄 수 있다."""
+        with self.stopped_before(self.plugin.CONNECTOR_STATE):
+            self.bind()
+        self.assertIsNotNone(self.server())
+        self.assertFalse((self.profile / self.plugin.CONNECTOR_STATE).exists())
+
+        response = self.bind()
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assert_bound()
+        self.assertEqual(self.bind(enabled=False).status_code, 200)
+        self.assertIsNone(self.server())
+
+    def test_bind_resumes_when_the_disk_fills_and_restore_fails_too(self):
+        """소유 기록 쓰기와 설정 되돌리기가 함께 실패해도 자리가 생기면 다시 붙인다."""
+        write = self.plugin._atomic_private_write
+        full = False
+
+        def fail(target, value):
+            nonlocal full
+            full = full or target == self.profile / self.plugin.CONNECTOR_STATE
+            if full:
+                raise OSError("injected: no space")
+            return write(target, value)
+
+        with patch_plugin(self.plugin, "_atomic_private_write", side_effect=fail):
+            self.assertEqual(self.bind().status_code, 503)
+        self.assertIsNotNone(self.server())
+
+        response = self.bind()
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assert_bound()
+
+    def test_bind_resumes_when_the_stopped_install_was_turned_off(self):
+        """꺼진 채 설치하다 멈춘 정의도 끄기 기록이 있으면 이어서 쓴다."""
+        with self.stopped_before(self.plugin.CONNECTOR_STATE):
+            self.bind(cycle="off")
+        self.assertIs(self.server()["enabled"], False)
+
+        response = self.bind(cycle="off")
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertEqual(self.record()[DEMO]["server"], {**self.server(), "enabled": True})
+
+    def test_rebind_resumes_after_the_definition_changed(self):
+        """실행 인자가 바뀐 재설치가 소유 기록 앞에서 멈춰도 다시 붙인다. 떠 있는 서버는 옛 정의라 재시작을 기다린다."""
+        self.assertEqual(self.bind().status_code, 200)
+        path = self.connector / ".mcp.json"
+        declared = json.loads(path.read_text(encoding="utf-8"))
+        declared["mcpServers"]["demo"]["args"].append("--changed")
+        path.write_text(json.dumps(declared), encoding="utf-8")
+        with self.stopped_before(self.plugin.CONNECTOR_STATE):
+            self.bind()
+        self.assertNotEqual(self.record()[DEMO]["server"], self.server())
+
+        response = self.bind()
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertIs(response.body["restart_required"], True)
+        self.assert_bound()
+
+    def test_detach_removes_a_server_left_without_an_owner_record(self):
+        """소유 기록 없이 남은 이 플러그인의 정의는 떼기로도 지운다. 운영자의 `.env` 줄은 그대로다."""
+        with self.stopped_before(self.plugin.CONNECTOR_STATE):
+            self.bind()
+        (self.profile / ".env").write_text("DEMO_TOKEN=operator\n", encoding="utf-8")
+
+        response = self.bind(enabled=False)
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertIs(response.body["changed"], True)
+        config = self.alice_config()
+        self.assertNotIn("demo", config["mcp_servers"])
+        self.assertNotIn("demo", config["platform_toolsets"]["api_server"])
+        self.assertEqual(self.env_text(), "DEMO_TOKEN=operator\n")
+        self.assertIs(self.policy_hook(), True)
+
+    def test_detach_keeps_an_operator_server_with_the_same_name(self):
+        """이 설치가 쓴 모양이 아닌 서버는 소유 기록이 없으면 떼기가 건드리지 않는다."""
+        config = self.alice_config()
+        config["mcp_servers"]["demo"] = {"command": "operator-command", "args": []}
+        self.write_config("alice", config)
+        before = self.tree("alice")
+
+        response = self.bind(enabled=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.body["changed"], False)
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_policy_hook_is_false_when_another_binding_already_has_a_tool_map(self):
+        """이름 대응 파일이 있어도 거기 없는 플러그인 서버가 설정에 남으면 hook 이 묻지 않으므로 거짓이다."""
+        self.assertEqual(self.bind(OTHER, "c2").status_code, 200)
+        self.assertIs(self.policy_hook(), True)
+        with self.stopped_before(self.plugin.CONNECTOR_STATE):
+            self.bind()
+        self.assertNotIn("demo", self.tool_map()["servers"])
+
+        self.assertIs(self.policy_hook(), False)
+
+        self.assertEqual(self.bind().status_code, 200)
+        self.assertIs(self.policy_hook(), True)
+
+    def test_turning_on_or_detaching_an_off_server_can_stop_before_the_config(self):
+        """켜기와 떼기가 설정 앞에서 멈춰도 끄기 기록이 남아, 꺼진 서버를 운영자의 변경으로 보지 않는다."""
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                self.assertEqual(self.bind(cycle="off").status_code, 200)
+                binding = sys.modules[self.plugin.__name__ + ".connector_binding"]
+                with patch.object(binding, "_cycle_elapsed", return_value=True):
+                    with self.stopped_before("config.yaml"):
+                        self.bind(enabled=enabled)
+                    self.assertIs(self.server()["enabled"], False)
+                    response = self.bind(enabled=enabled)
+                self.assertEqual(response.status_code, 200, response.body)
+                self.assertFalse((self.profile / ".fos-connector-cycle.json").exists())
+
+    def test_detach_finishes_after_stopping_midway(self):
+        """떼기가 소유 기록을 맨 나중에 써서, 멈춘 뒤 다시 떼면 남은 `.env` 줄과 뗀 서버 기록까지 마친다."""
+        self.assertEqual(self.bind().status_code, 200)
+        env = self.profile / ".env"
+        env.write_text("KEEP=1\nDEMO_TOKEN=old-copy\n", encoding="utf-8")
+        with self.stopped_before(".env"):
+            self.bind(enabled=False)
+
+        response = self.bind(enabled=False)
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertEqual(self.env_text(), "KEEP=1\n")
+        self.assertEqual(self.record(), {})
+        self.assertEqual(self.tool_map()["servers"]["demo"]["tools"], {})
+        self.assertIs(self.policy_hook(), True)
