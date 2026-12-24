@@ -57,7 +57,7 @@ export function LoginForm({
   onOpenField?: (field: LoginField) => void;
 }) {
   const { state, settled, sending, reenter, approval, expired } = login;
-  // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸과 선택지는 숨긴다
+  // 기억한 간편 로그인은 고르지 않고 바로 간다(다른 사이트라 값을 넣지 않은 카드만 단추로 둔다). 그동안 사이트 칸과 선택지는 숨긴다
   const remembered = state?.method ?? null;
   const fields = remembered ? [] : (state?.fields ?? []);
   const options = remembered ? [] : (state?.providers ?? []);
@@ -98,11 +98,9 @@ export function LoginForm({
         <RememberedMethod
           option={remembered}
           busy={sending}
-          retry={
-            login.failure && !sending
-              ? () => login.chooseProvider(remembered)
-              : null
-          }
+          asks={login.asksMethod}
+          failed={login.failure !== null}
+          onChoose={() => login.chooseProvider(remembered)}
         />
       ) : null}
       {provider ? <ProviderHead provider={provider} /> : null}
