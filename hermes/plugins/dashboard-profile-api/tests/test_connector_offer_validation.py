@@ -67,5 +67,8 @@ class ConnectorOfferValidationTest(ConnectorGateCase):
             server = state._connector_tool_map({"shop-plugin": entry})["servers"]["shop"]
             self.assertEqual(server["payment_tools"], ["mcp__shop__prepare_checkout"])
             self.assertEqual(server["offer_tools"], ["mcp__shop__prepare_offer"])
+            self.assertEqual(server["prepare_tools"], ["mcp__shop__prepare_checkout"])
             manifest["execution_guard"] = None
-            self.assertNotIn("offer_tools", state._connector_tool_map({"shop-plugin": entry})["servers"]["shop"])
+            server = state._connector_tool_map({"shop-plugin": entry})["servers"]["shop"]
+            self.assertNotIn("offer_tools", server)
+            self.assertNotIn("prepare_tools", server)

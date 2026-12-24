@@ -61,6 +61,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -100,6 +101,11 @@ class ConnectorFinancialProducer {
     /** 같은 호출이 다시 왔는데 그 승인 줄이 이미 승인 대기를 벗어났을 때의 답이다. 실행 여부를 단정하지 않는다. */
     static final ToolFailureText APPROVAL_SETTLED_MESSAGE = ToolFailureText.askUser("이 요청의 승인 카드는 이미 처리됐다. 승인 대기가 아니다. "
         + "같은 요청을 다시 부르지 말고 사용자에게 승인 카드와 그 서비스의 주문 내역을 확인해 달라고 안내한다.");
+    /**
+     * 정책 요청을 받아 승인 줄을 저장하기까지의 기한이다. fos-ctx 는 이 판정을 25초 기다린다. 그 전에 그만두어, 비서가 답을 받지 못했는데
+     * 승인 카드가 뒤늦게 뜨는 일을 막는다.
+     */
+    static final Duration PREPARE_DEADLINE = Duration.ofSeconds(22);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final SessionOwnerResolver owners;
     private final ConnectorBindingRepository bindings;
@@ -132,9 +138,11 @@ class ConnectorFinancialProducer {
 
 
     ConnectorPolicyAnswer request(String profileName, String rootSessionId, String sessionId,
-        String toolCallId, String hermesTool, String toolName, String argsJson) {
+        String toolCallId, String hermesTool, String toolName, String argsJson, Duration waited) {
         return request(ConnectorActionKey.of(profileName, rootSessionId, sessionId, toolCallId).value(),
-            () -> owners.resolve(profileName, rootSessionId, sessionId), profileName, hermesTool, toolName, argsJson);
+            () -> owners.resolve(profileName, rootSessionId, sessionId), profileName, hermesTool, toolName, argsJson,
+            null, null, ignored -> {
+            }, waited);
     }
 
 
@@ -144,16 +152,11 @@ class ConnectorFinancialProducer {
      * 허용, 금융 보호 확인은 Hermes 호출과 같게 다시 본다.
      *
      * @param key 승인 줄의 중복 키. 소문자 16진수 64자
+     * @param waited 요청을 받은 뒤 여기까지 걸린 시간. {@link #PREPARE_DEADLINE} 에서 뺀다
      */
     ConnectorPolicyAnswer request(String key, Supplier<AgentExecution> origin, String profileName, String hermesTool, String toolName,
-        String argsJson) {
-        return request(key, origin, profileName, hermesTool, toolName, argsJson, null, null, ignored -> {
-        });
-    }
-
-
-    ConnectorPolicyAnswer request(String key, Supplier<AgentExecution> origin, String profileName, String hermesTool, String toolName,
-        String argsJson, OfferApprovals.Selected offer, CurrentUser user, Consumer<Runnable> onStarted) {
+        String argsJson, OfferApprovals.Selected offer, CurrentUser user, Consumer<Runnable> onStarted, Duration waited) {
+        Instant deadline = clock.instant().plus(PREPARE_DEADLINE).minus(waited);
         require(!TransactionSynchronizationManager.isActualTransactionActive(), FinancialPrepareStage.TRANSACTION);
         // 금융 snapshot은 평문으로 저장하지 않는다. 데이터 key가 꺼져 있으면 준비 HTTP 전에 거절한다.
         require(cipher.enabled(), FinancialPrepareStage.CIPHER);
@@ -183,6 +186,8 @@ class ConnectorFinancialProducer {
         if (!contract.checkout()) {
             at(FinancialPrepareStage.ACCOUNTS, () -> gate.requireAccounts(before.user(), scope.values()));
         }
+        // 앞에서 이미 기한을 넘겼으면 저장할 수 없는 준비를 보내지 않는다.
+        require(!clock.instant().isAfter(deadline), FinancialPrepareStage.DEADLINE);
         // prepare는 재호출하지 않는다. DB 잠금과 연결을 놓은 뒤 읽기 전용 HTTP를 한 번 보낸다.
         var prepared = at(FinancialPrepareStage.PREPARE_HTTP, () -> hermes.prepare(profileName, before.connector(), hermesTool, argsJson));
         requirePrepared(prepared);
@@ -237,6 +242,8 @@ class ConnectorFinancialProducer {
             at(FinancialPrepareStage.GATE, gate::requireOpen);
             var binding = bindings.findById(before.binding()).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.BINDING));
             Instant now = clock.instant();
+            // 사용자 줄의 잠금을 기다린 시간까지 센다.
+            require(!now.isAfter(deadline), FinancialPrepareStage.DEADLINE);
             var action = ConnectorAction.decided(binding.connection(), before.agent(), owner, hermesTool, toolName,
                 new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null,
                     contract.checkout() ? ToolRisk.PURCHASE : ToolRisk.FINANCIAL, ToolApproval.ALWAYS),

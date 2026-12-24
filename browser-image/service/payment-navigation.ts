@@ -118,8 +118,8 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
         if (exceptionDetails) throw new Error("payment observation failed");
         return await work();
       } finally {
+        // 보낸 제출의 응답은 누르기보다 늦을 수 있다. 이어지는 리다이렉트를 끊지 않게 previous 는 남긴다
         destination = undefined;
-        previous = undefined;
         session.off("Runtime.bindingCalled", submitted);
         await session.send("Runtime.removeBinding", { name }).catch(() => {});
         await session
