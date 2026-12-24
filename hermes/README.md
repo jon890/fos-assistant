@@ -148,10 +148,8 @@ docker `terminal:` 을 쓰는 같은 설정 쓰기에서 `approvals.mode: off` �
 Docker 실행 공간의 셸 위험 명령, 승인 경로 쓰기, `execute_code` 는 사람을 기다리지 않고 실행한다. fos-ctx 는 실행 공간 밖의 위험 동작과 비밀값 경로, `computer_use` 를 막는다. 플러그인 승인은 Control Plane 의 승인 경로를 쓴다.
 판정 경로는 [실행 공간](docs/contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정", 결정은 [ADR-20261008 / execute-code-unattended](docs/adr/ADR-20261008-execute-code-unattended.md) 가 갖는다.
 
-**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다.**
-예약 작업은 기본 비서의 profile 로 돌고, 매일 깨우기는 그 에이전트의 profile 을 쓴다.
-`cronjob` 도구 차단은 유지하며, 쓰이지 않는 예약 설정 키는 profile 틀에서 제거했다.
-키를 제거한 소스 근거는 [Hermes 예약 작업](docs/contract/sandbox.md#hermes-예약-작업)이 갖는다.
+예약 작업은 Control Plane 이 갖는다. 기본 비서의 profile 로 돌고, 매일 깨우기는 그 에이전트의 profile 을 쓴다.
+Hermes 의 `cronjob` 도구는 막는다. Hermes 자체 예약 작업의 동작은 [Hermes 예약 작업](docs/contract/sandbox.md#hermes-예약-작업)이 갖는다.
 적용과 확인, profile 별 실제 값은 `fos-home-infra` 가 갖는다.
 
 ## 검사
