@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -385,6 +386,60 @@ class SimpleAuthsTest {
         assertThat(auths.awaiting(OWNER, SITE)).as("끝난 카드").isEmpty();
         assertThat(auths.endedUnconfirmed(OWNER, key)).isTrue();
         assertThat(auths.endedUnconfirmed(8L, key)).as("다른 사용자").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("갔는지 모르는 요청 뒤 화면이 넘어가면 오류 화면일 수 있어 기억을 남기고, 끝났는지는 비서가 화면을 보고 정하게 한다")
+    void keepsUnsureMemoryWhenScreenMoves() {
+        submitUnsure();
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+
+        assertThat(view().step()).isEqualTo(Step.DONE);
+
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
+        assertThat(auths.awaiting(OWNER, SITE)).as("다음 인증을 막지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("모른 채 끝난 카드의 인증 탭을 닫지 못했으면 차례를 놓지 않고, 다음 점검에서 닫은 뒤에 놓고 알린다")
+    void keepsTurnUntilAuthTabCloses() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false, false, true);
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+
+        auths.expire();
+        assertThat(view().step()).as("카드는 끝난 안내를 보인다").isEqualTo(Step.EXPIRED);
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("첫 닫기 실패").isFalse();
+        auths.expire();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("다시 닫기 실패").isFalse();
+        verify(events, never()).publishEvent(new BrowserOwnerChanged(OWNER));
+
+        auths.expire();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("닫힘").isTrue();
+        verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
+        auths.expire();
+        verify(screens, times(3)).clearAndClose(eq(browser(OWNER)), any());
+        verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
+    }
+
+
+    @Test
+    @DisplayName("인증 탭을 끝내 닫지 못하면 카드가 차례를 쥘 수 있는 10분까지만 다시 닫고, 카드를 닫을 때 한 번 더 닫는다")
+    void stopsClosingAuthTabAfterLifetime() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false);
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        auths.expire();
+        now = now.plus(Duration.ofMinutes(5));
+        auths.expire();
+        auths.expire();
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+
+        auths.end(key, false);
+
+        verify(screens, times(2)).clearAndClose(eq(browser(OWNER)), any());
     }
 
 

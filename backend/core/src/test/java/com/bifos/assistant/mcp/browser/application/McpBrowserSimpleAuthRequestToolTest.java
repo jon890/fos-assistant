@@ -246,7 +246,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
-    @DisplayName("앞 요청이 갔는지 몰라 보내지 않았으면, 이미 온 게 없다고 말한 사용자에게는 다시 묻지 말고 다시 부르고 아니면 휴대폰을 한 번 물으라고 한국 시간과 함께 알린다")
+    @DisplayName("앞 요청이 갔는지 몰라 보내지 않았으면, 온 게 없다고 이미 들었거나 앞 인증이 끝난 것을 화면에서 봤으면 묻지 말고 다시 부르고 아니면 휴대폰을 한 번 물으라고 한국 시간과 함께 알린다")
     void tellsPreviousUnconfirmed() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
@@ -254,22 +254,22 @@ class McpBrowserSimpleAuthRequestToolTest {
             .thenReturn(new SimpleAuthResult("previous_unconfirmed", null, Instant.parse("2026-12-25T01:02:03.456Z")));
 
         assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null, false)).toString())
-            .contains("isError=false", "previous_unconfirmed", "2026-12-25T10:02:03+09:00", "보내지 않았고 카드도 띄우지 않았다", "phone_checked 를 true", "더 앞선 요청을 두고 한 말은 세지 않는다", "한 번 묻고")
+            .contains("isError=false", "previous_unconfirmed", "2026-12-25T10:02:03+09:00", "보내지 않았고 카드도 띄우지 않았다", "previous_settled 를 true", "앞 인증이 끝난 것", "화면에서 확인했거나", "더 앞선 요청을 두고 한 말은 세지 않는다", "한 번 묻고")
             .doesNotContain("카드를 띄웠다", "이어 가라는 메시지가 온다");
         verify(call.details).recordSimpleAuth(99L, "call", "previous_unconfirmed");
     }
 
 
     @Test
-    @DisplayName("사용자가 휴대폰을 확인했다는 표시는 참과 거짓만 받고, 적지 않으면 확인하지 않은 것이며, 요청에 그대로 넘긴다")
-    void readsPhoneChecked() {
+    @DisplayName("앞 요청이 정리됐다는 표시는 참과 거짓만 받고, 적지 않으면 정리되지 않은 것이며, 요청에 그대로 넘긴다")
+    void readsPreviousSettled() {
         String base = "{\"apps\": [\"e1\"], \"fields\": [], \"submit\": \"e2\"";
-        assertThat(call(base + "}").orElseThrow().phoneChecked()).isFalse();
-        assertThat(call(base + ", \"phone_checked\": null}").orElseThrow().phoneChecked()).isFalse();
-        assertThat(call(base + ", \"phone_checked\": false}").orElseThrow().phoneChecked()).isFalse();
-        SimpleAuthCall checked = call(base + ", \"phone_checked\": true}").orElseThrow();
-        assertThat(checked.phoneChecked()).isTrue();
-        assertThat(call(base + ", \"phone_checked\": \"true\"}")).as("글은 거절").isEmpty();
+        assertThat(call(base + "}").orElseThrow().previousSettled()).isFalse();
+        assertThat(call(base + ", \"previous_settled\": null}").orElseThrow().previousSettled()).isFalse();
+        assertThat(call(base + ", \"previous_settled\": false}").orElseThrow().previousSettled()).isFalse();
+        SimpleAuthCall checked = call(base + ", \"previous_settled\": true}").orElseThrow();
+        assertThat(checked.previousSettled()).isTrue();
+        assertThat(call(base + ", \"previous_settled\": \"true\"}")).as("글은 거절").isEmpty();
 
         EntryCall call = new EntryCall();
         when(call.requests.request(call.user, 99L, "T1", checked.request(), null, true)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.APPROVAL));
@@ -334,6 +334,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(tool.enabled()).isTrue();
         assertThat(definition).contains("\"additionalProperties\":false", "rrn_back", "carrier").doesNotContain("\"value\"");
+        assertThat(definition).as("앞 요청이 정리된 세 경우").contains("previous_settled", "온 요청이 없다고 말했거나", "새로 보내 달라고 했거나", "그 인증이 끝난 것을 화면에서 확인");
     }
 
 

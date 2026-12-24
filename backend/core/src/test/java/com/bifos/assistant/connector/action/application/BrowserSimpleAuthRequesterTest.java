@@ -253,8 +253,8 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("사용자가 휴대폰을 확인했다고 비서가 알리면 앞 요청이 갔는지 몰라도 묻지 않고 새로 보낸다")
-    void sendsAgainAfterPhoneChecked() {
+    @DisplayName("앞 요청이 정리됐다고(온 것이 없음, 앞 인증이 끝남) 비서가 알리면 갔는지 몰라도 묻지 않고 새로 보낸다")
+    void sendsAgainAfterPreviousSettled() {
         when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:00:00Z")));
         when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
 
@@ -282,7 +282,7 @@ class BrowserSimpleAuthRequesterTest {
         when(auths.awaiting(7L, "example.com")).thenReturn(Optional.of(waiting(null)));
 
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, true).status()).as("확인했다고 해도 기다리는 요청이 있다").isEqualTo(SimpleAuthRequests.APPROVAL);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, true).status()).as("정리됐다고 해도 기다리는 요청이 있다").isEqualTo(SimpleAuthRequests.APPROVAL);
 
         when(auths.awaiting(7L, "example.com")).thenReturn(Optional.of(waiting("unsure")));
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).as("아직 모르는 카드").isEqualTo("approval_unconfirmed");

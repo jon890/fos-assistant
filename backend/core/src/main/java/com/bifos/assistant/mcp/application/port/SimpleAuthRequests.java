@@ -43,10 +43,10 @@ public interface SimpleAuthRequests {
      * 사이트에 저장한 본인 정보가 있으면 그것으로 요청까지 한다. 카드로 받지 못하는 화면이면 로그인 카드의 원격 화면으로 넘긴다.
      *
      * @param guide 사람이 무엇을 하면 되는지 비서가 쓴 원문. 없으면 null 이다
-     * @param phoneChecked 앞 요청이 휴대폰에 왔는지 사람이 확인했다고 비서가 대화로 판단했는가. 거짓이고 앞 요청이 갔는지 모르면 보내지 않고 {@link #PREVIOUS_UNCONFIRMED} 다
+     * @param previousSettled 앞 요청이 정리됐다고(휴대폰에 온 것이 없음, 온 것을 확인하고 새로 원함, 앞 인증이 끝난 것을 화면에서 확인함) 비서가 판단했는가. 거짓이고 앞 요청이 갔는지 모르면 보내지 않고 {@link #PREVIOUS_UNCONFIRMED} 다
      * @return 이 인터페이스의 상태 가운데 하나. 원격 화면으로 넘긴 로그인 카드가 줄 없이 끝났으면 {@link BrowserLoginRequests} 의 그 상태다
      */
-    SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean phoneChecked);
+    SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean previousSettled);
 
 
     /**

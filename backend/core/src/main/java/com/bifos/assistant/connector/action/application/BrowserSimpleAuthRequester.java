@@ -60,7 +60,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
 
     @Override
-    public SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean phoneChecked) {
+    public SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean previousSettled) {
         AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
             return new SimpleAuthResult(NO_CONVERSATION);
@@ -88,7 +88,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         boolean unattended = owners.unattendedTree(origin);
         if (!unattended) {
             // 기억을 먼저 읽고 기다리는 카드를 나중에 본다. 그사이 앞 요청이 간 것으로 확인됐으면 묻지 않고 그 카드의 승인 기다림을 알린다
-            Optional<Instant> previous = phoneChecked ? Optional.empty() : auths.unconfirmedAt(user.id(), verdict.site());
+            Optional<Instant> previous = previousSettled ? Optional.empty() : auths.unconfirmedAt(user.id(), verdict.site());
             Optional<SimpleAuthCardState> awaiting = auths.awaiting(user.id(), verdict.site());
             if (awaiting.isPresent()) {
                 return new SimpleAuthResult(statusOf(awaiting.get()));

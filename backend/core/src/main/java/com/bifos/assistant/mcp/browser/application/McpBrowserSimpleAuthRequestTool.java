@@ -51,7 +51,7 @@ public class McpBrowserSimpleAuthRequestTool {
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "phone_checked");
+    private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "previous_settled");
     private static final int MAX_APPS = 12;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -89,14 +89,14 @@ public class McpBrowserSimpleAuthRequestTool {
         if (message != null && !message.isNull() && !message.isString()) {
             return Optional.empty();
         }
-        JsonNode phoneChecked = arguments.get("phone_checked");
-        if (phoneChecked != null && !phoneChecked.isNull() && !phoneChecked.isBoolean()) {
+        JsonNode settled = arguments.get("previous_settled");
+        if (settled != null && !settled.isNull() && !settled.isBoolean()) {
             return Optional.empty();
         }
-        boolean checked = phoneChecked != null && phoneChecked.asBoolean(false);
+        boolean previousSettled = settled != null && settled.asBoolean(false);
         String guide = message == null || message.isNull() ? null : message.asString();
         if (!arguments.has("apps") && !arguments.has("fields") && !arguments.has("submit")) {
-            return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide, checked))
+            return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide, previousSettled))
                 : Optional.empty();
         }
         if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > SimpleAuthValues.KINDS.size()
@@ -118,7 +118,7 @@ public class McpBrowserSimpleAuthRequestTool {
             fieldRefs.add(new SimpleAuthRequest.Field(field.path("ref").asString(), field.path("kind").asString()));
         }
         return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
-            entry == null || entry.isNull() ? null : entry.asString()), guide, checked));
+            entry == null || entry.isNull() ? null : entry.asString()), guide, previousSettled));
     }
 
 
@@ -151,7 +151,7 @@ public class McpBrowserSimpleAuthRequestTool {
         try {
             return tabs.current(caller.browserKey())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
-                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.phoneChecked())))
+                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.previousSettled())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -223,9 +223,10 @@ public class McpBrowserSimpleAuthRequestTool {
             case SimpleAuthRequests.PREVIOUS_UNCONFIRMED -> {
                 body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
                 body.put("message", "이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 두 번 가지 않게 이번에는 보내지 않았고 카드도 띄우지 않았다. "
-                    + "그때 보낸 요청을 두고 사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 phone_checked 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. 말하지 않았으면 "
-                    + "앞 요청이 갔는지 확인하지 못했다고 알리고, 휴대폰에 인증 요청이 왔는지 한 번 묻고 답을 기다린다. 왔다고 하면 그 요청의 화면은 닫혔을 수 있다고 "
-                    + "알리고 새로 보낼지 묻는다.");
+                    + "묻기 전에 previous_settled 가 참인 경우인지 본다. 앞 인증이 끝난 것(로그인된 화면, 다음 단계로 넘어감)을 화면에서 확인했거나, 그때 보낸 요청을 두고 "
+                    + "사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 previous_settled 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. "
+                    + "둘 다 아니면 앞 요청이 갔는지 확인하지 못했다고 알리고, 휴대폰에 인증 요청이 왔는지 한 번 묻고 답을 기다린다. 왔다고 하면 그 요청의 화면은 닫혔을 수 "
+                    + "있다고 알리고 새로 보낼지 묻는다.");
             }
             case SimpleAuthRequests.EXPIRED -> body.put("message", "인증을 요청했지만 승인을 받지 못한 채 카드가 끝났다. 승인을 받지 못했다고 알리고, "
                 + "다시 하려면 한 번 더 부탁해 달라고 한다. 인증을 다시 요청하지 않는다.");
@@ -295,9 +296,10 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "apps, fields, submit 없이 entry 만 적어 부른다. 서버가 그 항목을 확인하고 한 번 대신 누른다(entry_opened). 그러면 화면을 다시 읽어 "
                 + "칸이 보일 때 apps, fields, submit 을 적어 다시 부른다. 서버가 누르지 못하면 화면에서 직접 하는 카드를 띄운다(remote_screen). "
                 + "주소를 열면 바로 보이는 화면이면 넣지 않는다."));
-        properties.put("phone_checked", Map.of("type", "boolean", "description",
-            "마지막으로 보낸 인증 요청이 휴대폰에 왔는지 사용자가 확인했는가. 그 요청을 보낸 뒤에 사용자가 휴대폰에 온 요청이 없다고 말했거나, 온 요청을 확인하고도 새로 보내 달라고 했을 때만 "
-                + "true 다. 다시 해 달라고만 했으면 넣지 않는다. 더 앞선 요청을 두고 한 말로 넣거나 짐작으로 넣지 않는다."));
+        properties.put("previous_settled", Map.of("type", "boolean", "description",
+            "마지막으로 보낸 인증 요청이 정리됐는가. 그 요청을 보낸 뒤에 (1) 사용자가 휴대폰에 온 요청이 없다고 말했거나, (2) 온 요청을 확인하고도 새로 보내 달라고 했거나, "
+                + "(3) 그 인증이 끝난 것을 화면에서 확인하고 다음 인증을 하는 때만 true 다. 다시 해 달라고만 했으면 넣지 않는다. 더 앞선 요청을 두고 한 말로 넣거나 "
+                + "짐작으로 넣지 않는다."));
         properties.put("message", Map.of("type", "string", "description", "사람이 무엇을 하면 되는지 한 문장(40자 안). 값을 적지 않는다."));
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");

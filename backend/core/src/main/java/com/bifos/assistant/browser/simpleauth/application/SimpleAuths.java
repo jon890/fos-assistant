@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -112,6 +113,8 @@ public class SimpleAuths {
         private boolean savedSeen;
         private LoginTab tab;
         private String stuckTab;
+        /** 승인을 받지 못한 채 끝냈지만 닫힌 것을 확인하지 못한 인증 탭이다. 넣은 값이 남았을 수 있어 점검이 다시 닫는다. */
+        private volatile LoginTab unclosed;
         private volatile SimpleAuthRequested requested;
         private Instant requestedAt;
         private String app;
@@ -450,12 +453,30 @@ public class SimpleAuths {
 
     /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. */
     private void expire(Entry entry) {
+        // 단계보다 먼저 적는다. 닫는 동안 끝난 카드로 읽혀 브라우저 차례를 놓지 않게 한다
+        entry.unclosed = entry.tab;
         entry.step = Step.EXPIRED;
         entry.notice = entry.requested.unsure() ? UNSURE : "expired";
         entry.wipe();
         recordEnd(entry, entry.requested.unsure() ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
-        release(entry.browserKey, entry.tab, true);
+        if (release(entry.browserKey, entry.tab, true)) {
+            entry.unclosed = null;
+        }
         entry.tab = null;
+    }
+
+
+    /** 닫힌 것을 확인하지 못한 인증 탭을 다시 닫는다. 잠금을 쥔 쪽이 부른다. 던지지 않는다. */
+    private boolean closeAgain(Entry entry) {
+        try {
+            if (screens.clearAndClose(entry.browserKey, entry.unclosed)) {
+                entry.unclosed = null;
+                return true;
+            }
+        } catch (RuntimeException ex) {
+            log.warn("simple auth tab close retry failed kind={}", ex.getClass().getSimpleName());
+        }
+        return false;
     }
 
 
@@ -482,10 +503,16 @@ public class SimpleAuths {
     }
 
 
-    /** 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫는다. 던지지 않는다. */
-    private void release(BrowserKey browserKey, LoginTab tab, boolean close) {
+    /**
+     * 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫는다. 던지지 않는다.
+     *
+     * @return 탭이 닫힌 것을 확인했는가. {@code close} 가 아니면 거짓이다
+     */
+    private boolean release(BrowserKey browserKey, LoginTab tab, boolean close) {
+        boolean closed = false;
         try {
-            if (close && !screens.clearAndClose(browserKey, tab)) {
+            closed = close && screens.clearAndClose(browserKey, tab);
+            if (close && !closed) {
                 log.warn("simple auth tab close not confirmed");
             }
         } catch (RuntimeException ex) {
@@ -493,6 +520,7 @@ public class SimpleAuths {
         } finally {
             tab.release().close();
         }
+        return closed;
     }
 
 
@@ -517,6 +545,9 @@ public class SimpleAuths {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
                 expire(entry);
             }
+            if (entry.unclosed != null) {
+                closeAgain(entry);
+            }
         } finally {
             entry.wipe();
             entry.lock.unlock();
@@ -524,10 +555,14 @@ public class SimpleAuths {
     }
 
 
-    /** 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 브라우저 점검 간격으로 돈다. */
+    /**
+     * 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 카드가 차례를 쥘 수 있는
+     * {@link #LIFETIME} 까지 다시 닫고, 닫았으면 브라우저 주인을 다시 읽게 한다. 브라우저 점검 간격으로 돈다.
+     */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant now = clock.instant();
+        Set<Long> freed = new HashSet<>();
         entries.forEach((key, entry) -> {
             // 요청이 잠금을 쥔 동안에는 다음 점검에서 본다(rule-68)
             if (!entry.lock.tryLock()) {
@@ -539,13 +574,26 @@ public class SimpleAuths {
                 } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
                     // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
                     entries.remove(key, entry);
+                } else if (entry.unclosed != null && entry.retainedAt.plus(LIFETIME).isAfter(now) && closeAgain(entry)) {
+                    freed.add(entry.userId);
                 }
             } finally {
                 entry.lock.unlock();
             }
         });
+        // 차례 줄이 브라우저를 부를 수 있어 기록의 잠금을 모두 놓은 뒤에 알린다
+        freed.forEach(this::ownerFreed);
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
         unconfirmed.values().removeIf(at -> !at.plus(UNCONFIRMED_LIMIT).isAfter(now));
+    }
+
+
+    private void ownerFreed(Long userId) {
+        try {
+            events.publishEvent(new BrowserOwnerChanged(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner change after auth tab close failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -585,9 +633,13 @@ public class SimpleAuths {
     }
 
 
-    /** 요청이 갔는지 모른 채 끝난 카드인가. 사람은 휴대폰만 확인하면 되므로 브라우저를 쓰지 않는다. */
+    /**
+     * 요청이 갔는지 모른 채 끝났고 인증 탭이 닫힌 것도 확인한 카드인가. 사람은 휴대폰만 확인하면 되므로 브라우저를 쓰지 않는다. 닫힌 것을 확인하지 못했으면 거짓이라
+     * 카드가 보통 규칙대로 차례를 쥔다.
+     */
     public boolean endedUnconfirmed(Long userId, UUID key) {
-        return known(userId, key).filter(card -> card.step() == Step.EXPIRED && UNSURE.equals(card.notice())).isPresent();
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId))
+            .filter(entry -> entry.step == Step.EXPIRED && unsure(entry) && entry.unclosed == null).isPresent();
     }
 
 
