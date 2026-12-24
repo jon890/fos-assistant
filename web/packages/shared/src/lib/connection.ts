@@ -114,6 +114,8 @@ export type ConnectorConnection = {
   secretPrefixes: Record<string, string>;
   values: Record<string, string>;
   checkedAt: string | null;
+  /** 비서가 이 연결의 도구를 마지막으로 성공해 쓴 시각이다. 쓴 적이 없으면 null 이다. */
+  lastUsedAt: string | null;
   /** 이 연결을 붙인 에이전트들이다. 재시작 대기는 연결이 아니라 붙은 에이전트마다 있다. */
   bindings: BoundAgent[];
   /** 플러그인이 선언하지 않아 쓰지 않는 도구의 수다. */

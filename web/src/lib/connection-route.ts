@@ -304,6 +304,9 @@ function safeConnection(value: unknown) {
   const checkedAt = nullableText(item.checkedAt);
   if (checkedAt !== null && !Number.isFinite(Date.parse(checkedAt)))
     throw new Error();
+  const lastUsedAt = nullableText(item.lastUsedAt);
+  if (lastUsedAt !== null && !Number.isFinite(Date.parse(lastUsedAt)))
+    throw new Error();
   const secretPrefixes = stringMap(item.secretPrefixes);
   if (Object.values(secretPrefixes).some((prefix) => prefix.length > 4))
     throw new Error();
@@ -313,6 +316,7 @@ function safeConnection(value: unknown) {
     secretPrefixes,
     values: stringMap(item.values),
     checkedAt,
+    lastUsedAt,
     bindings: safeBindings(item.bindings),
     undeclaredTools: undeclaredCount(item.undeclaredTools),
     listedTools: listedCount(item.listedTools),

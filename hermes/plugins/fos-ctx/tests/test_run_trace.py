@@ -204,6 +204,49 @@ class RunTraceTest(base.PluginFixture):
         self.assertEqual(by_call, {"call_%d" % index: expected for index, (_, _, _, expected) in enumerate(cases)})
         self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
 
+    def test_stopped_for_human_is_sent_without_the_result(self):
+        """연결 거절과 로그인에서 멈춘 플러그인 호출은 넘겼다고 보내고, 정상 성공은 아니라고 보낸다. 알 수 없으면 칸을 뺀다. 결과 본문은 보내지 않는다."""
+        rejected = {"status": "HUMAN_ACTION_REQUIRED", "message": "합성결과표식",
+                    "handoff": {"code": "TOKEN_REJECTED", "need": "connection"}}
+        login = {"status": "HUMAN_ACTION_REQUIRED", "message": "합성결과표식",
+                 "handoff": {"code": "LOGIN_REQUIRED", "need": "login", "tab": "T1"}}
+        done = {"items": [{"title": "합성결과표식 HUMAN_ACTION_REQUIRED handoff"}]}
+
+        def hermes(payload):
+            return json.dumps({"result": json.dumps(payload, ensure_ascii=False)}, ensure_ascii=False)
+
+        wrap = self.plugin.hooks.wrap_external_data
+        cases = [
+            ("연결 거절", hermes(rejected), True),
+            ("감싼 연결 거절", wrap(hermes(rejected)), True),
+            ("로그인에서 멈춤", hermes(login), True),
+            ("감싼 로그인에서 멈춤", wrap(hermes(login)), True),
+            ("로그인 카드 글로 바뀐 결과", self.plugin.handoff.LOGIN_CARD_RESULT, True),
+            ("다시 로그인 글로 바뀐 결과", self.plugin.handoff.RELOGGED_RESULT, True),
+            ("정상 성공", hermes(done), False),
+            ("감싼 정상 성공", wrap(hermes(done)), False),
+            ("JSON 이 아닌 성공", "합성결과표식", False),
+            ("아주 긴 정상 성공", hermes({"text": "합성결과표식" + "x" * 70_000}), False),
+            ("아주 긴 연결 거절", hermes({**rejected, "message": "합성결과표식" + "x" * 70_000}), None),
+            ("잘려서 풀 수 없는 연결 거절", hermes(rejected)[:-5], None),
+            ("글이 아닌 결과", {"content": "합성결과표식"}, None),
+        ]
+        server = self.serve()
+        for _, result, _ in cases:
+            self.fire(tool_name="mcp__demo__list_notes", status="ok", result=result)
+        deadline = time.monotonic() + 5
+        records = []
+        while len(records) < len(cases) and time.monotonic() < deadline:
+            time.sleep(0.02)
+            records = [record for body in list(server.bodies) for record in body["records"]]
+
+        self.assertEqual(len(records), len(cases))
+        for (name, _, expected), record in zip(cases, records):
+            with self.subTest(name):
+                self.assertEqual(set(record), BODY_FIELDS | (set() if expected is None else {"handed_off"}))
+                self.assertIs(record.get("handed_off"), expected)
+        self.assertNotIn("합성결과표식", json.dumps(server.bodies, ensure_ascii=False))
+
     def test_tool_describe_sends_the_described_tool_names(self):
         """도구 설명 읽기(`tool_describe`) 기록에는 읽은 도구 이름 목록을 보내고, 다른 칸과 서명은 그대로다."""
         server = self.serve()

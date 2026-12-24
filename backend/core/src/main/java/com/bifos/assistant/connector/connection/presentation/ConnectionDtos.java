@@ -162,6 +162,7 @@ public final class ConnectionDtos {
             value.secretPrefixes(),
             value.values(),
             value.checkedAt(),
+            value.lastUsedAt(),
             value.bindings().stream().map(ConnectionDtos::boundAgentView).toList(),
             value.undeclaredTools(),
             value.listedTools(),
