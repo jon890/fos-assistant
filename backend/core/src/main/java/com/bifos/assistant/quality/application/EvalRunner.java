@@ -46,6 +46,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -237,7 +238,10 @@ class EvalRunner {
             } else {
                 ExpectSource source = observations.open(new JudgedConversation(evaluation, opened.current(), opened.currentPublicId(), attempt.lastCard,
                     attempt.toolsFrom, attempt.lastTurnFrom, attempt.trail, startedAt));
-                if (bundle.pass().answerQuality()) {
+                if (source.conversation().lastTurnAnswers().isEmpty() && !stoppedByMidTurn(question, opened.current())) {
+                    status = EvalItemStatus.FAILED;
+                    reason = EvalJudge.NO_ANSWER;
+                } else if (bundle.pass().answerQuality()) {
                     Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, source.conversation());
                     answerScore = meaning.isEmpty() ? null : observations.scoreAnswer(question, source.conversation(), startedAt, meaning.get());
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
@@ -293,7 +297,7 @@ class EvalRunner {
             usage = !duringRejected || driver.awaitStopped(conversationId) ? usageReader.read(opened.setupIds(), conversationId) : null;
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
-            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
+            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage);
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;
@@ -326,6 +330,13 @@ class EvalRunner {
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
             answerScore, question.tag(), usage));
         return new QuestionEnd(cleanup, environment);
+    }
+
+
+    /** 답 중에 보낸 글이 도는 답을 멈췄는가. 첫 글자 전에 멈추면 답이 비어 있는 것이 정상이다. */
+    private boolean stoppedByMidTurn(EvalQuestion question, Long conversationId) {
+        List<AgentExecution> roots = observer.roots(conversationId);
+        return question.turns().getLast().whileRunning() && !roots.isEmpty() && roots.getLast().status() == ExecutionStatus.CANCELLED;
     }
 
 

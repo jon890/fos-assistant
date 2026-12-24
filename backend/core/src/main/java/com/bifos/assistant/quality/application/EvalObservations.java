@@ -114,12 +114,18 @@ class EvalObservations {
         List<TurnObservation> turns = observation.turns();
         Long afterActionEvent = target.trail() == null ? null : target.trail().afterActionEvent();
         return new EvalObservation(
-            turns.stream().map(TurnObservation::answer).filter(answer -> answer != null && !answer.isBlank()).toList(),
+            answersFrom(turns, 0),
+            answersFrom(turns, target.lastTurnFrom()),
             toolsFrom(turns, target.toolsFrom()),
             toolsFrom(turns, target.lastTurnFrom()),
             afterActionEvent == null ? List.of() : observer.toolsAfter(target.id(), afterActionEvent),
             turns.stream().flatMap(turn -> turn.knowledgeRefs().stream()).toList(),
             turns.stream().flatMap(turn -> turn.guideVerdicts().stream()).toList());
+    }
+
+
+    private static List<String> answersFrom(List<TurnObservation> turns, int from) {
+        return turns.stream().skip(from).map(TurnObservation::answer).filter(answer -> !answer.isBlank()).toList();
     }
 
 

@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class EvalJudge {
 
-    /** 답변 품질 문항에 답 글이 없다. */
+    /** 마지막 차례에 답 글이 없다. 하지 않은 것만 보는 규칙은 답이 없어도 모두 채워지므로 규칙을 보지 않고 판정까지 가지 못한 문항으로 둔다. */
     static final String NO_ANSWER = "NO_ANSWER";
 
 

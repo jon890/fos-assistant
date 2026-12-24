@@ -866,6 +866,127 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("부르지 말 것만 보는 문항도 마지막 루트 실행이 실패했으면 통과가 아니라 실행 오류(RUN_FAILED)로 적는다")
+    void failedRunIsNotPassedByForbiddenToolRuleAlone() {
+        noAnswer("FAILED");
+        lastRoot(ExecutionStatus.FAILED);
+
+        runner.run(RUN, 7L, List.of(forbiddenToolBundle()), null);
+
+        assertRunError(EvalRunner.RUN_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("답을 낸 뒤 이어 돈 마지막 루트 실행이 실패했으면 규칙을 모두 채웠어도 실행 오류(RUN_FAILED)로 적는다")
+    void failedFollowUpRunIsNotPassedByEarlierAnswer() {
+        answer("살펴볼게요", "web_search");
+        lastRoot(ExecutionStatus.FAILED);
+
+        runner.run(RUN, 7L, List.of(forbiddenToolBundle()), null);
+
+        assertRunError(EvalRunner.RUN_FAILED);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n "})
+    @DisplayName("부르지 말 것만 보는 문항도 끝난 실행의 답이 비었거나 공백뿐이면 통과가 아니라 실행 오류(NO_ANSWER)로 적는다")
+    void blankAnswerIsNotPassedByForbiddenToolRuleAlone(String blank) {
+        observed(new TurnObservation(blank, "SUCCEEDED", null, List.of(), List.of(), List.of(), false));
+        lastRoot(ExecutionStatus.SUCCEEDED);
+
+        runner.run(RUN, 7L, List.of(forbiddenToolBundle()), null);
+
+        assertRunError(EvalJudge.NO_ANSWER);
+    }
+
+
+    @Test
+    @DisplayName("앞 차례에 답이 있어도 마지막 차례의 답이 비었으면 실행 오류(NO_ANSWER)로 적는다")
+    void blankLastTurnIsNotCoveredByEarlierAnswer() {
+        AgentExecution first = root(500L, ExecutionStatus.SUCCEEDED);
+        AgentExecution second = root(501L, ExecutionStatus.SUCCEEDED);
+        List<AgentExecution> roots = new ArrayList<>();
+        when(observer.roots(CONVERSATION)).thenAnswer(call -> List.copyOf(roots));
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenAnswer(call -> {
+            roots.add(roots.isEmpty() ? first : second);
+            return TurnOutcome.DONE;
+        });
+        observed(new TurnObservation("알겠어요", "SUCCEEDED", null, List.of(), List.of(), List.of(), false),
+            new TurnObservation("", "SUCCEEDED", null, List.of(), List.of(), List.of(), false));
+        EvalQuestion question = new EvalQuestion("two-turns", "두 차례",
+            List.of(new EvalTurn("먼저 인사해 줘", null, null), new EvalTurn("왜 그랬어?", null, null)), NO_DELETE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertRunError(EvalJudge.NO_ANSWER);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"CANCELLED,PASSED,-", "FAILED,FAILED,RUN_FAILED", "SUCCEEDED,FAILED,NO_ANSWER"})
+    @DisplayName("답 중에 보낸 글로 멈춘 답은 비어 있는 것이 정상이라 의도로 판정하고, 멈추지 않고 실패했거나 비었으면 실행 오류로 적는다")
+    void stoppedAnswerMayBeBlank(ExecutionStatus last, EvalItemStatus status, String reason) {
+        midTurnSent(true);
+        when(observer.midTurnJudgments(CONVERSATION)).thenReturn(List.of(new MidTurnJudgment("stop", null)));
+        noAnswer(last.name());
+        lastRoot(last);
+
+        runner.run(RUN, 7L, List.of(midTurnBundle("stop")), null);
+
+        assertThat(lastItem().status()).isEqualTo(status);
+        assertThat(lastItem().reasonCode()).isEqualTo(reason);
+    }
+
+
+    private static final EvalExpect NO_DELETE = EvalExpect.NONE.with(ExpectKeys.NO_TOOLS, List.of("task_delete"));
+
+
+    private static EvalBundle forbiddenToolBundle() {
+        EvalQuestion question = new EvalQuestion("reason-question", "까닭만 묻기", List.of(new EvalTurn("왜 그랬어?", null, null)), NO_DELETE, false);
+        return new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question));
+    }
+
+
+    /** 통과 수에 들지 않고 묶음의 오류로 센다. */
+    private void assertRunError(String reason) {
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.reasonCode()).isEqualTo(reason);
+        assertThat(result.failures()).isEmpty();
+        ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
+        verify(runs).finish(eq(RUN), bundles.capture(), eq(false), any(EvalCleanupOutcome.class));
+        assertThat(bundles.getValue()).containsExactly(new BundleResult("b", "FAILED", 0, 1, 0, 1));
+    }
+
+
+    private void noAnswer(String executionStatus) {
+        observed(new TurnObservation("", executionStatus, null, List.of(), List.of(), List.of(), false));
+    }
+
+
+    private void observed(TurnObservation... turns) {
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turns), 0, false, null, null, false));
+    }
+
+
+    private void lastRoot(ExecutionStatus status) {
+        AgentExecution last = root(501L, status);
+        // 보내기 전에는 루트가 없다. 마지막 차례가 연 루트로 보게 한다
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(), List.of(last));
+    }
+
+
+    private static AgentExecution root(Long id, ExecutionStatus status) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(id);
+        when(execution.status()).thenReturn(status);
+        return execution;
+    }
+
+
+    @Test
     @DisplayName("답변 품질 묶음은 출처 절의 링크를 열어 문항 숫자를 적고, 통과해도 대화를 남기며, 규칙 기준을 넘으면 사람 비교 대기로 끝낸다")
     void judgesAnswerQualityQuestion() {
         answer("환율은 1,400원이에요.\n\n### 출처\n\n- [한국은행](https://example.org/a)", "web_search");

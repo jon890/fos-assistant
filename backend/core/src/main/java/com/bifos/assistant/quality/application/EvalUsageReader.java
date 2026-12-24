@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
@@ -85,18 +86,19 @@ class EvalUsageReader {
     /**
      * 판정까지 가지 못한 문항으로 바꿀 까닭이다. 바꾸지 않으면 null 이다.
      *
-     * <p>규칙 미달이어도 판정한 대화의 마지막 루트 실행이 실패했으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙
-     * 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달로 섞이지 않게 한다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
+     * <p>규칙을 모두 채웠든 미달이든 판정한 대화의 마지막 루트 실행이 실패했으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도 보내기는 끝난 것으로 돌아와
+     * 규칙 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달이나 통과로 섞이지 않게 한다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
      *
+     * @param status 지금까지 정한 결과
      * @param reason 지금까지 정한 까닭
      * @param roots 판정한 대화의 루트 실행. 오래된 것부터다
      */
-    static String unjudgedReason(String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage) {
+    static String unjudgedReason(EvalItemStatus status, String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage) {
         if (mismatched(pinned, usage)) {
             return MODEL_MISMATCH;
         }
-        boolean ruleFailure = EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
-        return ruleFailure && !roots.isEmpty() && roots.getLast().status() == ExecutionStatus.FAILED ? EvalRunner.RUN_FAILED : null;
+        boolean ended = status == EvalItemStatus.PASSED || EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
+        return ended && !roots.isEmpty() && roots.getLast().status() == ExecutionStatus.FAILED ? EvalRunner.RUN_FAILED : null;
     }
 
 
