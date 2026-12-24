@@ -294,15 +294,14 @@ public class BrowserLogins {
                     entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
                     entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
                     int before = entry.presses;
-                    return collapse(entry, before, pressedKind(values),
-                        answered(entry, cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get())));
+                    return refusal(entry, collapse(entry, before, pressedKind(values),
+                        answered(entry, cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get()))));
                 }
                 int before = entry.presses;
-                return collapse(entry, before, pressedKind(values), answered(entry, submitLocked(entry, userId, stuckTab, values)));
+                return refusal(entry, collapse(entry, before, pressedKind(values), answered(entry, submitLocked(entry, userId, stuckTab, values))));
             } finally {
                 entry.oneTime = List.of();
                 entry.submitting = false;
-                entry.refused = false;
                 entry.lock.unlock();
             }
         } finally {
@@ -311,12 +310,12 @@ public class BrowserLogins {
     }
 
 
-    /** 제출의 응답이다. 값을 넣지 않았으면 다른 요청이 잠금을 쥔 동안의 읽기도 낸 값의 앞 카드가 아니라 이 카드를 받게 둔다. */
+    /** 제출이 돌려줄 카드다. 값을 넣지 않았으면 다른 요청이 잠금을 쥔 동안의 읽기도 낸 값의 앞 카드가 아니라 이 카드를 받게 둔다. */
     private static LoginCardState answered(LoginEntry entry, LoginCardState state) {
         if (entry.refusedReason != null) {
             entry.viewed = state;
         }
-        return refusal(entry, state);
+        return state;
     }
 
 
@@ -351,7 +350,6 @@ public class BrowserLogins {
      */
     LoginCardState refuse(LoginEntry entry, Long userId) {
         log.info("login card submit refused reason={} site={}", LoginCardState.RefusedReason.SITE_CHANGED, LoginCards.shownSite(entry));
-        entry.refused = true;
         entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
         return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, userId);
     }
@@ -522,11 +520,12 @@ public class BrowserLogins {
     /**
      * 누르기 요청이 끝난 카드다. 이 요청에서 값을 넣거나 눌러 누르기 차례가 올랐고 로그인이 끝나지 않았으면 기록에 누른 종류를 적고 {@code WORKING} 으로
      * 접는다(설계 「PR11 접힌 줄과 서버 단계」). 부르는 쪽이 뒤 따라가기를 시작한다. 값을 넣지 못하고 끝났거나 접지 않는 누르기({@code kind} 가 null)면 받은
-     * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했거나({@link LoginEntry#unfilled}) 받지
-     * 않았으면({@link LoginEntry#refused}) 접지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했거나({@link LoginEntry#unfilled}) 다른
+     * 사이트라 넣지 않았으면({@link LoginEntry#refusedReason}) 접지 않는다. 누르는 요청은 모두 시작할 때 까닭을 비우므로, 남아 있으면 이 요청의 것이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     LoginCardState collapse(LoginEntry entry, int before, String kind, LoginCardState state) {
-        if (kind == null || entry.finished || entry.ended || entry.presses == before || entry.unfilled || entry.refused || state.step() == LoginStep.DONE) {
+        if (kind == null || entry.finished || entry.ended || entry.presses == before || entry.unfilled
+            || entry.refusedReason != null || state.step() == LoginStep.DONE) {
             entry.stopDialogs();
             return state;
         }

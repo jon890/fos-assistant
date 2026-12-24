@@ -106,6 +106,8 @@ class ProviderLoginsTest {
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
     /** 새로 연 로그인 탭이 옮겨 가는 다른 등록 도메인의 로그인 화면이다. */
     private static final String MOVED_LOGIN = "https://sso.other-login.com/login";
+    /** 로그인 탭이 옮겨 간 다른 사이트의 칸 없는 사람 할 일 화면이다. */
+    private static final String MOVED_CHECK = "https://sso.other-login.com/check";
     private static final String LOGIN_TAB = "NEW1";
     private static final String POPUP = "POP1";
     private static final String LABEL = "모모로 로그인";
@@ -310,6 +312,9 @@ class ProviderLoginsTest {
         }
         if (page.url.equals(ACCOUNT_PICK) || page.url.equals(SITE_NEXT)) {
             return "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}";
+        }
+        if (page.url.equals(MOVED_CHECK)) {
+            return "{\"login\": true, \"stage\": \"human\", \"method\": \"사람 확인\", \"message\": \"사람인지 확인해 주세요\"}";
         }
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
@@ -2381,6 +2386,49 @@ class ProviderLoginsTest {
         assertThat(back.fields()).containsExactly("username", "password");
         submitShownOn("example.com");
         assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 다른 사이트의 칸 없는 사람 할 일 화면으로 옮겨 간 뒤 낸 값은 넣지 않고, 카드를 확인했다는 줄로 접지 않고 까닭을 돌려준다")
+    void submitAfterLoginTabMovedToHumanStepIsNotFolded() throws Exception {
+        refusePress = true;
+        providers.method(OWNER, KEY, "STUCK", idOf(card(), LABEL));
+        assertThat(card().site()).isEqualTo("example.com");
+        pages.put(LOGIN_TAB, page(MOVED_CHECK, List.of(), List.of()));
+        replaceTarget(LOGIN_TAB, MOVED_CHECK);
+
+        assertMovedAway(submitShownOn("example.com"));
+
+        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        assertThat(entry.pressedKind).as("뒤 따라가기가 다시 펼칠 접힌 카드가 없다").isNull();
+        assertThat(entry.folded).isNull();
+        assertMovedAway(card());
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("탭이 다른 사이트로 옮겨 가 넣지 않은 까닭을 지운 뒤에도, 탭이 그 사이트에 있는 동안은 넣을 칸을 다시 보이지 않고 원래 사이트로 돌아오면 보인다")
+    void movedAwayTabKeepsFieldsHiddenAfterReasonIsCleared() throws Exception {
+        refusePress = true;
+        providers.method(OWNER, KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+
+        logins.entry(OWNER, KEY).orElseThrow().refusedReason = null;
+
+        LoginCardState cleared = card();
+        assertThat(cleared.refusedReason()).isNull();
+        assertThat(cleared.site()).isEqualTo("other-login.com");
+        assertThat(cleared.fields()).isEmpty();
+        assertThat(cleared.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = card();
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
     }
 
 

@@ -722,6 +722,39 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("값을 넣기 직전에 다른 사이트로 바뀐 화면이 칸 없는 사람 할 일이어도, 카드를 접지 않고 까닭을 돌려주며 까닭을 지운 뒤 처리 중인 사이의 읽기에 다시 나오지 않는다")
+    void reasonFoundWhileFillingIsShownOnHumanStep() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        Judged human = new Judged(LoginStep.HUMAN, form(LOGIN), LoginForm.Progress.FRESH);
+        doAnswer(call -> {
+            LoginEntry filling = call.getArgument(0);
+            filling.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+            judge.answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"사람 확인\", \"message\": \"사람인지 확인해 주세요\"}");
+            loginTabShows("사람 확인");
+            return Optional.of(human);
+        }).when(fill).fill(any(), any());
+
+        LoginCardState refused = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+
+        assertThat(refused.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(refused.refusedReason()).isEqualTo("site_changed");
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.folded).isNull();
+        assertThat(entry.viewed.refusedReason()).as("기록에 둔 마지막 카드에는 까닭을 복사하지 않는다").isNull();
+        entry.refusedReason = null;
+        entry.lock.lock();
+        try {
+            assertThat(CompletableFuture.supplyAsync(() -> logins.view(OWNER, key, STUCK, ORIGIN)).join().refusedReason()).isNull();
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    @Test
     @DisplayName("판단이 실패하면 값을 넣지 않고 큰 화면 단추의 UNKNOWN 이다")
     void judgeFailureIsUnknown() {
         UUID key = UUID.randomUUID();

@@ -607,14 +607,23 @@ public class LoginCards {
 
     /**
      * 로그인 탭이 스스로 다른 사이트로 옮겨 가 낸 값을 넣지 않은 뒤의 카드면, 옮겨 간 사이트만 보이고 칸과 단추 없이 "화면 열기" 를 큰 단추로 둔다. 비서가
-     * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 탭이
-     * 원래 사이트로 돌아오면 받은 카드 그대로다.
+     * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 사람이
+     * 단추나 화면을 눌러 까닭을 지운 뒤에도 탭이 그 사이트에 있으면 칸은 보이지 않고, 칸 없는 단계면 그 단계의 카드를 보인다. 탭이 원래 사이트로 돌아오면
+     * 받은 카드 그대로다.
      */
     static LoginCardState movedAway(LoginEntry entry, LoginForm form, LoginCardState state) {
-        if (entry.refusedReason == null || entry.finished || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
+        if (entry.finished || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
             return state;
         }
-        return movedTo(form, entry.workingSite())
+        Optional<String> moved = movedTo(form, entry.workingSite());
+        if (form != null && LoginSites.belongs(form.host(), entry.workingSite())) {
+            entry.strayed = false;
+        }
+        entry.strayed |= entry.refusedReason != null && moved.isPresent();
+        if (!entry.strayed || entry.refusedReason == null && state.fields().isEmpty()) {
+            return state;
+        }
+        return moved
             .map(site -> new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), state.notice(), state.tab())
                 .withScreen(LoginCardState.PRIMARY).withUnpressed(state.unpressed()))
             .orElse(state);
