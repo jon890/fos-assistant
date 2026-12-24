@@ -1,7 +1,7 @@
 # Hermes 의 동작 계약
 
 이 저장소가 사용하는 Hermes 기능과 실제 동작을 정리한다.
-기준 버전은 `hermes/tests/hermes_contract.py`의 `HERMES_VERSION`에서 확인한다. 이전 버전의 조사 결과와 측정값은 확인한 버전과 함께 남긴다.
+기준 버전은 `hermes/tests/hermes_contract.py`의 `HERMES_VERSION`에서 확인한다. 문서는 기준 버전의 지금 동작을 적는다. 이전 버전의 설명은 지금 남아 있는 코드의 까닭일 때만 남기고, 측정값은 잰 버전과 날짜를 함께 적는다.
 Hermes 내부 지점에 새로 기대면 같은 커밋에서 `hermes_contract.py` 에 선언한다.
 우리 plugin 의 계약은 [`hermes/plugins/fos-ctx/README.md`](../../plugins/fos-ctx/README.md) 와 [`hermes/plugins/dashboard-profile-api/README.md`](../../plugins/dashboard-profile-api/README.md) 가 갖는다.
 
@@ -19,4 +19,4 @@ Hermes 내부 지점에 새로 기대면 같은 커밋에서 `hermes_contract.py
 | [sandbox.md](sandbox.md) | 셸과 파일 도구가 도는 Docker 실행 공간, 컨테이너와 네트워크, 측정 결과 | 실행 공간 정책이나 그 안에서 도는 도구를 바꿀 때 |
 | [skills.md](skills.md) | 스킬을 profile 에 붙이는 방법, 스킬 커맨드와 API server | 스킬을 올리거나 스킬 커맨드를 고칠 때 |
 | [settings-api.md](settings-api.md) | 도구와 스킬, 승인 설정을 HTTP 로 쓰는 길, 적용 시점, toolset 과 웹 도구 | 에이전트의 도구 설정을 쓰는 코드를 고칠 때 |
-| [upgrade.md](upgrade.md) | provider 와 Hermes 버전을 바꿀 때 확인할 계약, 버전별 차이, 대시보드 plugin 이 기대는 내부 지점 | Hermes 나 provider 를 올리거나 바꿀 때 |
+| [upgrade.md](upgrade.md) | Hermes 와 provider 를 바꾸는 순서와 확인 목록, 대시보드 plugin 이 기대는 내부 지점 | Hermes 나 provider 를 올리거나 바꿀 때 |
