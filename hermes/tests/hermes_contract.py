@@ -296,7 +296,6 @@ HERMES_ROUTES = frozenset({
     ("GET", "/api/profiles/{}/soul"),
     ("PUT", "/api/profiles/{}/soul"),
     ("PUT", "/api/env"),
-    ("DELETE", "/api/env"),
     ("GET", "/api/tools/toolsets"),
     ("PUT", "/api/config"),
     ("GET", "/api/skills"),
@@ -310,7 +309,6 @@ HANDLER_FIELDS = {
     ("POST", "/api/profiles"): ("name", "no_skills", "description"),
     ("PUT", "/api/profiles/{}/soul"): ("name", "content"),
     ("PUT", "/api/env"): ("profile", "key", "value"),
-    ("DELETE", "/api/env"): ("profile", "key"),
     ("PUT", "/api/config"): ("profile", "config"),
     ("GET", "/api/skills"): ("profile",),
     ("PUT", "/api/skills/toggle"): ("profile", "name", "enabled"),
@@ -324,8 +322,6 @@ OWN_ROUTES = frozenset({
     ("GET", "/api/connectors/catalog"),
     ("POST", "/api/connectors/{}/call"),
     ("POST", "/api/connectors/{}/execute"),
-    ("POST", "/api/connector-secrets/export"),
-    ("POST", "/api/connector-secrets/purge"),
     ("GET", "/api/profiles/{}/model-defaults"),
     ("GET", "/api/profiles/{}/sessions/{}/provider"),
     ("GET", "/api/model-providers"),
@@ -493,10 +489,6 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 # 위 두 곳이 부르는 함수다. 받은 식별 칸을 그대로 `handle_function_call` 에 넘긴다.
 TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
-
-# Hermes 가 옮긴 모듈 가운데 dashboard plugin 이 부르는 것의 {새 이름: 옛 이름} 이다. `SYMBOLS` 는 새 이름만 선언한다.
-# plugin 은 새 이름이 없는 버전에서만 옛 이름을 import 한다. 옛 이름의 연결은 v0.27.0 에서 없어진다.
-DASHBOARD_MOVED = {"tools.toolsets": "toolsets"}
 
 # fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
 # 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.

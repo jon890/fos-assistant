@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import asyncio
 import hmac
-import json
 import re
 from typing import Optional
 from hermes_cli.dashboard_auth import (
@@ -60,8 +59,6 @@ from .connector_install import (
 
 from .connector_manifest import (
     BIND_MODE,
-    CONNECTOR_STATE,
-    _connector_catalog,
     _connector_catalog_response,
     _entry_mode,
 )
@@ -75,12 +72,8 @@ from .connector_events import _connector_events_request
 from .gateway_status import GATEWAY_PATH, _gateway_response
 
 from .connector_oauth import OAUTH_ACTIONS, OAUTH_PREFIX, _connector_oauth_request
-from .connector_secrets import SECRETS_ACTIONS, SECRETS_PREFIX, _connector_secrets_request
 
-from .env import (
-    _check_env_delete,
-    _check_env_update,
-)
+from .env import _check_env_update
 
 from .skill_list import _with_skill_owners
 from .profiles import (
@@ -119,7 +112,6 @@ ALLOWED_ROUTES = {
     ("/api/profiles", "GET"): None,
     ("/api/profiles", "POST"): "_check_profile_create",
     ("/api/env", "PUT"): "_check_env_update",
-    ("/api/env", "DELETE"): "_check_env_delete",
     ("/api/tools/toolsets", "GET"): None,
     ("/api/config", "PUT"): "_check_config_update",
     ("/api/skills", "GET"): "_check_skills_list",
@@ -272,20 +264,6 @@ def _install_gate() -> bool:
             await asyncio.to_thread(_keep_api_toolsets, *request.state.fos_api_toolsets)
         if request.url.path == "/api/skills" and response.status_code == 200:
             return await _with_skill_owners(request.query_params.getlist("profile")[0], response)
-        if request.url.path == "/api/env" and response.status_code < 400:
-            body = await _json_object(request)
-            # 그 key 를 칸으로 가진 플러그인다. 기본 key 는 여기 걸리지 않는다.
-            owners = [manifest for manifest in _connector_catalog().values()
-                      if body and any(field["env"] == body.get("key") for field in manifest["fields"])]
-            if owners:
-                from hermes_cli.profiles import get_profile_dir
-                from starlette.responses import JSONResponse
-                state_path = get_profile_dir(body["profile"]) / CONNECTOR_STATE
-                state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
-                installed = [manifest for manifest in owners if manifest["id"] in state]
-                # 삭제와 교체는 떠 있는 stdio 자식의 env 를 바꾸지 못한다.
-                return JSONResponse({"profile": body["profile"], "key": body["key"],
-                                     "restart_required": bool(installed)}, status_code=200)
         if response.status_code >= 400 or not record_created:
             return response
         after = _profile_names()
@@ -335,11 +313,10 @@ def _install_gate() -> bool:
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             # 개인 구독 토큰 쓰기와 지우기는 profile 쓰기 잠금 안에서 한다.
             return await _model_provider_credential_request(request, PROFILE_WRITE_LOCK)
-        for prefix, actions, handler in ((OAUTH_PREFIX, OAUTH_ACTIONS, _connector_oauth_request),
-                                         (SECRETS_PREFIX, SECRETS_ACTIONS, _connector_secrets_request)):
-            if method == "POST" and path.startswith(prefix) and path[len(prefix):] in actions:
-                return (await handler(request, path[len(prefix):], PROFILE_WRITE_LOCK) if _service_token(request)
-                        else _rejected("Control Plane 토큰이 필요하다", 401))
+        if method == "POST" and path.startswith(OAUTH_PREFIX) and path[len(OAUTH_PREFIX):] in OAUTH_ACTIONS:
+            if not _service_token(request):
+                return _rejected("Control Plane 토큰이 필요하다", 401)
+            return await _connector_oauth_request(request, path[len(OAUTH_PREFIX):], PROFILE_WRITE_LOCK)
 
         call = CALL_ROUTE_RE.match(path) if method == "POST" else None
         execute = EXECUTE_ROUTE_RE.match(path) if method == "POST" else None

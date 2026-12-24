@@ -713,12 +713,11 @@ class ProfileApiRouteTest(unittest.TestCase):
                     saved.setdefault(key, {}).update(value)
                 target.write_text(yaml.safe_dump(saved), encoding="utf-8")
                 return types.SimpleNamespace(status_code=200)
-            if path == "/api/env" and method in {"PUT", "DELETE"}:
+            if path == "/api/env" and method == "PUT":
                 target = self.root / body["profile"] / ".env"
                 lines = target.read_text().splitlines() if target.exists() else []
                 lines = [line for line in lines if not line.startswith(body["key"] + "=")]
-                if method == "PUT":
-                    lines.append(body["key"] + "=" + body["value"])
+                lines.append(body["key"] + "=" + body["value"])
                 target.write_text("\n".join(lines) + "\n", encoding="utf-8")
             return types.SimpleNamespace(status_code=204 if authenticated else 200)
 
