@@ -70,6 +70,16 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /**
+     * 결제를 보내기 전에 이미 들어간 주문을 찾는 대조에만 쓰고 저장하지 않는다. 앞서 보낸 시도의 주문이 늦게 나타날 수 있어 그 시도와 찾는 하한을 함께 남긴다.
+     */
+    public PaymentFlow expecting(ChoicePayment.Attempt attempt) {
+        Instant since = attempt.sentAt().isBefore(orderSince) ? attempt.sentAt() : orderSince;
+        return new PaymentFlow(kind, scope, since, orderSheet, attempt.sheet(), null, false, PaymentPhase.RESUBMITTING, null, false, null, 0, false,
+            false, null, false, choice.append(attempt));
+    }
+
+
     /** 누르기 전 중단이 입증됐다. 앞서 전송한 주문과 재시도 기한은 그대로 둔다. */
     public PaymentFlow notSent() {
         if (kind != PaymentKind.LAST_CHOICE || phase != PaymentPhase.RESUBMITTING) {

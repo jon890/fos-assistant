@@ -554,7 +554,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return ReportTarget.reply(PaymentContinuations.instruction(requested));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
-            PaymentSites sites = choice ? sites(locked, subtaskId) : PaymentSites.NONE;
+            PaymentSites sites = choice ? sites(userId, locked.flow().choice(), subtaskId, locked.flow().lookup().startedAt()) : PaymentSites.NONE;
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, report);
             return new ReportTarget(null, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
                 : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
@@ -732,13 +732,11 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 마지막 선택의 시도마다 낸 사이트와, 이번 내역 읽기에서 비서가 연 사이트다. 내역 읽기는 로그인이나 브라우저 차례로 멈췄다가 새 실행으로 이어질 수 있어 그 하위
      * 작업의 실행을 모두 본다.
      */
-    private PaymentSites sites(PaymentRoot locked, Long subtaskId) {
-        PaymentFlow flow = locked.flow();
-        List<String> attempts = flow.choice().attempts().stream()
-            .map(attempt -> choices.site(locked.first().userId(), attempt.offerId()).orElse("")).toList();
+    PaymentSites sites(Long userId, ChoicePayment choice, Long subtaskId, Instant since) {
+        List<String> attempts = choice.attempts().stream().map(attempt -> choices.site(userId, attempt.offerId()).orElse("")).toList();
         // 브라우저 도구의 끝 줄에는 서버가 다룬 화면의 호스트를 적는다. 모델이 보고한 값이 아니다
         Set<String> read = events.findByExecutionIdInAndEventTypeAndOccurredAtGreaterThanEqual(subtaskExecutions.findIdsOf(subtaskId),
-            ExecutionEventType.TOOL_COMPLETED, flow.lookup().startedAt()).stream()
+            ExecutionEventType.TOOL_COMPLETED, since).stream()
             .filter(event -> WithheldToolContent.browser(event.toolName()) && !Boolean.TRUE.equals(event.failed()))
             .flatMap(event -> LoginSites.site(event.detail()).stream()).collect(Collectors.toSet());
         return new PaymentSites(attempts, read);

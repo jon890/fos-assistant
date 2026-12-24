@@ -806,8 +806,102 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("다시 결제하거나 구매하지 않는다"));
+        assertThat(reached("example.com")).as("사람이 직접 냈어도 그 사이트에서 결제됐다").isEqualTo("PAID");
         assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 결제를 보낸 뒤 인증이 만료돼 다시 준비하다가 다른 화면을 넘기고 돌려받는다. 앞서 보낸 결제의 주문은 화면을 넘기기 10분쯤 전에 들어갔다. */
+    private PaymentHandoffs.Line paidBeforeHandoff() {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        var late = seen("컵", 18900L);
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        clock.advance(Duration.ofMinutes(10));
+        otherScreenReturned();
+        assertThat(pay()).as("내역을 확인하기 전").isFalse();
+        return late;
+    }
+
+
+    /** 인증 카드가 남은 탭과 겹치지 않게 다른 탭을 일반 카드로 넘겼다가 돌려받는다. */
+    private void otherScreenReturned() {
+        screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
+        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "other".equals(row.handoff().tab())).findFirst().orElseThrow();
+        clock.advance(Duration.ofMinutes(1));
+        handoffCards.close(card, false, HandoffOutcome.DONE);
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 뒤 만료로 다시 준비하던 중 다른 화면을 돌려받았으면, 넘기기 전에 보낸 결제의 주문을 앞선 주문이라고 버리지 않고 다시 결제하지 않는다")
+    void earlierPaymentIsNotDroppedAsOldOrder() {
+        var late = paidBeforeHandoff();
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(late))).contains("앞선 승인을 거뒀다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 준비하던 중 다른 화면을 돌려받고 확인한 내역에서 앞서 보낸 결제의 주문을 찾으면 완료로 마무리하고 다시 결제하지 않는다")
+    void earlierPaymentFoundAfterHandoffCompletes() {
+        var late = paidBeforeHandoff();
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(late))).contains("이미 주문됐다고 알린다");
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reached("example.com")).isEqualTo("PAID");
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트에서 다시 고른 뒤 화면을 돌려받고 찾은 주문이 어느 사이트의 것인지 가리지 못하면, 완료로 마무리하고 실제 결제는 어느 사이트에도 남기지 않는다")
+    void skipsPaidSiteOfFoundOrderWhenUnclear() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        clock.advance(Duration.ofMinutes(30));
+        empty(expired());
+        assertThat(candidates.receive(caller, JSON.readTree(cupListing().toString().replace("example.com", "example.net")))).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        clock.advance(Duration.ofMinutes(1));
+        otherScreenReturned();
+        assertThat(pay()).isFalse();
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": null, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 주문됐다고 알린다");
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reached("example.com")).isEqualTo("PAY_CARD");
+        assertThat(reached("example.net")).isEqualTo("PAY_CARD");
+    }
+
+
+    @ParameterizedTest(name = "구매를 맡은 하위 작업={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("구매 단계와 일반 단계가 섞인 계획에서 승인한 카드가 없는 하위 작업이 내역을 보고해도, 오류 없이 그 번호를 기다리는 결제 묶음이 받는다")
+    void reportWithoutApprovalReachesPaymentFlow(boolean purchase) {
+        handSheet(PaymentJudgement.Screen.UNREADABLE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        var lookup = flow().lookup().lookupId();
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        if (!purchase) {
+            jdbc.update("update delegated_subtask set purchase_question_id = null, purchase_scope = null where id = ?", subtaskId);
+        }
+
+        paymentHandoffs.report(user.id(), caller.id(), lookup, true, List.of(), true, true);
+
+        assertThat(flow().phase()).as("보고를 받아 닫았다").isEqualTo(PaymentPhase.UNKNOWN);
     }
 
 
