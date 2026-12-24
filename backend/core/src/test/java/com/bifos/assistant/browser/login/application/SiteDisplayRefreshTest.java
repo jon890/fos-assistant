@@ -12,12 +12,16 @@ import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository
 import com.bifos.assistant.browser.login.infra.PublicLoginSiteDisplay;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +36,7 @@ class SiteDisplayRefreshTest {
         var release = new CountDownLatch(1);
         var extra = new AtomicBoolean();
         var waiting = IntStream.range(0, 4)
-            .mapToObj(slot -> refresh.start("example.com", "id.example.com", () -> waitForRelease(release)))
+            .mapToObj(slot -> refresh.start("example.com", "id" + slot + ".example.com", () -> waitForRelease(release)))
             .toArray(CompletableFuture<?>[]::new);
 
         try {
@@ -46,6 +50,40 @@ class SiteDisplayRefreshTest {
             release.countDown();
             CompletableFuture.allOf(waiting).get(5, TimeUnit.SECONDS);
         }
+        refresh.start("example.com", "id.example.com", () -> {
+            extra.set(true);
+            return Optional.empty();
+        }).get(5, TimeUnit.SECONDS);
+        assertThat(extra).as("자리가 없어 건너뛴 호스트는 확인한 것으로 치지 않는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("카드를 열어 둔 채 상태를 여러 번 읽어도 같은 호스트의 공개 표시는 10분에 한 번만 확인한다")
+    void readsSameHostOncePerInterval() throws Exception {
+        var now = new AtomicReference<>(Instant.parse("2026-12-24T07:00:00Z"));
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> now.get());
+        var refresh = new SiteDisplayRefresh(mock(PublicLoginSiteDisplay.class), mock(BrowserLoginSiteDisplayRepository.class),
+            mock(TransactionTemplate.class), clock, new VirtualThreadBackgroundTasks());
+        var reads = new AtomicInteger();
+        Supplier<Optional<SiteDisplayCandidate>> source = () -> {
+            reads.incrementAndGet();
+            return Optional.empty();
+        };
+
+        for (int poll = 0; poll < 5; poll++) {
+            refresh.start("example.com", "id.example.com", source).get(5, TimeUnit.SECONDS);
+            now.updateAndGet(at -> at.plusSeconds(2));
+        }
+        assertThat(reads).hasValue(1);
+
+        refresh.start("example.com", "login.example.com", source).get(5, TimeUnit.SECONDS);
+        assertThat(reads).as("다른 호스트는 따로 확인한다").hasValue(2);
+
+        now.updateAndGet(at -> at.plus(SiteDisplayRefresh.REREAD));
+        refresh.start("example.com", "id.example.com", source).get(5, TimeUnit.SECONDS);
+        assertThat(reads).as("간격이 지나면 다시 확인한다").hasValue(3);
     }
 
 
