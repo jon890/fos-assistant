@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -28,14 +29,20 @@ class SentPartsTest {
 
 
     @Test
-    @DisplayName("카드 단추가 바로 보낸 글의 표시는 저장했다 읽어도 남고, 사람이 보낸 글에는 칸을 쓰지 않는다")
-    void roundTripsCardMark() {
-        SentParts card = SentParts.ofCard("로그인을 마쳤어요.", Instant.parse("2026-12-03T01:02:03Z"));
+    @DisplayName("단추가 바로 보낸 글의 표시는 저장했다 읽어도 남고, 사람이 보낸 글에는 칸을 쓰지 않는다")
+    void roundTripsPressedMark() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts card = SentParts.of(TextSource.CARD, "로그인을 마쳤어요.", at);
+        SentParts button = SentParts.of(TextSource.BUTTON, "비교해 줘", at);
         SentParts typed = new SentParts(List.of(new SentParts.Part(1L, 3, Instant.parse("2026-12-03T01:02:03Z"))));
 
         assertThat(SentParts.decode(card.encode()).parts()).singleElement()
             .satisfies(part -> assertThat(part.card()).isTrue());
-        assertThat(typed.encode()).doesNotContain("card");
+        assertThat(SentParts.decode(button.encode()).parts()).singleElement()
+            .satisfies(part -> assertThat(part.button()).isTrue());
+        assertThat(button.encode()).doesNotContain("card");
+        assertThat(typed.encode()).doesNotContain("card", "button");
+        assertThat(SentParts.of(TextSource.PERSON, "직접 쓴 글", at)).isNull();
     }
 
 
@@ -180,6 +187,7 @@ class SentPartsTest {
 
         assertThat(ChatMessage.fromUser(1L, 2L, "직접 씀\n\n이어 해", at).withSentParts(mixed).typed()).containsExactly("직접 씀");
         assertThat(ChatMessage.fromUser(1L, 2L, "경계가 어긋난 글", at).withSentParts(mixed).typed()).isEmpty();
+        assertThat(ChatMessage.fromUser(1L, 2L, "비교해 줘", at).withSentParts(SentParts.of(TextSource.BUTTON, "비교해 줘", at)).typed()).isEmpty();
         assertThat(ChatMessage.fromUser(1L, 2L, "경계 없는 글", at).typed()).containsExactly("경계 없는 글");
     }
 }

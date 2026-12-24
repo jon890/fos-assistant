@@ -6,13 +6,17 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
@@ -27,6 +31,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskAgentRequests;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.application.TaskNotices;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.application.TaskService;
@@ -46,6 +51,7 @@ import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
+import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -56,6 +62,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +74,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 조건 지켜보기(docs/features/proactive/condition-watch/design.md)를 만들고, 대역 Hermes 로 확인하고, 알리고, 이어서 하고, 막히면 멈추는 데까지 본다. 사이트와 이름은
@@ -85,6 +97,12 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     @Autowired
     TaskRunStarter starter;
+
+    @Autowired
+    TaskFiring firing;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     TaskNotices taskNotices;
@@ -134,6 +152,8 @@ class WatchTaskTest extends ProactiveTestSupport {
     void cleanRuns() {
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
+        // MySQL 의 외래 키가 상위 클래스의 에이전트 지우기를 막지 않게 한다
+        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", user.id());
     }
 
 
@@ -239,6 +259,73 @@ class WatchTaskTest extends ProactiveTestSupport {
 
         fire(task, 1, result("그대로다", false, null, null));
         assertThat(stub().received().getLast().input()).contains("표가 나왔어요");
+    }
+
+
+    @Test
+    @DisplayName("닫기가 결과 메시지를 남긴 뒤 되돌아갔다 다시 돌아도 메시지와 알림은 하나씩이다")
+    void writesResultOnceWhenCloseRunsAgain() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        TaskRun run = check(task, 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
+
+        transactions.executeWithoutResult(status -> {
+            starter.startQueued(clock.instant());
+            status.setRollbackOnly();
+        });
+        assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.RUNNING);
+        assertThat(roomLines()).as("결과 메시지는 먼저 커밋된다").hasSize(1);
+        assertThat(notices()).isEmpty();
+
+        starter.startQueued(clock.instant());
+        TaskRun closed = runs.findById(run.id()).orElseThrow();
+        assertThat(closed.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(onlyLine().executionId()).isEqualTo(closed.executionId());
+        assertThat(notices()).singleElement().satisfies(notice -> assertThat(notice).containsEntry("TARGET_TYPE", "RESULT_MESSAGE")
+            .containsEntry("TARGET_EXECUTION_ID", closed.executionId()));
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("고치기가 사용자 줄을 잠근 동안 닫기는 작업 줄을 쥐지 않고 기다려 서로 막지 않는다")
+    void closeWaitsForOwnerBeforeTask() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        TaskRun run = check(task, 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
+
+        whileOwnerLocked(task, () -> starter.startQueued(clock.instant()));
+
+        assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(notificationCount(user)).isEqualTo(1);
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("고치기가 사용자 줄을 잠근 동안 발화는 작업 줄을 쥐지 않고 기다려 서로 막지 않는다")
+    void fireWaitsForOwnerBeforeTask() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        // 같은 데이터베이스에 남은 다른 작업은 발화하지 않게 한다
+        jdbc.update("UPDATE task SET next_fire_at = NULL WHERE id <> ?", task.id());
+        Instant late = task.nextFireAt().plus(Duration.ofMinutes(30));
+
+        whileOwnerLocked(task, () -> firing.fireDue(late));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_run WHERE task_id = ?", Integer.class, task.id())).isEqualTo(1);
+    }
+
+
+    /** 사용자 줄을 잠근 채 다른 스레드에서 돌리고, 그동안 작업 줄을 잠글 수 있는지 본다. {@link TaskService} 의 고치기와 같은 차례다. */
+    private void whileOwnerLocked(Task task, Runnable work) throws Exception {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> working = transactions.execute(status -> {
+                users.findByIdForUpdate(user.id());
+                Future<?> submitted = pool.submit(work);
+                assertThatThrownBy(() -> submitted.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                assertThat(tasks.findByIdForUpdate(task.id())).isPresent();
+                return submitted;
+            });
+            working.get(20, TimeUnit.SECONDS);
+        }
     }
 
 
@@ -357,11 +444,18 @@ class WatchTaskTest extends ProactiveTestSupport {
         Instant now = clock.instant();
         messages.save(ChatMessage.fromUser(room, user.id(), "이어서 해 줘", now)
             .withSentParts(new SentParts(List.of(new SentParts.Part(1L, 7, now, null, ResumeRef.watch(first))))));
-        messages.save(ChatMessage.fromUser(room, user.id(), "로그인을 마쳤어요", now).withSentParts(SentParts.ofCard("로그인을 마쳤어요", now)));
+        messages.save(ChatMessage.fromUser(room, user.id(), "로그인을 마쳤어요", now).withSentParts(SentParts.of(TextSource.CARD, "로그인을 마쳤어요", now)));
         messages.save(ChatMessage.fromUser(room, user.id(), "예약해 둔 지시", now).withSentParts(SentParts.ofServer("예약해 둔 지시", now)));
         messages.save(ChatMessage.fromAssistant(room, "비서가 한 말", null, now));
+        // 제안의 「시작하기」 는 바로 보내고, 승인 카드의 「다시 시도」 는 대기 줄을 거친다. 두 글 모두 모델이 쓴 값이 들어 있다
+        String started = "가상극장 표를 두 장 찾아 줘";
+        messages.save(ChatMessage.fromUser(room, user.id(), started, now).withSentParts(SentParts.of(TextSource.BUTTON, started, now)));
+        String retried = "실행하지 못한 \"가상극장 예매\"를 다시 해 줘";
+        PendingMessages queue = new PendingMessages(false, List.of()).append(retried, now, null, null, PlanEdit.NONE, TextSource.BUTTON);
+        messages.save(ChatMessage.fromUser(room, user.id(), queue.questionText(), now)
+            .withSentParts(PendingMessageStore.decode(PendingMessageStore.encode(queue)).questionParts()));
 
-        for (String quote : List.of("하지 않은 말", "이어서 해 줘", "로그인을 마쳤어요", "예약해 둔 지시", "비서가 한 말")) {
+        for (String quote : List.of("하지 않은 말", "이어서 해 줘", "로그인을 마쳤어요", "예약해 둔 지시", "비서가 한 말", started, retried)) {
             assertThat(create(TITLE, HOURLY, "표 나오면 알려 줘", quote).body()).as(quote).containsEntry("status", "request_quotes");
         }
         assertThat(create(TITLE, HOURLY, new String[0]).body()).containsEntry("status", "request_quotes");
@@ -621,14 +715,21 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     /** 그 시각의 회차 하나를 끝까지 돌리고 닫은 줄을 돌려준다. */
     private TaskRun fire(Task task, int hour, String output) throws InterruptedException {
+        TaskRun run = check(task, hour, output);
+        starter.startQueued(clock.instant().plusSeconds(1));
+        return runs.findById(run.id()).orElseThrow();
+    }
+
+
+    /** 그 시각의 확인을 끝까지 돌리고 아직 닫지 않은 줄을 돌려준다. */
+    private TaskRun check(Task task, int hour, String output) throws InterruptedException {
         Instant at = BASE.plus(Duration.ofHours(hour));
         clock.set(at);
         TaskRun run = runs.save(TaskRun.queued(task.id(), user.id(), at, at));
         stub().willAnswer(command -> answer(output));
         starter.startQueued(at);
         awaitIdle();
-        starter.startQueued(at.plusSeconds(1));
-        return runs.findById(run.id()).orElseThrow();
+        return run;
     }
 
 

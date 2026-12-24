@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingAppend;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
@@ -115,14 +116,14 @@ public class PendingMessageService {
     }
 
 
-    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지 함께 둔다. */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        PlanEdit planEdit, boolean card) {
-        if (!card) {
+        PlanEdit planEdit, TextSource source) {
+        if (source == TextSource.PERSON) {
             return enqueue(user, conversationId, text, steerRequested, replyMessageId, planEdit);
         }
-        // 카드가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다
-        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, true));
+        // 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source));
     }
 
 
@@ -140,7 +141,7 @@ public class PendingMessageService {
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         PlanEdit planEdit) {
-        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, false);
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON);
         if (resume != null) {
             return afterResumeQueued(appended.conversation(), appended.queue());
         }
@@ -154,16 +155,17 @@ public class PendingMessageService {
      * turn 이 찾는다.
      *
      * @param replyMessageId 가리킨 메시지 번호. 없으면 null
+     * @param source 글을 누가 만들었는가
      * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}, 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
-    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId) {
-        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, false);
+    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source) {
+        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source);
     }
 
 
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        PlanEdit planEdit, boolean card) {
+        PlanEdit planEdit, TextSource source) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
@@ -179,7 +181,7 @@ public class PendingMessageService {
                 if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
-                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, card);
+                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, source);
                 judgedId.set(null);
                 if (target != null && !queue.held()) {
                     // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)

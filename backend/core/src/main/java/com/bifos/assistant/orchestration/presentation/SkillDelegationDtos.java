@@ -21,11 +21,13 @@ public final class SkillDelegationDtos {
      * @param conversationId 이어 쓸 대화의 공개 식별자. 없으면 기본 비서와 새 대화를 만든다
      * @param agentCode 맡을 에이전트
      * @param text {@code /<에이전트 이름> · <스킬> [나머지]}
+     * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참
      */
     public record SkillDelegationRequest(
         UUID conversationId,
         @NotBlank @Size(max = 64) String agentCode,
-        @NotBlank @Size(max = 8000) String text) {
+        @NotBlank @Size(max = 8000) String text,
+        Boolean button) {
     }
 
     /** 맡긴 대화와 실행이다. 실행은 줄을 서 아직 시작하지 않았으면 null 이다. 결과는 일의 결과 답이 따로 전한다. */

@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
@@ -48,10 +49,11 @@ public class SkillDelegationQuestions {
      * 사람이 보낸 질문을 남긴다. 대화 번호가 없으면 기본 대화에 남긴다(single-chat-ui spec REQ1). 기본 대화는 새로 만든 대화로
      * 치지 않아 맡기기가 실패해도 지우지 않는다.
      *
+     * @param source 글을 누가 만들었는가. 단추가 넣은 글이면 질문 행에 그 표시를 남긴다
      * @throws com.bifos.assistant.shared.error.ApiException 남의 대화나 지운 대화면 {@code CONVERSATION_NOT_FOUND}, 기본 비서의 대화가
      * 아니면(읽기 전용) {@code VALIDATION_FAILED}
      */
-    public SkillDelegationQuestion ask(CurrentUser user, Long conversationId, String text) {
+    public SkillDelegationQuestion ask(CurrentUser user, Long conversationId, String text, TextSource source) {
         Conversation conversation;
         if (conversationId == null) {
             conversation = rooms.findOrCreate(user);
@@ -61,7 +63,8 @@ public class SkillDelegationQuestions {
         }
         ChatMessage question = transactions.execute(status -> {
             conversationWriter.fillTitleIfBlank(conversation, titleFrom(text));
-            ChatMessage saved = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, clock.instant()));
+            Instant savedAt = clock.instant();
+            ChatMessage saved = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, savedAt).withSentParts(SentParts.of(source, text, savedAt)));
             // 사람이 질문했으니 자동 turn 수를 새로 세고 숨긴 대화를 다시 보인다. 보내기와 같다.
             conversationWriter.resetAutoTurns(conversation.id());
             conversationWriter.showInList(conversation.id());
