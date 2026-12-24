@@ -372,8 +372,9 @@ public class TurnCancellation {
                 return;
             }
             handle.cancelled.set(false);
+            // 「그만해」 표시는 남긴다. 중지 응답만 잃었거나 하위 실행만 못 멈췄으면 답은 그대로 취소로 끝난다. 단추와 겹쳤으면 단추를 따른다.
+            handle.holdPendingOnStop &= !handle.stoppedByButton;
             handle.stoppedByButton = false;
-            handle.holdPendingOnStop = false;
             handle.firstStop = new CompletableFuture<>();
         }
     }

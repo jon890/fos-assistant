@@ -36,7 +36,7 @@ public final class TurnHandle {
     /** 사용자가 단추를 눌러 멈췄다. 「그만해」 글과 겹쳐도 단추를 따라 대기하던 글을 보낸다. 취소 표시와 함께 되돌린다. handle 잠금 안에서만 읽고 쓴다. */
     @Getter(AccessLevel.NONE)
     boolean stoppedByButton;
-    /** 「그만해」 글로 멈춰, 단추와 겹치지 않으면 기다리던 다른 글을 멈춰 둔다. 취소 표시와 함께 되돌린다. handle 잠금 안에서만 읽고 쓴다. */
+    /** 「그만해」 글로 멈춰, 단추와 겹치지 않으면 기다리던 다른 글을 멈춰 둔다. 중지가 실패로 끝나도 단추와 겹치지 않았으면 남긴다. handle 잠금 안에서만 읽고 쓴다. */
     @Getter(AccessLevel.NONE)
     boolean holdPendingOnStop;
     volatile CompletableFuture<Boolean> firstStop = new CompletableFuture<>();

@@ -845,21 +845,90 @@ class MidTurnJudgeFlowIntegrationTest {
             }
         });
         startRunningTurn();
-        AgentExecution root = executions.findById(turns.findByConversation(conversation.id()).orElseThrow().getExecutionId()).orElseThrow();
-        executions.save(AgentExecution.builder().userId(dad.id()).agentId(root.agentId()).parentExecutionId(root.id()).rootExecutionId(root.id())
-            .profileName("dad").hermesRunId("run-child").costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(Instant.now())
-            .build());
+        saveRunningChild();
 
         pending.enqueue(dad, conversation.id(), "카드 답", false);
         pending.enqueue(dad, conversation.id(), "그만해", true);
         awaitJudged();
         assertThat(stub().stopped()).as("중지를 보낸 실행").containsExactly("cancelled", "run-child");
         finish();
+
+        assertOtherMessageHeld();
+    }
+
+
+    @Test
+    @DisplayName("그만해 글의 중지 응답을 잃어 실패로 끝나도 답이 실제로 멈췄으면 먼저 기다리던 다른 글은 보내지 않고 멈춰 둔다")
+    void lostStopTextResponseHoldsOtherMessages() throws InterruptedException {
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        stub().willSteer(SteerOutcome.REJECTED);
+        stub().onStop(runId -> {
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop response lost");
+        });
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "카드 답", false);
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        finish();
+
+        assertOtherMessageHeld();
+    }
+
+
+    @Test
+    @DisplayName("그만해 글로 지금 답이 먼저 끝나 목록에서 빠진 뒤 하위 실행 중지가 실패해도 먼저 기다리던 다른 글은 보내지 않고 멈춰 둔다")
+    void childStopFailureAfterRootEndedHoldsOtherMessages() throws InterruptedException {
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        stub().willSteer(SteerOutcome.REJECTED);
+        startRunningTurn();
+        AgentExecution root = saveRunningChild();
+        stub().onStop(runId -> {
+            if ("run-child".equals(runId)) {
+                turns.untrackRun(root.id(), "cancelled");
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+
+        pending.enqueue(dad, conversation.id(), "카드 답", false);
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        assertThat(stub().stopped()).as("중지를 보낸 실행").containsExactly("cancelled", "run-child");
+        finish();
+
+        assertOtherMessageHeld();
+    }
+
+
+    @Test
+    @DisplayName("그만해 글의 중지가 실패한 뒤 같은 답을 단추로 멈추면 기다리던 다른 글을 한 번 보낸다")
+    void buttonAfterFailedStopTextSendsOtherMessages() throws InterruptedException {
+        AtomicInteger stops = new AtomicInteger();
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        stub().willSteer(SteerOutcome.REJECTED);
+        stub().onStop(runId -> {
+            if (stops.getAndIncrement() == 0) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        startRunningTurn();
+        Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+        pending.enqueue(dad, conversation.id(), "카드 답", false);
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+
+        chat.stop(dad, root);
+        stub().willReturn(result("completed", "답"));
+        finish();
+        awaitUntil("카드 답의 차례", () -> stub().received().size() == 2);
         awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
 
-        assertThat(pendingRows.read(conversation.id()).held()).isTrue();
-        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).contains("카드 답");
-        assertThat(stub().received()).as("새 차례를 열지 않는다").hasSize(1);
+        assertThat(stub().received().get(1).input()).contains("카드 답");
+        assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
+        assertThat(pendingRows.read(conversation.id()).held()).isFalse();
     }
 
 
@@ -1259,6 +1328,24 @@ class MidTurnJudgeFlowIntegrationTest {
         release.countDown();
         assertThat(running.join(WAIT_LIMIT)).as("검사가 띄운 turn 종료").isTrue();
         running = null;
+    }
+
+
+    /** 지금 도는 답이 맡긴 하위 실행 {@code run-child} 를 도는 중으로 저장하고 지금 답의 실행을 돌려준다. */
+    private AgentExecution saveRunningChild() {
+        AgentExecution root = executions.findById(turns.findByConversation(conversation.id()).orElseThrow().getExecutionId()).orElseThrow();
+        executions.save(AgentExecution.builder().userId(dad.id()).agentId(root.agentId()).parentExecutionId(root.id()).rootExecutionId(root.id())
+            .profileName("dad").hermesRunId("run-child").costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(Instant.now())
+            .build());
+        return root;
+    }
+
+
+    private void assertOtherMessageHeld() {
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+        assertThat(pendingRows.read(conversation.id()).held()).isTrue();
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).contains("카드 답");
+        assertThat(stub().received()).as("새 차례를 열지 않는다").hasSize(1);
     }
 
 
