@@ -25,6 +25,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -73,6 +74,9 @@ class McpReportToolTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    TrackingBackgroundTasks background;
 
     @Autowired
     AgentTokenService tokens;
@@ -142,6 +146,12 @@ class McpReportToolTest {
         release.countDown();
         awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
             "도는 하위 작업 실행이 끝났다");
+        // 실행 줄이 끝난 뒤에도 저장이 이어진다. 그 작업까지 끝난 뒤에 지워야 교착이 나지 않는다
+        background.awaitIdle(Duration.ofSeconds(30));
+        // 그룹에 공개한 에이전트라 남으면 모두에게 보인다. 이름이 같은 에이전트에 스킬을 맡기는 다른 검사가 실패한다
+        jdbc.update("DELETE FROM delegated_subtask");
+        jdbc.update("DELETE FROM hermes_session_binding");
+        agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
     }
 
 
