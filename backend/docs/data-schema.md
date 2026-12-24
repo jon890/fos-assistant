@@ -731,7 +731,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
 
-**`from_unattended_work` 는 사람이 시작하지 않은 일에서 나온 실행인지다.** 예약 작업, 먼저 살펴보기, 하루 정리가 참이고, 하위 실행과 이어 가는 답, 결과 답은 앞 실행의 값을 물려받는다. `unattended` 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는 답도 안다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 곳은 `unattended` 와 트리 루트로 정하는 `AgentExecution.startedFromUnattendedWork` 를 쓴다. 이어서 할 일 습관 문서를 받는지에만 쓰고 도구 판정에는 쓰지 않는다([이어서 할 일 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기").
+**`from_unattended_work` 는 사람이 시작하지 않은 일에서 나온 실행인지다.** 예약 작업, 먼저 살펴보기, 하루 정리가 참이고, 하위 실행과 이어 가는 답, 결과 답은 앞 실행의 값을 물려받는다. `unattended` 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는 답도 안다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 곳은 `unattended` 와 트리 루트로 정하는 `AgentExecution.startedFromUnattendedWork` 를 쓴다. 이어서 할 일 습관 문서를 받는지와 되풀이한 부탁을 셀 때 쓰고 도구 판정에는 쓰지 않는다. 부탁을 셀 때는 거짓인 줄만 세고 빈 줄은 세지 않는다([이어서 할 일 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기", [되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md) 의 "입력").
 
 **`view_only` 는 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인지다.** 예약 작업과 사용자가 없을 때 도는 살펴보기가 참이고, 사용자가 단추로 연 살펴보기(`MANUAL`)와 대화는 거짓이다. 하위 실행, 로그인 뒤 이어 가는 답, 맡긴 일의 결과를 전하는 답은 앞 실행의 값을 물려받고, 사용자가 단추로 결과를 다시 전하면 거짓이다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 `UnattendedOrigins.viewOnly` 가 트리 루트의 `unattended` 로 정한다. 지시문에 보기만 하는 기준을 넣을지에만 쓰고 도구 판정에는 쓰지 않는다([ADR-20261203 / unattended-tools](../../docs/adr/ADR-20261203-unattended-tools.md)).
 
@@ -743,7 +743,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - `task_ended_at` 은 그 일이 끝난 시각이고 `endedAt` 과 같다. 관리자 품질 화면의 주별 집계가 이 칸의 색인으로 찾는다
 - 비어 있으면 판정하지 않았거나 구매 일의 첫 turn 이 아니다. 사람이 없는 실행과 평가 전용 사용자의 일은 판정하지 않는다
 
-**`question_message_id` 는 사람이 보낸 turn 의 질문 메시지 번호다.** 새 질문과 다시 시도의 실행에 있고, 로그인을 마친 뒤 이어 가는 turn 의 실행은 원래 turn 의 질문을 그대로 이어받는다. 예약 작업, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 맡겨서 도는 실행은 비어 있다.
+**`question_message_id` 는 그 실행이 답하는 `USER` 메시지 번호다.** 새 질문과 다시 시도의 실행, `/` 스킬로 맡긴 실행에 있고, 로그인을 마친 뒤 이어 가는 turn 의 실행은 원래 turn 의 질문을 그대로 이어받는다. 예약 작업이 연 turn, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 에이전트가 맡겨서 도는 실행은 비어 있다. 예약 작업의 지시도 `USER` 메시지로 저장되므로, 그 지시를 사용자가 다시 시도한 실행과 예약 작업이 `/` 스킬로 맡긴 실행도 이 칸을 갖는다. 그래서 이 칸이 있다고 사람이 시작한 실행은 아니다. 사람이 시작했는지는 `from_unattended_work` 로 본다.
 기억과 지식 문서의 출처 표시(`UNATTENDED`, `EXTERNAL`)를 이 칸으로 정한다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md)).
 
 - 비어 있을 때만 `ExecutionQuestionRepository` 의 조건부 update 로 채우고 엔티티 저장에서는 빠진다(`updatable = false`). 칸을 채우지 못해도 turn 은 계속하고, 그 실행이 남긴 기억에는 `UNATTENDED` 표시가 붙는다
