@@ -14,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import java.util.List;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
@@ -263,6 +264,25 @@ class HandoffReloginsTest {
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announce(any());
         assertThat(relogins.cardShown(action)).as("닫힌 넘기기는 카드가 없어 login_card 로 답하지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 시작한 뒤 카드의 일을 다시 읽지 못해도 남은 로그인 탭을 닫는다")
+    void discardsWithoutReadingTheWorkAgain() {
+        CardBrowserKeys once = mock(CardBrowserKeys.class);
+        when(once.of(action)).thenReturn(browser(OWNER)).thenThrow(new IllegalStateException("db"));
+        HandoffRelogins checking = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, continuation, users,
+            subtaskExecutions, tasks, Clock.systemUTC(), once);
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
+            new LoginTab("LOGIN", "nid.naver.com", () -> {
+            }));
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(settled);
+        when(actions.findByPublicId(HANDOFF)).thenThrow(new IllegalStateException("db"));
+
+        assertThat(checking.run(action, true, Instant.now())).isFalse();
+
+        verify(relogin).discard(browser(OWNER), settled);
     }
 
 

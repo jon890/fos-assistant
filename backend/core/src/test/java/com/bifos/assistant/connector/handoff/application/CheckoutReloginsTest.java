@@ -14,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -121,6 +122,23 @@ class CheckoutReloginsTest {
         verify(handoffs, never()).announceCheckout(any(), anyBoolean());
         verify(logins, never()).adopt(any(), any(), any());
         assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 시작한 뒤 카드의 일을 다시 읽지 못해도 카드가 남은 로그인 탭을 이어받는다")
+    void adoptsWithoutReadingTheWorkAgain() throws InterruptedException {
+        CardBrowserKeys once = mock(CardBrowserKeys.class);
+        when(once.of(action)).thenReturn(browser(OWNER)).thenThrow(new IllegalStateException("db"));
+        CheckoutRelogins checking = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, resumes, tasks, heldBrowser(), once);
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.CODE, null, loginTab());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(code);
+
+        checking.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(logins).adopt(ACTION, browser(OWNER), code);
+        verify(handoffs).announceCheckout(action, true);
     }
 
 

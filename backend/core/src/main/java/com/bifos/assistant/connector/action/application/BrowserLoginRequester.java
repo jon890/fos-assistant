@@ -414,7 +414,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             if (open.isPresent() && touch(open.get(), guide)) {
                 // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
-                logins.adopt(open.get().publicId(), keys.of(open.get()), result);
+                logins.adopt(open.get().publicId(), BrowserTurnKeys.browser(origin), result);
                 waitOn(origin, tabId, result.site(), open.get());
                 return new LoginCardResult(REQUESTED, open.get().publicId());
             }
