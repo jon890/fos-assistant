@@ -78,6 +78,10 @@ async function routeTasks(page: Page) {
         calls.push(`${action}:${id}`);
         states[id!] = action === "pause" ? "PAUSED" : "ACTIVE";
       }
+      if (action === "runs") {
+        await route.fulfill({ json: [] });
+        return;
+      }
       if (id) {
         await route.fulfill({ json: tasks().find((row) => row.id === id) });
         return;
@@ -209,8 +213,9 @@ test("지켜보는 일의 상세에는 종류가 정한 알림, 놓친 실행, �
   await routeTasks(page);
   await page.goto(`/tasks/${BLOCKED_ID}`);
   await expect(page.getByLabel("지시", { exact: true })).toBeVisible();
-  for (const label of ["알림", "놓친 실행", "모델 단계"])
-    await expect(page.getByLabel(label, { exact: true })).toHaveCount(0);
+  // 화면 머리에도 「알림」 이름이 있어 폼의 칸은 id 로 찾는다
+  for (const id of ["task-notify", "task-missed-policy", "task-model-tier"])
+    await expect(page.locator(`#${id}`)).toHaveCount(0);
   await expect(page.getByLabel("시각", { exact: true })).not.toContainText(
     "한 번",
   );
