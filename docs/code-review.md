@@ -47,7 +47,8 @@ Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로
 | 용어, 주석, 문서 수명과 버전 표기 | rule-52, rule-53, rule-91 |
 | 서버 HTTP와 테스트 설정 | rule-54 |
 | 브라우저 API 경계 | rule-55 |
-| 테마, 외부 본문, 화면 문구 | rule-56, rule-57, rule-58 |
+| 테마 | rule-56 |
+| 화면 문구 | [`web/docs/code-architecture.md`](../web/docs/code-architecture.md) 의 "화면 문구와 제품 용어" |
 | Node import와 브라우저 테스트 | rule-59, rule-60, rule-61, rule-62 |
 | Hermes 변경과 호환성 | rule-63, rule-64, rule-65, rule-66, rule-67 |
 | 동시 갱신과 입력 수명 | rule-68, rule-69 |
