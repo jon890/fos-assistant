@@ -1,6 +1,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
 import { fixBrowserTime } from "./helpers.ts";
+import { touchProblems } from "./touch-targets.ts";
 
 // 「내 파일」 화면을 가짜 목록 응답으로 확인한다(스펙 workspace REQ9~REQ18). 목록 API 의 필터링과 쪽 나누기 자체는
 // backend 의 ArtifactVaultListTest 가 본다. 여기서는 화면이 인자를 보내고 응답을 그리는지 본다.
@@ -382,6 +383,8 @@ test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없�
     "98",
     "95",
   ]);
+  // 내려받기와 지우기가 붙어 있어도 서로의 자리를 받지 않는다.
+  expect(await touchProblems(page, '[data-testid="my-file"]')).toEqual([]);
 });
 
 test("줄을 누르면 형식마다 미리보기가 열리고, 지우기는 확인을 거쳐 줄과 용량을 바꾼다 @both", async ({

@@ -56,7 +56,7 @@ function SettingsGroupLinks({
   // `/settings` 의 넓은 화면에서는 「에이전트」 본문이 보이므로 지금 화면으로 알린다. 휴대폰 목록 화면에는 지금 화면이 없다.
   const wide = useMediaQuery("(min-width: 768px)") === true;
   return (
-    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
+    <div role="group" aria-labelledby={labelId} className="flex flex-col">
       <p id={labelId} className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
         {group.label}
       </p>
@@ -75,7 +75,7 @@ function SettingsGroupLinks({
               aria-current={current && (!onList || wide) ? "page" : undefined}
               data-selected={current ? "true" : undefined}
               className={cn(
-                "flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+                "flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground",
                 current && selectedClass,
               )}
             >
@@ -116,7 +116,7 @@ export function SettingsShell({
           <Link
             href={SETTINGS_PATH}
             aria-label="설정 목록으로"
-            className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent md:hidden"
+            className="touch-area flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent md:hidden"
           >
             <ArrowLeft aria-hidden="true" className="size-5" />
           </Link>
@@ -126,7 +126,7 @@ export function SettingsShell({
         </span>
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+          className="touch-area flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
         >
           <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
           대화로
