@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import java.util.List;
@@ -48,6 +49,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 public class WorkViews {
+
+    /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
+    static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
@@ -277,7 +281,18 @@ public class WorkViews {
     Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
         Optional<String> cause = attemptFailure(row, maxChars);
         Optional<String> note = waits.failureResultReason(row.id(), row.queuedAt());
-        return cause.map(reason -> note.map(text -> reason + "\n" + text).orElse(reason)).or(() -> note);
+        String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
+        List<String> parts = Stream.of(cause.orElse(null), blocked, note.orElse(null)).filter(Objects::nonNull).toList();
+        return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    /**
+     * 그 줄의 지금(마지막) 실행이 사이트가 막아 멈췄다고 보고했는가. 막혔는지는 화면을 본 에이전트가 보고의 칸으로 정하고, 서버는 결과 글을 읽어 짐작하지 않는다
+     * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」).
+     */
+    boolean siteBlocked(DelegatedSubtask row) {
+        return report(row).filter(found -> found.siteBlocked() && Objects.equals(found.executionId(), row.currentExecutionId())).isPresent();
     }
 
 

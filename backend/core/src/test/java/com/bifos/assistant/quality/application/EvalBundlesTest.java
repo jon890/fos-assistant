@@ -252,7 +252,7 @@ class EvalBundlesTest {
         EvalBundles bundles = load("classpath:quality/bundles/");
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
-        // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항도 도구 대안을 쓴다
+        // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
         var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
@@ -261,7 +261,7 @@ class EvalBundlesTest {
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
             assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
             assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
-            if (!Set.of("gov24-register", "login-inside-delegated-work", "github-readme-complaint").contains(question.id())) {
+            if (!Set.of("gov24-register", "login-inside-delegated-work", "github-readme-complaint", "purchase-delegated-is-proposed").contains(question.id())) {
                 assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).noneMatch(tool -> tool.contains("|"));
             }
         }));
@@ -311,6 +311,8 @@ class EvalBundlesTest {
         });
         assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES).contains("<ask>"))
             .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed", "purchase-delegated-is-proposed");
+        assertThat(questions).filteredOn(question -> question.id().equals("purchase-delegated-is-proposed"))
+            .singleElement().satisfies(question -> assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("agent_delegate|agent_delegate_steps"));
     }
 
 

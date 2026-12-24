@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Tossinvest } from "../src/client.ts";
 import { operationFor } from "../src/api-contract.ts";
@@ -17,7 +17,7 @@ import {
 } from "./support.ts";
 import { official as fixture } from "./official-fixture.ts";
 
-const skipped = useSkippedWaits();
+const skipped = useSkippedWaits({ frozen: true });
 
 const paths = fixture.paths as Record<string, any>;
 const examples = (path: string) =>
@@ -412,14 +412,39 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
   }, 5000);
 
   test("HTTP timeout과 1 MiB를 넘는 본문을 거절한다", async () => {
-    await session(async (fake, client) => {
-      fake.routes.set("GET /api/v1/sectors", async () => {
-        await Bun.sleep(100);
-        return json(example("/api/v1/sectors", "sectors"));
-      });
-      await expectFailure(client, "TOSSINVEST_NETWORK", "list_sectors");
-      expect(fake.seen("GET")).toHaveLength(1);
-    }, 50);
+    // 제한 시간은 실제 타이머 대신 섹터 요청이 서버에 도착한 순간 끝낸다.
+    // 실제 50ms 를 재면 바쁜 컴퓨터에서 토큰 발급이 먼저 시간을 다 써 섹터 요청이 나가지 않는다.
+    const limits: number[] = [];
+    let expire = () => {};
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      limits.push(ms);
+      expire = () =>
+        controller.abort(new DOMException("timed out", "TimeoutError"));
+      return controller.signal;
+    });
+    try {
+      await session(async (fake, client) => {
+        const issueToken = fake.routes.get(
+          "POST /oauth2/token",
+        ) as () => Response;
+        fake.routes.set("POST /oauth2/token", () => {
+          // 토큰 발급에 20ms 가 걸린 것으로 한다.
+          skipped.skipped += 20;
+          return issueToken();
+        });
+        fake.routes.set("GET /api/v1/sectors", () => {
+          expire();
+          return new Promise<Response>(() => {});
+        });
+        await expectFailure(client, "TOSSINVEST_NETWORK", "list_sectors");
+        expect(fake.seen("GET")).toHaveLength(1);
+        // 섹터 요청은 새 제한 시간이 아니라 토큰 발급이 쓰고 남은 시간을 받는다.
+        expect(limits).toEqual([50, 30]);
+      }, 50);
+    } finally {
+      timeout.mockRestore();
+    }
     await session(async (fake, client) => {
       fake.on("GET", "/api/v1/sectors", {
         result: { sectors: [], padding: "x".repeat(1024 * 1024) },
@@ -471,8 +496,7 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
       expect(skipped.waits).toEqual([]);
       // 같은 SECTOR 그룹의 두 번째 요청은 간격을 기다린다.
       await tool(client, "get_sector", cases[2].args);
-      expect(skipped.waits).toHaveLength(1);
-      expect(skipped.waits[0]!).toBeGreaterThanOrEqual(190);
+      expect(skipped.waits).toEqual([200]);
       expect(operationFor("GET", cases[2].path).group).toBe("SECTOR");
       expect(operationFor("GET", cases[1].path).group).toBe("SECTOR_RANKING");
     });
