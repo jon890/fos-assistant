@@ -346,7 +346,7 @@ test("얇은 줄은 비서 글이 없으면 정해 둔 글, 있으면 비서의 
     await expect(card).toContainText("마지막 단추 앞에서 멈췄어요");
     await card.getByRole("button", { name: "화면 열기" }).click();
     await expect(bar.getByTestId("screen-bar-line")).toHaveText(
-      "쿠팡에서 마지막 단계를 직접 해 주세요",
+      "쿠팡에서 마지막 단추를 직접 눌러 주세요",
     );
     await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
     await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);

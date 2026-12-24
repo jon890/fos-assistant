@@ -17,7 +17,7 @@ import {
   TOKEN_MIN_TTL_MS,
 } from "./constants.ts";
 import { errorClass, TossinvestError } from "./errors.ts";
-import { isObject } from "./values.ts";
+import { isObject, type JsonObject } from "./values.ts";
 import {
   executeFinancial,
   type FinancialAuthorization,
@@ -313,7 +313,7 @@ export class Tossinvest {
     path: string,
     body: unknown,
     authorization: FinancialAuthorization,
-  ): Promise<any> {
+  ): Promise<JsonObject> {
     const account = this.accountSeq();
     const state = this.acquire();
     try {
@@ -336,7 +336,10 @@ export class Tossinvest {
   }
 
   /** GET의 429와 토큰 재발급을 각각 한 번만 허용해 전송은 최대 세 번이다. */
-  async request(path: string, options: RequestOptions = {}): Promise<any> {
+  async request(
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<JsonObject> {
     const operation = operationFor("GET", path);
     const account = options.account ? this.accountSeq() : null;
     const state = this.acquire();

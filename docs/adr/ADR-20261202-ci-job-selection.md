@@ -19,6 +19,7 @@
 - 개정 2026-12-24(중복 실행): 같은 커밋의 PR 실행은 뒤 실행이 앞 실행을 취소한다. "Draft 와 Ready 의 실행 묶음" 이 바뀐다(사용자 지시 2026-12-24).
 - 개정 2026-12-24(관련 브라우저 테스트): 화면이나 화면이 부르는 API 를 바꾼 Ready PR 은 관련 브라우저 테스트만 골라 돌린다. PR 을 열기 전에 로컬에서 돌리던 규칙을 대신한다. "화면 PR 의 관련 브라우저 테스트" 가 생기고 표가 바뀐다(사용자 결정 2026-12-24).
 - 개정 2026-12-24(캐시 크기): 포맷 회귀 테스트의 일부러 실패하는 빌드가 캐시 청소를 막지 않게 하고, main 의 Gradle 빌드 캐시와 홈 캐시는 최근에 쓴 세 개만 남긴다. "Gradle 캐시의 크기" 가 생긴다.
+- 개정 2026-12-25: 조건마다 화면을 새로 열던 브라우저 테스트를 묶어 도는 횟수를 절반 아래로 줄이고, 폭마다 셋이던 shard 를 데스크톱 둘, 휴대폰 하나로 줄인다. 서버 없는 spec 은 `browser-pure` 만 돌린다.
 - **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, 검사 이름별 입력과 판정은 `scripts/ci/ci-required.ts`, job 구성은 `.github/workflows/ci.yml` 이 갖고, 머지 직전 판정은 orch 머지 큐가 한다(규칙은 orch 스킬과 로컬 orch 설정). 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
 - **결정**: PR 의 바뀐 경로로 job 마다 돌릴지를 고른다. 판정 job `required` 하나가 모든 검사 job 을 기다린 뒤, 돌려야 했던 job 은 `success` 만, 건너뛰기로 한 job 은 `skipped` 만 통과로 본다. 규칙은 보수적으로 두어 모르면 전체를 돌린다. 정기 실행(6시간마다)과 수동 실행은 전체를, main push 는 가벼운 검사만 돌리고 판정 job 은 돌리지 않는다. PR 은 `검사:전체` 라벨이 없으면 브라우저와 E2E 를 건너뛰고, Draft 면 백엔드와 Hermes 검사도 건너뛴다. GitHub merge queue 와 auto-merge 대신 orch 머지 큐의 판정으로 머지한다
 - **옮겨 온 곳**: [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록, 측정은 원본에 남는다
@@ -64,7 +65,7 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 - 머지된 PR 이 깨뜨린 화면 회귀가 하루 한 번 정기 실행 전까지 드러나지 않고 뒤에 열린 PR 마다 하나씩 실패한 일이 있었다(#1206, #1190). 정기 실행을 6시간마다로 늘려 반나절 안에 드러낸다. 시각은 6시간 간격 조합 가운데 PR 을 열고 머지하는 일이 가장 적은 때로 골라 동시 job 한도를 PR CI 와 덜 다툰다. 브라우저 shard 수는 [CI 워크플로](../../.github/workflows/ci.yml)의 matrix가 정한다. 2026-12-16에는 전체 검사와 PR이 러너를 덜 다투도록 폭별 갈래를 줄이기로 했다.
 - 2026-12-04 전에는 지운 화면이나 API 경로, 모델 지시문, Hermes toolset 목록을 바꾼 PR 이 라벨 없이 느린 검사를 돌렸다. 이 규칙을 없앴다. 그런 PR 과 화면 흐름을 크게 바꾸는 PR 은 작성자나 코디네이터가 `검사:전체` 라벨을 붙인다. 옛 규칙의 까닭은 [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 에 남는다.
 - 정기 실행의 실패 이슈는 보이는 대로 바로 고친다(사용자 결정 2026-12-04). 절차는 AGENTS.md 의 "로컬 검사와 PR" 이 갖는다.
-- 웹 빌드와 Control Plane 이 필요 없는 브라우저 spec(`page.setContent` 만 쓰는 것)은 Ready PR 에서도 라벨 없이 따로 돈다(2026-12-01). 몇 초면 끝나고, 그 spec 을 고친 PR 에서도 돌지 않던 빈틈을 막는다. 목록은 `web/test/browser/playwright.pure.config.ts` 의 `PURE_SPECS` 가 갖는다. 실패하면 `required` 가 실패한다.
+- 웹 빌드와 Control Plane 이 필요 없는 브라우저 spec(`page.setContent` 만 쓰는 것)은 Ready PR 에서도 라벨 없이 따로 돈다(2026-12-01). 몇 초면 끝나고, 그 spec 을 고친 PR 에서도 돌지 않던 빈틈을 막는다. 목록은 `web/test/browser/shard-files.ts` 의 `PURE_SPECS` 가 갖는다. 같은 확인이 두 번 돌지 않게 shard 는 이 목록을 빼고, 정기 실행의 실패는 shard 와 같은 이슈로 남긴다(2026-12-25). 실패하면 `required` 가 실패한다.
 
 ### 화면 PR 의 관련 브라우저 테스트
 

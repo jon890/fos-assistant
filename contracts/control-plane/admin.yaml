@@ -2523,7 +2523,7 @@ components:
       enum: [FIX, NEW_PLAYBOOK, BLOCKED]
     TaskKnowledgeProposal:
       type: object
-      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason]
+      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason, sectionChanged]
       properties:
         id: { type: integer, format: int64 }
         revision: { type: integer, minimum: 1 }
@@ -2535,6 +2535,7 @@ components:
         proposerCount: { type: integer, minimum: 1 }
         rejectedBefore: { type: boolean }
         rejectedReason: { type: string, nullable: true }
+        sectionChanged: { type: boolean, description: 고침이나 새 사이트 제안의 바탕이 된 공용 절이 그 뒤 바뀌었으면 true }
     CreatePlaybookRequest:
       type: object
       required: [files]
