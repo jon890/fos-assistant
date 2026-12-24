@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.search.application.dto.PastLineText;
 import com.bifos.assistant.chat.search.application.dto.PastLineView;
+import com.bifos.assistant.chat.search.application.dto.PastSearchPlace;
 import com.bifos.assistant.chat.search.application.dto.PastSearchQuery;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.chat.search.domain.PastExcerpt;
@@ -11,6 +12,7 @@ import com.bifos.assistant.chat.search.domain.PastLine;
 import com.bifos.assistant.chat.search.infra.PastLines;
 import com.bifos.assistant.memory.domain.Bm25;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Duration;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,16 +40,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PastConversationSearch {
-    /** 한 번에 보는 줄 수다. 넘으면 이어 볼 자리를 준다. */
+    /** 한 구간의 줄 수다. 넘으면 이어 볼 자리를 준다. */
     static final int SCAN_LIMIT = 5_000;
     static final int BATCH = 500;
-    /** 이 시간이 지나면 그때까지 본 것으로 돌려준다. */
+    /** 새 구간을 볼 때 이 시간이 지나면 그때까지 본 줄로 구간을 끝낸다. 앞 호출이 본 구간을 다시 볼 때는 쓰지 않는다. */
     static final Duration TIME_LIMIT = Duration.ofMillis(1_500);
+    /**
+     * 요청 전체의 시한(초)이다. 한 구간을 끝까지 푸는 시간보다 길다. 잰 값은 docs/features/chat/conversation-search/design.md 의 「대화 수와 시간」 이
+     * 갖는다. 넘으면 다음 질의가 예외로 끝난다.
+     */
+    static final int REQUEST_TIMEOUT_SECONDS = 10;
     static final int ITEMS = 8;
     static final int EXCERPT = 200;
+    /** 낱말 없이 기간만 줄 때의 건수와 발췌 길이다. */
+    static final int RECENT_ITEMS = 40;
+    static final int RECENT_EXCERPT = 100;
     /** 질문 토큰 가운데 이 비율보다 적게 가진 글은 맞은 글로 보지 않는다. 기억 검색의 기본값과 같다. */
     private static final double MIN_COVERAGE = 0.3;
-    private static final int RECENT_BATCH = 20;
     private static final Instant BEGINNING = Instant.EPOCH;
     private static final Instant END = Instant.parse("9999-01-01T00:00:00Z");
 
@@ -59,43 +69,100 @@ public class PastConversationSearch {
     /**
      * @param owner 요청자. 이 사용자가 주인인 대화만 찾는다
      * @param execution 찾기를 부른 실행. 이 실행이 답하는 질문보다 앞의 줄만 본다
+     * @throws ApiException 이어 볼 자리가 이 질문의 것이 아니거나 그 구간이 {@link #SCAN_LIMIT} 줄을 넘을 때
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, timeout = REQUEST_TIMEOUT_SECONDS)
     public PastSearchResult search(Long owner, AgentExecution execution, PastSearchQuery query) {
-        Instant startedAt = clock.instant();
-        boolean recent = query.query() == null;
-        long before = Math.min(query.before(), views.currentQuestion(execution));
-        List<Long> ids = lines.ids(owner, recent ? Set.of(MessageRole.USER) : Set.of(MessageRole.values()), before,
-            query.from() == null ? BEGINNING : startOf(query.from()), query.to() == null ? END : startOf(query.to().plusDays(1)), SCAN_LIMIT + 1);
-        int end = Math.min(ids.size(), SCAN_LIMIT);
-        Scan scan = new Scan(recent ? "" : query.query());
-        int batch = recent ? RECENT_BATCH : BATCH;
-        int seen = 0;
-        while (seen < end && !(recent && scan.recent.size() >= ITEMS)
-            && (seen == 0 || Duration.between(startedAt, clock.instant()).compareTo(TIME_LIMIT) < 0)) {
-            List<Long> part = ids.subList(seen, Math.min(end, seen + batch));
-            for (ChatMessage message : lines.lines(owner, part)) {
-                scan.see(message);
-                if (recent && scan.recent.size() >= ITEMS) {
-                    break;
-                }
-            }
-            seen = recent && scan.recent.size() >= ITEMS ? ids.indexOf(scan.oldest.id()) + 1 : seen + part.size();
-        }
-        boolean more = seen < ids.size();
-        return new PastSearchResult(items(owner, query, recent ? scan.recent : scan.best()), searchedFrom(query, more, scan.oldest),
-            scan.unreadable, seen, more ? query.cursorAt(ids.get(seen - 1)) : null);
+        PastSearchPlace place = query.place();
+        long current = views.currentQuestion(execution);
+        return query.query() == null ? recent(owner, query, Math.min(place.last(), current)) : matching(owner, query, place, current);
     }
 
 
-    private List<PastLineView> items(Long owner, PastSearchQuery query, List<Long> ids) {
+    /** 기간 안의 사용자 메시지를 최근 것부터 준다. */
+    private PastSearchResult recent(Long owner, PastSearchQuery query, long before) {
+        List<Long> ids = ids(owner, query, Set.of(MessageRole.USER), before);
+        Scan scan = new Scan("");
+        int seen = scan(owner, ids.subList(0, Math.min(ids.size(), SCAN_LIMIT)), scan, true, RECENT_ITEMS);
+        boolean more = seen < ids.size();
+        return new PastSearchResult(items(owner, scan.recent, line -> shown(line, "", RECENT_EXCERPT)), searchedFrom(query, more, scan.oldest),
+            scan.unreadable, seen, more ? query.cursorAt(PastSearchPlace.before(ids.get(seen - 1))) : null);
+    }
+
+
+    /**
+     * 구간 하나에서 점수가 높은 것부터 준다. 앞 호출이 본 구간이면 그 줄만 끝까지 다시 풀어 순서를 되살리고, 이미 준 것 다음부터 준다. 점수는 구간의 줄 수와 평균
+     * 길이에 달려 있어 구간이 달라지면 순서가 밀린다.
+     */
+    private PastSearchResult matching(Long owner, PastSearchQuery query, PastSearchPlace place, long current) {
+        boolean pinned = place.pinned();
+        List<Long> ids = ids(owner, query, Set.of(MessageRole.values()), Math.min(pinned ? place.first() + 1 : place.last(), current));
+        int end = Math.min(ids.size(), SCAN_LIMIT);
+        if (pinned) {
+            end = (int)ids.stream().takeWhile(id -> id >= place.last()).count();
+            if (end > SCAN_LIMIT) {
+                throw PastSearchQuery.invalidCursor();
+            }
+        }
+        Scan scan = new Scan(query.query());
+        int seen = scan(owner, ids.subList(0, end), scan, !pinned, Integer.MAX_VALUE);
+        List<Long> ranked = scan.ranked();
+        int from = Math.min(place.given(), ranked.size());
+        int given = Math.min(from + ITEMS, ranked.size());
+        boolean older = seen < ids.size();
+        PastSearchPlace next = null;
+        if (given < ranked.size()) {
+            next = new PastSearchPlace(pinned ? place.first() : ids.getFirst(), pinned ? place.last() : ids.get(seen - 1), given);
+        } else if (older) {
+            next = PastSearchPlace.before(pinned ? place.last() : ids.get(seen - 1));
+        }
+        return new PastSearchResult(items(owner, ranked.subList(from, given), line -> shown(line, query.query(), EXCERPT)),
+            searchedFrom(query, older, scan.oldest), scan.unreadable, seen, next == null ? null : query.cursorAt(next));
+    }
+
+
+    /** 한 구간보다 하나 많은 번호까지 읽는다. 하나 더 있으면 그 앞에도 볼 줄이 있다. */
+    private List<Long> ids(Long owner, PastSearchQuery query, Set<MessageRole> roles, long before) {
+        return lines.ids(owner, roles, before, query.from() == null ? BEGINNING : startOf(query.from()),
+            query.to() == null ? END : startOf(query.to().plusDays(1)), SCAN_LIMIT + 1);
+    }
+
+
+    /**
+     * 줄을 나눠 읽고 푼다. 느려도 한 묶음은 본다.
+     *
+     * @param limited {@link #TIME_LIMIT} 에서 멈추는가
+     * @param enough 낱말 없는 찾기에서 이만큼 모으면 멈춘다
+     * @return 본 줄 수
+     */
+    private int scan(Long owner, List<Long> ids, Scan scan, boolean limited, int enough) {
+        Instant startedAt = clock.instant();
+        int batch = Math.min(BATCH, enough);
+        int seen = 0;
+        while (seen < ids.size() && (seen == 0 || !limited || Duration.between(startedAt, clock.instant()).compareTo(TIME_LIMIT) < 0)) {
+            List<Long> part = ids.subList(seen, Math.min(ids.size(), seen + batch));
+            for (ChatMessage message : lines.lines(owner, part)) {
+                scan.see(message);
+                if (scan.recent.size() >= enough) {
+                    return ids.indexOf(message.id()) + 1;
+                }
+            }
+            seen += part.size();
+        }
+        return seen;
+    }
+
+
+    private List<PastLineView> items(Long owner, List<Long> ids, Function<PastLine, PastLineText> text) {
         Map<Long, PastLine> found = new HashMap<>();
         lines.lines(owner, ids).forEach(message -> PastLine.of(message).filter(PastLine::readable).ifPresent(line -> found.put(message.id(), line)));
         Collection<PastLine> ordered = ids.stream().map(found::get).filter(line -> line != null).toList();
-        return views.of(ordered, line -> {
-            String excerpt = PastExcerpt.around(line.text(), query.query(), EXCERPT);
-            return new PastLineText(excerpt, line.text().strip().length() > EXCERPT);
-        });
+        return views.of(ordered, text);
+    }
+
+
+    private static PastLineText shown(PastLine line, String query, int limit) {
+        return new PastLineText(PastExcerpt.around(line.text(), query, limit), line.text().strip().length() > limit);
     }
 
 
@@ -162,13 +229,12 @@ public class PastConversationSearch {
 
 
         /** 점수가 높은 줄부터 번호다. 한 묶음에서는 하나만 준다. */
-        private List<Long> best() {
+        private List<Long> ranked() {
             Set<Long> taken = new HashSet<>();
             return bm25.scores(MIN_COVERAGE).stream()
                 .sorted(Comparator.comparingDouble((Bm25.Score<Hit> score) -> score.bm25()).reversed()
                     .thenComparing(score -> score.key().message(), Comparator.reverseOrder()))
                 .filter(score -> taken.add(score.key().pair()))
-                .limit(ITEMS)
                 .map(score -> score.key().message())
                 .toList();
         }

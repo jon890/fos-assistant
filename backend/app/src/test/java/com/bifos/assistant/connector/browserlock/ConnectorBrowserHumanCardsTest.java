@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -145,7 +146,7 @@ class ConnectorBrowserHumanCardsTest {
         UUID key = card("LOGIN", NOW.minus(Duration.ofMinutes(11)), null);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        logins.view(owner.id(), key, null, origin.id());
+        logins.view(browser(owner.id()), key, null, origin.id());
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
     }
@@ -159,10 +160,10 @@ class ConnectorBrowserHumanCardsTest {
             new SimpleAuthPlan.Target("submit", "인증 요청"), null);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        auths.view(owner.id(), key, "example.com", plan);
+        auths.view(browser(owner.id()), key, "example.com", plan);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        assertThat(auths.submit(owner.id(), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
+        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
             .isEqualTo(Step.FORM);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();

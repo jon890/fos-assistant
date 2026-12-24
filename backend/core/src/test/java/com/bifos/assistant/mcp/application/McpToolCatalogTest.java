@@ -125,7 +125,7 @@ class McpToolCatalogTest {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null), RESOURCES);
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -351,7 +351,7 @@ class McpToolCatalogTest {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null), RESOURCES);
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
     }
 
 
