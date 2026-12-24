@@ -28,8 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
  * @param rootSessionId 호출한 session 의 {@code parent_session_id} 사슬에서 처음 session
  * @param sessionId 그 호출의 session
  * @param toolCallId 그 도구 호출의 id. Hermes 가 다시 보내도 같다
- * @param compactions 플러그인이 센, 그 session 의 대화가 요약되거나 줄어든 횟수. 서명에 들지 않아 권한 판정에 쓰지 않는다. 보내지 않는 옛 플러그인이거나
- * 모양이 틀리면 null 이다
+ * @param compactions 플러그인이 센, 그 session 의 대화가 요약되거나 줄어든 횟수. 서명에 들지 않아 권한 판정에 쓰지 않는다. 없거나 모양이 틀리면 null 이다
  */
 @Slf4j
 public record McpCallContext(String rootSessionId, String sessionId, String toolCallId, Long compactions) {

@@ -159,7 +159,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("요약 횟수를 보내지 않는 옛 플러그인이면 읽을 때마다 온전한 안내를 보낸다")
+    @DisplayName("요약 횟수를 모르면 읽을 때마다 온전한 안내를 보낸다")
     void keepsWholeNoticeWithoutCompactionCount() {
         screenOn("A1", shopPage(""));
 
