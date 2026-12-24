@@ -43,7 +43,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 - 실행 기록은 실패해도 남긴다.
 - **하위 호환을 만들지 않는다.** 아직 운영 단계가 아니라 빨리 만드는 것이 먼저다(사용자 결정 2026-12-24). 옛 데이터를 옮기는 코드, 옛 방식과 새 방식을 함께 돌리는 기간, 옛 API 와 칸을 두지 않고 새 구조로 바로 바꾼다. 옛 코드는 같은 PR 에서 지운다.
   이미 적용된 Flyway 파일은 그대로 두고, 저장된 데이터가 지워지면 PR 본문 맨 위에 적는다. 결제 승인, 비밀값과 개인 정보 보호는 줄이지 않는다.
-- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 실측한 요령은 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다. 실행은 DB 원문을 읽고, `playbook-history/` 사본은 Git 이력에 쓴다.
+- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 실측한 요령은 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다. 실행은 DB 원문을 읽고, `playbook/` 사본은 Git 이력에 쓴다.
 
 ## 공개 저장소
 
