@@ -81,7 +81,7 @@ class WakeMemoryRead {
 
     /** 지난 살펴보기 뒤에 바뀐 항목이다. 그 에이전트가 받는 항목뿐이다. */
     private List<Memory> changed(CurrentUser owner, Long agentId, Instant since) {
-        // 살펴보기 실행이 받지 않는 습관 문서는 바뀐 항목으로도 알리지 않는다
+        // 살펴보기 실행이 받지 않는 습관 문서와 묶음은 바뀐 항목으로도 알리지 않는다
         MemoryAccess access = memories.accessOf(agentId).startedBy(true);
         Map<Long, Memory> visible = Stream
             .concat(memories.alwaysInjectedFor(owner, access).stream(), memories.indexedFor(owner, access).stream())

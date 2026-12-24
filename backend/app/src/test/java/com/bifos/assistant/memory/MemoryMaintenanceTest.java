@@ -139,7 +139,7 @@ class MemoryMaintenanceTest {
         assertThat(event.actor()).isEqualTo(FeedbackActor.SYSTEM);
         assertThat(event.subjectVersion()).isEqualTo("1");
         assertThat(event.detail().mode()).isEqualTo("APPLY");
-        assertThat(event.detail().ruleVersion()).isEqualTo(3);
+        assertThat(event.detail().ruleVersion()).isEqualTo(4);
         assertThat(event.detail().evidence())
             .containsEntry("idleDays", 90)
             .containsEntry("unwantedMarks", 1)
@@ -308,6 +308,24 @@ class MemoryMaintenanceTest {
         assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(memories.findById(ordinaryNewer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    @Test
+    @DisplayName("묶음은 오래 안 쓰이고 부정 단추가 눌려도, 제목과 본문이 같은 묶음이 둘이어도 정비 규칙이 보관하지 않는다")
+    void skipsLinkedRecords() {
+        Memory older = oldDocument(dad, "linked-record-a", "정비 테스트 묶음", "영화 15시, 지출 19,000원", 100);
+        Memory newer = oldDocument(dad, "linked-record-b", "정비 테스트 묶음", "영화 15시, 지출 19,000원", 99);
+        Memory ordinary = oldDocument(dad, "movie", "정비 테스트 일반", "영화 취향", 100);
+        for (Memory memory : List.of(older, newer, ordinary)) {
+            marked(dad, memory, FeedbackEventType.MARKED_WRONG);
+        }
+
+        job.runFor(now, owners());
+
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(ordinary.id()).orElseThrow().retrieval()).as("대조").isEqualTo(MemoryRetrieval.ARCHIVE);
     }
 
 

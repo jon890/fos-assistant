@@ -89,7 +89,10 @@ public class MemoryMerges {
     private final Clock clock;
 
 
-    /** 그 줄을 새 문서가 대신할 수 있는가. 가림이 있는 기억은 대신하지 못한다(user-profile 설계 「합치기」). 새 문서를 넣기 전이면 {@code newId} 는 null 이다. */
+    /**
+     * 그 줄을 새 문서가 대신할 수 있는가. 가림이 있는 기억은 대신하지 못한다(user-profile 설계 「합치기」). 예매마다 하나인 묶음도 대신하지 못한다(linked-change
+     * 설계 「합쳐지지 않게 하기」). 새 문서를 넣기 전이면 {@code newId} 는 null 이다.
+     */
     public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, Long newId) {
         return memory.scope() == MemoryScope.USER
             && Objects.equals(memory.ownerUserId(), user.id())
@@ -98,6 +101,7 @@ public class MemoryMerges {
             && memory.supersededByMemoryId() == null
             && memory.readable()
             && MemoryTopics.personal(memory)
+            && !MemoryTopics.linkedRecord(memory.documentKey())
             && access.allows(memory)
             && !memory.id().equals(newId) && !executionReads.held(memory);
     }
