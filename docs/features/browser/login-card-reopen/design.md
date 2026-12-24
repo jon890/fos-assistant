@@ -8,7 +8,7 @@
 
 | 요구사항 | 해결 방법 |
 | --- | --- |
-| REQ1, REQ10 | 닫힌 로그인 응답에 `reopen` 상태를 더하고, 웹은 그 값으로만 단추와 글을 정한다 |
+| REQ1, REQ10 | 닫힌 로그인 응답과 맡긴 일 카드의 단계 응답에 `reopen` 상태를 더하고, 웹은 그 값으로만 단추와 글을 정한다 |
 | REQ2, REQ4 | 비서의 카드는 `HandoffLoginContinuation`, 하위 작업의 카드는 같은 줄을 다시 줄 세워 이어 간다. 새 카드는 지금 로그인 요청이 만든다 |
 | REQ3 | 만료가 바꾼 줄만 원인 번호(`login_expired_subtask_id`)로 찾아 되돌린다 |
 | REQ5, REQ7 | `connector_action.login_dispatch` 의 조건부 갱신 하나만 이긴다 |
@@ -104,7 +104,7 @@ flowchart TB
 | `REOPENED` | 이어 갔다 | 비서의 카드는 `REOPENING`, 하위 작업의 카드는 `REOPENABLE` 에서만 |
 
 - 배포 전에 만료된 줄은 비어 있어 다시 열 수 없다(DECISION9).
-- `BLOCKED` 는 열린 카드를 닫지 않는다. 사용자는 지금처럼 원격 화면에서 직접 마치거나 그만둘 수 있다. 그래서 `login_dispatch is null` 을 조건으로 거는 `confirmLogin` 과 `closeLogin` 은 `BLOCKED` 도 받고, 비어 있지 않으면 로그인 확인으로 보는 `HandoffLogins.closeFinished` 는 `CONFIRMED` 만 그렇게 본다. 셋을 함께 고치지 않으면 막힌 카드가 만료되지 않는다.
+- `BLOCKED` 는 열린 카드를 닫지 않는다. 사용자는 지금처럼 원격 화면에서 직접 마치거나 그만둘 수 있다. 그래서 `login_dispatch is null` 을 조건으로 거는 `confirmLogin` 과 `closeLogin` 은 `BLOCKED` 도 받고, 비어 있지 않으면 로그인 확인으로 보는 `HandoffLogins.closeFinished` 는 `BLOCKED` 도 비어 있는 것처럼 본다. `CLOSING` 은 지금처럼 다른 요청이 닫는 중으로 본다. 셋을 함께 고치지 않으면 막힌 카드가 만료되지 않는다.
 - 칸의 뜻이 넓어지므로 `backend/docs/data-schema.md` 를 고친다.
 
 ### 계약
@@ -128,14 +128,24 @@ flowchart TB
 | `BLOCKED` | 사이트가 로그인을 막아 다시 열지 않아요 |
 | 비어 있음 | 지금 글 그대로 |
 
-사이트 이름은 지금처럼 앞에 붙인다. `ClosedLogin`, `work-subtask-row.tsx`, `single-task-card.tsx` 가 같은 컴포넌트를 쓴다.
+사이트 이름은 지금처럼 앞에 붙인다.
+
+맡긴 일 카드의 단계는 `HandoffView` 를 받지 않는다. `work-subtask-row.tsx` 와 `single-task-card.tsx` 는 `SubtaskLineView.timedOut` 만 보고 고정된 글을 그리고, `handoffIds` 에는 열린 넘기기만 있다. 그래서 `SubtaskLineView` 에 `expiredLogin` 을 더한다. 로그인 만료로 끝난 줄(`timedOut` 이 `LOGIN`)에만 있고 그 밖에는 비어 있다.
+
+| 칸 | 값 |
+| --- | --- |
+| `handoffId` | 그 줄을 끝낸 만료된 로그인 카드의 공개 번호. 여럿이면 가장 새 카드다 |
+| `siteName` | 닫힌 카드의 `HandoffView.siteName` 과 같은 이름. 모르면 비어 있다 |
+| `reopen` | 그 카드의 `HandoffView.reopen` 과 같은 값 |
+
+서버는 두 응답의 `reopen` 을 한 곳에서 정한다. 웹은 `ClosedLogin` 에서 글과 단추를 그리는 부분을 나눠 답 아래의 줄과 두 단계 컴포넌트가 함께 쓰게 한다. 다시 연 줄은 만료 상태가 아니므로 `expiredLogin` 이 없어지고 단계는 지금의 기다림이나 진행 글을 보인다.
 
 ## 이어 가기
 
 ### 비서가 띄운 카드
 
 1. 한 트랜잭션에서 `REOPENABLE` 을 `REOPENING` 으로 바꾼다. 바꾼 줄이 없으면 지금 상태로 답한다.
-2. 커밋한 뒤 `HandoffLoginContinuation.resumeWhenIdle` 을 부른다. 카드를 닫던 자리(`LoginContinuationRequest.close`)에는 `REOPENING` 을 `REOPENED` 로 바꾸는 조건부 갱신을 준다. 이 갱신은 대화의 자리를 잡은 뒤 실행을 만들기 전에 돌고, 실패하면 실행을 만들지 않는다.
+2. 커밋한 뒤 `HandoffLoginContinuation.resumeWhenIdle` 을 부른다. 카드를 닫던 자리(`LoginContinuationRequest.close`)에는 `REOPENING` 을 `REOPENED` 로 바꾸는 조건부 갱신을 준다. 이 갱신은 대화의 자리를 잡은 뒤 실행을 만들기 전에 돌고, 실패하면 실행을 만들지 않는다. 하위 작업이 이 카드를 함께 기다리다 만료됐으면 1의 트랜잭션에서 아래 하위 작업의 3부터 6까지를 함께 한다.
 3. 대화가 바쁘거나 배포 중이면 지금의 미룬 줄에 둔다. 카드는 `OPENING` 이다.
 4. 끝내 열지 못하거나 루트 실행이 생기기 전에 실패하면 `REOPENABLE` 로 되돌린다.
 
@@ -147,16 +157,16 @@ flowchart TB
 
 만료와 같은 사용자 잠금(`Subtasks.locked`) 안에서 한 트랜잭션으로 한다.
 
-1. 이어 갈 줄을 찾는다. 카드를 띄운 실행이 지금 실행(`current_execution_id`)인 줄과, 그 카드를 기다리던 줄(`login_wait_handoff_id`)이다. 상태가 `LOGIN_EXPIRED` 이고 일을 그만두지 않았어야 한다. 하나도 없으면 409 다.
+1. 이어 갈 줄을 만료(`WorkLoopExpirations.waiting`)와 같은 판정으로 찾는다. 카드를 띄운 실행이 그 하위 작업의 지금 시도에 든(`inCurrentAttempt`) 줄과, 그 카드를 기다리던 줄(`login_wait_handoff_id`, `login_wait_execution_id`)이다. 하위 작업 안에서 다시 맡긴 실행이 띄운 카드도 앞의 판정에 든다. 상태가 `LOGIN_EXPIRED` 이고 일을 그만두지 않았어야 한다. 하나도 없으면 409 다.
 2. 카드를 `REOPENABLE` 에서 `REOPENED` 로 바꾼다.
-3. 그 줄을 `WAITING` 으로 되돌리고 다시 줄 선 시각을 적는다. 끝난 시각, 만료 원인, 기다리던 카드 번호를 비운다. 세션, 보고, 구매를 맡긴 범위는 둔다. 모두 비우는 `requeueAsNew` 는 쓰지 않는다.
+3. 그 줄을 `WAITING` 으로 되돌리고 다시 줄 선 시각을 적는다. 끝난 시각과 만료 원인을 비운다. 세션, 보고, 구매를 맡긴 범위는 둔다. 기다리던 카드 번호와 실행 번호(`login_wait_handoff_id`, `login_wait_execution_id`)도 둔다. 다른 실행의 카드를 기다리던 줄은 이 번호로만 그 카드를 찾아 이어 가는 글을 받는다. 두 칸은 새 실행이 붙을 때 `attachExecution` 이 비운다. 모두 비우는 `requeueAsNew` 는 쓰지 않는다.
 4. 만료 원인이 그 줄인 `SKIPPED` 줄만 `WAITING` 으로 되돌린다.
 5. 일이 끝나 있었으면 모든 줄의 마무리 시각과 첫 줄의 까닭을 비운다.
 6. `settleWorkLocked` 를 한 번 부른다. 다른 만료된 줄도 기다리던 뒤 작업은 그 줄을 원인으로 다시 "못 함" 이 되고, 그 줄을 다시 열 때 돌아온다.
 
 커밋한 뒤 스케줄러를 깨운다. 상태가 DB 에 있어 그사이 서버가 다시 떠도 지금 훑기가 줄을 시작한다.
 
-`ConnectorSubtaskResumeListener` 는 만료된 카드의 사건을 버리므로 여기에 기대지 않는다. `ConnectorSubtaskWaits.handoffInput` 은 `LOGIN_EXPIRED` 이고 `REOPENED` 인 카드에 아래 글을 준다.
+`ConnectorSubtaskResumeListener` 는 만료된 카드의 사건을 버리므로 여기에 기대지 않는다. `ConnectorSubtaskWaits.handoffInput` 은 `LOGIN_EXPIRED` 이고 `REOPENING` 이나 `REOPENED` 인 카드에 아래 글을 준다. `REOPENING` 은 비서의 카드를 함께 기다리던 줄이 비서보다 먼저 시작할 때다.
 결과 답은 전하지 않은 실행이 있는지로 정하므로, 앞에서 이미 결과 답이 나간 일도 이어 간 실행이 끝나면 새 결과 답이 한 번 나간다.
 
 ### 이어 가는 글
@@ -179,8 +189,15 @@ flowchart TB
 
 ### 사이트가 막은 카드
 
-막혔는지는 로그인 화면을 판단한 모델이 정한다. 판단 결과에 `blocked` 칸이 이미 있지만 지시문은 "로그인이 막혔다는 화면" 만 말한다. 비정상 접근이나 자동 접근을 알리는 화면도 참이라고 지시문에 더한다.
-서버는 참을 받은 자리에서 바로 `BLOCKED` 를 적는다. 카드에 값을 넣은 뒤의 판단과, 저장한 로그인을 해 본 뒤 카드를 만드는 자리 두 곳이다. 비밀번호가 틀렸다는 `wrong` 과 `blocked` 가 거짓인 `rejected` 는 적지 않는다.
+막혔는지는 로그인 화면을 판단한 모델이 정한다. 판단 결과에 `blocked` 칸이 이미 있지만 지시문은 "로그인이 막혔다는 화면" 만 말한다. 지시문은 이렇게 맞춘다.
+
+- 비정상 접근이나 자동 접근으로 보고 로그인을 받지 않는다고 알리는 화면도 `blocked` 가 참이다
+- 막힌 화면은 `first` 와 `after_submit` 물음 모두 `login` 이 참이고 `stage` 가 `human` 이다. `login` 이 거짓이면 `blocked` 를 읽지 않는다. `first` 물음의 접근 제한 안내 지시에도 `blocked` 를 정하라고 적는다
+- 틀린 비밀번호, 일시 오류, 사람이 풀면 이어지는 보안문자와 봇 확인은 거짓이다
+
+서버는 판단을 부른 자리를 나누지 않는다. 카드의 모델 판단은 모두 `LoginJudging` 을 지나므로, 거기서 `blocked` 가 참인 답을 받으면 카드의 진행 기록(`LoginEntry`)에 표시하고 바로 `BLOCKED` 를 적는다. 첫 읽기, 뒤 따라가기, 단추 누르기, 값을 넣은 뒤가 모두 든다. 화면이 그사이 바뀌어 카드에 보이지 않은 답도 적는다.
+저장한 로그인을 해 보는 동안에는 카드가 없을 수 있다. 그 결과(`Relogin`)가 표시를 들고 있다가 카드가 이어받을 때(`BrowserLogins.adopt`) 적는다.
+비밀번호가 틀렸다는 `wrong` 과 `blocked` 가 거짓인 `rejected` 는 적지 않는다.
 [비서가 이어서 하는 로그인](../assistant-login/design.md)이 로그인 판단을 비서로 옮기면 그 PR 이 같은 표시를 비서의 결과에서 받는다. 카드 줄의 상태와 다시 열기는 바뀌지 않는다.
 
 ## 실패 처리
@@ -217,8 +234,8 @@ flowchart TB
 | 번호 | 이름 | 맡는 요구사항 | 앞 PR |
 | --- | --- | --- | --- |
 | 1 | 막힌 카드 표시와 만료 상태(backend) | REQ8 의 기록 | - |
-| 2 | 다시 열기 요청과 두 이어 가기(계약, backend) | REQ2 부터 REQ11 의 서버 쪽 | 1 |
-| 3 | 카드의 단추와 상태 글(web) | REQ1, REQ5, REQ8, REQ10 의 화면 | 2 |
+| 2 | 다시 열기 요청과 두 이어 가기, `HandoffView.reopen` 과 `SubtaskLineView.expiredLogin`(계약, backend) | REQ1 의 자료, REQ2 부터 REQ11 의 서버 쪽 | 1 |
+| 3 | 답 아래의 줄과 맡긴 일 카드 단계의 단추와 상태 글(web) | REQ1, REQ5, REQ8, REQ10 의 화면 | 2 |
 
 PR 1 은 화면을 바꾸지 않는다. 먼저 배포해 두면 그 뒤에 만료된 카드부터 단추가 생긴다.
 PR 3 이 [에이전트 작업 흐름 스펙](../../agent/agent-work-loop/spec.md)의 개정 줄, [대화 안 로그인의 흐름](../in-chat-login/flow.md)의 문구, 이 기능의 상태를 고친다. 늦게 도착한 비밀번호를 저장한다고 적은 [비서가 이어서 하는 로그인 스펙](../assistant-login/spec.md)의 REQ8 과 그 설계의 "만료와 제출이 겹침" 줄은 PR 2 가 고친다. 비서가 이어서 하는 로그인 설계의 "진행 중인 PR" 표는 구현 브랜치를 정리하는 PR 이 고친다.
@@ -230,8 +247,12 @@ PR 3 이 [에이전트 작업 흐름 스펙](../../agent/agent-work-loop/spec.md
 - 두 요청을 함께 보내 이어 가는 실행이 하나인지 본다. 비서의 카드와 하위 작업의 카드에서 각각 한다
 - 스펙 표의 까닭마다 `reopen` 이 비어 있고 요청이 거절되는지 본다
 - A 만료로 B 와 C 가 못 하게 된 일, A 와 B 가 모두 만료되고 C 가 둘을 기다리는 일(어느 쪽을 먼저 열든), 다른 까닭으로 실패한 줄이 섞인 일을 되돌린다
+- 하위 작업 안에서 다시 맡긴 실행이 띄운 카드가 만료된 뒤 다시 열려 같은 줄이 이어지는지 본다
+- 같은 사이트의 새 카드로 기다림이 옮겨진 줄을 다시 열었을 때 그 줄의 새 실행도 이어 가는 글을 받는지 본다
+- 맡긴 일 카드의 단계 응답에 만료된 카드의 번호, 사이트 이름, `reopen` 이 있고, 다시 연 뒤 없어지는지 본다
 - 일이 만료로 끝난 뒤와, 다른 줄이 끝나며 결과 답이 나간 뒤에 다시 열어 결과 답이 한 번 나가는지 본다
 - 대화가 답하는 중, 배포 중, `REOPENING` 에서 다시 기동한 때를 본다
+- 첫 화면부터 막힌 카드, 값을 넣은 뒤 막힌 카드, 저장한 로그인을 해 보다 막힌 카드가 모두 `BLOCKED` 가 되는지 본다
 - `BLOCKED` 카드가 만료되고, 다시 기동한 뒤에도 거절되고, 사람이 원격 화면에서 마치면 정상으로 닫히는지 본다
 - 합성 비밀번호와 인증번호가 DB, 로그, 이어 가는 글에 없는지 찾는다. 만료된 바로 뒤에 도착한 비밀번호가 저장한 로그인에 남지 않는지도 본다
 - 남의 카드와 지운 대화의 카드를 404 로 답하는지 본다
@@ -247,7 +268,7 @@ PR 3 이 [에이전트 작업 흐름 스펙](../../agent/agent-work-loop/spec.md
 | 만료된 뒤 다른 탭에서 로그인하고 다시 연다 | 새 카드 없이 일을 마친다 |
 | 다른 하위 작업이 브라우저를 쓰는 동안 다시 연다 | 그 작업이 끊기지 않고, 끝난 뒤 이어진다 |
 | 대화에서 같은 부탁을 이미 마친 뒤 옛 카드를 다시 연다 | 되풀이하지 않고 끝났다고 알린다 |
-| 비정상 접근 안내, 로그인 차단 안내, 틀린 비밀번호, 일시 오류 화면을 판단한다 | 앞의 둘만 `blocked` 가 참이다 |
+| 비정상 접근 안내, 로그인 차단 안내, 틀린 비밀번호, 일시 오류 화면을 판단한다. 앞의 둘은 `first` 와 `after_submit` 물음에서 각각 한다 | 앞의 둘만 `blocked` 가 참이다 |
 
 ## 결정
 
