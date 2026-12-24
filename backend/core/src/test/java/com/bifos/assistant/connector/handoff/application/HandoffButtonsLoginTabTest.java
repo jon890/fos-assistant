@@ -4,20 +4,24 @@ import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -38,12 +42,18 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.TaskScheduler;
 
 /** 남긴 탭이 닫힌 로그인 카드의 「다 했어요」 다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
 class HandoffButtonsLoginTabTest {
@@ -121,6 +131,45 @@ class HandoffButtonsLoginTabTest {
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         verify(conversations).post(40L, reason);
+    }
+
+
+    @ParameterizedTest(name = "서버가 로그인을 확인함 {0}, 하위 작업 {1}, 닫은 까닭 {2}")
+    @CsvSource({"false,false,DONE_UNCONFIRMED", "false,true,DONE_UNCONFIRMED", "true,false,DONE", "true,true,DONE"})
+    @DisplayName("탭이 닫히고 그사이 다른 작업이 브라우저를 쓴 로그인 카드는 이어 가되, 서버가 확인한 로그인이 아니면 로그인을 마친 것으로 남기거나 알리지 않는다")
+    void goneLoginTabAfterOtherWorkIsUnconfirmed(boolean loggedIn, boolean subtask, HandoffOutcome outcome) {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(loginTurns.resumeNote(card)).thenReturn(Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요."));
+        when(logins.loggedIn(browser(7L), id)).thenReturn(loggedIn);
+        if (subtask) {
+            when(subtaskExecutions.findSubtaskId(501L)).thenReturn(95L);
+        }
+        when(loginTurns.hold(any(), any())).thenReturn(Optional.empty());
+        // 닫기는 실제 코드로 돌려 로그인을 마친 사건이 나가는지까지 본다
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        BrowserLogins records = mock(BrowserLogins.class);
+        when(records.site(any(), any())).thenReturn(Optional.of("naver.com"));
+        TaskScheduler scheduler = mock(TaskScheduler.class);
+        when(scheduler.getClock()).thenReturn(Clock.fixed(AT, ZoneOffset.UTC));
+        ConnectorHandoffs closer = ConnectorHandoffsLoginEndTest.handoffs(repository, scheduler, events, records);
+        when(repository.close(anyList(), any(), any())).thenReturn(1);
+        when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenAnswer(call -> closer.close(call.getArgument(0), false, call.getArgument(2)));
+        when(continuation.resume(any())).thenAnswer(call -> {
+            LoginContinuationRequest request = call.getArgument(0);
+            if (loggedIn) {
+                assertThat(request.text()).contains("사용자가 확인 카드를 마쳤어요");
+            } else {
+                assertThat(request.text()).contains(HandoffButtons.LOGIN_UNCONFIRMED).contains("그사이 다른 작업이");
+            }
+            assertThat(request.close().getAsBoolean()).isTrue();
+            return HandoffCloseResult.RESUMED;
+        });
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(repository).close(anyList(), any(), eq(outcome));
+        verify(events, times(loggedIn ? 1 : 0)).publishEvent(any(SiteLoggedIn.class));
     }
 
 

@@ -157,9 +157,13 @@ public class BrowserLogins {
                 throw closed();
             }
             entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
-            if (entry.finished || entry.tab == null) {
-                return entry.finished ? LoginCards.state(entry, null)
-                    : refusal(entry, unpressed(entry, cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(browserKey, stuckTab), false))));
+            if (entry.finished) {
+                return LoginCards.state(entry, null);
+            }
+            if (entry.tab == null) {
+                LoginCardState card = cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(browserKey, stuckTab), false));
+                entry.stuckStep = card.step();
+                return refusal(entry, unpressed(entry, card));
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
@@ -172,6 +176,12 @@ public class BrowserLogins {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 그 주인의 "판단 전" 표시를 뺀다. 그 뒤로는 카드 읽기가 진행 기록을 만들고 판단한다. 표시가 있었으면 참이다. */
+    boolean takeUnjudged(BrowserKey browserKey, UUID key) {
+        return cards.takeUnjudged(key, browserKey).isPresent();
     }
 
 
@@ -853,6 +863,7 @@ public class BrowserLogins {
                 return LoginCards.state(entry, null);
             }
             entry.notDone = false;
+            entry.handedBack++;
             // 사람이 화면을 돌려줬다. 그 전에 낸 값을 넣지 않은 까닭은 그만 보인다
             entry.refusedReason = null;
             if (entry.reenter && entry.captured.get() == null) {

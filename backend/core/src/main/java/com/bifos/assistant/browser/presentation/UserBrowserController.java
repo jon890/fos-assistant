@@ -3,7 +3,6 @@ package com.bifos.assistant.browser.presentation;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -81,24 +80,6 @@ public class UserBrowserController {
     }
 
 
-    @PostMapping
-    public BrowserView create() {
-        return view(browsers.create(currentUser.require().id()));
-    }
-
-
-    @PostMapping("/start")
-    public BrowserView start() {
-        return view(browsers.start(currentUser.require().id()));
-    }
-
-
-    @PostMapping("/stop")
-    public BrowserView stop() {
-        return view(browsers.stop(currentUser.require().id()));
-    }
-
-
     @DeleteMapping
     public ResponseEntity<Void> delete() {
         browsers.delete(currentUser.require().id());
@@ -107,20 +88,17 @@ public class UserBrowserController {
 
 
     /**
-     * 원격 화면을 연다. 꺼져 있으면 켜고 지금 탭에 붙어 SSE 를 연다. 시작 주소는 {@code http}, {@code https} 만 받는다.
+     * 원격 화면을 연다. 꺼져 있으면 켜고 지금 탭에 붙어 SSE 를 연다.
      *
      * @param handoffId 화면을 넘긴 카드의 번호. 있으면 그 카드가 가리키는 브라우저를 열고, 남의 카드이거나 닫힌 카드이면 {@code BROWSER_SCREEN_CLOSED} 다
      */
     @GetMapping(path = "/screen", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter screen(@RequestParam(required = false) UUID handoffId, @RequestParam(required = false) String url) {
+    public SseEmitter screen(@RequestParam(required = false) UUID handoffId) {
         Long userId = currentUser.require().id();
-        if (url != null && !BrowserScreenInput.webUrl(url)) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "screen url is not valid");
-        }
         requireEnabled();
         Long owner = handoffId == null ? userId : browserOf(userId, handoffId).userId();
         BrowserScreenStream stream = new BrowserScreenStream();
-        browsers.openScreen(owner, handoffId, revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint(), url, stream);
+        browsers.openScreen(owner, handoffId, revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint(), stream);
         return sseShutdown.register(stream.emitter());
     }
 

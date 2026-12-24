@@ -77,6 +77,8 @@ final class LoginEntry {
     volatile LoginStep step;
     /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
     volatile LoginCardState viewed;
+    /** 로그인 탭이 없는 카드가 비서가 보던 탭에서 마지막으로 보인 단계다. 아직 보인 적이 없으면 null 이다. {@link #step} 은 로그인 탭의 단계라 따로 둔다. */
+    LoginStep stuckStep;
     byte[] username;
     byte[] password;
     /**
@@ -127,8 +129,10 @@ final class LoginEntry {
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
      */
     BooleanSupplier taken = () -> false;
-    /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
+    /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
+    /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
+    volatile int handedBack;
     /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */
     boolean savedSiteLogin;
     boolean newPassword;
@@ -607,9 +611,16 @@ final class LoginEntry {
     /**
      * 카드를 닫기 전에 로그인 탭의 판단이 끝을 봐야 하는가. 로그인 탭이 있으면 값 칸을 보이는 단계만 빼고 모두 그렇다. 새 문서로 바뀐 직후에는 판단이 아직 없어
      * 판정 식의 단계({@code LEFT} 등)만 남으므로, 확인할 단계를 하나씩 고르지 않는다. 사람의 말만으로 닫으면 로그인하지 않은 채 일이 이어진다.
+     * 탭이 다른 사이트로 옮겨 갔으면({@link #strayed}) 단계가 값 칸이어도 카드는 칸을 가리고 보이므로 확인한다.
      */
     boolean unconfirmed() {
-        return tab != null && !finished && !reenter && !unsaved && (step == null || !VALUE_STEPS.contains(step));
+        return tab != null && !finished && !reenter && !unsaved && (strayed || !asksValues(step));
+    }
+
+
+    /** 카드가 값 칸을 보이는 단계인가. */
+    static boolean asksValues(LoginStep step) {
+        return step != null && VALUE_STEPS.contains(step);
     }
 
 

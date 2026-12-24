@@ -133,8 +133,8 @@ function problemsOf(
         if (!new RegExp(`^## ${section}\\n\\n\\S`, "m").test(body))
           problems.push(`${id}: ${section}이 비어 있다`);
       }
-    } else if (!/^검사: .+\n\n\S/m.test(body)) {
-      // 도구가 모두 막는 규칙은 절을 나누지 않고 까닭과 검사 코드에 없는 예외만 짧게 적는다.
+    } else if (!/^검사: .+\n\n(?:## 까닭\n\n)?[^#\s]/m.test(body)) {
+      // 도구가 모두 막는 규칙은 절을 나누지 않고 까닭과 검사 코드에 없는 예외만 짧게 적는다. 제목 줄은 까닭으로 세지 않는다.
       problems.push(`${id}: 까닭이 비어 있다`);
     }
     for (const [, target] of body.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
@@ -464,7 +464,15 @@ test("도구만 연결한 규칙은 절 없이 까닭만 있어도 되지만 비
   const check = (body: string) =>
     problemsOf(HEADER + row, new Map([["rule-1.md", body]]), SOURCE);
   assert.deepEqual(check(`${short}\n회귀를 막는다.\n`), []);
-  assert.match(check(short).join("\n"), /까닭이 비어 있다/);
+  assert.deepEqual(check(`${short}\n## 까닭\n\n회귀를 막는다.\n`), []);
+  // 제목만 있고 내용이 없는 절은 까닭으로 세지 않는다.
+  for (const empty of [
+    "",
+    "\n## 까닭\n",
+    "\n## 까닭\n\n## 이 저장소의 사례\n\n기존 구현을 확인한다.\n",
+    "\n## 이 저장소의 사례\n\n기존 구현을 확인한다.\n",
+  ])
+    assert.match(check(short + empty).join("\n"), /까닭이 비어 있다/);
 });
 
 test("폐지한 번호는 까닭을 적고 지금 쓰는 번호와 겹치지 않는다", () => {

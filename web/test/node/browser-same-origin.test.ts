@@ -90,8 +90,6 @@ async function loadRoutes() {
       isSameOrigin: (request: Request) => boolean;
     },
     browser: await load(`${base}route.ts`),
-    start: await load(`${base}start/route.ts`),
-    stop: await load(`${base}stop/route.ts`),
     screen: await load(`${base}screen/route.ts`),
     input: await load(`${base}screen/input/route.ts`),
     giveBack: await load(`${base}give-back/route.ts`),
@@ -150,7 +148,7 @@ test("Origin 이 없으면 넘기되 Sec-Fetch-Site 가 다른 사이트를 알�
 test("Origin 은 x-forwarded-host 나 Host 중 하나와 맞으면 된다", async () => {
   const { sameOrigin } = await loadRoutes();
   const request = (headers: Record<string, string>) =>
-    new Request("http://internal/api/browser/start", {
+    new Request("http://internal/api/browser", {
       method: "POST",
       headers,
     });
@@ -237,10 +235,7 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
         ),
       cross("DELETE", `https://${HOST}/api/browser/saved-logins/naver.com`),
     ],
-    [routes.browser.POST, cross("POST", `https://${HOST}/api/browser`)],
     [routes.browser.DELETE, cross("DELETE", `https://${HOST}/api/browser`)],
-    [routes.start.POST, cross("POST", `https://${HOST}/api/browser/start`)],
-    [routes.stop.POST, cross("POST", `https://${HOST}/api/browser/stop`)],
     [
       routes.screen.GET,
       new Request(`https://${HOST}/api/browser/screen`, {
@@ -253,14 +248,14 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
   }
   assert.deepEqual(routes.calls, []);
 
-  const same = await routes.start.POST(
-    new Request(`https://${HOST}/api/browser/start`, {
-      method: "POST",
+  const same = await routes.browser.DELETE(
+    new Request(`https://${HOST}/api/browser`, {
+      method: "DELETE",
       headers: { host: HOST, origin: `https://${HOST}` },
     }),
   );
   assert.equal(same.status, 204);
-  assert.deepEqual(routes.calls, ["/api/v1/browser/start"]);
+  assert.deepEqual(routes.calls, ["/api/v1/browser"]);
 });
 
 test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으로 간다", async () => {

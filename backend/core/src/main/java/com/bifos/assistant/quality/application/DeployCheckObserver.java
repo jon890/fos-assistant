@@ -298,6 +298,14 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 실행이 남긴 답 글이 없는가. 답 메시지가 없거나 글이 비었으면 참이다. */
+    boolean answerMissing(CurrentUser evaluation, Long conversationId, Long executionId) {
+        return chat.history(evaluation, conversationId, MessageCursor.ALL).messages().stream()
+            .filter(message -> message.role() == MessageRole.ASSISTANT && executionId.equals(message.executionId()))
+            .allMatch(message -> message.content() == null || message.content().isBlank());
+    }
+
+
     /**
      * 판정에 쓸 값을 모은다.
      *

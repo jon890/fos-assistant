@@ -527,7 +527,7 @@ class BriefingBrowserToolsTest {
     void briefingTreeWritesTaskKnowledge() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         trail.visitHost(run.id(), "https://mail.example.com");
-        ObjectNode knowledge = knowledge().put("proposal", "다음 달 단추로 넘긴다");
+        ObjectNode knowledge = knowledge().put("proposal", "다음 달 단추로 넘긴다").put("includes_unverified", false);
 
         events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
             .toolName("mcp__fos_assistant__browser_page_read").occurredAt(Instant.now()).build());

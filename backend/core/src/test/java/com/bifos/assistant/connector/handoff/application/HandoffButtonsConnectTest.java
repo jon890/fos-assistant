@@ -143,7 +143,7 @@ class HandoffButtonsConnectTest {
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_UNCONFIRMED)).isEqualTo(HandoffCloseResult.RESUMED);
 
         verify(logins).continueUnconfirmed(browser(7L), id);
-        verify(logins, never()).confirmApproval(any(), any(), any(), any());
+        verify(logins, never()).confirmApproval(any(), any(), any(), any(), any());
         verify(conversations, never()).post(anyLong(), anyString());
         ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
         verify(continuation).resume(request.capture());
@@ -172,6 +172,19 @@ class HandoffButtonsConnectTest {
 
 
     @Test
+    @DisplayName("서버가 로그인 마침을 이미 확인해 적어 둔 카드를 닫을 때는 화면을 다시 판단하지 않는다")
+    void confirmedLoginIsNotAskedAgain() {
+        UUID id = card(true);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
+
+        assertThat(buttons.closeConfirmed(OWNER, repository.findByPublicId(id).orElseThrow()).result()).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(logins, never()).confirmApproval(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("이어서 하기는 로그인 카드에서만 받고 다른 넘기기는 거절한다")
     void continueUnconfirmedIsOnlyForLogin() {
         UUID id = card(new ServiceConnectArgs("timetreeapp.com", true), HandoffNeed.CAPTCHA, "TAB1");
@@ -187,7 +200,7 @@ class HandoffButtonsConnectTest {
     @DisplayName("작업 탭이 아직 열리지 않으면 카드를 닫거나 이어 가는 실행을 열지 않는다")
     void waitsForWorkTabBeforeClosing() {
         UUID id = card(true);
-        doThrow(new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login is pending")).when(logins).confirmApproval(eq(browser(7L)), eq(id), any(), any());
+        doThrow(new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login is pending")).when(logins).confirmApproval(eq(browser(7L)), eq(id), any(), any(), any());
 
         assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));

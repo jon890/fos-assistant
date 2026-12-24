@@ -102,6 +102,17 @@ public class HandoffButtons {
     private final CardBrowserKeys keys;
 
 
+    /** 로그인 카드를 마침으로 닫을 때 로그인됐는지를 무엇으로 아는가. */
+    private enum LoginProof {
+        /** 닫기 전에 화면을 새로 판단한다. */
+        ASK,
+        /** 서버가 앞서 확인해 적어 두었다. */
+        CONFIRMED,
+        /** 확인하지 못한 채 사람이 이어서 하기를 골랐다. 연결됐다고 알리지 않는다. */
+        UNCONFIRMED
+    }
+
+
     /**
      * 주인의 대화에 있는 넘기기 하나를 닫는다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다.
      *
@@ -134,14 +145,14 @@ public class HandoffButtons {
             }
             // 그사이 로그인이 확인됐으면 확인된 마침으로 닫는다
             boolean confirmed = logins.continueUnconfirmed(keys.of(action), handoffId);
-            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, !confirmed);
+            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, confirmed ? LoginProof.ASK : LoginProof.UNCONFIRMED);
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need().afterDone() == AfterDone.GIVE_BACK) {
             // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
             handovers.giveBack(user.id(), handoffId);
             return HandoffCloseView.of(HandoffCloseResult.RESUMED);
         }
-        return close(user, conversationId, handoffId, action, outcome, false, false);
+        return close(user, conversationId, handoffId, action, outcome, false, LoginProof.ASK);
     }
 
 
@@ -153,7 +164,13 @@ public class HandoffButtons {
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
     public HandoffCloseView closeForGiveBack(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, false);
+        return closeOnScreen(user, card, false, LoginProof.ASK);
+    }
+
+
+    /** 서버가 로그인 마침을 이미 확인해 적어 둔 카드를 닫는다. {@link #closeForGiveBack} 과 같고 화면을 다시 확인하지 않는다. */
+    public HandoffCloseView closeConfirmed(CurrentUser user, ConnectorAction card) {
+        return closeOnScreen(user, card, false, LoginProof.CONFIRMED);
     }
 
 
@@ -162,11 +179,11 @@ public class HandoffButtons {
      * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 돌려주기처럼 주문 내역만 읽는다.
      */
     public HandoffCloseView finishFromBand(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, true);
+        return closeOnScreen(user, card, true, LoginProof.ASK);
     }
 
 
-    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish) {
+    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish, LoginProof proof) {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
@@ -178,7 +195,7 @@ public class HandoffButtons {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, false);
+        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, proof);
     }
 
 
@@ -190,10 +207,10 @@ public class HandoffButtons {
 
     /**
      * @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다
-     * @param unconfirmed 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 골랐다. 다시 판단하지 않고, 연결됐다고 알리지 않는다
+     * @param proof 로그인 카드의 마침을 닫기 전에 화면으로 확인할지
      */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
-        boolean giveBack, boolean unconfirmed) {
+        boolean giveBack, LoginProof proof) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
@@ -204,12 +221,16 @@ public class HandoffButtons {
             return HandoffCloseView.of(handoffs.close(action, false, closed)
                 ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && !unconfirmed) {
-            logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
-            if (logins.loggedIn(keys.of(action), handoffId)) {
-                // 닫고 나면 확인한 성공인지 사용자의 말인지 구분할 수 없다. 앞 카드의 막힘은 확인한 성공으로만 푼다(LoginReopens)
-                loginTurns.confirmed(handoffId, user.id());
-            }
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && proof == LoginProof.ASK) {
+            logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
+        }
+        HandoffNeed need = action.handoff().need();
+        // 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
+        boolean loggedIn = outcome == HandoffCloseOutcome.DONE && need == HandoffNeed.LOGIN
+            && (proof == LoginProof.CONFIRMED || logins.loggedIn(keys.of(action), handoffId));
+        if (loggedIn) {
+            // 닫고 나면 확인한 성공인지 사용자의 말인지 구분할 수 없다. 앞 카드의 막힘은 확인한 성공으로만 푼다(LoginReopens)
+            loginTurns.confirmed(handoffId, user.id());
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
@@ -230,12 +251,14 @@ public class HandoffButtons {
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         Optional<String> screenNote = outcome == HandoffCloseOutcome.DONE ? loginTurns.resumeNote(action) : Optional.empty();
+        // 탭이 닫혀 로그인됐는지 볼 화면이 없으면, 이어 가더라도 로그인을 마친 것으로 남기지 않는다
+        boolean unconfirmed = proof == LoginProof.UNCONFIRMED
+            || need == HandoffNeed.LOGIN && !loggedIn && blocked.filter(TAB_GONE::equals).isPresent();
         if (screenNote.isPresent() && blocked.filter(TAB_GONE::equals).isPresent()) {
             blocked = Optional.empty();
         }
-        HandoffNeed need = action.handoff().need();
         boolean loginTabGone = need == HandoffNeed.LOGIN && blocked.filter(TAB_GONE::equals).isPresent();
-        if (loginTabGone && logins.loggedIn(keys.of(action), handoffId)) {
+        if (loginTabGone && loggedIn) {
             // 서버가 로그인 마침을 확인했다. 로그인은 탭이 아니라 브라우저에 남으므로 탭이 없어도 이어 간다(multi-task-card 「대화가 넘어간 로그인 카드」)
             blocked = Optional.empty();
             loginTabGone = false;
@@ -256,11 +279,10 @@ public class HandoffButtons {
             String siteReference = siteNames.reference(action);
             // 성공을 확인했으면 위에서 막힘을 성공으로 바꿨다. 사이트의 막힘이 남아 있으면 다시 로그인하게 하는 글을 주지 않는다
             boolean siteBlocked = need == HandoffNeed.LOGIN && LoginCardDispatch.BLOCKED.equals(actions.loginDispatch(action.id()));
-            String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
-                + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요."
-                + (siteBlocked ? " " + LOGIN_BLOCKED : ""))
-                .orElseGet(() -> siteBlocked ? named(siteReference, LOGIN_BLOCKED)
-                    : unconfirmed ? named(siteReference, LOGIN_UNCONFIRMED) : need.doneFor(siteReference));
+            String notDone = siteBlocked ? named(siteReference, LOGIN_BLOCKED) : unconfirmed ? named(siteReference, LOGIN_UNCONFIRMED) : null;
+            String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
+                : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
+                .orElseGet(() -> notDone != null ? notDone : need.doneFor(siteReference));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -321,7 +343,7 @@ public class HandoffButtons {
         stopJudges(user, action);
         HandoffNeed need = action.handoff().need();
         String stopped = stoppedNotice(site, need);
-        if (!stopReplies.start(user, action.conversationId(), siteNames.reference(action), need, stopped)) {
+        if (!stopReplies.start(user, action.conversationId(), action.originExecutionId(), siteNames.reference(action), need, stopped)) {
             notice(action.conversationId(), stopped);
         }
         return HandoffCloseResult.STOPPED;
@@ -451,8 +473,13 @@ public class HandoffButtons {
         if (!connected) {
             return Optional.of(CONNECTION_GONE);
         }
-        return action.handoff().tab() != null && action.handoff().need().needsTab() && tabs.gone(keys.of(action), action.handoff().tab(), action.handoff().at())
-            ? Optional.of(TAB_GONE) : Optional.empty();
+        return tabGone(action) ? Optional.of(TAB_GONE) : Optional.empty();
+    }
+
+
+    private boolean tabGone(ConnectorAction action) {
+        return action.handoff().tab() != null && action.handoff().need().needsTab()
+            && tabs.gone(keys.of(action), action.handoff().tab(), action.handoff().at());
     }
 
 

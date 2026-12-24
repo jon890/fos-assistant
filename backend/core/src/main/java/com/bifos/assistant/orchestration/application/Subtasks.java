@@ -23,6 +23,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
@@ -612,6 +613,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         String createKey, List<NewSubtask> steps, String workTitle, Instant now, String planJson) {
         Long purchaseQuestion = workId == null && steps.stream().anyMatch(step -> step.purchaseScope() != null)
             ? purchases.register(userId, conversationId, originExecutionId).orElse(null) : null;
+        boolean evaluation = workId == null
+            ? originExecutionId != null && executions.findById(originExecutionId).map(AgentExecution::quotaScope).orElse(null) == QuotaScope.EVALUATION
+            : subtasks.findByWorkIdOrderBySeqAsc(workId).stream().allMatch(DelegatedSubtask::evaluation);
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
@@ -620,7 +624,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             Long rowWorkId = workId != null ? workId : saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask fresh = DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
-                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now);
+                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now)
+                .inEvaluation(evaluation);
             if (purchaseQuestion != null && step.purchaseScope() != null) {
                 fresh.registerPurchase(purchaseQuestion, step.purchaseScope());
                 purchaseQuestion = null;

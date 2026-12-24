@@ -25,6 +25,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -53,7 +54,7 @@ public class LoginCards {
 
     private final BrowserLoginDriver driver;
     private final SavedLogins savedLogins;
-    private final LoginWaits waits;
+    private final Clock clock;
     private final LoginCardBlocks blocks;
     /**
      * "판단 전" 인 넘기기와 그 사이트다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드). 받은 값의 10분과 따로 첫 제출, 원격 화면 열기, 카드 닫힘에서 빠지고,
@@ -114,7 +115,7 @@ public class LoginCards {
             return;
         }
         if (judgment != null && judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
-            Instant now = waits.now();
+            Instant now = clock.instant();
             humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
             // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 판단은 이미 넣은 값을 가린 요약으로 했다
             humanTabs.put(tab, new HumanTab(browserKey, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
@@ -144,7 +145,7 @@ public class LoginCards {
             return Optional.empty();
         }
         HumanTab human = stuckTab == null ? null : humanTabs.get(stuckTab);
-        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId()) && !human.at().isBefore(waits.now().minus(BrowserLogins.LIFETIME))) {
+        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId()) && !human.at().isBefore(clock.instant().minus(BrowserLogins.LIFETIME))) {
             // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
             return Optional.of(human(waiting.site(), stuckTab, human.message(), human.method()));
         }
@@ -521,8 +522,7 @@ public class LoginCards {
 
     /**
      * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 그 사이트에 로그인됐다고 하면 끝으로
-     * 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
-     * 로그인을 기다리던 다른 탭만 새로 고친다. 그 밖에는 받은 카드 그대로다.
+     * 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않는다. 그 밖에는 받은 카드 그대로다.
      */
     LoginCardState watched(LoginEntry entry, LoginCardState state) {
         boolean done = entry.shown != null && entry.shown.found().filter(judgment -> LoginJudgment.statusOf(judgment, true) == JudgeStatus.DONE)
@@ -533,15 +533,13 @@ public class LoginCards {
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
         entry.step = LoginStep.DONE;
         entry.finished = true;
-        waits.reload(entry.browserKey, entry.site, state.tab());
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
 
 
     /**
-     * 로그인을 마친 카드의 멈춘 탭을 로그인을 시작할 때 기억한 작업 주소로 돌리고({@link BrowserLoginDriver#resumeWork}), 그 사이트의 로그인을 기다리던
-     * 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로
+     * 로그인을 마친 카드의 멈춘 탭을 로그인을 시작할 때 기억한 작업 주소로 돌린다({@link BrowserLoginDriver#resumeWork}). 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로
      * 본다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 둔다. 던지지 않는다.
      */
     void reloadStuck(BrowserKey browserKey, String site, LoginTab tab, boolean reloadStuck) {
@@ -549,7 +547,6 @@ public class LoginCards {
         if (reloadStuck && stuck != null && !driver.resumeWork(browserKey, tab)) {
             log.info("card login could not return to the work page site={}", site);
         }
-        waits.reload(browserKey, site, stuck);
     }
 
 

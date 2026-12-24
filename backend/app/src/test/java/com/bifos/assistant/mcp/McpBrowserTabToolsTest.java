@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.LoginScreens;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -9,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -22,6 +25,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -125,7 +131,7 @@ class McpBrowserTabToolsTest {
     private static final String TITLE_OF_CHAT = "브라우저 탭 대화";
     /** 구매 단추가 있는 상품 화면이다. */
     private static final String PRODUCT = """
-        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","secret_filled":false,"frames":[],"frames_truncated":false,"elements":[
+        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","safe":true,"elements":[
         {"ref":"e1","kind":"link","label":"홈"},
         {"ref":"e2","kind":"button","label":"장바구니"},
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
@@ -236,6 +242,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    LoginScreens loginScreens;
 
     @Autowired
     SessionOwnerResolver owners;
@@ -691,7 +700,7 @@ class McpBrowserTabToolsTest {
 
         cdp.pageRead = """
             {"result":{"value":{"url":"https://bank.example.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
-            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            "safe":true}}}
             """;
         JsonNode bank = call("browser_page_read", json.createObjectNode());
         assertThat(isError(bank)).isFalse();
@@ -758,7 +767,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일","elements":[],
-            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            "safe":true}}}
             """;
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).isFalse();
@@ -933,6 +942,11 @@ class McpBrowserTabToolsTest {
         assertThat(card.status()).isNull();
         String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
         assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 사람이 그 탭에서 로그인을 마쳤다. 마침 단추가 화면을 새로 판단해 끝으로 본다
+        doReturn(Optional.of(new LoginScreenDigest("https://www.linkedin.com/feed", "홈", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), eq("TAB1"));
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
 
         // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))

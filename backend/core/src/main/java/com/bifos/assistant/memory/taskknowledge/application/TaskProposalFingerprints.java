@@ -29,11 +29,24 @@ class TaskProposalFingerprints {
     }
 
 
+    /** @param blockedVersion 막힘 제안이면 막힌 파일의 버전이다. 막힘은 까닭의 글이 달라도 같은 버전의 같은 절이면 하나로 묶는다. 아니면 null 이다 */
     String proposal(TaskProposal target, String content, String blockedVersion) {
         String subject = target.site() + "\n" + target.section() + "\n";
-        String type = blockedVersion == null ? "edit\n" : "blocked\n" + blockedVersion + "\n";
-        String normalized = Normalizer.normalize(content, Normalizer.Form.NFKC).strip().replaceAll("(?U)\\s+", " ");
-        return hmac(key("task_knowledge_proposal"), type + subject + normalized);
+        if (blockedVersion != null) {
+            return hmac(key("task_knowledge_proposal"), "blocked\n" + blockedVersion + "\n" + subject);
+        }
+        return hmac(key("task_knowledge_proposal"), "edit\n" + subject + normalized(content));
+    }
+
+
+    /** 막힌 까닭의 지문이다. 닫은 줄에는 원문이 없으므로 같은 까닭인지를 이 값으로 견준다. */
+    String blockReason(String reason) {
+        return hmac(key("task_knowledge_proposal"), "reason\n" + normalized(reason));
+    }
+
+
+    private static String normalized(String content) {
+        return Normalizer.normalize(content, Normalizer.Form.NFKC).strip().replaceAll("(?U)\\s+", " ");
     }
 
 

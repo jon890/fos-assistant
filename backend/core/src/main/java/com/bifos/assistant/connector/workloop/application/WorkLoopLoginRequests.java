@@ -28,8 +28,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
-import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -58,7 +56,6 @@ import org.springframework.beans.factory.ObjectProvider;
 @RequiredArgsConstructor
 public class WorkLoopLoginRequests implements SiteChangeRequests {
 
-    private final LiveProperties<WorkLoopSettings> settings;
     private final Subtasks work;
     private final DelegatedAsks asks;
     private final SubtaskOfferWaits offers;
@@ -88,7 +85,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     @Override
     public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect,
         boolean siteBlocked) {
-        if (!settings.current().enabled() || origin.conversationId() == null) {
+        if (origin.conversationId() == null) {
             return Optional.empty();
         }
         if (!origin.userId().equals(user.id()) || protectedScreen(user.id())) {
@@ -118,7 +115,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     @Override
     public void loggedIn(CurrentUser user, String site) {
-        if (!settings.current().enabled() || site == null || site.isBlank()) {
+        if (site == null || site.isBlank()) {
             return;
         }
         boolean reserved = gate.enterExpiry(user.id());
@@ -238,7 +235,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     /** 새 대상이 생기면 앞선 동의를 옮기지 않는다. 이미 끝난 대상은 건너뛴다. */
     public boolean accept(CurrentUser user, AgentExecution origin, SiteChangePlan plan, UUID choiceId) {
-        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id())) {
+        if (!currentAttempt(origin) || protectedScreen(user.id())) {
             return false;
         }
         var conflicts = conflicts(user, plan.site());
@@ -281,7 +278,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     public void resume(CurrentUser user, AgentExecution origin, SiteChangePlan plan) {
         String site = plan.site();
         String tabId = plan.tabId();
-        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id()) || pages.read(BrowserTurnKeys.browser(origin), tabId)
+        if (!currentAttempt(origin) || protectedScreen(user.id()) || pages.read(BrowserTurnKeys.browser(origin), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
@@ -295,14 +292,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
 
     @Override
-    public boolean enabled() {
-        return settings.current().enabled();
-    }
-
-
-    @Override
     public boolean replaceSameSite(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement) {
-        if (!settings.current().enabled() || earlier.handoff() == null || replacement.publicId() == null) {
+        if (earlier.handoff() == null || replacement.publicId() == null) {
             return false;
         }
         if (!user.id().equals(earlier.userId()) || !user.id().equals(replacement.userId()) || !gate.enterExpiry(user.id())) {
