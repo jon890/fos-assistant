@@ -24,9 +24,9 @@ Claude 선언의 모델은 Claude Code CLI 의 최소 버전이 있다. 지금 �
 
 | 볼 것 | 지금 기준(v1.0.8) | 달라지면 |
 | --- | --- | --- |
-| plugin 이 import 하는 옛 모듈 이름 | `hermes_agent/compat` 이 v0.27.0 까지 새 모듈로 연결한다 | 연결이 없어지기 전에 plugin 의 import 를 새 이름으로 바꾼다 |
+| plugin 이 import 하는 옛 모듈 이름 | `hermes_agent/compat` 이 v0.27.0 까지 새 모듈로 연결한다. plugin 은 새 이름을 먼저 부르고, 계약 테스트는 옛 이름의 선언을 실패로 본다 | 새로 옮겨진 모듈은 plugin 의 import 와 계약 선언을 새 이름으로 바꾼다 |
 | 설정 버전과 session DB schema | 60, 35 | 이관 함수가 우리가 적는 칸을 바꾸는지 본다. 명시적으로 적은 허용 목록도 바꿀 수 있다 |
-| 새 기본값 | 아래 "v1.0.8 의 기본값 변화" | 지금 동작을 지킬 값을 profile 틀과 관리용 설정에 적는다 |
+| 새 기본값 | 아래 "v1.0.8 의 기본값 변화" | 새 기본값을 따를지 정한다. 지금 동작을 지키기로 하면 그 값을 profile 틀과 관리용 설정에 적는다 |
 | 기본 plugin 자동 설치 | 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다(`hermes_cli/default_plugins.py` 의 `fetch_policy`) | 모든 profile 에 고르지 않은 plugin 이 설치된다 |
 | plugin 의 Python 의존성 | dashboard plugin 은 `PyYAML==6.0.4` 를 선언한다. Hermes 는 plugin 을 찾을 때 누락을 경고만 하고 설치하지 않는다(`hermes_cli/plugins_loader.py` 의 `_warn_python_dependencies`) | 이미지에 미리 넣는다. PyYAML 이 없으면 plugin 이 적재를 멈춘다 |
 | 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector_remote.py` 의 거절 목록과 테스트를 맞춘다 |
@@ -60,15 +60,13 @@ Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.0.8 은 2.3.0 �
 
 #### v1.0.8 의 기본값 변화
 
-아래 값은 v0.23.6 까지의 동작을 지키려고 적는다. 새 profile 은 profile 틀이 갖는다.
+| 바뀐 기본값 | 이 저장소의 선택 |
+| --- | --- |
+| 하위 에이전트의 250단계 제한이 없어졌다 | 새 기본값을 따른다(2026-12-24 결정). 단계 상한이 없다. 자식이 언제 끝나는지는 [위임](delegation.md) 의 "하위 에이전트의 단계 제한" 이 갖는다 |
+| plugin 자동 업데이트가 켜졌다 | 새 기본값을 따른다(2026-12-24 결정) |
+| 기본 plugin 을 스스로 설치한다 | 막는다. 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막으므로 설정은 고치지 않는다 |
 
-| 바뀐 기본값 | 지키는 값 | 이미 만든 profile |
-| --- | --- | --- |
-| 하위 에이전트의 250단계 제한이 없어졌다 | `delegation.max_iterations: 250` | 관리용 설정에 적는다 |
-| plugin 자동 업데이트가 켜졌다 | `plugins.auto_apply: false` | 관리용 설정에 적는다 |
-
-- 관리용 설정(`HERMES_MANAGED_DIR` 의 `config.yaml`)은 profile 값보다 우선하고, 한 번 적으면 모든 profile 에 적용된다. v0.23.5, v0.23.6, v1.0.8 이 모두 읽는다(2026-12-24 실측).
-- profile 의 `config.yaml` 에 직접 적은 250 은, `_config_version` 이 57 미만으로 적힌 설정을 이관할 때 지워진다. 틀과 dashboard plugin 의 저장은 이 표기를 붙이지 않아 남는다.
+- 자동 업데이트는 Hermes 의 설치 기록과 `.git` 이 있는 plugin 을 대상으로 한다([plugins_provenance.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_provenance.py)). fos-ctx, 연결 plugin, Claude 구독 provider 는 폴더를 복사해 두어 대상이 아니다.
 
 #### 지금 코드에 남은 옛 버전의 까닭
 
@@ -176,6 +174,8 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
+| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀고 `run.py` 에는 아직 없다 |
+| Claude Code 버전이 낮아 못 쓰는 모델(400) | 실제 Claude 로는 재지 못했다. 가짜 Claude Code 가 공식 문서의 글을 내게 하면 `Provider said: Native API error: API Error: 400 Claude Code <버전> does not support this model; ...` 로 온다. 없는 모델은 같은 방법으로 잰 글과 실제 글이 달랐으므로 이 글도 실제와 다를 수 있다 |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
 | CLI 없음(소스와 함수 실행으로 확인, 2026-12-24) | `` Claude Code (subscription) needs the `claude` command, and Hermes can't find it. ... ``. **지금 선언의 어느 패턴에도 걸리지 않는다.** v0.23.6 까지는 아래 공통 안내였다 |

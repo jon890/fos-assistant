@@ -69,6 +69,13 @@ def _absolute_imports(tree):
                 yield node.module, alias.name, alias.asname or alias.name
 
 
+def _fallback_imports(tree):
+    """옮긴 모듈의 새 이름과 함께 둔 옛 이름 import 를 `(옛 모듈, 이름)` 으로 돌려준다."""
+    imports = {(module, name) for module, name, _ in _absolute_imports(tree)}
+    old = {(contract.DASHBOARD_MOVED[module], name) for module, name in imports if module in contract.DASHBOARD_MOVED}
+    return old & imports
+
+
 def _plugin_uses(tree):
     """plugin 이 쓰는 Hermes 이름과, 그 이름을 부른 모양의 목록을 돌려준다.
 
@@ -81,8 +88,10 @@ def _plugin_uses(tree):
             attrs.setdefault(node.value.id, set()).add(node.attr)
 
     bound = {}
+    # 옛 이름 import 는 새 이름의 대신이다. 같은 지역 이름에 묶여 새 이름을 덮지 않게 뺀다
+    fallbacks = _fallback_imports(tree)
     for module, name, local in _absolute_imports(tree):
-        if not _is_hermes(module):
+        if not _is_hermes(module) or (module, name) in fallbacks:
             continue
         if name is None:
             for attr in attrs.get(local, ()) or ("*",):
@@ -130,6 +139,78 @@ def _module_constant(tree, name):
     raise AssertionError("plugin 에 %s 가 없다" % name)
 
 
+def _ctx_hermes_uses(path):
+    """fos-ctx 파일 하나가 import 하는 Hermes `(모듈, 이름)`, 옮긴 모듈의 `(새 이름, 옛 이름)`, 읽지 못한 자리를 돌려준다."""
+    tree = _parse(path)
+    own = {item.stem for item in path.parent.glob("*.py")}
+    outside = set(sys.stdlib_module_names) | contract.THIRD_PARTY_PACKAGES | {"httpx"} | own
+    used, moved, unread = set(), set(), []
+
+    def literal(call):
+        """`import_module` 이나 `moved_module` 호출이 부르는 모듈 이름이다."""
+        func = call.func
+        called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if called not in ("import_module", "moved_module"):
+            return None
+        names = [arg.value for arg in call.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+        if len(names) != len(call.args) or len(names) != (2 if called == "moved_module" else 1):
+            unread.append("%s:%d" % (path.name, call.lineno))
+            return None
+        if called == "moved_module":
+            moved.add((names[0], names[1]))
+        return names[0]
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module.split(".")[0] not in outside:
+            used |= {(node.module, alias.name) for alias in node.names}
+        elif isinstance(node, ast.Import):
+            unread += ["%s:%d" % (path.name, node.lineno) for alias in node.names
+                       if alias.name.split(".")[0] not in outside]
+
+    # 모듈 객체로 받은 것은 같은 함수에서 그 변수의 속성으로 쓴 이름을 센다.
+    for function in [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        bound = {}
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                module = literal(node.value)
+                if module is not None:
+                    bound[node.targets[0].id] = module
+        found = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in bound:
+                used.add((bound[node.value.id], node.attr))
+                found.add(node.value.id)
+        unread += ["%s:%s 의 %s" % (path.name, function.name, name) for name in set(bound) - found]
+    return used, moved, unread
+
+
+class FosCtxImportTest(unittest.TestCase):
+    """fos-ctx 가 import 하는 Hermes 이름과 선언이 서로 맞는지 본다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.used, cls.moved, cls.unread = set(), set(), []
+        for path in sorted((PLUGIN_DIR.parent / "fos-ctx").glob("*.py")):
+            # `moved_modules.py` 는 받은 이름을 그대로 import 한다. 이름은 부르는 쪽에서 읽는다.
+            if path.name == "moved_modules.py":
+                continue
+            used, moved, unread = _ctx_hermes_uses(path)
+            cls.used |= used
+            cls.moved |= moved
+            cls.unread += unread
+
+    def test_imports_match_declaration(self):
+        """fos-ctx 가 import 하는 Hermes 모듈과 이름이 선언과 같은지 본다."""
+        declared = {(module, name) for module, names in contract.FOS_CTX_IMPORTS.items() for name in names}
+        self.assertEqual([], self.unread, "이름을 읽을 수 없는 import 다. 문자열을 그대로 적는다")
+        self.assertEqual(sorted(declared), sorted(self.used), "hermes_contract.FOS_CTX_IMPORTS 를 코드에 맞춘다")
+
+    def test_moved_names_match_declaration(self):
+        """옮긴 모듈을 부르는 새 이름과 옛 이름의 짝이 선언과 같은지 본다."""
+        self.assertEqual(sorted(contract.FOS_CTX_MOVED.items()), sorted(self.moved),
+                         "hermes_contract.FOS_CTX_MOVED 를 코드에 맞춘다")
+
+
 class PluginDeclarationTest(unittest.TestCase):
     """plugin 이 쓰는 Hermes 지점과 선언이 서로 맞는지 본다. Hermes 를 올릴 때 확인할 목록이 빠지지 않게 한다."""
 
@@ -139,13 +220,21 @@ class PluginDeclarationTest(unittest.TestCase):
         cls.used = set()
         cls.calls = {}
         cls.attrs = {}
+        cls.fallbacks = set()
         for tree in cls.trees.values():
             used, calls, attrs = _plugin_uses(tree)
+            cls.fallbacks |= _fallback_imports(tree)
             cls.used |= used
             for key, shapes in calls.items():
                 cls.calls.setdefault(key, set()).update(shapes)
             for name, values in attrs.items():
                 cls.attrs.setdefault(name, set()).update(values)
+
+    def test_moved_modules_keep_their_old_name_as_fallback(self):
+        """옮긴 모듈은 새 이름 옆에 옛 이름을 함께 두는지 본다. 선언만 남고 코드에서 사라진 짝도 잡는다."""
+        expected = {(old, name) for new, old in contract.DASHBOARD_MOVED.items()
+                    for module, name in contract.SYMBOLS if module == new}
+        self.assertEqual(expected, self.fallbacks, "hermes_contract.DASHBOARD_MOVED 를 코드에 맞춘다")
 
     def test_imports_are_known(self):
         known = set(sys.stdlib_module_names) | contract.HERMES_PACKAGES | contract.THIRD_PARTY_PACKAGES
@@ -482,22 +571,6 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIn("Discovery does not install dependencies", warnings[0][0])
         self.assertEqual("PyYAML==6.0.4", warnings[0][2])
 
-    def test_profile_template_defaults_are_still_read(self):
-        """틀에 적은 단계 제한과 plugin 자동 업데이트 끄기를 Hermes 가 읽고, 설정 이관이 그 값을 지우지 않는다."""
-        def body(path, name):
-            return ast.unparse(next(node for node in ast.walk(self.tree(self.root / path))
-                                    if isinstance(node, ast.FunctionDef) and node.name == name))
-
-        (path, name, expression), migrations, step = contract.DELEGATION_LIMIT
-        self.assertIn(expression, body(path, name), "단계 제한을 다른 값에서 읽는다")
-        steps = next(node.value for node in self.tree(self.root / migrations).body
-                     if isinstance(node, ast.Assign)
-                     and any(getattr(target, "id", None) == "LEGACY_KEY_STEPS" for target in node.targets))
-        numbers = {value.value for value in ast.walk(steps) if isinstance(value, ast.Constant)}
-        self.assertNotIn(step, numbers, "표기 없는 설정의 단계 제한도 이관이 지운다")
-        path, name, expression = contract.PLUGIN_AUTO_APPLY
-        self.assertIn(expression, body(path, name), "plugin 자동 업데이트를 끄는 칸이 바뀌었다")
-
     def test_lazy_install_opt_out_blocks_default_plugins(self):
         """이미지의 환경 값이 있으면 Hermes 가 설정과 상관없이 기본 plugin 을 받지 않는다."""
         file, name, variable, denied = contract.DEFAULT_PLUGIN_FETCH_OPT_OUT
@@ -576,6 +649,48 @@ class HermesSourceTest(unittest.TestCase):
             self.assertTrue(methods, "%s.%s 가 없다" % (module, name))
             return methods[0]
         return node
+
+    def moved_modules(self):
+        """업스트림이 옮긴 모듈의 {옛 이름: 새 이름} 표다. 연결 장치가 없어진 버전에는 없다."""
+        table = self.root / "hermes_agent" / "compat" / "moves.py"
+        moves = {}
+        if table.is_file():
+            for node in ast.walk(self.tree(table)):
+                if isinstance(node, ast.Dict):
+                    moves.update({key.value: value.value for key, value in zip(node.keys, node.values)
+                                  if isinstance(key, ast.Constant) and isinstance(value, ast.Constant)})
+        return moves
+
+    def assert_current_name(self, module, moves):
+        parts = module.split(".")
+        old = [".".join(parts[:size]) for size in range(1, len(parts) + 1) if ".".join(parts[:size]) in moves]
+        self.assertEqual([], old, "옮긴 모듈의 옛 이름이다. 새 이름을 쓴다")
+
+    def test_dashboard_imports_are_current_names(self):
+        """dashboard plugin 의 선언이 옮긴 모듈의 옛 이름이 아니고, 옛 이름 짝이 이동표와 같은지 본다."""
+        moves = self.moved_modules()
+        for module in sorted({module for module, _ in contract.SYMBOLS}):
+            with self.subTest(module=module):
+                self.assert_current_name(module, moves)
+        for new, old in contract.DASHBOARD_MOVED.items():
+            with self.subTest(old=old):
+                self.assertEqual(new, moves.get(old), "업스트림의 이동표가 %s 를 %s 로 넘기지 않는다" % (old, new))
+
+    def test_fos_ctx_imports_reach_definitions(self):
+        """fos-ctx 가 import 하는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다."""
+        moves = self.moved_modules()
+        for module, names in contract.FOS_CTX_IMPORTS.items():
+            with self.subTest(module=module):
+                self.assert_current_name(module, moves)
+                base = self.root.joinpath(*module.split("."))
+                direct = next((path for path in (base.with_suffix(".py"), base / "__init__.py") if path.is_file()), None)
+                self.assertIsNotNone(direct, "%s 의 파일이 없다" % module)
+                self.assertEqual(direct, self.module_path(module), "%s 는 연결 파일이다. 옮긴 이름을 쓴다" % module)
+                for name in names:
+                    self.assertIsNotNone(self.resolve(module, name), "%s.%s 의 정의가 없다" % (module, name))
+        for new, old in contract.FOS_CTX_MOVED.items():
+            with self.subTest(old=old):
+                self.assertEqual(new, moves.get(old), "업스트림의 이동표가 %s 를 %s 로 넘기지 않는다" % (old, new))
 
     def test_symbols(self):
         for (module, name), shape in contract.SYMBOLS.items():

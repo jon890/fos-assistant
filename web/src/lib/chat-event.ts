@@ -109,6 +109,8 @@ export type SentPart = {
   resume?: components["schemas"]["ResumeRef"];
   /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. `CARRIED_OVER` 나 `STOPPED`, 아니면 없다(mid-turn-message 설계) */
   line?: "CARRIED_OVER" | "STOPPED" | null;
+  /** 카드 단추가 만든 이어 가기 글이다. 말풍선을 그리지 않는다. 바로 보낸 글이면 `pendingId` 는 0 이다 */
+  card?: boolean | null;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */

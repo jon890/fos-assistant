@@ -4,11 +4,12 @@ run-name: >-
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Draft PR 은 public-safe, unit, quality 만 돌고, Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돈다.
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
-  # main push 는 필수 검사 판정 job(required-*)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
+  # main push 는 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
     branches: [main]
   workflow_dispatch:
@@ -33,10 +34,11 @@ env:
 # main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
 # 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
 # PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
+# Ready 로 바꾼 실행은 같은 커밋의 Draft 실행이 끝나기를 기다리지 않게 묶음을 따로 둔다.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
-      (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
+      (github.event_name == 'pull_request' && format('{0}-{1}{2}', github.event.pull_request.number, github.event.pull_request.head.sha, github.event.action == 'ready_for_review' && '-ready' || ''))
       || (github.event_name == 'push' && github.sha) || github.ref }}
 
 jobs:
@@ -58,6 +60,7 @@ jobs:
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
+      light: ${{ steps.paths.outputs.light }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -68,16 +71,16 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
-      - name: 현재 PR 라벨 조회
+      # 재실행하면 이벤트에 담긴 라벨과 Draft 여부가 낡으므로 실행할 때의 PR 상태를 읽는다.
+      - name: 현재 PR 라벨과 Draft 여부 조회
         id: pr-label
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          full=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq 'any(.labels[]; .name == "검사:전체")')
-          echo "full=$full" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)"' >> "$GITHUB_OUTPUT"
       - name: 전체 검사 선택
         if: steps.pr-label.outputs.full == 'true'
         run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
@@ -85,6 +88,7 @@ jobs:
         id: paths
         env:
           FULL_LABEL: ${{ steps.pr-label.outputs.full }}
+          PR_DRAFT: ${{ steps.pr-label.outputs.draft }}
         run: node scripts/ci/ci-paths.mjs changes
       - name: 웹 빌드 입력 키
         id: web-build-key
@@ -121,7 +125,7 @@ jobs:
   # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
   # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
   # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
-  # 필수 검사 이름은 backend 그대로다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
+  # 판정 이름은 backend 하나다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
   # core 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
   backend-unit-core:
     name: backend-unit-core admin
@@ -494,7 +498,7 @@ jobs:
     steps: *browser-steps
 
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
-  # 필수 검사가 아니지만 실패하면 orch 머지 큐가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
+  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 가 갖는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
   browser-pure:
     name: browser-pure
     needs: changes
@@ -759,7 +763,7 @@ jobs:
 
   # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
-  # 필수 검사 이름 `hermes` 는 required-hermes job 이 두 결과를 합쳐 낸다.
+  # required job 이 두 결과를 합쳐 `hermes` 로 판정한다.
   hermes-connectors:
     name: hermes-connectors
     needs: changes
@@ -978,18 +982,36 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # 필수 검사 이름 backend, web, e2e, hermes, browser-mobile, browser-desktop 을 이름마다 job 하나로 판정한다.
-  # job 결과가 그 이름의 check run 이 된다. GITHUB_TOKEN 으로 check run 을 API 로 만들면 다른 실행의 check suite 에 붙어
-  # 필수 검사가 Expected 로 남을 수 있고, Dependabot 과 fork PR 의 읽기 전용 토큰으로는 만들 수도 없다.
-  # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 예전 판정 job 과 달리 scripts/ci 만 받아 준비를 줄였다.
-  # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 동시 job 한도에 밀려 job 6개가 1~3분씩 runner 를
-  # 기다려 이 실행을 기다리는 이미지 게시가 그만큼 늦었다(2026-12-04 측정). 검사 job 이 실패하면 실행이 실패로 끝난다.
-  # 판정 job 은 자기 이름의 검사 job 만 기다린다. 모든 검사 job 을 기다리면 가장 늦은 backend 검사 뒤 여섯이 한꺼번에
-  # runner 를 기다렸다(2026-12-14, 마지막 검사 뒤 판정이 끝나기까지 중앙값 5.3분). 이름마다 기다리는 job 은
-  # ci-required.ts 의 works 와 같고 scripts/ci/ci-paths.test.ts 가 맞춰 본다.
-  required-backend:
-    name: backend
-    needs: [changes, backend-unit-core, backend-unit-connector, backend-unit-chat, backend-unit-rest, backend-mysql-1, backend-mysql-2]
+  # 브랜치 보호가 읽는 판정이다. 모든 검사 job 을 기다린 뒤 이름마다 판정하고, 하나라도 틀리면 실패한다.
+  # 이름마다 판정 job 을 두었을 때는 0.2분 일하려고 여섯 job 이 따로 runner 를 기다렸다(2026-12-24, 대기 최대 23.8분).
+  # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 새 검사 job 은 그 목록과 이 needs 에 함께 넣고,
+  # 빠뜨리면 scripts/ci/ci-paths.test.ts 가 실패한다. scripts/ci 만 받아 준비를 줄였다.
+  # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 이 실행을 기다리는 이미지 게시가 늦어진다.
+  # Draft 실행은 이름을 바꿔 필수 체크 `required` 를 만들지 않는다. 브랜치 보호는 성공과 건너뜀을 통과로 보지만
+  # 없는 체크는 기다리므로, Ready 로 바꾼 뒤 새 실행이 판정을 낼 때까지 머지가 막힌다.
+  required:
+    name: ${{ needs.changes.outputs.light == 'true' && 'draft-checks' || 'required' }}
+    needs:
+      - changes
+      - unit
+      - quality
+      - backend-unit-core
+      - backend-unit-connector
+      - backend-unit-chat
+      - backend-unit-rest
+      - backend-mysql-1
+      - backend-mysql-2
+      - hermes-connectors
+      - hermes-python
+      - browser-pure
+      - e2e-tests
+      - browser-backend
+      - browser-desktop-shard-1
+      - browser-desktop-shard-2
+      - browser-desktop-shard-3
+      - browser-mobile-shard-1
+      - browser-mobile-shard-2
+      - browser-mobile-shard-3
     if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -1009,113 +1031,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts backend
-
-  required-web:
-    name: web
-    needs: [changes, quality]
-    if: ${{ !cancelled() && github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과로 필수 검사 판정
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts web
-
-  required-e2e:
-    name: e2e
-    needs: [changes, e2e-tests]
-    if: ${{ !cancelled() && github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과로 필수 검사 판정
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts e2e
-
-  required-hermes:
-    name: hermes
-    needs: [changes, hermes-connectors, hermes-python]
-    if: ${{ !cancelled() && github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과로 필수 검사 판정
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts hermes
-
-  required-browser-mobile:
-    name: browser-mobile
-    needs: &browser-required-needs [changes, browser-backend, browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
-    if: ${{ !cancelled() && github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions: &browser-required-permissions
-      contents: read
-      actions: read
-    env:
-      REQUIRED_CHECK: browser-mobile
-    steps: &browser-required-steps
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과로 필수 검사 판정
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts "$REQUIRED_CHECK"
-
-  required-browser-desktop:
-    name: browser-desktop
-    needs: *browser-required-needs
-    if: ${{ !cancelled() && github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions: *browser-required-permissions
-    env:
-      REQUIRED_CHECK: browser-desktop
-    steps: *browser-required-steps
+        run: node scripts/ci/ci-required.ts

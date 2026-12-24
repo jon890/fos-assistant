@@ -17,7 +17,7 @@ import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthComplet
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion.Outcome;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthState;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthToken;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Authorization;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Exchange;
