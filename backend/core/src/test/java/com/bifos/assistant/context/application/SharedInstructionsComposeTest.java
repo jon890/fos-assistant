@@ -219,21 +219,22 @@ class SharedInstructionsComposeTest {
     @DisplayName("일정 절은 대화하는 비서만 캘린더를 고르고 기억을 남기게 하고, 사람이 없는 실행은 읽기만 하게 한다")
     void calendarSectionSplitsRoles() {
         assertThat(CalendarInstructions.SECTION).contains("캘린더를 고르고 기억을 남기는 것은 사용자와 대화하는 비서만 한다",
-            "맡은 일을 하는 에이전트는 받은 캘린더에만 쓰고 그 이름을 결과에 적는다", "사람이 없는 실행은 읽기만 하고 묻지 않으며");
+            "맡은 일을 하는 에이전트는 받은 캘린더만 읽고 쓰며, 다른 캘린더를 쓰는지 묻지 않고", "사람이 없는 실행은 묻지 않고 읽기만 하며",
+            "다른 에이전트에게 맡기면 읽기와 등록에도 고른 캘린더를 넘긴다");
     }
 
 
     @Test
     @DisplayName("일정 절은 맡길 때 캘린더 번호, 일정 번호, 버전 값, 제목, 시작을 그대로 넘기게 하고, 도구가 있으면 직접 쓰게 한다")
     void calendarSectionPassesTargetValues() {
-        assertThat(CalendarInstructions.SECTION).contains("캘린더 도구가 내게 있으면 직접 쓰고", "calendar_id, id, etag, title, start 를 글자 그대로 넘긴다");
+        assertThat(CalendarInstructions.SECTION).contains("도구가 내게 있으면 직접 쓴다", "옮기기로 맡긴다", "calendar_id, id, etag, title, start 를 글자 그대로 넘긴다");
     }
 
 
     @Test
     @DisplayName("일정 절은 한쪽을 읽지 못하면 일정이 없다고 말하지 않게 한다")
     void calendarSectionReportsUnread() {
-        assertThat(CalendarInstructions.SECTION).contains("읽지 못한 곳은 까닭과 함께 알린다", "일정이 없다거나 겹치지 않는다고 말하지 않는다");
+        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳과 까닭을 알린다", "일정이 없다거나 겹치지 않는다고 말하지 않는다");
     }
 
 
@@ -241,7 +242,29 @@ class SharedInstructionsComposeTest {
     @DisplayName("일정 절은 둔 곳을 지난 일로 기억하게 하고, 앞으로 그렇게 하라고 했을 때만 규칙으로 적게 한다")
     void calendarSectionRemembersPlaceAsPastFact() {
         assertThat(CalendarInstructions.SECTION).contains("지난 일로 적고", "앞으로 그렇게 하라고 했을 때만 규칙으로 적는다",
-            "내가 고른 곳으로 사용자가 말한 곳을 바꾸지 않는다", "일정의 제목, 날짜, 장소는 적지 않고");
+            "내가 고른 곳으로 사용자가 말한 곳을 바꾸지 않는다", "일정의 제목, 날짜, 장소는 적지 않고", "고치기 전에 본문을 읽어 다른 종류의 줄은 그대로 둔다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 어느 캘린더든 반복 일정을 새로 만들지 않고 그날 것만 바꾸며, 다른 참석자가 있는 일정은 바꾸지 않게 한다")
+    void calendarSectionKeepsRecurringAndGuestBoundaries() {
+        assertThat(CalendarInstructions.SECTION).contains("반복 일정은 새로 만들거나 여러 건으로 나눠 넣지 않고 앱에서 만들게 안내하며, 있는 것은 그날 것만 바꾼다",
+            "다른 참석자가 있는 일정은 바꾸지 않고 링크를 준다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 쓰는 캘린더가 하나면 묻지 않고 그곳에 넣고, 쓰는 캘린더를 모를 때만 그것도 함께 묻게 한다")
+    void calendarSectionSkipsQuestionForSingleCalendar() {
+        assertThat(CalendarInstructions.SECTION).contains("하나만 쓰면 그곳", "쓰는 캘린더를 모르면 그것도 함께 묻는다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 고쳐 말해 옮긴 것을 이어서 할 일로 남기지 않고, 일정에 넣는 습관에 캘린더 이름을 적지 않게 한다")
+    void calendarSectionKeepsPlaceOutOfHabits() {
+        assertThat(CalendarInstructions.SECTION).contains("고쳐 말해 옮긴 것은 이어서 할 일로 남기지 않고", "캘린더 이름 없이 \"일정에 넣기\" 까지만 적는다");
     }
 
 
