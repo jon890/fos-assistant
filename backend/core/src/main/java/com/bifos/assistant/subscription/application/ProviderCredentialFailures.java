@@ -1,12 +1,13 @@
 package com.bifos.assistant.subscription.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import java.util.Optional;
@@ -89,6 +90,20 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
             }
             synchronized (adminNoticeLock) {
                 return notices.unavailable(agent.ownerUserId(), declaration.get()) ? UnavailableOutcome.NOTIFIED : UnavailableOutcome.NONE;
+            }
+        });
+    }
+
+
+    @Override
+    public void modelRejected(Long agentId, String declarationId, String model, ModelTier tier) {
+        Long owner = agents.findById(agentId).map(Agent::ownerUserId).orElse(null);
+        if (owner == null) {
+            return;
+        }
+        declarations.find(declarationId).ifPresent(declaration -> {
+            synchronized (adminNoticeLock) {
+                notices.modelRejected(owner, declaration, model, tier);
             }
         });
     }
