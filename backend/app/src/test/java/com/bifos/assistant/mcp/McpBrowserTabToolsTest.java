@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
-
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -30,7 +29,6 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -111,6 +109,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+
 
 /**
  * 실제 HTTP 경계에서 「내 브라우저」 탭 도구의 계약을 본다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이

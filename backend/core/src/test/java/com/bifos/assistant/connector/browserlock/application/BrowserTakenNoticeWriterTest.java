@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;

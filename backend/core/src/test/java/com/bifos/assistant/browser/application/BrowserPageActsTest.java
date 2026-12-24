@@ -38,7 +38,6 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
-import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;

@@ -74,10 +74,11 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOpen(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
 
-    /** 해당 차례에서 화면을 받은 뒤 만들었고 아직 끝나지 않은 승인 후보다. */
+    /** 화면을 켠 뒤 만들었고 아직 끝나지 않았거나, 끝난 결과를 비서에게 전하지 않은 승인 후보다. */
     @Query("""
             select a from ConnectorAction a
-            where a.userId = :userId and a.createdAt >= :since and a.status in (PENDING, EXECUTING, WAITING)
+            where a.userId = :userId and a.createdAt >= :since
+              and (a.status in (PENDING, EXECUTING, WAITING) or (a.status in (SUCCEEDED, FAILED, UNKNOWN) and a.resultDeliveredAt is null))
               and exists (select e.id from AgentExecution e where e.userId = :userId and e.id = a.originExecutionId
                 and ((:subtaskId is not null and e.subtaskId = :subtaskId)
                   or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId))))

@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.offer.application;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -82,7 +81,6 @@ public class CheckoutDrafts {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final BrowserTurns turns;
-    private final BrowserTurnSeats seats;
     private final PrepareRelogins relogins;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
@@ -126,7 +124,7 @@ public class CheckoutDrafts {
         if (!origins.allowsOffer(user.id(), offer.originExecutionId(), offer.conversationId(), caller.id())) {
             throw unavailable();
         }
-        if (browsers.held(user.id())) {
+        if (browsers.held(BrowserTurnKeys.browser(caller))) {
             return "주문서 준비를 이어 갈 수 없어요. 열린 탭을 확인해 주세요.";
         }
         var declared = declaredTools(offer.connectorId());
@@ -135,10 +133,9 @@ public class CheckoutDrafts {
             return tx.execute(status -> browserChoice(user, caller, offer.publicId(), end));
         }
         var tool = declared.get();
-        String key = BrowserTurnKeys.of(caller);
         Preparation prep = tx.execute(status -> prepareLocked(user, caller, offer.publicId(), stuck, end, tool, false));
         if (needsBrowser(prep)) {
-            var turn = turns.request(user.id(), key, caller.conversationId(), caller.subtaskId() != null);
+            var turn = turns.request(BrowserTurnKeys.browser(caller), caller.subtaskId() != null);
             if (!turn.granted()) {
                 return BrowserTurnRequests.text(turn.reason(), caller.subtaskId() != null);
             }
@@ -183,10 +180,17 @@ public class CheckoutDrafts {
         relogins.handOver(BrowserTurnKeys.browser(caller), () -> loginCard(user, offer), relogged);
         if (offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read)
             .filter(draft -> draft.sheet() != null && !draft.ended()).isPresent()) {
-            seats.release(user.id(), key);
+            turns.release(BrowserTurnKeys.browser(caller));
         }
         return reply;
 
+    }
+
+
+    /** 그 주문서를 준비한 일의 브라우저를 사람이 넘겨받아 쓰고 있는가. */
+    private boolean heldByPerson(Long userId, CheckoutDraft draft) {
+        return executions.findById(draft.executionId()).filter(origin -> userId.equals(origin.userId()))
+            .map(BrowserTurnKeys::browser).filter(browsers::held).isPresent();
     }
 
 
@@ -364,7 +368,7 @@ public class CheckoutDrafts {
         var origin = executions.findById(draft.executionId()).orElseThrow(CheckoutDrafts::unavailable);
         PurchasePaymentEvidence evidence = null;
         if (request.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
-            if (!origins.allowsOffer(offer.userId(), offer.originExecutionId(), offer.conversationId(), origin.id()) || browsers.held(offer.userId())) {
+            if (!origins.allowsOffer(offer.userId(), offer.originExecutionId(), offer.conversationId(), origin.id()) || browsers.held(BrowserTurnKeys.browser(origin))) {
                 throw unavailable();
             }
             try {
@@ -376,7 +380,7 @@ public class CheckoutDrafts {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "purchase choice unavailable");
         }
         // 옛 초안에는 주문서를 읽은 시각이 없어 준비를 시작한 시각을 쓴다.
-        boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.screenObservedAt());
+        boolean passed = evidence != null && browsers.screenPassedSince(BrowserTurnKeys.browser(origin), offer.connectorId(), draft.screenObservedAt());
         var action = passed ? payments.screenPassed(binding, origin, paymentTool, offer.id(), draft.expiry())
             : evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
                 : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
@@ -492,7 +496,7 @@ public class CheckoutDrafts {
                 var bound = binding(offer);
                 return new Refresh(draft, offer.connectorId(), bound.agent().hermesProfile(), bound.mcpServer(), offer.choice());
             })).orElse(null));
-        if (input == null || browsers.held(userId)) {
+        if (input == null || heldByPerson(userId, input.draft())) {
             return;
         }
         var args = JSON.createObjectNode().put("v", 1).put("stage", "READ").put("productTab", input.draft().productTab());
@@ -533,7 +537,7 @@ public class CheckoutDrafts {
                 var bound = binding(offer);
                 return new Refresh(draft, offer.connectorId(), bound.agent().hermesProfile(), bound.mcpServer(), offer.choice());
             })).orElse(null));
-        if (input == null || browsers.held(userId)) {
+        if (input == null || heldByPerson(userId, input.draft())) {
             return Optional.empty();
         }
         var args = JSON.createObjectNode().put("v", 1).put("stage", "READ").put("productTab", input.draft().productTab());

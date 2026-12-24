@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
-import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
@@ -111,13 +110,12 @@ public class SavedIdentities {
     }
 
 
-    /** 다시 쓸 수 있는 줄이면 로그인 호스트와 최근 시도 수다. 기능이 꺼졌거나, 스위치가 꺼졌거나, 값이 없으면 빈 값이다. 값을 풀지 않는다. */
-    public Optional<SavedIdentityTarget> target(Long userId, String site) {
+    /** 다시 쓸 수 있는 줄이면 로그인 호스트다. 기능이 꺼졌거나, 스위치가 꺼졌거나, 값이 없으면 빈 값이다. 값을 풀지 않는다. */
+    public Optional<String> target(Long userId, String site) {
         if (!savedLogins.available()) {
             return Optional.empty();
         }
-        Instant now = clock.instant();
-        return ready(userId, site).map(row -> new SavedIdentityTarget(row.loginHost(), row.readHistory().recentAttempts(now)));
+        return ready(userId, site).map(BrowserSavedLogin::loginHost);
     }
 
 
@@ -144,25 +142,6 @@ public class SavedIdentities {
             workLogs.finished(workLog, WorkLogResult.FAILED);
         }
         return values.map(opened -> new SavedIdentityOpened(opened, workLog));
-    }
-
-
-    /**
-     * 실제로 넣기 전에 시도 한 번을 잡는다. 지금도 쓸 수 있는 줄이고 최근 1시간의 시도 수가 상한 아래일 때만 시도 시각을 더하며, 확인과 더하기를 한
-     * 트랜잭션에서 버전 조건으로 한다. 같은 사이트의 카드 둘이 함께 와도 상한을 넘겨 잡히지 않는다. 부르는 쪽은 인증 탭이 로그인 잠금을 쥔 뒤에 불러, 값을
-     * 꺼낸 뒤 끊긴 줄의 값을 넣지 않게 한다.
-     *
-     * @return 잡았으면 참. 상한에 닿았거나, 꺼졌거나 끊겨 쓸 수 없는 줄이거나, 기능이 꺼졌으면 거짓이고 저장값을 쓰면 안 된다
-     */
-    public boolean reserveAttempt(Long userId, String site, int limit) {
-        Instant now = clock.instant();
-        if (!savedLogins.available()) {
-            return false;
-        }
-        return retrying(() -> transactions.execute(status -> ready(userId, site).filter(row -> row.readHistory().recentAttempts(now) < limit).map(row -> {
-            row.replaceHistory(row.readHistory().attempt(now));
-            return true;
-        }).orElse(false)));
     }
 
 

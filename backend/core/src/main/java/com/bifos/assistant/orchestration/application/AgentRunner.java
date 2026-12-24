@@ -171,7 +171,8 @@ public class AgentRunner {
             context.omittedItems(),
             context.sourceRefs(),
             fromUnattendedWork,
-            viewOnly);
+            viewOnly,
+            null);
         StartedModelExecution<ChildStart> started;
         try {
             started = modelExecutionStart.start(user, agent,

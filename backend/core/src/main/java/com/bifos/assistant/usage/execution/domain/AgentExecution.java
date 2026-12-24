@@ -41,6 +41,10 @@ public class AgentExecution {
 
     /** 신규 질문과 모델에 보여 주는 도구를 같은 배포에서 전환한다. 이미 받은 질문은 저장한 값을 쓴다. */
     public static final boolean LAST_CHOICE_INTAKE = true;
+    /** 하위 작업이 쓰는 브라우저의 일 키 앞머리다. 뒤에 하위 작업 번호가 온다. */
+    public static final String SUBTASK_WORK = "subtask:";
+    /** 하위 작업이 아닌 실행 트리가 쓰는 브라우저의 일 키 앞머리다. 뒤에 루트 실행 번호가 온다. */
+    public static final String TURN_WORK = "turn:";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -166,6 +170,15 @@ public class AgentExecution {
     /** 속한 하위 작업(multi-task-card 설계). 시작할 때 {@code SubtaskExecutionRepository} 가 적고 엔티티 저장은 덮지 않는다. */
     @Column(name = "subtask_id", insertable = false, updatable = false)
     private Long subtaskId;
+
+    /** 앞 일의 브라우저를 이어 쓰는 실행이면 그 일의 키다. 시작할 때 한 번만 적고, 자기 일의 브라우저를 쓰면 비어 있다. 읽는 곳은 {@link #browserWork} 를 쓴다. */
+    @Column(name = "browser_work_key", length = 80, updatable = false)
+    private String browserWorkKey;
+
+    /** 이 실행 트리의 일이 사이트마다 자동 로그인을 어디까지 했는지다. {@code WorkLoginRepository} 만 쓰고 읽는다. 테스트 스키마가 엔티티로 만들어져 매핑한다. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "browser_logins", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String browserLogins;
 
     @Embedded
     private ExecutionAsk ask;
@@ -307,6 +320,7 @@ public class AgentExecution {
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
+        this.browserWorkKey = builder.browserWorkKey;
     }
 
 
@@ -318,6 +332,15 @@ public class AgentExecution {
     /** 실행 트리의 루트 번호다. 루트 자신은 {@code rootExecutionId} 가 비어 자기 번호다. 자식을 열 때와 위임을 물을 때 같은 규칙이다. */
     public Long treeRootId() {
         return rootExecutionId == null ? id : rootExecutionId;
+    }
+
+
+    /**
+     * 이 실행이 쓰는 브라우저의 일 키다. 하위 작업 안의 실행은 그 하위 작업, 앞 일을 이어 가는 실행은 앞 일, 그 밖에는 자기 트리다
+     * (docs/features/browser/browser-per-subtask/design.md 의 「자리와 배정」).
+     */
+    public String browserWork() {
+        return subtaskId != null ? SUBTASK_WORK + subtaskId : browserWorkKey != null ? browserWorkKey : TURN_WORK + treeRootId();
     }
 
 
@@ -528,6 +551,7 @@ public class AgentExecution {
         private Instant firstDeltaAt;
         private Boolean fromUnattendedWork;
         private Boolean viewOnly;
+        private String browserWorkKey;
 
 
         public Builder userId(Long userId) {
@@ -717,6 +741,13 @@ public class AgentExecution {
         /** 바깥 서비스를 보기만 하는 실행인가. 모르면 null 이다. */
         public Builder viewOnly(Boolean viewOnly) {
             this.viewOnly = viewOnly;
+            return this;
+        }
+
+
+        /** 앞 일의 브라우저를 이어 쓰면 그 일의 키다. 자기 일의 브라우저를 쓰면 null 이다. */
+        public Builder browserWorkKey(String browserWorkKey) {
+            this.browserWorkKey = browserWorkKey;
             return this;
         }
 

@@ -66,6 +66,7 @@ class ServiceConnects implements ServiceConnectRequests {
     private final ConnectorSiteOwners owners;
     private final ServiceConnectTabs connectTabs;
     private final BrowserLoginRequester requester;
+    private final CardBrowserKeys keys;
     private final ConnectorActionSignals signals;
     private final ConversationNotices conversations;
     private final TransactionTemplate transactions;
@@ -90,7 +91,7 @@ class ServiceConnects implements ServiceConnectRequests {
         ReentrantLock lock = locks[Math.floorMod((user.id() + ":" + site).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
-            Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(), card -> true);
+            Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(), card -> keys.of(card).equals(BrowserTurnKeys.browser(origin)));
             Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED, then));
             return reopened.orElseGet(() -> open(user, origin, url, site, then, start));
         } finally {
@@ -164,7 +165,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /**
-     * 그 대화에서 같은 사이트의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지 않는다. 인자가 암호문이라
+     * 그 대화와 일에서 같은 사이트의 열린 연결 카드다. 사이트 연결은 같은 브라우저의 카드만 다시 쓴다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지 않는다. 인자가 암호문이라
      * 줄을 읽어 사이트로 맞춘다.
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, Predicate<ServiceConnectArgs> sameTarget,

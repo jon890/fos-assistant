@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.infra;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import java.time.Instant;
@@ -13,7 +14,21 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
 
-    Optional<UserBrowser> findByUserId(Long userId);
+    /** 그 사용자의 모든 자리다. 자리 번호 순이다. */
+    List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
+
+
+    Optional<UserBrowser> findByUserIdAndWorkKey(Long userId, String workKey);
+
+
+    /** 그 일이 쓰는 자리다. 배정하지 않았으면 비어 있다. */
+    default Optional<UserBrowser> find(BrowserKey browserKey) {
+        return findByUserIdAndWorkKey(browserKey.userId(), browserKey.work());
+    }
+
+
+    /** 일에 배정한 모든 자리다. 서버가 다시 뜰 때 배정을 되찾는다. */
+    List<UserBrowser> findByWorkKeyIsNotNullOrderByAssignedAtAsc();
 
 
     /**
@@ -22,7 +37,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
      */
     @Query("""
             select count(b) from UserBrowser b
-             where (b.status in :counted or (b.status = :failed and b.containerId is not null))
+             where (b.workKey is not null or b.status in :counted or (b.status = :failed and b.containerId is not null))
                and exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
             """)
     long countRunningOfEvaluation(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
@@ -31,7 +46,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     /** 평가 몫이 아닌 줄 가운데 돌고 있는 수다. 주인 행이 없는 줄도 센다. 인자는 {@link #countRunningOfEvaluation} 과 같다. */
     @Query("""
             select count(b) from UserBrowser b
-             where (b.status in :counted or (b.status = :failed and b.containerId is not null))
+             where (b.workKey is not null or b.status in :counted or (b.status = :failed and b.containerId is not null))
                and not exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
             """)
     long countRunningOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
@@ -57,40 +72,6 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     List<UserBrowser> findAllByOrderByIdAsc();
 
 
-    /** 사람이 쥔 줄이다. 점검이 화면이 닫힌 지 오래된 잠금을 푼다. */
-    List<UserBrowser> findByStatusAndHumanHeldAtIsNotNull(UserBrowserStatus status);
-
-
-    /**
-     * 켜져 있고 아직 쥐지 않은 줄에만 사람이 쥔 시각을 적는다. 버전은 올리지 않는다. 엔티티가 이 칸을 쓰지 않아 저장과 겹쳐도 되돌아가지 않는다.
-     *
-     * @return 적은 줄 수. 이미 쥐었거나 켜져 있지 않으면 0
-     */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update UserBrowser b set b.humanHeldAt = :now
-            where b.userId = :userId and b.status = :running and b.humanHeldAt is null
-            """)
-    int holdByHuman(@Param("userId") Long userId, @Param("running") UserBrowserStatus running, @Param("now") Instant now);
-
-
-    /** 같은 브라우저가 켜진 동안 더 나중의 인계 시각만 반영한다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update UserBrowser b set b.screenPassedAt = :passedAt
-            where b.userId = :userId and b.status = :running and b.startedAt = :startedAt and b.humanHeldAt is null
-              and (b.screenPassedAt is null or b.screenPassedAt < :passedAt)
-            """)
-    int passScreen(@Param("userId") Long userId, @Param("running") UserBrowserStatus running,
-        @Param("startedAt") Instant startedAt, @Param("passedAt") Instant passedAt);
-
-
-    /** 사람이 쥔 것을 푼다. 풀 것이 없으면 0 이다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt is not null")
-    int releaseHumanHold(@Param("id") Long id);
-
-
     /**
      * 모든 줄에서 열쇠를 넘긴 컨테이너 번호를 비운다. 서버 비밀값을 저장하지 못하는 설치에서 Control Plane 이 뜰 때 부른다. 버전은 올리지 않는다.
      *
@@ -99,10 +80,4 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserBrowser b set b.serviceContainerId = null where b.serviceContainerId is not null")
     int clearServiceContainers();
-
-
-    /** 읽은 쥔 시각과 같을 때만 사람이 쥔 것을 푼다. 그 사이 다시 가져온 잠금은 지우지 않는다(rule-68). 풀 것이 없으면 0 이다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt = :heldAt")
-    int releaseHumanHoldAt(@Param("id") Long id, @Param("heldAt") Instant heldAt);
 }

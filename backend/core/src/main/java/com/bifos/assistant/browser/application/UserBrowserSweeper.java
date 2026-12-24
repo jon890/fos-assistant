@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -60,10 +62,10 @@ public class UserBrowserSweeper {
     private final BrowserUsage usage;
     private final UserAccessPolicy access;
     private final BrowserWaitDemand waits;
-    private final BrowserHumanHold holds;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
     private final BrowserServiceLink serviceLink;
+    private final BrowserProfileStore profiles;
     private final PlatformTransactionManager transactions;
     private final UserBrowserRevival revival;
 
@@ -110,6 +112,11 @@ public class UserBrowserSweeper {
     @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
     public void pruneServiceLogs() {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        try {
+            profiles.pruneKeptLogs(today);
+        } catch (RuntimeException ex) {
+            log.warn("kept browser service log cleanup failed error={}", name(ex));
+        }
         for (UserBrowser browser : browsers.findAllByOrderByIdAsc()) {
             try {
                 serviceLink.pruneLogs(browser.profileKey(), today);
@@ -126,7 +133,7 @@ public class UserBrowserSweeper {
             return;
         }
         try {
-            releaseStaleHolds();
+            stopUnassigned();
             stopIdle();
             stopRevoked();
             retryFailedStops();
@@ -144,7 +151,7 @@ public class UserBrowserSweeper {
      * {@code NOT_SUPPORTED} 로 그 트랜잭션을 떼어 두면 서비스의 저장마다 저장소가 자기 트랜잭션을 연다. proxy 호출을 트랜잭션 밖에서 하는
      * 서비스의 규칙과도 맞다.
      *
-     * <p>끄기 요청 스레드에서 동기로 돈다. 저장소에 비동기 실행기 설정이 없고, 가족 규모라 멈출 브라우저는 많아야 하나다. 멈추기는 proxy 의
+     * <p>끄기 요청 스레드에서 동기로 돈다. 저장소에 비동기 실행기 설정이 없고, 가족 규모라 멈출 브라우저는 많아야 네 개다. 멈추기는 proxy 의
      * 읽기 시간 제한(30초)까지 기다릴 수 있다.
      *
      * <p>{@code STARTING} 이나 {@code STOPPING} 이라 {@code BROWSER_BUSY} 이거나 멈추지 못하면 로그만 남긴다. 다음 점검의
@@ -157,9 +164,9 @@ public class UserBrowserSweeper {
             return;
         }
         try {
-            service.get(event.userId())
+            browsers.findByUserIdOrderBySeatNoAsc(event.userId()).stream()
                 .filter(browser -> browser.status() != UserBrowserStatus.STOPPED)
-                .ifPresent(browser -> service.stopById(browser.id()));
+                .forEach(browser -> service.stopById(browser.id()));
         } catch (RuntimeException ex) {
             log.warn("user browser stop on access removal failed userId={} error={}", event.userId(), name(ex));
         }
@@ -167,58 +174,52 @@ public class UserBrowserSweeper {
 
 
     /**
-     * 유휴 시간이 지났고 화면도 중계 연결도 없는 {@code RUNNING} 을 멈춘다. 멈추기 직전에 줄을 다시 읽어 아직 유휴인지 본다.
-     *
-     * <p>그 사용자가 사람을 기다리면({@link BrowserWaitDemand}) 유휴 기준을 {@code wait-hold-timeout} 으로 늘린다. 넘긴 탭과 승인할
-     * 주문서 탭이 사람이 돌아오기 전에 사라지지 않게 한다. 기다림을 묻다 실패하면 그 줄은 끄지 않고 다음 점검에서 다시 본다.
+     * 일에 배정하지 않은 자리에 컨테이너가 남아 있으면 끈다. 일마다 나누기 전에 쓰던 0번 자리와, 비우다 만 자리다. 0번의 프로필은 남긴다. 끄기가 실패한 자리는
+     * {@link #retryFailedStops} 가 다시 끈다.
      */
-    void stopIdle() {
-        Instant now = clock.instant();
-        Instant cutoff = now.minus(service.idleTimeout());
-        Instant holdCutoff = now.minus(properties.current().waitHoldTimeout());
-        for (UserBrowser browser : browsers.findByStatusAndLastActiveAtBefore(UserBrowserStatus.RUNNING, cutoff)) {
-            if (usage.inUse(browser.id())) {
+    void stopUnassigned() {
+        for (UserBrowser browser : browsers.findByStatusIn(List.of(UserBrowserStatus.RUNNING))) {
+            if (browser.key().isPresent()) {
                 continue;
             }
             try {
-                Instant limit = waiting(browser) ? holdCutoff : cutoff;
-                if (browser.lastActiveAt() != null && !browser.lastActiveAt().isBefore(limit)) {
-                    continue;
-                }
-                if (service.stopIfIdle(browser.id(), limit)) {
-                    log.info("user browser stopped after idle id={}", browser.id());
-                }
+                service.stopById(browser.id());
+                log.info("unassigned user browser stopped id={}", browser.id());
             } catch (RuntimeException ex) {
-                log.warn("user browser idle stop failed id={} error={}", browser.id(), name(ex));
+                log.warn("unassigned user browser stop failed id={} error={}", browser.id(), name(ex));
             }
         }
     }
 
 
     /**
-     * 끄기가 실패해 남은 지난 켜기의 사람 잠금을 푼다. 화면을 닫은 뒤 저절로 풀리던 규칙은 없앴다. 사람 차지는 돌려주기와 넘기기 카드의 끝, 브라우저
-     * 끄기로만 풀린다(docs/features/browser/browser-lock/spec.md 의 DECISION30).
+     * 오래 쓰지 않았고 화면도 중계 연결도 없는 브라우저를 정리한다. 끝내기 직전에 줄을 다시 읽어 아직 유휴인지 본다.
+     *
+     * <p>일이 도는 중이면 {@code idle-timeout} 뒤에 컨테이너만 멈춘다. 자리와 프로필은 남아 그 일이 다시 부르면 로그인한 채 이어 쓴다. 사람의 답을
+     * 기다리면({@link BrowserWaitDemand}) {@code wait-hold-timeout} 까지 두고, 지나면 자리를 비워 다른 일이 쓰게 한다. 기다림을 묻다 실패하면 그 줄은
+     * 다음 점검에서 다시 본다.
      */
-    void releaseStaleHolds() {
-        for (UserBrowser browser : browsers.findByStatusAndHumanHeldAtIsNotNull(UserBrowserStatus.RUNNING)) {
+    void stopIdle() {
+        Instant now = clock.instant();
+        Instant cutoff = now.minus(service.idleTimeout());
+        Instant holdCutoff = now.minus(properties.current().waitHoldTimeout());
+        for (UserBrowser browser : browsers.findByWorkKeyIsNotNullOrderByAssignedAtAsc()) {
+            if (!browser.idleSince(cutoff) || usage.inUse(browser.id())) {
+                continue;
+            }
+            BrowserKey browserKey = browser.key().orElseThrow();
             try {
-                if (!browser.heldByHuman()) {
-                    holds.release(browser.id(), browser.userId());
+                if (waits.waiting(browserKey, browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH)) {
+                    if (service.vacateIfIdle(browserKey, holdCutoff)) {
+                        log.info("user browser seat vacated after waiting for a person id={}", browser.id());
+                    }
+                } else if (browser.status() == UserBrowserStatus.RUNNING && service.stopIfIdle(browser.id(), cutoff)) {
+                    log.info("user browser stopped after idle id={}", browser.id());
                 }
             } catch (RuntimeException ex) {
-                log.warn("user browser hold release failed id={} error={}", browser.id(), name(ex));
+                log.warn("user browser idle stop failed id={} error={}", browser.id(), name(ex));
             }
         }
-    }
-
-
-    /** 그 사용자가 사람을 기다리는가. 사람이 쥐고 있으면 기다린다(spec REQ1). 이번에 켜진 시각을 모르면 처음부터 본다. */
-    private boolean waiting(UserBrowser browser) {
-        if (browser.heldByHuman()) {
-            return true;
-        }
-        Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
-        return waits.waiting(browser.userId(), since);
     }
 
 
@@ -327,7 +328,6 @@ public class UserBrowserSweeper {
         browser.resetStopped(clock.instant());
         try {
             browsers.saveAndFlush(browser);
-            holds.release(browser.id(), browser.userId());
             log.info("user browser reset to stopped id={} reason={}", browser.id(), reason);
         } catch (OptimisticLockingFailureException ex) {
             log.debug("user browser reconcile skipped id={}: changed concurrently", browser.id());

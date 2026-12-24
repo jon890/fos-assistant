@@ -95,8 +95,7 @@ public class ProviderSteps {
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
             ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
-            // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 가져갔는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
-            if (!watch.ready() || entry.taken.getAsBoolean()) {
+            if (!watch.ready()) {
                 return Optional.empty();
             }
             entry.pressed();
@@ -193,7 +192,7 @@ public class ProviderSteps {
         try {
             driver.loginOpeners(entry.browserKey, entry.tab.tab()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
-                    entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
+                    entry.provider.popups.put(tab, loginHold.guard(entry.browserKey, tab));
                 }
             });
         } catch (RuntimeException ex) {
@@ -235,7 +234,7 @@ public class ProviderSteps {
             Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(CdpTarget::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
-                    stage.popups.put(popup, loginHold.guard(entry.userId, popup));
+                    stage.popups.put(popup, loginHold.guard(entry.browserKey, popup));
                 }
             }
             stage.accountStep |= watch.accountStep();
@@ -445,7 +444,7 @@ public class ProviderSteps {
         if (host.isEmpty()) {
             return false;
         }
-        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
+        BrowserUsageHandle hold = loginHold.hold(entry.browserKey, browserId, site -> LoginSites.cookieDomain(site, host));
         if (stage.account != null) {
             stage.account.release().close();
         }

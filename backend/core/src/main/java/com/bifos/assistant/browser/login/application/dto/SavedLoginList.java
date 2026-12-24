@@ -122,7 +122,7 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
 
         /** 목록에 보일 기록이다. 마지막 사건이 늦은 것부터다. */
         public static List<History> of(SavedLoginHistory history, Instant now) {
-            return history.pruned(now).days().stream()
+            return history.days().stream()
                 .map(day -> new History(day.day(), day.kind().name(), day.result() == null ? null : day.result().code(), day.count(), day.lastAt()))
                 .toList();
         }

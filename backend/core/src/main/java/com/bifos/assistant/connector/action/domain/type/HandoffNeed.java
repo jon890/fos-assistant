@@ -16,35 +16,35 @@ import java.util.Optional;
 public enum HandoffNeed {
     LOGIN("login", true, "로그인 화면이 떴어요",
         "로그인", Place.WITH_SITE,
-        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NEEDED),
+        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED),
     CAPTCHA("captcha", true, "그림 글자 확인이 떴어요",
         "보안 확인", Place.NAME_ONLY,
-        "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED),
     DEVICE_CHECK("device_check", true, "본인 인증이 떴어요",
         "본인 인증", Place.NAME_ONLY,
-        "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED),
     /** 사이트가 사람인지 의심해 막은 화면이다. 보안문자 그림을 푸는 {@link #CAPTCHA} 와 나눈다. */
     BOT_CHECK("bot_check", true, "사람 확인이 떴어요",
         "사람 확인", Place.NAME_ONLY,
-        "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED),
     /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이다. */
     UNEXPECTED_PAGE("unexpected_page", true, "화면을 넘겼어요",
         "화면 확인", Place.NAME_ONLY,
-        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED),
     /**
      * 사람이 「직접 할게요」 로 브라우저를 쥐어 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
      */
     HUMAN_BROWSER("human_browser", true, "직접 쓰시는 동안 비서가 멈췄어요",
         "직접 쓰는 중", Place.NAME_ONLY,
-        "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.GIVE_BACK, Tab.NEEDED),
+        "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED),
     /**
      * 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈췄다. 탭이 없다. 대화의 연결 카드가 지금 연결 저장 경로로 받는다
      * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
      */
     CONNECTION("connection", true, "서비스 연결이 필요해요",
         "연결", Place.WITH_SITE,
-        "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED),
+        "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NOT_NEEDED),
     /**
      * 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면에서 멈췄다. 비서의 카드 요청을 Control Plane 이 판정해 직접 적는다. 대화의 간편인증 카드가 값을 받아
      * 새로 연 인증 탭에 넣는다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 마친 화면은 그 인증 탭에 남으므로
@@ -52,47 +52,35 @@ public enum HandoffNeed {
      */
     SIMPLE_AUTH("simple_auth", false, "간편인증이 필요해요",
         "간편인증", Place.WITH_SITE,
-        "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED),
+        "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.", Tab.NOT_NEEDED),
     /**
      * 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). 결제한 뒤 탭을 닫아도 주문 확인을
      * 이어 간다.
      */
     PAYMENT("payment", false, "결제 차례예요",
         "결제", Place.NAME_ONLY,
-        "결제를 마쳤어요. 주문을 확인해 주세요.", AfterDone.MESSAGE, Tab.NOT_NEEDED),
+        "결제를 마쳤어요. 주문을 확인해 주세요.", Tab.NOT_NEEDED),
     /** 결제를 제출한 뒤 인증만 사람이 한다. */
     PAYMENT_AUTH("payment_auth", false, "결제 인증 화면이 떴어요",
         "결제 인증", Place.NAME_ONLY,
-        "결제 인증을 마쳤어요. 주문을 확인해 주세요.", AfterDone.PAYMENT_RESULT, Tab.NEEDED),
+        "결제 인증을 마쳤어요. 주문을 확인해 주세요.", Tab.NEEDED),
     /** 주문서를 채운 결과를 모른다. 다시 보내지 않고 사람이 열린 탭을 본다(spec DECISION33). 탭이 없을 수 있다. */
     TAB_CHECK("tab_check", false, "주문서 결과를 확인하지 못했어요",
         "탭 확인", Place.NAME_ONLY,
-        "탭을 확인했어요.", AfterDone.MESSAGE, Tab.NOT_NEEDED),
+        "탭을 확인했어요.", Tab.NOT_NEEDED),
     /**
      * 에이전트의 화면 조작이 결제·게시·전송·삭제처럼 사람만 할 단추 앞에서 멈췄다. Control Plane 의 화면 조작 승인 줄에 직접 적는다
      * (docs/features/browser/agent-browser/design.md 의 「PR3 사람 몫 자동 멈춤」). 단추를 누른 뒤 탭을 닫아도 이어 간다.
      */
     HUMAN_STEP("human_step", false, "마지막 단추 앞에서 멈췄어요",
         "마지막 단추", Place.NAME_ONLY,
-        "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NOT_NEEDED);
+        "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.", Tab.NOT_NEEDED);
 
 
     /** 멈춘 자리를 한 줄로 적을 때 이름 앞에 사이트나 서비스 이름을 붙이는가. 사이트 이름을 읽는 일이 탭 주소를 볼 수 있어 필요한 종류만 붙인다. */
     public enum Place {
         WITH_SITE,
         NAME_ONLY
-    }
-
-    /** 하위 작업이 아닌 대화의 카드에서 「다 했어요」 를 눌렀을 때 비서의 일을 잇는 길이다. 하위 작업의 카드는 종류와 상관없이 그 하위 작업을 다시 실행한다. */
-    public enum AfterDone {
-        /** 서버가 사용자 메시지 없이 같은 답을 이어 간다. */
-        SERVER_TURN,
-        /** 마침 글이 그 대화의 다음 메시지로 간다. */
-        MESSAGE,
-        /** 그 카드로 하는 돌려주기다. 서버가 사람의 차례를 풀고 이어 간다. */
-        GIVE_BACK,
-        /** 글을 보내지 않고 서버가 결제 결과를 읽는다. 닫는 규칙은 결제 쪽이 갖는다. */
-        PAYMENT_RESULT
     }
 
     /** 남긴 탭이 닫혔으면 이어 갈 수 없는가. */
@@ -111,18 +99,16 @@ public enum HandoffNeed {
     private final String label;
     private final Place place;
     private final String done;
-    private final AfterDone afterDone;
     private final Tab tab;
 
 
-    HandoffNeed(String wire, boolean fromPlugin, String title, String label, Place place, String done, AfterDone afterDone, Tab tab) {
+    HandoffNeed(String wire, boolean fromPlugin, String title, String label, Place place, String done, Tab tab) {
         this.wire = wire;
         this.fromPlugin = fromPlugin;
         this.title = title;
         this.label = label;
         this.place = place;
         this.done = done;
-        this.afterDone = afterDone;
         this.tab = tab;
     }
 
@@ -169,11 +155,6 @@ public enum HandoffNeed {
     public String doneFor(String site) {
         String text = done + " " + OTHERS_KEPT;
         return site == null || site.isBlank() ? text : "[" + site + "] " + text;
-    }
-
-
-    public AfterDone afterDone() {
-        return afterDone;
     }
 
 

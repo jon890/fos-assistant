@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -48,8 +49,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 로그인 카드와 브라우저 차례 줄을 연결한다. 사람이 로그인 카드에서 요청을 보내면 주인을 다시 읽게 하고, 카드를 닫고 이어 가는 turn 이 카드를 띄운 일의
- * 자리를 물려받게 한다(docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」). 카드가 되풀이해 부르는 상태 읽기는 사람이 손댄 것이
+ * 로그인 카드와 브라우저 차례 줄을 연결한다. 사람이 로그인 카드에서 요청을 보내면 주인을 다시 읽게 하고, 카드를 닫고 이어 가는 turn 이 생길 때까지 카드를
+ * 띄운 일의 브라우저 자리를 지킨다(docs/features/browser/browser-per-subtask/design.md 의 「로그인과 화면」). 카드가 되풀이해 부르는 상태 읽기는 사람이 손댄 것이
  * 아니라 알리지 않는다.
  *
  * <p>대화가 넘어간 로그인 카드도 닫는다(같은 설계의 「대화가 넘어간 로그인 카드」). 비서 turn 이 로그인 카드를 띄운 뒤 사람이 대화로 넘어가 뒤 turn 이 같은
@@ -105,12 +106,6 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     }
 
 
-    /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
-    Optional<String> resumeNote(ConnectorAction card) {
-        return turns.resumeNote(card.userId(), card.handoff().at());
-    }
-
-
     /** 넘기기가 자식 실행에서 나왔어도 카드를 띄운 루트 turn 으로 계획을 찾는다. */
     Optional<LoginStart> planForCard(Long userId, Long conversationId, Long originExecutionId) {
         if (originExecutionId == null) {
@@ -135,7 +130,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
         Instant cutoff = now.minus(LOGIN_CARD_LIFETIME);
         if (!card.loginActivityAt().isAfter(cutoff)) {
             // 카드 요청 없이 원격 화면에서 로그인하고 있을 때도 같은 브라우저 회차의 마지막 입력부터 센다.
-            var charge = humanCharge.read(card.userId());
+            var charge = humanCharge.read(keys.of(card));
             if (!charge.human() || charge.activeAt() == null || !charge.activeAt().isAfter(cutoff)
                 || charge.startedAt() == null || card.handoff().at().isBefore(charge.startedAt())) {
                 return false;
@@ -165,7 +160,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
                     return false;
                 }
             }
-            events.publishEvent(new BrowserOwnerChanged(handoff.userId()));
+            events.publishEvent(new BrowserOwnerChanged(keys.of(handoff)));
             return true;
         } catch (RuntimeException ex) {
             log.warn("로그인 카드 요청 뒤 브라우저 주인을 다시 읽게 하지 못했다 kind={}", ex.getClass().getSimpleName());
@@ -175,9 +170,8 @@ public class HandoffLoginTurns implements EarlierLoginCards {
 
 
     /**
-     * 로그인을 마치고 이어 가는 turn 이 그 카드를 띄운 실행의 차례 자리를 물려받게 한다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 이어 가는 turn 은 루트
-     * 실행이 새로 생겨 열쇠가 다르다. 물려받지 않으면 카드를 띄운 turn 의 열쇠가 쓰지 않는 것으로 풀리고, 이어 가는 turn 은 그사이 줄에 선 일의 뒤에 선다.
-     * 실패해도 이어 가기는 그대로 한다.
+     * 카드를 마치고 이어 가는 turn 의 루트 실행이 생겼다. 브라우저는 실행 줄이 앞 일의 키를 물려받아 이어 쓰므로, 여기서는 브리핑 웹 서비스의 범위만 잇는다. 실패해도
+     * 이어 가기는 그대로 한다.
      */
     public void continued(Long userId, Long originExecutionId, Long executionId) {
         boolean judged = false;
@@ -191,14 +185,13 @@ public class HandoffLoginTurns implements EarlierLoginCards {
                 // 브리핑 웹 서비스의 읽기 turn 이 띄운 카드면 이어 가는 turn 도 같은 브라우저 범위다
                 continuedRoots.continued(userId, origin.get().treeRootId(), next.get().treeRootId());
                 judged = true;
-                turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));
             } else {
                 // 앞 실행이 읽기 turn 이었는지 알 수 없다. 범위 없이 돌지 않게 새 루트를 막는다
                 continuedRoots.unknown(next.map(AgentExecution::treeRootId).orElse(executionId));
                 judged = true;
             }
         } catch (RuntimeException ex) {
-            log.warn("이어 가는 turn 에 브라우저 차례 자리를 넘기지 못했다 kind={}", ex.getClass().getSimpleName());
+            log.warn("이어 가는 turn 에 앞 turn 의 범위를 잇지 못했다 kind={}", ex.getClass().getSimpleName());
             if (!judged) {
                 continuedRoots.unknown(executionId);
             }
@@ -207,46 +200,41 @@ public class HandoffLoginTurns implements EarlierLoginCards {
 
 
     /**
-     * 그 사용자의 로그인 잠금이 풀리기를 상한까지 기다린다. 로그인 카드가 끝난 뒤의 이어 가기가 잠금이 풀리기 전에 비서를 깨워 화면 도구가 "로그인 진행 중" 으로
-     * 거절되던 것을 막는다(2026-12-16 실측). 상한이 지나도 이어 간다. 그때 도구는 다시 기다린다.
+     * 그 실행이 쓰던 브라우저의 로그인 잠금이 풀리기를 상한까지 기다린다. 로그인 카드가 끝난 뒤의 이어 가기가 잠금이 풀리기 전에 비서를 깨워 화면 도구가 "로그인 진행
+     * 중" 으로 거절되던 것을 막는다(2026-12-16 실측). 상한이 지나도 이어 간다. 그때 도구는 다시 기다린다.
      */
-    void awaitLoginSettled(Long userId) {
-        if (loginHold.held(userId) && !loginHold.awaitReleased(userId, BrowserLoginHold.SETTLE)) {
-            log.info("로그인 잠금이 풀리기 전에 이어 간다 userId={}", userId);
-        }
+    void awaitLoginSettled(Long userId, Long originExecutionId) {
+        keys.ofExecution(userId, originExecutionId).filter(loginHold::held)
+            .filter(browserKey -> !loginHold.awaitReleased(browserKey, BrowserLoginHold.SETTLE))
+            .ifPresent(browserKey -> log.info("로그인 잠금이 풀리기 전에 이어 간다 userId={}", userId));
     }
 
 
     /**
-     * 카드를 닫기 전에 그 카드를 띄운 실행의 차례 자리를 붙잡는다. 닫은 뒤 이어 가는 turn 의 루트 실행이 생기기 전에 줄을 다시 보면 카드도 실행도 없어 자리를 잃는다.
-     * {@link #continued} 가 넘기면 풀리고, 이어 가기가 넘기기 전에 끝나면 {@link #release} 로 놓는다.
+     * 카드를 닫기 전에 그 카드를 띄운 일의 브라우저 자리를 붙잡는다. 닫은 뒤 이어 가는 실행이 생기기 전에 줄을 다시 보면 카드도 실행도 없어 자리를 비운다. 이어 가는
+     * 실행이 생긴 뒤나 이어 가지 못했을 때 {@link #release} 로 놓는다.
      *
-     * @return 붙잡은 열쇠. 붙잡지 않았으면 비었다
+     * @return 붙잡은 브라우저. 붙잡지 않았으면 비었다
      */
-    public Optional<String> hold(Long userId, Long originExecutionId) {
+    public Optional<BrowserKey> hold(Long userId, Long originExecutionId) {
         try {
-            if (originExecutionId == null) {
-                return Optional.empty();
-            }
-            Optional<String> key = executions.findById(originExecutionId)
-                .filter(execution -> userId.equals(execution.userId()))
-                .map(BrowserTurnKeys::of);
-            key.ifPresent(held -> turns.holdForHandOver(userId, held, true));
-            return key;
+            Optional<BrowserKey> browserKey = keys.ofExecution(userId, originExecutionId);
+            browserKey.ifPresent(held -> turns.holdForResume(held, true));
+            return browserKey;
         } catch (RuntimeException ex) {
-            log.warn("이어 가기 전에 브라우저 차례 자리를 붙잡지 못했다 kind={}", ex.getClass().getSimpleName());
+            log.warn("이어 가기 전에 브라우저 자리를 붙잡지 못했다 kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
     }
 
 
-    /** {@link #hold} 로 붙잡은 자리를 놓고 줄을 다시 본다. 이미 넘긴 열쇠면 놓을 것이 없다. */
-    public void release(Long userId, String key) {
+    /** {@link #hold} 로 붙잡은 자리를 놓고 줄을 다시 본다. 이어 가는 실행이 돌고 있으면 자리는 그대로 남는다. */
+    public void release(BrowserKey browserKey) {
         try {
-            turns.holdForHandOver(userId, key, false);
-            turns.refresh(userId);
+            turns.holdForResume(browserKey, false);
+            turns.refresh(browserKey);
         } catch (RuntimeException ex) {
-            log.warn("붙잡은 브라우저 차례 자리를 놓지 못했다 kind={}", ex.getClass().getSimpleName());
+            log.warn("붙잡은 브라우저 자리를 놓지 못했다 kind={}", ex.getClass().getSimpleName());
         }
     }
 
@@ -326,8 +314,8 @@ public class HandoffLoginTurns implements EarlierLoginCards {
         }
         // 닫기가 커밋 뒤에 예약한 끝내기를 기다리지 않고 지금 로그인 탭과 잠금을 놓는다. 예약된 끝내기는 기록이 없어 아무것도 하지 않는다
         closed.forEach(action -> loginFinish.release(action.publicId(), false));
-        // 카드를 띄운 turn 열쇠가 로그인을 기다리지 않게 됐다. 다음 훑기를 기다리지 않고 차례를 넘긴다
-        turns.refresh(caller.userId());
+        // 카드를 띄운 일이 로그인을 기다리지 않게 됐다. 다음 훑기를 기다리지 않고 자리를 돌려준다
+        closed.forEach(action -> turns.refresh(keys.of(action)));
         log.info("대화가 넘어간 로그인 카드를 닫았다 executionId={} count={}", caller.id(), closed.size());
     }
 

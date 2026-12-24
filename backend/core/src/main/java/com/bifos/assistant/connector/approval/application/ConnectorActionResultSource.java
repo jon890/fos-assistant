@@ -145,7 +145,8 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             .forEach(action -> requestedBy.put(action.publicId(), action.originExecutionId()));
         return results.stream()
             .map(result -> autoTurnResult(result, now).withOrigin(
-                origins.fromUnattendedWork(requestedBy.get(result.actionId())), origins.viewOnly(requestedBy.get(result.actionId()))))
+                origins.fromUnattendedWork(requestedBy.get(result.actionId())), origins.viewOnly(requestedBy.get(result.actionId())))
+                .continuing(requestedBy.get(result.actionId())))
             .toList();
     }
 

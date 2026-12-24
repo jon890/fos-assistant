@@ -17,19 +17,26 @@ import com.bifos.assistant.context.application.dto.ContextItem;
  * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 결과다. {@code unattended} 와 달리 질문을 올려 따로 돈 일과 로그인 뒤 이어 간 일도 안다. 이 결과를
  * 전하는 답이 습관 문서를 받는지에만 쓴다. 밝히지 않으면 참이다
  * @param viewOnly 바깥 서비스를 보기만 하는 실행에서 나온 결과다. 이 결과를 전하는 답도 보기만 한다
+ * @param browserFrom 이 결과를 전하는 답이 이어 쓸 브라우저를 쓰던 실행이다. 승인한 실행의 결과면 승인을 만든 실행이고, 그 밖에는 null 이다
  */
 public record AutoTurnResult(
     String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus, boolean memoryReadOnly,
-    boolean fromUnattendedWork, boolean viewOnly) {
+    boolean fromUnattendedWork, boolean viewOnly, Long browserFrom) {
 
     public AutoTurnResult(String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus) {
-        this(key, notice, input, item, unattended, noticeStatus, false, true, false);
+        this(key, notice, input, item, unattended, noticeStatus, false, true, false, null);
     }
 
 
     /** 사람이 시작하지 않은 일에서 나왔는지와 보기만 하는 실행에서 나왔는지를 적은 새 값을 낸다. */
     public AutoTurnResult withOrigin(boolean fromUnattended, boolean fromViewOnly) {
-        return new AutoTurnResult(key, notice, input, item, unattended, noticeStatus, memoryReadOnly, fromUnattended, fromViewOnly);
+        return new AutoTurnResult(key, notice, input, item, unattended, noticeStatus, memoryReadOnly, fromUnattended, fromViewOnly, browserFrom);
+    }
+
+
+    /** 이 결과를 전하는 답이 그 실행이 쓰던 브라우저를 이어 쓰게 적은 새 값을 낸다. */
+    public AutoTurnResult continuing(Long executionId) {
+        return new AutoTurnResult(key, notice, input, item, unattended, noticeStatus, memoryReadOnly, fromUnattendedWork, viewOnly, executionId);
     }
 
 

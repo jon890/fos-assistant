@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import java.util.UUID;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
@@ -13,7 +15,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Supplier;
@@ -39,7 +40,6 @@ public class BrowserScreens implements AutoCloseable {
     private final Duration tabInterval;
     private final ScheduledThreadPoolExecutor scheduler;
     private final Map<Long, BrowserScreenSession> screens = new ConcurrentHashMap<>();
-    private final Set<Long> returning = ConcurrentHashMap.newKeySet();
 
 
     @Autowired
@@ -76,17 +76,17 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
-    /** 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. */
-    public void open(Long browserId, Long userId, Target target, String url, BrowserScreenSink sink) {
+    /** 카드가 가리키는 브라우저의 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. */
+    public void open(Long browserId, BrowserKey browserKey, UUID card, Target target, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
-            browserId, userId, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
+            browserId, browserKey, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
+            new BrowserScreenHold(owners, browserKey), background);
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
         }
         try {
-            session.start(target, url, timeout.get(), tabInterval, HEARTBEAT);
+            session.start(target, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
             String error = ex.getClass().getSimpleName();
             log.warn("browser screen could not attach id={} error={}", browserId, error);
@@ -96,38 +96,24 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
-    /** 요청자의 열린 화면에만 입력을 보낸다. 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다. */
-    public void input(Long userId, BrowserScreenInput input) {
-        screens.values().stream()
-            .filter(session -> session.userId().equals(userId) && !session.closed())
+    /**
+     * 그 사용자가 그 카드로 연 화면에만 입력을 보낸다. 다른 카드로 다시 열었거나 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다.
+     *
+     * @return 입력을 받은 화면의 브라우저
+     */
+    public BrowserKey input(Long userId, UUID card, BrowserScreenInput input) {
+        BrowserScreenSession open = screens.values().stream()
+            .filter(session -> session.browserKey().userId().equals(userId) && session.card().equals(card) && !session.closed())
             .findFirst()
-            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no open browser screen"))
-            .input(input);
-    }
-
-
-    /** 사람 차지를 놓기 전에 확인한다. 기다리는 동안 다시 연 화면도 이 사용자의 새 입력을 받지 않는다. */
-    public void giveBack(Long userId, Runnable release) {
-        if (!returning.add(userId)) {
-            throw new ApiException(ErrorCode.BROWSER_BUSY, "브라우저를 돌려주는 중이에요. 잠시 기다려 주세요.");
-        }
-        try {
-            awaitInputs(userId, true);
-            release.run();
-        } finally {
-            returning.remove(userId);
-        }
+            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no open browser screen"));
+        open.input(input);
+        return open.browserKey();
     }
 
 
     /** 주인 변경 뒤 조작을 시작하기 전에 부른다. 줄의 잠금 밖에서 확인한다. */
-    public void awaitInputs(Long userId) {
-        awaitInputs(userId, false);
-    }
-
-
-    private void awaitInputs(Long userId, boolean givingBack) {
-        screens.values().stream().filter(session -> session.userId().equals(userId)).forEach(session -> session.awaitInputs(givingBack));
+    public void awaitInputs(BrowserKey browserKey) {
+        screens.values().stream().filter(session -> session.browserKey().equals(browserKey)).forEach(BrowserScreenSession::awaitInputs);
     }
 
 
@@ -135,7 +121,7 @@ public class BrowserScreens implements AutoCloseable {
         BrowserScreenSession session = screens.get(browserId);
         if (session != null) {
             if (taking) {
-                session.awaitInputs(false);
+                session.awaitInputs();
             } else {
                 session.updateClaim(false);
             }

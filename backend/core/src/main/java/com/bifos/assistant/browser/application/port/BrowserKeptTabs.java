@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.port;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import java.time.Instant;
@@ -15,16 +16,16 @@ public interface BrowserKeptTabs {
     /**
      * 그 탭을 가리키는 열린 넘기기나 살아 있는 사람 기다림이 있는가.
      *
-     * @param userId 브라우저 주인
+     * @param browserKey 브라우저를 쓰는 일
      * @param tab CDP target id
      * @param since 그 브라우저가 이번에 켜진 시각. 그 전에 생긴 넘기기의 탭은 이미 없으므로 세지 않는다
      */
-    boolean kept(long userId, String tab, Instant since);
+    boolean kept(BrowserKey browserKey, String tab, Instant since);
 
 
     /** 이어 가도록 넘긴 범위를 알 수 있으면 그 범위의 구매 탭과 다른 지킬 탭을 구분한다. */
-    default BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
-        return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
+    default BrowserTabProtection protection(BrowserKey browserKey, String tab, Instant since, BrowserTabScope scope) {
+        return kept(browserKey, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
     }
 
 
@@ -34,5 +35,5 @@ public interface BrowserKeptTabs {
      *
      * @throws RuntimeException 읽지 못했다. 부르는 쪽은 서비스에 보내지 않고 접근을 막는다
      */
-    Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope);
+    Set<String> keptTabs(BrowserKey browserKey, Instant since, BrowserTabScope scope);
 }

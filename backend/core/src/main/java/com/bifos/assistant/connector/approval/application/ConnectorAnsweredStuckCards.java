@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -61,7 +62,7 @@ public class ConnectorAnsweredStuckCards implements AnsweredStuckCards {
                 }).orElse(false)));
             if (closed) {
                 // 카드가 닫혀 사람 차지가 풀렸다. 차례 줄이 마지막 판정을 다시 읽게 한다
-                events.publishEvent(new BrowserOwnerChanged(caller.userId()));
+                events.publishEvent(new BrowserOwnerChanged(BrowserTurnKeys.browser(caller)));
             }
         } catch (RuntimeException ex) {
             log.warn("대화로 답한 멈춤 카드를 닫지 못했다 kind={}", ex.getClass().getSimpleName());

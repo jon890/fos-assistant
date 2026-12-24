@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -38,6 +39,7 @@ public class PaymentHandoffReminders {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
     private final HandoffOpenings openings;
     private final PaymentHandoffProperties properties;
     private final PlatformTransactionManager transactionManager;
@@ -86,7 +88,7 @@ public class PaymentHandoffReminders {
         }
         Duration elapsed = Duration.between(from, now);
         if (flow.kind() == PaymentKind.LAST_CHOICE && !flow.opened() && (!now.isBefore(open.getLast().handoff().at().plus(properties.deferAfter()))
-            || browsers.findByUserId(first.userId()).filter(browser -> browser.status() == UserBrowserStatus.RUNNING
+            || browsers.find(keys.of(open.getLast())).filter(browser -> browser.status() == UserBrowserStatus.RUNNING
                 && browser.startedAt() != null && !browser.startedAt().isAfter(open.getLast().handoff().at())).isEmpty())
             || flow.kind() == PaymentKind.ORDER_SHEET && elapsed.compareTo(properties.deferAfter()) >= 0) {
             flows.defer(locked, now);
@@ -98,7 +100,7 @@ public class PaymentHandoffReminders {
         }
         // 일정이 몇 분 멈췄다 돌아도 알림은 한 번만 낸다
         first.markPaymentReminded(due);
-        openings.renotify(open.getLast(), HandoffNotice.of(REMINDER).evenWhenWatching());
+        openings.renotify(open.getLast(), HandoffNotice.of(REMINDER));
         log.info("결제 넘기기를 다시 알림 userId={} rootId={} count={}", first.userId(), rootId, due);
     }
 }

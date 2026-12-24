@@ -18,34 +18,11 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/browser
-    post:
-      tags:
-      - browser
-      operationId: create_7
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BrowserView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser
     delete:
       tags:
       - browser
       operationId: delete_1
+      description: 모든 사이트에서 로그아웃한다. 요청자의 모든 브라우저를 끄고 프로필을 지운다. 저장한 로그인은 남는다. 구매를 제출하는 중이거나 결제 인증을 기다리면 BROWSER_APPROVAL_RUNNING 으로 거절하고 어느 브라우저도 끄지 않는다.
       responses:
         '204':
           description: 본문 없이 처리했다
@@ -92,34 +69,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/browser/agent-control
-  /api/v1/browser/give-back:
-    post:
-      tags:
-      - browser
-      operationId: giveBack
-      description: 사람이 쥔 브라우저를 비서에게 돌려준다. 사람이 가져가서 멈춘 일과 열린 브라우저 넘기기 카드의 일이 서버에서 이어 간다. handoffId 를 주면
-        그 카드(오래된 카드여도)의 일을 이어 간다.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GiveBackRequest'
-      responses:
-        '204':
-          description: 본문 없이 처리했다
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser/give-back
   /api/v1/browser/saved-logins:
     get:
       tags:
@@ -210,12 +159,15 @@ paths:
       tags:
       - browser
       operationId: screen
+      description: 열린 넘기기 카드가 가리키는 브라우저 화면을 연다. 남의 카드, 닫힌 카드이거나 카드를 띄운 뒤 브라우저가 꺼졌으면 BROWSER_SCREEN_CLOSED 다. 꺼진 브라우저를 새로 켜지 않는다.
       parameters:
-      - name: url
+      - name: handoffId
         in: query
-        required: false
+        required: true
+        description: 화면을 넘긴 카드의 번호다
         schema:
           type: string
+          format: uuid
       responses:
         '200':
           description: OK
@@ -254,6 +206,15 @@ paths:
       tags:
       - browser
       operationId: input
+      description: 요청자가 그 카드로 연 화면에 입력 하나를 보낸다. 그 카드로 연 화면이 없으면 BROWSER_SCREEN_CLOSED 다.
+      parameters:
+      - name: handoffId
+        in: query
+        required: true
+        description: 화면을 넘긴 카드의 번호다
+        schema:
+          type: string
+          format: uuid
       requestBody:
         content:
           application/json:
@@ -276,82 +237,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/browser/screen/input
-  /api/v1/browser/start:
-    post:
-      tags:
-      - browser
-      operationId: start_2
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BrowserView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser/start
-  /api/v1/browser/stop:
-    post:
-      tags:
-      - browser
-      operationId: stop_3
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BrowserView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser/stop
-  /api/v1/browser/takeover:
-    post:
-      tags:
-      - browser
-      operationId: takeOver
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TakeoverRequest'
-      responses:
-        '204':
-          description: 본문 없이 처리했다
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 브라우저 요청을 처리할 수 없다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/browser/takeover
 components:
   schemas:
     AgentControlRequest:
@@ -373,40 +258,22 @@ components:
       type: object
       required:
       - enabled
-      - lastError
-      - startedAt
-      - lastActiveAt
       properties:
         enabled:
           type: boolean
         exists:
           type: boolean
-        status:
-          $ref: '#/components/schemas/UserBrowserStatus'
-        lastError:
-          type: string
-          nullable: true
-        startedAt:
-          type: string
-          nullable: true
-          format: date-time
-        lastActiveAt:
-          type: string
-          nullable: true
-          format: date-time
+          description: 로그아웃할 브라우저가 있는가. 일이 쓰는 브라우저나 남은 프로필이 하나라도 있으면 참이다
         idleTimeoutSeconds:
           type: integer
           format: int64
         agentControl:
           $ref: '#/components/schemas/AgentControlView'
-        owner:
-          $ref: '#/components/schemas/BrowserOwnerView'
     BrowserOwnerView:
       type: object
-      description: 브라우저를 지금 누가 조작하는지다. 화면 위 띠가 그린다(docs/features/browser/browser-lock/design.md 의 "PR2 화면과 API")
+      description: 브라우저를 지금 누가 조작하는지다. 화면 위 띠가 그린다(docs/features/browser/browser-per-subtask/design.md 의 "로그인과 화면")
       required:
       - owner
-      - human
       - work
       - more
       properties:
@@ -417,24 +284,17 @@ components:
           - APPROVED
           - HUMAN
           - NONE
-          description: AGENT 는 비서 일이나 가져올 수 있는 승인한 실행, APPROVED 는 가져오기를 막는 승인한 실행, HUMAN 은 사람, NONE 은 아무도 쓰지 않음이다. 사람만 원격 화면으로 입력한다
-        human:
-          type: string
-          nullable: true
-          enum:
-          - TAKEN
-          - HANDED
-          description: 사람 차지의 종류다. TAKEN 은 "직접 할게요" 로 가져온 차례, HANDED 는 비서가 넘기기 카드로 부탁해 맡긴 차례다. 사람 차지가 아니면 null 이다
+          description: AGENT 는 비서 일, APPROVED 는 승인한 실행, HUMAN 은 카드로 넘겨받은 사람, NONE 은 아무도 쓰지 않음이다. 사람만 원격 화면으로 입력한다
         work:
           $ref: '#/components/schemas/BrowserOwnerWork'
         more:
           type: integer
           format: int32
-          description: HANDED 일 때 띠에 보이는 카드 말고 사람 차지를 만드는 부탁 카드의 수다. 그 밖에는 0 이다
+          description: HUMAN 일 때 띠에 보이는 카드 말고 사람 차지를 만드는 부탁 카드의 수다. 그 밖에는 0 이다
     BrowserOwnerWork:
       type: object
       nullable: true
-      description: 띠에 보이는 일이다. AGENT, APPROVED, HANDED 에서만 있고 이름을 찾지 못하면 null 이다
+      description: 띠에 보이는 일이다. AGENT, APPROVED, HUMAN 에서만 있고 이름을 찾지 못하면 null 이다
       required:
       - label
       - conversationId
@@ -452,27 +312,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: HANDED 일 때 띠의 "다 했어요" 가 마칠 카드다. 그 밖에는 null 이다
-    UserBrowserStatus:
-      type: string
-      enum:
-      - STOPPED
-      - STARTING
-      - RUNNING
-      - STOPPING
-      - FAILED
-    TakeoverRequest:
-      type: object
-      properties:
-        conversationId:
-          type: string
-    GiveBackRequest:
-      type: object
-      properties:
-        handoffId:
-          type: string
-          format: uuid
-          description: 멈춘 일의 카드에서 눌렀으면 그 넘기기 번호
+          description: HUMAN 일 때 띠의 "다 했어요" 가 마칠 카드다. 그 밖에는 null 이다
     Deleted:
       type: object
       required:

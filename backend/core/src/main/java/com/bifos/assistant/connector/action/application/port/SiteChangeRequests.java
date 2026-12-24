@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application.port;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -29,8 +30,8 @@ public interface SiteChangeRequests {
     Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect);
 
 
-    /** 같은 사이트에 자동으로 로그인한 뒤 멈춘 작업을 깨운다. */
-    void loggedIn(CurrentUser user, String site);
+    /** 그 브라우저에서 사이트에 자동으로 로그인한 뒤, 같은 브라우저의 같은 사이트 로그인을 기다리던 작업을 깨운다. */
+    void loggedIn(CurrentUser user, BrowserKey browserKey, String site);
 
 
     /** 새 카드 전이를 쓸 화면 계약이 준비됐는가. */

@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 39.7.0
+  version: 40.0.0
   description: |
+    40.0.0 은 일마다 브라우저를 따로 쓰게 하면서 원격 화면을 카드로만 연다. `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 은 `handoffId` 를 반드시 받고 `url` 을 받지 않는다. 브라우저를 만들고 켜고 끄고 가져오고 돌려주는 경로(`POST /api/v1/browser`, `/start`, `/stop`, `/takeover`, `/give-back`)를 없앴다. 브라우저 상태에서 한 대의 상태 칸과 주인을 빼고, 화면의 주인 사건에서 `human` 을 뺐다. 브라우저 대기 줄은 앞에 선 수만 보이고 까닭과 대화 번호를 뺐다. 넘기기를 닫은 답에서 `CONTINUE` 와 `siteName` 을, 대화 사건에서 `browser_human`, `browser_held` 와 `detailConversationId` 를 뺐다. 로그인 카드 상태의 안내 `elsewhere` 는 더 나오지 않는다.
     39.7.0 은 알림을 기기로 보내지 않는 조용한 시간(켜짐, 시작, 끝)을 사용자마다 읽고 정하는 `/api/v1/push/settings` 의 GET 과 PUT 을 더한다. 켤 때 시작과 끝이 같으면 VALIDATION_FAILED 로 거절한다.
     39.6.0 은 에이전트의 연결과 연결을 붙인 에이전트 응답에 없앤 플러그인인지 알리는 `removed` 칸을 더한다. 참이면 쓸 수 없고 떼거나 해제할 수만 있다.
     39.5.0 은 배포 뒤 확인이 돌 모델의 범주와 단계를 읽고 정하고 비우는 `/api/v1/admin/quality/check-model` 을 더하고, 확인 응답에 고정한 모델 `model` 과 기능마다 실제로 돈 모델 `servedModels` 를 더했다. 기능 결과의 상태에 건너뜀 `SKIPPED` 를 더했다.
@@ -394,8 +395,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1agent-control'
-  /api/v1/browser/give-back:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1give-back'
   /api/v1/browser/saved-logins:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1saved-logins'
   /api/v1/browser/saved-logins/{site}:
@@ -404,12 +403,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
-  /api/v1/browser/start:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1start'
-  /api/v1/browser/stop:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1stop'
-  /api/v1/browser/takeover:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:
     $ref: './memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses'
   /api/v1/chat/conversations/{conversationId}/memory-uses/reactions:

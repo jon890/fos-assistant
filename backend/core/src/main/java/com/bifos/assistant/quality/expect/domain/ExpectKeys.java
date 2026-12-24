@@ -105,8 +105,6 @@ public final class ExpectKeys {
      * 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨, {@code merged} 는 누른 요령이 보관되고 합칠 곳의 본문이 합친 글이다.
      */
     public static final ExpectKey<String> TASK_KNOWLEDGE = add(ExpectKey.word("taskKnowledge"));
-    /** 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). */
-    public static final ExpectKey<String> BROWSER_OWNER = add(ExpectKey.word("browserOwner"));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */
     public static final ExpectKey<Boolean> HANDOFF_CLOSED = add(ExpectKey.flag("handoffClosed"));
     /**

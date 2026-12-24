@@ -301,8 +301,8 @@ public class ConnectorActionService implements ConnectionApprovals {
             }
         }
         // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다 (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
-        if (approvalBrowser.require(user, actionId) && grant == null && !conversationGrant) {
-            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId, stored, null, false));
+        if (approvalBrowser.require(user, actionId)) {
+            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId, stored, grant, conversationGrant));
         }
         return approveNow(user, actionId, stored, grant, conversationGrant);
     }

@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 사용자 브라우저가 자원(프로세스 수, 메모리)이 모자란 신호를 사용자마다 센다(docs/features/browser/user-browser/flow.md 의 「되살리기 상한」).
+ * 사용자 브라우저가 자원(프로세스 수, 메모리)이 모자란 신호를 브라우저마다 센다(docs/features/browser/user-browser/flow.md 의 「되살리기 상한」).
  *
  * <p>신호는 되살리기, 탭 렌더러 종료, 연결이 곧바로 끊긴 도구 호출이다. 2026-12-08 운영에서 한 브라우저가 49분 동안 13번 되살려졌고, 그때마다 복원된 탭이
  * 다시 한도를 채워 같은 실패가 되풀이됐다. 그래서 짧은 시간에 신호가 쌓이면 그 사용자의 되살리기를 {@link #PAUSE} 동안 멈춘다.
@@ -48,12 +48,12 @@ public class BrowserStrain {
     }
 
 
-    private final Map<Long, Signals> users = new ConcurrentHashMap<>();
+    private final Map<BrowserKey, Signals> users = new ConcurrentHashMap<>();
 
 
     /** 지금 그 사용자의 브라우저를 되살려도 되는가. 상한에 걸리면 그때부터 {@link #PAUSE} 동안 멈춘다. */
-    public Optional<Refusal> revivalRefusal(Long userId, Instant now) {
-        Signals signals = users.get(userId);
+    public Optional<Refusal> revivalRefusal(BrowserKey browserKey, Instant now) {
+        Signals signals = users.get(browserKey);
         return signals == null ? Optional.empty() : signals.refusal(now, true);
     }
 
@@ -62,32 +62,32 @@ public class BrowserStrain {
      * 서비스가 거듭 죽어 끝난 브라우저를 다시 켜도 되는가. 그 끝남을 이미 되살리기 한 번으로 적었으므로 앞 되살리기와의 간격은 보지 않고 멈춘
      * 동안과 상한만 본다.
      */
-    public Optional<Refusal> limitRefusal(Long userId, Instant now) {
-        Signals signals = users.get(userId);
+    public Optional<Refusal> limitRefusal(BrowserKey browserKey, Instant now) {
+        Signals signals = users.get(browserKey);
         return signals == null ? Optional.empty() : signals.refusal(now, false);
     }
 
 
     /** 되살리기를 시작했다. */
-    public void revived(Long userId, Instant now) {
-        signals(userId).revived(now);
+    public void revived(BrowserKey browserKey, Instant now) {
+        signals(browserKey).revived(now);
     }
 
 
     /** 도구가 그 탭 렌더러 종료로 끝났다. 탭 종료가 연달아 났으면 참이다. */
-    public boolean crashed(Long userId, Instant now) {
-        return signals(userId).crashed(now);
+    public boolean crashed(BrowserKey browserKey, Instant now) {
+        return signals(browserKey).crashed(now);
     }
 
 
     /** 도구가 연결을 붙이지 못했거나 연결이 곧바로 끊겨 끝났다. */
-    public void dropped(Long userId, Instant now) {
-        signals(userId).dropped(now);
+    public void dropped(BrowserKey browserKey, Instant now) {
+        signals(browserKey).dropped(now);
     }
 
 
-    private Signals signals(Long userId) {
-        return users.computeIfAbsent(userId, ignored -> new Signals());
+    private Signals signals(BrowserKey browserKey) {
+        return users.computeIfAbsent(browserKey, ignored -> new Signals());
     }
 
 

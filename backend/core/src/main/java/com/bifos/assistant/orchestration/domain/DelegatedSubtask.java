@@ -190,6 +190,11 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "login_expired_subtask_id", updatable = false)
     private Long loginExpiredSubtaskId;
 
+    /** 이 일이 사이트마다 자동 로그인을 어디까지 했는지다. {@code WorkLoginRepository} 만 쓰고 읽는다. 테스트 스키마가 엔티티로 만들어져 매핑한다. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "browser_logins", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String browserLogins;
+
     /** 로그인 기다림을 만든 넘기기와 실행이다. 같은 사이트의 새 로그인과 만료 전이가 최신 기다림만 고른다. */
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "login_wait_handoff_id", updatable = false, columnDefinition = "BINARY(16)")

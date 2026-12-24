@@ -1,12 +1,11 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.login.application.WorkLogins;
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
-import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
@@ -66,7 +65,7 @@ public class SimpleAuths {
     private final SimpleAuthScreens screens;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
-    private final BrowserHumanHold humans;
+    private final WorkLogins works;
     private final Clock clock;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
@@ -99,6 +98,8 @@ public class SimpleAuths {
         private SimpleAuthValues pending;
         private boolean usedSaved;
         private Long workLogId;
+        /** 이 일이 쓴 자동 요청 기회다. 사람이 누른 요청이면 null 이다. */
+        private WorkLogins.Attempt attempt;
         private String notice;
 
 
@@ -132,8 +133,8 @@ public class SimpleAuths {
             throw closedCard();
         }
         Entry entry = entries.get(key);
-        if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
-            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isPresent(), null);
+        if (entry == null || !Objects.equals(entry.browserKey, browserKey)) {
+            return SimpleAuthAsks.form(site, plan, null, true, saved(browserKey.userId(), site, plan), null);
         }
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 마지막으로 알던 단계를 돌려준다
@@ -160,12 +161,18 @@ public class SimpleAuths {
      * 없으면 {@code VALIDATION_FAILED}
      */
     public SimpleAuthCardState submit(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId) {
+        return submit(browserKey, key, site, plan, stuckTab, values, executionId, null);
+    }
+
+
+    private SimpleAuthCardState submit(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId,
+        WorkLogins.Attempt attempt) {
         try {
             if (closed.containsKey(key)) {
                 throw closedCard();
             }
             Entry entry = entries.computeIfAbsent(key, ignored -> new Entry(browserKey, site, plan, clock.instant()));
-            if (!Objects.equals(entry.userId, browserKey.userId()) || !entry.lock.tryLock()) {
+            if (!Objects.equals(entry.browserKey, browserKey) || !entry.lock.tryLock()) {
                 throw BrowserLogins.busy();
             }
             try {
@@ -185,7 +192,12 @@ public class SimpleAuths {
                 if (entry.step != Step.FORM) {
                     return state(entry);
                 }
-                return request(entry, stuckTab, values, executionId);
+                SimpleAuthCardState state = request(entry, stuckTab, values, executionId);
+                if (entry.step == Step.APPROVAL) {
+                    // 끝은 휴대폰 승인을 본 뒤에 적는다
+                    entry.attempt = attempt;
+                }
+                return state;
             } finally {
                 entry.lock.unlock();
             }
@@ -201,15 +213,23 @@ public class SimpleAuths {
      * @return 요청했으면 참. 카드는 승인 기다림으로 뜬다
      */
     public boolean auto(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
-        if (identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isEmpty()) {
+        if (!saved(browserKey.userId(), site, plan)) {
             return false;
         }
+        Optional<WorkLogins.Attempt> attempt = works.beginSimpleAuth(browserKey, site);
+        if (attempt.isEmpty()) {
+            return false;
+        }
+        boolean requested = false;
         try {
-            return submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId).step() == Step.APPROVAL;
+            requested = submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId, attempt.get()).step() == Step.APPROVAL;
         } catch (RuntimeException ex) {
             log.warn("saved identity auto request failed kind={}", ex.getClass().getSimpleName());
-            return false;
         }
+        if (!requested) {
+            works.finish(attempt.get(), false);
+        }
+        return requested;
     }
 
 
@@ -247,11 +267,10 @@ public class SimpleAuths {
                 open.release().close();
                 return false;
             });
-            // 인증 탭이 로그인 잠금을 쥔 뒤에 시도를 잡는다. 잠금이 있으면 끊기가 거절되므로, 여기서 쓸 수 있는 줄이면 넣는 동안 끊기지 않는다
-            if (usedSaved && tab.isPresent() && !reserved(entry)) {
-                // 꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
+            // 인증 탭이 로그인 잠금을 쥔 뒤에 저장 줄을 다시 본다. 잠금이 있으면 끊기가 거절되므로, 여기서 쓸 수 있는 줄이면 넣는 동안 끊기지 않는다
+            if (usedSaved && tab.isPresent() && !stillSaved(entry)) {
+                // 꺼낸 뒤 줄이 끊겼다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
                 release(entry.browserKey, tab.get(), true);
-                identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
                 entry.missing = null;
                 entry.appMissing = true;
                 entry.savedSeen = false;
@@ -287,12 +306,18 @@ public class SimpleAuths {
     }
 
 
-    /** 저장값을 쓸 시도 한 번을 잡는다. 잡는 쓰기가 실패해도 던지지 않고 못 잡은 것으로 보아, 부른 쪽이 연 인증 탭과 잠금을 정리하게 한다. */
-    private boolean reserved(Entry entry) {
+    /** 이 화면의 호스트에 저장한 본인 정보가 있는가. */
+    private boolean saved(Long userId, String site, SimpleAuthPlan plan) {
+        return identities.target(userId, site).filter(plan.host()::equals).isPresent();
+    }
+
+
+    /** 꺼낸 저장값을 지금 넣어도 되는가. 다시 읽지 못하면 넣지 않아, 부른 쪽이 연 인증 탭과 잠금을 정리하게 한다. */
+    private boolean stillSaved(Entry entry) {
         try {
-            return identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS);
+            return saved(entry.userId, entry.site, entry.plan);
         } catch (RuntimeException ex) {
-            log.warn("saved identity attempt reserve failed kind={}", ex.getClass().getSimpleName());
+            log.warn("saved identity check failed kind={}", ex.getClass().getSimpleName());
             return false;
         }
     }
@@ -308,14 +333,9 @@ public class SimpleAuths {
     }
 
 
-    /** 저장한 본인 정보를 꺼낸다. 이 화면의 호스트에 저장한 줄이고 1시간 상한 안일 때만 푼다. 막았으면 기록을 남긴다. 시도는 넣기 직전에 따로 잡는다. */
+    /** 저장한 본인 정보를 꺼낸다. 이 화면의 호스트에 저장한 줄일 때만 푼다. */
     private Optional<SavedIdentityOpened> openSaved(Entry entry, Long executionId) {
-        Optional<SavedIdentityTarget> target = identities.target(entry.userId, entry.site);
-        if (target.isEmpty() || !target.get().loginHost().equals(entry.plan.host())) {
-            return Optional.empty();
-        }
-        if (target.get().recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS) {
-            identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
+        if (!saved(entry.userId, entry.site, entry.plan)) {
             return Optional.empty();
         }
         return identities.open(entry.userId, executionId, entry.site);
@@ -376,6 +396,10 @@ public class SimpleAuths {
 
     /** 저장값을 쓴 요청의 끝을 기록한다. 기록이 실패해도 인증 탭 정리와 잠금 놓기가 이어지게 던지지 않는다. */
     private void recordEnd(Entry entry, boolean done) {
+        if (entry.attempt != null) {
+            works.finish(entry.attempt, done);
+            entry.attempt = null;
+        }
         if (!entry.usedSaved) {
             return;
         }
@@ -437,7 +461,7 @@ public class SimpleAuths {
     }
 
 
-    /** 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 브라우저 점검 간격으로 돈다. */
+    /** 승인 기다림이 5분을 넘은 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 브라우저 점검 간격으로 돈다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant now = clock.instant();
@@ -460,37 +484,15 @@ public class SimpleAuths {
     }
 
 
-    /** 승인을 더 기다리지 않을 기록인가. 5분이 지났거나, 사람이 브라우저를 직접 쥐었다. */
+    /** 승인을 더 기다리지 않을 기록인가. */
     private boolean lapsed(Entry entry, Instant now) {
-        return entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now) || humans.held(entry.userId);
-    }
-
-
-    /**
-     * 사람이 브라우저를 가져갔으면 그 사용자의 승인 기다림을 바로 끝낸다. 넣어 둔 값이 사람이 보는 화면에 남지 않게 칸을 비우고 인증 탭을 닫는다. 요청이 잠금을
-     * 쥔 기록은 건너뛰고, 다음 카드 읽기나 주기 점검이 끝낸다(rule-68).
-     */
-    @EventListener
-    public void onOwnerChanged(BrowserOwnerChanged event) {
-        if (entries.values().stream().noneMatch(entry -> Objects.equals(entry.userId, event.userId()) && entry.step == Step.APPROVAL)
-            || !humans.held(event.userId())) {
-            return;
-        }
-        entries.values().stream().filter(entry -> Objects.equals(entry.userId, event.userId()) && entry.lock.tryLock()).forEach(entry -> {
-            try {
-                if (entry.step == Step.APPROVAL) {
-                    expire(entry);
-                }
-            } finally {
-                entry.lock.unlock();
-            }
-        });
+        return entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now);
     }
 
 
     /** 사람이 이 카드에서 마지막으로 제출한 시각이다. */
     public Optional<Instant> humanActivityAt(BrowserKey browserKey, UUID key) {
-        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, browserKey.userId())).map(entry -> entry.humanActivityAt);
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.browserKey, browserKey)).map(entry -> entry.humanActivityAt);
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.orchestration.domain.Handoff;
@@ -250,7 +251,7 @@ public class SubtaskRunner {
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
         String answer = asks.grandchildInput(subtask, row);
-        return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
+        return browserTurns.takeBlocked(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())))
             ? BROWSER_TURN_RESUME + "\n\n" + answer
             : answer;
     }
@@ -275,7 +276,7 @@ public class SubtaskRunner {
             return String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList());
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
-        boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
+        boolean browserTurn = browserTurns.takeBlocked(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())));
         List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since)));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
@@ -289,8 +290,7 @@ public class SubtaskRunner {
                 : GRANDCHILD_FAILED.formatted(name, DelegationFailureText.of(resumed.errorCode())) + excerpt);
         }
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
-        String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
-        return browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume);
+        return input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
     }
 
 

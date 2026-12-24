@@ -90,7 +90,7 @@ class LoginReads {
      * 탭만 읽는다. 서비스도 전용 창인지와 용도가 다르면 거절한다.
      */
     String purpose(BrowserKey browserKey, String tab, String caller) {
-        return BrowserScreenLink.LOGIN.equals(caller) && loginHold.guarded(browserKey.userId()).contains(tab) ? "login" : "work";
+        return BrowserScreenLink.LOGIN.equals(caller) && loginHold.guarded(browserKey).contains(tab) ? "login" : "work";
     }
 
 

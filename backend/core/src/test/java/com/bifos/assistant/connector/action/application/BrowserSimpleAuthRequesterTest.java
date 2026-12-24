@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;

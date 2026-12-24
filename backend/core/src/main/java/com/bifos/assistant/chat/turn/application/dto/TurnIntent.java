@@ -185,9 +185,10 @@ public sealed interface TurnIntent {
      * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서와
      * 「이어서 할 일」 절을 받는지, 질문을 올린 일의 결과 답이 예약 작업의 지시를 받는지에만 쓴다
      * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도 보기만 한다. 사용자가 단추로 다시 전하면 거짓이다
+     * @param browserFrom 이 답이 이어 쓸 브라우저를 쓰던 실행. 새 브라우저를 쓰면 null 이다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
-        boolean fromUnattendedWork, boolean viewOnly)
+        boolean fromUnattendedWork, boolean viewOnly, Long browserFrom)
         implements
             TurnIntent {
         public DelegationResults {
@@ -196,13 +197,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false, true, false);
+            this(attempt, retry, items, fromUnattended, false, true, false, null);
         }
 
 
         /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false, true, false);
+            this(attempt, retry, items, false, false, true, false, null);
         }
     }
 

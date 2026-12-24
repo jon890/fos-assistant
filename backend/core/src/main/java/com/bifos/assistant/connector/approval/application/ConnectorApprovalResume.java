@@ -72,7 +72,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     static final String NONE = ToolFailureText.askUser("이 대화에 이어 갈 승인이 없다. 승인이 이미 끝났거나 이어 갈 수 있는 시간이 지났다."
         + " 사용자가 여전히 원하면 처음처럼 준비해 새 승인을 받는다.").text();
     static final String NOT_YET = ToolFailureText.askUser("사용자가 아직 넘기기 카드의 「다 했어요」를 누르지 않았다. 입력창의 답으로는 이어 가지 않는다. 사용자에게 카드의 「화면 열기」 로 마친 뒤 카드의 「다 했어요」를 눌러 달라고 하고, 누른 뒤 다시 부른다.").text();
-    static final String HELD = ToolFailureText.askUser("사용자가 브라우저 화면을 직접 쓰고 있어 이어 가지 않았다. 사용자가 「돌려주기」를 누르고 넘기기 카드의 「다 했어요」를 누른 뒤 다시 부른다.").text();
     /** 끝낸 줄의 결과를 뒤에 붙일 때 쓰는 앞글이다. 뒤에 붙는 복구 안내(ADR-092)는 끝 줄 규칙의 대상이 아니다(docs/features/agent/tool-fallback/design.md 의 DECISION2). */
     static final String ENDED_LEAD = "이어 가지 못하고 승인을 끝냈다. 다시 하려면 처음처럼 준비해 새 승인을 받는다.";
     static final String ENDED = ToolFailureText.askUser(ENDED_LEAD).text();
@@ -184,7 +183,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             return "이 카드로는 주문서 준비를 이어 갈 수 없어요. 새 카드에서 다시 준비해 주세요.";
         }
         if (!waiting.expiresAt().isAfter(clock.instant())
-            || !browsers.runningSince(user.id(), waiting.waiting().since())) {
+            || !browsers.runningSince(waiting, waiting.waiting().since())) {
             // 수명이 다했거나 남긴 탭이 있던 브라우저가 꺼졌다. 표식과 승인을 함께 끝낸다(spec REQ9).
             return ended(user, conversationId, actionId);
         }
@@ -201,9 +200,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         if (!agent && (waiting.handoff() == null || waiting.handoff().closedAt() == null)
             || agent && stuckOpen(waiting) && !repliedSince(user.id(), conversationId, waiting.handoff().at())) {
             return agent ? NOT_ANSWERED : NOT_YET;
-        }
-        if (browsers.taken(user.id())) {
-            return HELD;
         }
         Prepared prepared;
         try {
@@ -255,11 +251,8 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         }
         ConnectorAction waiting = found.get();
         Long conversationId = waiting.conversationId();
-        if (waiting.handoff().tab() == null || !waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
+        if (waiting.handoff().tab() == null || !waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(waiting, waiting.waiting().since())) {
             return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
-        }
-        if (browsers.taken(userId)) {
-            return ReloggedResume.KEPT;
         }
         Prepared prepared;
         try {
@@ -326,8 +319,8 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             || stoppedSubtasks.stopped(action)) {
             return Optional.empty();
         }
-        if (browsers.screenPassedSince(user.id(), action.waiting().since())) {
-            bodies.fail(action, "screen_passed", "그사이 다른 작업이 브라우저 화면을 썼어요. 주문서를 다시 준비해 주세요.", now);
+        if (browsers.screenPassedSince(action, action.waiting().since())) {
+            bodies.fail(action, "screen_passed", "그사이 브라우저를 새로 켰어요. 주문서를 다시 준비해 주세요.", now);
             workLogs.settleApproved(action);
             settled(action, now, !relogged);
             return Optional.of(Started.SCREEN_PASSED);
@@ -402,7 +395,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         for (ConnectorAction candidate : actions.findByStatus(ActionStatus.WAITING)) {
             try {
                 boolean stale = !candidate.expiresAt().isAfter(now)
-                    || !browsers.runningSince(candidate.userId(), candidate.waiting().since());
+                    || !browsers.runningSince(candidate, candidate.waiting().since());
                 if (stale && endLocked(candidate.userId(), candidate.publicId(), now, true, true)) {
                     ended++;
                 }

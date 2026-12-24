@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -219,13 +220,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    String turnKey = BrowserTurnKeys.subtask(subtaskId);
-                    if (browserTurns.blocked(userId, turnKey)) {
+                    BrowserKey turnKey = new BrowserKey(userId, BrowserTurnKeys.subtask(subtaskId));
+                    if (browserTurns.blocked(turnKey)) {
                         // 브라우저 차례에 막힌 뒤 통과한 호출이 없다. 막는 글을 결과로 쓰지 않고 차례를 기다린다. 마무리하는 사이 차례가 왔으면 바로 다시 줄 선다
                         if (subtasks.waitBrowser(subtaskId, subtask.updatedAt(), now) == 1 && grandchildResume) {
                             subtaskExecutions.markBrowserWait(current.id(), now);
                         }
-                        if (browserTurns.usable(userId, turnKey)) {
+                        if (browserTurns.usable(turnKey)) {
                             subtasks.resumeBrowserWait(subtaskId, now);
                         }
                         return false;

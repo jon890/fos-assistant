@@ -19,21 +19,17 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 저장한 로그인 한 줄의 사용 기록이다({@code browser_saved_login.history}, docs/features/browser/in-chat-login/design.md 의 「PR2 사용 기록」).
  *
- * <p>모양은 {@code {"days": [...], "attempts": [...]}} 다. {@code days} 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
+ * <p>모양은 {@code {"days": [...]}} 다. 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
  * 그래서 항목 수는 하루에 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.
- * 날짜별 묶음은 자르지 않고 사용자를 지울 때까지 남긴다. 꺼내기마다의 줄은 작업 기록이 갖는다(ADR-20261203 / work-log). {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
- * 더한다({@link #attempt}). 1시간이 지난 것은 뺀다.
+ * 날짜별 묶음은 자르지 않고 사용자를 지울 때까지 남긴다. 꺼내기마다의 줄은 작업 기록이 갖는다(ADR-20261203 / work-log).
  *
  * <p>아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다. 바꾸는 메서드는 새 값을 돌려준다.
  */
 public final class SavedLoginHistory {
 
-    /** 시도 시각을 남기는 기간이다. */
-    public static final Duration ATTEMPT_WINDOW = Duration.ofHours(1);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final List<Day> days;
-    private final List<Instant> attempts;
 
 
     /**
@@ -60,21 +56,20 @@ public final class SavedLoginHistory {
     }
 
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸지 않는다. */
-    private record Stored(List<StoredDay> days, List<String> attempts) {
+    private record Stored(List<StoredDay> days) {
     }
 
     private record StoredDay(String day, String kind, String result, int count, String lastAt) {
     }
 
 
-    private SavedLoginHistory(List<Day> days, List<Instant> attempts) {
+    private SavedLoginHistory(List<Day> days) {
         this.days = List.copyOf(days);
-        this.attempts = List.copyOf(attempts);
     }
 
 
     public static SavedLoginHistory empty() {
-        return new SavedLoginHistory(List.of(), List.of());
+        return new SavedLoginHistory(List.of());
     }
 
 
@@ -93,15 +88,11 @@ public final class SavedLoginHistory {
         for (StoredDay item : Optional.ofNullable(stored.days()).orElse(List.of())) {
             readDay(item).ifPresent(days::add);
         }
-        List<Instant> attempts = new ArrayList<>();
-        for (String at : Optional.ofNullable(stored.attempts()).orElse(List.of())) {
-            readInstant(at).ifPresent(attempts::add);
-        }
-        return new SavedLoginHistory(days, attempts);
+        return new SavedLoginHistory(days);
     }
 
 
-    /** 사건 하나를 더하고 1시간이 지난 시도를 뺀다. */
+    /** 사건 하나를 더한다. */
     public SavedLoginHistory add(SavedLoginEvent kind, SavedLoginReason result, Instant now) {
         LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
         List<Day> next = new ArrayList<>();
@@ -118,34 +109,12 @@ public final class SavedLoginHistory {
         if (!merged) {
             next.add(new Day(day, kind, result, 1, now));
         }
-        return new SavedLoginHistory(next, attempts).pruned(now);
-    }
-
-
-    /** 실제로 다시 로그인을 시도한 시각을 더하고 1시간이 지난 시도를 뺀다. 상한 판정이 이것만 센다. */
-    public SavedLoginHistory attempt(Instant now) {
-        List<Instant> next = new ArrayList<>(attempts);
-        next.add(now);
-        return new SavedLoginHistory(days, next).pruned(now);
-    }
-
-
-    /** 최근 1시간 안의 시도 수다. */
-    public int recentAttempts(Instant now) {
-        return pruned(now).attempts.size();
-    }
-
-
-    /** 1시간이 지난 시도를 뺀다. 날짜별 묶음은 그대로 둔다. */
-    public SavedLoginHistory pruned(Instant now) {
-        Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
-        List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(days, keptAttempts);
+        return new SavedLoginHistory(next);
     }
 
 
     public boolean isEmpty() {
-        return days.isEmpty() && attempts.isEmpty();
+        return days.isEmpty();
     }
 
 
@@ -177,8 +146,7 @@ public final class SavedLoginHistory {
                 item.count(),
                 item.lastAt().toString()))
             .toList();
-        List<String> storedAttempts = attempts.stream().map(Instant::toString).toList();
-        return JSON.writeValueAsString(new Stored(storedDays, storedAttempts));
+        return JSON.writeValueAsString(new Stored(storedDays));
     }
 
 

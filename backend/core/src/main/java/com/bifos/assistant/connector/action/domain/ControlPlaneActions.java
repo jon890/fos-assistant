@@ -55,11 +55,8 @@ public final class ControlPlaneActions {
      * (docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). MCP 도구 이름이 아니다.
      */
     public static final String BROWSER_SIMPLE_AUTH = "browser_simple_auth";
-    /**
-     * 사람이 「직접 할게요」 로 가져가 멈춘 비서 일의 넘기기다. 통과한 줄에 {@code HUMAN_BROWSER} 넘기기만 적는다(docs/features/browser/browser-lock/design.md
-     * 의 「가져오기와 멈춤」). MCP 도구 이름이 아니다.
-     */
-    public static final String BROWSER_TAKEN = "browser_taken";
+    /** 사람이 화면을 가져가 멈춘 일의 옛 넘기기다. 이제 만들지 않고, 저장된 대화 기록의 이름을 보일 때만 쓴다. */
+    private static final String BROWSER_TAKEN = "browser_taken";
     /** 승인한 결과를 자동 turn 으로 이어 가는 범용 「내 브라우저」 승인 카드의 도구다. 새 브라우저 승인 카드는 여기에 더한다. */
     public static final Set<String> BROWSER_APPROVAL_TOOLS = Set.of(BROWSER_PAGE_ACT);
     /** 이어 가는 상태다. 승인해 실행한 결과이고, 거절과 만료는 알림 줄만 남긴다. */

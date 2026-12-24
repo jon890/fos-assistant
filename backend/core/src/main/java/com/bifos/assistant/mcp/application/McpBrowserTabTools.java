@@ -251,15 +251,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /**
      * 사람에게 넘길 지금 화면의 탭이거나 넘기지 않는 까닭이다. 브라우저에는 화면이 하나뿐이라 지금 화면의 탭을 쓴다. {@code current} 가 아니면 그 탭이 지금
-     * 화면일 때만 준다. 결제 넘기기가 열려 있거나, 다른 일이 차례를 쥐었거나, 지금 화면이 주문서나 결제 인증 화면이면 넘기지 않는다. 결제 화면은 결제 추적이 있는
+     * 화면일 때만 준다. 결제 넘기기가 열려 있거나, 지금 화면이 주문서나 결제 인증 화면이면 넘기지 않는다. 결제 화면은 결제 추적이 있는
      * {@code type: payment} 로 넘겨야 하기 때문이다. 이미 넘겨 사람이 쥔 화면은 읽지 않고 같은 카드를 가리키게 탭만 준다.
      */
     public ScreenTarget screenTarget(McpCaller caller, String requested) {
         if (actPlan.paymentHeld(caller).isPresent()) {
             return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_HELD);
-        }
-        if (access.otherHoldsTurn(caller)) {
-            return ScreenTarget.refused(ScreenTarget.Refusal.OTHER_TURN);
         }
         Optional<String> tab = tabs.current(caller.browserKey()).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
         if (tab.isEmpty()) {

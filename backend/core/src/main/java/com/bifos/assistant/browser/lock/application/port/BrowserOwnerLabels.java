@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application.port;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import java.time.Instant;
@@ -12,7 +13,7 @@ import java.util.Optional;
 public interface BrowserOwnerLabels {
 
     /** 차례 줄을 쥔 열쇠의 일이다. 찾지 못하면 비어 있다. */
-    Optional<BrowserWork> work(Long userId, String holderKey);
+    Optional<BrowserWork> work(BrowserKey browserKey, String holderKey);
 
 
     /**
@@ -21,5 +22,5 @@ public interface BrowserOwnerLabels {
      * @param since 그 브라우저가 이번에 켜진 시각
      * @param humanActiveAt 사람 차지 동안 원격 화면에 마지막으로 입력한 시각. 없으면 {@code null}
      */
-    Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt);
+    Optional<BrowserHandedWork> handed(BrowserKey browserKey, Instant since, Instant humanActiveAt);
 }

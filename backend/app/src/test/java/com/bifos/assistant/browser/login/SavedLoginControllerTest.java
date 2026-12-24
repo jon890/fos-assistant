@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login;
 
-import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;

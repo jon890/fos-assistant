@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -225,8 +226,8 @@ public class LoginCards {
 
 
     /**
-     * 저장한 값으로 넣은 진행에서 같은 칸이 다시 보였을 때 한 번 더 넣을 저장 값을 꺼낸다(스펙 DECISION122). 쓸 수 있는 줄의 최근 1시간 시도가 상한(3번)이면
-     * 꺼내지 않고, 꺼낼 때 시도로 센다. 받은 쪽이 넣은 뒤 바로 지운다.
+     * 저장한 값으로 넣은 진행에서 같은 칸이 다시 보였을 때 한 번 더 넣을 저장 값을 꺼낸다(스펙 DECISION122). 보안문자 입력은 같은 로그인
+     * 과정이라 자동 로그인 기회를 새로 쓰지 않는다. 받은 쪽이 넣은 뒤 바로 지운다.
      */
     Optional<LoginValues> savedRefill(LoginEntry entry, List<String> fields) {
         if (fields.isEmpty() || !savedRefillable(entry)) {
@@ -236,7 +237,6 @@ public class LoginCards {
         if (opened.isEmpty()) {
             return Optional.empty();
         }
-        savedLogins.markAttempt(entry.userId, entry.site);
         try {
             Map<String, byte[]> values = new HashMap<>();
             fields.forEach(field -> values.put(field, ("username".equals(field) ? opened.get().username() : opened.get().password()).clone()));
@@ -247,10 +247,10 @@ public class LoginCards {
     }
 
 
-    /** 그 사이트의 저장 값을 지금 다시 꺼내 넣을 수 있는가. 저장 값이 있고 최근 1시간의 시도가 상한 아래일 때다. 시도를 세지 않는다. */
+    /** 그 사이트의 저장 값을 지금 다시 꺼내 넣을 수 있는가. 틀린 비밀번호로 다시 확인할 상태가 된 줄은 거짓이다. */
     boolean savedRefillable(LoginEntry entry) {
         return savedLogins.available() && savedLogins.target(entry.userId, entry.site)
-            .filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS).isPresent();
+            .filter(SavedLoginTarget::hasValues).isPresent();
     }
 
 

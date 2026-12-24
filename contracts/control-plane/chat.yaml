@@ -3794,31 +3794,17 @@ components:
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
         browserWait:
-          description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 화면이 "돌려주기" 단추를 붙이고, HELD 면 단추 없이 안내 글과 붙잡은 대화의 링크를 보인다. 그 밖에는 null 이다
+          description: 비는 브라우저를 기다리는 줄이면 앞에 선 수다. 그 밖에는 null 이다
           oneOf:
           - $ref: '#/components/schemas/BrowserWaitView'
           - {type: string, nullable: true, enum: [null]}
-    BrowserWaitReasonView:
-      type: string
-      description: 브라우저 대기 까닭이다. TaskCardProgress.BrowserWait 의 문자열 상수와 값이 같다
-      enum:
-      - HUMAN
-      - OTHER
-      - HELD
     BrowserWaitView:
       type: object
-      required: [reason, ahead, conversationId]
+      required: [ahead]
       properties:
-        reason:
-          $ref: '#/components/schemas/BrowserWaitReasonView'
         ahead:
           type: integer
           format: int32
-        conversationId:
-          type: string
-          format: uuid
-          nullable: true
-          description: HELD 일 때 확인을 기다리며 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이거나 다른 까닭이면 null 이다
     TaskCardView:
       type: object
       required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId]
@@ -4363,7 +4349,7 @@ components:
         notice:
           type: string
           nullable: true
-          description: 안내가 없으면 null 이다. `elsewhere` 는 같은 사이트의 다른 로그인 카드가 끝나기를 기다리는 카드다. 칸과 단추 없이 "로그인하는 중이에요" 만 보인다. `unfilled` 는 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않은 카드다. 칸을 그대로 두고 "값을 넣지 못했어요" 를 보이며 screen 이 primary 다. 다음 제출까지 읽을 때마다 붙는다
+          description: 안내가 없으면 null 이다. `unfilled` 는 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않은 카드다. 칸을 그대로 두고 "값을 넣지 못했어요" 를 보이며 screen 이 primary 다. 다음 제출까지 읽을 때마다 붙는다
         unpressed:
           type: string
           description: 사람이 카드에서 고른 간편 로그인 단추를 사이트 화면에서 누르지 못했으면 그 방식의 이름이다(예 "네이버"). "<이름> 단추를 누르지 못했어요" 를 보이며 screen 이 primary 다. 지금 로그인 탭을 다시 읽는 동안은 칸과 선택지가 비고(JUDGING), 다 읽으면 그 화면의 것이 온다. 사람이 다른 방식을 고르거나 값을 내거나 화면을 열 때까지 읽을 때마다 붙는다. 기억한 방식을 웹이 저절로 고른 때는 붙지 않는다. 없으면 필드를 생략한다. 모르는 notice 값을 받지 않는 앞 버전의 웹에서도 카드가 그려지도록 notice 와 따로 둔다
@@ -4532,21 +4518,17 @@ components:
           - FOLDED
     HandoffCloseView:
       type: object
-      required: [result, siteName]
+      required: [result]
       properties:
         result:
           type: string
           enum:
-          - CONTINUE
           - RESUMED
           - CONNECTED
           - STOPPED
           - UNAVAILABLE
           - CHECKING
           - ALREADY_CLOSED
-        siteName:
-          type: string
-          nullable: true
     AttachmentView:
       type: object
       required: [id, originalName, contentType, byteSize, visible, expiresAt]
@@ -6065,16 +6047,9 @@ components:
           type: string
           nullable: true
           enum:
-          - browser_human
-          - browser_held
           - browser_other
           - browser_gave_up
-          description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_human 은 사람이 브라우저를 쥐어 기다림, browser_held 는 다른 작업이 확인을 기다리며 화면을 붙잡아 기다림, browser_other 는 다른 작업을 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
-        detailConversationId:
-          type: string
-          format: uuid
-          nullable: true
-          description: detailKind 가 browser_held 일 때 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이면 null 이다. 다른 사건은 null 이거나 빠진다
+          description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_other 는 다른 작업들이 브라우저를 모두 써서 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
       description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.
     ContentDraftInput:
       type: object

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
@@ -19,7 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 final class BrowserScreenHold {
 
     private final BrowserOwnership owners;
-    private final Long userId;
+    private final BrowserKey browserKey;
     /** 마지막으로 보낸 {@code owner} 사건과 그때 쥔 열쇠다. */
     private BrowserOwnerView lastOwner;
     private String lastHolder;
@@ -27,23 +28,23 @@ final class BrowserScreenHold {
 
     /** 사람 입력을 막는 주인인가. 사람만 입력하므로 비서나 승인한 실행이 쓰는 동안과 아무도 쓰지 않는 동안 모두 막는다. */
     boolean blocksInput() {
-        return owners.owner(userId).blocksHuman();
+        return owners.owner(browserKey).blocksHuman();
     }
 
 
     boolean rejectInput() {
-        return owners.rejectInput(userId);
+        return owners.rejectInput(browserKey);
     }
 
 
     void finishInput() {
-        owners.finishInput(userId);
+        owners.finishInput(browserKey);
     }
 
 
     /** 사람 차지 동안 들어간 입력을 알린다. 로그인 카드의 10분을 이어 센다. */
     void humanInput() {
-        owners.humanInput(userId);
+        owners.humanInput(browserKey);
     }
 
 
@@ -51,7 +52,7 @@ final class BrowserScreenHold {
     synchronized void send(BrowserScreenOutput output, boolean answering) {
         BrowserOwner owner;
         try {
-            owner = owners.refreshed(userId);
+            owner = owners.refreshed(browserKey);
         } catch (RuntimeException ex) {
             // 주인을 읽지 못해도 화면은 잇는다. 다음 탭 확인에서 다시 본다
             log.debug("browser screen owner read failed error={}", ex.getClass().getSimpleName());
@@ -67,12 +68,12 @@ final class BrowserScreenHold {
 
 
     private void sendOwner(BrowserScreenOutput output, BrowserOwner owner, boolean finishing) {
-        String holder = owner.agentUses() ? owners.holder(userId).orElse(null) : null;
+        String holder = owner.agentUses() ? owners.actor(browserKey).orElse(null) : null;
         // 이름은 DB 를 읽는다. 주인이나 쥔 열쇠가 그대로면 다시 읽지 않는다. 사람 차지는 부탁 카드가 바뀌므로 다시 본다
         if (lastOwner != null && lastOwner.owner() == owner && Objects.equals(holder, lastHolder) && owner != BrowserOwner.HUMAN) {
             return;
         }
-        BrowserOwnerView next = finishing ? new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0) : owners.view(userId);
+        BrowserOwnerView next = finishing ? new BrowserOwnerView(BrowserOwner.HUMAN, null, 0) : owners.view(browserKey);
         lastHolder = holder;
         if (next.equals(lastOwner)) {
             return;

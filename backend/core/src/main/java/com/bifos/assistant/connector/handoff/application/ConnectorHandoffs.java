@@ -449,7 +449,7 @@ public class ConnectorHandoffs {
     /** 그 탭을 다른 열린 넘기기나 기다리는 승인이 가리키지 않으면 닫는다. 예외는 로그만 남긴다. */
     private void releaseTab(ConnectorAction action, String tab) {
         try {
-            if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
+            if (!keptTabs.kept(browserKeys.of(action), tab, action.handoff().at())) {
                 leftTabs.close(browserKeys.of(action), tab, action.handoff().at());
             }
         } catch (RuntimeException ex) {

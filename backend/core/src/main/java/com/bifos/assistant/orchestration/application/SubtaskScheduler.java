@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -166,8 +167,8 @@ public class SubtaskScheduler {
                     // Hermes 가 바빠 되돌린 줄은 다음 실행 끝이나 훑기가 시작한다.
                     return;
                 }
-                // 끝났거나 사람 손을 기다리는 하위 작업은 브라우저 차례를 놓는다. 로그인을 기다리면 쥔다(설계 「브라우저 차례(PR3)」)
-                browserTurns.refresh(execution.userId());
+                // 끝났거나 사람 손을 기다리는 하위 작업은 브라우저 자리를 놓는다. 사람의 답을 기다리면 지킨다(설계 「브라우저 차례(PR3)」)
+                browserTurns.refresh(BrowserTurnKeys.browser(execution));
             }
             if (execution.subtaskId() != null
                 && subtasks.findById(execution.subtaskId()).filter(row -> row.status() == SubtaskStatus.STOPPED).isPresent()) {
@@ -192,7 +193,7 @@ public class SubtaskScheduler {
     public void onBrowserTurnGranted(BrowserTurnGranted granted) {
         BrowserTurnKeys.subtaskId(granted.holderKey()).ifPresent(subtaskId -> {
             try {
-                backgroundTasks.start("subtask-browser-" + subtaskId, () -> resumeBrowserWait(granted.userId(), subtaskId));
+                backgroundTasks.start("subtask-browser-" + subtaskId, () -> resumeBrowserWait(granted.browserKey(), subtaskId));
             } catch (RuntimeException | Error ex) {
                 log.warn("브라우저 차례가 온 하위 작업을 이어 가는 스레드를 띄우지 못했다 subtaskId={}", subtaskId, ex);
             }
@@ -200,9 +201,10 @@ public class SubtaskScheduler {
     }
 
 
-    private void resumeBrowserWait(Long userId, Long subtaskId) {
+    private void resumeBrowserWait(BrowserKey browserKey, Long subtaskId) {
+        Long userId = browserKey.userId();
         try {
-            if (browserTurns.usable(userId, BrowserTurnKeys.subtask(subtaskId)) && store.resumeBrowserWait(userId, subtaskId)) {
+            if (browserTurns.usable(browserKey) && store.resumeBrowserWait(userId, subtaskId)) {
                 schedule(userId);
             }
         } catch (RuntimeException ex) {
@@ -224,8 +226,8 @@ public class SubtaskScheduler {
         }
         try {
             Optional<Long> owner = conversations.findById(closed.conversationId()).map(Conversation::userId);
-            // 닫힌 turn 이 쥔 브라우저 차례를 놓는다. 그 turn 의 로그인 넘기기가 열려 있으면 쥔다
-            owner.ifPresent(browserTurns::refresh);
+            // 닫힌 turn 이 쓴 브라우저 자리를 놓는다. 그 turn 의 넘기기가 열려 있으면 지킨다
+            owner.ifPresent(browserTurns::refreshUser);
             owner.filter(userId -> subtasks.existsByUserIdAndStatus(userId, SubtaskStatus.WAITING)).ifPresent(this::schedule);
         } catch (RuntimeException ex) {
             log.warn("turn 이 닫힌 뒤 하위 작업 차례를 정하지 못했다 conversationId={}", closed.conversationId(), ex);
@@ -360,9 +362,9 @@ public class SubtaskScheduler {
             .sorted(SubtaskOrder.of(DelegatedSubtask::pausedAt, DelegatedSubtask::queuedAt, DelegatedSubtask::id))
             .toList();
         for (DelegatedSubtask subtask : waiting) {
-            String key = BrowserTurnKeys.subtask(subtask.id());
-            browserTurns.keepBlocked(userId, key, subtask.pausedAt());
-            if (browserTurns.usable(userId, key)) {
+            BrowserKey browserKey = new BrowserKey(userId, BrowserTurnKeys.subtask(subtask.id()));
+            browserTurns.keepBlocked(browserKey, subtask.pausedAt());
+            if (browserTurns.usable(browserKey)) {
                 store.resumeBrowserWait(userId, subtask.id());
             }
         }
@@ -481,8 +483,8 @@ public class SubtaskScheduler {
             // 정리와 멈춤 사이에 도는 실행이 새로 낸 승인과 넘기기를 닫는다. 멈춘 실행은 새 줄을 만들지 못한다(DelegatedTaskStop 과 같은 순서)
             closeWaits(userId, stopped.subtaskIds());
         }
-        // 그만둔 하위 작업을 브라우저 차례 줄에서 뺀다
-        browserTurns.refresh(userId);
+        // 그만둔 하위 작업의 브라우저만 끄고 자리를 비운다
+        stopped.subtaskIds().forEach(subtaskId -> browserTurns.refresh(new BrowserKey(userId, BrowserTurnKeys.subtask(subtaskId))));
     }
 
 

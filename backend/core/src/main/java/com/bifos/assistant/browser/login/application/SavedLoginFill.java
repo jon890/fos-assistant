@@ -58,11 +58,12 @@ public class SavedLoginFill {
     private final LoginJudging judging;
     private final LoginFill loginFill;
     private final LoginKeepRecords keepRecords;
+    private final WorkLogins works;
 
 
     /**
      * 사람이 카드에서 다시 요청해 로그인 화면으로 돌아온 로그인 탭에 저장값을 넣는다(스펙 DECISION58). 설정과 key, 쓸 수 있는 줄, 그 줄의 등록 도메인 아래
-     * {@code https} 로그인 화면인지를 보고(설계 「PR9 값을 넣는 범위」), 시도 상한은 세지 않는다. 칸은 판단이 고른다. 쓸 수 있는 저장값이 없거나 넣지 않으면 빈 값이고 카드가 칸을 다시
+     * {@code https} 로그인 화면인지를 본다(설계 「PR9 값을 넣는 범위」). 칸은 판단이 고른다. 쓸 수 있는 저장값이 없거나 넣지 않으면 빈 값이고 카드가 칸을 다시
      * 보인다.
      */
     public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step) {
@@ -103,8 +104,8 @@ public class SavedLoginFill {
     /**
      * 사람이 카드에서 고른 간편 로그인 단추로 넘어간 계정 로그인 탭({@link LoginEntry#working()})에 계정 사이트 줄의 저장값을 넣는다(설계 「PR7 고른 단추와
      * 새 탭, 팝업」, 스펙 DECISION58). 계정 로그인 탭 화면이 그 줄의 등록 도메인 아래 {@code https} 로그인 화면일 때만 넣는다. 넣지 않을 때는 그 실행의
-     * 로그인 화면이라 {@code BLOCKED} 를 기록하지 않고 막음 알림도 내지 않는다. {@code count} 면 시도를 계정 사이트 줄에 세고 그 줄의 상한(1시간
-     * 3번)을 본다. 사람이 「다시 요청」 으로 다시 넣을 때는 세지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야
+     * 로그인 화면이라 {@code BLOCKED} 를 기록하지 않고 막음 알림도 내지 않는다. {@code count} 면 이 일이 그 계정 사이트에 자동으로 로그인할
+     * 기회를 쓴다({@link WorkLogins}). 사람이 「다시 요청」 으로 다시 넣을 때는 쓰지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야
      * 끝을 알므로 결과 기록은 부르는 쪽이 끝을 본 뒤 {@link #result} 로 한다.
      */
     public Optional<ProviderFill> provider(LoginEntry entry, LoginForm form, LoginStep step, boolean count) {
@@ -118,22 +119,25 @@ public class SavedLoginFill {
             || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             return Optional.empty();
         }
+        WorkLogins.Attempt attempt = null;
         if (count) {
-            if (target.get().recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS) {
-                record(userId, accountSite, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+            Optional<WorkLogins.Attempt> begun = works.begin(entry.browserKey, accountSite);
+            if (begun.isEmpty()) {
                 return Optional.empty();
             }
-            savedLogins.markAttempt(userId, accountSite);
+            attempt = begun.get();
         }
         Long[] workLog = new Long[1];
         try {
-            return Optional.of(new ProviderFill(fillLogged(entry, accountSite, entry.originExecutionId, workLog, false), workLog[0]));
+            return Optional.of(new ProviderFill(fillLogged(entry, accountSite, entry.originExecutionId, workLog, false), workLog[0], attempt));
         } catch (OpeningNotLogged ex) {
+            undo(attempt);
             return Optional.empty();
         } catch (RuntimeException ex) {
             if (workLog[0] != null) {
                 workLogs.finished(workLog[0], WorkLogResult.UNKNOWN);
             }
+            finish(attempt, false);
             throw ex;
         }
     }
@@ -145,9 +149,24 @@ public class SavedLoginFill {
      * @param last 끝을 본 판정. 끝을 보지 못하고 예외로 끝났으면 null 이고 결과 모름이다
      */
     public void finishProvider(ProviderFill filled, Judged last) {
+        finish(filled.attempt(), last != null && last.step() == LoginStep.DONE);
         if (filled.workLogId() != null) {
             workLogs.finished(filled.workLogId(),
                 last == null ? WorkLogResult.UNKNOWN : last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED);
+        }
+    }
+
+
+    private void finish(WorkLogins.Attempt attempt, boolean done) {
+        if (attempt != null) {
+            works.finish(attempt, done);
+        }
+    }
+
+
+    private void undo(WorkLogins.Attempt attempt) {
+        if (attempt != null) {
+            works.undo(attempt);
         }
     }
 
@@ -197,8 +216,7 @@ public class SavedLoginFill {
         try {
             Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
             // 끝은 판단이 정했다. 기억한 작업 주소로 돌아가고 다시 판정하지 않는다. 돌아간 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다.
-            // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
-            if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
+            if (last.step() == LoginStep.DONE && !driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("saved login could not return to the work page site={}", entry.site);
             }
             outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
@@ -227,8 +245,7 @@ public class SavedLoginFill {
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
-            // 비서의 다시 로그인이면 넣기마다 사람이 가져갔는지 다시 본다. 가져갔으면 사람 차지가 된 브라우저에 더 넣지 않는다
-            if (!fillable || entry.taken.getAsBoolean()) {
+            if (!fillable) {
                 break;
             }
             openLog(entry.userId, site, executionId, workLog);
@@ -302,7 +319,7 @@ public class SavedLoginFill {
     private Optional<JudgeSlot.Result> openSiteFields(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
         for (int attempt = 0; attempt < MAX_AUTO && shown.isPresent(); attempt++) {
             LoginJudgment judgment = shown.get().judgment();
-            if (!needsSiteButton(entry, judgment) || entry.taken.getAsBoolean() || entry.screenHeld) {
+            if (!needsSiteButton(entry, judgment) || entry.screenHeld) {
                 break;
             }
             boolean chosen = opensSiteLogin(entry, judgment);
@@ -313,7 +330,7 @@ public class SavedLoginFill {
             Map<String, Object> blocked = chosen ? Map.of("reason", "site_login_press_failed", "picked", judgment.flow().auto())
                 : Map.of("reason", "site_login_not_chosen");
             log.info("site login fields unavailable site={} reason={} attempt={}", entry.site, blocked.get("reason"), attempt + 1);
-            if (attempt + 1 == MAX_AUTO || entry.taken.getAsBoolean()) {
+            if (attempt + 1 == MAX_AUTO) {
                 break;
             }
             Optional<JudgeSlot.Result> retried = retrySiteLogin(entry, tab.tab(), blocked);

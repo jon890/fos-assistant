@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.application;
 
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import org.mockito.InOrder;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;

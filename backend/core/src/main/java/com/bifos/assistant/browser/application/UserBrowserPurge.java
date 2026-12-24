@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,9 +22,11 @@ public class UserBrowserPurge {
 
     private final UserBrowserRepository browsers;
     private final UserBrowserService service;
+    private final BrowserProfileStore profiles;
 
 
     public void purgeUser(Long userId) {
-        browsers.findByUserId(userId).ifPresent(service::remove);
+        browsers.findByUserIdOrderBySeatNoAsc(userId).forEach(service::remove);
+        profiles.deleteKeptLogs(userId);
     }
 }

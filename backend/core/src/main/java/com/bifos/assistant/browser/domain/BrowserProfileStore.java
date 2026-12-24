@@ -31,6 +31,22 @@ public interface BrowserProfileStore {
 
 
     /**
+     * 프로필 안의 서비스 동작 기록을 프로필 밖의 사용자별 보관 자리로 옮긴다. 프로필을 지우기 전에 부른다. 이미 옮긴 파일은 다시 옮기지 않는다.
+     *
+     * @throws java.io.UncheckedIOException 옮기지 못했다. 원본은 남는다
+     */
+    void keepServiceLogs(String profileKey, Long userId);
+
+
+    /** 보관 자리에서 보관 기간이 지난 동작 기록을 지운다. */
+    void pruneKeptLogs(LocalDate todayUtc);
+
+
+    /** 그 사용자의 보관한 동작 기록을 모두 지운다. */
+    void deleteKeptLogs(Long userId);
+
+
+    /**
      * 이름의 날짜가 보관 기간을 지난 서비스 동작 기록 파일을 지운다. 서비스 폴더나 기록 폴더가 링크이면 건드리지 않는다.
      *
      * @param todayUtc 오늘의 UTC 날짜

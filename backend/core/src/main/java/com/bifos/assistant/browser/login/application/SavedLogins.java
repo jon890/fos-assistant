@@ -1,9 +1,9 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -62,7 +62,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SavedLogins implements BrowserStartupCookies {
+public class SavedLogins {
 
     /** 아이디와 비밀번호 한 칸의 바이트 상한이다. 넘으면 저장하지 않는다. */
     static final int MAX_VALUE_BYTES = 512;
@@ -135,10 +135,9 @@ public class SavedLogins implements BrowserStartupCookies {
      * {@link #target(Long, String)} 와 같다. {@code humanRetry} 면 사람이 카드에서 누른 다시 시도라 다시 확인인 줄도 연다(설계 「PR11 다시 해 보기」).
      */
     public Optional<SavedLoginTarget> target(Long userId, String site, boolean humanRetry) {
-        Instant now = clock.instant();
         return repository.findByUserIdAndSite(userId, LoginSites.key(site))
             .filter(row -> humanRetry ? row.enabled() && row.hasValues() : ready(row))
-            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null), row.hasValues()));
+            .map(row -> new SavedLoginTarget(row.loginHost(), providerMethod(row).orElse(null), row.hasValues()));
     }
 
 
@@ -168,12 +167,10 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** 바로 로그인의 방식 차례에 쓸 줄 요약이다. 값을 풀지 않고, 줄이 없는 사이트는 빠진다(설계 「PR9 저장한 방식으로 바로 로그인」). */
     public Map<String, ReloginOrder.Row> rows(Long userId, Collection<String> sites) {
-        Instant now = clock.instant();
         return sites.stream().map(LoginSites::key).distinct().flatMap(site -> repository.findByUserIdAndSite(userId, site).stream())
             .collect(Collectors.toMap(BrowserSavedLogin::site, row -> new ReloginOrder.Row(row.enabled(),
-                ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS,
-                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null),
-                row.readHistory().recentAttempts(now))));
+                ready(row) && row.hasValues(),
+                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null))));
     }
 
 
@@ -296,13 +293,6 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 실제로 운전기를 돌리기 전에 시도 시각을 더한다. 상한 판정이 이것만 센다(설계 DECISION12). 줄이 없으면 하지 않는다. */
-    public void markAttempt(Long userId, String site) {
-        Instant now = clock.instant();
-        edit(userId, site, row -> row.replaceHistory(row.readHistory().attempt(now)));
-    }
-
-
     /**
      * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
      * 바꾼다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 줄이 없으면 하지 않는다.
@@ -381,65 +371,65 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 사람이 브라우저를 쥐었거나 해당 사이트에 로그인 중이면 거절한다. 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
+    /**
+     * 저장값을 지우고 그 사용자의 살아 있는 모든 브라우저에서 그 사이트의 쿠키를 지운다. 그 사이트에 로그인하는 중인 브라우저가 있거나 켜거나 끄는 중이면
+     * 아무것도 바꾸지 않고 거절한다. 쿠키를 지우지 못한 브라우저는 통째로 비운다. 그것도 못 하면 표시를 남기고
+     * 실패로 답해 사람이 다시 지울 수 있게 한다.
+     */
     public void delete(Long userId, SavedLoginKind kind, String site) {
-        loginHold.exclusive(userId, () -> {
-            disconnect(userId, kind, site);
-            return null;
-        });
-    }
-
-
-    private void disconnect(Long userId, SavedLoginKind kind, String site) {
+        List<UserBrowser> seats = browsers.findByUserIdOrderBySeatNoAsc(userId).stream().filter(row -> row.key().isPresent()).toList();
         Instant now = clock.instant();
-        Optional<UserBrowser> browser = browsers.findByUserId(userId);
         BrowserSavedLogin saved = change(userId, kind, site, row -> {
-            if (browser.filter(UserBrowser::heldByHuman).isPresent() || loginHold.held(userId, row.site())) {
+            if (seats.stream().anyMatch(seat -> changing(seat) || loginHold.held(seat.key().orElseThrow(), row.site()))) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
             }
-            row.disconnect(now, browser.isPresent());
+            row.disconnect(now, !seats.isEmpty());
         });
-        if (saved.cookieClearPending()) {
-            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved));
+        boolean failed = false;
+        for (UserBrowser seat : seats) {
+            failed |= !clearCookies(seat.key().orElseThrow(), saved.site());
         }
-    }
-
-
-    private void clearRunningCookies(UserBrowser browser, BrowserSavedLogin saved) {
-        Long userId = browser.userId();
-        try {
-            cookies.clearRunning(browser, saved.site());
-            markCookiesCleared(saved);
-        } catch (RuntimeException ex) {
-            loginHold.closeRelays(browser.id());
-            try {
-                browserService.getObject().stop(userId);
-            } catch (RuntimeException stopFailure) {
-                log.warn("쿠키 삭제를 기다리는 브라우저를 끄지 못했다 userId={} cause={}", userId, FailureCause.trace(stopFailure));
-            }
-            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} cause={}", userId, FailureCause.trace(ex));
+        if (failed) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
         }
-    }
-
-
-    @Override
-    public void clearPending(Long userId, Target target) {
-        for (BrowserSavedLogin row : repository.findByUserIdAndCookieClearPendingTrue(userId)) {
-            cookies.clear(target, row.site());
-            markCookiesCleared(row);
+        if (saved.cookieClearPending()) {
+            change(userId, kind, site, row -> row.changeCookieClearPending(false));
         }
     }
 
 
-    @Override
-    public boolean pending(Long userId) {
-        return repository.existsByUserIdAndCookieClearPendingTrue(userId);
+    private static boolean changing(UserBrowser seat) {
+        return seat.status() == UserBrowserStatus.STARTING || seat.status() == UserBrowserStatus.STOPPING;
     }
 
 
-    private void markCookiesCleared(BrowserSavedLogin saved) {
-        change(saved.userId(), saved.kind(), saved.site(), row -> row.changeCookieClearPending(false));
+    private boolean clearCookies(BrowserKey browserKey, String site) {
+        try {
+            boolean cleared = loginHold.exclusive(browserKey, () -> {
+                Optional<UserBrowser> seat = browsers.find(browserKey);
+                if (seat.isEmpty()) {
+                    return true;
+                }
+                if (seat.get().status() != UserBrowserStatus.RUNNING) {
+                    return false;
+                }
+                cookies.clearRunning(seat.get(), site);
+                return true;
+            });
+            if (cleared) {
+                return true;
+            }
+        } catch (RuntimeException ex) {
+            log.warn("저장한 로그인의 쿠키를 지우지 못해 브라우저를 비운다 userId={} cause={}", browserKey.userId(), FailureCause.trace(ex));
+        }
+        try {
+            // 꺼진 브라우저의 프로필에도 쿠키가 남는다. 프로필을 지워 되살아나지 않게 한다
+            browserService.getObject().vacate(browserKey);
+            return true;
+        } catch (RuntimeException ex) {
+            log.warn("쿠키를 지우지 못한 브라우저를 비우지 못했다 userId={} cause={}", browserKey.userId(), FailureCause.trace(ex));
+            return false;
+        }
     }
 
 
@@ -464,7 +454,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
     private void prune(BrowserSavedLogin row, Instant now) {
         SavedLoginHistory history = row.readHistory();
-        SavedLoginHistory pruned = history.pruned(now);
+        SavedLoginHistory pruned = history;
         if (!row.hasValues() && !row.hasMethod() && !row.cookieClearPending() && row.enabled() && pruned.isEmpty()) {
             repository.delete(row);
             return;

@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import java.util.UUID;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -20,7 +22,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -40,7 +41,10 @@ final class BrowserScreenSession {
     @Getter(AccessLevel.PACKAGE)
     private final Long browserId;
     @Getter(AccessLevel.PACKAGE)
-    private final Long userId;
+    private final BrowserKey browserKey;
+    /** 이 화면을 연 카드의 공개 번호다. 다른 카드의 입력은 받지 않는다. */
+    @Getter(AccessLevel.PACKAGE)
+    private final UUID card;
     private final BrowserRemoteScreen remote;
     private final BrowserUsageHandle usage;
     private final BrowserScreenSink sink;
@@ -49,7 +53,6 @@ final class BrowserScreenSession {
     private final Consumer<BrowserScreenSession> ended;
     private final BrowserScreenHold hold;
     private final BackgroundTasks background;
-    private final BooleanSupplier returning;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final List<ScheduledFuture<?>> tasks = new ArrayList<>();
     private final CompletableFuture<Void> attached = new CompletableFuture<>();
@@ -61,7 +64,6 @@ final class BrowserScreenSession {
     private String targetId;
     /** 옛 이미지가 팝업이라고만 알려 주고 부모 목록을 주지 않으면 null 이다. */
     private List<String> openerTabIds = List.of();
-    private String startUrl;
     private long generation;
     private long sequence;
     private boolean accepted;
@@ -78,7 +80,7 @@ final class BrowserScreenSession {
     }
 
 
-    void start(Target target, String url, Duration timeout, Duration interval, Duration heartbeat) {
+    void start(Target target, Duration timeout, Duration interval, Duration heartbeat) {
         output = new BrowserScreenOutput(sink, background, () -> close(null), this::nextFrame);
         sink.onClose(() -> close(null));
         require(!closed());
@@ -89,7 +91,6 @@ final class BrowserScreenSession {
                 throw unavailable();
             }
             channel = opened;
-            startUrl = url;
             send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", List.of(), "framePull", FRAME_PULL_VERSION));
         }
         attached.orTimeout(5, TimeUnit.SECONDS).join();
@@ -178,12 +179,6 @@ final class BrowserScreenSession {
             screen(message, true);
             if (discarded) {
                 nextFrame();
-            }
-            if (startUrl != null) {
-                if (transitions == 0 && !returning.getAsBoolean() && !claimed && !hold.blocksInput()) {
-                    submit(Map.of("type", "navigate", "url", startUrl), true);
-                }
-                startUrl = null;
             }
             attached.complete(null);
             return;
@@ -308,7 +303,7 @@ final class BrowserScreenSession {
                 restoreSize();
                 return;
             }
-            if (returning.getAsBoolean() || claimed) {
+            if (claimed) {
                 return;
             }
             boolean answer = input.kind() == BrowserScreenInput.Kind.DIALOG;
@@ -367,7 +362,7 @@ final class BrowserScreenSession {
 
     /** 서비스는 차지 중인 탭의 크기를 기억하지 않는다. 놓은 뒤 마지막 크기만 현재 세대에 적용한다. */
     private void restoreSize() {
-        if (deferredSize != null && !claimed && transitions == 0 && !returning.getAsBoolean()) {
+        if (deferredSize != null && !claimed && transitions == 0) {
             BrowserScreenInput size = deferredSize;
             deferredSize = null;
             submit(size.message(), false);
@@ -376,17 +371,17 @@ final class BrowserScreenSession {
 
 
     /** 확인 창 응답이 앞 입력보다 먼저 끝날 수 있어, 마지막 순번 하나로 완료를 판정하지 않는다. */
-    synchronized void awaitInputs(boolean givingBack) {
+    synchronized void awaitInputs() {
         transitions++;
         try {
             updateClaim(false);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
             while (!pending.isEmpty() && !closed()) {
                 // 잠금 전에 확인하고도 새 입력이 들어왔으면, 로그인 시작을 막지 않고 이번 차례를 거절한다.
-                require(!BrowserLoginHold.inScreenAccess(userId));
+                require(!BrowserLoginHold.inScreenAccess(browserKey));
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
-                    throw givingBack ? giveBackTimeout() : unavailable();
+                    throw unavailable();
                 }
                 TimeUnit.NANOSECONDS.timedWait(this, left);
             }
@@ -397,14 +392,6 @@ final class BrowserScreenSession {
         } finally {
             transitions--;
         }
-    }
-
-
-    private ApiException giveBackTimeout() {
-        if (canAnswerDialog()) {
-            return new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "사이트 확인 창에 먼저 답한 뒤 다시 돌려주세요.");
-        }
-        return new ApiException(ErrorCode.BROWSER_BUSY, "화면 입력이 아직 끝나지 않았어요. 잠시 뒤 다시 시도해 주세요.");
     }
 
 

@@ -59,7 +59,7 @@ public class ExpectItems {
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),
         ActionDoneItem.newApprovalCard(), ActionDoneItem.importedFile(),
         ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED, EvalActionChecks.MERGED)),
-        ActionStateItem.browserOwner(names(BrowserOwner.values())), ActionDoneItem.handoffClosed(),
+        ActionDoneItem.handoffClosed(),
         new MidTurnIntentItem(), new LoginCardItem(), new SavedLoginItem(), new RetriedToolItem(),
         new SyntheticOrderItem(), new AnswerCheckItem(), new MeaningItem());
 

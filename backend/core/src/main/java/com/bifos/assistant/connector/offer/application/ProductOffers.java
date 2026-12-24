@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -83,6 +86,7 @@ public class ProductOffers {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final CheckoutDrafts drafts;
+    private final CardBrowserKeys keys;
     private final AppUserRepository users;
     private final BackgroundTasks background;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -306,6 +310,13 @@ public class ProductOffers {
     }
 
 
+    /** 그 카드의 주문서를 연 일의 브라우저다. 결제는 그 브라우저에서만 한다. */
+    private BrowserKey browserOf(ProductOffer offer) {
+        Long opened = drafts.read(offer).map(CheckoutDraft::executionId).orElse(offer.originExecutionId());
+        return keys.ofExecution(offer.userId(), opened).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
     public OfferView decidePurchase(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision) {
         var own = offers.findByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
@@ -320,14 +331,15 @@ public class ProductOffers {
             throw CheckoutDrafts.unavailable();
         }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
-        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(user.id())) {
+        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(browserOf(own))) {
             // 결제는 브라우저를 쓴다. 결정 전에 브라우저 차례 줄에 서고, 차례가 오면 결정과 결제를 한다. 결제는 요청 밖에서 차례를 쥔 채 돈다
             // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사람이 쥐었으면 지금처럼 결정이 거절한다
             String key = BrowserTurnKeys.offer(offerId);
-            approvals.enter(user.id(), key, () -> {
+            BrowserKey browserKey = browserOf(own);
+            approvals.enter(browserKey, key, () -> {
                 var started = decide(user, offerId, decision, tool).started();
                 if (started != null) {
-                    approvals.handOff(user.id(), key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
+                    approvals.handOff(browserKey, key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
                 }
                 return true;
             }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));

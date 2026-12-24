@@ -5,11 +5,9 @@ import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -65,11 +63,7 @@ public class HandoffLogins implements LoginCardSignals {
     private final LoginApprovals approvals;
     private final ProviderLogins providers;
     private final HandoffLoginTurns turns;
-    /** 다른 카드의 로그인을 따라가는 넘기기의 카드 알림 값이다. 웹이 칸 없이 "로그인하는 중이에요" 를 보인다. */
-    static final String ELSEWHERE = "elsewhere";
-
     private final SimpleAuths simpleAuths;
-    private final LoginWaits waits;
     private final LoginCardFollow follow;
     private final HandoffButtons buttons;
     private final HandoffOpenings openings;
@@ -87,44 +81,8 @@ public class HandoffLogins implements LoginCardSignals {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
         }
-        Optional<LoginFollowing> following = following(user, handoffId);
-        if (following.isPresent()) {
-            // 다른 카드에서 같은 사이트에 로그인하는 중이다. 칸 없이 안내만 보이고, 앞 카드가 끝나면 이 넘기기도 닫힌다
-            String site = following.get().site();
-            return new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), ELSEWHERE, null).withScreen(LoginCardState.SECONDARY);
-        }
         // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
         return logins.view(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
-    }
-
-
-    /**
-     * 그 넘기기가 따라가는 앞 카드다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 앞 카드를 그만뒀거나 주인의 로그인 넘기기가 아니면
-     * 따라가기를 풀고 빈 값이다. 그 뒤로는 보통 로그인 카드다.
-     */
-    private Optional<LoginFollowing> following(CurrentUser user, UUID handoffId) {
-        Optional<LoginFollowing> following = waits.following(handoffId);
-        if (following.isEmpty()) {
-            return following;
-        }
-        // 로그인으로 끝난 앞 카드는 닫힘 사건이 이 넘기기를 곧 닫는다. 그 사건보다 이 읽기가 먼저 와도 기록을 지우지 않고 따라가는 카드로 둔다
-        boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
-            .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN
-                && (leader.handoff().closedAt() == null || leader.handoff().outcome() == HandoffOutcome.DONE))
-            .isPresent();
-        if (!leading) {
-            waits.release(handoffId);
-            return Optional.empty();
-        }
-        return following;
-    }
-
-
-    /** 따라가는 넘기기는 로그인을 받지 않는다. 카드의 값 넣기와 화면 열기, 단추를 거절한다. */
-    private void refuseFollower(CurrentUser user, UUID handoffId) {
-        if (following(user, handoffId).isPresent()) {
-            throw busy();
-        }
     }
 
 
@@ -143,7 +101,8 @@ public class HandoffLogins implements LoginCardSignals {
             values.wipe();
             throw ex;
         }
-        if (following(user, handoffId).isPresent() || !gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterCard(browserKey)) {
             values.wipe();
             throw busy();
         }
@@ -152,7 +111,7 @@ public class HandoffLogins implements LoginCardSignals {
             return followed(action, logins.submit(keys.of(action), handoffId, action.handoff().tab(), values, action.originExecutionId()));
         } finally {
             values.wipe();
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 
@@ -161,15 +120,15 @@ public class HandoffLogins implements LoginCardSignals {
     public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
         String tab = action.handoff().tab();
-        refuseFollower(user, handoffId);
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterCard(browserKey)) {
             throw busy();
         }
         try {
             touch(action);
             return logins.screen(keys.of(action), handoffId, tab, action.originExecutionId());
         } finally {
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 
@@ -202,15 +161,15 @@ public class HandoffLogins implements LoginCardSignals {
         if (relogins.running(handoffId)) {
             return relogging();
         }
-        refuseFollower(user, handoffId);
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(opened);
+        if (!gate.enterCard(browserKey)) {
             throw busy();
         }
         try {
             touch(opened);
             return work.get();
         } finally {
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 
@@ -262,7 +221,7 @@ public class HandoffLogins implements LoginCardSignals {
     }
 
 
-    /** 끝난 넘기기가 아직 열려 있으면 그 주인으로 닫는다. 서버가 대신 닫는 돌려주기와 같은 입구라 처음 닫을 때만 이어 간다. */
+    /** 끝난 넘기기가 아직 열려 있으면 그 주인으로 닫는다. 띠의 「다 했어요」 와 같은 입구라 처음 닫을 때만 이어 간다. */
     public void closeFinished(UUID handoffId, Long userId) {
         Optional<ConnectorAction> open = actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null);
@@ -275,7 +234,7 @@ public class HandoffLogins implements LoginCardSignals {
         }
         try {
             users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-                .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+                .ifPresent(owner -> buttons.finish(owner, handoffId));
         } finally {
             if (recorded) {
                 turns.releaseConfirmed(handoffId, userId);
@@ -349,14 +308,15 @@ public class HandoffLogins implements LoginCardSignals {
             values.wipe();
             throw ex;
         }
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterCard(browserKey)) {
             values.wipe();
             throw busy();
         }
         try {
             return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null);
         } finally {
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 

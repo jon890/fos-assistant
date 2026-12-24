@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -44,7 +43,6 @@ class ConnectorSubtaskResumeListener {
     private final SubtaskOfferWaits offerWaits;
     private final ConnectorActionRepository actionRows;
     private final ConnectorHandoffs handoffs;
-    private final LoginWaits loginWaits;
 
 
     private void request(Long userId, Long originExecutionId, Runnable before) {
@@ -71,42 +69,8 @@ class ConnectorSubtaskResumeListener {
     }
 
 
-    /** 닫힌 로그인 카드를 따라가던 넘기기를 정리한다. 던지지 않는다. */
-    private void settleFollowers(UUID leaderId) {
-        try {
-            if (!loginWaits.leads(leaderId)) {
-                return;
-            }
-            ConnectorAction leader = actions.findByPublicId(leaderId).orElse(null);
-            if (leader == null || leader.handoff() == null || leader.handoff().closedAt() == null) {
-                return;
-            }
-            List<UUID> followers = loginWaits.release(leaderId);
-            if (leader.handoff().outcome() != HandoffOutcome.DONE || followers.isEmpty()) {
-                return;
-            }
-            // 사건은 앞 카드를 닫은 트랜잭션의 커밋 콜백에서 온다. 그 자리의 끝난 트랜잭션에 참여하면 닫기가 저장되지 않으므로 새 스레드에서 한다
-            tasks.start("login-follower-close", () -> followers.forEach(this::closeFollower));
-        } catch (RuntimeException ex) {
-            log.warn("따라가던 로그인 넘기기를 정리하지 못했다 actionId={}", leaderId, ex);
-        }
-    }
-
-
-    private void closeFollower(UUID follower) {
-        try {
-            actions.findByPublicId(follower)
-                .filter(action -> action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().closedAt() == null)
-                .ifPresent(action -> handoffs.close(action, false, HandoffOutcome.DONE));
-        } catch (RuntimeException ex) {
-            log.warn("따라가던 로그인 넘기기를 닫지 못했다 actionId={}", follower, ex);
-        }
-    }
-
-
     @EventListener
     public void onChanged(ConnectorActionChanged event) {
-        settleFollowers(event.actionId());
         try {
             var action = actions.findByPublicId(event.actionId());
             if (action.isPresent()) {

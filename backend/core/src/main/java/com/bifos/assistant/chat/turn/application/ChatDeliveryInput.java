@@ -268,7 +268,15 @@ class ChatDeliveryInput {
         // 처음 전할 때와 다시 전할 때가 모두 여기를 지난다. 결과마다 그것을 만든 실행의 값을 읽고 하나라도 참이면 참이다
         boolean fromUnattendedWork = origins.anyFromUnattendedWork(results) || extras.stream().anyMatch(AutoTurnResult::fromUnattendedWork);
         return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly), fromUnattendedWork,
-            origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly));
+            origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly),
+            results.isEmpty() ? browserFrom(extras) : null);
+    }
+
+
+    /** 결과가 모두 한 실행의 승인에서 나왔으면 그 실행이다. 여러 일의 결과를 함께 전하는 답은 어느 일의 브라우저도 이어 쓰지 않는다. */
+    private static Long browserFrom(List<AutoTurnResult> extras) {
+        List<Long> from = extras.stream().map(AutoTurnResult::browserFrom).distinct().limit(2).toList();
+        return from.size() == 1 ? from.getFirst() : null;
     }
 
 

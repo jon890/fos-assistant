@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.application;
 
 import static org.mockito.Mockito.mock;
-import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;

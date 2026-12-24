@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.browserlock.presentation;
 
-import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import java.util.UUID;
@@ -19,13 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class BrowserHandoffFinishController {
 
-    private final BrowserGiveBackResumer resumer;
+    private final HandoffButtons buttons;
     private final CurrentUserProvider currentUser;
 
 
     /** 띠에 보이는 부탁 카드 하나를 마친다. 남의 카드나 없는 카드, 이미 닫힌 카드는 없는 카드와 같은 응답이다. */
     @PostMapping("/api/v1/handoffs/{handoffId}/finish")
     public HandoffCloseView finish(@PathVariable UUID handoffId) {
-        return resumer.finish(currentUser.require(), handoffId);
+        return buttons.finish(currentUser.require(), handoffId);
     }
 }

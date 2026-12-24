@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -31,6 +32,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     private final PurchaseOrigins origins;
     private final ConnectorApprovalBrowser browsers;
     private final LastChoiceOffers choices;
+    private final CardBrowserKeys keys;
     /** 구매가 쓰던 탭의 기억은 프로세스 안에만 있다. 이 시각보다 앞선 구매의 탭은 알 수 없다. */
     private Instant startedAt;
 
@@ -112,7 +114,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             }
             boolean writable = !ConnectorManifests.unavailable(offer.connectorId()) && product && !sheet && !draft.ended() && draft.handoffId() == null
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
-                && !browsers.screenPassedSince(userId, draft.screenObservedAt())
+                && !browsers.screenPassedSince(keys.of(userId, draft.executionId(), offer.publicId()), offer.connectorId(), draft.screenObservedAt())
                 && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft)
                 && origins.allowsOffer(userId, offer.originExecutionId(), conversationId, draft.executionId());
             var choice = JSON.readTree(offer.choice());

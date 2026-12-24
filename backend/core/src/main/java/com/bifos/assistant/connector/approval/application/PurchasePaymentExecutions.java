@@ -69,7 +69,7 @@ public class PurchasePaymentExecutions {
     private static final String SUMMARY = "{\"kind\":\"PAYMENT\",\"operation\":\"CREATE\"}";
     /** 결제 넘기기의 알림 본문이다. 플러그인 이름 대신 할 일을 말한다. 결제 경로라 보고 있는 대화여도 알린다. */
     private static final HandoffNotice NOTICE = HandoffNotice.of(
-        NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘.")).evenWhenWatching();
+        NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘."));
     private final ConnectorActionRepository actions;
     private final LastPurchaseCard lastCards;
     private final ConnectorActionExecutionRepository contents;
@@ -212,7 +212,7 @@ public class PurchasePaymentExecutions {
     public void confirm(Long userId, UUID actionId) {
         // 결과 읽기는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금처럼 읽고, 너무 오래 기다리면 읽지 않고 확인하지 못한 결과로 적는다
         // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
-        if (browsers.held(userId)) {
+        if (actions.findByPublicId(actionId).filter(browsers::held).isPresent()) {
             confirm(userId, actionId, true);
             return;
         }

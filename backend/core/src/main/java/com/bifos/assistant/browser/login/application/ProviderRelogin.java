@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>{@link BrowserRelogin} 이 자리를 잡고 시도 상한과 경계를 보고 멈춘 탭을 판단한 뒤 방식 차례대로 부른다. Control Plane 이 새로 연 로그인 탭의 최상위가
  * 그 사이트(등록 도메인)이고 사용자가 그 사이트에서 고른 방식이 그대로일 때만 제공자 단추를 누른다. 카드의 간편 로그인과 같은 길({@link ProviderSteps#press})로
- * 계정 사이트의 저장값을 넣는다. 시도와 결과는 사이트 줄에 남기고, 계정 사이트 줄의 시도와 결과는 {@link ProviderSteps} 가 남긴다. 사이트 줄은
+ * 계정 사이트의 저장값을 넣는다. 결과는 사이트 줄에 남기고, 계정 사이트 줄의 결과는 {@link ProviderSteps} 가 남긴다. 사이트 줄은
  * {@code RECHECK} 가 되지 않는다. 끝나면
  * 사이트 줄의 방식을 갱신한다. 결과에는 다음 방식으로 넘어갈지를 시도 하나로 단다. 단추 글과 주소는 로그에 넣지 않는다.
  * 트랜잭션 밖에서 부른다.
@@ -53,13 +53,11 @@ public class ProviderRelogin {
      * @param entry 이 시도의 진행 기록. 멈춘 탭을 판단한 결과를 쥐고 로그인 탭은 아직 없다
      * @param tab 넘기기가 남긴 탭
      * @param chosen 멈춘 탭의 판단이 찾은 간편 로그인 단추
-     * @param started 실제로 시도하기 직전에 부른다. 같은 실행의 시도를 기억하고 사이트 쪽 시도를 센다
      * @throws com.bifos.assistant.shared.error.ApiException 로그인 탭을 열 때 사람이 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    Relogin attempt(LoginEntry entry, String tab, LoginMethod.Option chosen, Runnable started) {
+    Relogin attempt(LoginEntry entry, String tab, LoginMethod.Option chosen) {
         Long userId = entry.userId;
         String site = entry.site;
-        started.run();
         Optional<LoginTab> opened = driver.open(entry.browserKey, tab);
         if (opened.isEmpty()) {
             fill.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
@@ -110,8 +108,8 @@ public class ProviderRelogin {
             // 실제로 쓴 단추와 제공자 등록 도메인으로 사이트 줄의 방식을 갱신한다
             savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.provider.accountTyped || entry.submits > 0));
             fill.reportKept(entry);
-            // 판단이 끝을 봤다. 사람이 가져가지 않았으면 일반 다시 로그인처럼 기억한 작업 주소로 돌아간다
-            if (!entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
+            // 판단이 끝을 봤다. 일반 다시 로그인처럼 기억한 작업 주소로 돌아간다
+            if (!driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("provider relogin work page not resumed site={}", entry.site);
             }
             logins.discard(entry);
