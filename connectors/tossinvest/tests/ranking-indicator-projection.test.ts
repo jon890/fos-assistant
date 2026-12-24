@@ -6,12 +6,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import type { ContractSchema } from "../src/api-contract.ts";
+import { isObject } from "../src/values.ts";
+import { successContent, type OfficialDocument } from "./official-document.ts";
 import { createTossinvestServer } from "../src/server.ts";
-import { FakeToss, credentials, withMcp, useSkippedWaits } from "./support.ts";
+import {
+  FakeToss,
+  credentials,
+  record,
+  records,
+  withMcp,
+  useSkippedWaits,
+} from "./support.ts";
 
 useSkippedWaits();
 
-const official = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const official: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const calls = [
   [
     "get_rankings",
@@ -41,26 +53,27 @@ const secrets = {
 };
 
 // 성공 fixture의 모든 알려진 필드를 공식 원문에서 얻는다. 제품의 투영 함수는 쓰지 않는다.
-function schemaFields(schema: any): any {
+function schemaFields(schema: ContractSchema): ContractSchema {
   if (schema.$ref)
     return schemaFields(
-      official.components.schemas[schema.$ref.split("/").pop()],
+      official.components.schemas[schema.$ref.split("/").pop()!]!,
     );
   if (!schema.allOf) return schema;
-  const merged: any = { type: "object", properties: {}, required: [] };
+  const properties: Record<string, ContractSchema> = {};
+  const required: string[] = [];
   for (const part of [...schema.allOf, { ...schema, allOf: undefined }]) {
     const branch = schemaFields(part);
-    Object.assign(merged.properties, branch.properties);
-    merged.required.push(...(branch.required ?? []));
+    Object.assign(properties, branch.properties);
+    required.push(...(branch.required ?? []));
   }
-  return merged;
+  return { type: "object", properties, required };
 }
-function sample(schema: any, mode: string): any {
-  schema = schemaFields(schema);
+function sample(source: ContractSchema, mode: string): unknown {
+  const schema = schemaFields(source);
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   if (mode === "nullable" && (schema.nullable || types.includes("null")))
     return null;
-  const type = types.find((value: string) => value !== "null");
+  const type = types.find((value) => value !== "null");
   if (type === "object")
     return Object.fromEntries(
       Object.entries(schema.properties ?? {})
@@ -68,9 +81,9 @@ function sample(schema: any, mode: string): any {
         .map(([key, value]) => [key, sample(value, mode)]),
     );
   if (type === "array") {
-    const first = sample(schema.items, mode);
-    const second = sample(schema.items, mode);
-    if (second && typeof second === "object") {
+    const first = sample(schema.items!, mode);
+    const second = sample(schema.items!, mode);
+    if (isObject(second)) {
       if (typeof second.rank === "number") second.rank = 2;
       if (typeof second.symbol === "string") second.symbol += "-second";
       if (typeof second.lastPrice === "string")
@@ -87,7 +100,7 @@ function sample(schema: any, mode: string): any {
   if (schema.enum) return mode === "unknown" ? "FUTURE_ENUM" : schema.enum[0];
   return "synthetic-known-field";
 }
-function inject(value: any): any {
+function inject(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(inject);
   if (value === null || typeof value !== "object") return value;
   return {
@@ -104,14 +117,18 @@ async function verify(
   selected: ReadonlyArray<(typeof calls)[number]> = calls,
 ) {
   for (const [name, path, args] of selected) {
-    const content =
-      official.paths[path.replace("/KOSPI/", "/{symbol}/")].get.responses["200"]
-        .content["application/json"];
-    const examples = content.example
-      ? [content.example]
-      : Object.values(content.examples).map((entry: any) => entry.value);
+    const {
+      schema,
+      example,
+      examples: named,
+    } = successContent(official, path.replace("/KOSPI/", "/{symbol}/"));
+    const examples = (
+      example
+        ? [example]
+        : Object.values(named ?? {}).map((entry) => entry.value)
+    ).map(record);
     // 원형의 대용량 회귀 fixture처럼 공식 첫 행을 복제하고 배열 순서를 보존한다.
-    const large = structuredClone(examples[0]);
+    const large = structuredClone(examples[0]!);
     const arrays = {
       get_rankings: ["rankings", 100],
       get_market_indicator_candles: ["candles", 200],
@@ -119,8 +136,9 @@ async function verify(
     } as const;
     if (name !== "get_market_indicator_prices") {
       const [key, count] = arrays[name];
-      const first = large.result[key][0];
-      large.result[key] = Array.from({ length: count }, (_, index) => ({
+      const result = record(large.result);
+      const first = records(result[key])[0]!;
+      result[key] = Array.from({ length: count }, (_, index) => ({
         ...structuredClone(first),
         ...(key === "rankings" ? { rank: index + 1 } : {}),
         ...(key === "candles" ? { closePrice: String(index + 1) } : {}),
@@ -132,12 +150,12 @@ async function verify(
       }));
     }
     const cases = extensions
-      ? [sample(content.schema, "full"), large]
+      ? [record(sample(schema, "full")), large]
       : [
           ...examples,
           large,
           ...["full", "nullable", "absent", "unknown"].map((mode) =>
-            sample(content.schema, mode),
+            record(sample(schema, mode)),
           ),
         ];
     for (const response of cases) {
@@ -160,8 +178,8 @@ async function verify(
         body,
       );
       for (const key of ["nextBefore", "nextUntil"]) {
-        if (Object.hasOwn(response.result, key))
-          expect(body[key]).toEqual(response.result[key]);
+        if (Object.hasOwn(Object(response.result), key))
+          expect(body[key]).toEqual(record(response.result)[key]);
         else expect(Object.hasOwn(body, key)).toBe(false);
       }
     }
