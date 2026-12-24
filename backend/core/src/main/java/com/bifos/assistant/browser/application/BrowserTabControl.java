@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,10 +81,27 @@ public class BrowserTabControl {
     /** 브라우저 번호마다 비서가 화면을 다른 곳으로 옮긴 횟수다. */
     private final Map<Long, LedMoves> ledMoves = new ConcurrentHashMap<>();
 
+    /** 옮긴 탭을 알 수 없는 이동을 세는 자리다. 어느 탭이든 옮겨 갔을 수 있다. */
+    public static final String ANY_TAB = "";
+    private static final int LED_TABS_MAX = 64;
+    /** 화면을 옮기기 전에 거절한 답이다. 떠나려던 문서가 그대로 남는다. */
+    private static final Set<String> NOT_MOVED = Set.of("blocked_site", "owned_site");
 
-    /** 시작한 이동의 수와 그 가운데 아직 끝나지 않은 수다. */
-    private record LedMoves(long started, int running) {
-        static final LedMoves NONE = new LedMoves(0, 0);
+
+    /** 시작한 이동의 수와 그 가운데 아직 끝나지 않은 수, 탭마다 옮긴 횟수다. */
+    private record LedMoves(long started, int running, Map<String, Long> tabs) {
+
+
+        static final LedMoves NONE = new LedMoves(0, 0, Map.of());
+
+        LedMoves into(String tab) {
+            Map<String, Long> next = new LinkedHashMap<>(tabs);
+            next.merge(tab, 1L, Long::sum);
+            if (next.size() > LED_TABS_MAX) {
+                next.remove(next.keySet().iterator().next());
+            }
+            return new LedMoves(started, running, next);
+        }
     }
 
 
@@ -103,11 +121,11 @@ public class BrowserTabControl {
      */
     public BrowserUsageHandle led(BrowserKey browserKey) {
         Optional<Long> id = browserId(browserKey);
-        id.ifPresent(each -> ledMoves.merge(each, new LedMoves(1, 1), (now, one) -> new LedMoves(now.started() + 1, now.running() + 1)));
+        id.ifPresent(each -> ledMoves.merge(each, new LedMoves(1, 1, Map.of()), (now, one) -> new LedMoves(now.started() + 1, now.running() + 1, now.tabs())));
         AtomicBoolean closed = new AtomicBoolean();
         return () -> {
             if (closed.compareAndSet(false, true)) {
-                id.ifPresent(each -> ledMoves.computeIfPresent(each, (key, now) -> new LedMoves(now.started(), now.running() - 1)));
+                id.ifPresent(each -> ledMoves.computeIfPresent(each, (key, now) -> new LedMoves(now.started(), now.running() - 1, now.tabs())));
             }
         };
     }
@@ -120,6 +138,18 @@ public class BrowserTabControl {
     public Optional<Long> ledMoves(BrowserKey browserKey) {
         LedMoves now = browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE);
         return now.running() > 0 ? Optional.empty() : Optional.of(now.started());
+    }
+
+
+    /** {@link #led} 로 적은 이동이 그 탭의 문서를 바꿨다고 적는다. 어느 탭인지 모르면 {@link #ANY_TAB} 이다. */
+    public void ledInto(BrowserKey browserKey, String tab) {
+        browserId(browserKey).ifPresent(id -> ledMoves.compute(id, (key, now) -> (now == null ? LedMoves.NONE : now).into(tab)));
+    }
+
+
+    /** 탭마다 비서가 그 탭의 문서를 바꾼 횟수다. 두 시점의 값이 다르면 그 탭의 지금 문서는 비서가 연 화면이거나 거기서 이어진 것이다. */
+    public Map<String, Long> ledTabs(BrowserKey browserKey) {
+        return Map.copyOf(browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE).tabs());
     }
 
 
@@ -243,6 +273,28 @@ public class BrowserTabControl {
     }
 
 
+    /** 주소로 가기가 옮겼거나 옮겼을 수 있는 탭이다. 가기 전에 거절했으면 빈 값이다. 답에 탭이 없으면 주소로 가기가 고르는 지금 화면의 탭으로 본다. */
+    private Optional<String> movedTab(RunningBrowser browser, BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply) {
+        if (reply instanceof BrowserScreenLink.Done<BrowserScreenLink.Navigated> done) {
+            return Optional.of(done.value().tabId());
+        }
+        if (reply instanceof BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused) {
+            if (NOT_MOVED.contains(refused.code())) {
+                return Optional.empty();
+            }
+            if (refused.tabId() != null && !refused.tabId().isEmpty()) {
+                return Optional.of(refused.tabId());
+            }
+        }
+        try {
+            return screens.forTool(browser).map(CdpTarget::id).or(() -> Optional.of(ANY_TAB));
+        } catch (RuntimeException ex) {
+            log.info("led tab unknown kind={}", ex.getClass().getSimpleName());
+            return Optional.of(ANY_TAB);
+        }
+    }
+
+
     private Optional<PageOpened> navigateCurrent(BrowserKey browserKey, String url, boolean start, List<OwnedSite> ownedSites,
         Function<RunningBrowser, Set<String>> excluded) {
         requireWebAddress(url);
@@ -255,6 +307,7 @@ public class BrowserTabControl {
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id()); BrowserUsageHandle moving = led(browserKey)) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
+                movedTab(browser, reply).ifPresent(tab -> ledInto(browserKey, tab));
             }
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");

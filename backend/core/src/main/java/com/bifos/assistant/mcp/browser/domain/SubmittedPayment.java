@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.domain;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -15,13 +16,14 @@ import java.util.Set;
  * @param sheetTab 결제 단추를 누른 주문서의 탭
  * @param sheetDocument 그 주문서가 열린 시각
  * @param sheetSite 그 주문서의 호스트
+ * @param sheetAddress 그 주문서의 호스트와 경로({@link #address}). 읽지 못했으면 빈 글이다
  * @param tab 제출이 연 새 탭. 열지 않았으면 주문서의 탭이다
  * @param tabsBefore 누르기 전에 있던 탭. 읽지 못했으면 null 이다
  * @param alone 제출한 직후 새로 열린 탭이 하나 이하였는가. 여럿이거나 세지 못했으면 거짓이다
  * @param since 브라우저가 그 화면으로 켜진 시각. 사람이 화면을 가져갔다 돌려주면 달라진다
  */
-public record SubmittedPayment(BrowserKey browser, String identitySite, String sheetTab, String sheetDocument, String sheetSite, String tab,
-    Set<String> tabsBefore, boolean alone, Instant since) {
+public record SubmittedPayment(BrowserKey browser, String identitySite, String sheetTab, String sheetDocument, String sheetSite, String sheetAddress,
+    String tab, Set<String> tabsBefore, boolean alone, Instant since) {
 
     /**
      * 제출하기 전에 없던 탭을 주문서가 하나 이하로 열었는가. 광고와 결제 창이 함께 열리면 어느 것이 결제 창인지 알 수 없다.
@@ -55,9 +57,33 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
     }
 
 
-    /** 결제 단추를 누른 주문서가 그대로 보이는가. 문서가 열린 시각을 모르면 주문한 사이트에 있는 동안 주문서로 본다. 주문서를 다시 넘기면 결제가 두 번 될 수 있다. */
-    public boolean sheetShown(String current, String document, String host) {
+    /**
+     * 결제 단추를 누른 주문서가 보이는가. 새로 고쳤거나 다시 열었거나 결제에 실패해 돌아온 주문서는 새 문서여도 주소의 호스트와 경로가 같다. 결제가 이미 됐을 수 있어 사람에게
+     * 넘기면 결제가 두 번 될 수 있다. 문서가 열린 시각을 모르면 주문한 사이트에 있는 동안 주문서로 본다.
+     */
+    public boolean sheetShown(String current, String document, String host, String url) {
+        if (!sheetAddress.isEmpty() && sheetAddress.equals(address(url))) {
+            return true;
+        }
+        return sheetKept(current, document, host);
+    }
+
+
+    /** 결제 단추를 누른 그 문서가 그대로인가. 새로 고쳤거나 다시 열린 주문서는 아니다. */
+    public boolean sheetKept(String current, String document, String host) {
         return current.equals(sheetTab) && !leftShop(host) && (document == null || document.isEmpty() || document.equals(sheetDocument));
+    }
+
+
+    /** 주소의 호스트와 경로다. 물음표와 # 뒤, 경로에 붙은 세션 값({@code ;} 뒤)은 버린다. # 뒤로만 화면을 바꾸는 사이트는 같은 화면이 된다. 읽지 못하면 빈 글이다. */
+    public static String address(String url) {
+        String host = WebHosts.host(url == null ? "" : url);
+        if (host == null || host.isEmpty()) {
+            return "";
+        }
+        String rest = url.substring(url.indexOf("://") + 3).split("[?#;]", 2)[0];
+        int slash = rest.indexOf('/');
+        return host + (slash < 0 ? "" : rest.substring(slash).replaceAll("/+$", ""));
     }
 
 

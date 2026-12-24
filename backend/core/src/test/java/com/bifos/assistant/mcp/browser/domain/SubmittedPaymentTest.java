@@ -18,7 +18,7 @@ class SubmittedPaymentTest {
 
 
     private static SubmittedPayment submitted(String openedTab, Set<String> before) {
-        return new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, true, SINCE);
+        return new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, SubmittedPayment.address("https://" + SHOP + "/order?no=1"), openedTab == null ? "SHEET" : openedTab, before, true, SINCE);
     }
 
 
@@ -46,6 +46,22 @@ class SubmittedPaymentTest {
 
 
     @Test
+    @DisplayName("주문서는 새 문서나 다른 탭이어도 호스트와 경로가 같으면 주문서로 보고, 물음표와 # 와 세션 값은 비교하지 않는다. 경로나 호스트가 다르면 주문서가 아니다")
+    void recognizesOrderSheetByAddress() {
+        var sent = submitted("POPUP", Set.of("SHEET"));
+        for (String url : List.of("/order", "/order/", "/order?no=2", "/order#/pay", "/order;jsessionid=abc?no=1")) {
+            assertThat(sent.sheetShown("SHEET", "2", SHOP, "https://" + SHOP + url)).as(url).isTrue();
+            assertThat(sent.sheetShown("POPUP", "2", SHOP, "https://" + SHOP + url)).as(url).isTrue();
+        }
+        assertThat(sent.sheetShown("SHEET", "2", SHOP, "https://" + SHOP + "/order/pay")).isFalse();
+        assertThat(sent.sheetShown("SHEET", "2", "pay.shop-example.com", "https://pay.shop-example.com/order")).isFalse();
+        assertThat(sent.sheetShown("SHEET", "1", SHOP, "https://" + SHOP + "/other")).as("제출할 때의 문서").isTrue();
+        assertThat(SubmittedPayment.address("https://" + SHOP + "/order;s=1?token=secret#x")).isEqualTo(SHOP + "/order");
+        assertThat(SubmittedPayment.address("")).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("제출 전부터 있던 탭, 관계없는 탭, 사람이 화면을 가져갔다 돌려준 뒤와 사이트나 문서를 모르는 화면은 받지 않는다")
     void refusesUncertainScreens() {
         assertThat(document(submitted(null, Set.of("SHEET", "HELP")), "HELP", true, Set.of("HELP"), "2", PAY, SINCE)).as("제출 전에 주문서가 연 탭").isFalse();
@@ -69,7 +85,7 @@ class SubmittedPaymentTest {
         for (String tab : List.of("AD", "POPUP")) {
             assertThat(document(submitted(tab, before), tab, false, Set.of("AD", "POPUP"), "2", PAY, SINCE)).as(tab).isFalse();
         }
-        var several = new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, "AD", before, false, SINCE);
+        var several = new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, SubmittedPayment.address("https://" + SHOP + "/order?no=1"), "AD", before, false, SINCE);
         assertThat(document(several, "AD", false, Set.of("AD"), "2", PAY, SINCE)).as("결제 창이 닫히고 광고만 남았다").isFalse();
     }
 

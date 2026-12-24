@@ -484,9 +484,18 @@ public class BrowserPageActs {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
             boolean leaves = leavesSite(seen, steps.stream().map(step -> step.target().ref()).toList());
+            String moved = seen.tabId();
             try (BrowserUsageHandle moving = leaves ? tabs.led(browserKey) : null) {
                 BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
+                if (reply instanceof BrowserScreenLink.Done<Acted> done && done.value().openedTabId() != null) {
+                    // 링크가 새 탭을 열었으면 누른 화면은 그대로다
+                    moved = done.value().openedTabId();
+                }
                 return new Sent(reply, taken.get());
+            } finally {
+                if (leaves) {
+                    tabs.ledInto(browserKey, moved);
+                }
             }
         }
     }

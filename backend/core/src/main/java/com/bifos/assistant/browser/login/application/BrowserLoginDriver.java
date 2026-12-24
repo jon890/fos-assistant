@@ -673,7 +673,11 @@ public class BrowserLoginDriver {
      */
     private JsonNode resume(BrowserKey browserKey, Target target, String tab, String url, String originalUrl) {
         String host = LoginReads.host(url);
-        try (BrowserUsageHandle moving = url.equals(originalUrl) ? null : tabs.led(browserKey)) {
+        boolean moves = !url.equals(originalUrl);
+        if (moves) {
+            tabs.ledInto(browserKey, tab);
+        }
+        try (BrowserUsageHandle moving = moves ? tabs.led(browserKey) : null) {
             return service.call(target, BrowserLoginLink.Action.RESUME, Map.of("tabId", tab, "purpose", WORK, "site",
                 LoginReads.site(host), "host", host, "url", url, "originalUrl", originalUrl));
         }

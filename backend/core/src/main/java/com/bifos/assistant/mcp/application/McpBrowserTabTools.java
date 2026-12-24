@@ -802,7 +802,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             steps = requested;
             rebound = false;
         }
-        PaymentStep step = read.paymentScreen() || read.authenticationRequired() ? purchase.paymentStep(caller, screen) : PaymentStep.NONE;
+        PaymentStep step = read.paymentScreen() || read.authenticationRequired() || paymentHandoff ? purchase.paymentStep(caller, screen) : PaymentStep.NONE;
         // 결제를 한 번 더 묻는 확인은 마치지 않은 결제 창 안에서도 누른다
         if (!confirming && step == PaymentStep.IDENTITY) {
             return McpBrowserActPlan.windowToFinish(resources);
@@ -840,8 +840,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (popup.isPresent()) {
                 return popup.get();
             }
+            if (step == PaymentStep.ORDERS) {
+                // 이미 보낸 결제의 주문서는 결제 단추 앞에서 멈춰 넘기는 길로도 사람에게 넘기지 않는다
+                return McpBrowserActPlan.ordersToCheck(resources);
+            }
             if (read.paymentScreen() && !(handoff && steps.size() == 1)) {
-                return step == PaymentStep.ORDERS ? McpBrowserActPlan.ordersToCheck(resources) : McpBrowserActPlan.paymentRequired();
+                return McpBrowserActPlan.paymentRequired();
             }
             if (delegated) {
                 var outcome = purchase.delegated(caller, view, requested, actLog);

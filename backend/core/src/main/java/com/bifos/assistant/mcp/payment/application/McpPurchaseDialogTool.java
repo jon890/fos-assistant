@@ -14,6 +14,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.List;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;

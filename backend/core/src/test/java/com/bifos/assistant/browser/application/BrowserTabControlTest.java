@@ -205,10 +205,13 @@ class BrowserTabControlTest {
         assertThat(control.ledMoves(browser(OWNER))).contains(1L);
         control.open(browser(OWNER), null, "https://example.com/", false, List.of());
         assertThat(control.ledMoves(browser(OWNER))).contains(2L);
+        assertThat(control.ledTabs(browser(OWNER))).as("옮긴 탭에만 적는다").hasSize(1).containsValue(2L);
         screens.navigateAnswer = new BrowserScreenLink.Unreachable<>();
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", false)).isInstanceOf(IllegalStateException.class);
         assertThat(control.ledMoves(browser(OWNER))).contains(3L);
+        assertThat(control.ledTabs(browser(OWNER)).values()).as("답을 잃어도 지금 화면의 탭에 적는다").containsExactly(3L);
         assertThat(control.ledMoves(browser(OTHER))).contains(0L);
+        assertThat(control.ledTabs(browser(OTHER))).isEmpty();
     }
 
 
