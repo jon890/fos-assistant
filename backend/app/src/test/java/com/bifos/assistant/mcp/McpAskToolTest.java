@@ -432,7 +432,7 @@ class McpAskToolTest {
                 HttpResponse<String> response = call(tool, json.createObjectNode(), targetToken, ordinary.hermesSessionId(), ordinary.hermesSessionId());
                 assertThat(json.readTree(response.body()).path("result").path("isError").asBoolean()).isTrue();
                 assertThat(response.body()).contains("기억을 읽기만 한다")
-                    .as("저장했다고 답하지 않게 한다").contains("저장하지 않았다고 결과에 적는다");
+                    .as("기억을 바꿨다고 답하지 않게 한다").contains("저장하거나 고치거나 지우지 않았다고 결과에 적는다");
             }
 
             if (stopped) {
