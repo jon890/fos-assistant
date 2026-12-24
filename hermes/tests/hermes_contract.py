@@ -104,6 +104,7 @@ SYMBOLS = {
     ("hermes_cli.profiles", "delete_profile"): Call(positional=1, keywords=("yes",)),
     ("hermes_cli.profiles", "NO_BUNDLED_SKILLS_MARKER"): Value(),
     ("hermes_cli.config", "save_config"): Call(positional=1, keywords=("strip_defaults",)),
+    ("hermes_cli.config", "load_env"): Call(),
     ("hermes_constants", "get_default_hermes_root"): Call(),
     ("hermes_constants", "set_hermes_home_override"): Call(positional=1),
     ("hermes_constants", "reset_hermes_home_override"): Call(positional=1),
@@ -178,7 +179,7 @@ IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
 RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
 # 이름만 있는 기본 제공자(fos-unselected)가 기대는 자리다. 함수나 글이 바뀌면 계약 문서(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저
-# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/unselected_provider_live/run.py 가 실제 gateway 로 본다.
+# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/live/unselected_provider/run.py 가 실제 gateway 로 본다.
 # 파일마다 있어야 하는 함수와 그 파일에 적혀 있어야 하는 글이다.
 UNSELECTED_PROVIDER = {
     # 답하기 전 요약이 기본 제공자로 가는 자리와 그것을 거는 메시지 수 설정이다.
@@ -296,7 +297,6 @@ HERMES_ROUTES = frozenset({
     ("GET", "/api/profiles/{}/soul"),
     ("PUT", "/api/profiles/{}/soul"),
     ("PUT", "/api/env"),
-    ("DELETE", "/api/env"),
     ("GET", "/api/tools/toolsets"),
     ("PUT", "/api/config"),
     ("GET", "/api/skills"),
@@ -307,10 +307,9 @@ HERMES_ROUTES = frozenset({
 # 감싸는 경로마다 plugin 이 검사하고 보내는 칸이다. 처리기의 인자나 본문 model 의 칸에 있어야 한다.
 # 이름이 바뀌면 pydantic 이 모르는 칸을 버려, plugin 이 검사한 profile 과 처리기가 쓰는 profile 이 갈라진다.
 HANDLER_FIELDS = {
-    ("POST", "/api/profiles"): ("name", "no_skills", "description"),
+    ("POST", "/api/profiles"): ("name", "no_skills", "description", "mirror_credentials"),
     ("PUT", "/api/profiles/{}/soul"): ("name", "content"),
     ("PUT", "/api/env"): ("profile", "key", "value"),
-    ("DELETE", "/api/env"): ("profile", "key"),
     ("PUT", "/api/config"): ("profile", "config"),
     ("GET", "/api/skills"): ("profile",),
     ("PUT", "/api/skills/toggle"): ("profile", "name", "enabled"),
@@ -324,8 +323,6 @@ OWN_ROUTES = frozenset({
     ("GET", "/api/connectors/catalog"),
     ("POST", "/api/connectors/{}/call"),
     ("POST", "/api/connectors/{}/execute"),
-    ("POST", "/api/connector-secrets/export"),
-    ("POST", "/api/connector-secrets/purge"),
     ("GET", "/api/profiles/{}/model-defaults"),
     ("GET", "/api/profiles/{}/sessions/{}/provider"),
     ("GET", "/api/model-providers"),
@@ -494,9 +491,10 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
 
-# Hermes 가 옮긴 모듈 가운데 dashboard plugin 이 부르는 것의 {새 이름: 옛 이름} 이다. `SYMBOLS` 는 새 이름만 선언한다.
-# plugin 은 새 이름이 없는 버전에서만 옛 이름을 import 한다. 옛 이름의 연결은 v0.27.0 에서 없어진다.
-DASHBOARD_MOVED = {"tools.toolsets": "toolsets"}
+# 모델의 마지막 답에서 비밀값을 가리는 자리와 그 함수다. 모델이 JSON 으로 답하는 칸의 이름이 여기에 걸리면 서버가 답을 읽지 못한다.
+ANSWER_REDACTION = ("agent/chat_completion_helpers.py", "_assistant_content_for_storage", "redact_assistant_reply")
+ANSWER_REDACTOR = ("agent.redact", "redact_sensitive_text")
+
 
 # fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
 # 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
@@ -676,6 +674,17 @@ MCP_CONNECT_LOGS = (
     ),
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp/handlers.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
+# 알림을 받으면 목록을 다시 읽어 같은 이름의 도구도 새 정의로 바꾼다. 재연결은 이미 등록한 도구의 정의를 바꾸지 않는다.
+MCP_LIST_CHANGED = ("tools/mcp/connection.py", {
+    "_make_message_handler": ("isinstance(payload, globals()['ToolListChangedNotification'])", "self._schedule_tools_refresh()"),
+    "_refresh_tools": ("_paginate_full_list(session.list_tools, 'tools', self.name)",
+                       "_registration._register_server_tools(self.name, self, self._config)"),
+})
+MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/connection.py", "_register_discovered_tools_if_needed", "if self._registered_tool_names:")
+# 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
+MCP_KEEPALIVE_SECONDS = ("tools/mcp/models.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
 # 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
 ACCOUNT_STATUS_VALUES = ("agent/credential_pool/entries.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})

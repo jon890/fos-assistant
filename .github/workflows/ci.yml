@@ -294,6 +294,38 @@ jobs:
       BACKEND_TASKS: "-PtestShard=2/2"
     steps: *backend-steps
 
+  backend-login-icon-image:
+    name: backend-login-icon-image
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: 서버 실행 JAR 빌드
+        working-directory: backend
+        run: ./gradlew :app:bootJar
+      # Dockerfile 의 builder 단계를 위에서 만든 JAR 로 바꾼다. Docker 안의 Gradle 은 캐시가 없어 Maven Central 이 429 로 막을 수 있다.
+      - name: 로그인 파비콘을 실제 서버 이미지에서 변환
+        run: |
+          mkdir -p "$RUNNER_TEMP/builder/app/app/build/libs"
+          cp backend/app/build/libs/*.jar "$RUNNER_TEMP/builder/app/app/build/libs/"
+          docker buildx build --load --build-context "builder=$RUNNER_TEMP/builder" --build-context repo=. -t fos-login-icon-check -f backend/Dockerfile backend
+          node scripts/dev/check-login-icon-image.ts --image fos-login-icon-check
+
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
     name: browser-backend
@@ -761,14 +793,23 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      # 문서만 바꾼 PR 은 문서를 읽는 테스트만 돌린다. 출력이 없으면 전체를 돌린다.
+      - name: 문서만 바꿨는지 보기
+        id: docs
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci/docs-only.ts HEAD^1
+      - name: 문서 테스트
+        if: steps.docs.outputs.docs-only == 'true'
+        run: node --test 'test/repo/**/*.test.ts' scripts/ci/feature-covers.test.ts
       # spec 출력은 그대로 두고, 파일별 시간을 JUnit XML 로도 남긴다(scripts/ci/node-test-times-reporter.ts).
       - name: 저장소 단위 테스트
+        if: steps.docs.outputs.docs-only != 'true'
         run: >-
           node --test --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=./scripts/ci/node-test-times-reporter.ts --test-reporter-destination="$RUNNER_TEMP/test-times-unit.xml"
           'test/**/*.test.ts' 'scripts/**/*.test.ts' 'infra/local/**/*.test.ts'
       - name: 테스트 시간 기록
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs-only != 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -778,6 +819,7 @@ jobs:
           retention-days: 7
       # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 프로필 잠금 테스트는 runner 의 perl 을 쓴다.
       - name: 브라우저 이미지 단위 테스트
+        if: steps.docs.outputs.docs-only != 'true'
         run: |
           npm ci --prefix browser-image --omit=dev --ignore-scripts
           node --test 'browser-image/**/*.test.ts'
@@ -922,7 +964,7 @@ jobs:
             bun install --cwd "$connector" --frozen-lockfile
             bun run --cwd "$connector" build
           done
-      # 테스트 모듈마다 프로세스를 나눠 동시에 돌린다. 모듈 목록은 unittest discover 와 같다.
+      # 테스트 모듈마다 프로세스를 나눠 동시에 돌린다. 테스트 폴더 목록은 scripts/checks/hermes-test-dirs.ts 가 갖는다.
       - run: bun scripts/checks/run-hermes-python-tests.ts -j 4
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
       - run: bun scripts/checks/check-hermes-contract.ts
@@ -954,15 +996,15 @@ jobs:
               exec runuser -u "$runner" -- "$@"
             ' _ "$(id -un)" "$@"
           }
-          offline "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/claude_subscription/run.py "$source_root/providers"
           # 이미지에 넣는 버전의 실제 Claude Code 가 로그인 없이 아는 모양의 모델 목록을 내는지 본다.
           claude_version="$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' infra/local/hermes.Dockerfile)"
           test -n "$claude_version"
           npm install --prefix "$source_root/claude" "@anthropic-ai/claude-code@$claude_version"
           offline env PATH="$source_root/claude/node_modules/.bin:$PATH" "$(command -v python)" \
-            hermes/tests/claude_subscription_live/models.py | tee -a "$GITHUB_STEP_SUMMARY"
+            hermes/tests/live/claude_subscription/models.py | tee -a "$GITHUB_STEP_SUMMARY"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
-          offline "$source_root/hermes/.venv/bin/python" hermes/tests/unselected_provider_live/run.py
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/unselected_provider/run.py
 
   quality:
     name: quality
@@ -1102,6 +1144,7 @@ jobs:
       - backend-unit-rest
       - backend-mysql-1
       - backend-mysql-2
+      - backend-login-icon-image
       - hermes-connectors
       - hermes-python
       - browser-pure

@@ -102,7 +102,7 @@ export function ArtifactPanel({
         target="_blank"
         rel="noreferrer"
         data-testid="artifact-open-tab"
-        className="shrink-0 text-xs text-muted-foreground underline underline-offset-4"
+        className="touch-area shrink-0 text-xs text-muted-foreground underline underline-offset-4"
       >
         새 탭으로 열기
       </a>
@@ -165,7 +165,7 @@ export function ArtifactPanel({
           event.preventDefault();
           focusWithoutTooltip(closeRef.current);
         }}
-        className="min-w-0 gap-0 border-border bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+        className="min-w-0 gap-0 border-border bg-popover data-[side=right]:w-full data-[side=right]:sm:max-w-none"
       >
         {header(
           <SheetTitle className={titleClass} title={path}>

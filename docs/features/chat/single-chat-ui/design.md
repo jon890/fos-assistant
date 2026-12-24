@@ -284,7 +284,7 @@ flowchart TD
 할 일과 제안은 위 막대 한 줄에 세지 않는다. 그 줄은 맡긴 일의 셈이다(spec DECISION45).
 
 **지운 것.** 웹의 `components/now/`, `components/notification/` 의 목록 화면, `app/now/`, `app/notifications/` 의 화면, 사이드바와 위 막대의 「지금 볼 것」 단추와 점. 알림 SSE 구독은 옆 패널과 위 막대가 다시 읽는 신호로 남긴다.
-Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에서 지우지 않는다. 부르는 화면이 없어지고, 관리자 지표가 그 노출 사건을 읽기 때문이다. 판정 층과 지표를 함께 정리하는 일은 따로 한다(아래 「남는 위험」).
+Control Plane 의 판정 층과 그 API, 관리자 지표는 부르는 화면이 없어 뒤에 따로 지웠다([지금 화면과 알림, 할 일](../../proactive/attention/flow.md#후보와-trigger)).
 
 ### 사용 사례(PR1, PR2)
 
@@ -485,7 +485,6 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 ### 남는 위험
 
-- 「지금 볼 것」 의 판정 층(`attention`)과 노출 지표는 부르는 화면 없이 남는다. 지울지와 지표를 어떻게 바꿀지는 따로 정한다
 - 배포 전에 전문 에이전트로 만든 예약 작업 가운데 그 에이전트의 `/스킬` 로 시작하는 것은 다음 발화가 실패한다. 실패 알림이 그 작업으로 데려가 고치게 한다. 운영에 그런 작업이 몇 개인지는 배포 전에 운영 저장소의 확인 항목으로 센다
 - 브리핑에는 폭주 상한이 없다(DECISION14). 모델이 같은 일을 되풀이하면 `hermes.background-run-timeout` 까지 돌고 그만큼 비용이 든다. 그 사이 기본 대화의 사람 글은 대기열에서 기다린다
 - 옮긴 줄의 답 전문은 모델이 쓴 글이다. 지금 답과 같은 Markdown 그리기 규칙으로 그린다

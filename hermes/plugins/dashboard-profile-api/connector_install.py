@@ -100,7 +100,7 @@ from .sandbox import (
 # 바인딩 설치 요청의 `bind` 모양이다(`guard`, `cycle` 은 선택). 옛 Control Plane 은 `vault` 만 보낸다.
 # `relay_url` 은 원격 플러그인을 Control Plane 중계로 붙이는 주소다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
 # 값의 자리는 로컬의 값 받기 주소, 칸 있는 원격의 중계 주소, 칸 없는 원격과 중계 전 원격의 값 가운데 하나다. 보관 파일로 설치하던
-# `{vault}` 만의 모양은 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+# `{vault}` 만의 모양은 지웠다(docs/features/platform/user-secret-store/design.md 의 「구현하며 정한 것」).
 BIND_SHAPES = ({"vault", "values_url"}, {"vault", "values"}, {"vault", "relay_url"})
 
 # 설치한 플러그인의 MCP 서버 probe 다. 서버 이름은 그 profile 의 소유 기록과 manifest 로 확인한다.
