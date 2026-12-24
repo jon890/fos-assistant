@@ -9,6 +9,7 @@ import {
   taskCardKey,
   taskCardName,
   taskElapsedText,
+  taskEnded,
   taskMenu,
   taskStoppable,
   taskProgressLine,
@@ -476,4 +477,41 @@ test("시간이 지난 카드는 「맡긴 일 N건」 에 세지 않지만 「�
   assert.deepEqual(taskMenu({ state: "TIMED_OUT" }, true), ["stop"]);
   assert.deepEqual(taskMenu({ state: "TIMED_OUT" }), ["history", "stop"]);
   assert.equal(taskStateText("TIMED_OUT"), "시간이 지났어요");
+});
+
+test("끝난 카드는 끝남, 실패, 그만둠과 로그인 만료뿐이고 시작 전 계획과 나중에 하기로 한 카드는 끝나지 않았다", () => {
+  for (const state of ["SUCCEEDED", "FAILED", "STOPPED"] as const)
+    assert.equal(taskEnded({ state }), true, state);
+  for (const state of [
+    "RUNNING",
+    "NEEDS_ACTION",
+    "TIMED_OUT",
+    "PLAN",
+    "DEFERRED",
+  ] as const)
+    assert.equal(taskEnded({ state }), false, state);
+  // 로그인 만료는 줄이 모두 끝난 시간 지남이다.
+  const [line] = safeTaskCards({
+    cards: [
+      {
+        ...CARD,
+        taskId: null,
+        workId: 1,
+        state: "TIMED_OUT",
+        subtasks: [
+          {
+            subtaskId: 1,
+            name: "주문 찾기",
+            agent: CARD.agent,
+            state: "TIMED_OUT",
+            timedOut: "LOGIN",
+            handoffIds: [],
+            approvalIds: [],
+          },
+        ],
+      },
+    ],
+  }).cards;
+  assert.equal(line.subtasks.length, 1);
+  assert.equal(taskEnded(line), true);
 });
