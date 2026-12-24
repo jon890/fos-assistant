@@ -68,7 +68,7 @@ class BrowserScreensTest {
         runtime = new FakeBrowserRuntime();
         service = service(repository);
         sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, event -> {
-            },
+        },
             LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 

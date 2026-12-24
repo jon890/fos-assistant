@@ -238,7 +238,7 @@ class BrowserHandoffFinishFlowTest {
     @AfterEach
     void cleanup() {
         jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
-        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_step'");
+        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_page_act' AND user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
@@ -273,7 +273,7 @@ class BrowserHandoffFinishFlowTest {
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
                 + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
-                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_step', 'fos_browser_step', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
+                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_page_act', 'fos_browser_page_act', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
                 + " ?, ?, ?, ?)",
             bytes(publicId), owner.id(), agent.id(), run.id(), where.id(), UUID.randomUUID().toString(), "0".repeat(64),
             Timestamp.from(at), need, Timestamp.from(at));

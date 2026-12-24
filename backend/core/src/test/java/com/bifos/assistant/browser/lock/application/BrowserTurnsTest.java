@@ -634,7 +634,7 @@ class BrowserTurnsTest {
         states.put("turn:1", HolderState.HANDED);
         turns.refresh(USER);
         turns.request(USER, "subtask:2", 8L, true);
-        assertThat(turns.request(USER, "turn:6", 9L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(turns.request(USER, "turn:6", 9L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
 
         human.set(Optional.of(HumanCharge.NOBODY));
         states.put("turn:1", HolderState.IDLE);
@@ -655,7 +655,7 @@ class BrowserTurnsTest {
         human.set(Optional.of(card()));
         states.put("subtask:1", HolderState.HANDED);
         turns.refresh(USER);
-        assertThat(turns.request(USER, "turn:6", 3L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(turns.request(USER, "turn:6", 3L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
 
         human.set(Optional.of(HumanCharge.NOBODY));
         states.put("subtask:1", HolderState.IDLE);

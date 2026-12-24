@@ -678,6 +678,7 @@ class BriefingBrowserToolsTest {
         return result.path("result").path("content").get(0).path("text").asString();
     }
 
+
     /** 다른 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
     private void openHandoff() {
         Instant now = Instant.now();

@@ -87,7 +87,6 @@ class UserBrowserRevivalTest {
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-08T00:00:00Z"));
     private Clock clock;
 
-
     private BrowserHumanCharge charge;
 
 

@@ -12,6 +12,5 @@ import java.time.Instant;
  */
 public record HumanCharge(boolean human, boolean approved, Instant startedAt, Instant activeAt) {
 
-
     public static final HumanCharge NOBODY = new HumanCharge(false, false, null, null);
 }
