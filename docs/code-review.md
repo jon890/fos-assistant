@@ -1,7 +1,7 @@
 # 코드 리뷰 기준
 
 PR 을 리뷰하는 사람과 에이전트가 함께 쓰는 기준이다.
-Claude 리뷰의 실행 순서와 출력 형식은 [`claude-review-prompt.txt`](../.github/workflows/claude-review-prompt.txt) 가 갖는다.
+Claude 리뷰의 실행 순서와 출력 형식은 [`claude-review.md`](../.github/prompts/claude-review.md) 가 갖는다.
 
 ## 등급
 
