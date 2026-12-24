@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,11 +23,13 @@ import tools.jackson.databind.json.JsonMapper;
  * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
  * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
+ * @param paymentRule 결제 화면으로 본 규칙의 정해 둔 코드. 결제 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
+    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired,
+    String paymentRule) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -39,6 +42,8 @@ public record PageRead(
     public static final String CLICK_KIND = "click_kind";
     /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
     public static final String CLICK_KEY = "click_key";
+    /** 다른 화면으로 가는 링크의 주소다. 번호와 이름이 같은 링크의 주소가 읽은 때와 달라졌는지만 본다. 모델에는 주지 않는다. */
+    public static final String DESTINATION = "destination";
     /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
     public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",
         "value_present");
@@ -61,6 +66,12 @@ public record PageRead(
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document, boolean shotUnsafe, String image) {
         this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, false);
+    }
+
+
+    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
+        boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, authenticationRequired, "");
     }
 
 
@@ -106,6 +117,7 @@ public record PageRead(
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
+            copy.remove(DESTINATION);
             copy.remove(EXPANDED);
             if (!allowedFields.contains(copy.get("ref")) && copy.remove("value") != null) {
                 copy.remove("value_truncated");
@@ -138,6 +150,24 @@ public record PageRead(
                 ? "payment".equals(row.get("reason"))
                 : paymentScreen))
             .isPresent();
+    }
+
+
+    /** 이름이 같은 요소의 번호들이다. 하나도 없으면 그 글이 이름에 든 요소의 번호들이다. 대소문자와 이어진 공백은 가리지 않는다. */
+    public List<String> refsNamed(String name) {
+        String wanted = plain(name);
+        List<String> same = refs(label -> label.equals(wanted));
+        return same.isEmpty() ? refs(label -> label.contains(wanted)) : same;
+    }
+
+
+    private List<String> refs(Predicate<String> named) {
+        return elements.stream().filter(each -> named.test(plain(String.valueOf(each.get("label"))))).map(each -> String.valueOf(each.get("ref"))).toList();
+    }
+
+
+    private static String plain(String name) {
+        return name.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
 

@@ -81,6 +81,10 @@ const EXCLUDED: [string, string][] = [
   ["단추 안", `<button type="button"><span ${TOGGLE}>대상</span></button>`],
   ["다른 주소 링크 안", `<a href="/other"><span ${TOGGLE}>대상</span></a>`],
   [
+    "안에 주소 없는 링크",
+    `<div role="button" aria-expanded="false" aria-haspopup="listbox">대상<a>이동</a></div>`,
+  ],
+  [
     "안에 다른 조작 요소",
     `<div ${TOGGLE}>대상<button type="button">x</button></div>`,
   ],

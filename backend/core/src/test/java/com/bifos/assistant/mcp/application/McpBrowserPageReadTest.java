@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -402,6 +403,58 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고, 마지막 선택 흐름이 아니면 구매를 요청받았을 때만 넘기라고 알린다")
+    void readOnDueScreenHandsOffOnlyWhenAsked() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
+        List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
+            PageRead.DESTINATION, "https://tickets.example.com/next"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due"));
+        assertThat(message(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "browser_handoff", "조회만 맡았으면");
+        assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
+        assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due,dialog"));
+        assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("조회만 맡았으면");
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택 흐름의 잠긴 화면은 카드를 만들기 전, 카드에서 고른 뒤 조건을 읽을 때, 대화를 맡은 실행에서 모두 도구 이름 없이 맡은 지시를 이어 가라고 한다")
+    void readOnDueScreenLeavesNextToolToInstruction() {
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
+
+        when(execution.subtaskId()).thenReturn(5L);
+        String beforeCard = message(tools.read(caller));
+        when(purchase.attended(caller)).thenReturn(true);
+        when(purchase.choiceTab(caller)).thenReturn(true);
+        String readingTerms = message(tools.read(caller));
+        when(execution.subtaskId()).thenReturn(null);
+        when(purchase.choiceTab(caller)).thenReturn(false);
+        String conversation = message(tools.read(caller));
+
+        assertThat(List.of(beforeCard, readingTerms, conversation)).allSatisfy(told -> assertThat(told)
+            .contains("누르지 않는다", "실패가 아니다", "맡은 지시의 다음 구매 단계를 이어 간다", "조회만 맡았으면")
+            .as("도구 이름을 권하지 않는다").doesNotContainPattern("[a-z]+_[a-z]+"));
+        assertThat(List.of(readingTerms, conversation)).containsOnly(beforeCard);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 같은 화면을 다시 읽으면 새 구매를 권하지 않고 주문 내역 확인만 안내한다")
+    void readOnDueScreenWhileCheckingAsksForOrders() {
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
+
+        assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
+            .doesNotContain("다음 구매 단계", "browser_handoff");
+    }
+
+
+    @Test
     @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
     void clickOnAuthenticationScreenHandsOff() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
@@ -589,6 +642,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("이름으로 찾아 읽으면 이름이 같은 요소의 번호를 모두 알리고, 없으면 이름에 든 것을, 그것도 없으면 빈 목록을 알린다")
+    void readReportsFoundRefs() {
+        PageRead seats = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "H1"), Map.of("ref", "e250", "kind", "button", "label", "H11"),
+                Map.of("ref", "e270", "kind", "link", "label", "H11")),
+            true, "S1");
+        when(tabs.find(eq(7L), any(), any(), any())).thenReturn(new ScreenRead("A1", seats, null));
+        var json = JsonMapper.builder().build();
+
+        assertThat(json.readTree(text(tools.find(caller, "h11"))).path("found").toString()).isEqualTo("[\"e250\",\"e270\"]");
+        assertThat(json.readTree(text(tools.find(caller, "H"))).path("found").toString()).isEqualTo("[\"e1\",\"e250\",\"e270\"]");
+        assertThat(json.readTree(text(tools.find(caller, "H1."))).path("found").toString()).as("정규식으로 풀지 않는다").isEqualTo("[]");
+        screenOn("A1", seats);
+        assertThat(json.readTree(text(tools.read(caller))).has("found")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("사이트가 띄운 알림창을 서버가 닫았으면 읽기 결과에 그 글과 믿지 않는 자료라는 안내를 담고, 창이 없었으면 담지 않는다")
     void readCarriesClosedAlerts() {
         PageRead order = new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1");
@@ -760,6 +831,12 @@ class McpBrowserPageReadTest {
         McpCaller internal = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_3"));
         tools.open(internal, "http://192.168.0.1/admin");
         assertThat(sites.site(31L, "call_3")).isEmpty();
+    }
+
+
+    /** 결과의 안내 문장이다. 모든 읽기에 붙는 공통 안내({@code notice})는 빼고 본다. */
+    private static String message(Map<String, Object> result) {
+        return JsonMapper.builder().build().readTree(text(result)).path("message").asString("");
     }
 
 

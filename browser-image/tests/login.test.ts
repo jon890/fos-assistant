@@ -1971,5 +1971,52 @@ test(
         assert.ok(pageRead.elements.some((e) => e.ref === "e3"));
       },
     );
+    await t.test(
+      "주소 없는 링크가 끼어 있는 로그인 화면에서 읽기와 로그인 요약이 번호마다 같은 단추를 가리킨다",
+      async () => {
+        await load(
+          `<a>주소 없는 링크</a><a name="top">책갈피</a><a name="go" style="cursor:pointer">누르는 링크</a>
+           <a><i style="display:block;height:9px"></i></a><a aria-label="  ">빈 이름표</a><a aria-label="닫기"><i style="display:block;height:9px"></i></a>
+           <a>감싼 글<button>안쪽 단추</button></a><a role="button">역할 단추</a><a title="도움말"><i style="display:block;height:9px"></i></a><a hidden>숨김</a>
+           <button>앱 하나</button><a href="/two">앱 둘</a><a>사이 링크</a><button>요청</button>`,
+        );
+        const { elements } = await page.evaluate(pageExpression());
+        assert.deepEqual(
+          elements.map((e) => e.label),
+          [
+            "주소 없는 링크",
+            "누르는 링크",
+            "닫기",
+            "안쪽 단추",
+            "역할 단추",
+            "도움말",
+            "앱 하나",
+            "앱 둘",
+            "사이 링크",
+            "요청",
+          ],
+        );
+        const digest = await page.evaluate(loginScreen, {
+          refs: elements.map((e) => e.ref),
+        });
+        assert.equal(digest.refs.length, elements.length);
+        const labels = Object.fromEntries(
+          digest.refs.map(({ ref, n }) => [
+            ref,
+            digest.elements.find((e) => e.n === n)?.label ?? null,
+          ]),
+        );
+        // 로그인 요약은 주소 없는 링크를 요소로 담지 않는다. 그 번호는 다른 단추로 이어지지 않고 비어 있어야 한다
+        const omitted = new Set([
+          "주소 없는 링크",
+          "누르는 링크",
+          "닫기",
+          "도움말",
+          "사이 링크",
+        ]);
+        for (const { ref, label } of elements)
+          assert.equal(labels[ref], omitted.has(label) ? null : label, label);
+      },
+    );
   },
 );
