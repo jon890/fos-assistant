@@ -6,6 +6,14 @@ import { CONTROL, SYSTEM_LABELS, COLORS } from "./constants.ts";
 import { codePoints } from "./errors.ts";
 import { labels } from "./message.ts";
 
+/** 라벨을 만들거나 고칠 때 Gmail 에 보내는 본문이다. */
+interface LabelRequest {
+  name?: string;
+  color?: { textColor: string; backgroundColor: string };
+  labelListVisibility?: string;
+  messageListVisibility?: string;
+}
+
 function validateLabel(
   name: string,
   textColor: string,
@@ -97,7 +105,7 @@ export function registerLabelTools(register: RegisterTool, gmail: Gmail) {
         input.label_list_visibility,
         input.message_list_visibility,
       );
-      const body: any = { name: input.name };
+      const body: LabelRequest = { name: input.name };
       if (input.text_color)
         body.color = {
           textColor: input.text_color,
@@ -137,10 +145,10 @@ export function registerLabelTools(register: RegisterTool, gmail: Gmail) {
       const accessToken = await gmail.token();
       const all = await gmail.labelList(accessToken);
       const [labelId] = await gmail.resolve(all, [input.label]);
-      const selected = all.find((label: any) => label.id === labelId);
+      const selected = all.find((label) => label.id === labelId);
       if (String(selected?.type).toLowerCase() === "system")
         throw new GmailError("GMAIL_INVALID_INPUT");
-      const body: any = {};
+      const body: LabelRequest = {};
       if (input.name) body.name = input.name;
       if (input.text_color)
         body.color = {

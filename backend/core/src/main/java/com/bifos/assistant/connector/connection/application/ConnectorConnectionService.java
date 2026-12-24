@@ -447,7 +447,12 @@ public class ConnectorConnectionService {
     }
 
 
-    /** 관리자가 보는 같은 그룹 사용자의 바인딩들이다. 반영 완료는 바인딩마다 누른다. */
+    /**
+     * 관리자가 보는 같은 그룹 사용자의 바인딩들이다. 반영 완료는 바인딩마다 누른다.
+     *
+     * <p>없앤 플러그인의 바인딩은 다시 확인해도 반영할 수 없어 뺀다. 그 바인딩은 사용자가 연결을 해제할 때 지워진다. 선언 목록을 읽지 못했거나
+     * 목록에서만 빠진 플러그인의 바인딩은 남긴다.
+     */
     @Transactional(readOnly = true)
     public List<AdminConnectionSnapshot> listForAdmin(CurrentUser admin) {
         if (!admin.isAdmin()) {
@@ -458,6 +463,7 @@ public class ConnectorConnectionService {
             .collect(Collectors.toMap(AppUser::id, AppUser::displayName));
         Instant now = now();
         return bindings.findByConnectionUserIdIn(List.copyOf(names.keySet())).stream()
+            .filter(binding -> !ConnectorManifests.unavailable(binding.connection().connectorId()))
             .map(binding -> AdminConnectionSnapshot.from(
                 binding, names.get(binding.connection().userId()), now))
             .toList();

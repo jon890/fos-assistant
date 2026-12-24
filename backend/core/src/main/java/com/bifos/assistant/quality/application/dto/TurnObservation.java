@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application.dto;
 
+import com.bifos.assistant.quality.domain.ToolObservation;
 import java.util.List;
 
 /**

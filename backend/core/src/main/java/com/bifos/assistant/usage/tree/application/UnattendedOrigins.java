@@ -1,8 +1,10 @@
 package com.bifos.assistant.usage.tree.application;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,27 @@ public class UnattendedOrigins {
     }
 
 
+    /**
+     * 그 실행이 바깥 서비스를 보기만 하는 실행인가. 로그인 뒤 이어 가는 답, 하위 실행, 결과를 전하는 답이 앞 실행의 이 값을 물려받는다. 값을 적기 전의 실행은 트리 루트의
+     * 무인 표시로 정한다. 실행을 찾지 못하면 사람과의 대화로 본다. 참으로 보면 사용자가 대화에서 시킨 쓰기까지 하지 않게 된다.
+     */
+    public boolean viewOnly(Long executionId) {
+        return executionId != null && executions.findById(executionId).map(this::judgeViewOnly).orElse(false);
+    }
+
+
+    /** 그 실행이 하위 실행에 물려줄 출처다. */
+    public RunOrigin of(Long executionId) {
+        return new RunOrigin(fromUnattendedWork(executionId), viewOnly(executionId));
+    }
+
+
+    /** 하나라도 바깥 서비스를 보기만 하는 실행인가. 비어 있으면 거짓이다. */
+    public boolean anyViewOnly(Collection<AgentExecution> found) {
+        return found.stream().anyMatch(this::judgeViewOnly);
+    }
+
+
     /** 하나라도 사람이 시작하지 않은 일에서 나왔는가. 비어 있으면 거짓이다. */
     public boolean anyFromUnattendedWork(Collection<AgentExecution> found) {
         return found.stream().anyMatch(this::judge);
@@ -42,6 +65,12 @@ public class UnattendedOrigins {
         return questionMessageId == null
             || executions.findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(userId, conversationId, questionMessageId)
                 .map(this::judge).orElse(true);
+    }
+
+
+    private boolean judgeViewOnly(AgentExecution execution) {
+        return execution.viewOnly() != null ? execution.viewOnly()
+            : executions.countUnattendedIn(List.of(execution.treeRootId())) > 0;
     }
 
 

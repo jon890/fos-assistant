@@ -317,6 +317,58 @@ test("자동 반영이 실패한 바인딩은 실패를 알리고 반영 실패�
   );
 });
 
+test("없앤 플러그인의 연결은 반영 실패 대신 쓸 수 없다고 알리고 떼기만 된다 @both", async ({
+  page,
+}) => {
+  const code = await createAgent(page);
+  // 없앤 플러그인은 대역 목록에 둘 수 없다. 붙인 응답만 없앤 플러그인의 것으로 바꾸고 떼기는 서버로 보낸다.
+  await page.route(
+    `**/api/agents/${code}/connections/demo-notes`,
+    async (route) => {
+      if (route.request().method() !== "PUT") {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      const view = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...view,
+          status: "PENDING",
+          restartRequired: false,
+          applyFailed: true,
+          removed: true,
+          skippedSkills: [{ name: "demo-runner", reasons: ["terminal_off"] }],
+        },
+      });
+    },
+  );
+  await page.goto(`/agents/${code}`);
+  const row = section(page).getByTestId("agent-connection");
+  await row.getByRole("button", { name: "붙이기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "붙이기" })
+    .click();
+  await expect(row).toContainText("지금은 쓸 수 없어요.");
+  await expect(row).not.toContainText("반영하지 못했어요");
+  await expect(row.getByTestId("agent-connection-state")).toHaveText(
+    "쓸 수 없음",
+  );
+  await expect(row.getByTestId("agent-connection-skipped-skill")).toHaveCount(
+    0,
+  );
+  await expect(row.getByRole("button")).toHaveText(["떼기"]);
+
+  await row.getByRole("button", { name: "떼기" }).click();
+  await expect(row.getByTestId("agent-connection-state")).toHaveText(
+    "붙지 않음",
+  );
+  await expect(row).toContainText("지금은 쓸 수 없어요.");
+  await expect(row.getByRole("button")).toHaveCount(0);
+});
+
 test("설치되지 않은 에이전트용 스킬은 연결 아래에 이름과 고치는 방법이 보이고 떼면 사라진다", async ({
   page,
 }) => {

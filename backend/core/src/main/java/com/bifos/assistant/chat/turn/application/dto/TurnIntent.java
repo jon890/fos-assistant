@@ -87,7 +87,6 @@ public sealed interface TurnIntent {
         + "80자 안으로 결과만 쓰고 인사, 한 일의 과정, 실행한 명령, 비밀값은 넣지 않는다. 이 줄은 대화에 보이지 않는다. [SILENT] 로 답할 때는 쓰지 않는다.";
 
     String SCHEDULED_INSTRUCTION = "예약 작업으로 연 turn 이다. 이 작업의 시각과 주기는 이미 등록되어 있으니 같은 작업을 다시 만들지 않는다. "
-        + "사용자는 지금 화면에 없을 수 있다. 사용자의 승인이 필요한 도구는 승인 요청을 남기고 답을 마친다. "
         + "답에는 이 작업이 시킨 일의 결과만 쓴다. 이 대화의 앞 답(아침 브리핑 같은 것)을 다시 쓰거나 이 결과와 합치지 않는다. "
         + NOTICE_LINE_RULE;
 
@@ -180,9 +179,10 @@ public sealed interface TurnIntent {
      * @param memoryReadOnly 전하는 결과 가운데 질문을 올려 따로 돈 일의 것이 있다. 이 답은 기억을 읽기만 한다
      * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서와
      * 「이어서 할 일」 절을 받는지, 질문을 올린 일의 결과 답이 예약 작업의 지시를 받는지에만 쓴다
+     * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도 보기만 한다. 사용자가 단추로 다시 전하면 거짓이다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
-        boolean fromUnattendedWork)
+        boolean fromUnattendedWork, boolean viewOnly)
         implements
             TurnIntent {
         public DelegationResults {
@@ -191,13 +191,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false, true);
+            this(attempt, retry, items, fromUnattended, false, true, false);
         }
 
 
         /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false, true);
+            this(attempt, retry, items, false, false, true, false);
         }
     }
 

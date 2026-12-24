@@ -28,8 +28,6 @@ const EXCLUDED = [
   /\/db\/migration\//,
   /^docs\/features\/.+\/(spec|design)\.md$/,
   /(^|\/)tasks\//,
-  // 사용자 일을 돕는 스킬 묶음의 본문이다. 이 저장소의 스택을 말하지 않는다.
-  /^hermes\/skill-packages\//,
   /^test\/repo\/doc-versions\.test\.ts$/,
 ];
 

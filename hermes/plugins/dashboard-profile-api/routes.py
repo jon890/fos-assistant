@@ -103,6 +103,7 @@ from .sandbox import (
 from .session import _session_files_delete_response, _session_provider_response
 from .model_providers import _model_providers_response
 from .model_provider_credentials import CREDENTIAL_ROUTES, _model_provider_credential_request
+from .provider_restart import ensure_watching
 from .product_page_toolset import _keep_api_toolsets
 
 from .toolconfig import (
@@ -301,6 +302,7 @@ def _install_gate() -> bool:
         return principal is not None and getattr(principal, "provider", None) == ProfileApiProvider.name
 
     async def token_auth_middleware(request, call_next):
+        ensure_watching(PROFILE_WRITE_LOCK)
         path = request.url.path
         method = request.method.upper()
         snapshot = SNAPSHOT_ROUTE_RE.fullmatch(path) if method == "POST" else None
