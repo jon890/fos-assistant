@@ -25,6 +25,8 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionReposi
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
+import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
@@ -59,6 +61,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -68,6 +71,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -95,6 +99,10 @@ abstract class FinancialConnectorTestBase {
         .put("prepare", 0).put("execute", 0);
     /** 상태를 바꾸지 않거나 {@code /fixture/configure} 가 되돌리는 조작이다. 나머지는 프로세스를 다시 띄우게 한다. */
     static final Set<String> RESETTABLE = Set.of("configure", "counters");
+    /** plugin 의 준비와 실행이 요청 본문 {@code values} 로 받을 칸 값이다. plugin 은 profile {@code .env} 를 읽지 않는다. */
+    static final Map<String, String> FIELD_VALUES = Map.of("client_id", "fake-client-id-for-tests", "client_secret", "fake-client-secret-for-tests", "account", "7");
+    private static final ConnectorRequestValuesSource REQUEST_VALUES = (profile, connectorId) -> Optional.of(new ConnectorRequestValues(FIELD_VALUES, null));
+
     /** 이 클래스의 검사가 함께 쓰는 plugin 프로세스다. JUnit 이 클래스를 차례로 돌리므로 한 번에 하나만 살아 있다. */
     static SharedPlugin shared;
     /** 이 클래스에서 plugin 을 띄운 횟수다. 클래스가 끝날 때 되돌리지 못한 검사 수 더하기 1 을 넘지 않는지 본다. */
@@ -178,7 +186,8 @@ abstract class FinancialConnectorTestBase {
         }
         pluginUrl = shared.url();
         client = new HttpHermesConnectorClient(new HermesProperties(properties.profileKeyDir(), pluginUrl,
-            properties.dashboardToken(), properties.sharedListenerBaseUrl(), null, null, Duration.ofSeconds(2), Duration.ofSeconds(5)), attachmentDirectory);
+            properties.dashboardToken(), properties.sharedListenerBaseUrl(), null, null, Duration.ofSeconds(2), Duration.ofSeconds(5)), attachmentDirectory,
+            new StaticListableBeanFactory(Map.of("source", REQUEST_VALUES)).getBeanProvider(ConnectorRequestValuesSource.class));
         doAnswer(invocation -> client.readCatalog()).when(hermes).readCatalog();
         doAnswer(invocation -> client.readConnector(invocation.getArgument(0), invocation.getArgument(1)))
             .when(hermes).readConnector(anyString(), anyString());
