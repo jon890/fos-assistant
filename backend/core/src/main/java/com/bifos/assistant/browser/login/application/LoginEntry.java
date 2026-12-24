@@ -75,6 +75,8 @@ final class LoginEntry {
     volatile LoginStep step;
     /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
     volatile LoginCardState viewed;
+    /** 로그인 탭이 없는 카드가 비서가 보던 탭에서 마지막으로 보인 단계다. 아직 보인 적이 없으면 null 이다. {@link #step} 은 로그인 탭의 단계라 따로 둔다. */
+    LoginStep stuckStep;
     byte[] username;
     byte[] password;
     /**
