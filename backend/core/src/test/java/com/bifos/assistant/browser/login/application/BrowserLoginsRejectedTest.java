@@ -558,5 +558,6 @@ class BrowserLoginsRejectedTest {
 
         logins.markNotDone(OWNER, key);
         assertThat(submitted(key, screen(6, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요")).hint()).isNull();
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).hint()).as("다시 낸 뒤의 카드 읽기").isNull();
     }
 }
