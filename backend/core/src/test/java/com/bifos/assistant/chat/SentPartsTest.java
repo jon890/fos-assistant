@@ -26,6 +26,18 @@ class SentPartsTest {
 
 
     @Test
+    @DisplayName("카드 단추가 바로 보낸 글의 표시는 저장했다 읽어도 남고, 사람이 보낸 글에는 칸을 쓰지 않는다")
+    void roundTripsCardMark() {
+        SentParts card = SentParts.ofCard("로그인을 마쳤어요.", Instant.parse("2026-12-03T01:02:03Z"));
+        SentParts typed = new SentParts(List.of(new SentParts.Part(1L, 3, Instant.parse("2026-12-03T01:02:03Z"))));
+
+        assertThat(SentParts.decode(card.encode()).parts()).singleElement()
+            .satisfies(part -> assertThat(part.card()).isTrue());
+        assertThat(typed.encode()).doesNotContain("card");
+    }
+
+
+    @Test
     @DisplayName("비었거나 깨졌거나 모르는 버전인 값은 칸이 없는 것으로 읽는다")
     void unreadableValueIsAbsent() {
         assertThat(SentParts.decode(null)).isNull();
