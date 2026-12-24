@@ -162,7 +162,7 @@ class PluginFixture(unittest.TestCase):
         constants.get_hermes_home = lambda: pathlib.Path(self.tmp.name)
         # Hermes 의 위험 명령 분류 대역이다. `rm -rf` 가 든 명령만 위험하다고 답한다.
         self.dangerous_calls = []
-        detection = types.ModuleType("tools.approval_detection")
+        detection = types.ModuleType("approval.detection.patterns")
 
         def detect_dangerous_command(command):
             self.dangerous_calls.append(command)
@@ -170,22 +170,24 @@ class PluginFixture(unittest.TestCase):
 
         detection.detect_dangerous_command = detect_dangerous_command
         self.terminal_policy = {"TERMINAL_ENV": "local"}
-        terminal_scope = types.ModuleType("tools.terminal_scope")
+        terminal_scope = types.ModuleType("terminal_backends.terminal_scope")
         terminal_scope.get_terminal_scope = lambda: self.terminal_policy
         tools = types.ModuleType("tools")
-        tools.approval_detection = detection
         names = ("agent", "agent.secret_scope", "agent.file_safety", "hermes_constants", "tools",
+                 "approval.detection.patterns", "terminal_backends.terminal_scope",
+                 "tools.builtin.files.tool", "tools.builtin.files.guards",
                  "tools.approval_detection", "tools.file_tools", "tools.file_tools_write_guards", "tools.terminal_scope")
         self.saved = {name: sys.modules.get(name) for name in names}
         for name in names:
             sys.modules.pop(name, None)
         sys.modules.update({"agent": agent, "agent.secret_scope": secret_scope, "hermes_constants": constants,
-                            "tools": tools, "tools.approval_detection": detection, "tools.terminal_scope": terminal_scope})
+                            "tools": tools, "approval.detection.patterns": detection,
+                            "terminal_backends.terminal_scope": terminal_scope})
         file_safety = types.ModuleType("agent.file_safety")
         file_safety.write_approval_key = lambda path: None
-        write_guards = types.ModuleType("tools.file_tools_write_guards")
+        write_guards = types.ModuleType("tools.builtin.files.guards")
         write_guards._resolved_or_raw = lambda path, task_id: path
-        sys.modules.update({"agent.file_safety": file_safety, "tools.file_tools_write_guards": write_guards})
+        sys.modules.update({"agent.file_safety": file_safety, "tools.builtin.files.guards": write_guards})
         self.plugin = load_ctx(self.addCleanup)
 
     def tearDown(self):
@@ -1393,6 +1395,40 @@ class ApprovalGuardTest(GuardServerFixture):
             setattr(sys.modules[parent], child, module)
         return module
 
+    def test_old_names_are_called_when_the_new_names_are_absent(self):
+        """새 이름이 없는 버전에서는 셸, 파일 쓰기, patch 판정이 옛 이름의 모듈로 같은 답을 낸다."""
+        self.install_write_points()
+        new_names = {"approval.detection.patterns": "tools.approval_detection",
+                     "terminal_backends.terminal_scope": "tools.terminal_scope",
+                     "tools.builtin.files.tool": "tools.file_tools",
+                     "tools.builtin.files.guards": "tools.file_tools_write_guards"}
+        for new, old in new_names.items():
+            sys.modules[old] = sys.modules[new]
+            sys.modules[new] = None  # import 가 ModuleNotFoundError 를 낸다
+        self.assertIsNone(self.call("terminal", args={"command": "ls -al"}))
+        self.assertIsNone(self.call("write_file", args={"path": "/workspace/note.txt", "content": "x"}))
+        self.assertEqual(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}),
+                         self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.call("patch", args={"patch": "*** Add File: /home/me/.bashrc\n+x\n"}),
+                         self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
+
+    def test_moved_module_falls_back_only_when_the_new_name_is_absent(self):
+        """새 모듈이나 그 상위 package 가 없을 때만 옛 이름을 쓴다. 새 모듈 안에서 빠진 것이 있으면 그대로 실패한다."""
+        helper = sys.modules[self.plugin.__name__ + ".moved_modules"]
+        for missing, falls_back in (("new", True), ("new.pkg", True), ("new.pkg.mod", True),
+                                    ("yaml", False), ("new.pk", False), ("new.pkg.mod.part", False), (None, False)):
+            def load(name, missing=missing):
+                if name == "new.pkg.mod":
+                    raise ModuleNotFoundError("missing", name=missing)
+                return name
+
+            with self.subTest(missing=missing), patch.object(helper.importlib, "import_module", load):
+                if falls_back:
+                    self.assertEqual("old.mod", helper.moved_module("new.pkg.mod", "old.mod"))
+                else:
+                    with self.assertRaises(ModuleNotFoundError):
+                        helper.moved_module("new.pkg.mod", "old.mod")
+
     def install_write_points(self, approval_key=None):
         """v0.23 모양의 승인 파일 판정 대역이다. `~/.ssh/config` 와 `.bashrc` 로 끝나는 경로를 승인 대상으로 본다."""
         self.resolved = []
@@ -1413,8 +1449,8 @@ class ApprovalGuardTest(GuardServerFixture):
             return paths, paths, []
 
         self.install("agent.file_safety", write_approval_key=approval_key or write_approval_key)
-        self.install("tools.file_tools", _collect_v4a_header_paths=collect_v4a_header_paths)
-        self.install("tools.file_tools_write_guards", _resolved_or_raw=resolved_or_raw)
+        self.install("tools.builtin.files.tool", _collect_v4a_header_paths=collect_v4a_header_paths)
+        self.install("tools.builtin.files.guards", _resolved_or_raw=resolved_or_raw)
 
     def blocked(self, message):
         return {"action": "block", "message": message}
@@ -1466,7 +1502,7 @@ class ApprovalGuardTest(GuardServerFixture):
         def broken():
             raise RuntimeError("policy unavailable")
 
-        self.install("tools.terminal_scope", get_terminal_scope=broken)
+        self.install("terminal_backends.terminal_scope", get_terminal_scope=broken)
         self.install_write_points()
         self.assertEqual(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}),
                          self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
@@ -1485,8 +1521,8 @@ class ApprovalGuardTest(GuardServerFixture):
 
     def test_classifier_failure_blocks(self):
         """분류 함수를 불러오지 못하거나 예외가 나면 막고, 명령은 로그에 남기지 않는다."""
-        sys.modules.pop("tools.approval_detection")
-        sys.modules["tools"].approval_detection = None
+        sys.modules["approval.detection.patterns"] = None
+        sys.modules["tools.approval_detection"] = None
         with self.assertLogs(self.plugin.logger, level="WARNING") as logs:
             self.assertEqual(self.call("terminal", args={"command": "echo 비밀-명령"}),
                              self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
@@ -1495,7 +1531,7 @@ class ApprovalGuardTest(GuardServerFixture):
         def broken(command):
             raise RuntimeError(command)
 
-        self.install("tools.approval_detection", detect_dangerous_command=broken)
+        self.install("approval.detection.patterns", detect_dangerous_command=broken)
         self.assertEqual(self.call("terminal", args={"command": "ls"}),
                          self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
         self.assertEqual(self.requests, [])
