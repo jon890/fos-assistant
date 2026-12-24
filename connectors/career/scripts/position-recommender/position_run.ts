@@ -103,8 +103,6 @@ export type PositionRunOperations = {
     inputs: CandidateContextInputs,
   ): Promise<CandidateContextSummary>;
   collect(paths: RunDirectoryPaths): Promise<number>;
-  /** 분석 정책이 없어 모델이 볼 공고를 먼저 골라야 하면 참이다. */
-  needsPostingOrder?(): Promise<boolean>;
   prepare(
     paths: RunDirectoryPaths,
     candidateContextVersion: string,
@@ -148,8 +146,8 @@ ${POSITION_SETTINGS_HELP}
   position_run.ts check-exclusions --input <JSON>
 
 Commands:
-  collect                 공고를 수집하고 다음 큐를 만든다
-  prepare                 분석 정책이 없을 때 모델이 고른 공고 순서로 회사 판정 큐나 분석 큐를 만든다
+  collect                 공고를 수집하고 볼 공고를 고를 목록을 만든다
+  prepare                 모델이 고른 공고 순서로 회사 판정 큐나 분석 큐를 만든다
   commit-company-tiers    회사 판정을 반영하고 공고 분석 큐를 만든다
   commit-analyses         공고 분석을 반영한다
   finalize                추천 JSON과 HTML을 만든다
@@ -268,16 +266,13 @@ export const defaultOperations: PositionRunOperations = {
       maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
     });
   },
-  async needsPostingOrder() {
-    return !(await createPositionStore().hasAnalysisPolicy());
-  },
   async prepare(paths, candidateContextVersion) {
     return preparePositionAnalysis(
       paths.postingCandidates,
       paths.companyTierQueue,
       paths.analysisQueue,
       candidateContextVersion,
-      readPostingOrder(paths)?.candidateIds,
+      readPostingOrder(paths).candidateIds,
     );
   },
   collectEvidence: collectEvidenceForRun,
@@ -286,7 +281,7 @@ export const defaultOperations: PositionRunOperations = {
       paths.companyTierQueue,
       paths.companyTierUpdates,
       paths.analysisQueue,
-      readPostingOrder(paths)?.candidateIds,
+      readPostingOrder(paths).candidateIds,
     );
   },
   async commitAnalyses(paths) {
@@ -351,8 +346,8 @@ function requireQueue(
 }
 
 /**
- * 공고 분석 큐가 없을 때 이어 갈 명령이다. 회사 판정 큐가 남아 있으면 수집은 끝난 것이라
- * 회사 판정 반영부터 하면 된다. 수집을 다시 하면 메모리와 시간이 가장 많이 드는 구간을 또 지난다.
+ * 공고 분석 큐가 없을 때 이어 갈 명령이다. 회사 판정 큐나 볼 순서 파일이 남아 있으면 수집은 끝난 것이라
+ * 회사 판정 반영이나 `prepare` 부터 하면 된다. 수집을 다시 하면 메모리와 시간이 가장 많이 드는 구간을 또 지난다.
  */
 function requireAnalysisQueue(paths: RunDirectoryPaths): void {
   requireQueue(
@@ -360,7 +355,9 @@ function requireAnalysisQueue(paths: RunDirectoryPaths): void {
     "공고 분석 큐",
     existsSync(paths.companyTierQueue)
       ? "commit-company-tiers 를"
-      : "collect 부터",
+      : existsSync(paths.postingOrder)
+        ? "prepare 를"
+        : "collect 부터",
   );
 }
 
@@ -548,29 +545,20 @@ export async function runPositionCommand(
     }
     const exitCode = await withPeriodicGc(() => operations.collect(paths));
     if (exitCode !== 0) return exitCode;
-    if (await operations.needsPostingOrder?.()) {
-      const count = writePostingOrderTemplate(paths);
-      writeLine(`수집 완료: 후보 ${count}건`);
-      writeLine(`공고 목록: ${paths.postingList}`);
-      writeLine(`볼 순서 작성: ${paths.postingOrder}`);
-      writeLine(
-        "채울 항목: order 에 이번 기준에 맞을 만한 공고의 번호를 볼 순서대로 넣는다. 맞는 공고가 없으면 빈 배열로 둔다.",
-      );
-      writeLine("다음 명령: prepare");
-      return 0;
-    }
-    await prepareQueues(
-      paths,
-      context.candidateContextVersion,
-      operations,
-      writeLine,
+    const count = writePostingOrderTemplate(paths);
+    writeLine(`수집 완료: 후보 ${count}건`);
+    writeLine(`공고 목록: ${paths.postingList}`);
+    writeLine(`볼 순서 작성: ${paths.postingOrder}`);
+    writeLine(
+      "채울 항목: order 에 이번 기준에 맞을 만한 공고의 번호를 볼 순서대로 넣는다. 맞는 공고가 없으면 빈 배열로 둔다.",
     );
+    writeLine("다음 명령: prepare");
     return 0;
   }
 
   if (parsed.command === "prepare") {
     requireInput(paths.postingOrder, "볼 공고의 순서");
-    const chosen = readPostingOrder(paths)!;
+    const chosen = readPostingOrder(paths);
     writeLine(
       `고른 공고: 수집한 ${chosen.totalCount}건 가운데 ${chosen.candidateIds.length}건`,
     );

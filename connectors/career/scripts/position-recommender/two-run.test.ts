@@ -35,10 +35,8 @@ import { runDirectoryPaths } from "./run-dir.ts";
 afterEach(restoreCareerWorkspaceEnv);
 
 const POLICY = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   dailyAnalysisLimit: 20,
-  prioritySlots: 16,
-  agingSlots: 4,
   staleAfterDays: 30,
   defaultCompanyTier: 3,
   dailyCompanyTierLimit: 5,
@@ -129,7 +127,7 @@ async function runOnce(
   name: string,
   postings: Posting[],
   inputs: Record<string, string> = { "--preferences": "- AI 서비스 백엔드" },
-  /** 모델 대신 볼 공고를 고른다. 정책이 없는 저장소에서만 불린다. 기본은 목록 순서 그대로다. */
+  /** 모델 대신 볼 공고를 고른다. 기본은 목록 순서 그대로다. */
   choose: (titles: string[]) => number[] = (titles) =>
     titles.map((_, index) => index + 1),
 ) {
@@ -150,14 +148,12 @@ async function runOnce(
   };
 
   await run("collect", writeInputs(root, inputs));
-  if (existsSync(paths.postingOrder)) {
-    const titles = readFileSync(paths.postingList, "utf8").trim().split("\n");
-    writeJson(paths.postingOrder, {
-      ...readJson<Record<string, unknown>>(paths.postingOrder),
-      order: choose(titles),
-    });
-    await run("prepare");
-  }
+  const titles = readFileSync(paths.postingList, "utf8").trim().split("\n");
+  writeJson(paths.postingOrder, {
+    ...readJson<Record<string, unknown>>(paths.postingOrder),
+    order: choose(titles),
+  });
+  await run("prepare");
   const companyCount = existsSync(paths.companyTierQueue)
     ? readJson<{ companies: Array<{ companyKey: string }> }>(
         paths.companyTierQueue,
@@ -474,6 +470,10 @@ test("순서를 고르지 않았거나 목록에 없는 번호와 겹친 번호�
   ).toBe(0);
   expect(existsSync(paths.companyTierQueue)).toBe(false);
   await expect(prepare()).rejects.toThrow("아직 고르지 않았다");
+  // 고르기 전에 멈춘 실행이다. 수집을 다시 하라고 하면 가장 느린 단계를 또 지난다.
+  await expect(
+    runPositionCommand(["finalize", "--run", directory], options),
+  ).rejects.toThrow("prepare 를 다시 실행");
   const template = readJson<Record<string, unknown>>(paths.postingOrder);
   for (const order of [[2], [0], [1, 1]]) {
     writeJson(paths.postingOrder, { ...template, order });
@@ -484,29 +484,24 @@ test("순서를 고르지 않았거나 목록에 없는 번호와 겹친 번호�
   });
 });
 
-test("분석 정책을 정한 사용자에게는 공고를 고르게 하지 않고 정한 상한과 순서로 이어 간다", async () => {
+test("대화에서 건수를 바꿔 정책이 저장된 사용자도 모델이 고른 공고만 정한 상한까지 분석한다", async () => {
   const root = useCareerWorkspaceEnv();
   const settings = join(root, "settings");
   mkdirSync(settings);
+  const inputs = { "--run-basis": "- 프론트엔드 공고만 본다" };
+  const order = [10, 8, 9];
   writeJson(join(settings, "policy.json"), {
     ...POLICY,
-    dailyAnalysisLimit: 5,
-    prioritySlots: 3,
-    agingSlots: 2,
+    dailyAnalysisLimit: 2,
   });
   await runPositionCommand(
     ["configure-policy", "--input", join(settings, "policy.json")],
     { writeLine: () => undefined },
   );
-  const run = await runOnce(
-    root,
-    "policy",
-    postingsWithRoleAtTheEnd(),
-    undefined,
-    () => {
-      throw new Error("고르는 단계가 없어야 한다");
-    },
-  );
-  expect(run.queue.candidates).toHaveLength(5);
-  expect(existsSync(run.paths.postingList)).toBe(false);
+  const postings = postingsWithRoleAtTheEnd();
+  const run = await runOnce(root, "policy", postings, inputs, () => order);
+  expect(
+    run.queue.candidates.map((candidate) => candidate.posting.title),
+  ).toEqual([postings[9]!.title, postings[7]!.title]);
+  expect(run.lines.some((line) => line.startsWith("분석 정책:"))).toBe(false);
 });

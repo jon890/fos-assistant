@@ -160,9 +160,8 @@ function pendingAnalysisStatusOf(
     : "basis_changed";
 }
 
-/** 고른 공고의 회사를 처음 나온 순서로 돌려준다. 고르지 않은 실행이면 `undefined` 다. */
-function companyOrderOf(request: CollectionRequest): string[] | undefined {
-  if (!request.candidateOrder) return undefined;
+/** 고른 공고의 회사를 처음 나온 순서로 돌려준다. */
+function companyOrderOf(request: CollectionRequest): string[] {
   const companies = new Map(
     request.pool.candidates.map((posting) => [
       posting.id,
@@ -560,11 +559,11 @@ export class PositionsService {
    *
    * 회사 tier 평가가 끝나야 공고의 tier 를 확정할 수 있으므로 그 전에는 만들지 않는다.
    * 이미 만든 실행이 있으면 그 대기열을 그대로 돌려준다.
-   * `candidateOrder` 가 있으면 그 공고만 그 순서로 고르고, 정책에서는 상한만 쓴다.
+   * `candidateOrder` 의 공고만 그 순서로 고르고, 정책에서는 상한만 쓴다.
    */
   async createPositionAnalysisRun(
     collectionRunId: string,
-    candidateOrder?: string[],
+    candidateOrder: string[],
     now = new Date().toISOString(),
   ): Promise<AnalysisQueueResponse> {
     return this.repository.transaction(async (tx) => {
@@ -629,8 +628,7 @@ export class PositionsService {
           companyTierContractVersion: tierRun.contractVersion,
           defaultCompanyTier: policy.defaultCompanyTier,
           today: now.slice(0, 10),
-          prioritySlots: policy.prioritySlots,
-          agingSlots: policy.agingSlots,
+          dailyAnalysisLimit: policy.dailyAnalysisLimit,
           candidateOrder,
         },
         tx,

@@ -135,7 +135,6 @@ export type AnalysisCandidateRow = {
   candidateId: string;
   contentHash: string;
   analysisStatus: "new" | "changed" | "stale";
-  selectionReason: "priority" | "aging";
   companyTier: number;
   companyTierSource: CompanyTierSource;
   companyTierAssessmentId: string | null;
@@ -151,10 +150,9 @@ export type AnalysisQueueSpec = {
   companyTierContractVersion: number;
   defaultCompanyTier: number;
   today: string;
-  prioritySlots: number;
-  agingSlots: number;
-  /** 모델이 고른 후보 id 의 순서다. 있으면 이 공고만 보고 두 자리의 합을 상한으로 쓴다. */
-  candidateOrder?: string[];
+  dailyAnalysisLimit: number;
+  /** 모델이 고른 후보 id 의 순서다. 이 공고만 본다. */
+  candidateOrder: string[];
 };
 
 export type AnalysisRunItemUpdate = {
@@ -401,18 +399,15 @@ export class PositionsRepository {
 
   async findPolicy(client: DbClient): Promise<AnalysisPolicy | undefined> {
     const rows = await client.queryRaw<RawRow[]>`
-      SELECT daily_analysis_limit, priority_slots, aging_slots,
-             stale_after_days, default_company_tier, daily_company_tier_limit,
+      SELECT daily_analysis_limit, stale_after_days, default_company_tier, daily_company_tier_limit,
              company_tier_stale_after_days
       FROM position_analysis_policy WHERE singleton_id = 1
     `;
     const row = rows[0];
     if (!row) return undefined;
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       dailyAnalysisLimit: number(row.daily_analysis_limit),
-      prioritySlots: number(row.priority_slots),
-      agingSlots: number(row.aging_slots),
       staleAfterDays: number(row.stale_after_days),
       defaultCompanyTier: number(row.default_company_tier),
       dailyCompanyTierLimit: number(row.daily_company_tier_limit),
@@ -425,6 +420,7 @@ export class PositionsRepository {
     await tx.queryRaw`SELECT singleton_id FROM position_analysis_policy WHERE singleton_id = 1 `;
   }
 
+  /** `priority_slots` 와 `aging_slots` 는 이제 쓰지 않는다. NOT NULL 이라 새 행에만 0 을 넣고, 이미 저장된 값은 건드리지 않는다. */
   async upsertPolicy(
     policy: AnalysisPolicy,
     now: string,
@@ -436,12 +432,11 @@ export class PositionsRepository {
          aging_slots, stale_after_days, default_company_tier, daily_company_tier_limit,
          company_tier_stale_after_days, updated_at)
       VALUES (1, ${policy.dailyAnalysisLimit},
-              ${policy.prioritySlots}, ${policy.agingSlots}, ${policy.staleAfterDays},
+              0, 0, ${policy.staleAfterDays},
               ${policy.defaultCompanyTier}, ${policy.dailyCompanyTierLimit},
               ${policy.companyTierStaleAfterDays}, ${at(now)})
       ON CONFLICT(singleton_id) DO UPDATE SET
         daily_analysis_limit = excluded.daily_analysis_limit,
-        priority_slots = excluded.priority_slots, aging_slots = excluded.aging_slots,
         stale_after_days = excluded.stale_after_days,
         default_company_tier = excluded.default_company_tier,
         daily_company_tier_limit = excluded.daily_company_tier_limit,
@@ -1104,10 +1099,9 @@ export class PositionsRepository {
   /**
    * 회사 tier 대기열을 고른다.
    *
-   * 유효한 평가가 없는 회사를 활성 공고 수가 많은 순으로 먼저 고르고,
-   * 남은 자리를 만료된 이전 Tier 1, 2, 3 순으로 채운다.
+   * 비교 회사를 먼저 넣고, 고른 공고의 회사를 고른 순서대로 상한까지 넣는다.
    * 사람 override 가 걸린 회사와 다른 실행이 처리 중인 회사는 제외한다.
-   * 순서는 `ORDER BY` 가 정한다. 여기서 고른 차례가 곧 `selection_order` 다.
+   * 여기서 고른 차례가 곧 `selection_order` 다.
    */
   async selectCompanyTierQueue(
     collectionRunId: string,
@@ -1115,18 +1109,14 @@ export class PositionsRepository {
     contractVersion: number,
     today: string,
     limit: number,
-    /** 모델이 고른 공고의 회사 순서다. 있으면 비교 회사와 이 회사만 이 순서로 고른다. */
-    companyOrder: string[] | undefined,
+    /** 모델이 고른 공고의 회사 순서다. 비교 회사와 이 회사만 이 순서로 고른다. */
+    companyOrder: string[],
     tx: DbClient,
   ): Promise<QueuedCompanyRow[]> {
     const chosen =
-      companyOrder === undefined
-        ? Sql.empty
-        : companyOrder.length === 0
-          ? Sql.sql`AND g.disposition = 'benchmark'`
-          : Sql.sql`AND (g.disposition = 'benchmark' OR g.company_key IN (${Sql.join(companyOrder)}))`;
-    // SQLite 의 LIMIT -1 은 모두 읽는다. 고른 순서로 늘어놓은 뒤에 상한을 건다.
-    const sqlLimit = companyOrder === undefined ? Math.trunc(limit) : -1;
+      companyOrder.length === 0
+        ? Sql.sql`AND g.disposition = 'benchmark'`
+        : Sql.sql`AND (g.disposition = 'benchmark' OR g.company_key IN (${Sql.join(companyOrder)}))`;
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT g.company_key, g.company_name, g.active_position_count, g.first_seen_at,
              g.disposition, prior.company_tier_assessment_id AS prior_assessment_id,
@@ -1174,24 +1164,14 @@ export class PositionsRepository {
             AND va.valid_until >= ${today}
         )
         ${chosen}
-      ORDER BY
-        (g.disposition = 'benchmark') DESC,
-        (prior.company_tier_assessment_id IS NOT NULL) ASC,
-        CASE WHEN prior.company_tier_assessment_id IS NULL
-             THEN -g.active_position_count ELSE prior.recommended_tier END ASC,
-        CASE WHEN prior.company_tier_assessment_id IS NULL THEN g.first_seen_at ELSE NULL END ASC,
-        CASE WHEN prior.company_tier_assessment_id IS NULL THEN NULL ELSE prior.valid_until END ASC,
-        g.company_key ASC
-      LIMIT ${sqlLimit}
+      ORDER BY g.company_key ASC
     `;
-    if (companyOrder) {
-      const rank = (row: RawRow) =>
-        row.disposition === "benchmark"
-          ? -1
-          : companyOrder.indexOf(String(row.company_key));
-      rows.sort((left, right) => rank(left) - rank(right));
-      rows.splice(Math.trunc(limit));
-    }
+    const rank = (row: RawRow) =>
+      row.disposition === "benchmark"
+        ? -1
+        : companyOrder.indexOf(String(row.company_key));
+    rows.sort((left, right) => rank(left) - rank(right));
+    rows.splice(Math.trunc(limit));
     return rows.map((row) => ({
       companyKey: String(row.company_key),
       companyName: String(row.company_name),
@@ -1561,66 +1541,29 @@ export class PositionsRepository {
   /**
    * 분석 대기열을 고른다.
    *
-   * 우선 슬롯은 회사 tier, 분석 상태, 마감 긴급도, 대기 시작 시각 순으로 고르고
-   * 보장 슬롯은 남은 후보 가운데 가장 오래 기다린 것부터 고른다.
-   * 두 슬롯의 합이 일일 상한과 같도록 정책 schema 가 강제하므로,
-   * 두 조회로 고르지 못한 자리를 다시 채우는 단계는 필요하지 않다.
-   * 순서는 `ORDER BY` 가 정한다. 여기서 고른 차례가 곧 `selection_order` 다.
+   * 모델이 고른 공고만 고른 순서대로 정책의 상한까지 넣는다. 모자라도 다른 공고로 채우지 않는다.
+   * 여기서 고른 차례가 곧 `selection_order` 다.
    */
   async selectAnalysisQueue(
     spec: AnalysisQueueSpec,
     tx: DbClient,
   ): Promise<AnalysisCandidateRow[]> {
-    const candidates = this.analysisCandidatesSql(spec);
-    if (spec.candidateOrder) {
-      const order = spec.candidateOrder;
-      if (order.length === 0) return [];
-      const rows = await tx.queryRaw<RawRow[]>`
-        SELECT * FROM (${candidates}) c
-        WHERE json_extract(c.snapshot_json, '$.id') IN (${Sql.join(order)})
-      `;
-      return rows
-        .map((row) => this.toAnalysisCandidate(row, "priority"))
-        .sort(
-          (left, right) =>
-            order.indexOf(left.candidateId) - order.indexOf(right.candidateId),
-        )
-        .slice(0, Math.trunc(spec.prioritySlots + spec.agingSlots));
-    }
-    const priority = await tx.queryRaw<RawRow[]>`
-      SELECT * FROM (${candidates}) c
-      ORDER BY c.company_tier ASC,
-               CASE c.analysis_status WHEN 'new' THEN 1 WHEN 'changed' THEN 2 WHEN 'stale' THEN 3 ELSE 0 END ASC,
-               CASE c.close_urgency WHEN 'urgent' THEN 1 WHEN 'soon' THEN 2 WHEN 'normal' THEN 3 WHEN 'no_deadline' THEN 4 WHEN 'unknown' THEN 5 ELSE 0 END ASC,
-               c.pending_since ASC,
-               c.position_id ASC
-      LIMIT ${Math.trunc(spec.prioritySlots)}
+    const order = spec.candidateOrder;
+    if (order.length === 0) return [];
+    const rows = await tx.queryRaw<RawRow[]>`
+      SELECT * FROM (${this.analysisCandidatesSql(spec)}) c
+      WHERE json_extract(c.snapshot_json, '$.id') IN (${Sql.join(order)})
     `;
-    const taken = priority.map((row) => String(row.position_id));
-    const agingSlots = Math.trunc(spec.agingSlots);
-    const aging =
-      agingSlots === 0
-        ? []
-        : await tx.queryRaw<RawRow[]>`
-            SELECT * FROM (${candidates}) c
-            ${
-              taken.length === 0
-                ? Sql.empty
-                : Sql.sql`WHERE c.position_id NOT IN (${Sql.join(taken)})`
-            }
-            ORDER BY c.pending_since ASC, c.position_id ASC
-            LIMIT ${agingSlots}
-          `;
-    return [
-      ...priority.map((row) => this.toAnalysisCandidate(row, "priority")),
-      ...aging.map((row) => this.toAnalysisCandidate(row, "aging")),
-    ];
+    return rows
+      .map((row) => this.toAnalysisCandidate(row))
+      .sort(
+        (left, right) =>
+          order.indexOf(left.candidateId) - order.indexOf(right.candidateId),
+      )
+      .slice(0, Math.trunc(spec.dailyAnalysisLimit));
   }
 
-  private toAnalysisCandidate(
-    row: RawRow,
-    selectionReason: "priority" | "aging",
-  ): AnalysisCandidateRow {
+  private toAnalysisCandidate(row: RawRow): AnalysisCandidateRow {
     const posting = jsonValue<PostingCandidate>(row.snapshot_json);
     return {
       positionId: String(row.position_id),
@@ -1628,7 +1571,6 @@ export class PositionsRepository {
       candidateId: posting.id,
       contentHash: String(row.content_hash),
       analysisStatus: row.analysis_status as "new" | "changed" | "stale",
-      selectionReason,
       companyTier: number(row.company_tier),
       companyTierSource: row.company_tier_source as CompanyTierSource,
       companyTierAssessmentId:
@@ -1687,7 +1629,7 @@ export class PositionsRepository {
            selection_reason, company_tier, company_tier_source, company_tier_assessment_id,
            result_status, analysis_id, failure_code, attempt_count, completed_at)
         VALUES (${run.analysisRunId}, ${candidate.positionId}, ${candidate.positionVersionId},
-                ${index + 1}, ${candidate.analysisStatus}, ${candidate.selectionReason},
+                ${index + 1}, ${candidate.analysisStatus}, 'priority',
                 ${candidate.companyTier}, ${candidate.companyTierSource},
                 ${candidate.companyTierAssessmentId}, 'pending', NULL, NULL, 0, NULL)
       `;

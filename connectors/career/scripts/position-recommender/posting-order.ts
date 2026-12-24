@@ -1,11 +1,11 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
 import { postingCandidatePoolSchema } from "./live-postings/contracts.ts";
 import type { RunDirectoryPaths } from "./run-dir.ts";
 
 /**
- * 분석 정책이 없는 사용자의 실행에서 모델이 먼저 볼 공고를 고르는 파일이다.
+ * 모델이 분석하기 전에 먼저 볼 공고를 고르는 파일이다.
  * 실행기는 직무를 낱말로 거르지 않는다. 번호가 맞는지만 보고 고른 순서를 저장 모듈에 넘긴다.
  */
 const postingOrderSchema = z
@@ -55,11 +55,11 @@ export function removePostingOrder(paths: OrderPaths): void {
   rmSync(paths.postingOrder, { force: true });
 }
 
-/** 고른 공고의 후보 id 를 순서대로 돌려준다. 고르는 단계가 없는 실행이면 `undefined` 다. */
-export function readPostingOrder(
-  paths: OrderPaths,
-): { candidateIds: string[]; totalCount: number } | undefined {
-  if (!existsSync(paths.postingOrder)) return undefined;
+/** 고른 공고의 후보 id 를 순서대로 돌려준다. */
+export function readPostingOrder(paths: OrderPaths): {
+  candidateIds: string[];
+  totalCount: number;
+} {
   const name = basename(paths.postingOrder);
   let parsed: z.infer<typeof postingOrderSchema>;
   try {

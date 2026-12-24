@@ -12,35 +12,19 @@ const httpsUrl = z.string().url().startsWith("https://");
 
 export const analysisPolicySchema = z
   .object({
-    schemaVersion: z.literal(2),
+    schemaVersion: z.literal(3),
     dailyAnalysisLimit: z.number().int().min(1).max(20),
-    prioritySlots: z.number().int().min(0).max(20),
-    agingSlots: z.number().int().min(0).max(20),
     staleAfterDays: z.number().int().min(1).max(365),
     defaultCompanyTier: z.number().int().min(1).max(3),
     dailyCompanyTierLimit: z.number().int().min(1).max(20),
     companyTierStaleAfterDays: z.number().int().min(1).max(365),
   })
-  .strict()
-  .superRefine((policy, context) => {
-    if (
-      policy.prioritySlots + policy.agingSlots !==
-      policy.dailyAnalysisLimit
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["prioritySlots"],
-        message: "우선 슬롯과 보장 슬롯 합계가 일일 상한과 같아야 합니다.",
-      });
-    }
-  });
+  .strict();
 
 /** 사용자가 정책을 정한 적이 없을 때만 쓰는 값이다. 저장하지 않는다. */
 export const DEFAULT_ANALYSIS_POLICY: z.infer<typeof analysisPolicySchema> = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   dailyAnalysisLimit: 5,
-  prioritySlots: 3,
-  agingSlots: 2,
   staleAfterDays: 30,
   defaultCompanyTier: 2,
   dailyCompanyTierLimit: 5,
@@ -119,8 +103,8 @@ export const collectionRequestSchema = z
       .regex(
         new RegExp(`^(${POSITION_BASIS_KEYS.join("|")}):sha256:[0-9a-f]{64}$`),
       ),
-    /** 모델이 이번 기준에 맞을 만하다고 고른 공고의 후보 id 를 볼 순서대로 담는다. 없으면 정책의 순서로 고른다. */
-    candidateOrder: z.array(nonEmpty).optional(),
+    /** 모델이 이번 기준에 맞을 만하다고 고른 공고의 후보 id 를 볼 순서대로 담는다. 맞는 공고가 없으면 비어 있다. */
+    candidateOrder: z.array(nonEmpty),
     pool: postingCandidatePoolSchema,
   })
   .strict();
@@ -129,7 +113,7 @@ export const collectionRequestSchema = z
 export const analysisRunRequestSchema = z
   .object({
     schemaVersion: z.literal(1),
-    candidateOrder: z.array(nonEmpty).optional(),
+    candidateOrder: z.array(nonEmpty),
   })
   .strict();
 

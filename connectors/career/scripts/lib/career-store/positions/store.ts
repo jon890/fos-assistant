@@ -68,12 +68,9 @@ export class PositionStore {
   createPositionAnalysisRun(
     collectionRunId: string,
     idempotencyKey: string,
-    candidateOrder?: string[],
+    candidateOrder: string[],
   ): Promise<AnalysisQueueResponse> {
-    const body = {
-      schemaVersion: 1,
-      ...(candidateOrder ? { candidateOrder } : {}),
-    };
+    const body = { schemaVersion: 1, candidateOrder };
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
       analysisQueueResponseSchema.parse(
         await this.service.createPositionAnalysisRun(
