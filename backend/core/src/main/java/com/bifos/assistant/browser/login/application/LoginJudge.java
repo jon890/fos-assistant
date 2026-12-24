@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +47,10 @@ public class LoginJudge {
 
     /** 보내는 입력의 바이트 상한이다. */
     static final int MAX_INPUT = 16 * 1024;
+    /** 맥락 칸마다의 구간 표시가 든 지시문 원본이다. 모델에는 {@link #instructions} 가 맞춘 글만 보낸다. */
     private static final String INSTRUCTIONS = load();
+    /** 지시문에서 구간의 처음과 끝을 알리는 줄이다. 구간 이름은 맥락 칸 이름이다. */
+    private static final Pattern SECTION = Pattern.compile("\\{\\{([#/])(\\w+)}}");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
@@ -127,7 +131,7 @@ public class LoginJudge {
         String failure = null;
         String dropped = "";
         try {
-            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
+            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions(ask), input));
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
             if (ask.providerReturned()) {
@@ -158,9 +162,29 @@ public class LoginJudge {
     }
 
 
+    /**
+     * 그 물음에 보낼 지시문이다. 한 맥락 칸에만 맞는 규칙은 그 칸이 입력에 있을 때만 남긴다. 없는 칸의 규칙까지 보내면 모델이 조건을 놓치고 그 규칙을 가져다 쓸 수
+     * 있다. 로그인 링크만 있는 공개 화면을 {@code loginRequested} 의 규칙대로 답해 비서의 조작을 막은 일이 있다.
+     */
+    static String instructions(LoginJudgeAsk ask) {
+        Set<String> given = context(ask).keySet();
+        List<String> kept = new ArrayList<>();
+        boolean keep = true;
+        for (String line : INSTRUCTIONS.split("\n", -1)) {
+            Matcher section = SECTION.matcher(line);
+            if (section.matches()) {
+                keep = section.group(1).equals("/") || given.contains(section.group(2));
+            } else if (keep) {
+                kept.add(line);
+            }
+        }
+        return String.join("\n", kept);
+    }
+
+
     /** 판단 실행에 보낼 입력이다. 물음과 맥락 뒤에 감싼 요약을 둔다. */
     static String input(LoginJudgeAsk ask, LoginScreenDigest digest) {
-        return context(ask) + "\n" + OPEN + "\n" + wrap(screen(digest)) + "\n" + CLOSE;
+        return JSON.writeValueAsString(context(ask)) + "\n" + OPEN + "\n" + wrap(screen(digest)) + "\n" + CLOSE;
     }
 
 
@@ -244,7 +268,8 @@ public class LoginJudge {
     }
 
 
-    private static String context(LoginJudgeAsk ask) {
+    /** 물음과 맥락 칸이다. 해당하지 않는 칸은 넣지 않는다. 칸 이름은 지시문의 구간 이름과 같다. */
+    private static Map<String, Object> context(LoginJudgeAsk ask) {
         Map<String, Object> context = new LinkedHashMap<>();
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
@@ -269,7 +294,7 @@ public class LoginJudge {
         if (ask.rememberedAccount() != null) {
             context.put("rememberedAccount", ask.rememberedAccount());
         }
-        return JSON.writeValueAsString(context);
+        return context;
     }
 
 

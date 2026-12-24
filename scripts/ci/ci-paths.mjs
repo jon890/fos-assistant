@@ -69,6 +69,8 @@ export const RULES = [
   [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 unit 이 돌린다.

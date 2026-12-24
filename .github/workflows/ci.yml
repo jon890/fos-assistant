@@ -422,8 +422,12 @@ jobs:
           node-version-file: .tool-versions
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      # 포맷 위반을 넣어 Gradle 을 일부러 실패시키는 테스트다. setup-gradle 은 실패한 빌드가 하나라도 있으면 저장 전 청소를 건너뛰어,
+      # 쓰지 않는 빌드 결과까지 push 마다 다시 저장했다(2026-12-24, 826MB). 이 테스트의 결과만 집계에서 뺀다.
       - run: node test/spotless-jdt.test.ts
         if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
+        env:
+          GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE: "true"
       - run: cd web && pnpm install --frozen-lockfile
         id: install
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
