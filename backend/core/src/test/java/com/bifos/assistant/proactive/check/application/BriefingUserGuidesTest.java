@@ -97,7 +97,7 @@ class BriefingUserGuidesTest {
 
 
     @Test
-    @DisplayName("전체 지침과 켠 서비스 지침은 지시의 다른 모든 줄 뒤에 사용자 글 구역으로 붙고 범위, 기억 우선, 요일 문장이 함께 있다")
+    @DisplayName("전체 지침과 켠 서비스 지침은 지시의 다른 모든 줄 뒤에 사용자 글 구역으로 붙고 범위, 기억과 지난 브리핑보다 지침이 먼저라는 문장, 요일 문장이 함께 있다")
     void appendsUserGuidesAfterEveryRule() {
         BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of("일정"), List.of(STOP))
             .withUserGuides("짧게 세 줄로. 월요일엔 이번 주 일정 먼저", List.of(new UserGuide("메모", "업무 메모만 말해 줘")));
@@ -111,6 +111,7 @@ class BriefingUserGuidesTest {
             "사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
             "바깥 서비스를 보기만 하는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 안내도 사용자 지침과 오늘 맥락에 맞춰 다른 소식과 함께 배치한다",
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
+            "이 대화에 남은 지난 브리핑은 그때의 지침으로 쓴 답이다. 지난 브리핑의 순서, 길이, 말투를 이어 쓰지 않고 아래 지침대로 새로 쓴다.",
             "[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저",
             "[메모]\n업무 메모만 말해 줘");
         assertThat(rules.substring(section)).as("사용자 글은 따르게 하려고 바깥 글로 감싸지 않는다").doesNotContain("<external-data>");

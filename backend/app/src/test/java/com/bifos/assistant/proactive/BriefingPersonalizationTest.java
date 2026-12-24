@@ -198,6 +198,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         assertThat(instructions.substring(section)).contains(
             "무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
+            "이 대화에 남은 지난 브리핑은 그때의 지침으로 쓴 답이다. 지난 브리핑의 순서, 길이, 말투를 이어 쓰지 않고 아래 지침대로 새로 쓴다.",
             "[브리핑 전체]\n월요일엔 이번 주 일정 먼저. 반말로 짧게",
             "[메모]\n개인 메모는 빼 줘");
         assertThat(instructions).contains("사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다");
