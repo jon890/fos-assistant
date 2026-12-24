@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 42.2.0
+  version: 43.0.0
   description: |
+    43.0.0 은 오래 열어 둔 화면이 새 값을 덮지 않게, 예약 작업 고치기는 `baseHash`, 기억 고치기는 `expectedRevision` 을 필수로 받고, 대화의 기억 기록 응답에 돌려보낼 버전 번호 `revision` 을 싣고, 도구 하나만 켜고 끄는 `PUT …/tools/{name}/enabled` 두 경로를 더한다.
+    42.3.0 은 보내기와 대기 메시지 요청에 사용자가 「고칠게요」 를 누른 계획을 가리키는 선택 칸 `planWorkId` 를 더합니다.
     42.2.0 은 관리자 응답 시간 응답에 도구 시간의 합과 도구 설명을 읽은 왕복 수, 대화 요약 시간 `summaryMs`, 왕복마다의 `reasoningTokens` 와 `cacheWriteTokens`, `describeCalls`, 보낸 지침의 지문과 절별 글자 수 `instructions` 를 더하고, 모델 왕복 기록에 `reasoning_tokens`, `cache_write_tokens`, `describe_calls` 를 더한다.
     42.1.0 은 로그인 카드 상태에 선택 칸 `hint` 를 더한다. 원격 화면의 "다 했어요" 를 아직 확인하는 중(`checking`), 그 확인이 뒤늦게 끝났는데 로그인이 안 됨(`not_done`), 제출한 칸으로 돌아왔는데 사이트 안내가 없음(`not_accepted`)을 알린다. 제출한 칸으로 돌아온 카드의 `siteMessage` 에 판단이 옮긴 사이트 안내를 넣는다.
     42.0.0 은 쓰는 곳이 없는 브라우저 중계 서명 비밀을 뺀다. `GET /api/v1/admin/secrets` 응답에서 `browserGateway` 칸을 지우고, `POST /api/v1/admin/secrets/browser-gateway/regenerate` 와 `DELETE /api/v1/admin/secrets/browser-gateway` 경로와 그 스키마를 지운다.
@@ -342,6 +344,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1starters'
   /api/v1/agents/{code}/tools:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1tools'
+  /api/v1/agents/{code}/tools/{name}/enabled:
+    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1tools~1{name}~1enabled'
   /api/v1/agents/{code}/visibility:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1visibility'
   /api/v1/work-log:
@@ -528,6 +532,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills~1{name}~1enabled'
   /api/v1/admin/agents/{code}/tools:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools'
+  /api/v1/admin/agents/{code}/tools/{name}/enabled:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools~1{name}~1enabled'
   /api/v1/admin/browsers:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers'
   /api/v1/admin/browsers/agent-control:

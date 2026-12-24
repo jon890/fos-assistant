@@ -5,7 +5,11 @@ import {
   seedTaskKnowledge,
   seedTaskProposal,
 } from "./helpers.ts";
-import { expectNoHorizontalOverflow } from "./memory-page.ts";
+import {
+  cleanupMemories,
+  createMemory,
+  expectNoHorizontalOverflow,
+} from "./memory-page.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 type Capture = Record<string, unknown> & { id: number; status: string };
@@ -23,6 +27,7 @@ function capture(
     title: "좋아하는 과일",
     content: "사과를 좋아해요.",
     alwaysInject: false,
+    revision: 1,
     createdAt: "2026-10-07T12:00:00Z",
     ...overrides,
   } as Capture;
@@ -125,6 +130,122 @@ test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진�
   await expect(page.getByTestId("memory-captures")).toHaveCount(0);
   expect(undone).toHaveLength(1);
   expect(undone[0]).toMatch(/\/api\/memory-captures\/1\/undo$/);
+});
+
+test("카드에서 고쳐 저장하면 기억이 바뀌고 카드에 새 본문이 보인다", async ({
+  page,
+}, testInfo) => {
+  const title = `카드 고침 ${testInfo.project.name} ${Date.now()}`;
+  try {
+    // 기록 목록만 가짜 응답이고 기억과 저장은 실제 Control Plane 이 처리한다.
+    const { id, revision } = await createMemory(page, {
+      scope: "USER",
+      title,
+      content: "처음 내용",
+    });
+    const { state } = await open(page, "기억 기록 검사 카드 고침", [
+      capture(0, { memoryId: id, title, content: "처음 내용", revision }),
+    ]);
+    const row = page.getByTestId("memory-capture");
+    await page.getByTestId("memory-capture-edit").click();
+    await row.getByLabel("기억 내용").fill("카드에서 고친 내용");
+    state.captures = state.captures.map((each) => ({
+      ...each,
+      content: "카드에서 고친 내용",
+      revision: revision + 1,
+    }));
+    const saved = await clickAndWaitForResponse(
+      page,
+      page.getByTestId("memory-capture-save"),
+      "PATCH",
+      new RegExp(`^/api/memories/${id}$`),
+    );
+
+    expect(await saved.json()).toMatchObject({
+      content: "카드에서 고친 내용",
+      revision: revision + 1,
+    });
+    await expect(row.getByLabel("기억 내용")).toHaveCount(0);
+    await expect(row.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-content")).toHaveText(
+      "카드에서 고친 내용",
+    );
+  } finally {
+    await cleanupMemories(page, [title]);
+  }
+});
+
+test("카드에서 고치는 사이 기억이 바뀌면 목록이 다시 읽혀도 저장을 거절하고 취소하면 최신 본문을 보인다", async ({
+  page,
+}, testInfo) => {
+  const title = `카드 충돌 ${testInfo.project.name} ${Date.now()}`;
+  try {
+    const { id, revision } = await createMemory(page, {
+      scope: "USER",
+      title,
+      content: "처음 내용",
+    });
+    const { state } = await open(page, "기억 기록 검사 카드 충돌", [
+      capture(0, { memoryId: id, title, content: "처음 내용", revision }),
+      capture(0, { id: 2, memoryId: 102, title: "되돌릴 다른 기억" }),
+    ]);
+    await page.route("**/api/memory-captures/2/undo", (route: Route) =>
+      route.fulfill({ status: 204 }),
+    );
+    const row = page.getByTestId("memory-capture").filter({ hasText: title });
+    await row.getByTestId("memory-capture-edit").click();
+    await row.getByLabel("기억 내용").fill("쓰던 글");
+
+    const changed = await page.request.patch(`/api/memories/${id}`, {
+      data: {
+        content: "비서가 고친 내용",
+        alwaysInject: false,
+        expectedRevision: revision,
+      },
+    });
+    expect(changed.ok()).toBeTruthy();
+    state.captures = [
+      {
+        ...state.captures[0],
+        content: "비서가 고친 내용",
+        revision: revision + 1,
+      },
+    ];
+    // 다른 줄을 되돌리면 고치는 중에도 목록을 다시 읽는다.
+    await clickAndWaitForResponse(
+      page,
+      page
+        .getByTestId("memory-capture")
+        .filter({ hasText: "되돌릴 다른 기억" })
+        .getByTestId("memory-capture-undo"),
+      "GET",
+      /\/memory-captures$/,
+    );
+    await expect(page.getByTestId("memory-capture")).toHaveCount(1);
+    await expect(row.getByLabel("기억 내용")).toHaveValue("쓰던 글");
+
+    await row.getByTestId("memory-capture-save").click();
+    await expect(row.getByRole("alert")).toHaveText(
+      "그사이 기억이 바뀌었어요. 쓰던 글을 복사하고 취소를 누르면 최신 내용이 보여요.",
+    );
+    await expect(row.getByLabel("기억 내용")).toHaveValue("쓰던 글");
+
+    // 앞의 다시 읽기 뒤에 또 바뀐 내용도 취소할 때 읽는다.
+    state.captures = [
+      {
+        ...state.captures[0],
+        content: "비서가 한 번 더 고친 내용",
+        revision: revision + 2,
+      },
+    ];
+    await row.getByRole("button", { name: "취소" }).click();
+    await expect(row.getByRole("alert")).toHaveCount(0);
+    await expect(row.getByTestId("memory-capture-content")).toHaveText(
+      "비서가 한 번 더 고친 내용",
+    );
+  } finally {
+    await cleanupMemories(page, [title]);
+  }
 });
 
 test("지식 문서를 고친 줄은 본문 없이 한 줄과 기억에서 보기 링크, 되돌리기만 보인다", async ({

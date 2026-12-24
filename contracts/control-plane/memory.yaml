@@ -936,6 +936,7 @@ components:
       - documentProposal
       - proposedDocumentTargetId
       - provenance
+      - revision
       properties:
         id:
           type: integer
@@ -997,6 +998,10 @@ components:
           description: 어디서 알았는지의 표시다
           items:
             $ref: '#/components/schemas/ProvenanceView'
+        revision:
+          type: integer
+          format: int32
+          description: 지금 버전 번호다. 고칠 때 expectedRevision 으로 돌려보낸다
         kind:
           $ref: '#/components/schemas/MemoryListKind'
         entryType:
@@ -1187,9 +1192,14 @@ components:
           minLength: 1
         alwaysInject:
           type: boolean
+        expectedRevision:
+          type: integer
+          format: int32
+          description: 화면이 읽은 버전 번호다. 그사이 바뀌었으면 저장하지 않고 MEMORY_REVISION_CONFLICT 로 답한다
       required:
       - alwaysInject
       - content
+      - expectedRevision
     CollectionView:
       type: object
       required:
