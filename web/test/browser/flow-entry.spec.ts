@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { startNextCondition } from "./next-condition.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { progressLine } from "./helpers.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
@@ -65,141 +66,155 @@ async function routeTodo(
 }
 
 test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await startNextCondition(page);
 });
 
-test("승인과 넘기기는 대화 흐름에만 보이고, 대화에 옆 패널과 「할 일」 단추가 없다 @both", async ({
+test("승인과 넘기기, 결제 카드는 대화 흐름에만 보이고 단추마다 정한 일만 보낸다 @both", async ({
   page,
-}) => {
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
-  await routeTodo(page, conversationId, state);
-  await page.goto(`/chat/${conversationId}`);
+}, testInfo) => {
+  await test.step("승인과 넘기기는 대화 흐름에만 보이고, 대화에 옆 패널과 「할 일」 단추가 없다", async () => {
+    await fakeScreen(page);
+    const conversationId = await createConversation(page);
+    const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
+    await routeTodo(page, conversationId, state);
+    await page.goto(`/chat/${conversationId}`);
 
-  // 처음 열 때 이미 있던 승인과 넘기기는 띄운 답이 화면에 없어 대화 맨 아래에 보인다(chat-flow-only spec REQ1).
-  const summary = progressLine(page);
-  const scroll = page.getByTestId("message-scroll");
-  await expect(summary).toHaveText("확인할 일 2건");
-  await expect(scroll.getByTestId("approval-card")).toHaveCount(1);
-  await expect(scroll.getByTestId("handoff-card")).toHaveCount(1);
-  // 휴대폰 위 막대와 넓은 화면 머리 줄에 「할 일」 단추가 없고 옆 패널도 없다(todo-screen spec REQ6).
-  await expect(page.getByTestId("todo-entry")).toHaveCount(0);
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    // 처음 열 때 이미 있던 승인과 넘기기는 띄운 답이 화면에 없어 대화 맨 아래에 보인다(chat-flow-only spec REQ1).
+    const summary = progressLine(page);
+    const scroll = page.getByTestId("message-scroll");
+    await expect(summary).toHaveText("확인할 일 2건");
+    await expect(scroll.getByTestId("approval-card")).toHaveCount(1);
+    await expect(scroll.getByTestId("handoff-card")).toHaveCount(1);
+    // 휴대폰 위 막대와 넓은 화면 머리 줄에 「할 일」 단추가 없고 옆 패널도 없다(todo-screen spec REQ6).
+    await expect(page.getByTestId("todo-entry")).toHaveCount(0);
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
-  // 한 줄을 누르면 대화 흐름의 맨 위 카드로 간다(chat-flow-only spec REQ5).
-  await summary.click();
-  await expect(scroll.getByTestId("approval-card")).toBeInViewport();
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-});
+    // 한 줄을 누르면 대화 흐름의 맨 위 카드로 간다(chat-flow-only spec REQ5).
+    await summary.click();
+    await expect(scroll.getByTestId("approval-card")).toBeInViewport();
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  });
 
-test("이 대화의 승인 알림으로 들어오면 대화의 승인 카드로 가고 주소에서 표시를 지운다 @both", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  await routeTodo(page, conversationId, { handoffs: [], actions: [action(0)] });
-  await page.goto(`/chat/${conversationId}?todo=open`);
+  await test.step("이 대화의 승인 알림으로 들어오면 대화의 승인 카드로 가고 주소에서 표시를 지운다", async () => {
+    await startNextCondition(page);
+    const conversationId = await createConversation(page);
+    await routeTodo(page, conversationId, {
+      handoffs: [],
+      actions: [action(0)],
+    });
+    await page.goto(`/chat/${conversationId}?todo=open`);
 
-  const card = page.getByTestId("message-scroll").getByTestId("approval-card");
-  await expect(card).toContainText("메모 쓰기");
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(card).toBeInViewport();
-});
+    const card = page
+      .getByTestId("message-scroll")
+      .getByTestId("approval-card");
+    await expect(card).toContainText("메모 쓰기");
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    await expect(card).toBeInViewport();
+  });
 
-test("기다리는 일이 없는 대화에 승인 알림으로 들어오면 대화만 연다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  await routeTodo(page, conversationId, { handoffs: [], actions: [] });
-  await page.goto(`/chat/${conversationId}?todo=open`);
+  await test.step("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 카드만 닫고 글을 보내지 않는다", async () => {
+    await startNextCondition(page);
+    await fakeScreen(page);
+    const conversationId = await createConversation(page);
+    const payment = {
+      ...HANDOFF,
+      need: "PAYMENT",
+      finalAmountKrw: 3300,
+      expectedTotalKrw: 3300,
+    };
+    const state = { handoffs: [payment] as unknown[], actions: [action(0)] };
+    await routeTodo(page, conversationId, state);
+    await page.goto(`/chat/${conversationId}`);
+    const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
+    await expect(
+      card.getByRole("button", { name: "결제했어요" }),
+    ).toBeVisible();
+    await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(
+      0,
+    );
+    const sent = await page.getByTestId("user-message").count();
+    state.handoffs = [];
+    const closed = page.waitForResponse((response) =>
+      response.url().endsWith("/close"),
+    );
+    await card.getByRole("button", { name: "사지 않을래요" }).click();
 
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(progressLine(page)).toHaveCount(0);
-});
+    // 그만두는 글은 서버의 알림 줄이 남긴다. 화면은 비서에게 글을 보내지 않는다.
+    expect((await closed).request().postDataJSON()).toEqual({
+      outcome: "STOP",
+    });
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId("user-message")).toHaveCount(sent);
+  });
 
-test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름을 붙인 정해 둔 글을 보낸다", async ({
-  page,
-}) => {
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
-  await routeTodo(page, conversationId, state);
-  await page.goto(`/chat/${conversationId}`);
-  const done = page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "다 했어요", exact: true });
-  // 카드가 그려진 뒤 다음 읽기에서 빠지게 한다. 먼저 비우면 첫 읽기가 빈 목록을 받아 카드가 그려지지 않는다.
-  await expect(done).toBeVisible();
-  state.handoffs = [];
-  await done.click();
+  await test.step("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을 마쳤어요」 는 서버가 결과를 읽게 닫기만 하고 글을 보내지 않는다", async () => {
+    await startNextCondition(page);
+    await fakeScreen(page);
+    const conversationId = await createConversation(page);
+    const auth = { ...HANDOFF, need: "PAYMENT_AUTH" };
+    const state = { handoffs: [auth] as unknown[], actions: [action(0)] };
+    await routeTodo(page, conversationId, state);
+    // 실제 서버는 인증 넘기기를 닫으면 결과만 읽고 이어 가는 글을 받지 않는다(`RESUMED`).
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
+      (route: Route) => route.fulfill({ json: { result: "RESUMED" } }),
+    );
+    await page.goto(`/chat/${conversationId}`);
+    const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
+    await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
+    await expect(
+      card.getByRole("button", { name: "인증하지 않을래요" }),
+    ).toBeVisible();
+    await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(
+      0,
+    );
+    const sent = await page.getByTestId("user-message").count();
+    state.handoffs = [];
+    const closed = page.waitForResponse((response) =>
+      response.url().endsWith("/close"),
+    );
+    await card.getByRole("button", { name: "인증을 마쳤어요" }).click();
 
-  // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
-  await expect(page.getByTestId("assistant-message").last()).toContainText(
-    "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
-  );
-});
+    expect((await closed).request().postDataJSON()).toEqual({
+      outcome: "DONE",
+    });
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId("user-message")).toHaveCount(sent);
+  });
 
-test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 카드만 닫고 글을 보내지 않는다 @both", async ({
-  page,
-}) => {
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  const payment = {
-    ...HANDOFF,
-    need: "PAYMENT",
-    finalAmountKrw: 3300,
-    expectedTotalKrw: 3300,
-  };
-  const state = { handoffs: [payment] as unknown[], actions: [action(0)] };
-  await routeTodo(page, conversationId, state);
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
-  await expect(card.getByRole("button", { name: "결제했어요" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
-  const sent = await page.getByTestId("user-message").count();
-  state.handoffs = [];
-  const closed = page.waitForResponse((response) =>
-    response.url().endsWith("/close"),
-  );
-  await card.getByRole("button", { name: "사지 않을래요" }).click();
+  await test.step("기다리는 일이 없는 대화에 승인 알림으로 들어오면 대화만 연다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    const conversationId = await createConversation(page);
+    await routeTodo(page, conversationId, { handoffs: [], actions: [] });
+    await page.goto(`/chat/${conversationId}?todo=open`);
 
-  // 그만두는 글은 서버의 알림 줄이 남긴다. 화면은 비서에게 글을 보내지 않는다.
-  expect((await closed).request().postDataJSON()).toEqual({ outcome: "STOP" });
-  await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("user-message")).toHaveCount(sent);
-});
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    await expect(progressLine(page)).toHaveCount(0);
+  });
 
-test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을 마쳤어요」 는 서버가 결과를 읽게 닫기만 하고 글을 보내지 않는다 @both", async ({
-  page,
-}) => {
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  const auth = { ...HANDOFF, need: "PAYMENT_AUTH" };
-  const state = { handoffs: [auth] as unknown[], actions: [action(0)] };
-  await routeTodo(page, conversationId, state);
-  // 실제 서버는 인증 넘기기를 닫으면 결과만 읽고 이어 가는 글을 받지 않는다(`RESUMED`).
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
-    (route: Route) => route.fulfill({ json: { result: "RESUMED" } }),
-  );
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
-  await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
-  await expect(
-    card.getByRole("button", { name: "인증하지 않을래요" }),
-  ).toBeVisible();
-  await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
-  const sent = await page.getByTestId("user-message").count();
-  state.handoffs = [];
-  const closed = page.waitForResponse((response) =>
-    response.url().endsWith("/close"),
-  );
-  await card.getByRole("button", { name: "인증을 마쳤어요" }).click();
+  await test.step("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름을 붙인 정해 둔 글을 보낸다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    await fakeScreen(page);
+    const conversationId = await createConversation(page);
+    const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
+    await routeTodo(page, conversationId, state);
+    await page.goto(`/chat/${conversationId}`);
+    const done = page
+      .getByTestId("handoff-card")
+      .getByRole("button", { name: "다 했어요", exact: true });
+    // 카드가 그려진 뒤 다음 읽기에서 빠지게 한다. 먼저 비우면 첫 읽기가 빈 목록을 받아 카드가 그려지지 않는다.
+    await expect(done).toBeVisible();
+    state.handoffs = [];
+    await done.click();
 
-  expect((await closed).request().postDataJSON()).toEqual({ outcome: "DONE" });
-  await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("user-message")).toHaveCount(sent);
+    // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
+    await expect(page.getByTestId("assistant-message").last()).toContainText(
+      "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+    );
+  });
 });
