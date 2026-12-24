@@ -121,6 +121,49 @@ test("끄고 저장하면 꺼짐으로 보내고 다음 브리핑 안내가 사�
   await expect(page.getByText(/다음 브리핑:/)).toHaveCount(0);
 });
 
+async function fakeQuietHours(page: Page, status: number, enabled = true) {
+  await page.route("**/api/push/settings", (route: Route) =>
+    route.fulfill({
+      status,
+      json:
+        status === 200
+          ? { quietHours: { enabled, start: "23:00", end: "08:30" } }
+          : { code: "INTERNAL_ERROR", message: "internal" },
+    }),
+  );
+}
+
+test("조용한 시간을 쓰면 브리핑 알림이 오는 시각을 저장된 끝 시각으로 알린다 @both", async ({
+  page,
+}) => {
+  await fakeBriefing(page, DEFAULT);
+  await fakeQuietHours(page, 200);
+
+  await page.goto("/settings/briefing");
+
+  await expect(
+    page.getByText(
+      "조용한 시간에 끝난 브리핑은 대화에 바로 남고, 알림은 오전 8시 30분에 와요.",
+    ),
+  ).toBeVisible();
+});
+
+test("조용한 시간을 껐거나 읽지 못하면 알림 시각을 말하지 않고 브리핑 설정은 그대로 보인다 @both", async ({
+  page,
+}) => {
+  await fakeBriefing(page, DEFAULT);
+  for (const [status, enabled] of [
+    [200, false],
+    [500, true],
+  ] as const) {
+    await fakeQuietHours(page, status, enabled);
+    await page.goto("/settings/briefing");
+    await expect(page.getByLabel("시각(한국 시간)")).toHaveValue("07:00");
+    await expect(page.getByText(/조용한 시간에 끝난 브리핑/)).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  }
+});
+
 test("설정 목록에 「아침 브리핑」 줄이 있다", async ({ page }) => {
   await fakeBriefing(page, DEFAULT);
 

@@ -241,7 +241,8 @@ public class WorkResultSource implements AutoTurnResultSource {
             }
         }
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
-            rows.stream().anyMatch(this::fromUnattendedWork));
+            rows.stream().anyMatch(row -> fromUnattendedWork(row)),
+            rows.stream().anyMatch(row -> viewOnly(row)));
     }
 
 
@@ -251,6 +252,12 @@ public class WorkResultSource implements AutoTurnResultSource {
             return row.startedFromUnattendedWork(origins::fromUnattendedWork);
         }
         return origins.fromUnattendedWork(row.currentExecutionId());
+    }
+
+
+    /** 결과를 만든 실행이 바깥 서비스를 보기만 했는가. 고친 실행의 값은 {@code viewOnlyEdit} 로 따로 본다. */
+    private boolean viewOnly(DelegatedSubtask row) {
+        return row.viewOnlyEdit() || row.currentExecutionId() == null ? row.viewOnly(origins::viewOnly) : origins.viewOnly(row.currentExecutionId());
     }
 
 

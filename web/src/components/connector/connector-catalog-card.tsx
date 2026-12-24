@@ -28,6 +28,7 @@ import {
   type ConnectorSummary,
 } from "@/lib/connection";
 import type { ConnectorExample } from "@/lib/connector-examples";
+import { CONNECTOR_REMOVED_MESSAGE } from "@/lib/connector-onboarding";
 
 /** 직접 만든 서비스의 주소다. 목록 카드가 「서비스 열기」 로 바로 연다. 그 밖의 링크는 「자세히」 안에 둔다. */
 function ownServiceHref(connector: ConnectorSummary): string | null {
@@ -227,7 +228,7 @@ export function ConnectorCard({
             ) : null
           ) : (
             <p className="text-sm text-muted-foreground">
-              지금은 쓸 수 없어요.
+              {CONNECTOR_REMOVED_MESSAGE}
             </p>
           )}
           {unused(connector) ? (

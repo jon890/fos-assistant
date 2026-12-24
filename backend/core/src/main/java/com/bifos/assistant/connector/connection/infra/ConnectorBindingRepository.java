@@ -118,15 +118,16 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
 
     /**
      * 관리자 알림을 보낼 바인딩의 번호들이다(ADR-20261204 / connector-apply). 이 대기에 아직 알리지 않은 {@code PENDING} 바인딩
-     * 가운데 자동 반영이 실패했거나 대기 시각이 {@code before} 이전인 것이다. 생성자 식을 문자열로 두는 까닭은 {@link #findApplyDue} 와 같다.
+     * 가운데 자동 반영이 실패했거나 대기 시각이 {@code before} 이전인 것이다. 없앤 플러그인({@code removed})의 바인딩은 다시 확인해도
+     * 반영할 수 없어 뺀다. 생성자 식을 문자열로 두는 까닭은 {@link #findApplyDue} 와 같다.
      */
     @Query("select new com.bifos.assistant.connector.connection.domain.DueBinding(b.id, b.agent.id, b.connection.userId)"
         + " from ConnectorBinding b"
-        + " where b.adminNotifiedAt is null"
+        + " where b.adminNotifiedAt is null and b.connection.connectorId not in :removed"
         + " and b.status = com.bifos.assistant.connector.connection.domain.type.BindingStatus.PENDING"
         + " and (b.applyFailedAt is not null or b.waitingSince <= :before)"
         + " order by b.id")
-    List<DueBinding> findAdminAlertDue(@Param("before") Instant before);
+    List<DueBinding> findAdminAlertDue(@Param("before") Instant before, @Param("removed") Collection<String> removed);
 
 
     /**

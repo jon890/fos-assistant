@@ -1,6 +1,7 @@
 import { fetchWithRetry, readFailure } from "../../retry.ts";
 import { TOKEN_URL, API_BASE, RESPONSE_MAX_BYTES } from "./constants.ts";
 import { errorClass, GmailError } from "./errors.ts";
+import type { GmailResponse, Label } from "./resources.ts";
 import { clearProxyEnvironment, type Env } from "./runtime.ts";
 
 export interface GmailOptions {
@@ -57,7 +58,7 @@ export class Gmail {
     init: RequestInit,
     tokenEndpoint = false,
     unavailable = "GMAIL_UNAVAILABLE",
-  ): Promise<any> {
+  ): Promise<GmailResponse> {
     const stage = tokenEndpoint ? "token" : "api";
     let response: Response;
     clearProxyEnvironment();
@@ -92,7 +93,7 @@ export class Gmail {
           error instanceof GmailError ? undefined : errorClass(error),
       });
     }
-    let data: any = undefined;
+    let data: GmailResponse | undefined = undefined;
     let malformed = false;
     try {
       if (raw.length) data = JSON.parse(new TextDecoder().decode(raw));
@@ -169,7 +170,7 @@ export class Gmail {
    * 갱신 못 함(503)과 그 밖의 실패는 잠시 뒤 다시 할 일이다.
    */
   async passageToken(url: string) {
-    let result: any;
+    let result: GmailResponse;
     try {
       result = await this.request(
         url,
@@ -229,11 +230,11 @@ export class Gmail {
       accessToken,
     );
     return (result.labels ?? []).filter(
-      (label: any) =>
+      (label): label is Label =>
         typeof label?.id === "string" && typeof label?.name === "string",
     );
   }
-  async resolve(tokenLabels: any[], names: string[]) {
+  async resolve(tokenLabels: Label[], names: string[]) {
     const byName = new Map(tokenLabels.map((label) => [label.name, label.id]));
     const byId = new Map(tokenLabels.map((label) => [label.id, label.id]));
     const system = new Map<string, string>();

@@ -34,6 +34,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
@@ -332,7 +333,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private boolean click(Order order, boolean auth, Runnable afterClick, PageActStatus result) {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
-        var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions);
+        var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-1"));
         var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
@@ -362,7 +363,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("맡긴 구매의 결제를 보내기 전에는 다른 창의 본인 인증을 결제 인증으로 보지 않고, 보낸 뒤 결과를 기다리는 동안 다른 창에 늦게 뜬 인증은 결제 인증으로 보아 같은 결제 묶음의 인증 넘기기로 넘긴다")
     void lateVerificationAfterSubmit() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
-            submissions);
+            submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-2"));
         var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
         var auth = new ScreenRead("GRAND", authRead, null, "https://card.example/auth", "1");
@@ -413,7 +414,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("새 승인 카드를 기다리거나 다시 보내거나 다시 여는 동안과 결과가 나온 뒤에는 예전 시도 창의 인증을 결제 인증으로 보지 않고 넘기기도 거절해 묶음 상태를 바꾸지 않는다")
     void verificationOnlyWhileCheckingSentPayment() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
-            submissions);
+            submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-3"));
         var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
         var auth = new ScreenRead("OLD", authRead, null, "https://card.example/auth", "1");

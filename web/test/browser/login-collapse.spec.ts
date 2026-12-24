@@ -143,7 +143,13 @@ test("값을 넣고 누르면 응답 전에 칸을 치우고 누를 단추 없�
   release();
   await expect
     .poll(() => calls.posts)
-    .toEqual([{ username: "fos-test-user", password: "fos-test-secret-Wb1" }]);
+    .toEqual([
+      {
+        username: "fos-test-user",
+        password: "fos-test-secret-Wb1",
+        site: "coupang.com",
+      },
+    ]);
   // 서버가 일하는 동안 1초마다 읽고, 접힌 줄은 그대로다
   await expect(line).toContainText(LINE);
   setNext({ ...STATE, step: "DONE", fields: [], notice: "saved", tab: null });

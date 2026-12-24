@@ -12,6 +12,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.MidTurnJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -157,8 +158,13 @@ class ChatTurnStopper {
 
     private void stopTurnChildren(Long executionId) {
         for (AgentExecution child : executionRepository.findByRootExecutionId(executionId)) {
-            // 에이전트 없는 자식은 답 중 글 판단 실행이다. 짧고, 끝나면 「답이 끝났다」 쪽으로 반영되므로 멈추지 않는다(mid-turn-message 설계 「판단 호출」)
-            if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null || child.subtaskId() != null || child.agentId() == null) {
+            if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null || child.subtaskId() != null) {
+                continue;
+            }
+            // 답 중 글 판단은 짧고, 끝나면 「답이 끝났다」 쪽으로 반영되므로 멈추지 않는다(mid-turn-message 설계 「판단 호출」).
+            // 중지 대상에 넣으면 그 응답을 기다리는 동안 제출 직전의 취소 확인이 거짓이 되어 멈춘 질문이 제출된다.
+            // 에이전트 없는 자식은 이전 버전이 만든 판단 줄이다.
+            if (MidTurnJudgeExecutions.isJudge(child) || child.agentId() == null) {
                 continue;
             }
             Optional<Agent> childAgent = agents.findById(child.agentId());
