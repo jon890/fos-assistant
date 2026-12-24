@@ -223,6 +223,8 @@ test("원고 저장은 승인 없이 진행을 보이고 끝난 원고는 다시
     await expect(card).not.toContainText(JOB_ID);
     const jobReads = counts.job;
     await page.clock.runFor(POLL_MS * 3);
+    // 막 나간 다시 읽기가 있으면 세어지도록, 같은 화면에서 뒤이어 보낸 요청이 끝난 뒤에 센다.
+    await page.evaluate(async () => void (await fetch("/api/me")));
     expect(counts.job).toBe(jobReads);
     expect(counts.posts).toBe(0);
   });

@@ -660,7 +660,7 @@ class McpMemoryToolTest {
         String site = "{\"site\":\"https://www.coupang.com/vp/products/123\"}";
         assertThat(body(send(dadToken, request.formatted(site), false)).path("result").path("isError").asBoolean()).isTrue();
         String index = body(mcp(dadToken, request.formatted(site))).at("/result/content/0/text").asString();
-        assertThat(index).contains("<external-data>", "payment-history", "references/blocks.md").doesNotContain("narrow_layout");
+        assertThat(index).contains("<external-data>", "payment-history", "\"section\":\"blocks\"").doesNotContain("narrow_layout");
 
         String section = "{\"site\":\"coupang\",\"section\":\"blocks\"}";
         String detail = body(mcp(dadToken, request.formatted(section))).at("/result/content/0/text").asString();
