@@ -23,7 +23,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LoginSites {
 
-    /** 등록 도메인에 붙인 이름과, 로그인 화면과 별도로 쓰는 서비스 도메인이다. */
     private static final int MAX_SHOWN_NAME = 64;
     private static final int MAX_CANDIDATE_NAME = 256;
     private static final Pattern SHOWN_SPACE = Pattern.compile("[\\p{Z}\\s]+");
@@ -34,6 +33,7 @@ public final class LoginSites {
     private static final Pattern HOST_LIKE = Pattern.compile("(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]++(?:\\.[\\p{L}\\p{N}-]++)++");
     private static final String MARKUP_DELIMITERS = "[]()<>";
 
+    /** 등록 도메인에 붙인 이름과, 로그인 화면과 별도로 쓰는 서비스 도메인이다. */
     private static final Map<String, Site> NAMES = Map.of(
         "naver.com", new Site("네이버"),
         "wanted.jobs", new Site("원티드", List.of("wanted.co.kr")),
