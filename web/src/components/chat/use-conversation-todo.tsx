@@ -23,7 +23,7 @@ import {
 import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import type { ApprovalRetry } from "./use-approval-retry";
-import { visibleTurns } from "./visible-turns";
+import { visibleTurns, withoutQuietScheduled } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
 import { useFlowEntry } from "./use-flow-entry";
@@ -193,13 +193,14 @@ export function useConversationTodo({
     [tasks.cards, turns, selectedVersions, sending, liveExecutionId],
   );
   const freshMoves = useFreshMoves(moves.moved, tasks.ready);
-  // 답 없이 실패한 결과 전달은 실패한 때의 마지막 메시지 아래에 둔다. 그 메시지가 화면에 없으면 대화 끝이다.
+  // 답 없이 실패한 결과 전달은 실패한 때의 마지막 메시지 아래에 둔다. 그 뒤 대화가 이어졌으면 그리지 않는다.
   const failed = useMemo(
     () =>
       failedDeliveryPlaces(
         tasks.failedDeliveries,
         turns,
         visibleTurns(turns, selectedVersions).visible,
+        withoutQuietScheduled(turns),
       ),
     [tasks.failedDeliveries, turns, selectedVersions],
   );
