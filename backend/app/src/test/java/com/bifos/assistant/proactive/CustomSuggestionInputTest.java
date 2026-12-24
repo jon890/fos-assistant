@@ -219,8 +219,8 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
         fixture.action(asked, "notion", "write_page", "WRITE", "EXPIRED", now.minus(Duration.ofDays(3)), null);
 
         assertThat(section(open(), "최근 끝난 일").lines()).satisfiesExactly(
-            line -> assertThat(line).endsWith("(2026-10-30, 기한 지남)"),
-            line -> assertThat(line).endsWith("(2026-10-29, 그만둠)"));
+            line -> assertThat(line).as("무엇을 하려던 승인인지 그 부탁으로 안다").endsWith(": 메일 보내고 문서도 써 줘 (2026-10-30, 기한 지남)"),
+            line -> assertThat(line).endsWith(": 메일 보내고 문서도 써 줘 (2026-10-29, 그만둠)"));
     }
 
 

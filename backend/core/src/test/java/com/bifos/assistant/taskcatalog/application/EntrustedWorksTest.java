@@ -156,6 +156,29 @@ class EntrustedWorksTest {
 
 
     @Test
+    @DisplayName("승인 줄은 도구 이름 뒤에 그 일을 연 부탁의 첫 줄을 붙인다. 부탁을 찾지 못하면 도구 이름만 있다")
+    void namesApprovalByItsQuestion() {
+        UUID rejected = UUID.randomUUID();
+        UUID sent = UUID.randomUUID();
+        UUID deleted = UUID.randomUUID();
+        when(actions.states(7L, List.of(rejected, sent, deleted))).thenReturn(List.of(state(rejected, 31L, ActionStatus.REJECTED),
+            state(sent, 32L, ActionStatus.SUCCEEDED), state(deleted, 33L, ActionStatus.REJECTED)));
+        when(names.question(7L, 31L)).thenReturn(Optional.of("피아노 학원에 상담 메일 보내 줘"));
+        when(names.question(7L, 32L)).thenReturn(Optional.of("세탁소에 문의 메일 보내 줘"));
+        when(names.question(7L, 33L)).thenReturn(Optional.empty());
+        finish(List.of(
+            item("approval:" + rejected, FinishedKindView.APPROVAL, FinishedStateView.DROPPED, "메일 보내기"),
+            item("approvals:" + sent, FinishedKindView.APPROVAL, FinishedStateView.DONE, "메일 보내기", sent),
+            item("approval:" + deleted, FinishedKindView.APPROVAL, FinishedStateView.DROPPED, "메일 보내기")));
+
+        assertThat(works.finished(user, NOW)).isEqualTo(Facts.of(List.of(
+            "메일 보내기: 피아노 학원에 상담 메일 보내 줘 (2026-11-01, 그만둠)",
+            "메일 보내기: 세탁소에 문의 메일 보내 줘 (2026-11-01)",
+            "메일 보내기 (2026-11-01, 그만둠)")));
+    }
+
+
+    @Test
     @DisplayName("끝난 일이 줄 상한을 넘으면 먼저 자르고 이름을 찾는다. 넘친 것을 알리도록 한 줄만 더 남긴다")
     void cutsBeforeLookingUpNames() {
         int kept = TaskSuggestResults.TITLES_MAX + 1;
@@ -193,6 +216,11 @@ class EntrustedWorksTest {
 
 
     private static StopActionState state(UUID id, ActionStatus status) {
-        return new StopActionState(id, null, null, status, null, null, null, null, null, null);
+        return state(id, null, status);
+    }
+
+
+    private static StopActionState state(UUID id, Long originExecutionId, ActionStatus status) {
+        return new StopActionState(id, null, originExecutionId, status, null, null, null, null, null, null);
     }
 }

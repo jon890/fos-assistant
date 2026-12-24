@@ -26,9 +26,12 @@ import com.bifos.assistant.worktree.application.WorkTreeService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -87,19 +90,24 @@ class EntrustedWorks {
             List<FinishedItem> items = finishedWork.between(user, firstDay, LocalDate.ofInstant(now, zone)).view().items().stream()
                 .limit(TaskSuggestResults.TITLES_MAX + 1L)
                 .toList();
-            Set<UUID> expired = expired(user, items);
-            return items.stream().map(item -> title(user, item) + " (" + item.day() + outcome(item, expired) + ")").toList();
+            Map<UUID, StopActionState> approvals = states(user, items);
+            Set<UUID> expired = expired(approvals.values());
+            return items.stream().map(item -> title(user, item, approvals) + " (" + item.day() + outcome(item, expired) + ")").toList();
         });
     }
 
 
-    /** 그만둠으로 끝난 승인 가운데 사람이 답하지 않아 기한이 지난 줄의 공개 번호다. 완료한 일은 거절한 줄과 기한이 지난 줄을 모두 그만둠으로 준다. */
-    private Set<UUID> expired(CurrentUser user, List<FinishedItem> items) {
-        List<UUID> dropped = items.stream()
-            .filter(item -> item.state() == FinishedStateView.DROPPED)
-            .flatMap(item -> approvals(item).stream())
-            .toList();
-        return actions.states(user.id(), dropped).stream()
+    /** 끝난 승인 줄마다의 지금 상태다. 무엇을 하려던 승인인지와 기한이 지났는지를 여기서 읽는다. */
+    private Map<UUID, StopActionState> states(CurrentUser user, List<FinishedItem> items) {
+        List<UUID> ids = items.stream().flatMap(item -> approvals(item).stream()).toList();
+        return actions.states(user.id(), ids).stream()
+            .collect(Collectors.toMap(StopActionState::publicId, Function.identity(), (first, second) -> first));
+    }
+
+
+    /** 사람이 답하지 않아 기한이 지난 승인의 공개 번호다. 완료한 일은 거절한 줄과 기한이 지난 줄을 모두 그만둠으로 준다. */
+    private static Set<UUID> expired(Collection<StopActionState> approvals) {
+        return approvals.stream()
             .filter(action -> action.status() == ActionStatus.EXPIRED)
             .map(StopActionState::publicId)
             .collect(Collectors.toSet());
@@ -113,9 +121,21 @@ class EntrustedWorks {
     }
 
 
-    /** 끝난 일의 제목이다. 맡긴 일의 줄에는 제목이 없어 일의 이름을 찾는다. */
-    private String title(CurrentUser user, FinishedItem item) {
-        return item.title() != null ? item.title() : names.of(user.id(), item.key()).orElseGet(() -> agentTitle(item.agent()));
+    /**
+     * 끝난 일의 제목이다. 맡긴 일의 줄에는 제목이 없어 일의 이름을 찾는다. 승인 줄의 제목은 도구 이름(「메일 보내기」)뿐이라 어떤 부탁이었는지 모르므로, 그 일을 연 질문의 첫 줄을
+     * 붙인다.
+     */
+    private String title(CurrentUser user, FinishedItem item, Map<UUID, StopActionState> approvals) {
+        if (item.title() == null) {
+            return names.of(user.id(), item.key()).orElseGet(() -> agentTitle(item.agent()));
+        }
+        return approvals(item).stream()
+            .map(approvals::get)
+            .filter(action -> action != null && action.originExecutionId() != null)
+            .findFirst()
+            .flatMap(action -> names.question(user.id(), action.originExecutionId()))
+            .map(question -> item.title() + ": " + question)
+            .orElse(item.title());
     }
 
 

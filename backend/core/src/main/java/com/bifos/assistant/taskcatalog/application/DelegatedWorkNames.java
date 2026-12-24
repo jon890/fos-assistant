@@ -52,6 +52,14 @@ class DelegatedWorkNames {
     }
 
 
+    /** 그 실행을 연 사용자 질문의 첫 줄이다. 남의 실행이거나, 지운 대화의 실행이거나, 질문이 없으면 비어 있다. */
+    Optional<String> question(Long userId, Long executionId) {
+        return executions.findById(executionId)
+            .filter(execution -> userId.equals(execution.userId()) && kept(userId, execution.conversationId()))
+            .flatMap(execution -> question(userId, execution));
+    }
+
+
     /** 지우지 않은 대화인가. 지운 대화의 글은 지난 부탁에서도 빠지므로 일의 이름으로도 내보내지 않는다. */
     private boolean kept(Long userId, Long conversationId) {
         ConversationFact conversation = conversationId == null ? null : conversations.of(userId, List.of(conversationId)).get(conversationId);
