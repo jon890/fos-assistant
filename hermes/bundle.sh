@@ -117,7 +117,6 @@ FILLING=1
 mkdir -p -- "$OUT/profile-plugins"
 
 cp -- "$DASHBOARD_PLUGIN/"*.py "$DASHBOARD_PLUGIN/plugin.yaml" "$OUT/"
-cp -- "$DASHBOARD_PLUGIN/connector_diagnostics_source.json" "$OUT/"
 cp -- "$SCRIPT_DIR/judge-profile/config.yaml.template" "$OUT/judge-config.yaml.template"
 if [[ -d "$SCRIPT_DIR/model-providers" ]]; then
   copy_tree "$SCRIPT_DIR/model-providers" "$OUT/model-providers"
