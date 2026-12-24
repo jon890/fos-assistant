@@ -19,6 +19,11 @@ import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Task> {
 
+    /** 작업의 주인이다. 작업 줄보다 사용자 줄을 먼저 잠그려고 작업을 읽지 않고 번호만 얻는다. 주인은 바뀌지 않는다. */
+    @Query("select t.ownerUserId from Task t where t.id = :id")
+    Optional<Long> findOwnerUserIdById(@Param("id") Long id);
+
+
     /** 발화할 작업 번호를 예정 시각 순으로 읽는다. 실제 발화 전에는 작업을 잠그고 다시 읽는다. */
     @Query("select t.id from Task t where t.state = :state and t.nextFireAt <= :now order by t.nextFireAt, t.id")
     List<Long> findDueIds(@Param("now") Instant now, @Param("state") TaskState state);
@@ -44,13 +49,13 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     Optional<Task> findByPublicIdAndOwnerUserIdAndKindIn(UUID publicId, Long ownerUserId, Collection<TaskKind> kinds);
 
 
-    /** 상태를 바꾸기 전에 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run} 다음 {@code task} 다. */
+    /** 상태를 바꾸기 전에 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run}, {@code app_user}, {@code task} 다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.id = :id")
     Optional<Task> findByIdForUpdate(@Param("id") Long id);
 
 
-    /** 상태를 바꾸기 전에 주인의 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run} 다음 {@code task} 다. */
+    /** 상태를 바꾸기 전에 주인의 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run}, {@code app_user}, {@code task} 다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.publicId = :publicId and t.ownerUserId = :ownerUserId and t.kind in :kinds")
     Optional<Task> findByPublicIdAndOwnerUserIdAndKindInForUpdate(

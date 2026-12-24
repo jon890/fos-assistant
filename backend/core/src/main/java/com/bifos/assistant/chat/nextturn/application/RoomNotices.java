@@ -96,12 +96,15 @@ public class RoomNotices {
 
 
     /**
-     * 지켜보기의 결과 메시지를 기본 대화에 적는다. 알림이 루트 실행 번호로 그 메시지를 찾는다.
+     * 지켜보기의 결과 메시지를 기본 대화에 적는다. 알림이 루트 실행 번호로 그 메시지를 찾는다. 이 메시지는 부르는 쪽보다 먼저
+     * 커밋되므로, 부르는 쪽이 되돌아가 다시 부르면 이미 있는 메시지를 두고 다시 쓰지 않는다.
      *
-     * @return 적었으면 참. 기본 비서가 없거나 쓰지 못했으면 거짓이다
+     * @return 적었거나 이미 있으면 참. 기본 비서가 없거나 쓰지 못했으면 거짓이다
      */
     public boolean watchResult(Long userId, RoomResult result) {
-        return write(userId, RoomResults.content(result), null, null, result.rootExecutionId());
+        boolean exists = rooms.find(userId).flatMap(room -> messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
+            room.id(), result.rootExecutionId(), MessageRole.SYSTEM)).isPresent();
+        return exists || write(userId, RoomResults.content(result), null, null, result.rootExecutionId());
     }
 
 

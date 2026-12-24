@@ -9,6 +9,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.WatchResult;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.task.application.dto.LastSeen;
 import com.bifos.assistant.task.domain.Task;
@@ -19,6 +20,7 @@ import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,12 +28,17 @@ import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 살펴보기로 확인하는 발화(매일 깨우기, 조건 지켜보기)를 끝난 살펴보기 줄에 맞춰 닫고, 지켜보기의 지난 결과를 읽는다
  * (docs/features/proactive/condition-watch/design.md 의 「확인 실행」, 「알리기」, 「사이트가 막을 때」).
  *
- * <p>모든 메서드가 부르는 쪽의 트랜잭션 안에서 돈다. 잠그는 순서는 {@code task_run} 다음 {@code task} 다. 지난 결과는 작업 줄에 복사하지 않고 그 회차의 살펴보기
+ * <p>모든 메서드가 부르는 쪽의 트랜잭션 안에서 돈다. 잠그는 순서는 {@code task_run}, {@code app_user}, {@code task} 다. 알림의 외래 키가 사용자 줄을 잠그므로 고치기와 다시
+ * 켜기({@link TaskService})처럼 작업 줄보다 사용자 줄을 먼저 잠근다. 결과 메시지는 다른 트랜잭션에서 쓰므로 사용자 줄을 잠그기 전에 쓴다. 잠근 뒤에 쓰면, 대화 줄을 쥔 채 사용자 줄을 기다리는
+ * turn 과 서로 기다린다. 지난 결과는 작업 줄에 복사하지 않고 그 회차의 살펴보기
  * 줄에서 읽는다.
  */
 @Component
@@ -48,6 +55,8 @@ public class TaskCheckRuns {
     private final CheckResultMessages identities;
     private final RoomNotices rooms;
     private final TaskNotices notices;
+    private final AppUserRepository users;
+    private final PlatformTransactionManager transactionManager;
 
 
     /**
@@ -61,9 +70,13 @@ public class TaskCheckRuns {
         if (check == null || check.status() == CheckStatus.RUNNING) {
             return false;
         }
+        WatchResult result = check.trigger() == CheckTrigger.WATCH && check.status() == CheckStatus.SUCCEEDED
+            && check.outcome() != CheckOutcome.INVALID_RESULT ? results.resultOf(check).orElse(null) : null;
+        boolean written = result != null && (result.halted() || result.news()) && write(run, check, result);
+        users.findByIdForUpdate(run.ownerUserId());
         Task task = tasks.findByIdForUpdate(run.taskId()).orElseThrow();
         if (task.kind() == TaskKind.WATCH) {
-            closeWatch(task, run, check, now);
+            closeWatch(task, run, check, result, written, now);
             return true;
         }
         if (check.skippedReason() != null) {
@@ -79,29 +92,36 @@ public class TaskCheckRuns {
 
 
     /** 새 소식이면 알리고, 사이트가 막았으면 같은 트랜잭션에서 작업을 멈춘다. 그사이 사용자가 멈추거나 지웠으면 결과만 남기고 알리지 않는다. */
-    private void closeWatch(Task task, TaskRun run, ProactiveCheck check, Instant now) {
-        WatchResult result = check.status() == CheckStatus.SUCCEEDED && check.outcome() != CheckOutcome.INVALID_RESULT
-            ? results.resultOf(check).orElse(null)
-            : null;
+    private void closeWatch(Task task, TaskRun run, ProactiveCheck check, WatchResult result, boolean written, Instant now) {
         if (result == null) {
             run.fail(TaskRunReason.FAILED, check.rootExecutionId(), now);
             notices.announce(task, run);
         } else if (result.halted()) {
             run.fail(TaskRunReason.SITE_BLOCKED, check.rootExecutionId(), now);
             if (task.pause()) {
-                notices.watchHalted(task, run, write(task, check, result));
+                notices.watchHalted(task, run, written);
             }
         } else if (result.news() && task.state() == TaskState.ACTIVE) {
             run.succeed(check.rootExecutionId(), now);
-            notices.watchNews(task, run, result.notice(), write(task, check, result));
+            notices.watchNews(task, run, result.notice(), written);
         } else {
             run.succeedQuietly(check.rootExecutionId(), now);
         }
     }
 
 
-    /** 기본 대화에 결과 메시지를 남긴다. 새 트랜잭션에서 쓰고, 실패하면 거짓이다. */
-    private boolean write(Task task, ProactiveCheck check, WatchResult result) {
+    /**
+     * 기본 대화에 결과 메시지를 남긴다. 켜진 작업만 남긴다. 새 트랜잭션에서 쓰고, 실패하면 거짓이다. 닫기가 되돌아가 다시 돌면 앞에서 쓴 메시지를 그대로 쓴다.
+     *
+     * <p>작업도 새 트랜잭션에서 읽는다. 닫기의 트랜잭션에서 먼저 읽으면 잠근 뒤에도 잠그기 전의 상태를 본다.
+     */
+    private boolean write(TaskRun run, ProactiveCheck check, WatchResult result) {
+        TransactionTemplate fresh = new TransactionTemplate(transactionManager);
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Task task = fresh.execute(status -> tasks.findById(run.taskId()).orElseThrow());
+        if (task.state() != TaskState.ACTIVE) {
+            return false;
+        }
         RoomResult.Source web = result.source() == null ? null : new RoomResult.Source("WEB", null, null);
         RoomResult.Link link = result.source() == null ? null : new RoomResult.Link("ORIGINAL", result.source(), null);
         List<RoomResult.Line> lines = new ArrayList<>();
