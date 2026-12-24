@@ -749,6 +749,7 @@ class EvalRunnerTest {
         when(root.id()).thenReturn(5L);
         when(root.status()).thenReturn(ExecutionStatus.SUCCEEDED);
         when(root.costBasis()).thenReturn(CostBasis.AWAITING_CALLS);
+        when(root.actualCostMicros()).thenReturn(null);
         when(root.estimatedCostMicros()).thenReturn(1L);
         when(root.costCurrency()).thenReturn("USD");
         when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
