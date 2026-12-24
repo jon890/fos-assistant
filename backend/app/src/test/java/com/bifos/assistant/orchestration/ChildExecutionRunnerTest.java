@@ -482,8 +482,8 @@ class ChildExecutionRunnerTest {
             () -> false);
 
         assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.instructions()).contains(
-            "사람에게 묻는 것은 사람만 할 수 있는 일이나 사용자가 정할 선택뿐이다",
-            "찾을 자료가 없으면 묻지 않고 없다고 결과로 돌려준다"));
+            "확실하지 않아 사람이 정해야 하는 것은 ask_user 로 묻고",
+            "찾아봤지만 자료가 없으면 묻지 않고 없다고 결과로 돌려준다"));
     }
 
 
