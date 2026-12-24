@@ -300,6 +300,10 @@ class PendingMessageStoreTest {
         assertThat(stored).contains("\"evaluation\":true");
         assertThat(PendingMessageStore.decode(stored)).isEqualTo(queue);
         assertThat(PendingMessageStore.encode(PendingMessages.EMPTY.append("사람 글", NOW))).doesNotContain("evaluation");
+
+        // 평가가 누른 「다시 시도」 는 단추 표시와 평가 표시를 함께 갖는다
+        PendingMessages pressed = PendingMessages.EMPTY.append("다시 해 줘", NOW, null, null, PlanEdit.NONE, TextSource.BUTTON, true);
+        assertThat(PendingMessageStore.decode(PendingMessageStore.encode(pressed))).isEqualTo(pressed);
     }
 
 

@@ -290,6 +290,18 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("품질 평가가 만든 지켜보기의 확인은 평가 실행으로 적어 하루 한도에서 뺀다")
+    void marksEvaluationWatchRun() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        transactions.executeWithoutResult(status -> tasks.markEvaluation(task.id()));
+
+        TaskRun run = fire(task, 0, result("남은 표가 없다", false, null, null));
+
+        assertThat(jdbc.queryForObject("SELECT quota_scope FROM agent_execution WHERE id = ?", String.class, run.executionId())).isEqualTo("EVALUATION");
+    }
+
+
+    @Test
     @DisplayName("닫기가 결과 메시지를 남긴 뒤 되돌아갔다 다시 돌아도 메시지와 알림은 하나씩이다")
     void writesResultOnceWhenCloseRunsAgain() throws Exception {
         Task task = watch(TITLE, HOURLY);
