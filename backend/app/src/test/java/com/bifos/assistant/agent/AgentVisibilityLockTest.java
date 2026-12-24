@@ -20,8 +20,8 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.Install
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;

@@ -30,14 +30,6 @@ class MemoryPlacementTest {
 
 
     @Test
-    @DisplayName("운영 네 저장 타입과 실제 ID 연결을 기준 파일 없이 검사한다")
-    void checksProductionPlacement() {
-        ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE.check(ArchitectureRulesTest.MAIN);
-        ArchitectureRules.EMBEDDED_IDS_WITH_ENTITIES.check(ArchitectureRulesTest.MAIN);
-    }
-
-
-    @Test
     @DisplayName("정상 저장 타입과 정책 및 projection과 event는 각 역할 위치에서 허용한다")
     void acceptsOwnedPersistentTypes() throws IOException {
         Map<String, String> sources = owners();

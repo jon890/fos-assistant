@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.application.dto;
 
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import java.time.Instant;
 import java.util.List;
 

@@ -108,6 +108,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     /** 이보다 긴 읽기 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다. 기준은 {@code McpFileSpaceRead} 의 결과 상한과 같다. */
     private static final int DELIVERED_MAX = 48_000;
+    /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
+    private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
+        + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
     /** 다른 결제 신호 없이 결제 단추와 낼 금액만 보여 잠근 화면의 규칙 코드다. 브라우저 서비스가 정한다. */
     private static final String DUE_ONLY = "payment_submit:due";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -375,6 +378,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
+        noteLeftOnLogin(caller, screen, body);
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         purchase.remember(caller, screen);
@@ -408,6 +412,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
+    }
+
+
+    /** 로그인을 마쳤지만 작업 주소로 돌아가지 못하고 남은 화면이면 그 사실과 다음 행동을 결과에 적는다. 로그인됐는지는 새로 연 화면을 보고 비서가 정한다. */
+    private void noteLeftOnLogin(McpCaller caller, ScreenRead screen, Map<String, Object> body) {
+        if (workPages.leftOnLogin(caller.user().id(), screen.tabId(), screen.documentUrl())) {
+            body.put("login_notice", LEFT_ON_LOGIN);
+        }
     }
 
 
@@ -448,6 +460,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", shot.site());
+        noteLeftOnLogin(caller, screen, body);
         body.put("notice", resources.text(BrowserToolText.NOTICE_SHOT));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("content", List.of(Map.of("type", "text", "text",
