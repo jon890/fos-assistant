@@ -9,6 +9,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+/** 빈 자리에 카드가 그려져 높이가 생겼다는 메시지 목록 사건이다. `usePageAnchors` 가 맨 아래를 따라가는 중이면 다시 맞춘다 */
+export const CARD_PLACED_EVENT = "chat-card-placed";
+/** 옮긴 카드의 초점 있는 칸을 보여 달라는 메시지 목록 사건이다. 대상은 그 칸이다. `usePageAnchors` 가 화면 밖일 때만 옮긴다 */
+export const CARD_FOCUS_EVENT = "chat-card-focus";
+
+/** 옮긴 뒤 초점을 되돌리고 칸을 보이게 맞추는 시간(ms)이다. 펼쳐지며 나타나는 카드는 그동안 초점을 받지 못한다 */
+const FOCUS_SETTLE_MS = 600;
+
 /** 옮기는 동안 풀린 초점과 글자 고른 자리다. */
 type HeldFocus = {
   element: HTMLElement;
@@ -54,11 +62,14 @@ export class CardDock {
     this.move(berth, slot);
     this.notify();
     return () => {
-      // 요소가 문서에서 빠지면 초점이 풀리므로 빠지기 전에 적어 둔다
-      berth.focus ??= focusIn(berth.host);
       berth.slots = berth.slots.filter((item) => item !== slot);
-      const rest = berth.slots.at(-1);
-      if (rest && berth.host.parentElement === slot) this.move(berth, rest);
+      // 카드가 이미 다른 자리로 갔으면 초점도 그대로다. 적어 두면 다음에 옮길 때 지난 칸으로 되돌린다
+      if (berth.host.parentElement === slot) {
+        // 요소가 문서에서 빠지면 초점이 풀리므로 빠지기 전에 적어 둔다
+        berth.focus = focusIn(berth.host);
+        const rest = berth.slots.at(-1);
+        if (rest) this.move(berth, rest);
+      }
       this.notify();
     };
   }
@@ -101,12 +112,42 @@ function focusIn(host: HTMLElement): HeldFocus | null {
   return { element, selection };
 }
 
-/** 그사이 사람이 다른 곳에 초점을 두었으면 빼앗지 않는다. */
+/**
+ * 풀린 초점을 되돌리고 그 칸을 화면에 보인다. 펼쳐지며 나타나는 맡긴 일 카드 안은 처음 몇 프레임 동안 초점을 받지 못하고 높이도 바뀌므로 잠깐
+ * 되풀이한다. 그사이 사람이 다른 곳에 초점을 두거나 화면을 누르거나 스크롤하면 바로 그만둔다.
+ */
 function restoreFocus({ element, selection }: HeldFocus) {
-  if (!element.isConnected || document.activeElement !== document.body) return;
-  element.focus({ preventScroll: true });
-  if (selection && element instanceof HTMLInputElement)
-    element.setSelectionRange(...selection);
+  const until = performance.now() + FOCUS_SETTLE_MS;
+  const person = new AbortController();
+  for (const type of ["pointerdown", "wheel", "touchstart"])
+    window.addEventListener(type, () => person.abort(), {
+      capture: true,
+      passive: true,
+      signal: person.signal,
+    });
+  /** 되돌렸거나 더 해 볼 수 있으면 참이다 */
+  const refocus = () => {
+    if (person.signal.aborted || !element.isConnected) return false;
+    if (document.activeElement === element) return true;
+    if (document.activeElement !== document.body) return false;
+    element.focus({ preventScroll: true });
+    if (
+      document.activeElement === element &&
+      selection &&
+      element instanceof HTMLInputElement
+    )
+      element.setSelectionRange(...selection);
+    return true;
+  };
+  const settle = () => {
+    if (!refocus() || performance.now() > until) return person.abort();
+    if (document.activeElement === element)
+      element.dispatchEvent(new Event(CARD_FOCUS_EVENT, { bubbles: true }));
+    window.requestAnimationFrame(settle);
+  };
+  refocus();
+  // 메시지 목록이 이번 그리기의 스크롤을 맞춘 뒤에 본다
+  window.requestAnimationFrame(settle);
 }
 
 /** 카드가 놓일 빈 자리다. */
@@ -135,6 +176,13 @@ export function DockedCard({
     () => dock.placed(id),
     () => false,
   );
+  // 자리는 카드보다 한 번 먼저 그려져 그때 맞춘 스크롤에는 카드의 높이가 없다
+  useLayoutEffect(() => {
+    if (placed)
+      dock
+        .host(id)
+        .dispatchEvent(new Event(CARD_PLACED_EVENT, { bubbles: true }));
+  }, [dock, id, placed]);
   useEffect(() => {
     if (!placed) return;
     return () => dock.leave(id);

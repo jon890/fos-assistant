@@ -12,6 +12,7 @@ import type { Turn } from "./message-types";
 import type { MessagePaging } from "./use-message-pages";
 import { jumpToMessage, nearBottom } from "./use-reply-target";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
+import { CARD_FOCUS_EVENT, CARD_PLACED_EVENT } from "./card-dock";
 
 type Options = {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -40,6 +41,14 @@ const PLACE_SETTLE_MS = 600;
 
 /** 화면 맨 위에 걸친 메시지와 스크롤 상자 위쪽에서 그 메시지까지의 거리다. */
 type Anchor = { id: string; offset: number };
+
+/** 칸이 스크롤 상자 밖에 있는가. 위쪽은 떠 있는 비서 얼굴에 가리는 만큼(위 여백) 뺀다. */
+function outOfView(field: HTMLElement, scroll: HTMLElement): boolean {
+  const at = field.getBoundingClientRect();
+  const box = scroll.getBoundingClientRect();
+  const inset = Number.parseFloat(getComputedStyle(scroll).paddingTop) || 0;
+  return at.top < box.top + inset || at.bottom > box.bottom;
+}
 
 /** 직전 위치(`lastTop`)보다 위로 올렸고 맨 아래에서 화면 높이보다 더 위에 있는가. 그러면 「최근 대화로」 단추를 켠다. */
 function movedUpFar(element: HTMLElement, lastTop: number): boolean {
@@ -157,6 +166,31 @@ export function usePageAnchors({
       }
     }
   };
+  // 자리를 옮겨 다니는 카드(`card-dock.tsx`)가 알리는 것을 듣는다. 카드는 이 목록이 스크롤을 맞춘 바로 다음에 그려지므로 그리기 전에 건다.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    // 맨 아래를 따라가는 중에만 맞춘다. 위로 올려 읽는 중이면 화면을 움직이지 않는다.
+    const placed = () => {
+      if (shouldFollow.current) element.scrollTop = element.scrollHeight;
+    };
+    // 넣던 칸이 화면 밖으로 갔으면 보인다. 이어지는 높이 변화가 되돌리지 않게 따라가기를 멈추고 이 자리를 읽던 자리로 적는다.
+    const focused = (event: Event) => {
+      const field = event.target;
+      if (!(field instanceof HTMLElement) || !outOfView(field, element)) return;
+      shouldFollow.current = false;
+      field.scrollIntoView({ block: "center", behavior: "instant" });
+      remember();
+    };
+    element.addEventListener(CARD_PLACED_EVENT, placed);
+    element.addEventListener(CARD_FOCUS_EVENT, focused);
+    return () => {
+      element.removeEventListener(CARD_PLACED_EVENT, placed);
+      element.removeEventListener(CARD_FOCUS_EVENT, focused);
+    };
+    // remember 는 ref 만 읽는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollRef]);
   // 앞선 기록을 붙이거나 구간을 채우면 읽던 메시지를 같은 자리에 둔다. 맨 아래를 따라가는 중이면 맨 아래에 둔다.
   useLayoutEffect(() => {
     if (!scrollRef.current || loading) return;
