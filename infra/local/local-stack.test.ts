@@ -186,6 +186,7 @@ test("가짜 시세에 투자 가설 스킬의 원문이 함께 설치된다", (
   stageFakePlugins(staging);
   for (const file of [
     "investment-hypothesis/SKILL.md",
+    "investment-hypothesis/references/record.md",
     "investment-hypothesis/references/watch.md",
     "investment-study/SKILL.md",
   ])

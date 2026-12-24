@@ -131,21 +131,52 @@ test("투자 가설 스킬의 설명은 앞 60자 안에 언제 읽는지가 나
   expect(shown).toContain("읽는다");
 });
 
-const watch = readFileSync(
-  new URL(
-    "../skills/investment-hypothesis/references/watch.md",
-    import.meta.url,
-  ),
-  "utf8",
-);
-const watchSection = (title: string) =>
-  watch.split(`## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
+const guideOf = (name: string) =>
+  readFileSync(
+    new URL(
+      `../skills/investment-hypothesis/references/${name}.md`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
+/** 예약 실행과 대화가 함께 읽는 판정, 대화에서만 읽는 목록과 기록이다. */
+const watch = guideOf("watch");
+const record = guideOf("record");
+const inGuide = (guide: string, title: string) =>
+  guide.split(`## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
+const watchSection = (title: string) => inGuide(watch, title);
+const recordSection = (title: string) => inGuide(record, title);
 /** 예약 작업에 그대로 넣는 지시문이다. */
 const watchTask =
-  watchSection("예약 작업의 지시문").match(/```text\n([\s\S]+?)```/)?.[1] ?? "";
+  recordSection("예약 작업의 지시문").match(/```text\n([\s\S]+?)```/)?.[1] ??
+  "";
 
-test("투자 가설 스킬은 확인일의 판정을 하위 파일에서 읽게 한다", () => {
-  expect(hypothesis).toContain("`references/watch.md` 를 `skill_view` 로 읽고");
+test("투자 가설 스킬은 판정과 기록을 나눈 하위 파일에서 읽게 하고 예약 실행은 판정만 읽게 한다", () => {
+  expect(hypothesis).toContain("판정은 이 스킬의 `references/watch.md` 를");
+  expect(hypothesis).toContain(
+    "`references/record.md` 를 `skill_view` 로 읽고",
+  );
+  expect(watch).toContain("예약 실행은 이 파일만 읽는다");
+  for (const title of ["대화에서 목록 고치기", "기록하기"])
+    expect(watch).not.toContain(`## ${title}`);
+  for (const title of ["판정 순서", "판정 기준", "목록 줄"])
+    expect(record).not.toContain(`## ${title}`);
+});
+
+test("투자 가설 스킬은 예약 작업이 이미 있으면 묻지 않고 새 가설을 목록에 넣게 한다", () => {
+  const section = sectionOf("알리기");
+  expect(section).toContain("있으면 묻지 않고 새 가설을 목록에 넣는다");
+  expect(section).toContain("없으면 평일 아침에 확인일을 볼지 한 번 묻고");
+});
+
+test("투자 가설 스킬은 보고서가 없어 미룬 날짜를 기록할지 묻고, 정한 날짜가 저장된 날짜와 다르면 고치게 한다", () => {
+  expect(watchSection("알리기")).toContain(
+    "그 날짜를 워크벤치에 기록할지 묻는다",
+  );
+  expect(watchSection("예약 실행에서")).toContain('"아직 모름(자료 없음)"');
+  expect(recordSection("사용자가 답하면")).toContain(
+    '저장된 "다음 확인일" 이 그 날짜와 다르면 날짜를 고치는 제안도 올린다',
+  );
 });
 
 test("투자 가설 스킬은 판정하기 전에 가설 전문을 읽게 한다", () => {
@@ -185,16 +216,16 @@ test("투자 가설 스킬은 공시를 읽었는데 조건에 못 미치면 틀
 });
 
 test("투자 가설 스킬은 처음 가설을 고치지 않고 기록을 뒤에 더하게 한다", () => {
-  expect(watchSection("기록하기")).toContain(
+  expect(recordSection("기록하기")).toContain(
     '"처음 가설" 은 한 글자도 바꾸지 않고, "기록" 은 있던 줄을 두고 뒤에 더한다',
   );
-  expect(watchSection("사용자가 답하면")).toContain(
+  expect(recordSection("사용자가 답하면")).toContain(
     "이번 판정은 처음 조건으로 끝낸다",
   );
 });
 
 test("투자 가설 스킬은 기록에도 체결, 금액, 수량, 보유 여부, 계좌를 적지 않게 한다", () => {
-  expect(watchSection("기록하기")).toContain(
+  expect(recordSection("기록하기")).toContain(
     "실제 체결, 금액, 수량, 보유 여부, 계좌를 기록과 제안 까닭(`rationale`)에 적지 않는다",
   );
 });
@@ -231,7 +262,7 @@ test("투자 가설 스킬은 공시 읽기 실패를 보고서가 없는 것과
 });
 
 test("투자 가설 스킬은 목록을 다시 만들 때 기다리는 고치기 제안을 가설보다 먼저 보고 지난 날짜를 다시 알리지 않게 한다", () => {
-  const steps = watchSection("대화에서 목록 고치기");
+  const steps = recordSection("대화에서 목록 고치기");
   expect(steps.indexOf("`hypothesis:update:<결정 id>`")).toBeGreaterThan(0);
   expect(steps.indexOf("`hypothesis:update:<결정 id>`")).toBeLessThan(
     steps.indexOf('3. 가설의 "다음 확인일"'),
@@ -247,7 +278,7 @@ test("투자 가설 스킬은 이미 오른 가설의 적정 가치를 약속하
 
 test("투자 가설 스킬의 고치기 키 꼴은 100자를 넘지 않는다", () => {
   const shape =
-    watch.match(/`(hypothesis:update:[^`]+가운데 하나>)`/)?.[1] ?? "";
+    record.match(/`(hypothesis:update:[^`]+가운데 하나>)`/)?.[1] ?? "";
   const key = shape
     .replace("<결정 id>", "0".repeat(36))
     .replace("<읽은 revision>", "99999")
