@@ -256,6 +256,13 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 결제를 보낸 뒤 확인 창에 막혔는데 이 결제의 화면인지 알 수 없는 결과다. 답하지도 넘기지도 않고 주문 내역을 확인하게 한다. */
+    Map<String, Object> dialogUnsure(PageDialogs dialogs) {
+        return McpToolService.jsonFailure(withDialogs(Map.of("status", DIALOG_OPEN, "message", resources.text(BrowserToolText.DIALOG_OPEN_MESSAGE)), dialogs),
+            ToolFailureText.alternative(DIALOG_OPEN, resources.text(BrowserToolText.PURCHASE_DIALOG_UNSURE_NEXT)));
+    }
+
+
     /** 조작이 만난 확인 창의 결과다. 시작했으면 끝낸 단계 수를 함께 담는다. */
     private Map<String, Object> dialogOpen(PageActResult result, boolean purchase) {
         boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED;

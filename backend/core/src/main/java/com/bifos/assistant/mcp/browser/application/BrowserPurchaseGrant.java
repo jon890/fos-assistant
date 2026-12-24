@@ -352,7 +352,24 @@ public class BrowserPurchaseGrant {
     public boolean answersDialog(McpCaller caller, String tab) {
         return tab != null && usesChoice(caller) && attended(caller) && (waitingPayment(caller)
             .filter(payment -> tab.equals(payment.sheetTab()) || openedBySubmission(caller, payment, tab)).isPresent()
+            && dialogStep(caller, tab) == PaymentStep.VERIFY
             || tabs.screenSince(caller.browserKey()).filter(since -> preparation.assigned(caller.originExecution(), tab, since)).isPresent());
+    }
+
+
+    /**
+     * 결제를 보낸 뒤 확인 창에 막혀 읽지 못하는 탭에서 할 다음 일이다. 이 결제의 화면으로 확인되면 {@code VERIFY} 라 비서가 한 번 답하거나 사람에게 넘긴다. 새로 열린
+     * 주문서나 비서가 연 화면일 수 있으면 {@code ORDERS} 다. 그 창을 수락하거나 사람에게 넘기면 새 결제가 될 수 있다. 주문서를 사이트가 같은 주소로 다시 연 것은 막힌 동안
+     * 구별하지 못한다.
+     */
+    public PaymentStep dialogStep(McpCaller caller, String tab) {
+        if (tab == null || !awaitingPayment(caller)) {
+            return PaymentStep.NONE;
+        }
+        String url = tabs.current(caller.browserKey()).filter(page -> tab.equals(page.id())).map(CdpTarget::url)
+            .orElseGet(() -> tabs.list(caller.browserKey(), caller.browserTabScope()).tabs().stream().filter(page -> tab.equals(page.id())).map(CdpTarget::url).findFirst().orElse(""));
+        return waitingPayment(caller).filter(payment -> payment.dialogKnown(tab, url)).isPresent() && !ledSinceSubmit(caller, tab)
+            ? PaymentStep.VERIFY : PaymentStep.ORDERS;
     }
 
 

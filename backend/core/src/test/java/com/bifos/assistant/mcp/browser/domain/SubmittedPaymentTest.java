@@ -62,6 +62,20 @@ class SubmittedPaymentTest {
 
 
     @Test
+    @DisplayName("확인 창에 막힌 화면은 주문서 탭의 같은 주소나 주문한 사이트 밖의 주소일 때만 이 결제의 화면으로 본다. 새 창의 주문서와 같은 사이트의 다른 화면, 모르는 주소는 아니다")
+    void recognizesBlockedScreenByAddress() {
+        var sent = submitted("POPUP", Set.of("SHEET"));
+        assertThat(sent.dialogKnown("SHEET", "https://" + SHOP + "/order?no=1")).isTrue();
+        assertThat(sent.dialogKnown("POPUP", "https://pay-example.org/")).isTrue();
+        assertThat(sent.dialogKnown("POPUP", "https://" + SHOP + "/order?no=2")).as("새 창의 주문서").isFalse();
+        assertThat(sent.dialogKnown("SHEET", "https://" + SHOP + "/order/pay")).isFalse();
+        assertThat(sent.dialogKnown("POPUP", "")).isFalse();
+        assertThat(sent.sheetKept("SHEET", "2", SHOP)).as("새로 고친 주문서").isFalse();
+        assertThat(sent.sheetKept("SHEET", "1", SHOP)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("제출 전부터 있던 탭, 관계없는 탭, 사람이 화면을 가져갔다 돌려준 뒤와 사이트나 문서를 모르는 화면은 받지 않는다")
     void refusesUncertainScreens() {
         assertThat(document(submitted(null, Set.of("SHEET", "HELP")), "HELP", true, Set.of("HELP"), "2", PAY, SINCE)).as("제출 전에 주문서가 연 탭").isFalse();

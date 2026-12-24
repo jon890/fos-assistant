@@ -75,6 +75,9 @@ public class McpPurchaseDialogTool {
         if (dialog == null) {
             return refused(NO_DIALOG);
         }
+        if (!dialog.otherTab() && dialog.tabId() != null && purchase.dialogStep(caller, dialog.tabId()) == PaymentStep.ORDERS) {
+            return refused(resources.text(BrowserToolText.PURCHASE_DIALOG_UNSURE_NEXT) + ".");
+        }
         if (!purchase.answersDialog(caller, dialog.tabId())) {
             return refused((dialog.tabId() == null ? "어느 탭이 띄운 창인지 확인하지 못했다. " : "") + (dialog.otherTab() ? "지금 화면이 아니라 함께 멈춘 다른 탭이 띄운 창이고, 그 탭은 " : "이 창이 뜬 탭은 ")
                 + "사람이 구매를 승인해 맡긴 탭이나 그 제출이 연 창이 아니라 답하지 않았다. " + TO_HUMAN);

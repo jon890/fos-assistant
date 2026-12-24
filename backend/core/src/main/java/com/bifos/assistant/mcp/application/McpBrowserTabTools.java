@@ -209,6 +209,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (screen != null && !screen.read().authenticationRequired() && purchase.paymentStep(caller, screen) == PaymentStep.IDENTITY) {
                 return paymentTabRefused(resources.text(BrowserToolText.PURCHASE_WINDOW_READ));
             }
+            Optional<String> unsure = screen == null ? unsureDialog(caller) : Optional.empty();
+            if (unsure.isPresent()) {
+                return paymentTabRefused(unsure.get());
+            }
             if (screen == null || !purchase.handChoiceVerification(caller, screen)) {
                 return paymentTabRefused("보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다. 결제와 무관한 본인 인증이면 browser_handoff 에 type identity 로 넘긴다.");
             }
@@ -256,7 +260,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private Optional<String> paymentDialog(McpCaller caller) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         ScreenRead screen = sites.isEmpty() || !purchase.awaitingPayment(caller) ? null : dialogScreen(caller, sites.get());
-        return Optional.ofNullable(screen).map(ScreenRead::tabId);
+        return Optional.ofNullable(screen).map(ScreenRead::tabId).filter(tab -> purchase.dialogStep(caller, tab) == PaymentStep.VERIFY);
+    }
+
+
+    /** 결제를 보낸 뒤 확인 창에 막혔는데 이 결제의 화면인지 알 수 없으면 할 일이다. 수락하거나 사람에게 넘기면 새 결제가 될 수 있다. 그런 화면이 아니면 빈 값이다. */
+    private Optional<String> unsureDialog(McpCaller caller) {
+        Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
+        ScreenRead screen = sites.isEmpty() || !purchase.awaitingPayment(caller) ? null : dialogScreen(caller, sites.get());
+        return Optional.ofNullable(screen).filter(each -> purchase.dialogStep(caller, each.tabId()) == PaymentStep.ORDERS)
+            .map(each -> resources.text(BrowserToolText.PURCHASE_DIALOG_UNSURE_NEXT) + ".");
     }
 
 
@@ -279,6 +292,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return paymentTabRefused("결제 창을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
             }
             ScreenRead screen = handoffRead(caller, null);
+            Optional<String> unsure = screen == null ? unsureDialog(caller) : Optional.empty();
+            if (unsure.isPresent()) {
+                return paymentTabRefused(unsure.get());
+            }
             // 창에 막힌 화면은 여기서 받지 못하고 결제 넘기기의 인증 단계가 받는다
             PaymentStep step = screen != null ? purchase.paymentStep(caller, screen) : paymentDialog(caller).isPresent() ? PaymentStep.VERIFY : PaymentStep.NONE;
             if (step != PaymentStep.IDENTITY) {
@@ -312,6 +329,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             case PAYMENT_WINDOW -> resources.text(BrowserToolText.PURCHASE_WINDOW_READ);
             case PAYMENT_AUTH -> resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE);
             case PAYMENT_CHECKING -> ordersMessage();
+            case PAYMENT_DIALOG_UNSURE -> resources.text(BrowserToolText.PURCHASE_DIALOG_UNSURE_NEXT) + ".";
             default -> null;
         });
     }
@@ -428,7 +446,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return null;
         }
         return !purchase.usesChoice(caller) ? ScreenTarget.Refusal.PAYMENT_DIALOG
-            : purchase.awaitingPayment(caller) ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
+            : !purchase.awaitingPayment(caller) ? null
+                : purchase.dialogStep(caller, tab) == PaymentStep.ORDERS ? ScreenTarget.Refusal.PAYMENT_DIALOG_UNSURE : ScreenTarget.Refusal.PAYMENT_AUTH;
     }
 
 
@@ -1044,7 +1063,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 : tabs.current(caller.browserKey()).flatMap(page -> actPlan.blankScreen(page.url()));
             PageDialogs dialogs = screen.dialogs();
             boolean related = read.status() == PageReadStatus.DIALOG_OPEN && purchase.purchaseRelated(caller, screen.tabId(), "");
-            failure.putAll(blank.orElseGet(() -> related ? actPlan.dialogOpen(dialogs, false, true) : actPlan.readFailure(read.status(), dialogs)));
+            boolean unsure = read.status() == PageReadStatus.DIALOG_OPEN && purchase.dialogStep(caller, screen.tabId()) == PaymentStep.ORDERS;
+            failure.putAll(blank.orElseGet(() -> unsure ? actPlan.dialogUnsure(dialogs) : related ? actPlan.dialogOpen(dialogs, false, true) : actPlan.readFailure(read.status(), dialogs)));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());

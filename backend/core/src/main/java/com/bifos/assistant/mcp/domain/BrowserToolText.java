@@ -118,6 +118,7 @@ public enum BrowserToolText {
     PURCHASE_REFUSED_NEXT("purchase.refused.next"),
     PURCHASE_CHECKING_MESSAGE("purchase.checking.message"),
     PURCHASE_CHECKING_NEXT("purchase.checking.next"),
+    PURCHASE_DIALOG_UNSURE_NEXT("purchase.dialog_unsure.next"),
     PURCHASE_CHECKING_NOTICE("purchase.checking.notice"),
     PURCHASE_WINDOW_MESSAGE("purchase.window.message"),
     PURCHASE_WINDOW_NEXT("purchase.window.next"),

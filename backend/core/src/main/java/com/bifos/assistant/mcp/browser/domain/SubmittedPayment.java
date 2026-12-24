@@ -75,6 +75,16 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
     }
 
 
+    /** 확인 창에 막혀 읽지 못하는 화면이 주소로 보아 제출한 주문서의 탭이거나 주문한 사이트를 벗어난 화면인가. 아니면 새로 열린 주문서일 수 있다. */
+    public boolean dialogKnown(String current, String url) {
+        String address = address(url);
+        if (address.isEmpty()) {
+            return false;
+        }
+        return address.equals(sheetAddress) ? current.equals(sheetTab) : leftShop(WebHosts.host(url));
+    }
+
+
     /** 주소의 호스트와 경로다. 물음표와 # 뒤, 경로에 붙은 세션 값({@code ;} 뒤)은 버린다. # 뒤로만 화면을 바꾸는 사이트는 같은 화면이 된다. 읽지 못하면 빈 글이다. */
     public static String address(String url) {
         String host = WebHosts.host(url == null ? "" : url);

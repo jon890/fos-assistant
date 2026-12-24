@@ -24,6 +24,8 @@ public record ScreenTarget(String tab, Refusal refusal) {
         PAYMENT_AUTH,
         /** 확인 창이 떠 있어 읽지 못하는데 그 실행의 구매나 결제와 이어진 화면이다 */
         PAYMENT_DIALOG,
+        /** 결제를 보낸 뒤 확인 창에 막혔는데 이 결제의 화면인지 알 수 없다. 사람이 창에 답하면 새 결제가 될 수 있다 */
+        PAYMENT_DIALOG_UNSURE,
         /** 다른 일이 브라우저 차례를 쥐었다 */
         OTHER_TURN
     }

@@ -144,7 +144,10 @@ class PaymentStepGuidanceTest {
         PROMPT("결제 창이 글을 묻는 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
         CONFIRM("결제 창이 확인과 취소를 고르는 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
         PROMPT_CHILD("늦게 열린 창이 또 연 인증 창이 글을 묻는 창에 막혔다", true, null, "NEXT", "PAY", BLOCKED, PaymentStep.VERIFY),
-        CONFIRM_SHEET("주문서가 확인과 취소를 고르는 창에 막혔다", false, null, "T1", null, BLOCKED, PaymentStep.VERIFY);
+        CONFIRM_SHEET("주문서가 확인과 취소를 고르는 창에 막혔다", false, null, "T1", null, BLOCKED, PaymentStep.VERIFY),
+        CONFIRM_NEW_SHEET("제출이 연 창에 뜬 주문서가 확인과 취소를 고르는 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.ORDERS),
+        CONFIRM_SHOP("주문서 탭이 주문한 사이트의 다른 화면으로 간 뒤 확인 창에 막혔다", false, null, "T1", null, BLOCKED, PaymentStep.ORDERS),
+        LED_CONFIRM("비서가 연 다른 쇼핑몰의 화면이 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.ORDERS);
 
 
         private final String text;
@@ -169,6 +172,10 @@ class PaymentStepGuidanceTest {
 
         /** 주문서의 주소는 {@code /order?no=1} 이다. 물음표와 # 뒤가 달라도 같은 주문서다. */
         private String url() {
+            if (page == BLOCKED) {
+                return this == CONFIRM_SHEET || this == CONFIRM_NEW_SHEET ? "https://shop.example.com/order?no=1"
+                    : this == CONFIRM_SHOP ? "https://shop.example.com/next" : "https://auth.example.net/next";
+            }
             String path = page == SHEET ? "/order?no=1" : name().startsWith("RELOADED") || name().startsWith("REOPENED") ? "/order/?no=2#pay" : "/next";
             return "https://" + page.site() + path;
         }
@@ -213,9 +220,11 @@ class PaymentStepGuidanceTest {
             }
             Fixture at = new Fixture(state);
             String told = guide.apply(at).toString();
-            if (state.page == BLOCKED && !name.endsWith("넘기기")) {
-                // 창에 막힌 화면은 먼저 화면 넘기기로 이끌고, 결제를 보낸 뒤면 그 도구가 결제 넘기기로 이끈다
+            if (state.page == BLOCKED && state.step == PaymentStep.VERIFY && !name.equals("일반 넘기기") && !name.equals("주문서 넘기기")) {
                 assertThat(told).as(name).contains("unknown_screen").doesNotContain("browser_payment_identity");
+            }
+            if (told.contains("unknown_screen")) {
+                // 창에 막힌 화면은 먼저 화면 넘기기로 이끌고, 결제를 보낸 뒤면 그 도구가 받아 주는 길로 이끈다
                 told = at.payments.screen(at.caller, "unknown_screen", "current", "창에 답해 주세요", "확인 창에 막혔다").toString();
             }
             assertThat(guided(told)).as(name + ": " + told).isEqualTo(state.step);
@@ -254,7 +263,7 @@ class PaymentStepGuidanceTest {
         if (state.step == PaymentStep.IDENTITY) {
             assertThat(told).contains("handed_off");
         } else {
-            assertThat(told).contains("refused", state.step == PaymentStep.VERIFY ? "VERIFY" : "browser_page_read");
+            assertThat(told).contains("refused", state.step == PaymentStep.VERIFY ? "VERIFY" : state.page == BLOCKED ? "다른 탭에서 주문 내역" : "browser_page_read");
             verify(at.submissions, never()).handVerification(any(), anyString());
         }
     }
@@ -334,6 +343,22 @@ class PaymentStepGuidanceTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = State.class, names = {"CONFIRM_NEW_SHEET", "CONFIRM_SHOP", "LED_CONFIRM"})
+    @DisplayName("결제를 보낸 뒤 확인 창에 막힌 화면이 새로 열린 주문서일 수 있으면, 창에 답하지도 사람에게 넘기지도 않고 다른 탭에서 주문 내역을 확인하게 한다")
+    void unsureDialogIsNeitherAcceptedNorHanded(State state) {
+        Fixture at = new Fixture(state);
+
+        for (String told : List.of(at.read(), at.answer(), at.identity("{\"handoff\":true}"),
+            at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString(),
+            at.payments.screen(at.caller, "unknown_screen", "current", "창에 답해 주세요", "확인 창에 막혔다").toString())) {
+            assertThat(told).contains("다른 탭에서 주문 내역으로 결과를 확인").doesNotContain("VERIFY", "browser_dialog_answer", "handed_off");
+        }
+        verify(at.tabs, never()).answerDialog(any(), any(), any(), any(), any(), anyBoolean());
+        verify(at.submissions, never()).handVerification(any(), any());
+    }
+
+
     @Test
     @DisplayName("새 창이 열린 뒤 주문서에 새로 뜬 확인을 눌렀으면 같은 제출의 확인 창은 수락하지 않고, 확인 창을 수락했으면 주문서의 확인을 누르지 않는다")
     void pageConfirmationAndDialogShareOneUse() {
@@ -363,7 +388,7 @@ class PaymentStepGuidanceTest {
         String told = result.split("\"notice\"")[0];
         boolean identity = told.contains("browser_payment_identity");
         boolean verify = told.contains("VERIFY");
-        boolean orders = told.contains("주문 내역을 열어 결과를 확인한다");
+        boolean orders = told.contains("주문 내역을 열어 결과를 확인한다") || told.contains("다른 탭에서 주문 내역으로 결과를 확인");
         assertThat(List.of(identity, verify, orders)).as("한 가지만 안내한다: " + told).containsOnlyOnce(true);
         return identity ? PaymentStep.IDENTITY : verify ? PaymentStep.VERIFY : PaymentStep.ORDERS;
     }

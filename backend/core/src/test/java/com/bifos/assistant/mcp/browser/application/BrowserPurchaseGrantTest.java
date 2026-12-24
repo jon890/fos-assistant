@@ -1093,8 +1093,8 @@ class BrowserPurchaseGrantTest {
         when(tabs.tabIds(caller.browserKey())).thenReturn(Optional.of(Set.of("T1", "AD")));
         when(tabs.openedBy(caller.browserKey(), "T1")).thenReturn(Optional.of(Set.of("AD")));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
-        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, "https://shop.example.com/order", "1");
         gate.remember(caller, seen);
         when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1", null)
             .with(new PageDialogs(new PageDialog("confirm", "결제하시겠습니까?"), List.of())));
@@ -1102,6 +1102,8 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.body().toString()).contains("결제하시겠습니까?", "browser_dialog_answer");
         when(preparation.assigned(execution, "T1", Instant.EPOCH)).thenReturn(false);
         when(submissions.awaitingResult(execution)).thenReturn(true);
+        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "", "https://shop.example.com/order"), new CdpTarget("AD", "", "https://ad.example.net/"),
+            new CdpTarget("PAY", "", "https://pay.example.org/"))));
 
         assertThat(gate.answersDialog(caller, "T1")).as("누르는 도중 창이 막은 결제 화면").isTrue();
         assertThat(gate.answersDialog(caller, null)).as("어느 탭의 창인지 모른다").isFalse();
@@ -1109,6 +1111,9 @@ class BrowserPurchaseGrantTest {
         when(tabs.openedBy(caller.browserKey(), "T1")).thenReturn(Optional.of(Set.of("AD", "PAY")));
         assertThat(gate.answersDialog(caller, "AD")).as("주문서가 제출 전에 연 광고 창").isFalse();
         assertThat(gate.answersDialog(caller, "PAY")).as("승인한 제출이 새로 연 창").isTrue();
+        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("PAY", "", "https://shop.example.com/order"))));
+        assertThat(gate.answersDialog(caller, "PAY")).as("새 창에 다시 열린 주문서").isFalse();
+        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("PAY", "", "https://pay.example.org/"))));
         when(tabs.openedBy(caller.browserKey(), "T1")).thenReturn(Optional.of(Set.of("AD", "PAY", "AD2")));
         assertThat(gate.answersDialog(caller, "PAY")).as("새 창이 둘이라 어느 것이 결제 창인지 모른다").isFalse();
         assertThat(gate.claimConfirmation(caller)).isTrue();
