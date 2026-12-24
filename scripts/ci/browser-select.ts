@@ -70,7 +70,7 @@ export function clues(text: string): Set<string> {
     .replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "")
     .replace(/^import[\s\S]*?["'];?$/gm, "");
   const literal =
-    /"([^"\n]{2,})"|'([^'\n]{2,})'|`([^`]{2,})`|>([^<>{}]*[가-힣][^<>{}]*)</g;
+    /"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`|>([^<>{}]*[가-힣][^<>{}]*)</g;
   for (const [, ...groups] of code.matchAll(literal)) {
     const value = groups.find((group) => group !== undefined) ?? "";
     for (const chunk of value.split(/\$\{[^}]*\}/)) {
@@ -86,11 +86,15 @@ export function clues(text: string): Set<string> {
 /** 스타일 클래스는 어느 화면에나 있어 뺀다. */
 const STYLE =
   /^(?:absolute|animate|aria|bg|border|bottom|col|duration|ease|flex|focus|font|gap|grid|group|hover|inline|items|justify|leading|left|line|max|min|object|opacity|origin|outline|overflow|pointer|right|ring|rounded|row|select|self|shadow|shrink|size|space|sr|text|top|touch|tracking|transition|translate|underline|use|whitespace|z|[hmpw][btlrxy]?)-/;
+/** HTTP 헤더 이름과 값은 화면과 상관없는 spec 에도 나온다. */
+const HTTP =
+  /^(?:accept|access-control|cache|content|cross-origin|if|keep|last|max|must|no|referrer|same|set|strict|transfer|user|www|x)-[a-z0-9-]+$/;
 function isIdentifier(piece: string): boolean {
   return (
     piece.length >= 6 &&
     /^(?:\/api\/\S+|[a-z]+(?:-[a-z0-9]+)+)$/.test(piece) &&
-    !STYLE.test(piece)
+    !STYLE.test(piece) &&
+    !HTTP.test(piece)
   );
 }
 
@@ -128,10 +132,36 @@ function sameUrl(entry: string, opened: string, prefix: boolean): boolean {
   );
 }
 
+/** 보간식 `${...}` 의 안쪽을 비운다. 안에 공백, 따옴표, 다른 템플릿이 있어도 주소가 끊기지 않는다. */
+function emptyHoles(text: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const start = text.indexOf("${", at);
+    if (start < 0) return out + text.slice(at);
+    let depth = 1;
+    let end = start + 2;
+    for (; end < text.length && depth > 0; end += 1) {
+      if (text[end] === "{") depth += 1;
+      else if (text[end] === "}") depth -= 1;
+    }
+    // 닫히지 않으면 보간식이 아니다. 그대로 둔다.
+    if (depth > 0) return out + text.slice(at);
+    out += `${text.slice(at, start)}\${}`;
+    at = end;
+  }
+}
+
 const urlsIn = (text: string, pattern: RegExp) =>
-  [...text.matchAll(pattern)].map((match) =>
+  [...emptyHoles(text).matchAll(pattern)].map((match) =>
     match[1].replace(/\$\{[^}]*\}/g, "*"),
   );
+
+/** 끝에 붙인 조회 조건(`/steps${query}`, `/steps*`)은 주소가 아니다. */
+const withoutQuery = (url: string) => url.replace(/([^/])\*$/, "$1");
+/** 글에 나오는 API 주소. spec 이 가로채는 `**` 로 시작하는 주소도 읽는다. */
+const apiUrls = (text: string) =>
+  new Set(urlsIn(text, /["'`](?:\*\*)?(\/api\/[^"'`\s]*)/g).map(withoutQuery));
 
 /** spec 의 글. 가져온 도우미는 이름을 쓴 함수의 본문만 붙인다. 도우미 파일을 통째로 붙이면 모든 spec 이 같아진다. */
 function specTexts(files: Files): Map<string, string> {
@@ -198,8 +228,7 @@ function importersOf(files: Files): Map<string, Set<string>> {
     SCREEN.test(file)
       ? urlsIn(text, /["'`](\/api\/[^"'`\s]*)/g).map((url) => ({
           file,
-          // 끝에 붙인 조회 조건(`/steps${query}`)은 주소가 아니다.
-          url: url.replace(/([^/])\*$/, "$1"),
+          url: withoutQuery(url),
         }))
       : [],
   );
@@ -247,6 +276,21 @@ export function selectSpecs(
       urlsIn(text, /\bgoto\(\s*["'`](\/[^"'`]*)/g),
     ]),
   );
+  const intercepted = new Map(
+    [...texts].map(([file, text]) => [file, [...apiUrls(text)]]),
+  );
+  /** 이 API 주소를 부르거나 가로채는 spec. */
+  const specsCalling = (url: string) => {
+    const key = `api ${url}`;
+    let found = holders.get(key);
+    if (!found) {
+      found = [...intercepted]
+        .filter(([, urls]) => urls.some((item) => sameUrl(url, item, false)))
+        .map(([file]) => file);
+      holders.set(key, found);
+    }
+    return found;
+  };
   const scores = new Map<string, number>();
   const add = (spec: string, score: number) =>
     scores.set(spec, (scores.get(spec) ?? 0) + score);
@@ -260,28 +304,37 @@ export function selectSpecs(
     let layer = [start];
     const seen = new Set(layer);
     const entries: Entry[] = [];
+    let related = false;
     for (let depth = 0; depth < DEPTH && layer.length > 0; depth += 1) {
       let found = false;
+      // API 라우트는 자기 글로 찾아도 멈추지 않고 부르는 화면까지 본다. 화면을 보여 주는 글이 거의 없다.
+      let stop = false;
       for (const file of layer) {
         if (file.startsWith(TESTS)) {
           if (texts.has(file)) {
             add(file, 1);
-            found = true;
+            found = stop = true;
           }
           continue;
         }
         const entry = entryOf(file);
         if (entry) entries.push(entry);
-        for (const clue of clues(sources.get(file) ?? "")) {
-          const specs = specsWith(clue);
+        const text = sources.get(file) ?? "";
+        const urls = entry?.kind === "route" ? [entry.url] : apiUrls(text);
+        for (const specs of [
+          ...[...clues(text)].map(specsWith),
+          ...[...urls].map(specsCalling),
+        ]) {
           if (specs.length === 0 || specs.length > COMMON) continue;
           found = true;
+          if (entry?.kind !== "route") stop = true;
           // 드문 글일수록, 바뀐 파일에 가까울수록 크게 본다.
           for (const spec of specs)
             add(spec, 1 / specs.length / (depth + 1) / layer.length);
         }
       }
-      if (found) return true;
+      related ||= found;
+      if (stop) return true;
       const next = new Set<string>();
       for (const file of layer)
         for (const importer of users.get(file) ?? [])
@@ -291,6 +344,7 @@ export function selectSpecs(
           }
       layer = [...next];
     }
+    if (related) return true;
     let found = false;
     for (const entry of entries)
       for (const [spec, urls] of opened) {

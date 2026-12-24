@@ -133,6 +133,61 @@ test("주소가 짧은 라우트와 조회 조건을 붙여 부르는 라우트�
   }
 });
 
+test("HTTP 헤더 이름만 든 라우트는 헤더를 적은 다른 spec 이 아니라 부르는 화면의 spec 을 고른다", () => {
+  const route = "web/src/app/api/memos/[id]/route.ts";
+  const { specs } = selectSpecs(
+    files({
+      [route]:
+        'export const GET = () => new Response("", { headers: { "content-type": "text/plain", "cache-control": "no-store", "memo-marker": "a" } });\n',
+      [`${T}header.spec.ts`]: spec(
+        "/budget",
+        'expect(headers["content-type"], headers["cache-control"]);',
+      ),
+      [`${T}marker.spec.ts`]: spec(
+        "/budget",
+        'expect(headers["memo-marker"]);',
+      ),
+    }),
+    [route],
+  );
+  // 라우트의 글을 쓰는 spec 을 찾아도 부르는 화면의 spec 을 함께 고른다.
+  assert.deepEqual(names(specs).toSorted(), ["marker.spec.ts", "memo.spec.ts"]);
+});
+
+test("주소의 보간식에 공백, 따옴표, 다른 템플릿이 있어도 정확히 그 라우트를 부르는 화면을 찾는다", () => {
+  const { specs } = selectSpecs(
+    files({
+      "web/src/app/budget/page.tsx":
+        'export default function Page() { fetch(`/api/plans/${id}/steps${last === undefined ? "" : `?last=${last}`}`); return <p>이번 달 예산</p>; }\n',
+      "web/src/app/memo/page.tsx":
+        "export default function Page() { fetch(`/api/plans/${id}`); return <button>메모 더하기</button>; }\n",
+      "web/src/app/api/plans/[id]/steps/route.ts":
+        "export const GET = () => null;\n",
+    }),
+    ["web/src/app/api/plans/[id]/steps/route.ts"],
+  );
+  assert.deepEqual(names(specs), ["budget.spec.ts"]);
+});
+
+test("화면 문구가 없어도 바꾼 라우트의 주소를 가로채는 spec 을 고른다", () => {
+  const route = "web/src/app/api/plans/[id]/steps/route.ts";
+  const { specs } = selectSpecs(
+    files({
+      [route]: "export const GET = () => null;\n",
+      [`${T}steps.spec.ts`]: spec(
+        "/budget",
+        "page.route(`**/api/plans/${planId}/steps*`, handler);",
+      ),
+      [`${T}plans.spec.ts`]: spec(
+        "/budget",
+        'page.route("**/api/plans/*", handler);',
+      ),
+    }),
+    [route],
+  );
+  assert.deepEqual(names(specs), ["steps.spec.ts"]);
+});
+
 test("화면이 주소를 조각으로 이어 만들어도 앞부분 주소를 부르는 화면의 spec 을 고른다", () => {
   const { specs, missed } = selectSpecs(
     files({
