@@ -30,7 +30,13 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { CONTAINER_PREFIX, EVAL_LOCK, SLOT } from "../../infra/local/config.ts";
+import {
+  CONTAINER_PREFIX,
+  dataPaths,
+  DATA_ROOT,
+  EVAL_LOCK,
+  SLOT,
+} from "../../infra/local/config.ts";
 import {
   BASE_URL,
   LocalApiError,
@@ -41,6 +47,7 @@ import {
 import {
   acquireLockInTurn,
   ensureModelRoute,
+  fosMcpState,
   pinnedModelProblem,
   restedModelProblem,
   shareWithEvaluationUser,
@@ -830,41 +837,26 @@ async function resetStack(): Promise<void> {
 }
 
 /**
- * Hermes 기록에서 평가 profile 의 Control Plane MCP 연결이 마지막에 어떤 상태였는지 읽는다.
+ * 평가 profile 의 Control Plane MCP 연결이 마지막에 어떤 상태였는지 그 profile 의 agent.log 에서 읽는다.
  * Control Plane 을 다시 띄우면(`up backend`) 그동안 연결이 실패해 Hermes 가 연결을 쉬게 두고, 1~5분 안에 다시 붙인다(2026-12-15 실측).
- * 기록에 줄이 없으면 unknown 이다.
+ * 컨테이너 표준 출력은 읽지 않는다. fos-ctx 가 MCP 모듈의 INFO 를 거기 내지 않아 다시 붙었다는 줄이 없다.
+ * 파일이나 줄이 없으면 unknown 이다.
  */
-export function mcpState(logText: string): "connected" | "down" | "unknown" {
-  let state: "connected" | "down" | "unknown" = "unknown";
-  for (const line of logText.split("\n")) {
-    if (
-      line.includes(
-        `MCP servers reconciled with config (${EVALUATION_PROFILE})`,
-      )
-    ) {
-      if (line.includes("fos-assistant")) state = "connected";
-      continue;
-    }
-    if (!line.includes(`[profile=${EVALUATION_PROFILE}]`)) continue;
-    if (!line.includes("'fos-assistant'")) continue;
-    if (line.includes("revived") || line.includes("(HTTP): registered"))
-      state = "connected";
-    else if (line.includes("Failed to connect") || line.includes("parking"))
-      state = "down";
-  }
-  return state;
+export function evaluationMcpState(
+  hermesHome: string,
+): "connected" | "down" | "unknown" {
+  const file = join(
+    hermesHome,
+    "profiles",
+    EVALUATION_PROFILE,
+    "logs/agent.log",
+  );
+  return fosMcpState(existsSync(file) ? readFileSync(file, "utf-8") : "");
 }
 
 /** 평가 profile 의 Control Plane MCP 연결이 끊긴 채면 다시 붙을 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다. */
 async function waitForMcp(): Promise<void> {
-  const read = () => {
-    const logs = spawnSync(
-      "docker",
-      ["logs", "--since", "60m", `${CONTAINER_PREFIX}hermes`],
-      { encoding: "utf-8" },
-    );
-    return mcpState(`${logs.stdout}${logs.stderr}`);
-  };
+  const read = () => evaluationMcpState(dataPaths(DATA_ROOT).hermesHome);
   if (read() !== "down") return;
   console.error(
     "[local-regress] 평가 profile 의 Control Plane MCP 연결이 끊겨 있다. Hermes 가 다시 붙일 때까지 기다린다",

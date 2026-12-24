@@ -25,10 +25,11 @@ type Request = Selection &
     | { type: "watch" | "forget" }
     | { type: "answer"; id: number; accept: boolean }
   );
-// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받고 alert 만 닫을 수 있다.
+// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫고, confirm 은 맡긴 구매의 답(reply)만 전한다.
 type ToolRequest =
   | { type: "sync" }
-  | { type: "dismiss"; tabId: string; id: number };
+  | { type: "dismiss"; tabId: string; id: number }
+  | { type: "reply"; tabId: string; id: number; accept: boolean };
 type Notice = Selection &
   (
     | { type: "dialog"; dialog?: Dialog }
@@ -37,7 +38,7 @@ type Notice = Selection &
 type ToolNotice =
   | { type: "open"; tabId: string; dialog?: TabDialog }
   | { type: "moving"; tabId: string; moving: boolean }
-  | { type: "dismissed"; id: number; ok: boolean };
+  | { type: "dismissed" | "replied"; id: number; ok: boolean };
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
 const MOVING_MS = 10_000;
@@ -265,7 +266,10 @@ export class Dialogs {
           this.send({ type: "moving", tabId, moving: true });
         return;
       }
-      if (m.type === "dismiss") return this.dismiss(m.tabId, m.id);
+      if (m.type === "dismiss")
+        return this.settle(m.tabId, m.id, "alert", true);
+      if (m.type === "reply")
+        return this.settle(m.tabId, m.id, "confirm", m.accept);
       const { tabId, watch } = m;
       if (m.type === "watch") {
         this.selected = { tabId, watch };
@@ -299,22 +303,28 @@ export class Dialogs {
         );
     });
   }
-  // 답이 하나뿐인 alert 만 닫는다. 사람이 원격 화면으로 보는 탭의 창은 사람이 닫는다.
-  private dismiss(tabId: string, id: number) {
+  // 닫기는 답이 하나뿐인 alert 에만, 답 전하기는 confirm 에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
+  private settle(
+    tabId: string,
+    id: number,
+    kind: "alert" | "confirm",
+    accept: boolean,
+  ) {
     const child = this.child;
+    const type = kind === "alert" ? "dismissed" : "replied";
     const reply = (ok: boolean) => {
-      if (child === this.child) this.send({ type: "dismissed", id, ok });
+      if (child === this.child) this.send({ type, id, ok });
     };
     const page = this.pages.get(tabId);
     const view = this.open.get(tabId)?.view;
     if (
       !page ||
       view?.id !== id ||
-      view.kind !== "alert" ||
+      view.kind !== kind ||
       this.selected?.tabId === tabId
     )
       return reply(false);
-    void page.send("Page.handleJavaScriptDialog", { accept: true }).then(
+    void page.send("Page.handleJavaScriptDialog", { accept }).then(
       () => reply(true),
       () => reply(false),
     );
@@ -330,6 +340,8 @@ export interface OpenDialogs {
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
+  /** 맡긴 구매의 비서가 고른 답을 confirm 에 전한다. 시작 프로세스가 거절하면 false 다. */
+  reply(tabId: string, dialog: Dialog, accept: boolean): Promise<boolean>;
 }
 
 /**
@@ -368,7 +380,7 @@ export function openDialogs(): OpenDialogs {
   };
   if (process.connected) {
     process.on("message", (m: Notice | ToolNotice) => {
-      if (m.type === "dismissed") {
+      if (m.type === "dismissed" || m.type === "replied") {
         waiting.get(m.id)?.(m.ok);
         waiting.delete(m.id);
       } else if (m.type === "open" || m.type === "moving") {
@@ -382,6 +394,12 @@ export function openDialogs(): OpenDialogs {
     });
     send({ type: "sync" });
   }
+  const ask = (m: Exclude<ToolRequest, { type: "sync" }>) => {
+    const job = Promise.withResolvers<boolean>();
+    waiting.set(m.id, job.resolve);
+    send(m);
+    return job.promise;
+  };
   return {
     current: (tabId) => open.get(tabId),
     moving: (tabId) => moving.has(tabId),
@@ -389,12 +407,8 @@ export function openDialogs(): OpenDialogs {
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
-    dismiss(tabId, { id }) {
-      const job = Promise.withResolvers<boolean>();
-      waiting.set(id, job.resolve);
-      send({ type: "dismiss", tabId, id });
-      return job.promise;
-    },
+    dismiss: (tabId, { id }) => ask({ type: "dismiss", tabId, id }),
+    reply: (tabId, { id }, accept) => ask({ type: "reply", tabId, id, accept }),
   };
 }
 

@@ -257,7 +257,7 @@ export function LoginCard({
     <ChatCardFrame
       {...frame}
       label={head.title}
-      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-sm"
+      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
       head={<LoginBand mark={mark} title={head.title} sub={head.sub} />}
     >
       <div className="space-y-3 p-4">

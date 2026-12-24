@@ -223,7 +223,7 @@ public class ConnectorHandoffController {
         if (body == null || body.length == 0 || body.length > MAX_LOGIN_BODY) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card body is invalid");
         }
-        LoginValues values = LoginValues.read(body);
+        LoginValues values = LoginValues.readCard(body);
         Arrays.fill(body, (byte)0);
         CurrentUser user;
         Long conversation;

@@ -165,9 +165,16 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).filter(JsonNode::isEmpty)
-            .map(ignored -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false) : tools.read(caller)))
+        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && findable(args.get("find")))
+            .map(args -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false)
+                : args.isEmpty() ? tools.read(caller) : tools.find(caller, args.get("find").asString().strip())))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    /** 찾을 이름은 비교에만 쓰는 짧은 글이다. */
+    private static boolean findable(JsonNode find) {
+        return find != null && find.isString() && !find.asString().isBlank() && find.asString().length() <= McpBrowserTabTools.MAX_FIND;
     }
 
 
