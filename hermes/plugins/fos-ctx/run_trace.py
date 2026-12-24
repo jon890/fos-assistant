@@ -12,6 +12,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
 등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code`(없으면 `status`)가 정해 둔 모양이면
 그 값을 오류 종류로 보낸다. 플러그인 도구는 이름 대응 파일의 그 서버가 선언한 오류 코드(`errors`)일 때만 읽는다.
+성공한 MCP 도구는 결과가 사람에게 넘기고 멈춘 모양인지만 보고 참과 거짓을 `handed_off` 로 보낸다(`stopped_for_human`).
 다른 칸은 읽지 않는다. Hermes 가 JSON-RPC 오류로 만든 정해진 글(`MCP call failed: MCPError: Invalid params`)은 도구와 상관없이
 정해 둔 코드(`invalid_params`)로 바꾼다.
 """
@@ -32,6 +33,7 @@ import urllib.request
 
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
+from .handoff import LOGIN_CARD_RESULT, RELOGGED_RESULT
 from .hooks import EXTERNAL_DATA_NOTICE, READ_FAILURE_GUIDANCE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
 from .image_source import TOOL as IMAGE_TOOL, mask_copy_paths
 from .tool_guard import VISION_TOOL
@@ -76,6 +78,8 @@ DESCRIBED_NAMES_LIMIT = 10
 # 읽은 도구 이름으로 보내는 모양이다. 모델이 넣은 인자라 등록 이름에 쓰이는 글자만 받아 자유 글이 들어가지 않게 한다.
 # 길이는 Control Plane 의 도구 이름 칸(128자)과 같다.
 _DESCRIBED_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+# 플러그인이 사람이 할 일(연결 칸, 로그인, 보안문자)에서 멈췄을 때 결과의 `status` 다(ADR-20261111 / connector-handoff).
+HUMAN_ACTION_REQUIRED = "HUMAN_ACTION_REQUIRED"
 # 같은 실패를 로그에 남기는 간격(초)이다. Control Plane 이 멈춰도 로그가 기록 수만큼 쌓이지 않게 한다.
 LOG_INTERVAL = 60.0
 
@@ -124,11 +128,11 @@ def sign_trace(key: str, kind: str, root_session_id: str, session_id: str, tool_
 
 
 def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, error_type, error_message,
-                      ended_at: float, args=None) -> dict:
+                      ended_at: float, args=None, result=None) -> dict:
     """hook 인자에서 보낼 칸만 뽑는다. 루트 session 과 서명은 보내는 스레드가 채운다.
 
     `tool_describe` 기록에만 `described_tool_names` 를 더한다. 실패한 기록에는 인자를 JSON 글로 `arguments` 에 더한다.
-    성공한 기록의 인자는 읽지 않는다.
+    성공한 기록의 인자는 읽지 않는다. 성공한 MCP 도구의 기록에는 넘기고 멈췄는지를 `handed_off` 로 더한다. 결과 본문은 넣지 않는다.
     """
     status = status if isinstance(status, str) and status else "ok"
     failed = status != "ok"
@@ -156,7 +160,29 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
         arguments = failed_arguments(args, mask_sources=image_tool)
         if arguments is not None:
             record["arguments"] = arguments
+    elif isinstance(tool_name, str) and tool_name.startswith(MCP_PREFIX):
+        record["handed_off"] = stopped_for_human(result)
     return record
+
+
+def stopped_for_human(result) -> bool:
+    """오류가 아닌 결과가 사람에게 넘기고 멈춘 것인가. 요청한 일은 끝나지 않았다.
+
+    Control Plane 의 `CallResult.handedOff` 와 같은 기준이다. 에이전트 루프는 `transform_tool_result` 가 바꾼 결과를 주고
+    그 밖의 호출은 원래 결과를 주므로, 감싼 글과 로그인 안내로 바뀐 글도 읽는다.
+    """
+    if not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
+        return False
+    if result in (RELOGGED_RESULT, LOGIN_CARD_RESULT):
+        return True
+    # 성공한 결과는 대부분 여기서 끝난다. JSON 을 매번 풀지 않는다.
+    if HUMAN_ACTION_REQUIRED not in result and "handoff" not in result:
+        return False
+    outer = _json_object(_unwrap_external_data(result))
+    if outer is None:
+        return False
+    payload = _json_object(outer["result"]) if isinstance(outer.get("result"), str) else outer
+    return payload is not None and (payload.get("status") == HUMAN_ACTION_REQUIRED or isinstance(payload.get("handoff"), dict))
 
 
 def failed_arguments(args, *, mask_sources=False):
@@ -260,18 +286,23 @@ def _declared_errors(tool_name):
     return frozenset(errors)
 
 
+def _unwrap_external_data(result: str) -> str:
+    """fos-ctx 가 `<external-data>` 로 감싼 결과면 안쪽 글이다. 감싸지 않은 결과는 그대로다."""
+    prefix = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
+    suffix = "\n</external-data>"
+    result = result.removesuffix("\n" + READ_FAILURE_GUIDANCE)
+    if result.startswith(prefix) and result.endswith(suffix):
+        return result[len(prefix):-len(suffix)]
+    return result
+
+
 def _connector_error_code(result):
     """플러그인 도구의 실패 결과에서 오류 코드를 꺼낸다. 없으면 None 이다.
 
     Hermes 는 `isError` 결과의 글을 `{"error": "<글>"}` 로 바꾸고, 바인딩 profile 에서는 fos-ctx 가 그 결과를
     `<external-data>` 로 감싼다. 글은 `{"error": {"code"}}` 나 `{code, message, details}` 모양이다. 코드만 읽는다.
     """
-    prefix = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
-    suffix = "\n</external-data>"
-    result = result.removesuffix("\n" + READ_FAILURE_GUIDANCE)
-    if result.startswith(prefix) and result.endswith(suffix):
-        result = result[len(prefix):-len(suffix)]
-    outer = _json_object(result)
+    outer = _json_object(_unwrap_external_data(result))
     inner = outer.get("error") if outer is not None else None
     payload = inner if isinstance(inner, dict) else _json_object(inner)
     if payload is None:
@@ -309,7 +340,7 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
                    error_message=None, result=None, args=None, **_):
     """기록을 대기열에 넣고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다.
 
-    인자는 실패한 도구와 `tool_describe` 의 읽은 도구 이름에서만 보고, 결과는 오류 종류만 본다.
+    인자는 실패한 도구와 `tool_describe` 의 읽은 도구 이름에서만 보고, 결과는 오류 종류와 넘기고 멈췄는지만 본다.
     """
     try:
         if not isinstance(session_id, str) or not session_id:
@@ -322,7 +353,7 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
             return
         record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status,
                                    result_error_type(tool_name, status, error_type, result), error_message, time.time(),
-                                   args)
+                                   args, result)
         _put(url, token, str(_state_db_path()), record)
     except Exception as exc:  # noqa: BLE001 - hook 은 도구 루프를 막지 않는다
         _log_once("hook:" + type(exc).__name__, "fos-ctx: 실행 기록을 만들지 못했다: %s" % type(exc).__name__)
