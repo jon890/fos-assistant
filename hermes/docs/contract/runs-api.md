@@ -129,10 +129,10 @@ Control Plane 은 앞 10장만 넣고 나머지는 `attachment_inspect` 로 열�
 | 요청 본문 상한 | 10MB([`MAX_REQUEST_BYTES`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server.py#L187)). `Content-Length` 로 판정해 넘으면 413 이다 |
 | provider 로 가는 모양 | Chat Completions 는 파트를 그대로 보낸다. Responses(codex 계열)는 `input_image` 로, Anthropic 은 base64 이미지 블록으로, Gemini native 는 `inlineData` 로 바꾼다 |
 | 모델이 이미지를 받지 않는다 | 요청마다 그 모델의 vision 지원을 판정한다([`_lookup_supports_vision`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_routing.py#L454). config 재정의, models.dev 순서). 지원하지 않거나 판정하지 못하면 보조 vision 모델의 설명 글로 바꿔 보낸다(`vision_message_prep.py`) |
-| 상류가 이미지를 거절한다 | 오류 문구로 알아보고 그 요청 사본에서 이미지를 뗀 뒤 다시 시도한다(`turn_recovery.py`). 너무 크다는 거절은 줄여 한 번 다시 시도한다 |
+| 상류가 이미지를 거절한다 | 오류 문구로 알아보고 그 요청 사본에서 이미지를 뗀 뒤 다시 시도한다(`turn_recovery.py`). 너무 크다는 거절은 줄여 한 번 다시 시도한다. 구독 경로의 Claude 는 base64 가 5MB 를 넘는 이미지가 하나라도 있으면 요청 전체를 거절하는데, 여러 장일 때의 문구(`2 images exceed the API limit (5MB)`)는 알아보지 못해 줄이지 않고 같은 요청만 되풀이하다 실행이 실패한다(2026-12-25 로컬 실측). 그래서 `attachment_inspect` 가 처음부터 한도 안의 이미지를 돌려준다 |
 | fallback provider 로 넘어갔다 | 위 판정이 넘어간 모델 기준으로 다시 돈다 |
 | session 기록 | 이미지 파트는 `[screenshot]` 글로 저장된다([`_durable_content`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/session_rules/turns.py#L1302)) |
-| 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지를 다시 보낸다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다. 한 변이 2,000px 를 넘는 이미지가 있으면 20장, 없으면 100장, 또는 24MB 를 넘을 때 먼저 연 것부터 뺀다([`image_eviction_policy.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_eviction_policy.py)). 원본을 많이 열면 앞에 연 사진이 뒤의 모델 호출에는 없을 수 있다 |
+| 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지를 다시 보낸다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다. 한 변이 2,000px 를 넘는 이미지가 있으면 20장, 없으면 100장, 또는 24MB 를 넘을 때 먼저 연 것부터 뺀다([`image_eviction_policy.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_eviction_policy.py)). 24MB 는 base64 글자 수이고 사용자가 올린 이미지도 함께 센다. 여러 장을 한꺼번에 빼므로, 장수로 넘칠 때 남는 가장 새 이미지는 적어도 4장이다. 원본을 많이 열면 앞에 연 사진이 뒤의 모델 호출에는 없을 수 있다 |
 | 다음 실행 | 모델이 이미지를 받으면 남겨 둔 파일로 최근 이미지를 요청에 다시 붙인다([`image_replay.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_replay.py#L105)). `vision.replay_recent_images`(기본 3)장부터 그 두 배보다 하나 적은 장수까지이고 0 이면 끈다. 더 오래된 이미지와 파일이 지워진 이미지는 `[screenshot]` 글로 남는다 |
 | 압축이 그 턴에 돈다 | 원본 파트가 기록에 남을 수 있다. 압축은 가장 최근 이미지 메시지 앞의 이미지를 "[Attached image — stripped after compression]" 으로 바꾼다 |
 | API 오류 | 요청 본문과 base64 가 진단 파일에 남을 수 있다([본문 없는 요청 진단](#본문-없는-요청-진단)) |

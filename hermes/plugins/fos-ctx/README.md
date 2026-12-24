@@ -40,12 +40,12 @@ top_level이 참이면 1, 거짓이면 0
 CP와 gateway의 시계를 동기화해야 하며 서로 다른 turn의 proof를 재사용할 수 없다.
 요청자·대화·업로더·메시지 연결·삭제·만료와 실행 취소를 검증한다.
 
-원본은 20MiB/60M 픽셀, 결과는 10MiB/16M 픽셀로 제한한다.
-JPEG/PNG는 crop 영역을 먼저 decode하고 픽셀을 줄이지 않는다. 정상 방향 전체는 원본 bytes를 유지한다.
-회전·crop은 흰 배경으로 합성한 PNG이고 전체 PNG bytes는 투명을 보존한다.
+원본은 20MiB/60M 픽셀, 결과는 3MB/16M 픽셀로 제한한다. 바이트 한도를 넘는 결과는 화소를 그대로 두고 흰 배경의 JPEG로 압축한다.
+JPEG/PNG는 crop 영역을 먼저 decode하고 픽셀을 줄이지 않는다. 한도 안의 정상 방향 전체는 원본 bytes를 유지한다.
+회전·crop은 흰 배경으로 합성한 PNG이고 한도 안의 전체 PNG bytes는 투명을 보존한다.
 GIF/WebP는 CP가 원본을 20MiB까지 반환하고 Linux helper가 기존 Pillow로 첫 표시 프레임을 PNG로 변환한다.
 WebP의 RIFF 길이·padding·canvas·bitstream·모든 ANMF 치수와 GIF 논리 화면·첫 descriptor는 open 전에 검사한다.
-codec의 size와 사전 치수가 같아야 decode하며 EXIF 표시 좌표와 RGBA alpha를 보존한다.
+codec의 size와 사전 치수가 같아야 decode하며 EXIF 표시 좌표와 PNG 결과의 RGBA alpha를 보존한다.
 모든 뒤 프레임을 decode하지 않으며 움직임과 뒤 프레임은 확인하지 않았다고 native text와 요약에 적는다.
 전체 결과가 크면 `region_required`, `display_width`, `display_height`, `orientation_applied=true`, `frame_index=0`을 반환한다.
 
@@ -55,7 +55,7 @@ profile별 module namespace와 reload 밖에 유지하며 프로세스를 재시
 큐 대기 15초를 포함한 전체 기한은 30초이며 redirect를 거절한다.
 원본을 받다가 5xx나 일시적인 연결 오류가 나면 남은 기한 안에서 같은 요청을 한 번 더 보낸다. 권한 거절과 변환 실패는 반복하지 않는다.
 신뢰한 helper와 현재 Python을 shell 없이 실행하고 요청은 최대 64KiB 익명 pipe로 전달한다.
-출력 PNG는 10MiB, 메타데이터는 64KiB까지 읽고 stderr와 core dump는 남기지 않는다.
+helper 출력은 10MiB, 메타데이터는 64KiB까지 읽고 stderr와 core dump는 남기지 않는다.
 Linux helper는 Pillow open 전에 RLIMIT_AS 1.5GiB와 부모 종료 SIGKILL을 적용한다.
 제한 불가 환경에서 GIF/WebP를 무제한 변환하지 않는다. timeout·권한 거절은 프로세스 그룹을 terminate·kill·wait한 뒤 슬롯을 반환한다.
 
