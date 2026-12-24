@@ -29,6 +29,12 @@ export type LoginNotice =
   | "unfilled";
 
 /**
+ * 카드에 덧붙이는 안내다. `checking` 은 원격 화면의 「다 했어요」 를 서버가 아직 확인하는 중, `not_done` 은 그 확인이 뒤늦게 끝났는데 로그인이 안 됨,
+ * `not_accepted` 는 사이트가 까닭 없이 로그인을 받지 않음이다.
+ */
+export type LoginHint = (typeof HINTS)[number];
+
+/**
  * 판단이 고른 화면 단추의 쓰임이다. 카드는 쓰임과 상관없이 화면 글을 보인다. 결제, 탈퇴, 동의, 비밀 드러냄은 계약의 금지 쓰임이라 서버가 카드에 보내지
  * 않고, 오면 카드 모양 검사가 받지 않는다.
  */
@@ -80,6 +86,8 @@ export type LoginCardState = {
   notice: LoginNotice | null;
   /** 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 없으면 `null` 이다. 옛 웹이 모르는 `notice` 를 받지 않게 따로 온다. */
   unpressed: string | null;
+  /** 덧붙이는 안내다. 없거나 이 웹이 모르는 값이면 `null` 이다. */
+  hint: LoginHint | null;
   /** 사람이 낸 값을 서버가 사이트에 넣지 않은 까닭이다. 사람의 다음 제출이나 누르기, 화면 열기, "다 했어요" 까지 카드를 읽을 때마다 온다. 없거나 모르는 까닭이면 `null` 이다. */
   refusedReason: "site_changed" | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
@@ -105,7 +113,7 @@ export type LoginCardState = {
   accounts: LoginAccount[];
   /** 서버가 사람이 누른 일을 하는 동안(`WORKING`)의 누른 종류다. 그 밖에는 `null` 이다. */
   working: LoginWorking | null;
-  /** 사이트가 보인 거부 문구(`REJECTED`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
+  /** 사이트가 보인 거부 문구(`REJECTED`, 제출한 칸으로 돌아온 `CREDENTIALS` 와 `WRONG`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
@@ -152,6 +160,7 @@ const WORKING_KINDS = [
   "account",
   "request",
 ] as const;
+const HINTS = ["checking", "not_done", "not_accepted"] as const;
 /**
  * 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. 간편 로그인은 누르기 전에 계정 사이트를 모르므로 고른 제공자
  * 이름(`providerName`)을 따로 받는다.
@@ -177,6 +186,17 @@ export function workingText(
     case "request":
       return "요청을 확인했어요. 계속해 볼게요.";
   }
+}
+
+/** 서버가 누른 일을 하는 동안(`WORKING`) 접힌 줄의 글이다. 원격 화면의 「다 했어요」 를 확인하는 중이면 누른 종류와 상관없이 그 글이다. */
+export function workingLineText(
+  state: LoginCardState,
+  providerName?: string | null,
+): string | null {
+  if (state.step !== "WORKING") return null;
+  if (state.hint === "checking")
+    return "로그인을 확인하고 있어요. 끝나면 이어서 할게요.";
+  return state.working ? workingText(state, state.working, providerName) : null;
 }
 
 /** 카드 칸으로 누른 종류다. 서버의 `BrowserLogins.pressedKind` 와 같다. 아이디나 비밀번호, 인증번호, 그 밖(보안 질문의 답, 그림 글자) 순이다. */
@@ -382,6 +402,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     unpressed: isText(row.unpressed, LOGIN_OPTION_LENGTH)
       ? row.unpressed
       : null,
+    hint: HINTS.find((known) => known === row.hint) ?? null,
     refusedReason:
       row.refusedReason === "site_changed" ? row.refusedReason : null,
     tab: tab as string | null,
@@ -433,6 +454,15 @@ export function unpressedText(state: LoginCardState): string | null {
     : null;
 }
 
+/** 늦게 끝난 「다 했어요」 의 거절과 사이트가 까닭 없이 받지 않은 로그인의 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
+export function hintText(state: LoginCardState): string | null {
+  if (state.hint === "not_done")
+    return loginErrorMessage("BROWSER_LOGIN_NOT_DONE");
+  return state.hint === "not_accepted"
+    ? "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요."
+    : null;
+}
+
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
   if (state.notice === "relogging")
@@ -474,8 +504,7 @@ export function loginCardText(state: LoginCardState): string | null {
   // 판단이 쓴 한 줄은 머리 띠가 보인다. 정해 둔 문구는 그 글이 없을 때만 쓴다
   if (state.step === "NOT_LOGIN" && !state.siteMessage)
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
-  if (state.step === "WORKING")
-    return state.working ? workingText(state, state.working) : null;
+  if (state.step === "WORKING") return workingLineText(state);
   if (state.step === "REJECTED")
     return rejectedText(state.siteName, state.siteMessage);
   return null;
