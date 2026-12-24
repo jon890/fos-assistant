@@ -111,7 +111,7 @@ test("관련 spec 이 없는 화면 파일은 통과로 넘기지 않고 이름�
 test("주소가 짧은 라우트와 조회 조건을 붙여 부르는 라우트도 부르는 화면의 spec 을 고른다", () => {
   const screens = files({
     "web/src/app/budget/page.tsx":
-      'export default function Page() { fetch("/api/budgets"); fetch(`/api/budgets/all/rows${query}`); return <p>이번 달 예산</p>; }\n',
+      'export default function Page() { fetch("/api/budgets"); fetch(`/api/budgets${query}`); fetch(`/api/budgets/all/rows${query}`); return <p>이번 달 예산</p>; }\n',
     "web/src/app/api/budgets/route.ts": "export const GET = () => null;\n",
     "web/src/app/api/budgets/all/rows/route.ts":
       "export const GET = () => null;\n",
@@ -120,6 +120,16 @@ test("주소가 짧은 라우트와 조회 조건을 붙여 부르는 라우트�
     const result = selectSpecs(screens, [`web/src/app/api/${route}/route.ts`]);
     assert.deepEqual(names(result.specs), ["budget.spec.ts"], route);
     assert.deepEqual(result.missed, [], route);
+  }
+  // 조회 조건은 다른 이름의 라우트와 맞지 않고, 짧은 앞부분만 같은 라우트로 넓히지 않는다.
+  for (const route of ["other", "budgets/unused"]) {
+    const file = `web/src/app/api/${route}/route.ts`;
+    const result = selectSpecs(
+      new Map([...screens, [file, "export const GET = () => null;\n"]]),
+      [file],
+    );
+    assert.deepEqual(result.specs, [], route);
+    assert.deepEqual(result.missed, [file], route);
   }
 });
 
