@@ -93,7 +93,7 @@ class EvalRunner {
     static final Duration CARD_FOLLOW_UP_GRACE = Duration.ofSeconds(10);
 
     /** 문항이 쓴 금액이 확정되기를 기다리는 상한이다. 왕복을 잃은 실행도 {@link WaitingCostCloser} 가 그 안에 확정한다. */
-    private static final Duration COST_WAIT = WaitingCostCloser.WAIT.plusMinutes(1);
+    static final Duration COST_WAIT = WaitingCostCloser.WAIT.plusMinutes(1);
 
     private final EvalRuns runs;
     private final QualityRunRepository rows;
