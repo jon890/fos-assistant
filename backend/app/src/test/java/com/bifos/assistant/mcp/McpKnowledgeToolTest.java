@@ -473,7 +473,7 @@ class McpKnowledgeToolTest {
         String first = "file:" + id + "#payment-history@r" + revision;
         String second = "file:" + id + "#returns@r" + revision;
         var outcome = json.createObjectNode().put("outcome", "failed");
-        outcome.putArray("refs").add(first).add(second);
+        outcome.put("reason", "내역 화면에 절이 말한 메뉴가 없다.").putArray("refs").add(first).add(second);
 
         try {
             call("task_knowledge_result", outcome);
@@ -485,6 +485,7 @@ class McpKnowledgeToolTest {
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
             assertThat(proposals.list("coupang")).extracting(row -> row.kind() + ":" + row.section())
                 .containsExactlyInAnyOrder("BLOCKED:payment-history", "BLOCKED:returns");
+            assertThat(proposals.list("coupang")).allSatisfy(row -> assertThat(row.content()).isEqualTo("내역 화면에 절이 말한 메뉴가 없다."));
 
             jdbc.update("update memory set revision = revision + 1 where id = ?", id);
             for (var row : proposals.list("coupang")) {
