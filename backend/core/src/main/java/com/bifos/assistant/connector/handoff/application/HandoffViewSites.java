@@ -1,9 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
-import java.util.Map;
-import java.util.HashMap;
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -39,14 +36,14 @@ public class HandoffViewSites {
 
 
     private List<HandoffView> named(Long userId, List<HandoffView> views) {
-        if (views.stream().noneMatch(HandoffViewSites::needsTab)) {
+        Optional<HandoffView> first = views.stream().filter(HandoffViewSites::needsTab).findFirst();
+        if (first.isEmpty()) {
             return views;
         }
-        // 카드마다 그 카드를 만든 일의 브라우저를 읽는다. 같은 일의 카드가 여럿이어도 한 번만 읽는다
-        Map<BrowserKey, Optional<LeftTabUrls>> read = new HashMap<>();
+        // 브라우저가 사용자마다 하나라 어느 카드의 일로 읽어도 같다. 카드마다 읽으면 같은 창 목록을 거듭 읽는다
+        Optional<LeftTabUrls> read = tabs.urls(keys.of(userId, first.get().originExecutionId(), first.get().handoffId()));
         return views.stream().map(view -> needsTab(view)
-            ? view.withSiteName(read.computeIfAbsent(keys.of(userId, view.originExecutionId(), view.handoffId()), tabs::urls)
-                .flatMap(urls -> urls.url(view.tab(), view.createdAt())).flatMap(LoginSites::urlSite).map(LoginSites::name).orElse(null))
+            ? view.withSiteName(read.flatMap(urls -> urls.url(view.tab(), view.createdAt())).flatMap(LoginSites::urlSite).map(LoginSites::name).orElse(null))
             : view).toList();
     }
 

@@ -56,32 +56,25 @@ class HandoffViewSitesTest {
 
 
     @Test
-    @DisplayName("같은 사용자의 카드라도 만든 하위 작업이 다르면 저마다 그 일의 브라우저에서 이름을 읽는다")
-    void readsEachWorksOwnBrowser() {
+    @DisplayName("이름을 채울 카드를 낸 일이 여럿이어도 사용자의 브라우저는 한 번만 읽는다")
+    void readsOnceForManyWorks() {
         AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
-        execution(executions, 31L, 5L);
-        execution(executions, 32L, 6L);
-        when(tabs.urls(browser(7L, "subtask:5"))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://nid.naver.com/login"))));
-        when(tabs.urls(browser(7L, "subtask:6"))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://accounts.kakao.com/login"))));
-
-        assertThat(new HandoffViewSites(tabs, new CardBrowserKeys(executions)).fill(7L, List.of(loginView(31L), loginView(32L), loginView(31L))))
-            .extracting(HandoffView::siteName)
-            .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"), LoginSites.name("naver.com"));
-        verify(tabs, times(1)).urls(browser(7L, "subtask:5"));
-        verify(tabs, times(1)).urls(browser(7L, "subtask:6"));
-    }
-
-
-    private static HandoffView loginView(Long originExecutionId) {
-        return new HandoffView(UUID.randomUUID(), ControlPlaneActions.CONNECTOR_ID, "제목", HandoffNeed.LOGIN, "T1", AT, null, null, originExecutionId, null, null, null);
-    }
-
-
-    private static void execution(AgentExecutionRepository executions, Long id, Long subtaskId) {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.userId()).thenReturn(7L);
-        when(execution.subtaskId()).thenReturn(subtaskId);
-        when(executions.findById(id)).thenReturn(Optional.of(execution));
+        when(execution.subtaskId()).thenReturn(5L);
+        when(executions.findById(31L)).thenReturn(Optional.of(execution));
+        when(tabs.urls(browser(7L, "subtask:5"))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60),
+            Map.of("T1", "https://nid.naver.com/login", "T2", "https://accounts.kakao.com/login"))));
+
+        assertThat(new HandoffViewSites(tabs, new CardBrowserKeys(executions)).fill(7L, List.of(loginView(31L, "T1"), loginView(32L, "T2"))))
+            .extracting(HandoffView::siteName)
+            .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"));
+        verify(tabs, times(1)).urls(any());
+    }
+
+
+    private static HandoffView loginView(Long originExecutionId, String tab) {
+        return new HandoffView(UUID.randomUUID(), ControlPlaneActions.CONNECTOR_ID, "제목", HandoffNeed.LOGIN, tab, AT, null, null, originExecutionId, null, null, null);
     }
 
 
