@@ -250,6 +250,58 @@ test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 
   }
 });
 
+test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다", async () => {
+  const url = "https://id.example.test/login";
+  const display = { siteName: "합성 이름", title: "합성 제목", iconUrls: [] };
+  const session = {
+    send: async (method: string) => {
+      if (method === "Page.getFrameTree")
+        return { frameTree: { frame: { id: "F1", loaderId: "L1", url } } };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: 1 };
+      return { result: { value: display } };
+    },
+  };
+  const login = new LoginService({
+    exclusive: (_, run) => run(),
+    snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
+    isLogin: () => false,
+    session: async () => ({ session }),
+  });
+  const work = sealedRequest("login.site-display", {
+    ...base,
+    tabId: "T1",
+    purpose: "work",
+  });
+  assert.deepEqual(
+    openLogin(
+      key,
+      work,
+      "response",
+      Buffer.from(
+        JSON.stringify(
+          await login.run(
+            "login.site-display",
+            key,
+            work,
+            new AbortController().signal,
+          ),
+        ),
+      ),
+    ),
+    display,
+  );
+  const asLogin = sealedRequest("login.site-display", {
+    ...base,
+    tabId: "T1",
+    purpose: "login",
+  });
+  await assert.rejects(
+    login.run("login.site-display", key, asLogin, new AbortController().signal),
+    { code: "page_changed" },
+  );
+});
+
 test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중단 때 세션을 떼고 다음 작업을 실행한다", async (t) => {
   const tab = { id: "A", url: "https://id.example.test/" };
   for (const [op, request] of [
@@ -934,7 +986,7 @@ test(
         );
         assert.equal(
           (await call("site-display", { ...request, purpose: "work" })).code,
-          "invalid_login_request",
+          "page_changed",
         );
         assert.equal(
           (

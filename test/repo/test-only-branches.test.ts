@@ -1,4 +1,4 @@
-// 코드 규칙: rule-62. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-47. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // 운영 코드가 실행 환경의 이름을 보고 갈라지면 테스트에서만 인증을 건너뛰는 길이 생긴다. 그래서 환경 이름을 읽는 것 자체를 막는다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

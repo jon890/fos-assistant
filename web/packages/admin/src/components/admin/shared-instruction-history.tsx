@@ -90,7 +90,7 @@ export function SharedInstructionHistory({
                 ["default", "기본값과 비교"],
               ] as const
             ).map(([value, label]) => (
-              <label key={value} className="flex items-center gap-2">
+              <label key={value} className="flex min-h-11 items-center gap-2">
                 <input
                   type="radio"
                   name="instruction-history-base"
