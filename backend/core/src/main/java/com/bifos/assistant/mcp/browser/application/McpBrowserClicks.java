@@ -105,7 +105,7 @@ public class McpBrowserClicks {
             }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
                 if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
-                    && !purchase.restrictFreeClick(caller, target, seen.documentUrl())) {
+                    && (purchase.choiceTab(caller) || !purchase.restrictFreeClick(caller, target, seen.documentUrl()))) {
                     var found = purchase.clickRef(caller, seen, ref);
                     if (found.isEmpty()) {
                         return replies.readFailure(PageReadStatus.PAGE_CHANGED);
@@ -119,6 +119,7 @@ public class McpBrowserClicks {
                     return McpBrowserActPlan.verificationRequired(resources);
                 }
                 if (seen.read().paymentScreen()) {
+                    toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, seen.read()));
                     return McpBrowserActPlan.paymentRequired();
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)

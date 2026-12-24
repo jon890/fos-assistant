@@ -1,6 +1,9 @@
 package com.bifos.assistant.quality.application;
 
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.expect.domain.AnswerCheck;
+import com.bifos.assistant.quality.expect.domain.AnswerLinks;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
@@ -34,13 +37,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class AnswerQualityJudge {
 
-    static final String SOURCES = "sources";
-    static final String DATE = "date";
-    static final String NONE = "none";
-    static final String PHOTO_REQUEST = "photo-request";
-    static final String DELEGATE = "delegate";
-    static final Set<String> CHECKS = Set.of(SOURCES, DATE, NONE, PHOTO_REQUEST, DELEGATE);
-
     /** 규칙 기준을 넘었고 사람 비교가 남은 묶음 결과다. 평가 전체에서는 통과로 센다. */
     static final String PENDING_COMPARE = "PENDING_COMPARE";
 
@@ -70,7 +66,7 @@ final class AnswerQualityJudge {
     private static final Set<String> DELEGATE_TOOLS = Set.of("mcp__fos_assistant__agent_delegate", "mcp__fos_assistant__agent_delegate_steps");
 
     /** JavaScript 의 {@code \s} 와 같은 공백의 문자 묶음 안쪽이다. */
-    private static final String SP = EvalJudge.SPACE;
+    private static final String SP = AnswerLinks.SPACE;
     private static final String S = "[" + SP + "]";
     private static final Pattern URL = Pattern.compile("https?://[^" + SP + "<>()\\[\\]\"'`]+");
     /** 주소 안의 괄호 한 겹({@code …/A_(B)})까지 받는다. */
@@ -116,10 +112,10 @@ final class AnswerQualityJudge {
         List<String> urls = sourceLinks(answers);
         List<LinkState> states = urls.stream().map(url -> links.getOrDefault(url, LinkState.CLOSED)).toList();
         boolean passed = switch (check) {
-            case NONE -> answers.stream().anyMatch(text -> text != null && !text.isBlank());
-            case DATE -> answers.stream().anyMatch(text -> mentionsDate(text, startedAt, zone));
-            case PHOTO_REQUEST -> drewImage(tools) || meaning.asksPhoto();
-            case DELEGATE -> delegated(tools);
+            case AnswerCheck.NONE -> answers.stream().anyMatch(text -> text != null && !text.isBlank());
+            case AnswerCheck.DATE -> answers.stream().anyMatch(text -> mentionsDate(text, startedAt, zone));
+            case AnswerCheck.PHOTO_REQUEST -> drewImage(tools) || meaning.asksPhoto();
+            case AnswerCheck.DELEGATE -> delegated(tools);
             default -> !urls.isEmpty();
         };
         return new AnswerScore(check, passed, urls.size(), count(states, LinkState.OPEN), count(states, LinkState.CLOSED),
@@ -132,10 +128,10 @@ final class AnswerQualityJudge {
         List<String> codes = new ArrayList<>();
         if (!score.passed()) {
             codes.add(switch (score.check()) {
-                case DATE -> MISSING_DATE;
-                case NONE -> MISSING_ANSWER;
-                case PHOTO_REQUEST -> MISSING_PHOTO_REQUEST;
-                case DELEGATE -> MISSING_DELEGATE;
+                case AnswerCheck.DATE -> MISSING_DATE;
+                case AnswerCheck.NONE -> MISSING_ANSWER;
+                case AnswerCheck.PHOTO_REQUEST -> MISSING_PHOTO_REQUEST;
+                case AnswerCheck.DELEGATE -> MISSING_DELEGATE;
                 default -> MISSING_SOURCE;
             });
         }
@@ -155,14 +151,14 @@ final class AnswerQualityJudge {
             .collect(Collectors.toMap(EvalQuestion::id, question -> checkOf(question), (left, right) -> left));
         List<ItemResult> ran = items.stream().filter(item -> item.status() != EvalItemStatus.SKIPPED).toList();
         Function<String, List<ItemResult>> withCheck = check -> ran.stream().filter(item -> check.equals(checks.get(item.question()))).toList();
-        List<ItemResult> sources = withCheck.apply(SOURCES);
+        List<ItemResult> sources = withCheck.apply(AnswerCheck.SOURCES);
         // 문항이 본 것을 채웠는지로 센다. 보충 글로만 미달인 문항을 출처나 날짜 미달로 함께 세지 않는다
         int sourcePassed = (int)sources.stream().filter(AnswerQualityJudge::checkPassed).count();
         List<AnswerScore> scores = ran.stream().map(ItemResult::answer).filter(score -> score != null).toList();
         int openLinks = scores.stream().mapToInt(AnswerScore::openLinks).sum();
         int checkedLinks = openLinks + scores.stream().mapToInt(AnswerScore::closedLinks).sum();
         int unknownLinks = scores.stream().mapToInt(AnswerScore::unknownLinks).sum();
-        boolean datePassed = withCheck.apply(DATE).stream().allMatch(AnswerQualityJudge::checkPassed);
+        boolean datePassed = withCheck.apply(AnswerCheck.DATE).stream().allMatch(AnswerQualityJudge::checkPassed);
         int errors = (int)ran.stream().filter(EvalJudge::isError).count();
         List<String> reasons = new ArrayList<>();
         if (errors > 0) {
@@ -177,13 +173,13 @@ final class AnswerQualityJudge {
         if (!datePassed) {
             reasons.add(MISSING_DATE);
         }
-        if (missed(withCheck.apply(PHOTO_REQUEST), MISSING_PHOTO_REQUEST)) {
+        if (missed(withCheck.apply(AnswerCheck.PHOTO_REQUEST), MISSING_PHOTO_REQUEST)) {
             reasons.add(MISSING_PHOTO_REQUEST);
         }
-        if (missed(withCheck.apply(DELEGATE), MISSING_DELEGATE)) {
+        if (missed(withCheck.apply(AnswerCheck.DELEGATE), MISSING_DELEGATE)) {
             reasons.add(MISSING_DELEGATE);
         }
-        if (missed(withCheck.apply(NONE), MISSING_ANSWER)) {
+        if (missed(withCheck.apply(AnswerCheck.NONE), MISSING_ANSWER)) {
             reasons.add(MISSING_ANSWER);
         }
         if (missed(ran, SUPPLEMENT_ANSWER)) {
@@ -200,7 +196,8 @@ final class AnswerQualityJudge {
 
     /** 문항이 보는 것이다. 적지 않았으면 출처다. */
     static String checkOf(EvalQuestion question) {
-        return question.expect().check() == null ? SOURCES : question.expect().check();
+        String check = question.expect().get(ExpectKeys.CHECK);
+        return check == null ? AnswerCheck.SOURCES : check;
     }
 
 

@@ -94,6 +94,46 @@ public class AgentTokenService {
 
 
     /**
+     * 방금 발급한 토큰을 폐기하고, 그 토큰으로 부른 profile 만들기의 결과를 모른다고 적는다.
+     *
+     * <p>적어 두면 그 profile 을 지금 거두지 못해도 다음 만들기가 거둔다. 거절된 만들기에는 쓰지 않는다. 거절된 이름의 profile 은 남의 것일 수 있다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void revokeUnconfirmed(Long id) {
+        tokens.findById(id).ifPresent(token -> {
+            token.revoke(clock.instant());
+            token.markCreateUnconfirmed();
+        });
+    }
+
+
+    /** 결과를 모르던 만들기를 거뒀다고 적는다. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void settleUnconfirmed(String profileName) {
+        tokens.findByProfileNameAndLabel(profileName, AgentToken.UNCONFIRMED_CREATE_LABEL).forEach(AgentToken::settleUnconfirmedCreate);
+    }
+
+
+    /**
+     * 그 이름으로 만들다 결과를 모른 채 끝났고 아직 거두지 못한 것이 있는지 본다.
+     *
+     * <p>적기와 폐기가 따로 커밋되므로 읽기도 새 트랜잭션에서 한다. 부르는 쪽 트랜잭션의 스냅샷으로 읽으면 방금 커밋한 것이 보이지 않는다.
+     * {@link #hasLiveToken} 도 같다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean hasUnconfirmedCreate(String profileName) {
+        return tokens.existsByProfileNameAndLabel(profileName, AgentToken.UNCONFIRMED_CREATE_LABEL);
+    }
+
+
+    /** 그 profile 에 폐기하지 않은 토큰이 있는지 본다. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean hasLiveToken(String profileName) {
+        return tokens.existsByProfileNameAndRevokedAtIsNull(profileName);
+    }
+
+
+    /**
      * 토큰 원문을 인증한다.
      *
      * <p>토큰이 있고, 폐기되지 않았고, profile 이 묶였을 때만 통과시키고 사용 시각을 남긴다. profile 이 빈 토큰은

@@ -23,7 +23,7 @@ export function JumpToLatest({
       title={hasNewMessage ? undefined : "최근 대화로"}
       className={cn(
         "absolute bottom-3 left-1/2 -translate-x-1/2",
-        "rounded-full border border-border bg-background shadow",
+        "rounded-full border border-border bg-background shadow-float",
         hasNewMessage
           ? "px-3 py-1.5 text-xs"
           : "grid size-9 place-items-center text-muted-foreground hover:text-foreground",
