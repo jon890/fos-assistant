@@ -19,7 +19,7 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
-import java.time.ZoneId;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -53,7 +53,6 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "previous_settled");
     private static final int MAX_APPS = 12;
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
@@ -66,6 +65,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SimpleAuthEntryCheck entryCheck;
     private final SimpleAuthEntryOpener entryOpener;
     private final BrowserToolSites details;
+    private final ServiceTimeProperties serviceTime;
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -216,7 +216,7 @@ public class McpBrowserSimpleAuthRequestTool {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         if (result.previousAt() != null) {
-            body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
+            body.put("previous_requested_at", result.previousAt().atZone(serviceTime.zone()).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
         }
         switch (status) {
             case SimpleAuthRequests.REQUESTED -> body.put("message", "대화에 간편인증 카드를 띄웠다. " + WAIT + " 카드에서 본인 정보를 넣고 휴대폰 앱에서 승인해 달라고 알린다.");
