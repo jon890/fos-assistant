@@ -13,17 +13,12 @@ import com.bifos.assistant.admin.memory.presentation.AgentMemorySettingControlle
 import com.bifos.assistant.admin.memory.presentation.MemorySettingAdminController;
 import com.bifos.assistant.admin.toolset.presentation.AgentToolAdminController;
 import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminController;
-import com.bifos.assistant.admin.usage.presentation.LatencyAdminController;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.application.ToolsetCatalogService;
 import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.application.dto.EnabledToolsetAgent;
 import com.bifos.assistant.agent.application.dto.ToolsetCatalogView;
-import com.bifos.assistant.chat.conversation.application.FirstResponseLatencyService;
-import com.bifos.assistant.chat.conversation.application.dto.LatencyRow;
-import com.bifos.assistant.chat.conversation.application.dto.LatencyStat;
-import com.bifos.assistant.chat.conversation.application.dto.LatencySummary;
 import com.bifos.assistant.memory.application.AgentMemorySettingService;
 import com.bifos.assistant.memory.application.MemoryContextSettings;
 import com.bifos.assistant.memory.application.dto.AgentMemoryCountScope;
@@ -34,7 +29,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
-import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,19 +47,6 @@ class AdminSettingsResponseContractTest {
     @BeforeEach
     void setUp() {
         when(currentUser.requireAdmin()).thenReturn(ADMIN);
-    }
-
-
-    @Test
-    @DisplayName("첫 반응 시간의 표본이 없으면 백분위가 null 로 온다")
-    void latencyIncludesNullablePercentiles() throws Exception {
-        var latency = mock(FirstResponseLatencyService.class);
-        var empty = new LatencyStat(0, null, null);
-        when(latency.summarize(ADMIN.id(), 30)).thenReturn(new LatencySummary(30, List.of(
-            new LatencyRow(LocalDate.of(2026, 12, 1), null, 1, empty, empty, empty))));
-        var mvc = mvc(new LatencyAdminController(currentUser, latency));
-
-        mvc.perform(get("/api/v1/admin/usage/latency")).andExpect(status().isOk());
     }
 
 

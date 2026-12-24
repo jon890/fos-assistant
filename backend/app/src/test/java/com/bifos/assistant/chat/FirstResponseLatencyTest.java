@@ -3,22 +3,15 @@ package com.bifos.assistant.chat;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doCallRealMethod;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.chat.conversation.application.FirstResponseLatencyService;
+import com.bifos.assistant.chat.conversation.application.dto.LatencyRow;
 import com.bifos.assistant.chat.conversation.application.port.ScheduledTurnExecutions;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.admin.usage.presentation.LatencyAdminDtos.LatencyRowView;
-import com.bifos.assistant.admin.usage.presentation.LatencyAdminController;
-import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -70,21 +63,16 @@ class FirstResponseLatencyTest {
     @Autowired
     ScheduledTurnExecutions scheduledTurns;
 
-    private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final List<AgentExecution> savedExecutions = new ArrayList<>();
     private final List<ChatMessage> savedMessages = new ArrayList<>();
     private final List<TaskRun> savedRuns = new ArrayList<>();
-    private LatencyAdminController controller;
+    private FirstResponseLatencyService service;
     private final List<Conversation> savedConversations = new ArrayList<>();
 
 
     @BeforeEach
     void setUp() {
-        FirstResponseLatencyService service = new FirstResponseLatencyService(messages, scheduledTurns, Clock.fixed(NOW, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul"));
-        controller = new LatencyAdminController(currentUser, service);
-        when(currentUser.require()).thenReturn(admin(UserRole.ADMIN));
-        // 관리자 확인은 대역이 아니라 실제 판정을 탄다.
-        doCallRealMethod().when(currentUser).requireAdmin();
+        service = new FirstResponseLatencyService(messages, scheduledTurns, Clock.fixed(NOW, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul"));
     }
 
 
@@ -104,9 +92,9 @@ class FirstResponseLatencyTest {
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(60), 200L, 2_000L);
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(120), 300L, 9_000L);
 
-        LatencyRowView row = controller.latency(30).rows().getFirst();
+        LatencyRow row = rowsOf(30).getFirst();
 
-        assertThat(controller.latency(30).rows()).hasSize(1);
+        assertThat(rowsOf(30)).hasSize(1);
         assertThat(row.date()).isEqualTo(YESTERDAY);
         assertThat(row.modelTier()).isEqualTo("FAST");
         assertThat(row.turns()).isEqualTo(3L);
@@ -137,7 +125,7 @@ class FirstResponseLatencyTest {
         message(ChatMessage.fromAssistant(conversationId, "결과를 전해요", auto.id(), YESTERDAY_NOON));
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(60), 100L, 2_000L);
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.turns()).isEqualTo(1L);
@@ -157,7 +145,7 @@ class FirstResponseLatencyTest {
         message(HistoricalChatMessages.regeneratedAnswer(
             conversationId, "다시 쓴 답", second.id(), firstAnswer.id(), YESTERDAY_NOON.plusSeconds(33)));
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.turns()).isEqualTo(2L);
@@ -172,7 +160,7 @@ class FirstResponseLatencyTest {
     void turnWithoutFirstDeltaCountsOnlyToSubmit() {
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON, 100L, null);
 
-        LatencyRowView row = rowsOf(30).getFirst();
+        LatencyRow row = rowsOf(30).getFirst();
 
         assertThat(row.turns()).isOne();
         assertThat(row.toSubmit().count()).isOne();
@@ -191,7 +179,7 @@ class FirstResponseLatencyTest {
         AgentExecution root = userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON, 100L, 1_000L);
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(10), 100L, 5_000L, root.id());
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
         assertThat(rows)
             .singleElement()
@@ -212,7 +200,7 @@ class FirstResponseLatencyTest {
         savedRuns.add(taskRuns.save(run));
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(60), 100L, 2_000L);
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.turns()).isOne();
@@ -227,7 +215,7 @@ class FirstResponseLatencyTest {
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON, 100L, 1_000L);
         userTurn(OTHER_USER_ID, "FAST", YESTERDAY_NOON.plusSeconds(10), 100L, 8_000L);
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
         assertThat(rows)
             .singleElement()
@@ -242,9 +230,9 @@ class FirstResponseLatencyTest {
         userTurn(ADMIN_ID, "FAST", Instant.parse("2026-10-04T14:30:00Z"), 100L, 1_000L);
         userTurn(ADMIN_ID, "FAST", Instant.parse("2026-10-04T15:30:00Z"), 100L, 1_000L);
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
-        assertThat(rows).extracting(LatencyRowView::date).containsExactly(YESTERDAY, YESTERDAY.plusDays(1));
+        assertThat(rows).extracting(LatencyRow::date).containsExactly(YESTERDAY, YESTERDAY.plusDays(1));
     }
 
 
@@ -256,10 +244,10 @@ class FirstResponseLatencyTest {
         userTurn(ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(2), 100L, 1_000L);
         userTurn(ADMIN_ID, "BALANCED", YESTERDAY_NOON.plusSeconds(3), 100L, 1_000L);
 
-        List<LatencyRowView> rows = rowsOf(30);
+        List<LatencyRow> rows = rowsOf(30);
 
         assertThat(rows)
-            .extracting(LatencyRowView::modelTier)
+            .extracting(LatencyRow::modelTier)
             .containsExactly("FAST", "BALANCED", "DEEP", null);
     }
 
@@ -273,18 +261,7 @@ class FirstResponseLatencyTest {
         assertThat(rowsOf(30))
             .singleElement()
             .satisfies(row -> assertThat(row.turns()).isOne());
-        assertThat(rowsOf(90)).extracting(LatencyRowView::turns).containsExactly(1L, 1L);
-    }
-
-
-    @Test
-    @DisplayName("MEMBER 역할의 요청은 FORBIDDEN 으로 거절한다")
-    void rejectsMemberRoleWithForbidden() {
-        when(currentUser.require()).thenReturn(admin(UserRole.MEMBER));
-
-        assertThatThrownBy(() -> controller.latency(30))
-            .isInstanceOfSatisfying(
-                ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThat(rowsOf(90)).extracting(LatencyRow::turns).containsExactly(1L, 1L);
     }
 
 
@@ -292,20 +269,15 @@ class FirstResponseLatencyTest {
     @DisplayName("일수가 0 이거나 91 이면 VALIDATION_FAILED 로 거절한다")
     void rejectsDaysOutOfRangeWithValidationFailed() {
         for (int days : new int[] {0, 91}) {
-            assertThatThrownBy(() -> controller.latency(days))
+            assertThatThrownBy(() -> service.summarize(ADMIN_ID, days))
                 .isInstanceOfSatisfying(
                     ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         }
     }
 
 
-    private List<LatencyRowView> rowsOf(int days) {
-        return controller.latency(days).rows();
-    }
-
-
-    private static CurrentUser admin(UserRole role) {
-        return new CurrentUser(ADMIN_ID, "dad@example.com", "dad", 1L, role);
+    private List<LatencyRow> rowsOf(int days) {
+        return service.summarize(ADMIN_ID, days).rows();
     }
 
 

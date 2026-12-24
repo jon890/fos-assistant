@@ -1891,33 +1891,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/usage/executions/{executionId}/response-time
-  /api/v1/admin/usage/latency:
-    get:
-      tags:
-      - admin
-      operationId: latency
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 30
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LatencySummaryView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/usage/latency
   /api/v1/admin/usage/response-times:
     get:
       tags:
@@ -4378,51 +4351,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminSpaceView'
-    LatencyRowView:
-      type: object
-      required: [date, modelTier, turns, firstResponse, toSubmit, toFirstDelta]
-      properties:
-        date:
-          type: string
-          format: date
-        modelTier:
-          type: string
-          nullable: true
-        turns:
-          type: integer
-          format: int64
-        firstResponse:
-          $ref: '#/components/schemas/LatencyStatView'
-        toSubmit:
-          $ref: '#/components/schemas/LatencyStatView'
-        toFirstDelta:
-          $ref: '#/components/schemas/LatencyStatView'
-    LatencyStatView:
-      type: object
-      required: [count, p50Ms, p90Ms]
-      properties:
-        count:
-          type: integer
-          format: int64
-        p50Ms:
-          type: integer
-          nullable: true
-          format: int64
-        p90Ms:
-          type: integer
-          nullable: true
-          format: int64
-    LatencySummaryView:
-      type: object
-      required: [days, rows]
-      properties:
-        days:
-          type: integer
-          format: int32
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/LatencyRowView'
     EvalResponseTimeRow:
       type: object
       required:
