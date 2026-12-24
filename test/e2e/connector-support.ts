@@ -194,6 +194,7 @@ export async function bind(
  * 내 에이전트에서 연결을 떼는 요청을 보내고 응답을 그대로 돌려준다.
  *
  * <p>기본 비서의 연결은 떼지 못한다. 앞선 대화가 이 에이전트를 잠시 기본 비서로 두었을 수 있어 먼저 되돌린다.
+ * 되돌리면 그 에이전트와의 대화가 접히므로, 뗀 뒤에 대화를 이어 쓰는 시나리오는 쓰지 않는다.
  */
 export async function unbind(
   context: Context,

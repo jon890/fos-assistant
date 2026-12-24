@@ -12,7 +12,7 @@ import {
   seedConversation,
   step,
   upload,
-  usePrimaryTemporarily,
+  usePrimary,
   type Scenario,
 } from "../harness.ts";
 import {
@@ -21,7 +21,7 @@ import {
   within,
   type ToolResult,
 } from "../delegation-support.ts";
-import { ConnectorSetup, unbind } from "../connector-support.ts";
+import { ConnectorSetup } from "../connector-support.ts";
 import { SNAPSHOT_CONNECTOR } from "../fake-hermes.ts";
 import { onePixelPng } from "./chat-attachment.ts";
 import { NEW_PERSON } from "./people.ts";
@@ -400,12 +400,16 @@ export const contentSnapshotSaveScenario: Scenario = {
       step(
         "EXECUTING 동안 바인딩 해제는 CONNECTOR_ACTION_EXECUTING 으로 거절된다",
       );
-      const unbound = await unbind(
+      // 기본 비서의 연결은 떼지 못하므로 떼는 동안만 다른 에이전트를 기본 비서로 둔다. 처음 값으로 되돌리면 이 대화까지 접혀 뒤 단계가
+      // 이어 쓸 수 없다.
+      const other = await setup.createAgent("자리 비서");
+      await usePrimary(context, owner, other.code);
+      const unbound = await call(
         context,
-        owner,
-        agent.code,
-        SNAPSHOT_CONNECTOR.id,
+        `/agents/${agent.code}/connections/${SNAPSHOT_CONNECTOR.id}`,
+        { method: "DELETE", token: owner },
       );
+      await usePrimary(context, owner, agent.code);
       errors.push(unbound.body);
       expect(
         unbound.status === 409 &&
@@ -413,8 +417,6 @@ export const contentSnapshotSaveScenario: Scenario = {
             "CONNECTOR_ACTION_EXECUTING",
         `EXECUTING 중 해제가 거절되지 않았다: ${unbound.status}`,
       );
-      // 떼기가 기본 비서를 되돌렸다. 비서가 아닌 에이전트의 대화는 읽기 전용이라 이어 쓰려면 다시 둔다.
-      await usePrimaryTemporarily(context, owner, agent.code);
 
       step(
         "Control Plane 을 다시 띄워도 시작을 다시 보내지 않고 job 은 SAVING 이다",
