@@ -986,7 +986,7 @@ components:
             $ref: '#/components/schemas/ScheduledTaskStateView'
         secretCopied:
           type: boolean
-          description: 저장한 값의 사본이 에이전트 설정에도 남는가. 참이면 암호화해 저장한다는 안내를 보이지 않는다. 플러그인 선언을 읽지 못했으면 참이다
+          description: 저장한 값의 사본이 에이전트 설정에도 남는가. 참이면 암호화해 저장한다는 안내를 보이지 않는다. 플러그인 선언을 읽지 못했거나 중계하는 플러그인의 바인딩 가운데 반영을 확인하지 못한 것이 있으면 참이다
     OAuthRevokeView:
       type: object
       required: [status, settingsUrl, installSettingsUrl]

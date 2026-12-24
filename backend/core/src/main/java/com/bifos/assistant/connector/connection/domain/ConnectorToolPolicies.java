@@ -128,7 +128,7 @@ public final class ConnectorToolPolicies {
      * 도구를 실행하는 방식을 한 값으로 줄인다. 판정({@code ToolPolicyDecision})과 같은 구분이다(ADR-20261203 / money-only-approval).
      *
      * <p>돈이 나가는 도구는 보호 선언이 준비 도구와 승인 카드로 여는 것만 센다. 열지 않은 도구는 판정이 거절해 실행되지 않는다. 선언하지 않은 도구도
-     * 받는 manifest 는 그 도구가 무엇을 바꿀지 알 수 없어 바로 하는 쓰기가 있다고 본다.
+     * 받는 manifest 는 그 도구가 무엇을 바꿀지 알 수 없어 바로 하는 쓰기가 있다고 본다. 정책을 읽지 못한 도구도 같다.
      */
     public static ConnectionActionSummary actionSummary(ConnectorManifest manifest) {
         if (!declaresTools(manifest)) {
@@ -138,7 +138,7 @@ public final class ConnectorToolPolicies {
         boolean direct = partialAsk(manifest);
         boolean approved = false;
         for (ConnectorTool tool : manifest.tools()) {
-            ToolRisk risk = policy(tool).map(ToolPolicy::risk).orElse(ToolRisk.READ);
+            ToolRisk risk = policy(tool).map(ToolPolicy::risk).orElse(ToolRisk.WRITE);
             switch (risk) {
                 case WRITE, DESTRUCTIVE -> direct = true;
                 case FINANCIAL, PURCHASE -> approved |= guarded.contains(tool.name());

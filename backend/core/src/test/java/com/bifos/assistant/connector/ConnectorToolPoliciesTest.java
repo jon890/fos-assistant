@@ -286,6 +286,8 @@ class ConnectorToolPoliciesTest {
     void neverCallsPartlyDeclaredConnectorReadOnly() {
         assertThat(summary(2, ConnectorManifest.DEFAULT_TOOL_POLICY_ASK, null, VERIFY)).isEqualTo(ConnectionActionSummary.DIRECT);
         assertThat(summary(3, null, null)).isEqualTo(ConnectionActionSummary.UNDECLARED);
+        assertThat(summary(2, null, null, VERIFY, new ConnectorTool("mystery", "UNKNOWN", "none", null, null)))
+            .as("정책을 읽지 못한 도구").isEqualTo(ConnectionActionSummary.DIRECT);
     }
 
 

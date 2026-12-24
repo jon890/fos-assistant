@@ -25,11 +25,6 @@ public record AgentCapabilities(List<String> connectors, List<String> skills, bo
 
 
     public AgentCapabilities(List<String> connectors, List<String> skills) {
-        this(connectors, skills, false);
-    }
-
-
-    public AgentCapabilities(List<String> connectors, List<String> skills, boolean connectorRemoved) {
-        this(connectors, skills, connectorRemoved, List.of());
+        this(connectors, skills, false, List.of());
     }
 }

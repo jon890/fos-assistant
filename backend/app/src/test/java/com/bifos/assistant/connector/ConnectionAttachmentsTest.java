@@ -11,8 +11,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.agent.application.port.AgentConnectorNames;
+import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
+import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -115,7 +116,10 @@ class ConnectionAttachmentsTest {
     ConnectionAttachments attachments;
 
     @Autowired
-    AgentConnectorNames connectorNames;
+    AgentCapabilitiesReader capabilities;
+
+    @Autowired
+    AgentService agentService;
 
     @Autowired
     ConnectorListings listings;
@@ -301,8 +305,7 @@ class ConnectionAttachmentsTest {
         }
         assertThat(agentCount(owner)).isEqualTo(2);
         assertThat(attachments.stopped(owner, SHELL)).as("멈춘 것이 아니다").isEmpty();
-        assertThat(connectorNames.detachedConnectorNames(List.of(owner.id())))
-            .as("맡기는 모델이 볼 떨어진 연결").containsOnly(Map.entry(agents.findByCode(made).orElseThrow().id(), List.of("셸 메모")));
+        assertThat(detachedNames(made)).as("맡기는 모델이 볼 떨어진 연결").containsExactly("셸 메모");
         assertThat(listings.list(owner, primary.id())).filteredOn(item -> SHELL.equals(item.get("id"))).singleElement()
             .satisfies(item -> assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/" + made)
                 .hasEntrySatisfying("reason", reason -> assertThat((String)reason).contains("직접 뗐다")));
@@ -311,6 +314,44 @@ class ConnectionAttachmentsTest {
         connect(owner, SHELL);
         assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(made);
         assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("직접 뗀 뒤 그룹 공개로 바꾸면 주인과 다른 사용자 모두에게 떨어진 연결이 보이지 않는다")
+    void detachedConnectionHidesWhenAgentBecomesGroupVisible() {
+        CurrentUser owner = member();
+        primary(owner);
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+        assertThat(detachedNames(made)).containsExactly("셸 메모");
+
+        Agent agent = agents.findByCode(made).orElseThrow();
+        agent.changeAccess(true, AgentVisibility.GROUP, owner.id());
+        agents.save(agent);
+
+        CurrentUser other = member();
+        for (CurrentUser viewer : List.of(owner, other)) {
+            assertThat(agentService.readableBy(viewer)).as("보는 사람이 읽는 목록에는 있다").extracting(Agent::code).contains(made);
+            assertThat(capabilities.read(agentService.readableBy(viewer)).values())
+                .allSatisfy(found -> assertThat(found.detachedConnectors()).isEmpty());
+        }
+    }
+
+
+    @Test
+    @DisplayName("직접 뗀 연결이 준비 상태가 아니면 다시 붙일 수 없으므로 떨어진 연결로 알리지 않는다")
+    void hidesDetachedConnectionThatIsNotReady() {
+        CurrentUser owner = member();
+        primary(owner);
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+
+        jdbc.update("update connector_connection set status = 'PENDING' where user_id = ? and connector_id = ?", owner.id(), SHELL);
+
+        assertThat(detachedNames(made)).isEmpty();
     }
 
 
@@ -344,7 +385,7 @@ class ConnectionAttachmentsTest {
         bindingService.unbind(owner, made, SHELL);
         bindingService.bind(owner, made, SHELL);
         assertThat(attachments.detachedByOwner(owner, SHELL)).isEmpty();
-        assertThat(connectorNames.detachedConnectorNames(List.of(owner.id()))).isEmpty();
+        assertThat(detachedNames(made)).isEmpty();
 
         bindingService.unbind(owner, made, SHELL);
         lifecycle.delete(owner, made);
@@ -625,6 +666,12 @@ class ConnectionAttachmentsTest {
 
     private Agent primary(CurrentUser owner) {
         return primaries.make(owner, plainAgent(owner, "비서"));
+    }
+
+
+    private List<String> detachedNames(String code) {
+        Agent agent = agents.findByCode(code).orElseThrow();
+        return capabilities.read(List.of(agent)).get(agent.id()).detachedConnectors();
     }
 
 
