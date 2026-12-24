@@ -156,7 +156,7 @@ export function progressLine(page: Page): Locator {
 }
 
 /**
- * 설정의 「계정」 묶음을 연다. 화면 밝기, 관리자 화면, 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
+ * 설정의 「계정」 묶음을 연다. 관리자 화면과 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
  * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.
  */
 export async function openAccountMenu(
@@ -167,6 +167,16 @@ export async function openAccountMenu(
   const group = page.getByRole("group", { name: "계정" });
   await expect(group).toBeVisible();
   return group;
+}
+
+/** 설정의 "화면 모양" 을 열고 본문을 돌려준다. 테마 팩, 화면 밝기, 투명도 줄이기가 있다. */
+export async function openAppearance(page: Page): Promise<Locator> {
+  await page.goto("/settings/appearance");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "화면 모양", level: 1 }),
+  ).toBeVisible();
+  return main;
 }
 
 /** 기본 비서 목록을 읽고 새 대화에 글을 쓸 수 있을 때까지 기다린다. */

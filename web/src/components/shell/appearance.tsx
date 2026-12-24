@@ -1,0 +1,79 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
+import { saveThemePack, saveTransparency } from "@/lib/appearance-api";
+import { createLatestSave, type LatestSaveState } from "@/lib/latest-save";
+import type { Appearance } from "@/themes/appearance";
+import type { ThemePackName } from "@/themes/generated/theme-packs";
+
+type AppearanceContextValue = {
+  pack: LatestSaveState<ThemePackName>;
+  choosePack: (name: ThemePackName) => void;
+  transparency: LatestSaveState<boolean>;
+  reduceTransparency: (reduced: boolean) => void;
+};
+
+const AppearanceContext = createContext<AppearanceContextValue | null>(null);
+
+function useLatestSave<T>(initial: T, send: (value: T) => Promise<boolean>) {
+  const [state, setState] = useState<LatestSaveState<T>>({
+    shown: initial,
+    previous: null,
+    failed: false,
+  });
+  const [choose] = useState(() => createLatestSave(initial, send, setState));
+  return [state, choose] as const;
+}
+
+/**
+ * 지금 보이는 팩과 투명도를 갖고 `<html>` 의 속성을 바꾼다(docs/features/platform/ui-redesign/design.md 의 "실패와 일관성").
+ *
+ * <p>레이아웃은 화면을 옮길 때 다시 그려지지 않아 처음 읽은 값을 계속 준다. 고른 값과 보내는 중인 요청을 화면 틀 위에 두어,
+ * "화면 모양" 을 떠났다 돌아와도 고른 팩이 표시되고 저장 중에 떠나도 끝까지 저장된다.
+ */
+export function AppearanceProvider({
+  initial,
+  children,
+}: {
+  /** 레이아웃이 쿠키에서 읽어 첫 HTML 에 붙인 값이다 */
+  initial: Appearance;
+  children: React.ReactNode;
+}) {
+  const [pack, choosePack] = useLatestSave(initial.themePack, saveThemePack);
+  const [transparency, reduceTransparency] = useLatestSave(
+    initial.reduced,
+    saveTransparency,
+  );
+
+  // 화면을 새로 읽으면 레이아웃이 `<html>` 의 속성을 그때의 쿠키로 다시 쓸 수 있어, 그 값이 바뀔 때도 보이는 값으로 맞춘다.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.themePack = pack.shown;
+  }, [pack.shown, initial.themePack]);
+  useLayoutEffect(() => {
+    const { dataset } = document.documentElement;
+    if (transparency.shown) dataset.transparency = "reduced";
+    else delete dataset.transparency;
+  }, [transparency.shown, initial.reduced]);
+
+  const value = useMemo(
+    () => ({ pack, choosePack, transparency, reduceTransparency }),
+    [pack, choosePack, transparency, reduceTransparency],
+  );
+  return (
+    <AppearanceContext.Provider value={value}>
+      {children}
+    </AppearanceContext.Provider>
+  );
+}
+
+export function useAppearance(): AppearanceContextValue {
+  const value = useContext(AppearanceContext);
+  if (value === null) throw new Error("AppearanceProvider 안에서만 쓴다");
+  return value;
+}
