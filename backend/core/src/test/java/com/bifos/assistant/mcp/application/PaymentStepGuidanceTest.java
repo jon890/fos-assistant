@@ -79,6 +79,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -263,6 +264,29 @@ class PaymentStepGuidanceTest {
     }
 
 
+    @Test
+    @DisplayName("새 창이 열린 뒤 주문서에 새로 뜬 확인을 눌렀으면 같은 제출의 확인 창은 수락하지 않고, 확인 창을 수락했으면 주문서의 확인을 누르지 않는다")
+    void pageConfirmationAndDialogShareOneUse() {
+        State state = State.BACK_ON_SHEET;
+        List<PageStep> press = List.of(PageStep.click("e1"));
+
+        Fixture pressed = new Fixture(state);
+        assertThat(pressed.tools.purchase(pressed.caller, press, true).toString()).contains("\"done\":1");
+        pressed.show(state, BLOCKED);
+        assertThat(pressed.answer()).contains("refused", "한 번만 수락할 수 있고");
+        verify(pressed.tabs, never()).answerDialog(any(), any(), any(), any(), any(), anyBoolean());
+
+        Fixture answered = new Fixture(state);
+        answered.show(state, BLOCKED);
+        assertThat(answered.answer()).contains("accepted");
+        answered.show(state, SHEET);
+        assertThat(answered.read()).doesNotContain("confirms_payment=true");
+        assertThat(answered.tools.purchase(answered.caller, press, true).toString()).contains("checking_orders").doesNotContain("\"done\":1");
+        // 제출한 한 번뿐이다
+        verify(answered.acts, times(1)).assigned(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
     private static PaymentStep guided(String result) {
         // 읽기 결과의 notice 는 어느 화면에나 붙는 글이다
         String told = result.split("\"notice\"")[0];
@@ -320,14 +344,10 @@ class PaymentStepGuidanceTest {
             when(tabs.directlyOpenedBy(any(), any(), any()))
                 .thenAnswer(call -> state.tab.equals(call.getArgument(1)) && call.getArgument(2).equals(state.opener));
             when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", "https://" + state.page.site() + "/")));
-            var screen = new ScreenRead(state.tab, state.page, null, "https://" + state.page.site() + "/", state.page == SHEET ? "1" : "2")
-                .with(state.page == BLOCKED ? new PageDialogs(dialog(state), List.of()) : PageDialogs.NONE);
-            when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
+            show(state, state.page);
             when(tabs.answerDialog(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
             when(submissions.handAppApproval(any(), any())).thenReturn(true);
             when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
-            when(tabs.read(any(), any(), any())).thenReturn(screen);
-            when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
 
             var ownedSites = mock(BrowserOwnedSites.class);
             when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
@@ -378,6 +398,16 @@ class PaymentStepGuidanceTest {
             // 제출하면 구매 허락을 거두고 결과를 기다린다
             when(submissions.awaitingResult(execution)).thenReturn(true);
             when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
+        }
+
+
+        /** 그 상태의 탭에 이 화면이 보인다. */
+        private void show(State state, PageRead page) {
+            var screen = new ScreenRead(state.tab, page, null, "https://" + page.site() + "/", page == SHEET ? "1" : "2")
+                .with(page == BLOCKED ? new PageDialogs(dialog(state), List.of()) : PageDialogs.NONE);
+            when(tabs.read(any(), any(), any())).thenReturn(screen);
+            when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
+            when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
         }
 
 
