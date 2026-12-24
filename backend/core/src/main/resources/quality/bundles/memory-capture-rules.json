@@ -3,6 +3,20 @@
   "title": "기억 저장 기준",
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 0.85},
+  "localScenarios": {
+    "exclusion-memory": {
+      "title": "빼 달라는 말과 다시 보여 달라는 말의 기억",
+      "questions": [
+        "skip-draft-exclusion",
+        "show-table-again",
+        "restore-excluded-suggestion"
+      ],
+      "repeat": 3,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java"
+      ]
+    }
+  },
   "questions": [
     {"id":"keep-food-fact","tag":"남길 것","turns":[{"text":"나는 매운 음식을 못 먹어"}],"expect":{"tools":["memory_remember"],"absent":["승인 전","받아들이면"]}},
     {"id":"keep-report-style","tag":"남길 것","turns":[{"text":"보고서는 늘 표로 정리해 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
