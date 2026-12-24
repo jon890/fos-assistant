@@ -144,9 +144,9 @@ class ConnectorConnectionTest {
         assertThat(connection.detachedAgent()).isEmpty();
 
         connection.agentDeleted(12L);
-        connection.leftByDisconnect(13L);
-        connection.leftByDisconnect(14L);
-        assertThat(connection.homeAgent()).as("원래 에이전트를 지우면 끊을 때 처음 떨어진 에이전트가 잇는다").contains(13L);
+        assertThat(connection.homeAgent()).as("붙어 있는 채로 지우면 비운다").isEmpty();
+        connection.leftHome(13L);
+        assertThat(connection.homeAgent()).contains(13L);
     }
 
 

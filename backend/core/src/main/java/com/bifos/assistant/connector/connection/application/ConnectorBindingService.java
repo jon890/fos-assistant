@@ -76,6 +76,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final ConnectionApprovals approvals;
     private final ConnectorInstallAttempts attempts;
     private final ConnectorGatewayRestarts restarts;
+    private final HomeAgents homeAgents;
     private final Clock clock;
 
 
@@ -106,6 +107,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         ConnectionApprovals approvals,
         ConnectorInstallAttempts attempts,
         ConnectorGatewayRestarts restarts,
+        HomeAgents homeAgents,
         Clock clock) {
         this.bindings = bindings;
         this.connections = connections;
@@ -117,6 +119,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         this.approvals = approvals;
         this.attempts = attempts;
         this.restarts = restarts;
+        this.homeAgents = homeAgents;
         this.clock = clock;
     }
 
@@ -276,6 +279,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             throw new ConnectorOperationFailure();
         }
         if (bindings.findByConnectionId(connection.get().id()).isEmpty()) {
+            homeAgents.left(user, connection.get(), agent);
             connection.get().detachedByOwner(agent.id());
         }
     }
@@ -400,6 +404,13 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         return bindings.findByConnectionId(connection.id()).stream()
             .map(binding -> BoundAgentSummary.from(binding, now()))
             .toList();
+    }
+
+
+    /** 연결을 끊으면서 바인딩을 떼고, 다시 연결할 때 붙일 원래 에이전트를 적는다. 외부 호출이 실패하면 {@link #detach} 와 같다. */
+    void detachForDisconnect(CurrentUser user, ConnectorBinding binding) {
+        detach(binding);
+        homeAgents.left(user, binding.connection(), binding.agent());
     }
 
 

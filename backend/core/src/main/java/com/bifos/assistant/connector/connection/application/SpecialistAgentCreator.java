@@ -3,13 +3,11 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.PersonaService;
-import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
-import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
@@ -54,8 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SpecialistAgentCreator {
 
     private final AgentLifecycleService lifecycle;
-    private final AgentRepository agents;
-    private final PrimaryAgents primaryAgents;
+    private final HomeAgents homeAgents;
     private final PersonaService personas;
     private final AgentDefaultToolsets toolsets;
     private final ConnectorBindingService bindingService;
@@ -129,14 +126,11 @@ public class SpecialistAgentCreator {
     }
 
 
-    /** 연결이 기억하는 에이전트가 지금도 붙일 수 있으면 그 에이전트다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
+    /** 연결이 기억하는 에이전트가 지금도 붙일 수 있으면 그 에이전트다. */
     private Optional<Agent> remembered(CurrentUser user, String connectorId, Function<ConnectorConnection, Optional<Long>> recorded) {
-        Long primary = primaryAgents.of(user).map(Agent::id).orElse(null);
         return connections.findByUserIdAndConnectorId(user.id(), connectorId)
             .flatMap(recorded)
-            .filter(id -> !id.equals(primary))
-            .flatMap(agents::findById)
-            .filter(agent -> !agent.isDeleted() && user.id().equals(agent.ownerUserId()) && agent.visibility() == AgentVisibility.PRIVATE);
+            .flatMap(id -> homeAgents.attachable(user, id));
     }
 
 

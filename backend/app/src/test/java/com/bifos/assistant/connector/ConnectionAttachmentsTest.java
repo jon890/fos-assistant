@@ -22,6 +22,8 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.application.ConnectorListings;
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.DueBinding;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -55,6 +57,7 @@ import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -348,6 +351,80 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("독립 기능이 배포 전부터 기본 비서와 담당에 함께 붙어 있어도, 끊었다 다시 연결하면 비서를 원래 에이전트로 적지 않고 담당에 붙는다")
+    void reconnectSkipsPrimaryAsHomeAgent() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent specialist = plainAgent(owner, "셸 메모 담당");
+        connect(owner, SHELL);
+        bindingService.bind(owner, primary.code(), SHELL);
+        bindingService.bind(owner, specialist.code(), SHELL);
+
+        reconnectShell(owner);
+
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(specialist.code());
+        assertThat(bindingsOf(primary)).isEmpty();
+        assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("기본 비서에만 붙은 옛 연결을 떼고 내 에이전트로 쓰다 끊었다 다시 연결하면 새로 만들지 않고 쓰던 에이전트에 붙는다")
+    void reconnectUsesAgentAttachedAfterLeavingPrimary() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        bindingService.bind(owner, primary.code(), SHELL);
+        bindingService.unbind(owner, primary.code(), SHELL);
+        bindingService.bind(owner, mine.code(), SHELL);
+
+        reconnectShell(owner);
+
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(mine.code());
+        assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("원래 에이전트로 기본 비서가 이미 적혀 있으면 끊을 때 떨어진 에이전트로 바꿔 적고, 다시 연결하면 그 에이전트에 붙는다")
+    void disconnectReplacesPrimaryRecordedAsHome() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), SHELL).orElseThrow();
+        connection.leftHome(primary.id());
+        connections.save(connection);
+        bindingService.bind(owner, mine.code(), SHELL);
+
+        reconnectShell(owner);
+
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(mine.code());
+        assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("원래 에이전트에서 직접 뗀 뒤 그 에이전트를 지우고 다른 에이전트로 쓰다 끊었다 다시 연결하면, 쓰던 에이전트에 붙는다")
+    void disconnectReplacesDeletedHomeAgent() {
+        CurrentUser owner = member();
+        primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+        lifecycle.delete(owner, made);
+        bindingService.bind(owner, mine.code(), SHELL);
+
+        reconnectShell(owner);
+
+        assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(mine.code());
+        assertThat(agentCount(owner)).isEqualTo(2);
+    }
+
+
+    @Test
     @DisplayName("쓰던 에이전트를 지웠으면 새로 만들고, 다시 붙이지 못하면 새로 만들지 않고 실패로 알린다")
     void deletedAgentIsReplacedAndFailedReuseMakesNothing() {
         CurrentUser owner = member();
@@ -563,6 +640,42 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("설치가 두 번 끊긴 뒤 재시작이 필요하다는 답으로 성공하면 실패 표시가 지워져 재시작 감지가 그 연결을 이어받는다")
+    void restartRequiredAfterTwoFailuresIsPickedUp() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        failInstallTwice(owner, primary);
+
+        doReturn(new InstallResult(true, false)).when(connector)
+            .bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+        assertThat(attachments.retryMissing()).isEqualTo(1);
+
+        ConnectorBinding resumed = bindingsOf(primary).getFirst();
+        assertThat(resumed.applyFailedAt()).as("성공한 뒤에는 실패 표시가 없다").isNull();
+        assertThat(resumed.restartRequired()).isTrue();
+        assertThat(resumed.waitingSince()).as("새 대기로 다시 센다").isNotNull();
+        assertThat(bindings.findRestartWaiting(Instant.now().plusSeconds(60))).extracting(DueBinding::bindingId).containsExactly(resumed.id());
+    }
+
+
+    @Test
+    @DisplayName("설치가 두 번 끊긴 뒤 껐다 켜야 한다는 답으로 성공하면 실패 표시가 지워져 껐다 켜기가 그 연결을 이어받는다")
+    void cycleRequiredAfterTwoFailuresIsPickedUp() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        failInstallTwice(owner, primary);
+
+        doReturn(new InstallResult(true, false, false, true, false)).when(connector)
+            .bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+        assertThat(attachments.retryMissing()).isEqualTo(1);
+
+        ConnectorBinding resumed = bindingsOf(primary).getFirst();
+        assertThat(resumed.applyFailedAt()).as("성공한 뒤에는 실패 표시가 없다").isNull();
+        assertThat(bindings.findCycling()).extracting(DueBinding::bindingId).containsExactly(resumed.id());
+    }
+
+
+    @Test
     @DisplayName("끊은 연결, 접근이 철회된 사용자, 카탈로그를 읽지 못한 주기에는 붙이지 않고 실패로 세지도 않는다")
     void retrySkipsDisconnectedRevokedAndUnreadableCatalog() {
         CurrentUser owner = member();
@@ -613,6 +726,23 @@ class ConnectionAttachmentsTest {
             throw new IllegalStateException(ex);
         }
         return attachments.attachReady(owner, connectorId);
+    }
+
+
+    /** 첫 붙이기와 다음 주기의 다시 보내기가 모두 끊겨 자동 반영 실패 표시가 남은 상태로 만든다. */
+    private void failInstallTwice(CurrentUser owner, Agent primary) {
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        attachments.attachReady(owner, DEMO);
+        attachments.retryMissing();
+        assertThat(bindingsOf(primary)).singleElement().satisfies(binding -> assertThat(binding.applyFailedAt()).isNotNull());
+    }
+
+
+    private void reconnectShell(CurrentUser owner) {
+        connectionService.disconnect(owner, SHELL);
+        connect(owner, SHELL);
     }
 
 
