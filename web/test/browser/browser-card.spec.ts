@@ -421,7 +421,8 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
     `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
     (route) =>
       route.fulfill({
-        json: { site: "news.example.com", live: !changed, changed },
+        // 다른 작업이 쓰는 화면도 살아 있다. 바뀌었다는 것만으로 열지 못해야 한다.
+        json: { site: "news.example.com", live: true, changed },
       }),
   );
   await routeRunningAction(page, conversationId, executionId);
