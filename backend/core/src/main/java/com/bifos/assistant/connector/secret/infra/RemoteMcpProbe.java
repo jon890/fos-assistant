@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.secret.infra;
 
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
-import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.io.IOException;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;

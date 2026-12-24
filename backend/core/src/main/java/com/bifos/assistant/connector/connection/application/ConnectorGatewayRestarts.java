@@ -6,7 +6,7 @@ import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.DueBinding;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesGatewayClient;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

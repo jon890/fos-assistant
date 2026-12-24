@@ -3,12 +3,12 @@ package com.bifos.assistant.hermes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
-import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
+import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
