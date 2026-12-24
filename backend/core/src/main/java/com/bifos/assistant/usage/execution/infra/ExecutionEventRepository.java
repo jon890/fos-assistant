@@ -103,6 +103,11 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
         Collection<Long> executionIds, ExecutionEventType eventType);
 
 
+    /** 그 실행들에서 그 시각부터 일어난 지정한 종류의 사건이다. 순서는 정하지 않는다. 실행 번호가 비어 있으면 부르지 않는다. */
+    List<ExecutionEvent> findByExecutionIdInAndEventTypeAndOccurredAtGreaterThanEqual(
+        Collection<Long> executionIds, ExecutionEventType eventType, Instant since);
+
+
     /** 실행 트리에서 모델 측정 줄과 로그인 유지 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
     @Query("""
             select coalesce(max(event.id), 0) from ExecutionEvent event

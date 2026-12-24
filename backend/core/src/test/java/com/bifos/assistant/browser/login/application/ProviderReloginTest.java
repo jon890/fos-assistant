@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -65,9 +66,9 @@ class ProviderReloginTest {
 
     @BeforeEach
     void setUp() {
-        entry = new LoginEntry(OWNER, Instant.parse("2026-12-08T00:00:00Z"));
+        entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-08T00:00:00Z"));
         entry.site = "linkedin.com";
-        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(loginTab));
+        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(loginTab));
         when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         LoginMethod remembered = LoginMethod.provider(GOOGLE.label(), GOOGLE.name(), GOOGLE.site(), List.of()).confirmedByUser();
         when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, false, remembered, 0)));
@@ -98,7 +99,7 @@ class ProviderReloginTest {
     @Test
     @DisplayName("새 로그인 탭의 최상위가 그 사이트의 등록 도메인 밖이면 제공자 단추를 누르지 않고 막는다")
     void otherTopDomainIsNotPressed() {
-        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(new LoginTab("LOGIN", "accounts.google.com", () -> {
+        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginTab("LOGIN", "accounts.google.com", () -> {
         })));
 
         Relogin result = attempt();
