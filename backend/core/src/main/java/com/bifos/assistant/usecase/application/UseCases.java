@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>플러그인이 필요 없는 사례는 자원 파일 {@value #GENERAL} 하나가 갖고, 플러그인의 사례는 카탈로그의 선언에서 온다. 위 묶음은 기본 비서를
  * 포함해 요청자가 쓸 수 있는 에이전트에 지금 쓸 수 있는 바인딩이 있는 사례다. 「시작하기」 는 기본 대화로 가고, 비서는 자기에게 붙은 연결을
- * 직접 쓰거나 전문 에이전트에게 맡긴다({@code ConnectorAttachRequester} 와 같은 기준, spec DECISION48).
+ * 직접 쓰거나 독립 기능 에이전트에게 맡긴다(spec DECISION48).
  */
 @Slf4j
 @Service

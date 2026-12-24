@@ -17,6 +17,7 @@ import tempfile
 import threading
 import types
 import unittest
+from http.client import BadStatusLine, IncompleteRead
 from unittest.mock import patch
 
 import yaml
@@ -906,13 +907,41 @@ class ConnectorPolicyTest(PluginFixture):
     def test_offer_tool_waits_longer_than_other_tools(self):
         """이름 대응의 `offer_tools` 에 있는 호출만 카드 판정 시간까지 기다린다(purchase-flow 설계 「PR3 상품 고르기 카드」)."""
         set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
-        set_plugin(self.plugin, "OFFER_POLICY_TIMEOUT", 5.0)
+        set_plugin(self.plugin, "SLOW_POLICY_TIMEOUT", 5.0)
         offer_map = json.loads(json.dumps(TOOL_MAP))
         offer_map["servers"]["demo"]["offer_tools"] = ["mcp__demo__list_scopes"]
         self.write_map(offer_map)
         self.answer = (200, b'{"decision": "allow"}', 0.6)
         self.assertIsNone(self.call("mcp__demo__list_scopes"))
         self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
+
+    def prepare_map(self):
+        mapping = json.loads(json.dumps(TOOL_MAP))
+        mapping["servers"]["demo"]["prepare_tools"] = ["mcp__demo__list_scopes"]
+        self.write_map(mapping)
+
+    def test_financial_prepare_waits_for_the_card(self):
+        """승인 카드를 만드는 준비가 일반 판정 시간을 넘겨도 기다려 승인 대기 답을 그대로 준다."""
+        set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
+        set_plugin(self.plugin, "SLOW_POLICY_TIMEOUT", 5.0)
+        self.prepare_map()
+        self.answer = (200, json.dumps({"decision": "block", "message": "승인 카드를 만들었다"}).encode(), 0.6)
+        self.assertBlocked(self.call("mcp__demo__list_scopes"), "승인 카드를 만들었다")
+        self.assertEqual(len(self.requests), 1)
+
+    def test_financial_prepare_without_answer_does_not_deny_the_card(self):
+        """준비의 답을 받지 못하면 다시 묻지 않고, 카드가 없다고 단정하지 않게 결과를 모른다고 알린다."""
+        self.prepare_map()
+        for failure in ({"side_effect": TimeoutError()}, {"side_effect": ConnectionResetError("secret")},
+                        {"side_effect": IncompleteRead(b"")}, {"side_effect": BadStatusLine("secret")},
+                        {"return_value": (503, None)}, {"return_value": (200, None)},
+                        {"return_value": (200, {"decision": "unknown"})}):
+            with self.subTest(failure=failure), patch(
+                    self.plugin.__name__ + ".connector_policy._post_json", **failure) as post:
+                self.assertBlocked(self.call("mcp__demo__list_scopes"), self.plugin.PREPARE_UNKNOWN_MESSAGE)
+                post.assert_called_once()
+                self.assertEqual(post.call_args.args[3], 25.0)
+        self.assertIn("승인 카드가 만들어졌는지 모른다", self.plugin.PREPARE_UNKNOWN_MESSAGE)
 
     def test_unreachable_server_blocks(self):
         """서버에 붙지 못하면 막는다."""
