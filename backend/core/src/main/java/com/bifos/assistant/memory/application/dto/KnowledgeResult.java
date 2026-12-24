@@ -44,6 +44,14 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         ARCHIVED,
         /** 같은 내용이 이미 있다. */
         ALREADY_KNOWN,
+        /** 같은 글이나 고칠 문서가 보관돼 있다. 아무것도 바꾸지 않았다. */
+        ARCHIVED_COPY,
+        /** 같은 글이나 고칠 문서를 다른 문서가 대신해 쓰이지 않는다. 아무것도 바꾸지 않았다. */
+        SUPERSEDED_COPY,
+        /** 고칠 번호가 이 도구가 아니라 {@code memory_remember} 로 고칠 기억이다. */
+        WRONG_TOOL,
+        /** 그 실행이 받지 않는 영역에 같은 글이 있다. 있다는 사실과 번호를 알리지 않는다. */
+        NOT_ALLOWED,
         /** 같은 key 의 받아들인 문서가 있다. 번호는 그 문서다. 그 실행이 받지 않는 영역의 문서거나 보관한 문서면 번호는 null 이다. */
         KEY_EXISTS,
         /** 그 실행이 받지 않는 collection 이거나 문서를 둘 수 없는 collection 이다. */

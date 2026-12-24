@@ -193,19 +193,6 @@ class MemoryServiceTest {
     }
 
 
-    @Test
-    @DisplayName("같은 제목과 본문을 제안하면 한 행만 남는다")
-    void sameTitleAndBodyProposalLeavesOneRow() {
-        Memory first = memories.proposeUser(ADMIN, "제안", "내용", 99L);
-        memories.accept(ADMIN, first.id());
-        memories.update(ADMIN, first.id(), "수정한 내용", false, 1);
-        Memory duplicate = memories.proposeUser(ADMIN, "제안", "수정한 내용", 100L);
-
-        assertThat(duplicate.id()).isEqualTo(first.id());
-        assertThat(repository.count()).isOne();
-    }
-
-
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @Test
     @DisplayName("저장소도 동시에 들어온 중복 제안을 막는다")

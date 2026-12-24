@@ -187,7 +187,7 @@ class McpKnowledgeToolTest {
 
         JsonNode result = call("knowledge_write", write("moving", "이사 준비", "다음 달 15일까지 이사 준비"));
 
-        assertThat(text(result)).startsWith("지식 문서를 남겼다");
+        assertThat(text(result)).startsWith("saved=true status=created memory_id=");
         Memory memory = only();
         assertThat(memory.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(memory.scope()).isEqualTo(MemoryScope.USER);
@@ -204,14 +204,14 @@ class McpKnowledgeToolTest {
     void writesDirectlyAfterOutsideToolWithMark() throws Exception {
         asked("보고서는 늘 표로 정리해 줘");
         assertThat(text(call("knowledge_write", write("report-style", "보고서 형식", "보고서는 표로").put("propose_only", true))))
-            .startsWith("지식 문서를 남겼다");
+            .startsWith("saved=true status=created memory_id=");
         assertThat(only().provenance().isEmpty()).isTrue();
 
         events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
             .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
         Long id = only().id();
         assertThat(text(call("knowledge_write", json.createObjectNode().put("memory_id", id).put("title", "보고서 형식")
-            .put("content", "보고서는 표로, 요약을 맨 위에")))).startsWith("지식 문서를 고쳤다");
+            .put("content", "보고서는 표로, 요약을 맨 위에")))).startsWith("saved=true status=updated memory_id=");
         assertThat(only().provenance().marks()).extracting(Mark::kind).containsExactly(Kind.EXTERNAL);
         assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("보관했다");
         assertThat(only().status()).isEqualTo(MemoryStatus.ACCEPTED);
@@ -227,7 +227,7 @@ class McpKnowledgeToolTest {
         JsonNode result = call("knowledge_write", write("portal", "사내 포털", "아이디 dad, 비밀번호는 abcd1234"));
 
         assertThat(result.path("isError").asBoolean()).isFalse();
-        assertThat(text(result)).startsWith("status=secret_refused.");
+        assertThat(text(result)).startsWith("saved=false status=secret_refused\n");
         assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId())).isEmpty();
     }
 
@@ -765,7 +765,7 @@ class McpKnowledgeToolTest {
         // 비슷한 주제로 돌려보내지면 모델처럼 같은 호출을 한 번 더 부른다. 같은 답에서 이미 보인 문서만 걸리면 만든다.
         // 이 클래스는 저장 규칙을 보므로 비슷한 주제 막기는 McpMemorySimilarTest 가 따로 본다
         JsonNode result = body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result");
-        return text(result).startsWith("status=similar_found")
+        return text(result).startsWith("saved=false status=similar_found\n")
             ? body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result")
             : result;
     }

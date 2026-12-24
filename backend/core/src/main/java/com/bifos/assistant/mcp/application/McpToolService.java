@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -499,6 +500,25 @@ public class McpToolService {
     /** 끝 줄이 있는 실패 글만 받는다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     public static Map<String, Object> failure(ToolFailureText failure) {
         return toolResult(failure.text(), true);
+    }
+
+
+    /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
+    public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
+        return saveResult(status, null, List.of(), result);
+    }
+
+
+    /**
+     * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
+     *
+     * @param memoryId 알릴 번호. 없으면 null 이다
+     * @param notReplaced 합치기에서 대신하지 못한 번호
+     */
+    public static Map<String, Object> saveResult(
+        MemorySaveStatus status, Long memoryId, List<Long> notReplaced, Map<String, Object> result) {
+        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
+        return toolResult(status.line(memoryId, notReplaced) + "\n" + text, Boolean.TRUE.equals(result.get("isError")));
     }
 
 

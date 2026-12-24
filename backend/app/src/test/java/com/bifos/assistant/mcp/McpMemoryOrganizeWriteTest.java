@@ -248,7 +248,7 @@ class McpMemoryOrganizeWriteTest {
 
         JsonNode result = call("memory_remember", remember("사는 곳", "부산에 산다").put("memory_id", target.id()).set("replaces", ids(update)));
 
-        assertThat(text(result)).startsWith("기존 기억을 고쳤다");
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=");
         assertThat(memories.findById(target.id()).orElseThrow().content()).isEqualTo("부산에 산다");
         assertThat(memories.findById(update)).isEmpty();
         MemoryCapture capture = captures.findByMemoryIdAndKindAndUndoneAtIsNull(target.id(), MemoryCaptureKind.UPDATED).getFirst();

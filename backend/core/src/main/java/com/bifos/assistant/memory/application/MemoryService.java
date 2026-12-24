@@ -252,14 +252,11 @@ public class MemoryService {
     /** 에이전트가 제안한 개인 항목을 만든다. GROUP 제안은 만들지 않는다. */
     @Transactional
     public Memory proposeUser(CurrentUser user, String title, String content, Long proposedByExecutionId) {
-        String dedupKey = texts.proposalDedupKey(user.id(), title, content);
-        return memories.findByProposalDedupKey(dedupKey).orElseGet(() -> {
-            Instant now = clock.instant();
-            Memory proposed = texts.insert(Memory.proposedUser(user.id(), title, content, proposedByExecutionId, dedupKey, now));
-            feedback.record(
-                MemoryProposalFeedback.of(user, proposed, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
-            return proposed;
-        });
+        Instant now = clock.instant();
+        Memory proposed = texts.insert(Memory.proposedUser(user.id(), title, content, proposedByExecutionId, null, now));
+        feedback.record(
+            MemoryProposalFeedback.of(user, proposed, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
+        return proposed;
     }
 
 

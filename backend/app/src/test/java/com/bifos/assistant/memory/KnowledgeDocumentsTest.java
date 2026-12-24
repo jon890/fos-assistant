@@ -258,13 +258,13 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("보관한 문서와 같은 key 로 새로 쓰면 고칠 번호를 주지 않고, 옛 문서는 그대로 둔 채 다른 key 로는 새로 만든다")
+    @DisplayName("보관한 문서와 같은 key 로 다른 글을 쓰면 고칠 번호를 주지 않고, 옛 문서는 그대로 둔 채 다른 key 로는 새로 만든다")
     void archivedDocumentKeyAsksForAnotherKey() {
         Long old = write("next-step-purchase-accountbook", "이어서 할 일: 가계부", "구매 뒤 가계부 등록을 제안한다", null).memoryId();
         archive(old);
 
-        KnowledgeResult same = write("next-step-purchase-accountbook", "이어서 할 일: 가계부", "구매 뒤 가계부 등록을 제안한다", null);
-        KnowledgeResult other = write("next-step-purchase-accountbook-2", "이어서 할 일: 가계부", "구매 뒤 가계부 등록을 제안한다", null);
+        KnowledgeResult same = write("next-step-purchase-accountbook", "이어서 할 일: 가계부", "구매 뒤 가계부 등록을 다시 제안한다", null);
+        KnowledgeResult other = write("next-step-purchase-accountbook-2", "이어서 할 일: 가계부", "구매 뒤 가계부 등록을 다시 제안한다", null);
 
         assertThat(same.outcome()).isEqualTo(Outcome.KEY_EXISTS);
         assertThat(same.memoryId()).isNull();

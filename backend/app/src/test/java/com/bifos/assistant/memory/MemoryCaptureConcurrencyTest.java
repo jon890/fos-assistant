@@ -1,7 +1,8 @@
 package com.bifos.assistant.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
 
@@ -93,7 +94,7 @@ class MemoryCaptureConcurrencyTest {
 
     @Test
     @DisplayName("중복 후보의 본문이 바뀌면 원래 제안을 보존하고 새 항목만 되돌린다")
-    void preservesOriginalProposalWhenConcurrentEditChangesDedupKey() throws Exception {
+    void preservesOriginalProposalWhenConcurrentEditChangesText() throws Exception {
         Memory proposal = service.proposeUser(USER, "산책 시간", ORIGINAL, 902L);
 
         MemoryRememberResult result = rememberAfterEdit(proposal, CHANGED);
@@ -126,9 +127,8 @@ class MemoryCaptureConcurrencyTest {
             assertThat(committed.await(20, TimeUnit.SECONDS)).isTrue();
             return found;
         };
-        // 수정 전 전체 엔티티 조회와 수정 후 번호 조회에 같은 순서를 적용한다.
-        doAnswer(pauseAfterRead).when(memories).findByProposalDedupKey(anyString());
-        doAnswer(pauseAfterRead).when(memories).findIdByProposalDedupKey(anyString());
+        // 같은 글을 찾는 조회는 받아들인 줄, 승인 전 줄 순으로 두 번 부른다. 제안은 둘째 조회가 찾는다.
+        doAnswer(pauseAfterRead).when(memories).findPersonalTopicTexts(anyLong(), argThat(statuses -> statuses != null && statuses.contains(MemoryStatus.PROPOSED)));
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<MemoryRememberResult> remembering = pool.submit(() -> captureService.remember(

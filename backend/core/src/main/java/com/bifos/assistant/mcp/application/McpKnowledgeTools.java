@@ -1,16 +1,19 @@
 package com.bifos.assistant.mcp.application;
 
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
+import static com.bifos.assistant.mcp.application.McpToolService.saveResult;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
 
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
@@ -69,9 +72,12 @@ public class McpKnowledgeTools {
         + "옛 문서의 document_key 를 그대로 쓰면 새 문서가 그 key 를 넘겨받는다. "
         + "새 문서를 만들려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
-        + "결과 글대로 사용자에게 알린다. 긴 문서를 기억해 달라고 하면 남길 내용을 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다.";
+        + McpMemoryRemember.SAVE_RULE;
     private static final String ARCHIVE_DESCRIPTION = "끝난 일이나 더 쓰지 않을 개인 지식 문서나 기억을 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). "
         + "바로 보관된다. 보관한 것은 어느 실행에도 들어가지 않고 /memory 에서 되살릴 수 있다. memory_id 에 그 번호를 준다.";
+
+    private static final ToolFailureText ENCRYPTION_UNAVAILABLE = ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다.");
+    private static final ToolFailureText DAILY_LIMIT = ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다.");
 
     private final KnowledgeDocuments knowledge;
     private final MemoryService memories;
@@ -112,17 +118,17 @@ public class McpKnowledgeTools {
         String strippedTitle = title.strip();
         String strippedContent = content.strip();
         if (!within(strippedTitle, TITLE_MAX) || !within(strippedContent, CONTENT_MAX)) {
-            return failure(ToolFailureText.alternative("title 은 1자부터 200자까지, content 는 1자부터 12000자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+            return invalid(ToolFailureText.alternative("title 은 1자부터 200자까지, content 는 1자부터 12000자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
         String strippedSummary = summary == null ? null : summary.strip();
         if (strippedSummary != null && strippedSummary.codePointCount(0, strippedSummary.length()) > Memory.SUMMARY_MAX) {
-            return failure(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+            return invalid(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
-            return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "받는 기억 영역 가운데 골라 다시 부른다"));
+            return invalid(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "받는 기억 영역 가운데 골라 다시 부른다"));
         }
         if (memoryId == null && MemoryTopics.reservedKey(documentKey)) {
-            return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
+            return invalid(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
         }
         // 새 문서면 비슷한 주제가 있는지 먼저 본다. 기억과 지식 문서를 함께 본다. 합치기는 이미 대상을 골랐으므로 보지 않는다(스펙 DECISION15)
         // 번호로 고치기는 사용자 프로필 칸과만 본다(사용자 프로필 설계 「기억 저장 기준의 변경(PR1)」)
@@ -142,13 +148,14 @@ public class McpKnowledgeTools {
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
                 source.marks(), strippedSummary, replaces, collection), judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
-            return McpMemoryRemember.heldRefusal(refused);
+            return saveResult(MemorySaveStatus.HELD, McpMemoryRemember.heldRefusal(refused));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
-            return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
+            return saveResult(MemorySaveStatus.KEY_EXISTS, failure(ToolFailureText.alternative(
+                "같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다")));
         }
         log.info("knowledge write userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
-        return resultOf(result);
+        return saveResult(statusOf(result.outcome()), result.memoryId(), result.notReplaced(), writeResult(result));
     }
 
 
@@ -159,22 +166,54 @@ public class McpKnowledgeTools {
             memoryId, origin.id(), origin.conversationId(), origin.conversationId() != null && judge.externalRead(origin.conversationId())),
             judge.organizeScopeOf(caller));
         log.info("knowledge archive userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
-        return resultOf(result);
+        return archiveResult(result);
     }
 
 
-    /** 결과마다의 글과 {@code isError} 다. */
-    private static Map<String, Object> resultOf(KnowledgeResult result) {
+    /**
+     * 쓰기 결과마다의 저장 여부와 상태다. 결과를 더하고 짝을 빠뜨리면 컴파일되지 않는다. 보관만 내는 결과는 쓰기에서 나올 수 없다.
+     */
+    static MemorySaveStatus statusOf(Outcome outcome) {
+        return switch (outcome) {
+            case CREATED -> MemorySaveStatus.CREATED;
+            case UPDATED, UPDATED_HELD -> MemorySaveStatus.UPDATED;
+            case ALREADY_KNOWN -> MemorySaveStatus.ALREADY_SAVED;
+            case ARCHIVED_COPY -> MemorySaveStatus.ARCHIVED_COPY;
+            case SUPERSEDED_COPY -> MemorySaveStatus.SUPERSEDED_COPY;
+            case WRONG_TOOL -> MemorySaveStatus.WRONG_TOOL;
+            case NOT_ALLOWED, COLLECTION_NOT_ALLOWED -> MemorySaveStatus.NOT_ALLOWED;
+            case KEY_EXISTS -> MemorySaveStatus.KEY_EXISTS;
+            case KEY_FORGOTTEN -> MemorySaveStatus.KEY_FORGOTTEN;
+            case TARGET_NOT_FOUND -> MemorySaveStatus.TARGET_NOT_FOUND;
+            case SECRET_REFUSED -> MemorySaveStatus.SECRET_REFUSED;
+            case NO_SOURCE -> MemorySaveStatus.NO_SOURCE;
+            case DAILY_LIMIT -> MemorySaveStatus.LIMIT;
+            case ENCRYPTION_UNAVAILABLE -> MemorySaveStatus.UNAVAILABLE;
+            case ARCHIVED, ALREADY_ARCHIVED, RESTORED_KEPT -> throw new IllegalStateException("not a write outcome: " + outcome);
+        };
+    }
+
+
+    private static Map<String, Object> invalid(ToolFailureText failure) {
+        return saveResult(MemorySaveStatus.INVALID_ARGUMENTS, failure(failure));
+    }
+
+
+    /** 쓰기 결과마다의 글과 {@code isError} 다. 저장 여부 줄은 부르는 쪽이 앞에 붙인다. */
+    private static Map<String, Object> writeResult(KnowledgeResult result) {
         return switch (result.outcome()) {
-            case CREATED -> success("지식 문서를 남겼다. 번호는 " + result.memoryId() + " 이다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다."
+            case CREATED -> success("지식 문서를 남겼다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다."
                 + replacedText(result) + (result.assignedKey() == null ? ""
                     : " 다른 영역의 문서도 그 document_key 를 써서 새 문서의 document_key 는 " + result.assignedKey() + " 이다. 이 문서를 가리킬 때 [["
                         + result.assignedKey() + "]] 를 쓴다."));
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
             case UPDATED_HELD -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
-            case ARCHIVED -> success("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
-            case ALREADY_KNOWN -> success("이미 같은 내용이 있다. 새로 남기지 않았다.");
-            case ALREADY_ARCHIVED -> success("이미 보관한 것이다.");
+            case ALREADY_KNOWN -> success("이미 같은 내용이 저장돼 있다. 새로 남기지 않았다.");
+            case ARCHIVED_COPY -> success(McpMemoryRemember.ARCHIVED_COPY);
+            case SUPERSEDED_COPY -> failure(McpMemoryRemember.SUPERSEDED_COPY);
+            case WRONG_TOOL -> failure(ToolFailureText.alternative(
+                "이 번호는 문서가 아니라 기억이다. 고치지 않았다.", "새로 만들지 않고 memory_remember 에 같은 번호를 memory_id 로 주어 고친다"));
+            case NOT_ALLOWED -> failure(McpMemoryRemember.NOT_SAVED);
             case KEY_EXISTS -> result.memoryId() == null
                 ? failure(ToolFailureText.alternative("같은 document_key 의 문서가 이미 있다.", "다른 document_key 로 다시 부른다"))
                 : failure(ToolFailureText.alternative(
@@ -184,32 +223,36 @@ public class McpKnowledgeTools {
             case KEY_FORGOTTEN -> failure(ToolFailureText.alternative(
                 "같은 document_key 의 지식 문서를 사용자가 지웠고 아직 되돌릴 수 있다.", "다른 document_key 로 다시 부른다"));
             case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
-                "고치거나 보관할 지식 문서나 기억을 찾지 못했다.", "memory_search 로 번호를 찾아 다시 부른다"));
+                "고칠 지식 문서를 찾지 못했다. 고치지 않았다.", "memory_search 로 번호를 다시 찾아 그 번호로 고친다"));
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
-            case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
+            case ENCRYPTION_UNAVAILABLE -> failure(ENCRYPTION_UNAVAILABLE);
             case NO_SOURCE -> failure(ToolFailureText.alternative(
                 "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다. 깨진 연결이 있는 문서만 그 memory_id 로 바로 고친다"));
-            case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
-            case RESTORED_KEPT -> success("사람이 되살린 문서라 보관하지 않았다. 그대로 둔다.");
+            case DAILY_LIMIT -> failure(DAILY_LIMIT);
+            case ARCHIVED, ALREADY_ARCHIVED, RESTORED_KEPT -> throw new IllegalStateException("not a write outcome: " + result.outcome());
         };
     }
 
 
-    /** 합치기 결과를 결과 글 끝에 붙인다. 대신하지 못한 번호는 까닭 없이 번호만 알린다. 합치기가 아니면 빈 글이다. */
-    private static String replacedText(KnowledgeResult result) {
-        StringBuilder text = new StringBuilder();
-        if (!result.replaced().isEmpty()) {
-            text.append(" 옛 문서(번호 ").append(joined(result.replaced())).append(")를 합쳐 대신했다.");
-        }
-        if (!result.notReplaced().isEmpty()) {
-            text.append(" 대신하지 못함: ").append(joined(result.notReplaced())).append('.');
-        }
-        return text.toString();
+    /** 보관 결과마다의 글과 {@code isError} 다. 저장 도구가 아니므로 저장 여부 줄이 없다. */
+    private static Map<String, Object> archiveResult(KnowledgeResult result) {
+        return switch (result.outcome()) {
+            case ARCHIVED -> success("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
+            case ALREADY_ARCHIVED -> success("이미 보관한 것이다.");
+            case RESTORED_KEPT -> success("사람이 되살린 문서라 보관하지 않았다. 그대로 둔다.");
+            case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
+                "보관할 지식 문서나 기억을 찾지 못했다.", "memory_search 로 번호를 찾아 다시 부른다"));
+            case ENCRYPTION_UNAVAILABLE -> failure(ENCRYPTION_UNAVAILABLE);
+            case DAILY_LIMIT -> failure(DAILY_LIMIT);
+            default -> throw new IllegalStateException("not an archive outcome: " + result.outcome());
+        };
     }
 
 
-    private static String joined(List<Long> ids) {
-        return String.join(", ", ids.stream().map(String::valueOf).toList());
+    /** 합치기 결과를 결과 글 끝에 붙인다. 대신하지 못한 번호는 첫 줄의 {@code not_replaced} 가 알린다. 합치기가 아니면 빈 글이다. */
+    private static String replacedText(KnowledgeResult result) {
+        return result.replaced().isEmpty() ? ""
+            : " 옛 문서(번호 " + String.join(", ", result.replaced().stream().map(String::valueOf).toList()) + ")를 합쳐 대신했다.";
     }
 
 
