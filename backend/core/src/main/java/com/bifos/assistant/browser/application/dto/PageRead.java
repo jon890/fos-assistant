@@ -42,7 +42,7 @@ public record PageRead(
     public static final String CLICK_KIND = "click_kind";
     /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
     public static final String CLICK_KEY = "click_key";
-    /** 다른 화면으로 가는 링크의 주소다. 번호와 이름이 같은 링크의 주소가 읽은 때와 달라졌는지만 본다. 모델에는 주지 않는다. */
+    /** 다른 화면으로 가는 링크의 주소다. 번호와 이름이 같은 링크의 주소가 읽은 때와 달라졌는지 보고, 비서에게 줄 주소를 만드는 데 쓴다. 이 값 그대로는 모델에 주지 않는다. */
     public static final String DESTINATION = "destination";
     /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
     public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",

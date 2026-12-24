@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.PageLinks;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -365,6 +366,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
+        PageLinks.putScreen(body, screen);
         if (DUE_ONLY.equals(read.paymentRule())) {
             body.put("message", dueScreenMessage(caller));
         } else if (read.paymentScreen()) {
@@ -396,10 +398,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
         }
         var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
-        body.put("elements", read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields));
+        List<String> found = find == null ? List.of() : read.refsNamed(find);
+        PageLinks links = PageLinks.of(screen, read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields), found);
+        body.put("elements", links.elements());
         body.put("elements_truncated", read.elementsTruncated());
+        if (links.truncated()) {
+            body.put("links_truncated", true);
+        }
         if (find != null) {
-            body.put("found", read.refsNamed(find));
+            body.put("found", found);
         }
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));
@@ -909,6 +916,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             purchase.visited(caller, opened.get().id(), arrivedSite);
             frame(caller, root, opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));
+            PageLinks.putAddress(body, arrived);
             siteTerms.forHost(caller, arrivedSite).ifPresent(terms -> body.put("site_terms", terms));
             if (started.restarted()) {
                 body.put("browser_restarted", resources.text(BrowserToolText.NOTICE_RESTARTED));

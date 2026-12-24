@@ -566,6 +566,42 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 주문 번호가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
+    void givesCleanedLinksWithoutLoggingOriginals() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"머그컵","elements":[
+            {"ref":"e1","kind":"link","label":"가상 머그컵","href":"https://shop.example.com/products/123?trackValue=raw91"},
+            {"ref":"e2","kind":"link","label":"재설정","href":"https://shop.example.com/reset?token=raw92"},
+            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93"}]}}}""";
+        Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant");
+        Level before = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            JsonNode read = call("browser_page_read", json.createObjectNode());
+
+            assertThat(isError(read)).as(text(read)).isFalse();
+            JsonNode elements = json.readTree(text(read)).path("elements");
+            assertThat(elements.get(0).path("url").asString()).isEqualTo("https://shop.example.com/products/123");
+            assertThat(elements.get(1).path("url_withheld").asBoolean()).isTrue();
+            assertThat(elements.get(2).path("url_withheld").asBoolean()).isTrue();
+            assertThat(text(read)).doesNotContain("raw91", "raw92", "raw93");
+            assertThat(appender.list).allSatisfy(event -> assertThat(event.getFormattedMessage() + event.getKeyValuePairs() + event.getMDCPropertyMap())
+                .doesNotContain("raw91", "raw92", "raw93"));
+        } finally {
+            logger.setLevel(before);
+            logger.detachAppender(appender);
+        }
+        // 실행 기록은 읽기와 열기의 인자와 결과를 버리고 사이트 이름만 남긴다
+        assertThat(WithheldToolContent.browser("browser_page_read")).isTrue();
+        assertThat(WithheldToolContent.browser("browser_page_open")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("로그인 중 2단계 인증번호 화면을 누르려 하면 본인 인증 넘기기가 아니라 로그인 카드로 가라고 안내하고, 로그인 화면이 아닌 인증 화면만 본인 인증 넘기기로 안내한다")
     void loginCodeScreenGoesToLoginCard() throws Exception {
         turnOn(dad);

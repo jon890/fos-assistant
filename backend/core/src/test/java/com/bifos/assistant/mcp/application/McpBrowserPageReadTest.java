@@ -914,6 +914,29 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("읽기와 열기는 정리한 주소만 돌려주고, 주지 못한 주소는 표시하며 원래 주소의 값을 남기지 않는다")
+    void returnsCleanedAddresses() {
+        String product = "https://shop.example.com/products/123";
+        String arrived = product + "?utm_source=mail&memberName=hong";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "상품", "", false, List.of(
+            Map.of("ref", "e1", "kind", "link", "label", "다른 상품", PageRead.DESTINATION, "https://shop.example.com/products/456?ref=raw91"),
+            Map.of("ref", "e2", "kind", "link", "label", "비밀번호 재설정", PageRead.DESTINATION, "https://shop.example.com/reset?token=raw92")), false, "S1");
+        screenOn(new ScreenRead("A1", read, null, arrived, "1"));
+        when(tabs.open(eq(7L), any(), eq(arrived), anyBoolean(), any()))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", arrived), PageDialogs.NONE)));
+
+        var page = JsonMapper.builder().build().readTree(text(tools.read(caller, "A1")));
+        var opened = JsonMapper.builder().build().readTree(text(tools.open(caller, arrived)));
+
+        assertThat(page.path("url").asString()).isEqualTo(product);
+        assertThat(page.path("elements").get(0).path("url").asString()).isEqualTo("https://shop.example.com/products/456");
+        assertThat(page.path("elements").get(1).path("url_withheld").asBoolean()).isTrue();
+        assertThat(opened.path("url").asString()).isEqualTo(product);
+        assertThat(page.toString() + opened).doesNotContain("raw91", "raw92", "hong", "utm_source", "destination");
+    }
+
+
+    @Test
     @DisplayName("원인 불명 접속 실패는 주소 수정이나 검색을 한 번 안내하고 같은 주소를 다시 열지 않는다")
     void offersAlternativeAddressOnce() {
         String url = "https://shop.example.com/";
