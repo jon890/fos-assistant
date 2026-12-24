@@ -272,7 +272,7 @@ flowchart TD
 | REQ7 | 서버 단위 테스트: 자르기(40자, 41자, 줄바꿈, 서식 문자, 빈 글), 봉인과 풀기, 본문 지우기, `requestLogin` 경로마다의 글(새 줄, 같은 실행과 탭, 다른 실행이 다시 쓰는 카드). `McpBrowserTabToolsTest`: `message` 가 있는 호출과 없는 호출이 모두 통과하고 다른 인자와 문자열이 아닌 `message` 는 거절. `HandoffViewSites` 단위 테스트: CDP 실패와 꺼진 브라우저에서 null. `ConnectorHandoffEndpointTest`: 응답의 `guide` 와 Control Plane 넘기기의 `siteName`, 읽기 트랜잭션 밖에서 탭 주소를 읽는지. `BrowserScreenTabs` 단위 테스트: `site`. 계약 테스트는 지금 계약 검사가 본다. 웹 브라우저 테스트: "비서의 안내", 두 줄 자르기, 넘기기 종류와 사이트, `site` 가 null 일 때 "주소를 확인할 수 없어요", `guide` 가 없을 때 정해 둔 글. 품질 묶음 `in-chat-login` 에 비서가 로그인 알림에 안내 글을 쓰는지 보는 문항을 더한다 |
 | REQ8 | `browser-card.spec.ts`: 보기 화면의 한 줄과 "닫기", "직접 할게요", 가져간 뒤 "돌려주기" 와 모바일 그림 단추, 화면 누름의 확인 줄, Esc 는 묻지 않고 닫는다 |
 | REQ9 | 브라우저 테스트: 설정 묶음과 연결 화면 머리에 "내 브라우저" 가 없고 `/browser?tab=x` 가 `/connections#browser` 로 간다 |
-| REQ10 | 브라우저 테스트(`connections` 화면): 칸에 스위치와 로그아웃만 있고 확인 뒤 지우기 요청이 간다. 서버 단위 테스트: 꺼 둔 때의 알림 줄 글과 비서 도구 거절의 `link`. 웹 단위 테스트: 옛 끝맺음과 새 끝맺음의 링크 |
+| REQ10 | 브라우저 테스트(`connections` 화면): 칸에 스위치와 로그아웃만 있고 확인 뒤 지우기 요청이 간다. 서버 단위 테스트: 꺼 둔 때의 알림 줄 글과 비서 도구 거절의 `link`. 웹 단위 테스트: 줄 끝맺음의 링크 |
 | REQ11 | 단위 테스트: `stageLine` 의 정해 둔 글 표 전부와 사이트 이름이 없을 때. 브라우저 테스트: 로그인 화면의 한 줄이 카드 제목과 같다 |
 
 plan 이 볼 항목(재검 verify 의 비차단 지적):
