@@ -539,6 +539,19 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 그 선택의 후보가 있는 사이트(등록 도메인)다. 카드가 없거나 열지 못하거나 등록 도메인을 정하지 못하면 빈 값이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> site(Long userId, UUID id) {
+        try {
+            return offers.findByPublicIdAndUserIdForUpdate(id, userId)
+                .flatMap(row -> LoginSites.urlSite(cards.listing(row).candidate(cards.read(row).selection().candidateId()).url()));
+        } catch (RuntimeException ex) {
+            log.warn("purchase site skipped kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
     /** 고른 후보의 사이트에 이른 단계를 남긴다. 등록 도메인을 정하지 못하면 남기지 않는다. */
     private void reached(Long userId, Listing listing, LastChoice choice, PurchaseStage stage) {
         LoginSites.urlSite(listing.candidate(choice.selection().candidateId()).url()).ifPresent(site -> reach.reach(userId, site, stage));

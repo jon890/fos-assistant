@@ -100,11 +100,15 @@ class ChoicePaymentTest {
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), flow.choice().current().offerId(), 5, NOW.plusSeconds(50),
             "컵", "가게", List.of("색 흰색"), 1, 2000, "카드 •••• 1234", "집", 19400, 17400);
         var retry = flow.withPhase(PaymentPhase.REOPENING).sendingAgain(attempt);
-        var expected = PaymentOrderMatch.expected(retry, List.of(), ZoneOffset.UTC);
+        var expected = PaymentOrderMatch.expected(retry, List.of(), PaymentSites.NONE, ZoneOffset.UTC);
         assertThat(expected).containsEntry("kind", "LAST_CHOICE").containsEntry("since", "2026-12-14T04:00Z");
         assertThat(expected.get("orders")).isEqualTo(List.of(
             Map.of("order", 1, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 18900L, "chargeKrw", 16900L, "sentAt", "2026-12-14T04:00Z"),
             Map.of("order", 2, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 19400L, "chargeKrw", 17400L, "sentAt", "2026-12-14T04:00:50Z")));
+        var withSites = PaymentOrderMatch.expected(retry, List.of(), new PaymentSites(List.of("example.com", ""), Set.of("example.net")), ZoneOffset.UTC);
+        assertThat((List<?>)withSites.get("orders")).as("정한 사이트만 시도에 담는다").extracting(order -> ((Map<?, ?>)order).get("site"))
+            .containsExactly("example.com", null);
+        assertThat(withSites.keySet()).as("읽은 사이트는 판정에 주지 않는다").isEqualTo(expected.keySet());
         assertThat(retry.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(Source.ORDERS, Source.PAYMENTS),
             PaymentEntry.RESUME, NOW, false)).retried()).isTrue();
     }
