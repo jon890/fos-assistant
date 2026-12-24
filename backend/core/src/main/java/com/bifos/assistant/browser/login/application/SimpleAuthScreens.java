@@ -233,8 +233,8 @@ public class SimpleAuthScreens {
 
     /**
      * 인증 창에서 앱을 누르고 칸에 넣은 뒤 요청 단추를 누른다({@code login.auth}). 서비스가 앱을 누른 뒤 새로 그린 화면에서 칸, 선택지와 단추를 서명으로 다시
-     * 찾고 넣기 경계를 지날 때만 넣는다. 하나라도 어긋나면 넣은 칸을 비우고 빈 값을 돌려준다. 넣고 누르는 동안 원격 화면의 사람 입력을 버린다. 응답을 잃으면
-     * 요청했는지 모르므로 다시 보내지 않고 {@code unsure} 로 돌려준다.
+     * 찾고 넣기 경계를 지날 때만 넣는다. 하나라도 어긋나면 넣은 칸을 비우고 빈 값을 돌려준다. 넣고 누르는 동안 원격 화면의 사람 입력을 버린다. 응답을 잃거나 시간을
+     * 넘기면 요청했는지 모르므로 다시 보내지 않고 {@code unsure} 로 돌려준다.
      *
      * @param app 누를 인증 앱의 화면 이름
      * @param values 화면이 묻는 칸의 값. 여기서 지우지 않는다
@@ -297,7 +297,8 @@ public class SimpleAuthScreens {
                 anchor.get().frameId(), false));
         } catch (BrowserLoginLink.Refused refused) {
             log.info("simple auth request refused code={}", refused.code());
-            return Optional.empty();
+            // 시간 초과는 누른 뒤일 수 있다. 다시 요청하지 않게 모름으로 둔다
+            return "timeout".equals(refused.code()) ? Optional.of(unsure(screen, anchor.get().frameId())) : Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("simple auth reply lost cause={}", FailureCause.trace(ex));
             return Optional.of(unsure(screen, anchor.get().frameId()));

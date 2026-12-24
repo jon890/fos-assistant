@@ -508,12 +508,28 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("서비스가 시간 초과로 답하면 이미 눌렀을 수 있으므로 보냈는지 모름으로 남기고 다시 보내지 않는다")
+    void keepsUnsureWhenServiceTimesOut() {
+        SimpleAuthPlan plan = plan();
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new BrowserLoginLink.Refused("timeout");
+            }
+            return answer(action, request);
+        };
+
+        assertThat(screens.request(OWNER, tab(), plan, "가짜톡", values())).contains(new SimpleAuthRequested(origin, PAGE, "F1", true));
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("서비스가 누르기 전에 거절했으면 보내지 못한 것으로 본다")
     void isNotSentWhenServiceRefuses() {
         SimpleAuthPlan plan = plan();
         service.handler = (action, request) -> {
             if (action == BrowserLoginLink.Action.AUTH) {
-                throw new BrowserLoginLink.Refused("page_changed");
+                throw new BrowserLoginLink.Refused("login_failed");
             }
             return answer(action, request);
         };
