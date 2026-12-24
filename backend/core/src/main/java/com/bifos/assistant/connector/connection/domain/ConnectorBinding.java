@@ -106,13 +106,13 @@ public class ConnectorBinding extends CreatedAtEntity {
     @Column(name = "cycle_at")
     private Instant cycleAt;
 
-    /** 자동 반영이 실패한 시각이다. 자동 경로가 다시 집지 않고, {@code READY} 나 사람이 시작한 설치가 비운다. */
+    /** 자동 반영이 실패한 시각이다. 자동 경로가 다시 집지 않고, {@code READY}, 사람이 시작한 설치, 성공한 자동 설치가 비운다. */
     @Column(name = "apply_failed_at")
     private Instant applyFailedAt;
 
     /**
      * 자동 대기가 시작된 시각이다(ADR-20261204 / connector-apply). 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. 관리자 알림의
-     * 24시간을 여기서 센다. {@code READY} 와 사람이 시작한 설치가 비운다.
+     * 24시간을 여기서 센다. {@code READY} 와 사람이 시작한 설치, 실패 뒤에 성공한 자동 설치가 비운다.
      */
     @Column(name = "waiting_since")
     private Instant waitingSince;
@@ -332,7 +332,7 @@ public class ConnectorBinding extends CreatedAtEntity {
 
 
     /**
-     * 사람이 시작한 설치가 실패한 바인딩을 다시 잇는다. 실패 표시를 비우고, 실패한 {@code IDLE_WAIT} 면 기다림 상한을 지금부터 다시 센다.
+     * 사람이 시작한 설치나 성공한 자동 설치가 실패한 바인딩을 다시 잇는다. 실패 표시를 비우고, 실패한 {@code IDLE_WAIT} 면 기다림 상한을 지금부터 다시 센다.
      * 옛 시각이 남으면 다음 주기가 상한이 지났다고 보고 주인이 대화 중이어도 바로 끈다.
      *
      * <p>대기 시각과 알림 기록도 비운다. 새 반영이 시작됐으므로 그 결과가 다시 대기면 24시간을 처음부터 센다(스펙 DECISION17).
@@ -352,6 +352,16 @@ public class ConnectorBinding extends CreatedAtEntity {
      */
     public boolean installInFlight(Instant now) {
         return this.installAttemptId != null && this.updatedAt.isAfter(now.minus(INSTALL_IN_FLIGHT));
+    }
+
+
+    /**
+     * 첫 설치 호출이 실패해 아무도 이어 보내지 않는 바인딩인가. 켜려는 의도가 돌아오지 않았고 재시작, 껐다 켜기, 반영 예정 가운데 기다리는 것이
+     * 없다. 기본 비서의 바인딩은 붙이기 예약({@code ConnectionAttachments})이 다시 보낸다.
+     */
+    public boolean installStalled(Instant now) {
+        return this.status == BindingStatus.PENDING && !this.desiredEnabled && !this.restartRequired && this.cyclePhase == null
+            && this.applyDueAt == null && !installInFlight(now);
     }
 
 

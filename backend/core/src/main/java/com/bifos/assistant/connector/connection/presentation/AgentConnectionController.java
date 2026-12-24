@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.presentation;
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.shared.contract.common.AgentConnectionResponse;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AgentConnectionController {
     private final ConnectorBindingService bindings;
+    private final ConnectionAttachments attachments;
     private final PrimaryAgents primaryAgents;
     private final CurrentUserProvider currentUser;
 
@@ -44,12 +46,12 @@ public class AgentConnectionController {
     }
 
 
-    /** 이미 붙어 있으면 지금 상태를 돌려준다. 붙인 바인딩은 관리자 반영 완료 전까지 재시작 대기다. 기본 비서에는 붙이지 않는다. */
+    /** 이미 붙어 있으면 지금 상태를 돌려준다. 붙인 바인딩은 관리자 반영 완료 전까지 재시작 대기다. 기본 비서에는 서버가 저절로 붙이므로 여기서 붙이지 않는다. */
     @PutMapping("/{code}/connections/{connectorId}")
     public AgentConnectionResponse bind(@PathVariable String code, @PathVariable String connectorId) {
         CurrentUser user = currentUser.require();
         if (isPrimary(user, code)) {
-            throw new ApiException(ErrorCode.PRIMARY_AGENT_NO_CONNECTIONS, "connections are attached to specialist agents only");
+            throw new ApiException(ErrorCode.PRIMARY_AGENT_NO_CONNECTIONS, "connections are attached to the primary agent automatically");
         }
         return ConnectionDtos.agentConnectionResponse(bindings.bind(user, code, connectorId));
     }
@@ -58,13 +60,18 @@ public class AgentConnectionController {
     @DeleteMapping("/{code}/connections/{connectorId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unbind(@PathVariable String code, @PathVariable String connectorId) {
-        bindings.unbind(currentUser.require(), code, connectorId);
+        CurrentUser user = currentUser.require();
+        if (isPrimary(user, code) && attachments.keptOnPrimary(connectorId)) {
+            throw new ApiException(ErrorCode.PRIMARY_AGENT_NO_CONNECTIONS, "disconnect the connection to stop using it");
+        }
+        bindings.unbind(user, code, connectorId);
     }
 
 
     /**
-     * 기본 비서에는 화면에서 연결을 붙이지 않는다(docs/features/chat/assistant-hub/spec.md 의 REQ9, DECISION7). {@code bind} 자체는 막지 않는다.
-     * 전문 에이전트 만들기가 실패해 비서에서 뗀 연결을 되돌려 붙일 때 쓰기 때문이다. 떼기는 막지 않는다.
+     * 기본 비서에는 화면에서 연결을 붙이거나 떼지 않는다. 연결하면 서버가 저절로 붙이고, 떼도 다음 주기에 다시 붙기 때문이다
+     * (docs/features/connectors/primary-connections/spec.md 의 REQ4). 독립 기능 플러그인이 비서에 붙은 옛 연결만 뗄 수 있다. {@code bind} 와
+     * {@code unbind} 자체는 막지 않는다. 저절로 붙이는 길과 평가 준비가 쓴다.
      */
     private boolean isPrimary(CurrentUser user, String code) {
         return primaryAgents.of(user).map(Agent::code).filter(code::equals).isPresent();
