@@ -6,15 +6,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -421,5 +425,50 @@ class LoginPagesTest {
     private static LoginScreenDigest screen(String url, String text) {
         return new LoginScreenDigest(url, "제목", 1, List.of(new LoginScreenDigest.Text(0, text)),
             List.of(new LoginScreenDigest.Element(1, "button", "", "", "확인")), List.of());
+    }
+
+
+    @Test
+    @DisplayName("방금 카드 로그인의 끝을 본 화면은 탭을 새로 열어도 다시 판단하지 않고, 글이 바뀌었거나 다른 사이트거나 2분이 지나면 판단한다")
+    void justEndedScreenIsNotJudgedAgain() {
+        LoginScreens real = spy(new LoginScreens(mock(BrowserLoginDriver.class), mock(LoginReads.class), mock(BrowserLoginLink.class), mock(BrowserLoginHold.class)));
+        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, new LoginJudge(judge.port), clock);
+        LoginScreenDigest ended = screen("https://www.example.com/", "내 정보");
+        LoginScreenDigest reopened = new LoginScreenDigest(ended.url(), ended.title(), ended.timeOrigin() + 5000, ended.texts(), ended.elements(), ended.frames(),
+            ended.inner());
+        judge.answer.set("{\"login\": false}");
+        real.ended(USER, ended, clock.instant());
+
+        doReturn(Optional.of(reopened)).when(real).digest(USER, "T1", List.of());
+        assertThat(after.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(judge.runs).as("같은 화면").isEmpty();
+
+        doReturn(Optional.of(screen("https://www.example.com/", "로그인"))).when(real).digest(USER, "T1", List.of());
+        after.screen(USER, ORIGIN, ROOT, "T1", true);
+        assertThat(judge.runs).as("글이 바뀐 화면").hasSize(1);
+
+        doReturn(Optional.of(screen("https://shop.example.org/", "내 정보"))).when(real).digest(USER, "T1", List.of());
+        after.screen(USER, ORIGIN, ROOT, "T1", true);
+        assertThat(judge.runs).as("다른 사이트").hasSize(2);
+
+        clock.advance(LoginScreens.ENDED_FOR);
+        doReturn(Optional.of(reopened)).when(real).digest(USER, "T1", List.of());
+        after.screen(USER, ORIGIN, ROOT, "T1", true);
+        assertThat(judge.runs).as("2분이 지난 화면").hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("방금 끝을 봤다고 한 화면이라도 비서가 로그인이 필요하다고 직접 알리면 끝 판단이 틀렸을 수 있어 다시 판단한다")
+    void requestedLoginIsJudgedEvenRightAfterTheEnd() {
+        LoginScreens real = spy(new LoginScreens(mock(BrowserLoginDriver.class), mock(LoginReads.class), mock(BrowserLoginLink.class), mock(BrowserLoginHold.class)));
+        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, new LoginJudge(judge.port), clock);
+        LoginScreenDigest ended = screen("https://www.example.com/", "로그인");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
+        real.ended(USER, ended, clock.instant());
+        doReturn(Optional.of(ended)).when(real).digest(USER, "T1", List.of());
+
+        assertThat(after.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(judge.runs).hasSize(1);
     }
 }

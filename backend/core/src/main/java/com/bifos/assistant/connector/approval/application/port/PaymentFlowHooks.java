@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * 승인, 주문서, 넘기기가 결제 묶음 전이를 부르는 포트다. 상태 전이 메서드는 사용자와 결제 묶음을 잠근 트랜잭션 안에서 부른다. 읽기 전용
- * {@link #cardOutcomes} 는 잠금 없이 읽는다. {@link #finished} 는 사용자 잠금과 트랜잭션을 직접 잡으므로 트랜잭션 밖에서 부른다. 구현은 맨 위
+ * {@link #cardOutcomes} 는 잠금 없이 읽는다. {@link #finished} 와 {@link #givenBack} 은 사용자 잠금과 트랜잭션을 직접 잡으므로 트랜잭션 밖에서 부른다. 구현은 맨 위
  * 하위 기능 {@code connector.payment} 의 {@code PaymentFlows} 이다 (docs/features/connectors/payment-handoff/design.md 의 DECISION37).
  */
 public interface PaymentFlowHooks {
@@ -30,6 +30,13 @@ public interface PaymentFlowHooks {
      * @param done 사람이 "끝냈어요" 를 눌렀으면 참, "못 했어요" 면 거짓
      */
     FinishResult finished(ConnectorAction handoff, boolean done);
+
+
+    /**
+     * 결제 넘기기가 열린 동안 사람이 브라우저를 돌려줬다. 사람이 응답한 것으로 닫고 주문 내역만 읽는다. 돌려주기에는 돈이 오가는 동작이 없으므로 화면을 판단해 확정
+     * 단추를 누르지 않고, 사람이 직접 결제했을 수 있으므로 주문서도 그만둔 것으로 끝내지 않는다(docs/features/browser/browser-lock/design.md 의 DECISION19).
+     */
+    FinishResult givenBack(ConnectorAction handoff);
 
 
     /**

@@ -104,9 +104,9 @@ const SANDBOX_REASONS = [
 export function startReady(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
-  applyFailed?: boolean;
-  removed?: boolean;
-  skippedSkills?: readonly SkippedSkill[];
+  applyFailed: boolean;
+  removed: boolean;
+  skippedSkills: readonly SkippedSkill[];
 }): boolean {
   if (
     view.status !== "READY" ||
@@ -115,7 +115,7 @@ export function startReady(view: {
     view.removed
   )
     return false;
-  return !(view.skippedSkills ?? []).some((skipped) =>
+  return !view.skippedSkills.some((skipped) =>
     skipped.reasons.some((reason) => SANDBOX_REASONS.includes(reason)),
   );
 }

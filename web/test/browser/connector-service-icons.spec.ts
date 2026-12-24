@@ -22,6 +22,7 @@ for (const theme of ["light", "dark"] as const) {
             description: manifest.description,
             icon: `data:${mediaType};base64,${icon.toString("base64")}`,
             link: manifest.link,
+            tier: "experimental",
             readmeUrl: manifest.readme_url,
             linkKind: manifest.link_kind ?? "service",
             myStatus: "DISCONNECTED",

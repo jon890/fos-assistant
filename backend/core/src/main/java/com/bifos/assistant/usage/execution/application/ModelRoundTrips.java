@@ -104,7 +104,7 @@ public class ModelRoundTrips {
             }
             sequences.add(row.modelCallSequence());
             calls.add(new ModelRoundTrip(row.modelTurnKey(), row.modelCallSequence(), row.occurredAt(), row.durationMs(),
-                row.inputTokens(), row.outputTokens(), row.cacheReadTokens(), row.receivedAt()));
+                row.inputTokens(), row.outputTokens(), row.cacheReadTokens(), row.modelCallExtras(), row.receivedAt()));
         }
 
 

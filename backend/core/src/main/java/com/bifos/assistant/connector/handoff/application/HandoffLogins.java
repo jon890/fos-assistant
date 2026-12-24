@@ -1,21 +1,21 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
+import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
-import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
@@ -32,9 +32,17 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -77,11 +85,17 @@ public class HandoffLogins implements LoginCardSignals {
     private final TransactionTemplate transactions;
     private final BackgroundTasks tasks;
     private final HandoffLoginDisplays displays;
+    /** 원격 화면의 「다 했어요」 가 도는 자리다. */
+    private final LoginFinishes finishes = new LoginFinishes();
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState view(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
+        if (finishes.running(handoffId)) {
+            // 「다 했어요」 를 처리하는 중이다. 잠금을 겨루지 않고 확인하는 중을 보인다
+            return logins.finishing(user.id(), handoffId);
+        }
         if (relogins.running(handoffId)) {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
@@ -316,10 +330,43 @@ public class HandoffLogins implements LoginCardSignals {
     }
 
 
-    /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    /**
+     * 사람이 원격 화면에서 로그인을 마쳤다. 넘기기마다 한 번만 처리하고, 처리하는 동안 다시 누르면 같은 답을 기다린다. {@link LoginFinishes#WAIT} 안에 끝나지
+     * 않으면 거절하지 않고 확인하는 중({@code WORKING})을 돌려주며, 뒤에 끝을 보면 접힌 카드의 끝처럼 넘기기를 닫아 맡긴 일을 이어 간다. 대화가 주인의 것인지는
+     * 부르는 쪽이 이미 확인했다.
+     */
     public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
+        return done(user, conversationId, handoffId, LoginFinishes.WAIT);
+    }
+
+
+    LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId, Duration wait) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return card(user, handoffId, opened, () -> logins.done(user.id(), handoffId));
+        return finishes.join(tasks, handoffId, wait, () -> card(user, handoffId, opened, () -> logins.done(user.id(), handoffId)),
+            () -> logins.markNotDone(user.id(), handoffId), (state, failure) -> lateDone(handoffId, user.id(), state, failure)).orElseGet(() -> logins.finishing(user.id(), handoffId));
+    }
+
+
+    /**
+     * 기다리다 돌아간 요청이 있는 「다 했어요」 의 확인이 끝났다. 로그인이 끝났으면 접힌 카드의 끝처럼 넘기기를 닫고, 끝나지 않았거나 확인이 실패했으면 다시 펼친
+     * 카드로 알린다. 웹은 원격 화면을 이미 접었고 사람이 대화를 떠났을 수 있다.
+     *
+     * @param state 확인의 답. 실패했으면 null 이다
+     * @param failure 확인이 던진 것. 끝까지 돌았으면 null 이다
+     */
+    private void lateDone(UUID handoffId, Long userId, LoginCardState state, Throwable failure) {
+        try {
+            if (failure != null) {
+                log.warn("login card done failed late kind={}", failure instanceof ApiException api ? api.code() : failure.getClass().getSimpleName());
+                reopened(handoffId, userId, new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), null, null));
+            } else if (LoginFinishes.ended(state)) {
+                finished(handoffId, userId);
+            } else {
+                reopened(handoffId, userId, state);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("login card late done notice failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -396,5 +443,110 @@ public class HandoffLogins implements LoginCardSignals {
 
     private static ApiException notFound() {
         return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
+    }
+
+
+    /**
+     * 원격 화면의 「다 했어요」 를 넘기기마다 하나만 돌리는 자리다(docs/features/browser/in-chat-login/design.md 의 「다 했어요를 한 번만 처리한다」). 마침은
+     * 요청 밖에서 돌고, 도는 동안 다시 누른 요청은 새로 시작하지 않고 같은 답을 기다린다. 기다리는 상한을 넘긴 요청은 빈 값을 받고, 마침이 끝나거나
+     * 실패하면 {@code late} 가 그 결과를 받는다.
+     */
+    private static final class LoginFinishes {
+
+        /** 한 요청이 마침을 기다리는 상한이다. 보통 판단(6초에서 10초)은 이 안에 끝나고, 넘으면 카드가 확인하는 중을 보인다. */
+        static final Duration WAIT = Duration.ofSeconds(15);
+
+        private final Map<UUID, Finish> running = new ConcurrentHashMap<>();
+
+
+        /** 도는 마침 하나다. {@code late} 는 기다리다 돌아간 요청이 있는지다. */
+        private record Finish(CompletableFuture<LoginCardState> answer, AtomicBoolean late) {
+        }
+
+
+        /** 그 넘기기의 마침이 도는가. */
+        boolean running(UUID key) {
+            return running.containsKey(key);
+        }
+
+
+        /**
+         * 그 넘기기의 마침을 시작하거나 이미 도는 마침에 붙어 답을 기다린다. 마침이 던진 예외는 그대로 던진다.
+         *
+         * @param unfinished 기다리다 돌아간 요청이 있고 로그인이 끝나지 않았거나 마침이 실패했을 때, 다음 카드 읽기가 마침이 끝난 것을 보기 전에 부른다
+         * @param late 기다리다 돌아간 요청이 있을 때 끝난 답이나 던진 것을 받는다
+         * @return 마침의 답. {@code wait} 안에 끝나지 않았으면 빈 값이고 마침은 계속 돈다
+         */
+        Optional<LoginCardState> join(BackgroundTasks tasks, UUID key, Duration wait, Supplier<LoginCardState> work, Runnable unfinished,
+            BiConsumer<LoginCardState, Throwable> late) {
+            Finish mine = new Finish(new CompletableFuture<>(), new AtomicBoolean());
+            Finish shared = running.putIfAbsent(key, mine);
+            if (shared == null) {
+                shared = mine;
+                try {
+                    tasks.start("login-card-done", () -> run(key, mine, work, unfinished, late));
+                } catch (RuntimeException ex) {
+                    running.remove(key, mine);
+                    mine.answer().completeExceptionally(ex);
+                }
+            }
+            return await(shared, wait);
+        }
+
+
+        /** 로그인이 끝난 답인가. 값을 다시 넣어 달라는 끝은 사람이 카드에서 저장하거나 그만둬야 닫으므로 아니다. */
+        static boolean ended(LoginCardState state) {
+            return state.step() == LoginStep.DONE && !"reenter".equals(state.notice());
+        }
+
+
+        private void run(UUID key, Finish finish, Supplier<LoginCardState> work, Runnable unfinished, BiConsumer<LoginCardState, Throwable> late) {
+            LoginCardState state = null;
+            Throwable failure = null;
+            try {
+                state = work.get();
+            } catch (RuntimeException | Error ex) {
+                failure = ex;
+            }
+            // 끝이 아니라는 표시는 자리를 비우기 전에 남긴다. 비운 뒤에 남기면 그 사이의 카드 읽기가 안내 없는 카드를 보인다
+            boolean open = failure != null || state.step() != LoginStep.DONE;
+            boolean marked = open && finish.late().get();
+            if (marked) {
+                unfinished.run();
+            }
+            // 답을 채우기 전에 자리를 비운다. 답을 받은 웹의 다음 읽기가 확인하는 중을 다시 받지 않게 한다
+            running.remove(key, finish);
+            if (failure != null) {
+                finish.answer().completeExceptionally(failure);
+            } else {
+                finish.answer().complete(state);
+            }
+            if (finish.late().get()) {
+                if (open && !marked) {
+                    unfinished.run();
+                }
+                late.accept(state, failure);
+            }
+        }
+
+
+        private static Optional<LoginCardState> await(Finish finish, Duration wait) {
+            try {
+                return Optional.of(finish.answer().get(wait.toMillis(), TimeUnit.MILLISECONDS));
+            } catch (TimeoutException ex) {
+                finish.late().set(true);
+                // 표시를 남기기 직전에 끝났으면 마침이 표시를 못 봤을 수 있다. 이미 있는 답은 이 요청이 받는다
+                return finish.answer().isDone() ? await(finish, Duration.ZERO) : Optional.empty();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                finish.late().set(true);
+                return Optional.empty();
+            } catch (ExecutionException ex) {
+                if (ex.getCause() instanceof RuntimeException failure) {
+                    throw failure;
+                }
+                throw new IllegalStateException("login finish failed", ex.getCause());
+            }
+        }
     }
 }

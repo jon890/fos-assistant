@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.workloop.application;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
@@ -64,6 +65,7 @@ public class SiteChanges {
     private final AppUserRepository users;
     private final AgentExecutionRepository executions;
     private final ConversationAccess conversations;
+    private final CardPlaceMessages places;
     private final ConversationEntry entry;
     private final ObjectProvider<WorkLoopLoginRequests> requests;
     private final TransactionTemplate transactions;
@@ -102,7 +104,7 @@ public class SiteChanges {
     @Transactional(readOnly = true)
     public List<SiteChangeView> list(CurrentUser user, Long conversationId) {
         entry.requireWritable(user, conversationId);
-        return cards.cards(user.id(), conversationId).stream().map(this::view).toList();
+        return views(cards.cards(user.id(), conversationId));
     }
 
 
@@ -114,7 +116,7 @@ public class SiteChanges {
         if ("PENDING".equals(result.loginDispatch())) {
             dispatch(result);
         }
-        return view(actions.findByPublicId(cardId).orElseThrow(SiteChanges::changed));
+        return views(List.of(actions.findByPublicId(cardId).orElseThrow(SiteChanges::changed))).getFirst();
     }
 
 
@@ -242,9 +244,13 @@ public class SiteChanges {
     }
 
 
-    private SiteChangeView view(ConnectorAction card) {
-        Long rootId = executions.findById(card.originExecutionId()).filter(run -> card.userId().equals(run.userId()))
-            .map(AgentExecution::treeRootId).orElse(card.originExecutionId());
+    private List<SiteChangeView> views(List<ConnectorAction> found) {
+        var answers = places.answersOrOriginsOf(found, ConnectorAction::originExecutionId);
+        return found.stream().map(card -> view(card, answers.get(card.originExecutionId()))).toList();
+    }
+
+
+    private SiteChangeView view(ConnectorAction card, Long answerExecutionId) {
         var plan = plan(card);
         var answer = card.decidedAt() == null ? null : JSON.readValue(card.resultText(), SiteChangeAnswer.class);
         String state = state(answer, card.expiresAt(), clock.instant());
@@ -254,7 +260,7 @@ public class SiteChanges {
             default -> "RETRY_REQUEST".equals(card.loginDispatch()) ? "대화에서 로그인을 다시 요청해 주세요" : null;
         };
         return new SiteChangeView(card.publicId(), plan.site(), plan.targets().stream().map(SiteChangeTarget::name).toList(), state,
-            answer == null ? null : answer.choice(), card.expiresAt(), rootId, answer == null ? null : answer.replacementId(), message);
+            answer == null ? null : answer.choice(), card.expiresAt(), answerExecutionId, answer == null ? null : answer.replacementId(), message);
     }
 
 

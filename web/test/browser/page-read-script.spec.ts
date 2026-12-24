@@ -581,6 +581,10 @@ test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보�
   expect(shadow).toMatchObject({ secret_filled: true });
   expect(JSON.stringify(shadow)).not.toContain("123456");
 
+  // 가로채지 않으면 바깥 요청이 매달릴 때 setContent 가 load 를 기다리다 시간 제한을 넘긴다
+  await page.route("https://widget.invalid/card", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
   await page.setContent(
     `<iframe src="https://widget.invalid/card" style="width:200px;height:80px"></iframe><input type="checkbox" aria-label="비밀번호 표시" checked>`,
   );
