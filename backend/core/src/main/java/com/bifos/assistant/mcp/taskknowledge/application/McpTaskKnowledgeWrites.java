@@ -286,8 +286,7 @@ public class McpTaskKnowledgeWrites {
             case ARCHIVED -> Part.done("그 절의 overlay 를 보관했다.");
             case UNCHANGED -> Part.done("overlay 는 이미 그대로다.");
             case INVALID -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. " + saved.problem(), "걸린 줄을 고쳐 그 절의 줄 전체를 다시 보낸다"));
-            case UNKNOWN_SECTION -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: "
-                + visible.orElseThrow().playbook().sections().stream().map(item -> item.key() + "(" + item.title() + ")").collect(Collectors.joining(", ")),
+            case UNKNOWN_SECTION -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: " + sections(visible.orElseThrow()),
                 "그 선택을 실제로 하는 절의 key 로 다시 부른다"));
             case READ_FIRST -> Part.failed(ToolFailureText.alternative("overlay 를 저장하지 않았다. 이 실행이 지금 overlay 를 읽지 않았거나 읽은 뒤 바뀌었다.",
                 "task_knowledge_read 로 그 절을 읽고, overlay 가 있으면 남길 줄을 합쳐 읽은 revision 을 expected_revision 에 주고 없으면 expected_revision 없이 다시 부른다"));
@@ -299,6 +298,11 @@ public class McpTaskKnowledgeWrites {
     private Part submitProposal(McpCaller caller, String site, String section, String content) {
         try {
             var origin = caller.originExecution();
+            Optional<PlaybookSite> visible = routes.visible(site, purchases.usesChoice(origin));
+            if (layers.hidden(site, section, visible)) {
+                return Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: " + sections(visible.orElseThrow()),
+                    "그 화면을 다루는 절의 key 로 다시 부르고, 맞는 절이 없으면 공용에 없는 새 key 를 쓴다"));
+            }
             ProposalSubmission sent = proposals.submitFromExecution(caller.user(), origin.treeRootId(), site, section, content,
                 judge.spoken(caller, origin));
             return switch (sent) {
@@ -318,6 +322,11 @@ public class McpTaskKnowledgeWrites {
             log.warn("공용 작업 지식 제안 저장 실패 executionId={} type={}", caller.executionId(), ex.getClass().getSimpleName());
             return Part.failed(ToolFailureText.alternative("지금은 공용 제안을 저장할 수 없다.", "제안 없이 하던 일을 이어 간다"));
         }
+    }
+
+
+    private static String sections(PlaybookSite visible) {
+        return visible.playbook().sections().stream().map(item -> item.key() + "(" + item.title() + ")").collect(Collectors.joining(", "));
     }
 
 

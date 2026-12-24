@@ -79,6 +79,12 @@ public class PersonalLayers {
     }
 
 
+    /** 공용에 있지만 그 실행에 보이지 않는 절인가. 그 절로 낸 제안은 찾은 사람에게도 돌아가지 않는다. 공용에 없는 새 절은 숨은 절이 아니다. */
+    public boolean hidden(String site, String section, Optional<PlaybookSite> visible) {
+        return !attachable(visible, playbooks.find(site), section, false);
+    }
+
+
     /** 사이트에 있지만 그 실행에 주지 않는 절에는 아무것도 붙이지 않는다. */
     private static boolean attachable(Optional<PlaybookSite> visible, Optional<PlaybookSite> now, String section, boolean overlay) {
         return visible.isEmpty() || has(visible.get().playbook(), section, overlay) || now.filter(site -> has(site.playbook(), section, overlay)).isEmpty();
