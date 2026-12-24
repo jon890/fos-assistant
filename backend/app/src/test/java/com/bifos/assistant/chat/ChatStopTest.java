@@ -522,6 +522,67 @@ class ChatStopTest {
 
 
     @Test
+    @DisplayName("겹친 중지 두 개 가운데 먼저 온 것이 실패로 끝난 뒤 나중 것이 성공하면 실행을 취소로 끝내고 더 돌리지 않는다")
+    void keepsRunStoppedWhenOverlappingStopSucceedsAfterEarlierStopFailed() throws Exception {
+        CurrentUser dad = member("dad@example.com", "dad");
+        // 취소 표시가 풀리면 빈 답으로 끝난 실행을 다시 제출한다.
+        stub().willReturn(HermesRunResult.of(
+            "run-overlap", "session", "completed", "", "model", "provider", TokenUsage.empty()));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        AtomicReference<Future<?>> failing = new AtomicReference<>();
+        AtomicReference<Future<?>> succeeding = new AtomicReference<>();
+        CountDownLatch bothRequested = new CountDownLatch(2);
+        AtomicInteger attempts = new AtomicInteger();
+        // 두 요청 모두 취소 표시를 세운 뒤 run 이 있는지 본다.
+        doAnswer(invocation -> {
+            bothRequested.countDown();
+            return invocation.callRealMethod();
+        })
+            .when(turns)
+            .hasRuns(any());
+        stub().onStop(runId -> {
+            try {
+                if (attempts.getAndIncrement() == 0) {
+                    Long executionId = latestExecution(dad).id();
+                    succeeding.set(executor.submit(() -> chat.stop(dad, executionId)));
+                    assertThat(bothRequested.await(5, TimeUnit.SECONDS)).isTrue();
+                    throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "temporary failure");
+                }
+                // 나중 중지는 먼저 온 중지가 실패로 답하고 난 뒤에 Hermes 가 받아들인다.
+                assertThatThrownBy(() -> failing.get().get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(ex);
+            }
+        });
+        stub().beforeAwait(() -> {
+            if (failing.get() != null) {
+                return;
+            }
+            Long executionId = latestExecution(dad).id();
+            failing.set(executor.submit(() -> chat.stop(dad, executionId)));
+            assertThatThrownBy(() -> failing.get().get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
+            try {
+                succeeding.get().get(5, TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+        });
+        ChatTurn turn;
+        try {
+            turn = chat.send(dad, null, "두 번 눌러도 멈춰 줘", "dad");
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(stub().received()).as("Hermes 에 제출한 실행").hasSize(1);
+        assertThat(turn.cancelled()).isTrue();
+        assertThat(executions.findById(turn.executionId()).orElseThrow().status())
+            .isEqualTo(ExecutionStatus.CANCELLED);
+    }
+
+
+    @Test
     @DisplayName("제출 전에 중지 전송이 실패해도 다음 중지 요청이 같은 run에 다시 보낸다")
     void nextStopResendsToSameRunEvenIfStopSendBeforeSubmitFails() throws Exception {
         CurrentUser dad = member("dad@example.com", "dad");
