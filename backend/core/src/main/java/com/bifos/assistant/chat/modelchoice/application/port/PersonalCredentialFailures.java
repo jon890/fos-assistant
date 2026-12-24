@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.modelchoice.application.port;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
+
 /**
  * 개인 구독 범주 실행이 실패한 뒤 토큰 상태와 알림을 다룬다(Claude 구독 설계 「실패 분류」).
  *
@@ -24,6 +26,14 @@ public interface PersonalCredentialFailures {
      * @return 실제로 한 일. 대화 안내가 이 결과로 문장을 고른다
      */
     UnavailableOutcome unavailable(Long agentId, String declarationId);
+
+
+    /**
+     * 단계에 정한 모델을 provider 가 받지 않았다. 그 그룹의 관리자에게 모델 이름과 단계를 알린다. 같은 모델은 하루 한 번만 알린다.
+     *
+     * @param model 실행에 보낸 모델 이름
+     */
+    void modelRejected(Long agentId, String declarationId, String model, ModelTier tier);
 
 
     /** 쓸 수 없음을 다룬 결과다. */

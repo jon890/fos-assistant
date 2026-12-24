@@ -51,7 +51,7 @@ public class PinnedRunFailures {
             .map(kind -> switch (kind) {
                 case QUOTA -> CheckReason.MODEL_QUOTA_EXHAUSTED;
                 case AUTH -> CheckReason.MODEL_CREDENTIAL_REJECTED;
-                case BILLING, OVERLOAD, UNAVAILABLE, CONNECT_FAILED -> CheckReason.MODEL_UNAVAILABLE;
+                case BILLING, OVERLOAD, UNAVAILABLE, CONNECT_FAILED, MODEL_REJECTED -> CheckReason.MODEL_UNAVAILABLE;
             });
     }
 }

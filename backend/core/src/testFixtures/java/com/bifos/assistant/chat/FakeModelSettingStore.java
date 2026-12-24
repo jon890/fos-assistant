@@ -17,6 +17,8 @@ public class FakeModelSettingStore extends ModelSettingStore {
 
     private int saves;
 
+    private Runnable beforeUpdate;
+
 
     public FakeModelSettingStore() {
         super(null);
@@ -77,8 +79,20 @@ public class FakeModelSettingStore extends ModelSettingStore {
 
     @Override
     public void update(Long groupId, UnaryOperator<ModelSetting> change) {
+        if (beforeUpdate != null) {
+            Runnable other = beforeUpdate;
+            beforeUpdate = null;
+            other.run();
+        }
         saves++;
         setting = change.apply(setting);
+    }
+
+
+    /** 다음 {@link #update} 가 잠그기 바로 앞에 다른 저장을 한 번 끼워 넣는다. */
+    public FakeModelSettingStore beforeNextUpdate(Runnable other) {
+        beforeUpdate = other;
+        return this;
     }
 
 
