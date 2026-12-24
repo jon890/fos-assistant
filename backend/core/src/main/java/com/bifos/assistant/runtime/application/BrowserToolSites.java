@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,8 @@ public class BrowserToolSites {
     static final int MAX_ENTRIES = 1000;
     /** 한 호출에 적는 사이트 이름의 글자 수 상한이다. */
     private static final int MAX_SITE = 300;
+    /** 규칙 코드의 모양이다. 단계와 규칙을 쌍점으로, 달라진 칸 이름을 쉼표로 나눈다. */
+    private static final Pattern RULE = Pattern.compile("[a-z_]{1,40}(?::[a-z_]{1,40}){1,2}(?:,[a-z_]{1,40}){0,31}");
 
     /** {@code browser_turn_wait} 줄의 기다리는 까닭이다. 웹이 사람이 쓰는 중이면 「돌려주기」 단추를 붙인다(browser-lock 설계 「PR2 화면과 API」). */
     public static final String HUMAN = "browser_human";
@@ -34,6 +37,8 @@ public class BrowserToolSites {
     private final Map<String, BrowserWaitDetail> kinds = recent();
     /** 중계 도구로 불러도 사이트와 섞이지 않게 서버가 정한 상태를 따로 둔다. */
     private final Map<String, String> decisions = recent();
+    /** 화면 조작을 막은 규칙의 정해 둔 코드다. 사용자 화면의 사이트 이름과 섞지 않고 관리자용 오류 요약에만 쓴다. */
+    private final Map<String, String> rules = recent();
 
 
     private static <T> Map<String, T> recent() {
@@ -56,6 +61,27 @@ public class BrowserToolSites {
     public void recordFollowUpDone(Long executionId, String toolCallId, String status) {
         if (WithheldToolContent.followUpDoneStatus(status)) {
             recordDecision(executionId, toolCallId, status);
+        }
+    }
+
+
+    /** 화면을 막은 규칙과 달라진 칸의 이름만 받는다. 화면 글, 값, 주소는 받지 않고, 정해 둔 코드의 모양이 아니면 버린다. */
+    public void recordRule(Long executionId, String toolCallId, String rule) {
+        if (executionId != null && toolCallId != null && !toolCallId.isBlank() && RULE.matcher(rule).matches()) {
+            synchronized (rules) {
+                rules.put(key(executionId, toolCallId), rule);
+            }
+        }
+    }
+
+
+    /** 그 실행의 그 호출을 막은 규칙의 코드다. */
+    public Optional<String> rule(Long executionId, String toolCallId) {
+        if (executionId == null || toolCallId == null) {
+            return Optional.empty();
+        }
+        synchronized (rules) {
+            return Optional.ofNullable(rules.get(key(executionId, toolCallId)));
         }
     }
 

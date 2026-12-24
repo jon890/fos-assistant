@@ -1,9 +1,11 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
@@ -33,8 +35,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -57,7 +61,7 @@ import java.util.UUID;
 class BrowserPurchaseGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, mock(PurchasePreparationGrants.class), null, null, RESOURCES,
-        mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
 
     private static final String PRODUCT = "https://shop.example.test/products/123";
     private static final Grant GRANT = new Grant(PRODUCT, List.of("검정"), 2, List.of("https://orders.example.test/"), List.of("장바구니"));
@@ -135,7 +139,7 @@ class BrowserPurchaseGrantTest {
 
         var preparation = mock(PurchasePreparationGrants.class);
         var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         assertThat(gate.act(caller, VIEW, steps, false, log, false).orElseThrow().refused()).isTrue();
         when(preparation.allows(7L, caller.executionId(), 40L)).thenReturn(true);
         var outcome = gate.act(caller, VIEW, steps, false, log, false).orElseThrow();
@@ -154,7 +158,7 @@ class BrowserPurchaseGrantTest {
         var acts = mock(BrowserPageActs.class);
         var tabs = mock(BrowserTabControl.class);
         var outputs = mock(DelegationOutput.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, outputs, mock(PurchaseSubmissions.class));
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, outputs, mock(PurchaseSubmissions.class), new BrowserToolSites());
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
         when(execution.subtaskId()).thenReturn(88L);
@@ -199,7 +203,7 @@ class BrowserPurchaseGrantTest {
     void dialogKeepsPurchaseBoundary() {
         var preparation = mock(PurchasePreparationGrants.class);
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), null, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
 
@@ -229,7 +233,7 @@ class BrowserPurchaseGrantTest {
     void dialogFollowsRegisteredPurchaseOnly() {
         var preparation = mock(PurchasePreparationGrants.class);
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), null, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         var buying = mock(AgentExecution.class);
         when(preparation.registered(buying)).thenReturn(true);
         gate.remember(clickCaller(buying), new ScreenRead("T1", READ, null, PRODUCT, "1"));
@@ -263,7 +267,7 @@ class BrowserPurchaseGrantTest {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(preparation.startedPlan(caller.executionId())).thenReturn(true);
         var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false,
@@ -287,7 +291,7 @@ class BrowserPurchaseGrantTest {
     void coverRefsFollowLastRead() {
         var caller = clickCaller(mock(AgentExecution.class));
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), mock(PurchasePreparationGrants.class), mock(BrowserTabControl.class),
-            mock(BrowserPageActs.class), RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(BrowserPageActs.class), RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         var cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e1", "button", "닫기"), new CoverElement("e2", "link", "자세히 보기")));
         assertThat(gate.shown(caller, cover)).as("읽은 화면이 없다").isEqualTo(cover.withoutRefs());
 
@@ -309,7 +313,7 @@ class BrowserPurchaseGrantTest {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(preparation.startedPlan(caller.executionId())).thenReturn(true);
         Map<String, Object> row = new LinkedHashMap<>();
@@ -343,7 +347,7 @@ class BrowserPurchaseGrantTest {
         var acts = mock(BrowserPageActs.class);
         var caller = clickCaller(mock(AgentExecution.class));
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(preparation.startedPlan(caller.executionId())).thenReturn(true);
         var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
@@ -372,7 +376,7 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
-        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
@@ -395,7 +399,7 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
-        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
         var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
         var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
         var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
@@ -443,7 +447,7 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
-        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
         var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
         var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
         var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
@@ -474,7 +478,7 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
-        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
@@ -508,7 +512,7 @@ class BrowserPurchaseGrantTest {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
         var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
         when(execution.conversationId()).thenReturn(40L);
@@ -657,7 +661,7 @@ class BrowserPurchaseGrantTest {
         var acts = mock(BrowserPageActs.class);
         var preparation = mock(PurchasePreparationGrants.class);
         var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         var caller = clickCaller(mock(AgentExecution.class));
         var scope = caller.browserTabScope();
         var steps = List.of(PageStep.click("e1"));
@@ -679,23 +683,223 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("맡긴 구매 탭에서는 같은 단추라도 번호가 밀리면 엄격하게 거절한다")
-    void usesExactClickInBoundPurchaseTab() {
+    @DisplayName("맡긴 구매 탭의 준비 단계는 읽기 방식이 달라져도 번호가 그대로인 단추를 누르고, 번호가 밀리면 다시 읽은 새 번호로만 누른다")
+    void findsSameControlInBoundPurchaseTab() {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
-        var tabs = mock(BrowserTabControl.class);
-        var preparation = mock(PurchasePreparationGrants.class);
-        var gate = new BrowserPurchaseGrant(null, preparation, tabs, null, RESOURCES,
-            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
-        when(preparation.usesChoice(execution)).thenReturn(true);
-        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
-        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
-        when(preparation.bind(execution, "T1", Instant.EPOCH, "S1", false)).thenReturn(Optional.of(mock(Bound.class)));
-        var seen = clickScreen(button("e1", "상품 선택"));
+        var acts = mock(BrowserPageActs.class);
+        var rules = new BrowserToolSites();
+        when(execution.id()).thenReturn(31L);
+        var gate = boundGate(execution, acts, mock(PurchaseSubmissions.class), rules);
+        gate.remember(caller, clickScreen(booking("e1", "인원/좌석 선택", "blocked"), booking("e2", "결제하기", "blocked")));
+        assertThat(gate.choiceTab(caller)).isTrue();
+
+        // 맡기지 않은 읽기는 위임 가능 표시와 효과가 다르다
+        Map<String, Object> plain = new LinkedHashMap<>(booking("e1", "인원/좌석 선택", "locked"));
+        plain.remove("delegatable");
+        assertThat(gate.clickRef(caller, clickScreen(plain), "e1")).contains(new ObservedClick("e1", false));
+        var moved = clickScreen(booking("e1", "광고", "blocked"), booking("e4", "인원/좌석 선택", "blocked"));
+        assertThat(gate.clickRef(caller, moved, "e1")).isEmpty();
+        assertThat(rules.rule(31L, "call")).contains("click_observation:ref");
+
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        var view = PageActScreen.seen(moved, List.of());
+        assertThat(gate.delegated(caller, view, List.of(PageStep.click("e1")), mock(PageActLog.class)).body())
+            .containsEntry("status", "purchase_page_changed").hasEntrySatisfying("message", text -> assertThat(text.toString()).contains("다시 읽고 새 ref 로"));
+        verifyNoInteractions(acts);
+        gate.remember(caller, moved);
+        assertThat(gate.delegated(caller, view, List.of(PageStep.click("e4")), mock(PageActLog.class)).refused()).isFalse();
+        verify(acts).assigned(eq(7L), eq(view), any(), eq(List.of(PageStep.click("e4"))), any(), any());
+
+        gate.remember(caller, clickScreen(booking("e1", "인원/좌석 선택", "blocked")));
+        assertThat(gate.clickRef(caller, clickScreen(booking("e1", "결제하기", "blocked")), "e1")).as("다른 결제 단추로 바뀜").isEmpty();
+        assertThat(rules.rule(31L, "call")).contains("click_observation:kind,label");
+        assertThat(gate.clickRef(caller, clickScreen(booking("e3", "인원/좌석 선택", "blocked"), booking("e4", "인원/좌석 선택", "blocked")), "e1"))
+            .as("같은 이름의 단추가 둘").isEmpty();
+        assertThat(rules.rule(31L, "call")).contains("click_observation:name_count");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매 탭에서도 같은 이름의 단추가 늘면 번호가 같아도 누르지 않고, 켜짐 상태나 링크 목적지가 바뀐 같은 이름도 누르지 않는다")
+    void refusesAmbiguousControlInBoundPurchaseTab() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var rules = new BrowserToolSites();
+        when(execution.id()).thenReturn(31L);
+        var gate = boundGate(execution, mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), rules);
+        Map<String, Object> next = Map.of("ref", "e1", "kind", "button", "label", "다음");
+        Map<String, Object> agree = Map.of("ref", "e2", "kind", "input", "label", "동의", "toggle", true, "checked", false);
+        Map<String, Object> detail = Map.of("ref", "e3", "kind", "link", "label", "상영관 안내", "href", "https://tickets.example.test/one");
+        gate.remember(caller, clickScreen(next, agree, detail));
+
+        assertThat(gate.clickRef(caller, clickScreen(next, Map.of("ref", "e2", "kind", "button", "label", "다음")), "e1")).isEmpty();
+        assertThat(gate.clickRef(caller, clickScreen(Map.of("ref", "e1", "kind", "input", "label", "동의", "toggle", true, "checked", true)), "e2")).isEmpty();
+        assertThat(rules.rule(31L, "call")).contains("click_observation:checked");
+        assertThat(gate.clickRef(caller, clickScreen(
+            Map.of("ref", "e1", "kind", "link", "label", "상영관 안내", "href", "https://tickets.example.test/two")), "e3")).isEmpty();
+        assertThat(rules.rule(31L, "call")).contains("click_observation:href");
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡겨도 결제 제출은 번호가 밀린 단추를 다시 찾지 않고 보내지 않는다")
+    void submitStaysStrict() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var acts = mock(BrowserPageActs.class);
+        var submissions = mock(PurchaseSubmissions.class);
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "카드", "", 16000, 16000, false);
+        var gate = boundGate(execution, acts, submissions, new BrowserToolSites(), order.offerId());
+        gate.remember(caller, clickScreen(booking("e1", "결제하기", "blocked")));
+
+        var view = PageActScreen.seen(clickScreen(booking("e2", "결제하기", "blocked")), List.of());
+        for (String ref : List.of("e1", "e2")) {
+            assertThat(gate.submit(caller, view, List.of(PageStep.click(ref)), mock(PageActLog.class), order, next -> null).body())
+                .containsEntry("status", "purchase_page_changed")
+                .containsEntry("message", RESOURCES.text(BrowserToolText.PAGE_CHANGED_MESSAGE));
+        }
+        verifyNoInteractions(acts);
+        verify(submissions, never()).claim(any(), any(), any());
+        verify(submissions, times(2)).awaitingResult(execution);
+        verifyNoMoreInteractions(submissions);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 다시 제출하면 화면이 그대로든 바뀌었든 새 번호를 권하지 않고 주문 내역부터 확인하게 한다")
+    void resubmitWhileCheckingNeverSuggestsPressingAgain() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var acts = mock(BrowserPageActs.class);
+        var submissions = mock(PurchaseSubmissions.class);
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "카드", "", 16000, 16000, false);
+        var gate = boundGate(execution, acts, submissions, new BrowserToolSites(), order.offerId());
+        var seen = clickScreen(booking("e1", "결제하기", "blocked"));
         gate.remember(caller, seen);
 
-        assertThat(gate.clickRef(caller, seen, "e1")).contains(new ObservedClick("e1", false));
-        assertThat(gate.clickRef(caller, clickScreen(button("e2", "상품 선택")), "e1")).isEmpty();
+        for (var now : List.of(seen, clickScreen(booking("e2", "결제하기", "blocked")))) {
+            var again = gate.submit(caller, PageActScreen.seen(now, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+            assertThat(again.refused()).isTrue();
+            assertThat(again.body()).containsEntry("status", "checking_orders");
+            assertThat(again.body().get("message").toString()).contains("주문 내역을 확인하기 전에는 다시 누르지 않는다").doesNotContain("새 ref 로 조작한다");
+        }
+        verifyNoInteractions(acts);
+        verify(submissions, never()).claim(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡기기 전에도 제자리 링크의 번호가 밀리면 누르지 않고, 다시 읽은 새 번호로는 누른다")
+    void rereadsMovedLinkBeforePurchase() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        judge.remember(caller, clickScreen(booking("e1", "인원/좌석 선택", "blocked")));
+
+        var moved = clickScreen(booking("e3", "인원/좌석 선택", "blocked"));
+        assertThat(judge.clickRef(caller, moved, "e1")).isEmpty();
+        assertThat(judge.clickRef(caller, clickScreen(booking("e1", "결제하기", "blocked")), "e1")).isEmpty();
+        judge.remember(caller, moved);
+        assertThat(judge.clickRef(caller, moved, "e3")).contains(new ObservedClick("e3", false));
+    }
+
+
+    @Test
+    @DisplayName("상품마다 주소가 같은 장바구니 링크와 base 아래의 # 링크도 번호가 밀리거나 같은 이름이 늘면 누르지 않고 다시 읽게 한다")
+    void refusesMovedLinkWithSameAddress() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        var bound = boundGate(caller.originExecution(), mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
+        for (var gate : List.of(judge, bound)) {
+            for (String address : List.of("https://shop.example.test/cart", "https://shop.example.test/shop/#", "")) {
+                Map<String, Object> first = destination("e1", address);
+                Map<String, Object> second = destination("e2", address);
+                gate.remember(caller, clickScreen(first));
+                assertThat(gate.clickRef(caller, clickScreen(second), "e1")).as("번호가 밀림 %s", address).isEmpty();
+                assertThat(gate.clickRef(caller, clickScreen(first, second), "e1")).as("같은 이름이 늘어남 %s", address).isEmpty();
+                assertThat(gate.clickRef(caller, clickScreen(first), "e1")).contains(new ObservedClick("e1", false));
+                gate.remember(caller, clickScreen(second));
+                assertThat(gate.clickRef(caller, clickScreen(second), "e2")).as("다시 읽은 번호").contains(new ObservedClick("e2", false));
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매 탭에서 읽은 상품이 사라지고 다른 상품의 같은 이름 단추 하나만 남으면 목록이 잘렸든 아니든 누르지 않는다")
+    void refusesOtherProductWithSameName() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var rules = new BrowserToolSites();
+        when(execution.id()).thenReturn(31L);
+        var gate = boundGate(execution, mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), rules);
+        for (boolean truncated : List.of(false, true)) {
+            gate.remember(caller, clickScreen(truncated, place("e149", "button", "선택", "blocked")));
+            assertThat(gate.clickRef(caller, clickScreen(truncated, place("e148", "button", "선택", "blocked")), "e149")).isEmpty();
+            assertThat(rules.rule(31L, "call")).contains("click_observation:ref");
+        }
+        // 앞 버전 이미지는 다른 상품에도 똑같을 수 있는 둘레 글을 보낸다
+        Map<String, Object> old = new LinkedHashMap<>(place("e1", "button", "선택", "blocked"));
+        old.put("around", "특가 무료배송");
+        gate.remember(caller, clickScreen(old));
+        Map<String, Object> other = new LinkedHashMap<>(old);
+        other.put("ref", "e3");
+        assertThat(gate.clickRef(caller, clickScreen(other), "e1")).isEmpty();
+        // 앞 상품이 사라져 뒤 상품이 같은 번호로 당겨졌다
+        gate.remember(caller, clickScreen(place("e1", "button", "선택", "blocked"), place("e2", "button", "선택", "blocked")));
+        assertThat(gate.clickRef(caller, clickScreen(place("e1", "button", "선택", "blocked")), "e1")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("목적지가 있던 링크의 목적지가 없어지거나 새로 생기면 번호와 이름이 같아도 누르지 않는다")
+    void refusesChangedDestinationAtSameRef() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        Map<String, Object> with = destination("e1", "https://shop.example.test/one");
+        Map<String, Object> without = new LinkedHashMap<>(with);
+        without.remove(PageRead.DESTINATION);
+        // 효과가 달라 읽은 때 그대로가 아닌 화면이다
+        without.put("effect", "locked");
+        judge.remember(caller, clickScreen(with));
+        assertThat(judge.clickRef(caller, clickScreen(without), "e1")).isEmpty();
+        judge.remember(caller, clickScreen(without));
+        assertThat(judge.clickRef(caller, clickScreen(with), "e1")).isEmpty();
+    }
+
+
+    private static Map<String, Object> destination(String ref, String address) {
+        var row = new LinkedHashMap<String, Object>(Map.of("ref", ref, "kind", "link", "label", "선택", "effect", "blocked"));
+        if (!address.isEmpty()) {
+            row.put(PageRead.DESTINATION, address);
+        }
+        return row;
+    }
+
+
+    private static BrowserPurchaseGrant boundGate(AgentExecution execution, BrowserPageActs acts, PurchaseSubmissions submissions, BrowserToolSites rules) {
+        return boundGate(execution, acts, submissions, rules, UUID.randomUUID());
+    }
+
+
+    private static BrowserPurchaseGrant boundGate(AgentExecution execution, BrowserPageActs acts, PurchaseSubmissions submissions, BrowserToolSites rules,
+        UUID offer) {
+        var tabs = mock(BrowserTabControl.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean()))
+            .thenReturn(Optional.of(new Bound(offer, 1L, "T1", Instant.EPOCH, "S1")));
+        return new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, rules);
+    }
+
+
+    private static Map<String, Object> booking(String ref, String label, String effect) {
+        return place(ref, "link", label, effect);
+    }
+
+
+    private static Map<String, Object> place(String ref, String kind, String label, String effect) {
+        return Map.of("ref", ref, "kind", kind, "label", label, "effect", effect, "delegatable", true);
     }
 
 
@@ -719,8 +923,14 @@ class BrowserPurchaseGrantTest {
 
     @SafeVarargs
     private static ScreenRead clickScreen(Map<String, Object>... buttons) {
+        return clickScreen(false, buttons);
+    }
+
+
+    @SafeVarargs
+    private static ScreenRead clickScreen(boolean truncated, Map<String, Object>... buttons) {
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, READ.site(), "", "", false,
-            List.of(buttons), false, "S1"), null);
+            List.of(buttons), truncated, "S1"), null);
     }
 
 

@@ -152,7 +152,7 @@ function EntryRow({
                 "px-0 text-sm",
                 selected
                   ? "text-foreground hover:text-foreground-soft"
-                  : "text-destructive hover:text-destructive/80",
+                  : "text-destructive",
               )}
               onClick={() => onDelete(target, entry)}
             >

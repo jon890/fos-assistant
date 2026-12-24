@@ -11,6 +11,7 @@
 - 개정 2026-12-15: 머지 직전 판정은 저장소 스크립트 `merge-ready.mjs` 대신 저장소 밖 도구 orch 의 머지 큐가 한다. "현재 규칙의 원본", "결정", "실행 종류", 브라우저 순수 spec 줄, 대안 기각의 auto-merge 줄이 바뀐다(사용자 결정 2026-12-15).
 - 개정 2026-12-16: PR 에 `검사:전체` 라벨을 붙이면 같은 커밋에서 CI 를 다시 돌리고 필수 검사 이름을 그대로 보고한다.
 - 개정 2026-12-17: 라벨은 별도 요청 workflow 에서 받는다. 빠른 CI 가 끝나면 같은 실행 번호에서 다시 시도하고, 각 시도는 현재 PR 라벨을 읽는다. PR 과 head 커밋으로 동시 실행을 묶는다. 새 커밋은 같은 PR 의 직전 실행을 취소하고, 취소된 CI 의 판정 job 은 건너뛴다.
+- 개정 2026-12-24: main 에서 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job 이 쓰는 라이브러리를 모두 받는다. "백엔드 단위 검사 시간" 의 캐시 문장이 바뀌고, 까닭은 "Gradle 캐시의 라이브러리" 가 갖는다.
 - **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, 필수 검사별 입력과 판정은 `scripts/ci/ci-required.ts`, job 구성은 `.github/workflows/ci.yml` 이 갖고, 머지 직전 판정은 orch 머지 큐가 한다(규칙은 orch 스킬과 로컬 orch 설정). 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
 - **결정**: PR 의 바뀐 경로로 job 마다 돌릴지를 고른다. 필수 검사의 이름은 그대로 두고, 판정 job 이 돌려야 했던 job 은 `success` 만, 건너뛰기로 한 job 은 `skipped` 만 통과로 본다. 규칙은 보수적으로 두어 모르면 전체를 돌린다. 정기 실행(6시간마다)과 수동 실행은 전체를, main push 는 가벼운 검사만 돌리고 판정 job 은 돌리지 않는다. PR 은 `검사:전체` 라벨이 없으면 브라우저와 E2E 를 건너뛴다. GitHub merge queue 와 auto-merge 대신 orch 머지 큐의 판정으로 머지한다
 - **옮겨 온 곳**: [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록, 측정은 원본에 남는다
@@ -60,11 +61,19 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 
 실행 48292328461 의 JUnit 보고서 합은 core 13.2분, app 17.5분이다. 이 합은 JVM 둘이 겹쳐 돌아 실제로 걸린 시간보다 길다. admin 모듈에는 단위 테스트가 없다.
 
-단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 app 첫 묶음만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
+단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 `quality` 와 app 첫 묶음만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
 
 2026-12-14 개정: app 갈래는 527\~638초로 PR 에서 가장 길었다. 테스트가 runner 의 CPU 를 다 써서 JVM 을 4개로 늘려도 541초였고 클래스 시간 합만 두 배가 됐다. 그래서 `-PtestShard` 로 테스트 클래스를 나눠 app 은 runner 넷, MySQL 검사는 runner 둘에서 돌린다. app 은 패키지 묶음(connector, admin 과 mcp, chat 과 architecture, 나머지)으로 나눈다. hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고(세 묶음 440/354/545초), 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다. MySQL 검사는 클래스가 적어 hash 둘로 고르게 나뉜다. 동시 job 이 넷 더 늘지만 필수 검사의 벽시계 시간을 절반으로 줄이려는 사용자 결정(2026-12-14)에 따라 받아들인다.
 
 2026-12-14 두 번째 개정: 갈래를 늘린 뒤 PR CI 의 동시 job 이 계정 한도 20 에 닿았고, 실행 전체의 중앙값 18분 가운데 상당 부분이 runner 대기였다. 필수 검사 판정 job 이 마지막 검사 뒤 runner 를 기다린 시간만 중앙값 5.3분이었다. 그래서 가장 긴 갈래만이 아니라 runner 사용 합과 job 수도 줄인다. 갈래마다 준비, Gradle 기동, 컴파일에 약 2분이 든다. 테스트 JVM 을 C1 컴파일러로 돌린 뒤(실행 49300284770, 클래스 시간 합 1868초에서 1459초) 테스트 구간은 connector 203초, rest 171초, chat 122초, core 100초, admin 묶음 66초였다. admin 묶음을 core 와 한 job 에서 돌려 backend job 을 일곱에서 여섯으로 줄이고, connector 의 금융 왕복 테스트 셋을 chat 묶음으로 옮겨 균형을 맞춘다. backend 검사 job 의 runner 사용 합(job 마다 시작부터 끝까지, 경로 판정 job 제외)은 2차 전 1812초(실행 49288666188), C1 컴파일러 뒤 1635초(실행 49300284770), job 을 여섯으로 줄인 뒤 1253초(실행 49304026990)였다.
+
+### Gradle 캐시의 라이브러리
+
+PR 의 서버 job 은 main 이 가장 최근에 저장한 Gradle 캐시를 읽기만 한다. main push 에서 저장하는 job 은 `quality` 하나인데, 이 job 은 실행에만 쓰는 라이브러리를 받지 않는다. 그래서 Spring Boot 를 올린 PR 이 머지된 뒤(2026-12-24) 캐시에 `micrometer-registry-prometheus` 의 새 버전이 빠졌고, 다음 정기 실행까지 PR 의 서버 job 마다 그 파일을 새로 받았다. 그 가운데 Maven Central 이 429 를 낸 job 이 있어 PR 두 개가 실패했다.
+
+캐시를 저장하는 job 은 `./gradlew resolveCiDependencies` 로 서버 job 이 쓰는 라이브러리를 모두 받은 뒤 저장한다. 이 단계가 실패하면 job 도 실패한다. 의존성을 올린 PR 자신과, 머지 뒤 main 의 `quality` 가 캐시를 저장하기 전에 시작한 PR 은 여전히 새로 받는다.
+
+의존성 파일의 해시로 캐시를 따로 두는 방법은 고르지 않았다. setup-gradle 문서가 Gradle User Home 을 다른 캐시와 함께 저장하지 말라고 하고, 같은 라이브러리를 두 번 저장하게 된다. 일시적인 429 는 Gradle 의 재시도가 맡고, 횟수와 대기 시간은 `backend/gradle.properties` 가 갖는다. 여섯 번으로 늘린 설정이 받기에는 쓰이지 않는 이름이어서 기본값인 세 번만 시도하던 것도 함께 고쳤다.
 
 ### 대안 기각
 

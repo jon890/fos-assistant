@@ -237,11 +237,11 @@
 
 | 자리 | 갖는 것 |
 | --- | --- |
-| `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 기본 단추와 입력칸의 높이 |
+| `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
 | `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
 | `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 지금은 살구 하나다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
-| `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 모서리와 움직임, 비서 캐릭터와 에이전트의 색 |
+| `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
 레이아웃이 `<html>` 에 `data-theme-pack` 을 붙여 팩을 고른다. 밝기는 `dark` 클래스가 정한다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.

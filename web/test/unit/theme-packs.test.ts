@@ -99,7 +99,8 @@ test("생성한 CSS 가 팩마다 밝은 값과 어두운 값을 빠짐없이 �
   const rules = readRules(
     await readFile(new URL("theme-packs.css", GENERATED), "utf-8"),
   );
-  assert.equal(rules.length, packs.length * 2);
+  // 마지막 둘은 모든 팩에 함께 쓰는 투명도 줄이기 규칙이다.
+  assert.equal(rules.length, packs.length * 2 + 2);
   packs.forEach((pack, index) => {
     const attribute = `[data-theme-pack="${pack.name}"]`;
     const [light, dark] = rules.slice(index * 2, index * 2 + 2);
@@ -113,6 +114,59 @@ test("생성한 CSS 가 팩마다 밝은 값과 어두운 값을 빠짐없이 �
     ]);
     assert.deepEqual(dark.values, { ...pack.dark });
   });
+});
+
+test("투명도 줄이기 규칙이 팩의 규칙 뒤에서 같은 자리의 유리를 불투명하게 바꾼다", async () => {
+  const css = await readFile(new URL("theme-packs.css", GENERATED), "utf-8");
+  const [device, option] = readRules(css).slice(-2);
+  const values = {
+    "glass-opacity": "100%",
+    "glass-filter": "none",
+    "glass-reduced-border": "var(--input)",
+  };
+  assert.deepEqual(device.values, values);
+  assert.deepEqual(option.values, values);
+  // 팩의 어두운 값과 같은 세기의 선택자라야 뒤에 둔 규칙이 이긴다.
+  assert.deepEqual(device.selectors, [
+    "[data-theme-pack]",
+    ".dark[data-theme-pack]",
+    ".dark [data-theme-pack]",
+    "[data-theme-pack] .dark",
+  ]);
+  assert.deepEqual(option.selectors, [
+    '[data-transparency="reduced"][data-theme-pack]',
+    '[data-transparency="reduced"] [data-theme-pack]',
+    '[data-transparency="reduced"] .dark',
+  ]);
+  assert.match(
+    css,
+    /@media \(prefers-reduced-transparency: reduce\) \{\n\[data-theme-pack\],/,
+  );
+  // 기기 설정을 모르는 브라우저에서 유리가 사라지지 않게 켜는 쪽 조건은 쓰지 않는다.
+  assert.doesNotMatch(css, /no-preference/);
+});
+
+test("비치는 유리는 뒤가 흰색일 때와 검정일 때를 모두 계산해 대비가 모자라면 알린다", async () => {
+  const [base] = await loadThemePacks();
+  const withGlass = (glass: string, opacity: string): ThemePack => ({
+    ...base,
+    light: { ...base.light, glass, "glass-opacity": opacity },
+  });
+  assert.deepEqual(lowContrast([withGlass("#ffffff", "98%")]), []);
+  // 본문 글자의 밝기가 비친 면의 밝기 사이에 들면 뒤의 색에 따라 글자가 사라질 수 있다.
+  const low = lowContrast([withGlass("#ffffff", "10%")]);
+  assert.ok(
+    low.includes(
+      `${base.name} light: foreground / glass(비침) = 1.00 (기준 7)`,
+    ),
+    low.join("\n"),
+  );
+  // 불투명한 대체 면이 어두우면 비침과 상관없이 실패한다.
+  const solid = lowContrast([withGlass(base.light.foreground, "100%")]);
+  assert.ok(
+    solid.includes(`${base.name} light: foreground / glass = 1.00 (기준 7)`),
+    solid.join("\n"),
+  );
 });
 
 test("모든 팩의 두 밝기에서 글자와 선이 제 바탕과 기준 대비를 넘는다", async () => {
@@ -158,12 +212,20 @@ test("값이 빠지거나 꼴이 틀린 팩은 파일과 값의 이름을 알리
   const { card: _card, ...withoutCard } = base.dark;
   const broken = {
     ...base,
-    light: { ...base.light, primary: "teal", glow: "#ffffff" },
+    sizes: { ...base.sizes, "text-size-sm": "14px" },
+    light: {
+      ...base.light,
+      primary: "teal",
+      glow: "#ffffff",
+      "glass-opacity": "0.78",
+    },
     dark: withoutCard,
   } as unknown as ThemePack;
   await assert.rejects(generateWith(t, [broken]), (error: Error) => {
     assert.deepEqual(error.message.split("\n"), [
+      `${base.name}.ts: sizes.text-size-sm 값의 꼴이 틀리다: 14px`,
       `${base.name}.ts: light.primary 값의 꼴이 틀리다: teal`,
+      `${base.name}.ts: light.glass-opacity 값의 꼴이 틀리다: 0.78`,
       `${base.name}.ts: light.glow 은 팩이 갖는 값이 아니다`,
       `${base.name}.ts: dark.card 값이 없다`,
     ]);
