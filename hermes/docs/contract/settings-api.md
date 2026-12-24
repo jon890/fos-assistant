@@ -174,7 +174,7 @@ plugin 이 `register_tool(toolset=...)` 에 준 이름은 plugin toolset 이 된
 | Hermes 에 쓰는 목록에 `web` 이 있을 때만 `fos-product-page` 를 둔다 | Control Plane `HttpHermesToolsetClient` |
 
 `fos-attachments` 는 기록에 적지 않아 모든 profile 에서 켜진다. 현재 실행의 대화 사진만 읽어 그대로 둔다.
-규칙의 소스 대조는 `hermes/tests/contract/test_found_links_contract.py`, 저장과 이관은 `test_product_page.py` 가 본다.
+규칙의 소스 대조는 `hermes/tests/contract/test_found_links_contract.py`, 저장과 이관은 `test_dashboard_profile_api_product_page.py` 가 본다.
 
 #### 설정 API와 profile 경계
 
