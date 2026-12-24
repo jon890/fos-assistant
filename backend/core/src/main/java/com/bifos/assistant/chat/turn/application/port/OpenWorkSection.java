@@ -10,7 +10,7 @@ import java.util.Set;
  */
 public interface OpenWorkSection {
 
-    /** 구역의 제목 줄이다. */
+    /** 구역의 제목 줄이다. 보낸 지침의 절별 글자 수를 셀 때 쓴다. 구현이 내는 제목과 같은지는 {@code WorkTreeSectionTest} 가 본다. */
     String HEADING = "# 지금 맡았거나 챙기는 일";
 
 

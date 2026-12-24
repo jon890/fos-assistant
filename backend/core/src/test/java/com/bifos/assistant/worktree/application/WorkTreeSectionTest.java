@@ -2,6 +2,7 @@ package com.bifos.assistant.worktree.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.turn.application.port.OpenWorkSection;
 import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
@@ -19,6 +20,13 @@ import org.junit.jupiter.api.Test;
 class WorkTreeSectionTest {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final Instant NOW = Instant.parse("2026-12-04T03:00:00Z");
+
+
+    @Test
+    @DisplayName("구역의 제목 줄은 보낸 지침을 절로 나눌 때 쓰는 port 의 제목과 같다")
+    void titleMatchesPortHeading() {
+        assertThat(WorkTreeSection.TITLE).isEqualTo(OpenWorkSection.HEADING);
+    }
 
 
     @Test
