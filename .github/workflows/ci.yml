@@ -383,7 +383,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       # quality 가 저장한 동일 입력의 결과를 읽는다. 없으면 web-server.ts 가 이 shard 에서 빌드한다.
       # 별도 빌드 job 을 기다리지 않아 캐시가 비어 있어도 바로 검사를 시작한다.
       - name: 웹 standalone 빌드 읽기
@@ -546,7 +546,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec
         run: pnpm test:browser:pure
 
@@ -597,7 +597,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       - name: 웹 standalone 빌드 읽기
         id: web-build
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
