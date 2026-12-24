@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.domain.SubtaskReportRules;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,7 +29,8 @@ public class McpReportTool {
     private static final String DESCRIPTION = "다른 에이전트가 맡긴 일을 하는 중일 때만 부른다. 일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 한 번 불러 "
         + "결과 한 줄과 바꾼 칸을 남긴다. 새 보고가 앞 보고를 바꾼다. summary 는 결과 한 줄이다. 찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
         + "맡은 목표를 이루면 achieved 를 true, 등록하지 못한 채 끝나는 등 목표를 이루지 못하면 false 로 둔다. 조회와 비교가 목표인 일에서는 확인한 사실과 근거를 결과로 내고 확인하지 못한 항목을 분명하게 밝히면 조사를 마친 것이다. 확인할 자료가 전혀 없거나 조회 자체가 막혔으면 false 로 둔다. 신청, 등록, 구매 등 실제로 해야 할 동작을 하지 못했을 때도 false 로 둔다. "
-        + "false 면 summary 에 멈춘 까닭을 적고, 사용자가 정할 일이면 무엇을 물을지, 지금 다시 해도 같으면 그렇다고 함께 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
+        + "사용자가 정할 일이면 먼저 ask_user 로 묻는다. false 면 summary 를 " + SubtaskReportRules.UNACHIEVED_SUMMARY_MAX_CHARS
+        + "자 안으로 쓰고, 맨 앞에 묻지 못한 질문이나 다른 방법으로 해도 같다는 것을, 그 뒤에 까닭을 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "site_blocked 는 브라우저 도구로 열었을 때 사이트가 막아(site_refused 포함) 목표를 이루지 못하고 멈출 때만 true 로 둔다. 접근 거부나 사용 권한 없음 화면, 비정상 접근 안내, 자동 접근 차단, 사람에게 넘기지 못한 보안문자가 여기 든다. "
         + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 403 등으로 막힌 것은 들지 않는다. 브라우저 도구를 쓸 수 있으면 그것으로 열어 본다. "
         + "로그인이 필요함, 품절, 화면이나 주소를 찾지 못함, 잠깐의 오류나 시간 초과는 아니다. true 면 서버가 이 일을 다시 시키지 않는다. "

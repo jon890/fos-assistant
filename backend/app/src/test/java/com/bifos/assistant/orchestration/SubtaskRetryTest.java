@@ -155,10 +155,12 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("담당이 까닭을 들어 멈추면 다시 하는 시도는 진행하지 않아도 된다는 안내를, 결과 답은 그 까닭과 사용자에게 물으라는 다음 행동을 함께 받는다")
+    @DisplayName("담당이 까닭을 들어 멈추면 까닭이 상한을 넘어도 맨 앞의 물을 것이 다시 하는 시도와 결과 답에 다음 행동과 함께 전해진다")
     void handsStoppedReasonToAssistantWithNextAction() {
         AgentExecution origin = originTurn();
-        String reason = "일정이 그사이 14시로 바뀌었다. 그래도 옮길지 사용자에게 물어야 한다";
+        String question = "그래도 11시로 옮길지 사용자가 정해야 한다. 일정이 그사이 14시로 바뀌었다. ";
+        String reason = question + "가".repeat(700);
+        String kept = reason.substring(0, 599) + "…";
         stub().willAnswer(command -> {
             if (command.input().contains(RESULT_ANSWER)) {
                 return result(command.sessionId(), "completed", "결과 답");
@@ -176,11 +178,11 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
             && !command.input().contains("맡길 일을 정한다")).toList();
         assertThat(attempts).hasSize(2);
-        assertThat(attempts.get(0).input()).as("보고 안내").contains("무엇을 물을지, 지금 다시 해도 같으면 그렇다고 summary 에");
-        assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", reason);
+        assertThat(attempts.get(0).input()).as("보고 안내").contains("먼저 ask_user 로 묻는다", "summary 맨 앞에 묻지 못한 질문");
+        assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input())
-                .containsSubsequence(WorkResultSource.STOPPED_NOTE, "그 밖의 실패는", "<external-data>\n" + reason + "\n</external-data>"));
+                .containsSubsequence(WorkResultSource.STOPPED_NOTE, "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
     }
 
 
