@@ -112,7 +112,8 @@ class SharedInstructionsComposeTest {
     @DisplayName("이번 건에 고른 값을 다음 건에 가져오지 않는다는 기준은 기억 절에 있고, 카드에서 고르기와 묻지 않고 정하기는 이어서 할 일 절에만 있다")
     void keepsOneTimeValuesOutOfStandards() {
         String rule = "사용자가 이번 건에 고른 값(분류, 사람, 장소, 시각, 금액)은 이번 건에만 쓰고 다음 건의 값으로 가져오지 않는다";
-        assertThat(MemoryInstructions.SECTION).contains(rule, "다음 일까지 말했을 때만 말한 범위 그대로 기준으로 남긴다")
+        assertThat(MemoryInstructions.SECTION).contains(rule, "다음 일까지 말했을 때만 말한 범위 그대로 기준으로 남긴다",
+            "누구의 것인지 같은 조건도 빼지 않는다")
             .doesNotContain("카드에서 고르게");
         assertThat(MemoryInstructions.NEXT_STEP_HABIT).contains("한 번 시킨 것으로 충분하다", "다음 일까지 정한 기준",
             "앞 건에서 고른 값으로 채우지 않고, 같은 카드에 질문을 하나 더 두어 고르게 한다",
