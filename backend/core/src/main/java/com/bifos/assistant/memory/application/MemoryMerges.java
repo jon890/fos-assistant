@@ -519,6 +519,14 @@ public class MemoryMerges {
     }
 
 
+    /** 번호들 가운데 요청자의 그 collection 들에 있는 예매와 딸린 기록의 묶음이 있는가. 하루 정리의 거절 까닭을 고를 때 쓴다. */
+    boolean linkedRecordAmong(CurrentUser user, Set<String> collections, Collection<Long> ids) {
+        return memories.findAllById(ids).stream()
+            .anyMatch(memory -> memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
+                && collections.contains(memory.collection()) && MemoryTopics.linkedRecord(memory.documentKey()));
+    }
+
+
     /** 번호들 가운데 요청자의 그 collection 들에 남은 제안(개인 범위의 {@code PROPOSED} 줄) 번호를 번호 순으로 낸다. 하루 정리 트리만 제안을 {@code replaces} 로 받는다. */
     public List<Long> proposalsAmong(CurrentUser user, Set<String> collections, Collection<Long> ids) {
         if (ids.isEmpty()) {

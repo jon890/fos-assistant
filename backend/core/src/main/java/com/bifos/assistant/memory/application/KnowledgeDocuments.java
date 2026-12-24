@@ -115,11 +115,15 @@ public class KnowledgeDocuments {
         }
         // 하루 정리는 묶음을 읽고 보관만 한다. 고치거나 합치면 기록을 다시 찾을 값이 사라질 수 있다. 있는 묶음을 고치는 길은 revise 가 막는다
         if (request.memoryId() == null && MemoryTopics.linkedRecord(request.documentKey())) {
-            return KnowledgeResult.of(Outcome.NO_SOURCE);
+            return KnowledgeResult.of(Outcome.LINKED_RECORD);
         }
         OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
         if (gate.refused()) {
-            return KnowledgeResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE ? Outcome.NO_SOURCE : Outcome.DAILY_LIMIT);
+            return KnowledgeResult.of(switch (gate.refusal()) {
+                case NO_SOURCE -> Outcome.NO_SOURCE;
+                case LINKED_RECORD -> Outcome.LINKED_RECORD;
+                case DAILY_LIMIT -> Outcome.DAILY_LIMIT;
+            });
         }
         return encrypted(() -> request.memoryId() == null
             ? create(user, access, collection, request, gate.proposals())
@@ -308,7 +312,7 @@ public class KnowledgeDocuments {
         }
         Memory target = found.get();
         if (organizing && MemoryTopics.linkedRecord(target.documentKey())) {
-            return KnowledgeResult.of(Outcome.NO_SOURCE);
+            return KnowledgeResult.of(Outcome.LINKED_RECORD);
         }
         // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
         String summary = request.summary() == null ? target.summary() : request.summary();

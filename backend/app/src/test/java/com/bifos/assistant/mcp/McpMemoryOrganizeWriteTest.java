@@ -459,7 +459,7 @@ class McpMemoryOrganizeWriteTest {
 
 
     @Test
-    @DisplayName("하루 정리는 묶음을 새로 쓰거나 고치거나 합치지 못한다. 남은 제안을 함께 주어도, 깨진 연결이 있어도 같고 제안도 그대로 남는다")
+    @DisplayName("하루 정리는 묶음을 새로 쓰거나 고치거나 합치지 못한다. 남은 제안을 함께 주어도, 깨진 연결이 있어도 같고 제안도 그대로 남으며, 읽고 보관만 할 수 있다고 알린다")
     void neverWritesLinkedRecords() throws Exception {
         String body = "영화 15시, [[missing-ledger]] 에 19,000원";
         Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-movie", "딸린 기록: 영화", body);
@@ -477,7 +477,7 @@ class McpMemoryOrganizeWriteTest {
             call("knowledge_write", merge.set("replaces", ids(linked.id(), other.id()))),
             call("memory_remember", remember("영화 모음", "영화 둘").set("replaces", ids(linked.id(), other.id()))));
 
-        assertThat(refused).allSatisfy(result -> assertThat(text(result)).startsWith("정리에서는 새").contains("만들지 않는다"));
+        assertThat(refused).allSatisfy(result -> assertThat(text(result)).contains("읽고 보관만 할 수 있다", "다시 하지 않는다"));
         assertThat(mine()).extracting(Memory::id).containsExactlyInAnyOrder(linked.id(), other.id(), proposal);
         assertThat(memories.findById(linked.id()).orElseThrow().content()).isEqualTo(body);
         assertThat(status(linked.id())).isEqualTo(MemoryStatus.ACCEPTED);

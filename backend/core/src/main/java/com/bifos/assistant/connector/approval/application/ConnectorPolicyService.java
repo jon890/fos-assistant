@@ -30,6 +30,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
@@ -42,7 +43,6 @@ import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
-import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
@@ -98,6 +98,9 @@ public class ConnectorPolicyService {
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
     private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
+    /** 하루 정리 트리가 승인 없이 되는 쓰기를 불렀다. 승인 문제가 아니므로 위 글을 쓰지 않는다. */
+    private static final ToolFailureText ORGANIZE_READ_ONLY_MESSAGE = ToolFailureText.alternative(
+        "하루 정리는 바깥 서비스를 읽기만 한다. 이 도구는 쓰기라 실행하지 않았다.", "이 도구를 다시 부르지 않고 기억 정리를 이어 간다");
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
     private final PurchaseRequests purchaseRequests;
@@ -410,7 +413,7 @@ public class ConnectorPolicyService {
     private CheckBoundary checkBoundary(AgentExecution origin) {
         return checkGuard
             .checkOf(origin)
-            .map(check -> check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY)
+            .map(check -> check.organizesMemory() ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY)
             .orElse(CheckBoundary.NOT_CHECK);
     }
 
@@ -502,11 +505,12 @@ public class ConnectorPolicyService {
             return ConnectorPolicyAnswer.allowedBy(action.id());
         }
         String note = action.denyReason() == ActionDenyReason.NOT_READY ? ConnectorPolicyAnswer.CONNECTION_NOTE : null;
-        return ConnectorPolicyAnswer.blocked(message(action.denyReason()).text(), note);
+        return ConnectorPolicyAnswer.blocked(message(action).text(), note);
     }
 
 
-    private static ToolFailureText message(ActionDenyReason reason) {
+    private static ToolFailureText message(ConnectorAction action) {
+        ActionDenyReason reason = action.denyReason();
         if (reason == null) {
             return CONTEXT_MESSAGE;
         }
@@ -516,7 +520,8 @@ public class ConnectorPolicyService {
             case UNDECLARED -> UNDECLARED_MESSAGE;
             case RISK_NOT_OPEN -> RISK_NOT_OPEN_MESSAGE;
             case ARGS_TOO_LARGE -> ARGS_TOO_LARGE_MESSAGE;
-            case READ_ONLY_RUN -> READ_ONLY_RUN_MESSAGE;
+            // 승인 방식이 none 인 도구를 이 까닭으로 거절하는 경계는 하루 정리뿐이다
+            case READ_ONLY_RUN -> action.approvalMode() == ToolApproval.NONE ? ORGANIZE_READ_ONLY_MESSAGE : READ_ONLY_RUN_MESSAGE;
             case ATTENDED_ONLY -> ATTENDED_ONLY_MESSAGE;
         };
     }
