@@ -105,7 +105,7 @@ flowchart TD
 `MemoryService`는 읽기, 권한, 쓰기 잠금과 검색 트랜잭션을 맡고, 같은 package의
 `MemoryRevisionWriter`는 revision 저장, 배치 검증과 제안 중복 키 계산을 맡는다.
 writer는 facade의 트랜잭션 안에서 동작한다. 제목과 새 본문을 먼저 암호화한 뒤 이전 값을 revision 으로 저장하고 현재 줄에 암호문을 적는다.
-제목과 본문의 암호화는 `MemoryTexts` 가 한다. 아직 옮기지 않은 줄의 revision 은 주인 데이터 key 로 새로 암호화해 남긴다.
+제목과 본문의 암호화는 `MemoryTexts` 가 한다. 암호화 전에 만든 평문 줄을 고치면 고치기 전 값의 revision 도 주인 데이터 key 로 새로 암호화해 남긴다.
 `MemoryRelevanceSearch`는 기억 검색의 입력 검사와 관련도 점수, 커서 위치에서 자르기를 맡는다.
 권한 조건을 건 후보 SQL은 `memory.infra`의 `MemorySearchCandidates`가 맡는다. 둘 다
 `MemoryService.searchFor`의 읽기 전용 `REQUIRES_NEW`, 2초 제한 트랜잭션 안에서 실행한다.
@@ -194,7 +194,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 - 새 기억은 빈 글로 넣어 번호를 얻고 같은 트랜잭션에서 암호문으로 고친다. 넣기 전에 주인 key 를 쓸 수 있는지 본다
 - KEK 가 없는 설치는 평문으로 저장한다. KEK 가 있는데 주인 key 를 풀지 못하면 저장과 수정을 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 거절한다. 평문으로 내려 저장하지 않는다
 - 풀지 못한 줄은 목록에 「읽지 못함」 으로 보이고(`unreadable`) 실행, 검색, 임베딩에 쓰지 않는다. 고치지 못하고 지울 수 있다
-- 암호화 전에 만든 평문 줄은 그대로 읽고, 다음에 고칠 때 주인 key 로 암호화한다. [ADR-055](../../../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
+- 암호화 전에 만든 평문 줄은 그대로 읽고, 다음에 고칠 때 주인 key 로 암호화한다. 고치지 않은 줄과 이미 평문으로 저장된 revision 은 평문으로 남는다. [ADR-055](../../../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
 - 같은 글이 같은 값이어야 하는 칸(제안 중복 키, 임베딩 지문)은 주인 key 에서 뽑은 HMAC 이다(`MemoryTexts`). 평문의 SHA-256 을 DB 에 두지 않는다. KEK 가 없는 설치는 SHA-256 을 쓴다
 - 제목과 본문은 질의로 찾지 않는다. 검색 후보와 임베딩 원천은 엔티티를 읽어 앱에서 푼다
 

@@ -27,7 +27,7 @@
 | --- | --- |
 | 기준 스냅샷의 공용 playbook 파일(`V20261215081548__baseline_playbooks.sql`) | 옛 시드가 넣은 사이트별 원문. 새 설치의 DB 초기값이다. 전환 때의 원문 폴더와 시드 마이그레이션은 이 파일로 합쳤다([ADR-20261216 / migration-baseline](../../../../backend/docs/adr/ADR-20261216-migration-baseline.md)) |
 | `backend` 의 `memory.taskknowledge` (새 하위 기능) | 개인과 공용 작업 지식의 읽기, 쓰기, 제안 저장, 개인 정보 검사, 마지막으로 쓴 때와 실패 표시, 사이트 key 정하기, 파일 형식 및 사이트 전체 검증, 사용자에게 보이는 목록과 개인 항목 API, 정리 후보 셈 |
-| `backend` 의 `memory`(기존) | `task-knowledge` collection 과 `SERVICE` 범위를 조립, 검색, 읽기, 문서 API, 임베딩, 기동 암호화 이관에서 빼는 조건. 공용 줄의 평문 쓰기 길 |
+| `backend` 의 `memory`(기존) | `task-knowledge` collection 과 `SERVICE` 범위를 조립, 검색, 읽기, 문서 API, 임베딩에서 빼는 조건. 공용 줄의 평문 쓰기 길 |
 | `backend` 의 `mcp` | 세 도구의 정의와 인자 검사, 호출자 확인. 저장은 `memory.taskknowledge` 를 부른다. 브라우저 화면 도구가 다룬 탭의 사이트를 실행 기록에 남긴다 |
 | `backend` 의 `context` | 공통 지침의 "# 작업 지식" 절과 현재 공용 playbook 의 사이트 목록. 매 실행에 작업 지식 본문을 넣지 않는다 |
 | 서버 `admin` 모듈의 `admin.taskknowledge` (새 하위 기능) | `requireAdmin` 뒤 core 의 작업 지식 공개 인터페이스로 공용 파일 편집, 이력, 되돌리기와 제안 처리를 요청한다(rule-84, ADR-063) |
