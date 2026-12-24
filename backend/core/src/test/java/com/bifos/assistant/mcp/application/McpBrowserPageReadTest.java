@@ -959,7 +959,7 @@ class McpBrowserPageReadTest {
             Map.of("ref", "e1", "kind", "link", "label", "다른 상품", PageRead.DESTINATION, "https://shop.example.com/products/456?ref=raw91"),
             Map.of("ref", "e2", "kind", "link", "label", "비밀번호 재설정", PageRead.DESTINATION, "https://shop.example.com/reset?token=raw92")), false, "S1");
         screenOn(new ScreenRead("A1", read, null, arrived, "1"));
-        when(tabs.open(eq(7L), any(), eq(arrived), anyBoolean(), any()))
+        when(tabs.open(eq(browserKey), any(), eq(arrived), anyBoolean(), any()))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", arrived), PageDialogs.NONE)));
 
         var page = JsonMapper.builder().build().readTree(text(tools.read(caller, "A1")));
