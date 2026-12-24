@@ -460,7 +460,7 @@ PR 3 의 로컬 실제 검증 칸은 아래와 같다. 가계부 쓰기는 로�
 - PR 1 은 바로 시작할 수 있다. 습관 문서가 아직 없어 먼저 배포해도 제안이 나타나지 않는다.
 - PR 2 는 PR 1 이 만든 앞머리 함수를 쓴다. 출처를 판정하는 부분은 PR 1 과 함께 시작할 수 있다.
 - PR 3 은 PR 2 가 만든 판정으로 절을 넣는다. 글과 품질 묶음은 먼저 준비할 수 있지만, 머지는 멈춘 기록을 지키는 코드가 들어간 뒤에 한다.
-- PR 4 는 구매 PR #1988 이 머지된 뒤에 시작한다. 구매 묶음에 문항을 더하고, 필요한 만큼 지침을 고친다.
+- PR 4 는 구매 PR #1988 이 머지된 뒤에 시작한다. `next-step-habit` 묶음에 구매 문항을 더하고, 필요한 만큼 지침을 고친다.
 
 ## 함께 고치는 문서
 
@@ -480,7 +480,7 @@ PR 3 의 로컬 실제 검증 칸은 아래와 같다. 가계부 쓰기는 로�
 | 1 | 없음. 그 PR 은 기억 쪽에서 `memory/taskknowledge` 만 고친다 |
 | 2 | `AgentExecution` 과 `SubtaskRunner`. `AgentExecution` 에는 서로 다른 칸을 더하고, `SubtaskRunner` 에서는 재개하는 실행에 물려줄 값을 넘기는 한 자리만 고친다. 기다리지 않고 나중에 머지하는 쪽이 합친다. 테스트는 그 PR 도 고치는 `McpMemoryToolTest` 대신 새 파일에 둔다 |
 | 3 | 없음. 그 PR 은 `MemoryInstructions`, `InstructionSections`, `TurnIntent`, `ChildExecutionRunner` 를 고치지 않는다. 새 품질 묶음은 새 파일이다 |
-| 4 | `quality/bundles/purchase-flow.json`, `quality/bundles/purchase-local.json`. 구매의 완료 답을 만드는 `PaymentContinuations` 도 그 PR 이 바꾼다 |
+| 4 | 없음. 구매 문항은 `quality/bundles/next-step-habit.json` 에 둔다. 다만 구매의 완료 답을 만드는 `PaymentContinuations` 를 그 PR 이 바꾸므로 그 머지 뒤의 코드로 확인한다 |
 
 ## 남은 일
 
