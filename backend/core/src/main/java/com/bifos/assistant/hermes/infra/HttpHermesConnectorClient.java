@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,6 +53,8 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static final String ENABLED = "enabled";
     private static final String RESTART_REQUIRED = "restart_required";
     private static final String TOOL = "tool";
+    /** 주문서 준비가 로그인이나 예상 밖 화면에서, 승인한 결제가 본인 인증에서 멈춘 결과의 {@code status} 다. */
+    private static final Set<String> PURCHASE_STOPS = Set.of("HANDOFF", "AUTH_REQUIRED");
     private static final int HTTP_CONFLICT = 409;
     private static final int HTTP_UNAUTHORIZED = 401;
     /** 실행 경로의 읽기 제한이다. 대시보드의 실행 제한 60초보다 길어야 대시보드가 내는 시간 초과 응답을 받는다. */
@@ -183,7 +186,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     @Override
     public CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
-        return used(profile, connectorId, HttpHermesConnectorGuard.offer(
+        return usedInPurchase(profile, connectorId, HttpHermesConnectorGuard.offer(
             offerClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId)));
     }
 
@@ -191,9 +194,20 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     @Override
     public CallResult executeApproved(
         String profile, String connectorId, String hermesTool, ConnectorApprovedExecution execution) {
-        return used(profile, connectorId, HttpHermesConnectorGuard.execute(
+        return usedInPurchase(profile, connectorId, HttpHermesConnectorGuard.execute(
             executeClient, baseUrl, token, connectorId,
             withValues(HttpHermesConnectorGuard.approved(profile, hermesTool, execution), profile, connectorId)));
+    }
+
+
+    /**
+     * 구매 도구의 결과를 알린다. 주문서 준비와 승인한 결제는 사람이 할 화면에서 멈추면 {@link CallResult#handedOff} 와 다른 모양
+     * ({@link #PURCHASE_STOPS})을 낸다. 다른 도구의 {@code status} 는 뜻이 달라 이 두 경로에서만 본다. {@code CHANGED},
+     * {@code NOT_SHEET}, {@code NAVIGATE} 는 사이트에 접속해 답을 읽은 것이라 사용이다.
+     */
+    private CallResult usedInPurchase(String profile, String connectorId, CallResult result) {
+        boolean stopped = result.ok() && result.result() != null && PURCHASE_STOPS.contains(result.result().path("status").asString(""));
+        return stopped ? result : used(profile, connectorId, result);
     }
 
 

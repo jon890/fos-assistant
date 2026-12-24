@@ -101,6 +101,40 @@ class HttpHermesConnectorUseTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+        주문서 준비가 로그인에서 멈춤 | {"status":"HANDOFF","tab":"TAB1","need":"login"} | false
+        주문서 준비가 예상 밖 화면에서 멈춤 | {"status":"HANDOFF","tab":"TAB1","need":"unexpected_page"} | false
+        승인한 결제가 본인 인증에서 멈춤 | {"status":"AUTH_REQUIRED"} | false
+        사이트의 값이 바뀜 | {"status":"CHANGED"} | true
+        아직 주문서가 아님 | {"status":"NOT_SHEET","tab":"TAB1"} | true
+        다른 화면으로 가야 함 | {"status":"NAVIGATE","tab":"TAB1"} | true
+        """)
+    @DisplayName("상품 고르기와 승인한 실행은 사람이 할 화면에서 멈추면 알리지 않고, 사이트의 답을 읽었으면 알린다")
+    void purchaseStopsAreSilent(String scenario, String result, boolean used) {
+        server.expect(ExpectedCount.times(2), anything())
+            .andRespond(withSuccess("{\"ok\":true,\"result\":" + result + "}", MediaType.APPLICATION_JSON));
+        HttpHermesConnectorClient client = client(published::add);
+
+        assertThat(client.prepareOffer(PROFILE, DEMO, TOOL, "{}").ok()).isTrue();
+        assertThat(published).as("상품 고르기: " + scenario).hasSize(used ? 1 : 0);
+        assertThat(client.executeApproved(PROFILE, DEMO, TOOL, approved()).ok()).isTrue();
+        assertThat(published).as("승인한 실행: " + scenario).hasSize(used ? 2 : 0);
+        server.verify();
+    }
+
+
+    @Test
+    @DisplayName("보통 실행의 결과에 같은 이름의 상태가 있어도 사용으로 알린다")
+    void purchaseStatusOfPlainCallIsUse() {
+        server.expect(anything()).andRespond(withSuccess("{\"ok\":true,\"result\":{\"status\":\"HANDOFF\"}}", MediaType.APPLICATION_JSON));
+
+        client(published::add).execute(PROFILE, DEMO, TOOL, "{}");
+
+        assertThat(published).containsExactly(new ConnectorCallSucceeded(PROFILE, DEMO));
+    }
+
+
     @Test
     @DisplayName("사용을 알리지 못해도 이미 실행된 호출의 결과는 그대로 돌려준다")
     void publishingFailureKeepsResult() {
@@ -115,14 +149,19 @@ class HttpHermesConnectorUseTest {
 
 
     private static List<CallResult> callAll(HttpHermesConnectorClient client) {
-        String sha = Sha256.hex("{}");
-        String ticket = Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(("{\"argsSha256\":\"" + sha + "\"}").getBytes(StandardCharsets.UTF_8)) + "." + "s".repeat(43);
         return List.of(
             client.execute(PROFILE, DEMO, TOOL, "{}"),
             client.prepare(PROFILE, DEMO, TOOL, "{}"),
             client.prepareOffer(PROFILE, DEMO, TOOL, "{}"),
-            client.executeApproved(PROFILE, DEMO, TOOL, new ConnectorApprovedExecution(ticket, "{}", sha)));
+            client.executeApproved(PROFILE, DEMO, TOOL, approved()));
+    }
+
+
+    private static ConnectorApprovedExecution approved() {
+        String sha = Sha256.hex("{}");
+        String ticket = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(("{\"argsSha256\":\"" + sha + "\"}").getBytes(StandardCharsets.UTF_8)) + "." + "s".repeat(43);
+        return new ConnectorApprovedExecution(ticket, "{}", sha);
     }
 
 
