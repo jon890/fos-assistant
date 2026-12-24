@@ -19,7 +19,11 @@ import { useJellyFace } from "./use-jelly-face";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
-import { AnswerRowContexts, useResumeBriefing } from "./briefing-resume";
+import {
+  AnswerRowContexts,
+  useFollowUpStarted,
+  useResumeBriefing,
+} from "./briefing-resume";
 import type { Props } from "./conversation-session-view-types";
 
 export function ConversationSessionView({
@@ -149,6 +153,11 @@ export function ConversationSessionView({
   useSideSlot(panelTarget !== null, () => setPanelTarget(null), panelTarget);
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   const resume = useResumeBriefing(room && !readOnly, pending, paging);
+  const startedInChat = useFollowUpStarted(
+    conversationId,
+    pending.reload,
+    followServerTurn,
+  );
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
   const { line, header, inset } = useRoomChrome({
@@ -189,7 +198,11 @@ export function ConversationSessionView({
         )}
         {room ? <RoomTopBar line={line} /> : null}
         {startScreen ? null : (
-          <AnswerRowContexts todos={todo.resultTodos} resume={resume}>
+          <AnswerRowContexts
+            todos={todo.resultTodos}
+            resume={resume}
+            startedInChat={startedInChat}
+          >
             <MessageList
               {...todo.messageCards}
               paging={paging}
