@@ -207,10 +207,10 @@ public final class ToolDetailRedactor {
     private static final int NESTED_DEPTH_LIMIT = 4;
 
     /** 이름과 값을 따로 담는 쌍({@code {"name":"Set-Cookie","value":"..."}})에서 이름을 담는 칸이다. */
-    static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header", "field");
+    private static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header", "field");
 
     /** 이름과 값을 따로 담는 쌍에서 값을 담는 칸이다. */
-    static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
+    private static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
 
     /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
     private static final Pattern MYSQL_PASSWORD = Pattern.compile(
@@ -589,12 +589,12 @@ public final class ToolDetailRedactor {
 
 
     /**
-     * {@link #redactArguments(String, Set)} 와 같고, 플러그인이 비밀이라고 선언한 이름의 칸을 먼저 배열과 객체 안까지 가린다.
+     * {@link #redactArguments(String, Set)} 와 같다. 도구가 비밀 인자를 선언했으면 칸 이름과 배열의 모양만 남기고 값을 모두 가린다.
      *
-     * @param secretArguments 그 도구가 비밀로 선언한 인자 이름
+     * @param secretArguments 그 도구가 비밀로 선언한 인자 이름. 비어 있으면 지금 규칙으로만 가린다
      */
     public static String redactArguments(String argsJson, Set<String> identifiers, Set<String> secretArguments) {
-        return redactArguments(DeclaredSecretArguments.mask(argsJson, secretArguments), identifiers);
+        return redactArguments(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson), identifiers);
     }
 
 

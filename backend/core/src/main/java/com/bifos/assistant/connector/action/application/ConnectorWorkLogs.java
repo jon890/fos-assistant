@@ -37,8 +37,8 @@ import org.springframework.stereotype.Component;
  * {@link WorkLogResults#HOOK_PREFIX} 를 붙인 것이고, 결과는 실행 기록 hook 의 도구 호출 끝({@link PluginCallEnded})이 채운다. 승인 카드로
  * 실행한 호출은 승인 줄 번호를 키로 실행 직전에 기록하고 실행 결과를 저장할 때 채운다.
  *
- * <p>요약은 인자를 읽지 않고 플러그인 이름과 선언한 도구 제목으로 만든다(설계 DECISION2). 원문은 ADR-047 의 가림을 거친 인자이고, 플러그인이
- * 비밀이라고 선언한 인자는 배열과 객체 안까지 가린다. 비밀 인자가 있는 플러그인인데 그 도구의 선언을 찾지 못하면 통째로 가린다(ADR-20261225 / plugin-secret-arguments).
+ * <p>요약은 인자를 읽지 않고 플러그인 이름과 선언한 도구 제목으로 만든다(설계 DECISION2). 원문은 ADR-047 의 가림을 거친 인자이고, 비밀 인자를
+ * 선언한 도구는 값을 모두 가리고 칸 이름과 배열의 모양만 남긴다. 비밀 인자가 있는 플러그인인데 그 도구의 선언을 찾지 못하면 통째로 가린다(ADR-20261225 / plugin-secret-arguments).
  */
 @Slf4j
 @Component

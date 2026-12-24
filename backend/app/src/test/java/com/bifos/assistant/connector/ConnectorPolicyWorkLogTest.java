@@ -77,6 +77,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -255,21 +257,23 @@ class ConnectorPolicyWorkLogTest {
     }
 
 
-    @Test
-    @DisplayName("플러그인이 비밀로 선언한 인자는 배열 안에 있어도 쓰기 작업 기록에 표시만 남는다")
-    void declaredSecretArgumentIsHiddenInWorkLog() {
-        String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
-
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}",
+        "{\"memo\":\"점심\",\"transactions[0].approvalNumber\":\"00112233\"}",
+        "{\"memo\":\"점심\",\"approvalNumbers\":[\"00112233\"]}"})
+    @DisplayName("비밀 인자를 선언한 도구의 쓰기 작업 기록은 이름을 맞게 적었든 틀리게 적었든 값 없이 모양만 남긴다")
+    void declaredSecretArgumentIsHiddenInWorkLog(String args) {
         ConnectorPolicyAnswer allowed = policies.decide(PROFILE, root, root, "call_" + UUID.randomUUID(), "mcp__demo__" + SUBMIT, SUBMIT, args);
 
         assertThat(allowed.allowed()).isTrue();
         assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
-            .contains("점심", "approvalNumber", "[가림]").doesNotContain("00112233"));
+            .contains("memo", "approvalNumber", "[가림]").doesNotContain("00112233", "점심"));
     }
 
 
     @Test
-    @DisplayName("승인 카드로 실행한 쓰기도 원래 인자로 실행하고 작업 기록에는 비밀로 선언한 인자의 표시만 남긴다")
+    @DisplayName("승인 카드로 실행한 쓰기도 원래 인자로 실행하고 작업 기록에는 값 없이 모양만 남긴다")
     void declaredSecretArgumentIsHiddenInApprovedWorkLog() {
         String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
 
@@ -277,7 +281,7 @@ class ConnectorPolicyWorkLogTest {
 
         verify(connector).execute(anyString(), anyString(), anyString(), contains("00112233"));
         assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
-            .contains("점심", "approvalNumber", "[가림]").doesNotContain("00112233"));
+            .contains("memo", "approvalNumber", "[가림]").doesNotContain("00112233", "점심"));
     }
 
 
@@ -294,7 +298,7 @@ class ConnectorPolicyWorkLogTest {
         }
 
         assertThat(rows()).hasSize(2);
-        assertThat(opened(rows().get(0))).contains("점심", "[가림]").doesNotContain("00112233");
+        assertThat(opened(rows().get(0))).contains("approvalNumber", "[가림]").doesNotContain("점심", "00112233");
         assertThat(opened(rows().get(1))).contains(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN).doesNotContain("점심", "00112233");
     }
 

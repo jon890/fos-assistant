@@ -41,8 +41,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>오류 글은 받을 때 그 실행의 가림 범위로 가린다. 범위는 맡긴 실행의 사건 스트림({@code ChildRunEvents.detailScope})과 같다.
  * 실패한 호출의 인자는 범위와 상관없이 비밀값, 식별자, 개인 식별 값 형식만 가린다({@link ToolDetailRedactor#redactFailedArguments}). 원문은 로그에도
- * 남기지 않는다(스펙 run-trace REQ6). 플러그인 도구는 비밀이라고 선언한 인자도 가리고, 선언을 찾지 못하면 인자를 통째로 가린다(ADR-20261225 /
- * plugin-secret-arguments). 실행에 붙인 실패는 가린 인자와 오류 요약을 WARN 한 줄로 남긴다.
+ * 남기지 않는다(스펙 run-trace REQ6). 비밀 인자를 선언한 플러그인 도구는 값을 모두 가리고 칸 이름과 배열의 모양만 남긴다. 플러그인 도구의
+ * 선언을 찾지 못하면 인자를 통째로 가린다(ADR-20261225 / plugin-secret-arguments). 실행에 붙인 실패는 가린 인자와 오류 요약을 WARN 한 줄로 남긴다.
  *
  * <p>호출 번호가 있는 기록은 실행을 찾기 전에 {@link PluginCallEnded} 사건으로도 낸다. 하위 에이전트 session 의 기록도 낸다. 화면 넘기기가
  * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/chat/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
