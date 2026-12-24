@@ -63,6 +63,9 @@ jobs:
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
       light: ${{ steps.paths.outputs.light }}
+      browser-related: ${{ steps.related.outputs.run || 'false' }}
+      browser-related-specs: ${{ steps.related.outputs.specs }}
+      browser-related-missed: ${{ steps.related.outputs.missed }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -92,9 +95,16 @@ jobs:
           FULL_LABEL: ${{ steps.pr-label.outputs.full }}
           PR_DRAFT: ${{ steps.pr-label.outputs.draft }}
         run: node scripts/ci/ci-paths.mjs changes
+      # Ready PR 이 화면이나 화면이 부르는 API 를 바꿨으면 관련 spec 만 browser-related 가 돌린다. 전체 검사 라벨이 있으면 shard 가 모두 돌리므로 고르지 않는다.
+      - name: 관련 브라우저 테스트 고르기
+        id: related
+        if: >-
+          github.event_name == 'pull_request' && steps.paths.outputs.light != 'true' &&
+          steps.pr-label.outputs.full != 'true'
+        run: node scripts/ci/browser-select.ts
       - name: 웹 빌드 입력 키
         id: web-build-key
-        if: steps.paths.outputs.web == 'true' || steps.paths.outputs.browser == 'true'
+        if: steps.paths.outputs.web == 'true' || steps.paths.outputs.browser == 'true' || steps.related.outputs.run == 'true'
         # Git 트리는 파일 내용과 경로를 담는다. 빌드 도구와 생성하는 계약 타입의 원본도 포함한다.
         run: |
           set -o pipefail
@@ -539,6 +549,79 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: 서버 없는 브라우저 spec
         run: pnpm test:browser:pure
+
+  # 화면을 바꾼 Ready PR 에서 관련 spec 만 두 폭으로 돌린다. 고르는 규칙과 상한은 scripts/ci/browser-select.ts 가 갖는다.
+  # job 을 하나만 쓰려고 Control Plane 묶음도 여기서 빌드한다.
+  browser-related:
+    name: browser-related
+    needs: changes
+    if: needs.changes.outputs.browser-related == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: *browser-defaults
+    steps:
+      - name: 관련 spec 을 찾지 못한 화면 파일 확인
+        working-directory: .
+        env:
+          MISSED: ${{ needs.changes.outputs.browser-related-missed }}
+        run: |
+          [ -z "$MISSED" ] && exit 0
+          echo "::error title=browser-related::관련 브라우저 테스트를 찾지 못한 화면 파일이 있다: $MISSED. PR 에 「검사:전체」 라벨을 붙이면 모든 브라우저 테스트로 대신한다."
+          exit 1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: smokeRun classpath 묶음 빌드
+        working-directory: backend
+        run: |
+          ./gradlew --quiet smokeBundle
+          echo "CONTROL_PLANE_SMOKE_BUNDLE=$PWD/app/build/smoke-bundle" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium 캐시 읽기
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: 웹 standalone 빌드 읽기
+        id: web-build
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: web/.next/standalone
+          key: ${{ needs.changes.outputs.web-build-key }}
+      # 데스크톱은 고른 spec 의 모든 테스트를, 휴대폰은 `@both` 테스트만 돌린다.
+      - name: 관련 브라우저 테스트
+        env:
+          BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
+          SPECS: ${{ needs.changes.outputs.browser-related-specs }}
+        run: |
+          read -ra specs <<< "$SPECS"
+          [ "${#specs[@]}" -gt 0 ]
+          pnpm test:browser "${specs[@]}"
+      - name: 실패하거나 취소된 브라우저 검사 결과
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-results-related-attempt-${{ github.run_attempt }}
+          path: /tmp/fos-assistant-playwright-results-*
+          if-no-files-found: ignore
+          retention-days: 7
 
   browser-failures:
     name: browser-failures
@@ -1006,6 +1089,7 @@ jobs:
       - hermes-connectors
       - hermes-python
       - browser-pure
+      - browser-related
       - e2e-tests
       - browser-backend
       - browser-desktop-shard-1
