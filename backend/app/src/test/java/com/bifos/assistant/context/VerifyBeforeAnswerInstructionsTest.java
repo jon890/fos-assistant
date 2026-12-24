@@ -53,6 +53,9 @@ class VerifyBeforeAnswerInstructionsTest {
         assertThat(instructions(InstructionScope.CONVERSATION))
             .contains("추천과 판단은 확인한 사실을 근거로 밝히고 그보다 넓게 말하지 않는다")
             .contains("끝내 찾지 못한 것은 사용자에게 하는 답에 쓰지 않는다")
+            .contains("말을 바꿔 적지도 않는다")
+            .contains("가격과 배송비 말고는 비교하는 대상 모두에서 찾은 항목만 표에 둔다")
+            .contains("맡긴 조사가 찾지 못했다고 알린 것도 이어서 찾고")
             .contains("모르면 돈, 안전, 일정에서 손해를 볼 수 있는 것과 콕 집어 물은 것 자체만 찾지 못했다고 한 번 알리고")
             .contains("알 방법이나 다음에 할 일을 함께 말한다")
             .doesNotContain("확인하지 못한 값은 미확인이라고", "확인하지 못한 값은 미확인으로", "한 번만 모아 적고");
