@@ -262,7 +262,8 @@ public class McpController {
             case "tools/call" -> call(principal, id, request.path("params"));
             default -> error(id, -32601, ToolFailureText.askUser("Method not found"));
         };
-        if (sessions.notifyChange(sessionId, "tools/list".equals(method))) {
+        // id 가 없는 JSON-RPC 알림의 답은 클라이언트가 읽지 않는다. 여기에 알리면 알린 것으로만 적히고 Hermes 는 받지 못한다.
+        if (request.hasNonNull("id") && sessions.notifyChange(sessionId, "tools/list".equals(method))) {
             log.info("도구 목록을 다시 읽으라고 알린다 profile={}", principal.profileName());
             return ResponseEntity.ok().contentType(EVENT_STREAM).body(event(LIST_CHANGED) + event(body));
         }
@@ -283,9 +284,14 @@ public class McpController {
     }
 
 
-    /** 답 앞에 알림을 끼울 때만 쓰는 SSE 한 건이다. Streamable HTTP 는 요청 하나의 답을 SSE 로 줄 수 있다. */
+    /**
+     * 답 앞에 알림을 끼울 때만 쓰는 SSE 한 건이다. Streamable HTTP 는 요청 하나의 답을 SSE 로 줄 수 있다.
+     *
+     * <p>JSON 은 U+0085, U+2028, U+2029 를 그대로 두지만 Python 의 {@code splitlines} 는 여기서 줄을 끊는다. {@code data} 한 줄이 나뉘지 않게 이스케이프한다.
+     */
     private String event(Map<String, Object> message) {
-        return "event: message\ndata: " + json.writeValueAsString(message) + "\n\n";
+        return "event: message\ndata: " + json.writeValueAsString(message)
+            .replace("\u0085", "\\u0085").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "\n\n";
     }
 
 

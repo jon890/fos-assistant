@@ -90,6 +90,18 @@ class McpToolListChangedHttpTest {
 
 
     @Test
+    @DisplayName("id 가 없는 JSON-RPC 알림이 먼저 와도 목록 변경 알림을 소비하지 않고, 다음 요청에서 알린다")
+    void messageWithoutIdKeepsPendingNotice() throws Exception {
+        String session = UUID.randomUUID().toString();
+
+        var cancelled = send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":3}}", session);
+
+        assertThat(cancelled.body()).doesNotContain("list_changed");
+        assertThat(contentType(send(LIST, session))).startsWith("text/event-stream");
+    }
+
+
+    @Test
     @DisplayName("서버가 먼저 보내는 스트림(GET)과 세션 끝내기(DELETE)는 열지 않는다")
     void standaloneStreamStaysClosed() throws Exception {
         for (String method : List.of("GET", "DELETE")) {
