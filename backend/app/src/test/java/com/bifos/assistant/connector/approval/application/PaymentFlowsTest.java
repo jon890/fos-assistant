@@ -43,6 +43,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -374,6 +376,55 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertUnknownPayment(reload(waiting));
         assertThat(contents.findById(waiting.id()).orElseThrow().resubmitEvidence()).as("새 증거를 봉인하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
+    @DisplayName("만료로 본 화면 판단을 적으려고 기다리는 사이 인증을 마쳤어요나 인증하지 않을래요가 먼저 커밋되면, 그 응답을 덮어쓰지 않고 내역이 비어도 같은 승인으로 다시 누르지 않는다")
+    void answerCommittedWhileJudgementWaitsIsKept(HandoffCloseOutcome answer) throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).checkFrom()).isEqualTo(PaymentEntry.OPEN);
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, waiting.paymentRootId(),
+            () -> handoffButtons.close(user, conversationId(), waiting.publicId(), answer), queued.removeFirst());
+
+        var lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
+        queued.forEach(Runnable::run);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(lookup.lookup().entry()).as("사람의 응답이 남는다").isEqualTo(PaymentEntry.FINISH);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("다시 누르지 못한 결과를 적으려고 기다리는 사이 묶음이 이미 닫히고 다시 찾기로 새 승인을 기다리면, 옛 상태로 판단해 다시 결과 모름으로 덮어쓰지 않는다")
+    void givingUpKeepsStateCommittedWhileWaiting() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet.replace("READY", "CHANGED"));
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        queued.removeFirst().run();
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, waiting.paymentRootId(), () -> tx().executeWithoutResult(status -> {
+            users.findByIdForUpdate(user.id()).orElseThrow();
+            flows.resubmitInterrupted(waiting.paymentRootId(), waiting.id());
+            flows.report(user.id(), conversationId(), null, null, report(List.of()));
+        }), queued.removeFirst());
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.REAPPROVING);
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
     }
 

@@ -826,12 +826,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     void applyJudgement(Long rootId, PaymentJudgement judgement) {
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ConnectorAction peek = actions.findById(rootId).orElse(null);
-            if (peek == null) {
-                return;
-            }
-            users.findByIdForUpdate(peek.userId()).orElseThrow();
-            PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.CHECKING).orElse(null);
+            PaymentRoot locked = lockWithUser(rootId).filter(found -> found.flow().phase() == PaymentPhase.CHECKING).orElse(null);
             if (locked == null) {
                 return;
             }
@@ -934,12 +929,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     void wrapJudged(Long rootId, PaymentJudgement judgement, boolean continueIfActive) {
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ConnectorAction peeked = actions.findById(rootId).orElse(null);
-            if (peeked == null) {
-                return;
-            }
-            users.findByIdForUpdate(peeked.userId()).orElseThrow();
-            PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
+            PaymentRoot locked = lockWithUser(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
             if (locked == null) {
                 return;
             }

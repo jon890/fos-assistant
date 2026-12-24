@@ -32,6 +32,7 @@ import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
+import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
@@ -62,6 +63,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     @Autowired
     PaymentFlows flows;
+    @Autowired
+    PaymentWaitLimits limits;
     @Autowired
     PaymentFlowCodec codec;
     @Autowired
@@ -410,6 +413,20 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         flows.wrapTurnEnded(conversationId());
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
+    }
+
+
+    @Test
+    @DisplayName("정리 뒤 화면 판단을 적으려고 기다리는 사이 시간 제한이 묶음을 먼저 닫으면, 옛 상태로 내역 읽기를 다시 시작하지 않는다")
+    void closedWhileWrapJudgementWaitsStaysClosed() throws Exception {
+        var waiting = wrapping();
+        doReturn(UNREADABLE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, waiting.paymentRootId(),
+            () -> limits.closeOverdue(now.plus(Duration.ofDays(1))), this::endWrapTurn);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        verify(continuations, never()).request(any(), any());
     }
 
 

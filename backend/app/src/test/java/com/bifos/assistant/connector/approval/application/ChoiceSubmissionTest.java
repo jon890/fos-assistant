@@ -63,6 +63,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +73,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -1009,6 +1012,29 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.finished(handoff(), true);
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마지막 선택 결제의 만료 판단을 적으려고 기다리는 사이 다 했어요나 인증하지 않을래요가 먼저 커밋되면, 내역이 비어도 새 선택 없이 다시 제출하지 않는다")
+    void answerCommittedWhileJudgementWaitsBlocksRetry(boolean done) throws Exception {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var card = handoff();
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(call -> queued.add(call.getArgument(0))).when(judges).submit(any());
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), card.publicId(), true);
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, card.paymentRootId(), () -> flows.finished(card, done), queued.removeFirst());
+
+        var answered = flow();
+        empty(answered.lookup().lookupId());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(answered.lookup().entry()).as("사람의 응답이 남는다").isEqualTo(PaymentEntry.FINISH);
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
         assertThat(clicks).hasValue(1);
     }
 

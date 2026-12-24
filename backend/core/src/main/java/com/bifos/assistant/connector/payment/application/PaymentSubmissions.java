@@ -282,17 +282,10 @@ public class PaymentSubmissions implements PaymentSubmission {
     /** 다시 누르지 못했다. 묶음을 결과 모름으로 닫는다. */
     private void giveUp(Long rootId, Long approvalActionId, String why) {
         log.info("다시 누르기를 하지 않음 rootId={} approvalId={} why={}", rootId, approvalActionId, why);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var first = actions.findById(rootId).orElse(null);
-            if (first == null) {
-                return;
-            }
-            users.findByIdForUpdate(first.userId()).orElseThrow();
-            flows.lock(rootId)
-                .filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
-                    && Objects.equals(locked.flow().attemptActionId(), approvalActionId))
-                .ifPresent(locked -> flows.close(locked, false, clock.instant()));
-        });
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> flows.lockWithUser(rootId)
+            .filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
+                && Objects.equals(locked.flow().attemptActionId(), approvalActionId))
+            .ifPresent(locked -> flows.close(locked, false, clock.instant())));
     }
 
 
