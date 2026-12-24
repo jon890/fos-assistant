@@ -94,8 +94,8 @@ export function eventSummary(event: EventResource, calendar: Calendar) {
     : undefined;
   return {
     id: typeof event.id === "string" ? event.id : null,
-    // 고치기와 지우기에 그대로 돌려받아, 읽은 뒤 바뀐 일정을 덮어쓰지 않는 조건으로 쓴다.
-    ...(typeof event.etag === "string" ? { etag: event.etag } : {}),
+    // 일정의 버전 값이다. 고치기와 지우기에 그대로 돌려받아 읽은 뒤 바뀐 일정을 덮어쓰지 않는 조건으로 쓴다. 따옴표까지 값의 일부라 다듬지 않는다.
+    etag: typeof event.etag === "string" ? event.etag : null,
     calendar_id: calendar.id,
     calendar: calendar.name,
     title: busy ? null : cut(event.summary, TITLE_MAX_CHARS),
@@ -117,6 +117,21 @@ export function eventSummary(event: EventResource, calendar: Calendar) {
 }
 
 export type EventSummary = ReturnType<typeof eventSummary>;
+
+/** Hermes 가 재는 길이다. 결과의 JSON 을 한 번 더 JSON 으로 감싸 재고 앞뒤 따옴표는 뺀다. */
+export function measuredLength(value: unknown) {
+  return JSON.stringify(JSON.stringify(value)).length - 2;
+}
+
+/** 앞에서부터 `limit` 길이 안에 드는 일정만 남긴다. */
+export function fitEvents(events: EventSummary[], limit: number) {
+  let used = 0;
+  const end = events.findIndex((event) => {
+    used += measuredLength(event) + 1;
+    return used > limit;
+  });
+  return end < 0 ? events : events.slice(0, end);
+}
 
 const LINK_PREFIXES = [
   "https://www.google.com/calendar/",

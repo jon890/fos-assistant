@@ -140,6 +140,7 @@ describe("일정 찾기", () => {
       expect(body.events).toEqual([
         {
           id: "yoga_1",
+          etag: '"yoga_1-v1"',
           calendar_id: MINE,
           calendar: "내 캘린더",
           title: "요가",
@@ -150,6 +151,7 @@ describe("일정 찾기", () => {
         },
         {
           id: "trip",
+          etag: '"trip-v1"',
           calendar_id: FAMILY,
           calendar: "가족",
           title: "저녁",
@@ -164,7 +166,7 @@ describe("일정 찾기", () => {
       expect(body.truncated).toBe(false);
       const query = fake.seen(eventsPath(MINE))[0]!.query;
       expect(query.get("singleEvents")).toBe("true");
-      expect(query.get("timeMin")).toBe("2027-01-04T00:00:00+09:00");
+      expect(query.get("timeMin")).toBe("2027-01-03T23:59:59+09:00");
       expect(query.get("timeMax")).toBe("2027-01-11T00:00:00+09:00");
       expect(query.has("q")).toBe(false);
     }));
@@ -231,6 +233,64 @@ describe("일정 찾기", () => {
       const { body } = await call(EVENTS, { ...week, max_results: 1 });
       expect(body.events?.map((event) => event.id)).toEqual(["early"]);
       expect(body.truncated).toBe(true);
+    }));
+
+  test("결과가 길면 40,000자 안에 드는 앞의 일정만 싣고, 잘림과 읽지 못한 캘린더를 일정보다 먼저 알린다", () =>
+    withCalendar(async ({ fake, call }) => {
+      // 따옴표는 JSON 으로 감쌀 때마다 길어진다. 글자 수가 아니라 Hermes 가 재는 길이로 자르는지 본다.
+      const events = Array.from({ length: 100 }, (_, index) => {
+        const minute = String(index % 60).padStart(2, "0");
+        const hour = String(10 + Math.floor(index / 60));
+        return {
+          ...timed(
+            `event_${index}`,
+            '"'.repeat(300),
+            `2027-01-04T${hour}:${minute}:00+09:00`,
+            `2027-01-04T${hour}:${minute}:30+09:00`,
+          ),
+          location: "가".repeat(300),
+        };
+      });
+      fake.calendars([mine(events), family()]);
+      fake.route(eventsPath(FAMILY), googleError(403, "forbidden"));
+      const { body } = await call(EVENTS, week);
+      const measured = JSON.stringify(JSON.stringify(body)).length - 2;
+      expect(measured).toBeLessThanOrEqual(40_000);
+      expect(measured).toBeGreaterThan(37_000);
+      const ids = body.events!.map((event) => event.id);
+      expect(ids.length).toBeLessThan(100);
+      expect(ids).toEqual(events.slice(0, ids.length).map(({ id }) => id));
+      expect(body.truncated).toBe(true);
+      expect(body.unread).toHaveLength(1);
+      const keys = Object.keys(body);
+      expect(keys.indexOf("truncated")).toBeLessThan(keys.indexOf("events"));
+      expect(keys.indexOf("unread")).toBeLessThan(keys.indexOf("events"));
+    }));
+
+  test("첫날 자정의 0분 일정은 나오고 그 자정에 끝난 앞날의 일정과 다음 날 자정의 일정은 나오지 않는다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const items = [
+        ["before", "2027-01-03T23:00:00+09:00", "2027-01-04T00:00:00+09:00"],
+        ["over", "2027-01-03T23:00:00+09:00", "2027-01-04T00:30:00+09:00"],
+        ["zero", "2027-01-04T00:00:00+09:00", "2027-01-04T00:00:00+09:00"],
+        ["next", "2027-01-05T00:00:00+09:00", "2027-01-05T00:00:00+09:00"],
+      ].map(([id, from, to]) => timed(id!, id!, from!, to!));
+      fake.calendars([mine()]);
+      // Google 처럼 끝이 timeMin 보다 뒤이고 시작이 timeMax 보다 앞인 일정만 준다.
+      fake.route(eventsPath(MINE), ({ query }) =>
+        json({
+          items: items.filter(
+            ({ start, end }) =>
+              Date.parse(end.dateTime) > Date.parse(query.get("timeMin")!) &&
+              Date.parse(start.dateTime) < Date.parse(query.get("timeMax")!),
+          ),
+        }),
+      );
+      const { body } = await call(EVENTS, {
+        start_date: "2027-01-04",
+        end_date: "2027-01-04",
+      });
+      expect(body.events?.map((event) => event.id)).toEqual(["over", "zero"]);
     }));
 
   test("종일 일정의 끝은 마지막 날이고 시간대가 달라 걸린 앞뒤 날의 종일 일정은 뺀다", () =>
@@ -419,6 +479,7 @@ describe("일정 하나", () => {
         event_id: "event_1",
       });
       expect(body).toMatchObject({
+        etag: '"event_1-v1"',
         title: "점검",
         has_other_guests: true,
         my_response: "accepted",

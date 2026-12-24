@@ -7,11 +7,12 @@ import {
   EVENT_ID,
   EVENTS_DEFAULT,
   EVENTS_MAX,
+  EVENTS_RESULT_MAX_LENGTH,
   PAGE_SIZE,
   QUERY_MAX_CHARS,
   TIME_ZONE,
 } from "./constants.ts";
-import { dateRange } from "./dates.ts";
+import { dateRange, outsideRange } from "./dates.ts";
 import {
   describeFailure,
   GoogleCalendarError,
@@ -22,6 +23,8 @@ import {
   eventDetail,
   eventSummary,
   type EventSummary,
+  fitEvents,
+  measuredLength,
   NOTICE,
   sortKey,
 } from "./events.ts";
@@ -78,13 +81,7 @@ async function readEvents(
       const event = item as EventResource;
       if (event.status === "cancelled") continue;
       const read = eventSummary(event, calendar);
-      // 종일 일정은 캘린더의 시간대로 걸린다. 시간대가 다른 캘린더에서 앞뒤 날의 종일 일정이 섞이지 않게 날짜로 다시 본다.
-      if (
-        read.all_day &&
-        ((read.end ?? "") < search.startDate ||
-          (read.start ?? "") > search.endDate)
-      )
-        continue;
+      if (outsideRange(read, search.startDate, search.endDate)) continue;
       events.push(read);
     }
     pageToken =
@@ -187,15 +184,22 @@ export function registerReadTools(register: RegisterTool) {
         const [a, b] = [sortKey(left), sortKey(right)];
         return a === b ? 0 : a < b ? -1 : 1;
       });
-      return {
+      // 결과가 어디서 잘려 보이더라도 빠진 것이 있다는 표시를 먼저 읽게 `truncated` 와 `unread` 를 `events` 앞에 둔다.
+      const result = {
         start_date: input.start_date,
         end_date: input.end_date,
         time_zone: TIME_ZONE,
-        events: events.slice(0, input.max_results),
-        truncated: list.truncated || events.length > input.max_results,
+        truncated: false,
         unread,
+        events: [] as EventSummary[],
         notice: NOTICE,
       };
+      result.events = fitEvents(
+        events.slice(0, input.max_results),
+        EVENTS_RESULT_MAX_LENGTH - measuredLength(result),
+      );
+      result.truncated = list.truncated || result.events.length < events.length;
+      return result;
     },
   );
 

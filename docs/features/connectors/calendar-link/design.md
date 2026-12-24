@@ -229,7 +229,7 @@ flowchart TD
 | `owned_sites` | 적지 않는다(스펙 DECISION14) |
 
 권한 두 개는 구글 API 명세에서 읽기와 쓰기를 모두 하는 데 고른 가장 작은 조합이다. `calendar.events` 하나로는 캘린더 목록을 읽지 못한다. 공유받은 캘린더에도 쓰므로(스펙 DECISION19) 내 소유 캘린더로 좁힌 권한은 쓰지 않는다.
-읽기만 있는 PR1 부터 `calendar.events` 를 받는다. `calendar.events.readonly` 로 시작하면 PR2 를 배포할 때 연결한 사용자가 모두 다시 연결해야 한다.
+읽기만 있는 PR1 부터 `calendar.events` 를 받는다. `calendar.events.readonly` 로 시작하면 PR2 를 배포할 때 연결한 사용자가 모두 다시 연결해야 한다. 권한이 넓은 만큼 할 수 있는 일을 막는 것은 서버의 허용 목록이다. PR1 의 목록에는 `GET` 셋만 있고 PR2 가 쓰기 넷을 더한다.
 
 ### 도구
 
@@ -251,7 +251,7 @@ flowchart TD
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
 | `list_google_calendars` | 없다 | `calendars`(`id`, `name`, `primary`, `owned`, `writable`, `busy_only`), `truncated` |
-| `list_google_calendar_events` | `start_date`, `end_date`(필수, 마지막 날 포함, 366일까지), `query`, `calendar_ids`(비우면 모두), `max_results`(기본 100, 최대 250) | `events`(`id`, `etag`, `calendar_id`, `calendar`, `title`, `start`, `end`, `all_day` 와 있을 때만 `location`, `recurring`, `busy_only`, `shows_as_free`, `type`, `has_other_guests`, `my_response`), `unread`(`calendar_id`, `calendar`, `reason`), `truncated` |
+| `list_google_calendar_events` | `start_date`, `end_date`(필수, 마지막 날 포함, 366일까지), `query`, `calendar_ids`(비우면 모두), `max_results`(기본 100, 최대 250) | `truncated`, `unread`(`calendar_id`, `calendar`, `reason`), `events`(`id`, `etag`, `calendar_id`, `calendar`, `title`, `start`, `end`, `all_day` 와 있을 때만 `location`, `recurring`, `busy_only`, `shows_as_free`, `type`, `has_other_guests`, `my_response`) |
 | `get_google_calendar_event` | `calendar_id`, `event_id` | 목록의 칸과 `deleted`, `whole_series`, `memo`, `memo_truncated`, `guests`, `guests_truncated`, `link` |
 
 쓰기 도구의 인자와 결과:
@@ -270,6 +270,8 @@ flowchart TD
 - **새 시작만 받으면** 길이를 그대로 두고 끝도 함께 옮긴다. 종일과 시간 있는 일정을 서로 바꿀 때는 끝도 받는다
 - **버전 값.** 일정을 돌려주는 도구는 쓰기 도구까지 모두 지금의 `etag` 를 함께 준다. 등록하자마자 옮기거나 지운 것을 되살릴 때 다시 조회하지 않아도 된다. 고치기, 옮기기, 지우기, 되살리기는 `etag` 를 필수 인자로 받는다
 - **읽지 못한 캘린더.** 일부만 실패하면 나머지 일정과 `unread` 를 돌려주고, 고른 캘린더가 모두 실패하면 빈 목록이 아니라 오류다. 시간만 공개된 캘린더는 낱말로 찾을 수 없으므로 `query` 가 있으면 `unread` 에 `busy_only_cannot_search` 로 넣는다. 도구 호출 하나의 전체 시간 상한이 지나면 남은 캘린더도 `unread` 다
+- **결과 길이.** MCP 결과가 50,000자를 넘으면 Hermes 가 앞부분만 모델에 보인다. 일정 목록은 전체 길이를 40,000자 안에 맞춰 뒤의 일정부터 빼고 `truncated` 를 참으로 둔다. `truncated` 와 `unread` 는 `events` 앞에 둔다
+- **자정의 0분 일정.** 구글은 끝 시각이 조회 시작과 같은 일정을 뺀다. 첫날 자정에 시작해 자정에 끝나는 일정이 빠지지 않게 1초 앞에서 읽고, 범위 앞에서 끝난 일정은 서버가 뺀다
 - **바쁨.** 시간만 공개된 캘린더의 일정과, 공유받은 캘린더에서 주인이 비공개로 둔 일정은 제목 없이 `busy_only` 로 준다
 - **시간.** 시간 있는 일정은 시차까지 적은 시각을 받고, 말하지 않은 시간대는 서비스 시간대로 본다. 결과의 시각도 서비스 시간대다. 종일 일정은 마지막 날까지 포함한 날짜로 받고, 끝 날짜를 포함하지 않는 구글 꼴로 서버가 바꾼다. 끝 시각을 말하지 않았으면 비서가 정하고 답에 적는다
 - **바깥 글.** 일정의 제목과 메모는 다른 사람이 쓴 글일 수 있다. 길이를 자르고 지시가 아니라는 안내를 붙인다

@@ -72,7 +72,11 @@ export function shift(from: Moment, by: number): Moment {
   };
 }
 
-/** 마지막 날까지 포함한 날짜 범위를 검사하고, 끝을 포함하지 않는 Google 의 조회 범위로 바꾼다. */
+/**
+ * 마지막 날까지 포함한 날짜 범위를 검사하고, 끝을 포함하지 않는 Google 의 조회 범위로 바꾼다.
+ * Google 은 끝 시각이 `timeMin` 과 같은 일정을 뺀다. 첫날 자정에 시작해 자정에 끝나는 0분 일정이 빠지지 않게 1초 앞에서 읽고,
+ * 그래서 함께 걸린 앞날의 일정은 `outsideRange` 로 뺀다.
+ */
 export function dateRange(startDate: string, endDate: string) {
   if (
     !isDate(startDate) ||
@@ -82,7 +86,23 @@ export function dateRange(startDate: string, endDate: string) {
   )
     throw new GoogleCalendarError("GOOGLE_CALENDAR_INVALID_INPUT");
   return {
-    timeMin: dayStart(startDate),
+    timeMin: localTime(Date.parse(dayStart(startDate)) - 1_000),
     timeMax: dayStart(addDays(endDate, 1)),
   };
+}
+
+/**
+ * Google 이 준 일정이 날짜 범위 밖인가. 종일 일정은 캘린더의 시간대로 걸려 앞뒤 날의 것이 섞이므로 날짜로 본다.
+ * 시간 있는 일정은 범위 앞에서 끝난 것만 뺀다. 첫날 자정에 시작한 0분 일정은 범위 안이다.
+ */
+export function outsideRange(
+  event: { start: string | null; end: string | null; all_day: boolean },
+  startDate: string,
+  endDate: string,
+) {
+  const { start, end } = event;
+  if (start === null || end === null) return false;
+  if (event.all_day) return end < startDate || start > endDate;
+  const from = Date.parse(dayStart(startDate));
+  return Date.parse(start) < from && Date.parse(end) <= from;
 }
