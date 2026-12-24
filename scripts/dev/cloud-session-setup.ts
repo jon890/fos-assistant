@@ -35,7 +35,6 @@ export const LIBRARY_INPUTS = [
   "backend/settings.gradle.kts",
   "backend/gradle/libs.versions.toml",
   "backend/gradle/wrapper/gradle-wrapper.properties",
-  "scripts/dev/cloud-server-libraries.init.gradle.kts",
 ];
 const MARKER = ".installed";
 
@@ -55,6 +54,35 @@ type Installer = {
   homeVariable?: string;
 };
 
+/**
+ * 실패한 명령의 표준 오류에서 사람에게 보일 원인을 고른다.
+ * Gradle 은 "* What went wrong:" 에 원인을, "* Try:" 부터 안내를 적고 두 곳 모두 "> " 로 시작하는 줄을 쓴다.
+ * Gradle wrapper 의 접속 실패는 예외 뒤에 스택이 붙는다.
+ */
+export function failureReason(stderr: string): string {
+  let advice = false;
+  const lines = stderr
+    .trim()
+    .split("\n")
+    .filter((line) => {
+      if (/^\* /.test(line)) advice = !line.startsWith("* What went wrong:");
+      return !advice && !/^\s+at /.test(line);
+    });
+  // 받지 못한 라이브러리의 좌표(그룹:이름:버전)가 있으면 그것만 모은다.
+  const libraries = lines.flatMap((line) =>
+    /^\s*> Could not /.test(line)
+      ? (/[\w.-]+:[\w.-]+:[\w.-]*\w/.exec(line)?.slice(0, 1) ?? [])
+      : [],
+  );
+  if (libraries.length) return [...new Set(libraries)].sort().join(", ");
+  // 플러그인을 받지 못한 실패처럼 "> " 줄이 없으면 원인 제목의 바로 다음 줄이 요약이다.
+  const summary = lines[lines.indexOf("* What went wrong:") + 1];
+  const reason =
+    lines.findLast((line) => /^\s*> /.test(line)) ??
+    (lines.includes("* What went wrong:") ? summary : lines.at(-1));
+  return (reason ?? "").replace(/^\s*> /, "");
+}
+
 const runCommand: Run = (command, args, env, timeoutMs = COMMAND_TIMEOUT_MS) =>
   new Promise((resolve, reject) => {
     execFile(
@@ -69,16 +97,9 @@ const runCommand: Run = (command, args, env, timeoutMs = COMMAND_TIMEOUT_MS) =>
         if (!error) return resolve(stdout);
         if (error.killed)
           return reject(new Error(`${command}: 제한 시간을 넘겼다`));
-        // Gradle 은 원인을 "> " 로 시작하는 줄에 적고 그 뒤에 안내를 더 붙인다.
-        // Gradle wrapper 의 접속 실패는 예외 뒤에 스택이 붙어 스택 줄은 뺀다.
-        const lines = stderr
-          .trim()
-          .split("\n")
-          .filter((line) => !/^\s+at /.test(line));
-        const reason =
-          lines.findLast((line) => /^\s*> /.test(line)) ??
-          (lines.at(-1) || error.message);
-        reject(new Error(`${command}: ${reason}`));
+        reject(
+          new Error(`${command}: ${failureReason(stderr) || error.message}`),
+        );
       },
     );
   });
@@ -200,7 +221,10 @@ export type SetupOptions = {
 const reasonOf = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ");
 
-/** 서버 라이브러리를 받고, 끝내 받지 못한 까닭을 돌려준다. 모두 받았으면 null 이다. */
+/**
+ * 서버 라이브러리를 받고, 끝내 받지 못한 까닭을 돌려준다. 모두 받았으면 null 이다.
+ * resolveCiDependencies 는 모듈마다 처음 실패한 configuration 에서 멈춘다. 그래서 알리는 이름이 빠진 것의 전부는 아닐 수 있다.
+ */
 async function downloadLibraries(
   options: SetupOptions,
   toolEnv: Record<string, string>,
@@ -221,37 +245,25 @@ async function downloadLibraries(
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     try {
-      const output = await run(
+      await run(
         join(root, "backend/gradlew"),
         [
           "--project-dir",
           join(root, "backend"),
-          "--init-script",
-          join(root, "scripts/dev/cloud-server-libraries.init.gradle.kts"),
           // backend/gradle.properties 의 긴 재시도 대기가 쌓이면 제한 시간을 다 써 빠진 이름을 알리지 못한다.
           // 여기서는 명령 전체를 다시 부르므로 요청마다의 재시도는 짧게 둔다.
           "-Dorg.gradle.internal.repository.max.tentatives=3",
           "-Dorg.gradle.internal.repository.initial.backoff=1000",
           "--no-daemon",
           "--quiet",
-          "downloadLibraries",
+          "--continue",
+          "resolveCiDependencies",
         ],
         toolEnv,
         remaining,
       );
-      const missing = output
-        .split("\n")
-        .filter((line) => line.startsWith("MISSING "))
-        // "Could not download a.jar (그룹:이름:버전)" 처럼 온 문장에서 좌표만 남긴다.
-        .map(
-          (line) =>
-            /[\w.-]+:[\w.-]+:[\w.-]*\w/.exec(line)?.[0] ?? line.slice(8),
-        );
-      if (!missing.length) {
-        writeFileSync(marker, "");
-        return null;
-      }
-      problem = [...new Set(missing)].sort().join(", ");
+      writeFileSync(marker, "");
+      return null;
     } catch (error) {
       problem = reasonOf(error);
     }
