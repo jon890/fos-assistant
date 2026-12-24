@@ -113,6 +113,8 @@ export type TaskCard = {
   movedAt: string | null;
   /** `movedAt` 에 대화의 마지막이던 메시지 번호다. 이 메시지가 원래 자리보다 뒤면 카드를 이 메시지 아래에 그린다. 없으면 null 이다 */
   movedAfterMessageId: number | null;
+  /** `/` 스킬로 맡긴 일 카드를 다른 답의 카드와 견줄 실행 번호다. 맡긴 시각까지 시작한 마지막 실행이다. 다른 카드는 null 이다 */
+  orderExecutionId: number | null;
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -416,6 +418,8 @@ export function safeTaskCard(value: unknown): TaskCard | null {
       typeof row.movedAfterMessageId === "number"
         ? row.movedAfterMessageId
         : null,
+    orderExecutionId:
+      typeof row.orderExecutionId === "number" ? row.orderExecutionId : null,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",

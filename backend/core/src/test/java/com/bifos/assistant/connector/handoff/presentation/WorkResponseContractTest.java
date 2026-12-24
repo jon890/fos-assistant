@@ -299,7 +299,7 @@ class WorkResponseContractTest {
             List.of(new WorkPlan.Question("budget", "예산", List.of("1만 원"))), List.of("주소"),
             List.of(new WorkPlanView.Step(8L, "주문", "두유를 주문한다"), new WorkPlanView.Step(9L, "확인", null)));
         return new TaskCardView(null, 4L, TaskCardState.PLAN, AGENT, NOW, List.of(HANDOFF), List.of(), 5L, null, progress, 7L, 6L, true,
-            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일", NOW, 12L);
+            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일", NOW, 12L, 11L);
     }
 
 
