@@ -1,5 +1,6 @@
 // 코드 규칙: rule-69. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import { expect, test } from "./fixtures.ts";
+import { startNextCondition } from "./next-condition.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 const PNG = Buffer.from(
@@ -84,123 +85,127 @@ test("사진 네 장을 천천히 올려도 보내자마자 입력창이 비고 
   await expect(page.getByTestId("message-attachment")).toHaveCount(4);
 });
 
-test("업로드 실패는 내 메시지에서 그 사진만 다시 시도한다", async ({
+test("올리기나 전송에 실패한 사진과 글은 말풍선에서 다시 보내거나 빼고 새 글을 지킨다", async ({
   page,
 }) => {
-  await page.goto("/");
-  let attempts = 0;
-  await page.route(UPLOAD_ROUTE, (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    attempts++;
-    if (attempts === 1)
-      return route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({
-          code: "INTERNAL_ERROR",
-          message: "사진을 올리지 못했어요.",
-        }),
-      });
-    return route.continue();
+  await test.step("업로드 실패는 내 메시지에서 그 사진만 다시 시도한다", async () => {
+    await page.goto("/");
+    let attempts = 0;
+    await page.route(UPLOAD_ROUTE, (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      attempts++;
+      if (attempts === 1)
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "INTERNAL_ERROR",
+            message: "사진을 올리지 못했어요.",
+          }),
+        });
+      return route.continue();
+    });
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([photo("retry.png")]);
+    await expect(page.getByTestId("attachment-previews")).toContainText(
+      "사진을 올리지 못했어요",
+    );
+    await input(page).fill("실패한 사진을 다시 보내요");
+    await send(page).click();
+    await expect(input(page)).toHaveValue("");
+    const message = page.getByTestId("user-message");
+    await expect(
+      message.getByRole("button", { name: "다시 시도", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+    await message
+      .getByRole("button", { name: "다시 시도", exact: true })
+      .click();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(message.getByTestId("message-attachment")).toHaveCount(1);
+    expect(attempts).toBe(2);
+    await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
   });
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([photo("retry.png")]);
-  await expect(page.getByTestId("attachment-previews")).toContainText(
-    "사진을 올리지 못했어요",
-  );
-  await input(page).fill("실패한 사진을 다시 보내요");
-  await send(page).click();
-  await expect(input(page)).toHaveValue("");
-  const message = page.getByTestId("user-message");
-  await expect(
-    message.getByRole("button", { name: "다시 시도", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(0);
-  await message.getByRole("button", { name: "다시 시도", exact: true }).click();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(message.getByTestId("message-attachment")).toHaveCount(1);
-  expect(attempts).toBe(2);
-  await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
-});
 
-test("실패한 사진을 빼고 보내면 성공한 사진만 전송한다", async ({ page }) => {
-  await page.goto("/");
-  await page.route(UPLOAD_ROUTE, (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    if (
-      route
-        .request()
-        .postDataBuffer()
-        ?.includes(Buffer.from('filename="bad.png"'))
-    )
-      return route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "INTERNAL_ERROR" }),
-      });
-    return route.continue();
-  });
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([photo("good.png"), photo("bad.png")]);
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(2);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await input(page).fill("성공한 사진만 보내요");
-  await send(page).click();
-  const sent = page.waitForRequest("**/api/chat/stream");
-  await page
-    .getByTestId("user-message")
-    .getByRole("button", { name: "빼고 보내기" })
-    .click();
-  expect((await sent).postDataJSON().attachmentIds).toHaveLength(1);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("message-attachment")).toHaveAttribute(
-    "alt",
-    "good.png",
-  );
-});
-
-test("전송을 거절하면 말풍선에서 다시 보내고 새로 쓴 글을 보존한다", async ({
-  page,
-}) => {
-  await page.goto("/");
-  let attempts = 0;
-  await page.route("**/api/chat/stream", (route) => {
-    attempts++;
-    if (attempts === 1)
-      return route.fulfill({
-        status: 400,
-        contentType: "application/json",
-        body: JSON.stringify({
-          code: "INTERNAL_ERROR",
-          message: "메시지를 보내지 못했어요.",
-        }),
-      });
-    return route.continue();
-  });
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([photo("send-retry.png")]);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await input(page).fill("다시 보낼 사진 메시지");
-  await send(page).click();
-  await expect(
-    page
+  await test.step("실패한 사진을 빼고 보내면 성공한 사진만 전송한다", async () => {
+    await startNextCondition(page);
+    await page.goto("/");
+    await page.route(UPLOAD_ROUTE, (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      if (
+        route
+          .request()
+          .postDataBuffer()
+          ?.includes(Buffer.from('filename="bad.png"'))
+      )
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "INTERNAL_ERROR" }),
+        });
+      return route.continue();
+    });
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([photo("good.png"), photo("bad.png")]);
+    await expect(
+      page.getByTestId("attachment-previews").locator("> div"),
+    ).toHaveCount(2);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await input(page).fill("성공한 사진만 보내요");
+    await send(page).click();
+    const sent = page.waitForRequest("**/api/chat/stream");
+    await page
       .getByTestId("user-message")
-      .getByRole("button", { name: "다시 보내기" }),
-  ).toBeVisible();
-  await input(page).fill("새로 쓴 글");
-  await page
-    .getByTestId("user-message")
-    .getByRole("button", { name: "다시 보내기" })
-    .click();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("user-message")).toHaveCount(1);
-  await expect(input(page)).toHaveValue("새로 쓴 글");
-  expect(attempts).toBe(2);
+      .getByRole("button", { name: "빼고 보내기" })
+      .click();
+    expect((await sent).postDataJSON().attachmentIds).toHaveLength(1);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("message-attachment")).toHaveAttribute(
+      "alt",
+      "good.png",
+    );
+  });
+
+  await test.step("전송을 거절하면 말풍선에서 다시 보내고 새로 쓴 글을 보존한다", async () => {
+    await startNextCondition(page);
+    await page.goto("/");
+    let attempts = 0;
+    await page.route("**/api/chat/stream", (route) => {
+      attempts++;
+      if (attempts === 1)
+        return route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "INTERNAL_ERROR",
+            message: "메시지를 보내지 못했어요.",
+          }),
+        });
+      return route.continue();
+    });
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([photo("send-retry.png")]);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await input(page).fill("다시 보낼 사진 메시지");
+    await send(page).click();
+    await expect(
+      page
+        .getByTestId("user-message")
+        .getByRole("button", { name: "다시 보내기" }),
+    ).toBeVisible();
+    await input(page).fill("새로 쓴 글");
+    await page
+      .getByTestId("user-message")
+      .getByRole("button", { name: "다시 보내기" })
+      .click();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("user-message")).toHaveCount(1);
+    await expect(input(page)).toHaveValue("새로 쓴 글");
+    expect(attempts).toBe(2);
+  });
 });
 
 test("올리는 중 페이지를 떠나려 하면 경고하고 취소하면 사진을 보존한다", async ({

@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { startNextCondition } from "./next-condition.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 /** 대역 응답에 쓰는 UUID 다. 번호마다 다른 값을 만든다. */
@@ -142,216 +143,221 @@ async function routeDraft(
 }
 
 test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await startNextCondition(page);
 });
 
-test("원고 저장은 승인과 거절 단추 없이 준비 중과 저장 중을 보이고 끝나면 폴링을 멈춘다 @both", async ({
+test("원고 저장은 승인 없이 진행을 보이고 끝난 원고는 다시 저장하지 않는다 @both", async ({
   page,
-}) => {
-  await page.clock.install();
-  const conversationId = await createConversation(page, "원고 저장");
-  const counts = await routeDraft(page, conversationId, {
-    actions: [draftAction(conversationId, "PENDING", "PREVIEW_READY")],
-    jobs: [
-      { ...job(3, "PREVIEW_READY"), actionId: ACTION_ID },
-      { ...job(3, "SAVING"), actionId: ACTION_ID },
-      { ...job(3, "SUCCEEDED"), actionId: ACTION_ID },
-    ],
+}, testInfo) => {
+  for (const status of ["FAILED"] as const) {
+    await test.step(`처음부터 ${status} 인 원고는 대화에 그리지 않고 다시 저장하지 않는다`, async () => {
+      if (testInfo.project.name !== "desktop") return;
+      await startNextCondition(page);
+      const conversationId = await createConversation(page, `원고 ${status}`);
+      const counts = await routeDraft(page, conversationId, {
+        actions: [draftAction(conversationId, status, status)],
+      });
+      await page.goto(`/chat/${conversationId}`);
+      await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
+
+      // 처음부터 끝나 있던 원고 카드는 대화에 쌓지 않는다.
+      await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+      await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
+      expect(counts.job).toBe(0);
+      expect(counts.posts).toBe(0);
+    });
+  }
+
+  await test.step("재접속과 중복 승인 사건에서는 GET 만 보내고 끝난 카드를 유지한다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    const conversationId = await createConversation(page, "원고 재접속");
+    const event = `data: ${JSON.stringify({ type: "approval", conversationId, detail: ACTION_ID })}\n\n`;
+    const counts = await routeDraft(page, conversationId, {
+      actions: [draftAction(conversationId, "EXECUTING", "SAVING")],
+      jobs: [{ ...job(3, "SUCCEEDED"), actionId: ACTION_ID }],
+      events: event + event,
+    });
+    await page.goto(`/chat/${conversationId}`);
+
+    const card = page.getByTestId("content-draft-card");
+    await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
+    await page.reload();
+    await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
+    expect(counts.job).toBeGreaterThan(0);
+    expect(counts.posts).toBe(0);
   });
-  await page.goto(`/chat/${conversationId}`);
 
-  const card = page.getByTestId("content-draft-card");
-  await expect(card.getByTestId("content-draft-revision")).toHaveText(
-    "원고 3번째 버전",
-  );
-  await expect(card.getByTestId("content-draft-result")).toHaveText(
-    "아직 임시저장을 시작하지 않았어요. 계속 이 상태라면 잠시 뒤 같은 원고를 다시 저장해 달라고 해 주세요.",
-  );
-  await expect(card.getByRole("button")).toHaveCount(0);
-  await expect(page.getByTestId("approval-approve-all")).toHaveCount(0);
+  await test.step("원고 저장은 승인과 거절 단추 없이 준비 중과 저장 중을 보이고 끝나면 폴링을 멈춘다", async () => {
+    await startNextCondition(page);
+    await page.clock.install();
+    const conversationId = await createConversation(page, "원고 저장");
+    const counts = await routeDraft(page, conversationId, {
+      actions: [draftAction(conversationId, "PENDING", "PREVIEW_READY")],
+      jobs: [
+        { ...job(3, "PREVIEW_READY"), actionId: ACTION_ID },
+        { ...job(3, "SAVING"), actionId: ACTION_ID },
+        { ...job(3, "SUCCEEDED"), actionId: ACTION_ID },
+      ],
+    });
+    await page.goto(`/chat/${conversationId}`);
 
-  await page.clock.runFor(POLL_MS);
-  await expect(card).toHaveAttribute("data-status", "SAVING");
-  await expect(card.getByRole("button")).toHaveCount(0);
-  await page.clock.runFor(POLL_MS);
-  await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
-  await expect(card.getByTestId("content-draft-result")).toHaveText(
-    "임시저장했어요. 블로그의 임시저장 글에서 확인해 주세요.",
-  );
-  await expect(card).not.toContainText(JOB_ID);
-  const jobReads = counts.job;
-  await page.clock.runFor(POLL_MS * 3);
-  expect(counts.job).toBe(jobReads);
-  expect(counts.posts).toBe(0);
+    const card = page.getByTestId("content-draft-card");
+    await expect(card.getByTestId("content-draft-revision")).toHaveText(
+      "원고 3번째 버전",
+    );
+    await expect(card.getByTestId("content-draft-result")).toHaveText(
+      "아직 임시저장을 시작하지 않았어요. 계속 이 상태라면 잠시 뒤 같은 원고를 다시 저장해 달라고 해 주세요.",
+    );
+    await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId("approval-approve-all")).toHaveCount(0);
+
+    await page.clock.runFor(POLL_MS);
+    await expect(card).toHaveAttribute("data-status", "SAVING");
+    await expect(card.getByRole("button")).toHaveCount(0);
+    await page.clock.runFor(POLL_MS);
+    await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
+    await expect(card.getByTestId("content-draft-result")).toHaveText(
+      "임시저장했어요. 블로그의 임시저장 글에서 확인해 주세요.",
+    );
+    await expect(card).not.toContainText(JOB_ID);
+    const jobReads = counts.job;
+    await page.clock.runFor(POLL_MS * 3);
+    expect(counts.job).toBe(jobReads);
+    expect(counts.posts).toBe(0);
+  });
 });
 
-test("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 만 보이며, 누르면 확인 요청이 가고 카드가 닫힌다", async ({
+test("확인하지 않은 원고만 대화에 남고 끝난 원고는 쌓이지 않는다", async ({
   page,
 }) => {
-  const conversationId = await createConversation(page, "원고 UNKNOWN");
-  const state = {
-    actions: [draftAction(conversationId, "UNKNOWN", "UNKNOWN")],
-  };
-  const counts = await routeDraft(page, conversationId, state);
-  await page.route(
-    `**/api/connector-actions/${ACTION_ID}/acknowledge`,
-    (route: Route) => {
-      state.actions = [
+  await test.step("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 만 보이며, 누르면 확인 요청이 가고 카드가 닫힌다", async () => {
+    const conversationId = await createConversation(page, "원고 UNKNOWN");
+    const state = {
+      actions: [draftAction(conversationId, "UNKNOWN", "UNKNOWN")],
+    };
+    const counts = await routeDraft(page, conversationId, state);
+    await page.route(
+      `**/api/connector-actions/${ACTION_ID}/acknowledge`,
+      (route: Route) => {
+        state.actions = [
+          {
+            ...draftAction(conversationId, "UNKNOWN", "UNKNOWN"),
+            acknowledgedAt: "2026-12-01T00:00:00Z",
+          },
+        ];
+        return route.fulfill({ json: state.actions[0] });
+      },
+    );
+    await page.goto(`/chat/${conversationId}`);
+
+    const card = page.getByTestId("content-draft-card");
+    await expect(card.getByTestId("content-draft-result")).toHaveText(
+      "임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인한 뒤 「확인했어요」를 눌러 주세요.",
+    );
+    await expect(card.getByRole("button")).toHaveText(["확인했어요"]);
+
+    await card.getByTestId("content-draft-acknowledge").click();
+    await expect(card).toHaveCount(0);
+    expect(counts.posts).toBe(1);
+  });
+
+  await test.step("확인한 UNKNOWN 원고는 대화에 다시 쌓지 않는다", async () => {
+    await startNextCondition(page);
+    const conversationId = await createConversation(page, "원고 확인함");
+    const counts = await routeDraft(page, conversationId, {
+      actions: [
         {
           ...draftAction(conversationId, "UNKNOWN", "UNKNOWN"),
           acknowledgedAt: "2026-12-01T00:00:00Z",
         },
-      ];
-      return route.fulfill({ json: state.actions[0] });
-    },
-  );
-  await page.goto(`/chat/${conversationId}`);
-
-  const card = page.getByTestId("content-draft-card");
-  await expect(card.getByTestId("content-draft-result")).toHaveText(
-    "임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인한 뒤 「확인했어요」를 눌러 주세요.",
-  );
-  await expect(card.getByRole("button")).toHaveText(["확인했어요"]);
-
-  await card.getByTestId("content-draft-acknowledge").click();
-  await expect(card).toHaveCount(0);
-  expect(counts.posts).toBe(1);
-});
-
-test("확인한 UNKNOWN 원고는 대화에 다시 쌓지 않는다", async ({ page }) => {
-  const conversationId = await createConversation(page, "원고 확인함");
-  const counts = await routeDraft(page, conversationId, {
-    actions: [
-      {
-        ...draftAction(conversationId, "UNKNOWN", "UNKNOWN"),
-        acknowledgedAt: "2026-12-01T00:00:00Z",
-      },
-    ],
-  });
-  await page.goto(`/chat/${conversationId}`);
-  await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
-
-  // 끝난 저장은 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
-});
-
-for (const status of ["FAILED"] as const) {
-  test(`처음부터 ${status} 인 원고는 대화에 그리지 않고 다시 저장하지 않는다`, async ({
-    page,
-  }) => {
-    const conversationId = await createConversation(page, `원고 ${status}`);
-    const counts = await routeDraft(page, conversationId, {
-      actions: [draftAction(conversationId, status, status)],
+      ],
     });
     await page.goto(`/chat/${conversationId}`);
     await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
 
-    // 처음부터 끝나 있던 원고 카드는 대화에 쌓지 않는다.
+    // 끝난 저장은 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
     await expect(page.getByTestId("assistant-message")).toHaveCount(1);
     await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
-    expect(counts.job).toBe(0);
+  });
+
+  await test.step("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾고 일반 묶음은 그대로다", async () => {
+    await startNextCondition(page);
+    const conversationId = await createConversation(page, "원고 재발견");
+    // 일반 승인 줄 목록은 최근 20개만 준다. 원고 줄은 그 밖으로 밀렸다.
+    const general = Array.from({ length: 20 }, (_, index) =>
+      action({
+        actionId: uuid(5000 + index),
+        connectorId: "demo-notes",
+        toolName: "write_note",
+        title: "메모 쓰기",
+        grantAllowed: true,
+        argsJson: JSON.stringify({ title: `메모 ${index}` }),
+      }),
+    );
+    const pending = draftAction(conversationId, "PENDING", "PREVIEW_READY");
+    await routeDraft(page, conversationId, {
+      // 같은 도구 이름의 원고 줄도 일반 묶음에 섞이지 않는다.
+      actions: [
+        ...general,
+        { ...pending, toolName: "write_note", connectorId: "demo-notes" },
+      ],
+      pages: { "": { items: [job(1)], next: null } },
+    });
+    await page.goto(`/chat/${conversationId}`);
+
+    // 기다리는 줄만 대화 흐름에 보이고 끝난 저장은 쌓지 않는다.
+    const flow = page.getByTestId("message-scroll");
+    const group = flow.getByTestId("approval-group");
+    await expect(group).toHaveAttribute("data-count", "20");
+    await group.getByTestId("approval-group-toggle").click();
+    await expect(group.getByTestId("approval-approve-all")).toBeVisible();
+    await expect(group.getByTestId("approval-grant")).toHaveCount(0);
+    const pendingCards = flow.getByTestId("content-draft-card");
+    await expect(pendingCards).toHaveCount(1);
+    await expect(pendingCards).toHaveAttribute("data-status", "PREVIEW_READY");
+    await expect(page.getByTestId("content-draft-card")).toHaveCount(1);
+  });
+
+  await test.step("끝난 원고 job 만 있으면 대화에 쌓지 않고 이전 페이지를 읽지 않으며 같은 actionId 는 한 장만 센다", async () => {
+    await startNextCondition(page);
+    const conversationId = await createConversation(page, "원고 다음 페이지");
+    const recent = Array.from({ length: 20 }, (_, index) => job(21 - index));
+    const cursor = String(recent[19].snapshotId);
+    const counts = await routeDraft(page, conversationId, {
+      // 승인 줄 목록에 있는 원고는 job 목록에 다시 나와도 한 장이다.
+      actions: [
+        action({
+          actionId: recent[0].actionId,
+          status: "SUCCEEDED",
+          contentDraft: {
+            ...summary(conversationId),
+            ...recent[0],
+            status: "SUCCEEDED",
+          },
+        }),
+      ],
+      pages: {
+        "": { items: recent, next: cursor },
+        [cursor]: { items: [recent[5], job(1)], next: null },
+      },
+    });
+    await page.goto(`/chat/${conversationId}`);
+    await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
+
+    // 끝난 저장의 이전 페이지는 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
+    expect(counts.cursors).not.toContain(cursor);
     expect(counts.posts).toBe(0);
   });
-}
 
-test("재접속과 중복 승인 사건에서는 GET 만 보내고 끝난 카드를 유지한다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page, "원고 재접속");
-  const event = `data: ${JSON.stringify({ type: "approval", conversationId, detail: ACTION_ID })}\n\n`;
-  const counts = await routeDraft(page, conversationId, {
-    actions: [draftAction(conversationId, "EXECUTING", "SAVING")],
-    jobs: [{ ...job(3, "SUCCEEDED"), actionId: ACTION_ID }],
-    events: event + event,
+  await test.step("원고 job 목록이 비면 원고 카드가 없다", async () => {
+    await startNextCondition(page);
+    const conversationId = await createConversation(page, "원고 빈 목록");
+    const counts = await routeDraft(page, conversationId, { actions: [] });
+    await page.goto(`/chat/${conversationId}`);
+    await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
+    await expect(page.getByTestId("approval-list")).toHaveCount(0);
   });
-  await page.goto(`/chat/${conversationId}`);
-
-  const card = page.getByTestId("content-draft-card");
-  await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
-  await page.reload();
-  await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
-  expect(counts.job).toBeGreaterThan(0);
-  expect(counts.posts).toBe(0);
-});
-
-test("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾고 일반 묶음은 그대로다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page, "원고 재발견");
-  // 일반 승인 줄 목록은 최근 20개만 준다. 원고 줄은 그 밖으로 밀렸다.
-  const general = Array.from({ length: 20 }, (_, index) =>
-    action({
-      actionId: uuid(5000 + index),
-      connectorId: "demo-notes",
-      toolName: "write_note",
-      title: "메모 쓰기",
-      grantAllowed: true,
-      argsJson: JSON.stringify({ title: `메모 ${index}` }),
-    }),
-  );
-  const pending = draftAction(conversationId, "PENDING", "PREVIEW_READY");
-  await routeDraft(page, conversationId, {
-    // 같은 도구 이름의 원고 줄도 일반 묶음에 섞이지 않는다.
-    actions: [
-      ...general,
-      { ...pending, toolName: "write_note", connectorId: "demo-notes" },
-    ],
-    pages: { "": { items: [job(1)], next: null } },
-  });
-  await page.goto(`/chat/${conversationId}`);
-
-  // 기다리는 줄만 대화 흐름에 보이고 끝난 저장은 쌓지 않는다.
-  const flow = page.getByTestId("message-scroll");
-  const group = flow.getByTestId("approval-group");
-  await expect(group).toHaveAttribute("data-count", "20");
-  await group.getByTestId("approval-group-toggle").click();
-  await expect(group.getByTestId("approval-approve-all")).toBeVisible();
-  await expect(group.getByTestId("approval-grant")).toHaveCount(0);
-  const pendingCards = flow.getByTestId("content-draft-card");
-  await expect(pendingCards).toHaveCount(1);
-  await expect(pendingCards).toHaveAttribute("data-status", "PREVIEW_READY");
-  await expect(page.getByTestId("content-draft-card")).toHaveCount(1);
-});
-
-test("끝난 원고 job 만 있으면 대화에 쌓지 않고 이전 페이지를 읽지 않으며 같은 actionId 는 한 장만 센다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page, "원고 다음 페이지");
-  const recent = Array.from({ length: 20 }, (_, index) => job(21 - index));
-  const cursor = String(recent[19].snapshotId);
-  const counts = await routeDraft(page, conversationId, {
-    // 승인 줄 목록에 있는 원고는 job 목록에 다시 나와도 한 장이다.
-    actions: [
-      action({
-        actionId: recent[0].actionId,
-        status: "SUCCEEDED",
-        contentDraft: {
-          ...summary(conversationId),
-          ...recent[0],
-          status: "SUCCEEDED",
-        },
-      }),
-    ],
-    pages: {
-      "": { items: recent, next: cursor },
-      [cursor]: { items: [recent[5], job(1)], next: null },
-    },
-  });
-  await page.goto(`/chat/${conversationId}`);
-  await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
-
-  // 끝난 저장의 이전 페이지는 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
-  expect(counts.cursors).not.toContain(cursor);
-  expect(counts.posts).toBe(0);
-});
-
-test("원고 job 목록이 비면 원고 카드가 없다", async ({ page }) => {
-  const conversationId = await createConversation(page, "원고 빈 목록");
-  const counts = await routeDraft(page, conversationId, { actions: [] });
-  await page.goto(`/chat/${conversationId}`);
-  await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
-  await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
