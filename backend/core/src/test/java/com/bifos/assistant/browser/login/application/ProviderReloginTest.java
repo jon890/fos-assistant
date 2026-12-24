@@ -35,7 +35,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,7 +57,6 @@ class ProviderReloginTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final ProviderRelogin relogin = new ProviderRelogin(driver, steps, logins, fill, saved,
         new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
-    private final AtomicInteger started = new AtomicInteger();
     private final LoginTab loginTab = new LoginTab("LOGIN", "www.linkedin.com", () -> {
     });
     private LoginEntry entry;
@@ -76,7 +74,7 @@ class ProviderReloginTest {
 
 
     private Relogin attempt() {
-        return relogin.attempt(entry, STUCK, GOOGLE, started::incrementAndGet);
+        return relogin.attempt(entry, STUCK, GOOGLE);
     }
 
 
@@ -146,7 +144,6 @@ class ProviderReloginTest {
 
         assertThat(result.next()).isTrue();
         assertThat(result.tab()).isNull();
-        assertThat(started).hasValue(1);
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
     }
 

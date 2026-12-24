@@ -178,7 +178,7 @@ class WorkResponseContractTest {
         when(handoffs.open(USER, 10L)).thenReturn(List.of(
             new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버")));
-        when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
+        when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.RESUMED));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
                 List.of(new ConnectionCardView.Field("key", "키", "", true, true, null, false, null, null),

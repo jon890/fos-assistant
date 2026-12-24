@@ -18,8 +18,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.testsupport.TestWorkLogins;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -71,7 +72,6 @@ class BrowserReloginTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
@@ -131,12 +131,12 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, gate, logins, fill, providers,
+        relogin = new BrowserRelogin(saved, driver, TestWorkLogins.unlimited(), loginHold, gate, logins, fill, providers,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
         when(saved.available()).thenReturn(true);
-        siteRow(0, null);
+        siteRow(null);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
             Map<String, ReloginOrder.Row> asked = new HashMap<>();
             ((Collection<?>)call.getArgument(1)).forEach(site -> Optional.ofNullable(rows.get(String.valueOf(site)))
@@ -144,11 +144,6 @@ class BrowserReloginTest {
             return asked;
         });
         when(saved.exists(eq(OWNER), anyString())).thenAnswer(call -> rows.containsKey(call.<String>getArgument(1)));
-        doAnswer(call -> {
-            ReloginOrder.Row row = rows.get(call.<String>getArgument(1));
-            rows.put(call.getArgument(1), new ReloginOrder.Row(row.enabled(), row.valuesUsable(), row.method()));
-            return null;
-        }).when(saved).markAttempt(eq(OWNER), anyString());
         when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(browser(OWNER)), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
@@ -160,9 +155,9 @@ class BrowserReloginTest {
     }
 
 
-    /** 네이버 사이트 줄이다. 시도 수가 상한 밑이면 자기 값을 넣을 수 있다. */
-    private void siteRow(int attempts, LoginMethod method) {
-        rows.put("naver.com", new ReloginOrder.Row(true, attempts < 3 && (method == null || method.kind() == LoginMethod.Kind.SITE), method));
+    /** 네이버 사이트 줄이다. */
+    private void siteRow(LoginMethod method) {
+        rows.put("naver.com", new ReloginOrder.Row(true, method == null || method.kind() == LoginMethod.Kind.SITE, method));
     }
 
 
@@ -223,7 +218,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("자체 로그인 단추를 다시 판단한 결과가 비면 처음 판단의 간편 로그인 선택지를 남긴다")
     void keepsFirstChoicesWhenRetryIsEmpty() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         JudgeSlot.Result first = withProviders(new String[] {"다른 계정으로 계속", "example.com"});
         when(first.judgment().username()).thenReturn(null);
         when(first.judgment().password()).thenReturn(null);
@@ -240,7 +235,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("아이디와 비밀번호 칸이 없어도 로그인 화면으로 본 문서의 공개 표시를 읽기 시작한다")
     void notesPublicDisplayWithoutInputFields() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         stuckJudged(screen(true, JudgeStage.CREDENTIALS, null, null));
         when(fill.retrySiteLogin(any(), eq(STUCK), eq(Map.of("reason", "site_login_not_chosen")))).thenReturn(Optional.empty());
 
@@ -264,7 +259,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("멈춘 화면에 자체 로그인 칸과 이동 단추가 없으면 다시 판단한 뒤에만 저장한 로그인을 시작한다")
     void retriesMissingSiteLoginBeforeOpeningTab() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         stuckJudged(screen(true, JudgeStage.CREDENTIALS, null, null));
         JudgeSlot.Result fields = screen(true, JudgeStage.CREDENTIALS, 3, 4);
         when(fill.retrySiteLogin(any(), eq(STUCK), eq(Map.of("reason", "site_login_not_chosen")))).thenReturn(Optional.of(fields));
@@ -277,7 +272,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("자체 로그인 저장값이 있고 모델이 입력칸으로 가는 단추를 고르면 새 로그인 탭에서 자체 로그인을 시도한다")
     void rememberedSiteOpensFields() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
         when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
         stuckJudged(start);
@@ -456,7 +451,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("기억한 간편 로그인 방식이 있으면 판단을 넘겨 같은 제공자의 단추를 누르게 하고, 제공자 등록 도메인 없는 옛 방식은 그 글을 판단 맥락에 준다")
     void rememberedMethodGoesToProviders() {
-        siteRow(0, LoginMethod.provider("카카오로 로그인", "카카오", List.of()).confirmedByUser());
+        siteRow(LoginMethod.provider("카카오로 로그인", "카카오", List.of()).confirmedByUser());
         stuckJudged(withProviders(new String[] {"카카오로 로그인", "kakao.com"}));
         when(providers.attempt(any(), eq(STUCK), any())).thenReturn(Relogin.skipped("naver.com"));
 
@@ -469,15 +464,11 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("설정이 꺼졌거나 줄이 없거나 사람이 가져갔거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
+    @DisplayName("설정이 꺼졌거나 줄이 없거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
     void skipsWithoutRecord() {
         when(saved.available()).thenReturn(false);
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
-
-        when(humans.taken(OWNER)).thenReturn(true);
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        when(humans.taken(OWNER)).thenReturn(false);
 
         when(loginHold.held(browser(OWNER))).thenReturn(true);
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -496,21 +487,36 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("최근 1시간 시도가 3번이거나 같은 실행에서 이미 시도했으면 시도하지 않고 상한 걸림을 기록하며 시도 수에 넣지 않는다")
-    void rateLimited() {
+    @DisplayName("한 일은 처음 한 번 로그인하고 풀리면 한 번만 더 하며, 세 번째는 카드로 넘긴다. 같은 사용자의 다른 일은 그대로 자동으로 로그인한다")
+    void limitsAttemptsPerWork() {
+        relogin = new BrowserRelogin(saved, driver, TestWorkLogins.counting(), loginHold, gate, logins, fill, providers,
+            Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
+        BrowserKey other = browser(OWNER, "subtask:2");
+        when(driver.inspect(other, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
+        when(driver.open(other, STUCK)).thenReturn(Optional.of(tab));
+        when(driver.progress(eq(other), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         fillReturns(LoginStep.DONE);
+
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).done()).isTrue();
+        assertThat(relogin.attempt(browser(OWNER), STUCK, 12L).done()).isTrue();
+        assertThat(relogin.attempt(browser(OWNER), STUCK, 13L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        siteRow(3, null);
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+        verify(driver, times(2)).open(browser(OWNER), STUCK);
+        assertThat(relogin.attempt(other, STUCK, 14L).done()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("자동 로그인이 실패하면 같은 일에서 다시 하지 않고 카드로 넘긴다")
+    void failureUsesTheChance() {
+        relogin = new BrowserRelogin(saved, driver, TestWorkLogins.counting(), loginHold, gate, logins, fill, providers,
+            Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
+        fillReturns(LoginStep.WRONG);
+        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.FAILED);
+
         assertThat(relogin.attempt(browser(OWNER), STUCK, 12L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-
-        verify(saved, times(2)).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
         verify(driver, times(1)).open(browser(OWNER), STUCK);
-
-        // 1시간이 지나 시도 수가 줄면 다른 실행에서 다시 된다
-        siteRow(2, null);
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 13L).done()).isTrue();
     }
 
 
@@ -613,7 +619,7 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("자리를 잡기 전에 읽은 시도 수가 그사이 상한에 닿았으면 자리를 잡은 뒤 다시 읽어 시도하지 않는다")
+    @DisplayName("자리를 잡는 사이 저장한 값을 쓸 수 없게 됐으면 다시 읽어 시도하지 않는다")
     void rereadsTargetAfterSeat() {
         ReloginOrder.Row before = new ReloginOrder.Row(true, true, null);
         ReloginOrder.Row after = new ReloginOrder.Row(true, false, null);
@@ -621,21 +627,19 @@ class BrowserReloginTest {
 
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
         verify(driver, never()).open(any(), anyString());
     }
 
 
-    /** 제공자 시도가 돌려줄 결과다. 시도를 세는 줄을 부른 뒤 그 결과를 돌려준다. */
+    /** 제공자 시도가 돌려줄 결과다. */
     private void providerReturns(ReloginTry.Result kind, LoginStep step) {
         doAnswer(call -> {
-            ((Runnable)call.getArgument(3)).run();
             LoginMethod.Option option = call.getArgument(2);
             boolean done = kind == ReloginTry.Result.DONE;
             Relogin result = new Relogin(done ? ReloginOutcome.DONE : ReloginOutcome.FAILED, done ? null : SavedLoginReason.NEEDS_HUMAN, false,
                 "naver.com", step, null, done ? null : tab);
             return result.tried(new ReloginTry(option.site(), option.name(), kind));
-        }).when(providers).attempt(any(), eq(STUCK), any(), any());
+        }).when(providers).attempt(any(), eq(STUCK), any());
     }
 
 
@@ -651,14 +655,14 @@ class BrowserReloginTest {
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         assertThat(fromLoginUrl.outcome()).isEqualTo(ReloginOutcome.PROVIDER_CHOICE);
         assertThat(fromLoginUrl.tries()).isEmpty();
-        verify(providers, never()).attempt(any(), any(), any(), any());
+        verify(providers, never()).attempt(any(), any(), any());
     }
 
 
     @Test
     @DisplayName("사이트 자체 아이디가 틀려도 그 사이트에서 고른 적 없는 제공자를 시도하지 않고 카드로 간다")
     void wrongSiteValuesDoNotTryUnchosenProvider() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site()));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         fillReturns(LoginStep.WRONG);
@@ -668,7 +672,7 @@ class BrowserReloginTest {
         assertThat(result.tab()).isSameAs(tab);
         assertThat(result.tries()).extracting(ReloginTry::provider, ReloginTry::result).containsExactly(
             tuple(null, ReloginTry.Result.NEXT));
-        verify(providers, never()).attempt(any(), any(), any(), any());
+        verify(providers, never()).attempt(any(), any(), any());
     }
 
 
@@ -681,7 +685,7 @@ class BrowserReloginTest {
             default -> SavedLoginReason.NEEDS_HUMAN;
         });
         for (LoginStep step : List.of(LoginStep.REJECTED)) {
-            siteRow(0, LoginMethod.site());
+            siteRow(LoginMethod.site());
             rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site()));
             fillReturns(step);
 
@@ -691,14 +695,14 @@ class BrowserReloginTest {
             assertThat(result.tries()).as(step.name()).extracting(ReloginTry::provider, ReloginTry::result).containsExactly(
                 tuple(null, ReloginTry.Result.NEXT));
         }
-        verify(providers, never()).attempt(any(), any(), any(), any());
+        verify(providers, never()).attempt(any(), any(), any());
     }
 
 
     @Test
     @DisplayName("사람이 할 단계(승인 기다림, 인증번호)나 동의, 계정 고르기에서 멈추면 다른 방식으로 넘어가지 않고 카드가 그 탭을 이어받는다")
     void humanStepStops() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site()));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         for (LoginStep step : List.of(LoginStep.HUMAN, LoginStep.CODE, LoginStep.UNKNOWN)) {
@@ -709,57 +713,27 @@ class BrowserReloginTest {
             assertThat(result.tab()).as(step.name()).isSameAs(tab);
             assertThat(result.tries()).as(step.name()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.STOP);
         }
-        verify(providers, never()).attempt(any(), any(), any(), any());
+        verify(providers, never()).attempt(any(), any(), any());
         verify(logins, never()).dispose(any(), any());
     }
 
 
     @Test
-    @DisplayName("최근 시도가 2번인 사이트 줄에서는 방식이 여럿이어도 한 번만 해 보고 상한 걸림을 기록한다")
-    void hourlyLimitIsCheckedBeforeEachWay() {
+    @DisplayName("한 번의 로그인에서 방식을 바꿔 다시 해도 자동 로그인 기회는 한 번만 쓴다")
+    void changingWaysUsesOneChance() {
+        relogin = new BrowserRelogin(saved, driver, TestWorkLogins.counting(), loginHold, gate, logins, fill, providers,
+            Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser()));
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site()));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
-
-        Relogin result = relogin.attempt(browser(OWNER), STUCK, 11L);
-
-        assertThat(result.tries()).hasSize(1);
-        verify(providers).attempt(any(), any(), any());
-        verify(driver, never()).open(any(), anyString());
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
-    }
-
-
-    @Test
-    @DisplayName("승인한 실행이 띄운 자기 로그인 카드의 사람 차지만 있으면 저장 로그인으로 다시 해 본다")
-    void ownLoginCardDoesNotBlock() {
         fillReturns(LoginStep.DONE);
-        when(humans.human(browser(OWNER))).thenReturn(true);
-        when(humans.taken(OWNER)).thenReturn(false);
-
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
-    }
-
-
-    @Test
-    @DisplayName("방식 사이에 사람이 브라우저를 가져가면 남은 방식을 하지 않고, 그때까지의 시도가 남은 결과를 돌려준다")
-    void personTakesBetweenWays() {
-        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser()));
-        rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site()));
-        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
-        // 시작 확인, 자리 잡기, 첫 방식 앞에서는 쥐지 않았고 둘째 방식 앞에서 쥐었다
-        when(humans.taken(OWNER)).thenReturn(false, false, false, true);
 
         Relogin result = relogin.attempt(browser(OWNER), STUCK, 11L);
 
-        assertThat(result.done()).isFalse();
-        assertThat(result.tab()).isNull();
-        assertThat(result.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.NEXT);
-        verify(providers).attempt(any(), any(), any());
-        verify(driver, never()).open(any(), anyString());
-        verify(logins).dispose(browser(OWNER), tab);
+        assertThat(result.tries()).hasSize(2);
+        assertThat(result.done()).isTrue();
+        assertThat(relogin.attempt(browser(OWNER), STUCK, 12L).outcome()).as("성공한 뒤 풀린 로그인은 한 번 더 한다").isEqualTo(ReloginOutcome.DONE);
     }
 
 
@@ -779,7 +753,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("시도 목록에는 값과 주소가 없다")
     void triesCarryNoValues() {
-        siteRow(0, LoginMethod.site());
+        siteRow(LoginMethod.site());
         fillReturns(LoginStep.DONE);
 
         Relogin result = relogin.attempt(browser(OWNER), STUCK, 11L);

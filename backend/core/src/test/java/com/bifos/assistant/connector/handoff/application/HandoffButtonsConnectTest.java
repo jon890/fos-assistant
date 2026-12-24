@@ -69,7 +69,7 @@ class HandoffButtonsConnectTest {
     private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
-        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
+        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), mock(HandoffLoginTurns.class),
         mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 

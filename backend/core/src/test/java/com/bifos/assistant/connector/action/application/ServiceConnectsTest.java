@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,10 +74,10 @@ class ServiceConnectsTest {
     private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester,
+    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester, cardKeys(),
         mock(ConnectorActionSignals.class), conversations, transactions,
         Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC),
-        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)));
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations));
     private AgentExecution origin;
 
 

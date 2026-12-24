@@ -16,7 +16,6 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -103,7 +102,7 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, signals, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits,
-        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys());
+        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys());
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
     private final AgentExecution origin = mock(AgentExecution.class);
@@ -537,8 +536,8 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("(c) 다른 하위 작업이 같은 사이트의 로그인 카드를 띄워 두었으면 새 로그인 알림 없이 그 카드를 따라가는 줄을 적고, 로그인이 끝나면 새로 고칠 탭으로 둔다")
-    void secondSubtaskFollowsTheOpenCardOfAnotherSubtask() {
+    @DisplayName("다른 하위 작업이 같은 사이트의 로그인 카드를 띄워 두었어도 브라우저가 다르므로, 이 하위 작업은 자기 카드를 따로 띄우고 알린다")
+    void eachSubtaskOpensItsOwnLoginCard() {
         AgentExecution subtaskRun = mock(AgentExecution.class);
         when(subtaskRun.userId()).thenReturn(OWNER.id());
         when(subtaskRun.id()).thenReturn(32L);
@@ -549,42 +548,17 @@ class BrowserLoginRequesterTest {
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
         when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
-        // 앞 카드가 브라우저의 로그인을 쥐고 있어 다시 로그인은 해 보지 못한다
         when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         ConnectorAction row = saved.get();
         assertThat(row.handoff().need()).as("하위 작업이 기다리고 다시 깨어나려면 그 실행의 열린 넘기기가 있어야 한다").isEqualTo(HandoffNeed.LOGIN);
-        assertThat(waits.following(row.publicId())).get().satisfies(following -> {
-            assertThat(following.leader()).isEqualTo(leader.publicId());
-            assertThat(following.site()).isEqualTo("naver.com");
-        });
-        verify(notifications, never()).notify(anyLong(), any(), any(), any(), any(), any());
-        verify(waits).waitOn(browser(OWNER.id(), "subtask:5"), "naver.com", "TAB1");
+        assertThat(row.handoff().tab()).isEqualTo("TAB1");
+        assertThat(row.publicId()).isNotEqualTo(leader.publicId());
+        verify(notifications).notify(anyLong(), any(), any(), any(), any(), any());
+        verify(waits, never()).waitOn(any(), anyString(), anyString());
         verify(actions, never()).touchHandoff(anyLong(), any());
-    }
-
-
-    @Test
-    @DisplayName("로그인 주소로 알린 요청이 다른 하위 작업의 카드를 따라가도 그 줄에 로그인 요청 맥락을 남긴다")
-    void loginAtFollowerKeepsRequestedContext() {
-        AgentExecution subtaskRun = mock(AgentExecution.class);
-        when(subtaskRun.userId()).thenReturn(OWNER.id());
-        when(subtaskRun.id()).thenReturn(32L);
-        when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
-        when(subtaskRun.agentId()).thenReturn(3L);
-        when(subtaskRun.subtaskId()).thenReturn(5L);
-        when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
-        ConnectorAction leader = openCard(CONVERSATION, "TAB0");
-        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
-
-        assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
-
-        ConnectorAction row = saved.get();
-        assertThat(waits.following(row.publicId())).get().satisfies(following -> assertThat(following.leader()).isEqualTo(leader.publicId()));
-        verify(logins).loginRequested(row.publicId(), browser(OWNER.id(), "subtask:5"));
     }
 
 
@@ -730,35 +704,6 @@ class BrowserLoginRequesterTest {
     }
 
 
-    @Test
-    @DisplayName("(c) 따라가는 줄을 적는 사이 앞 카드가 로그인을 마쳐 닫혔으면 지금 탭을 새로 고치고 닫힘 사건을 한 번 더 내어 새 넘기기가 열린 채 남지 않게 한다")
-    void followerOfACardClosedMeanwhileGetsTheCloseEventAgain() {
-        AgentExecution subtaskRun = mock(AgentExecution.class);
-        when(subtaskRun.userId()).thenReturn(OWNER.id());
-        when(subtaskRun.id()).thenReturn(32L);
-        when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
-        when(subtaskRun.agentId()).thenReturn(3L);
-        when(subtaskRun.subtaskId()).thenReturn(5L);
-        when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
-        ConnectorAction leader = openCard(CONVERSATION, "TAB0");
-        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
-        when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
-        // 고른 뒤 줄을 적는 사이 사람이 앞 카드에서 로그인을 마쳤다
-        ActionHandoff closed = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.parse("2026-12-02T00:00:00Z"));
-        closed.close(Instant.parse("2026-12-02T00:00:05Z"), HandoffOutcome.DONE);
-        ConnectorAction closedLeader = mock(ConnectorAction.class);
-        when(closedLeader.handoff()).thenReturn(closed);
-        when(actions.findById(90L)).thenReturn(Optional.of(closedLeader));
-
-        assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
-
-        assertThat(waits.following(saved.get().publicId())).as("사건을 받는 쪽이 닫을 넘기기를 찾도록 기록은 먼저 둔다").isPresent();
-        verify(waits).reloadLate(browser(OWNER.id(), "subtask:5"), "naver.com");
-        verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, leader.publicId()));
-    }
-
-
     private static ConnectorAction openCard(Long conversationId, String tab) {
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(90L);
@@ -842,7 +787,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(siteChanges).loggedIn(OWNER, "linkedin.com");
+        verify(siteChanges).loggedIn(OWNER, browser(OWNER.id()), "linkedin.com");
         verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());

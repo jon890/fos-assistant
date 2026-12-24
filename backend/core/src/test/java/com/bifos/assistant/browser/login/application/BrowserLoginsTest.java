@@ -451,15 +451,15 @@ class BrowserLoginsTest {
             .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, done, logins.submit(browser(OWNER), done, STUCK, values("username", USER, "password", SECRET)));
 
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER), done)).isTrue();
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER + 1), done)).as("다른 사용자").isFalse();
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER), UUID.randomUUID())).as("진행 기록 없음").isFalse();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER), done)).isTrue();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER + 1), done)).as("다른 사용자").isFalse();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER), UUID.randomUUID())).as("진행 기록 없음").isFalse();
 
         UUID settled = UUID.randomUUID();
         when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any()))
             .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, settled, logins.submit(browser(OWNER), settled, STUCK, values("username", USER, "password", SECRET)));
-        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(browser(OWNER), settled)).as("휴대폰 승인 기다림").isFalse();
+        assertThat(new CardLoginFinish(logins, mock(LoginJudging.class)).loggedIn(browser(OWNER), settled)).as("휴대폰 승인 기다림").isFalse();
     }
 
 

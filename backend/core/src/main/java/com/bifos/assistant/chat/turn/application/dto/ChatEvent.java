@@ -36,8 +36,8 @@ import java.util.UUID;
  * @param continuesMessageId 로그인을 마치고 이어 가는 turn 의 {@code started} 사건이 담는 이어 간 답의 번호(multi-task-card 설계 「비서의 먼저 로그인(PR4)」).
  * 다른 사건은 null
  * @param goneAttachmentIds 하루 정리로 지워 보내지 못한 첨부 번호. {@code ATTACHMENT_GONE} 의 {@code error} 사건만 담는다
- * @param detailKind {@code browser_turn_wait} 의 끝 {@code tool} 사건이 담는 기다리는 까닭({@code browser_human}, {@code browser_other},
- * {@code browser_held}, {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
+ * @param detailKind {@code browser_turn_wait} 의 끝 {@code tool} 사건이 담는 기다리는 까닭({@code browser_other},
+ * {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
  */
 public record ChatEvent(
     String type,

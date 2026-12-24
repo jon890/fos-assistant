@@ -112,7 +112,7 @@ class LoginCardRepeatTest {
         judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
             clock);
-        finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        finish = new CardLoginFinish(logins, judging);
     }
 
 

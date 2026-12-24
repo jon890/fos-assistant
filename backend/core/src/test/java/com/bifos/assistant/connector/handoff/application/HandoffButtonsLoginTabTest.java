@@ -30,7 +30,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
-import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -61,7 +60,7 @@ class HandoffButtonsLoginTabTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns,
         mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
@@ -104,34 +103,15 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("화면이 넘어간 인증 카드를 마치면 사용자에게 이유가 보이고 비서는 같은 이유를 받아 이어 간다")
-    void resumesChangedScreenOnServer() {
-        UUID id = goneLoginCard();
-        var card = repository.findByPublicId(id).orElseThrow();
-        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
-        String reason = "그사이 다른 작업이 브라우저 화면을 썼어요.";
-        when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
-        when(continuation.resume(any())).thenAnswer(call -> {
-            var request = call.getArgument(0, LoginContinuationRequest.class);
-            assertThat(request.text()).startsWith("[naver.com]").contains(reason).doesNotContain("네이버");
-            assertThat(request.close().getAsBoolean()).isTrue();
-            return HandoffCloseResult.RESUMED;
-        });
-
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
-        verify(conversations).post(40L, reason);
-    }
-
-
-    @Test
-    @DisplayName("화면이 그대로인 기기 인증 카드는 웹이 기존 사용자 메시지를 보내 이어 간다")
-    void keepsCurrentScreenContinuation() {
+    @DisplayName("기기 인증 카드를 마치면 사용자 메시지 없이 서버가 이어 가고, 카드를 띄운 답이 아직 돌면 그 답이 끝날 때로 미룬다")
+    void deviceCheckResumesOnServer() {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(false);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
 
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         verify(continuation, never()).resume(any());
     }
 
@@ -152,14 +132,13 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("돌려주기가 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
-    void giveBackDefersLoginContinuation() {
+    @DisplayName("화면 위 띠에서 마친 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
+    void bandDefersLoginContinuation() {
         UUID id = goneLoginCard();
         when(logins.loggedIn(browser(7L), id)).thenReturn(true);
         when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
-        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
 
-        assertThat(buttons.closeForGiveBack(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(buttons.finish(OWNER, id).result()).isEqualTo(HandoffCloseResult.RESUMED);
 
         verify(continuation).resumeWhenIdle(any(), any());
         verify(continuation, never()).resume(any());

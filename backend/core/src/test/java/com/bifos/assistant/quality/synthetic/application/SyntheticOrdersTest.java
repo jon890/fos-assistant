@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.UUID;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -65,7 +66,8 @@ class SyntheticOrdersTest {
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
     private final PlaybookRoutes routes = new PlaybookRoutes(books);
     private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
-    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads);
+    private final BrowserTurns turns = mock(BrowserTurns.class);
+    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, turns, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads);
 
 
     @ParameterizedTest

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.testsupport.TestWorkLogins;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -94,7 +95,7 @@ class SimpleAuthsTest {
             return now;
         }
     };
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, clock);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, TestWorkLogins.unlimited(), clock);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),

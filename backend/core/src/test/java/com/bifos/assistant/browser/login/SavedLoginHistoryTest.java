@@ -66,32 +66,25 @@ class SavedLoginHistoryTest {
 
 
     @Test
-    @DisplayName("1시간이 지난 시도 시각은 더할 때와 정리할 때 빠지고, 날짜별 항목은 90일이 지나도 남는다")
-    void prunesOldAttemptsAndKeepsDays() {
-        SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\""
-            + NOW.minus(Duration.ofHours(2)) + "\",\"" + NOW.minusSeconds(60) + "\"]}")
-            .add(SavedLoginEvent.SAVED, null, NOW.minus(Duration.ofDays(100)));
-
-        SavedLoginHistory later = history.add(SavedLoginEvent.USED, null, NOW);
+    @DisplayName("날짜별 항목은 90일이 지나도 남고, 예전에 적힌 시도 시각은 읽지 않는다")
+    void keepsOldDays() {
+        SavedLoginHistory later = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\"" + NOW + "\"]}")
+            .add(SavedLoginEvent.SAVED, null, NOW.minus(Duration.ofDays(100))).add(SavedLoginEvent.USED, null, NOW);
 
         assertThat(later.days()).extracting(SavedLoginHistory.Day::kind).containsExactly(SavedLoginEvent.USED, SavedLoginEvent.SAVED);
-        assertThat(later.toJson()).contains(NOW.minusSeconds(60).toString())
-            .doesNotContain(NOW.minus(Duration.ofHours(2)).toString());
-        assertThat(later.pruned(NOW.plus(Duration.ofHours(2))).toJson()).contains("\"attempts\":[]");
-        assertThat(history.pruned(NOW.plus(Duration.ofDays(91))).days()).extracting(SavedLoginHistory.Day::kind)
-            .containsExactly(SavedLoginEvent.SAVED);
+        assertThat(later.toJson()).doesNotContain("attempts");
     }
 
 
     @Test
     @DisplayName("JSON 으로 쓰고 읽으면 같은 기록이고, 까닭은 소문자 코드로 남으며 읽지 못하는 글은 빈 기록이다")
     void roundTripsJson() {
-        SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\"" + NOW + "\"]}")
+        SavedLoginHistory history = SavedLoginHistory.empty()
             .add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, NOW);
 
         String json = history.toJson();
 
-        assertThat(json).contains("\"wrong_password\"").contains("\"days\"").contains("\"attempts\"");
+        assertThat(json).contains("\"wrong_password\"").contains("\"days\"");
         assertThat(SavedLoginHistory.parse(json).days()).isEqualTo(history.days());
         assertThat(SavedLoginHistory.parse(json).toJson()).isEqualTo(json);
         assertThat(SavedLoginHistory.parse("not json").isEmpty()).isTrue();

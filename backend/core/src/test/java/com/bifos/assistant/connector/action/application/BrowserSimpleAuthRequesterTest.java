@@ -65,7 +65,7 @@ class BrowserSimpleAuthRequesterTest {
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,
         Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners,
-        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)));
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations));
 
 
     @BeforeEach

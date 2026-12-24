@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -567,7 +568,7 @@ class BrowserTabControlTest {
     private BrowserKeptTabs keptTabs() {
         return new BrowserKeptTabs() {
             @Override
-            public boolean kept(long userId, String tab, Instant since) {
+            public boolean kept(BrowserKey browserKey, String tab, Instant since) {
                 if (keptFailure != null) {
                     throw keptFailure;
                 }
@@ -576,16 +577,16 @@ class BrowserTabControlTest {
 
 
             @Override
-            public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
+            public BrowserTabProtection protection(BrowserKey browserKey, String tab, Instant since, BrowserTabScope scope) {
                 if (purchase.containsKey(tab) && purchase.get(tab).equals(scope)) {
                     return BrowserTabProtection.PURCHASE;
                 }
-                return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
+                return kept(browserKey, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
             }
 
 
             @Override
-            public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
+            public Set<String> keptTabs(BrowserKey browserKey, Instant since, BrowserTabScope scope) {
                 if (keptFailure != null) {
                     throw keptFailure;
                 }

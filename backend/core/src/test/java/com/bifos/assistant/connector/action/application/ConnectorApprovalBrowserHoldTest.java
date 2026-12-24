@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -33,7 +34,7 @@ class ConnectorApprovalBrowserHoldTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final BrowserQueuedApprovals queue = mock(BrowserQueuedApprovals.class);
     private final ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(actions, mock(ConnectorCatalogCache.class),
-        mock(UserBrowserService.class), mock(BrowserOwnership.class), queue, Clock.systemUTC(), mock(UserBrowserRevival.class));
+        mock(UserBrowserService.class), mock(BrowserOwnership.class), queue, Clock.systemUTC(), mock(UserBrowserRevival.class), cardKeys());
 
 
     @Test

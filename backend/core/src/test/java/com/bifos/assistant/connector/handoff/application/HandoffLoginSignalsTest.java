@@ -14,11 +14,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import static org.mockito.Mockito.clearInvocations;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -40,7 +39,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -73,8 +71,7 @@ class HandoffLoginSignalsTest {
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
-        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class),
-            Clock.systemUTC()),
+        mock(ProviderLogins.class), turns, mock(SimpleAuths.class),
         follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class), cardKeys(), displays);
     private ConnectorAction open;
 
@@ -169,8 +166,9 @@ class HandoffLoginSignalsTest {
         when(users.findById(OWNER.id())).thenReturn(Optional.of(user));
 
         api.closeFinished(HANDOFF, OWNER.id());
-        verify(buttons).closeForGiveBack(OWNER, open);
+        verify(buttons).finish(OWNER, HANDOFF);
 
+        clearInvocations(buttons);
         ConnectorAction closed = mock(ConnectorAction.class);
         when(closed.userId()).thenReturn(OWNER.id());
         ActionHandoff done = mock(ActionHandoff.class);
@@ -178,7 +176,7 @@ class HandoffLoginSignalsTest {
         when(closed.handoff()).thenReturn(done);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(closed));
         api.closeFinished(HANDOFF, OWNER.id());
-        verify(buttons, never()).closeForGiveBack(OWNER, closed);
+        verify(buttons, never()).finish(any(), any());
     }
 
 

@@ -69,7 +69,7 @@ class BrowserLoginsLoopTest {
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
         logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
-        finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), clock));
+        finish = new CardLoginFinish(logins, judging);
         when(driver.close(any(), anyString(), anySet())).thenReturn(true);
         screen(1);
     }

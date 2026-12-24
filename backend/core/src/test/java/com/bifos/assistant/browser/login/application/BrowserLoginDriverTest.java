@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.testsupport.TestBrowserTurns;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -355,7 +356,7 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("차례가 지난 뒤에도 사람 할 일을 마치기 전에는 로그인 탭을 지키고, 판단이 끝을 보면 기억한 작업 주소에서 이어 간다")
+    @DisplayName("오래 기다려도 사람 할 일을 마치기 전에는 자리와 로그인 탭을 지키고, 판단이 끝을 보면 기억한 작업 주소에서 이어 간다")
     void resumesWorkAfterTurnHoldLapses() {
         String workUrl = "https://pay.naver.com/orders";
         AtomicBoolean approved = new AtomicBoolean();
@@ -366,15 +367,14 @@ class BrowserLoginDriverTest {
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
         Duration hold = Duration.ofMinutes(5);
-        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10),
+        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(5),
             Duration.ofSeconds(15));
-        // 로그인 카드가 10분을 넘겨 사람 차지를 만들지 않는 일이다. 줄은 그 일을 빼지만 로그인 탭은 지킨다
+        // 로그인 카드가 10분을 넘겨 사람 차지를 만들지 않는 일이다. 조작은 놓지만 자리와 로그인 탭은 지킨다
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
-        when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
-        when(charge.read(any())).thenReturn(HumanCharge.NOBODY);
-        BrowserTurns turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.PARKED, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
-        assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
+        when(charge.cached(any())).thenReturn(HumanCharge.NOBODY);
+        BrowserTurns turns = TestBrowserTurns.turns(charge, (browserKey, human) -> HolderState.WAITING, mock(ApplicationEventPublisher.class),
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        assertThat(turns.request(browser(OWNER), false).granted()).isTrue();
         LoginTab loginTab = open();
         assertThat(loginTab.workUrl()).isEqualTo(workUrl);
         Judged waiting = driver.fill(browser(OWNER), loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
@@ -393,8 +393,9 @@ class BrowserLoginDriverTest {
         turns.refresh(browser(OWNER));
         logins.expire();
 
-        assertThat(turns.known(OWNER, "turn:1")).isFalse();
-        CardLoginFinish finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        assertThat(turns.actor(browser(OWNER))).isEmpty();
+        assertThat(turns.usable(browser(OWNER))).as("사람을 기다리는 동안 자리를 지킨다").isTrue();
+        CardLoginFinish finish = new CardLoginFinish(logins, judging);
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, "STUCK", null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(logins.entry(browser(OWNER), key).orElseThrow().tab).isSameAs(loginTab);
@@ -405,7 +406,6 @@ class BrowserLoginDriverTest {
         pages.put(loginTab.tab(), page(workUrl));
         finish.confirmApproval(browser(OWNER), key, "STUCK", null);
         logins.end(key, true);
-        turns.handOver(OWNER, "turn:1", "turn:2");
 
         assertThat(driver.inspect(browser(OWNER), "STUCK")).get().satisfies(form -> {
             assertThat(form.url()).isEqualTo(workUrl);
@@ -413,7 +413,7 @@ class BrowserLoginDriverTest {
         });
         assertThat(cdp.closed).containsExactly(loginTab.tab());
         assertThat(loginHold.held(browser(OWNER))).isFalse();
-        assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
+        assertThat(turns.request(browser(OWNER), false).granted()).as("같은 자리에서 이어 간다").isTrue();
     }
 
 

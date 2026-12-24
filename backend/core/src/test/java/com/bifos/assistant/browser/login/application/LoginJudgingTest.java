@@ -365,14 +365,12 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("비서의 다시 로그인을 사람이 가져갔거나, 사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
+    @DisplayName("사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
     void autoPressBoundaries() {
         String answer = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
-        LoginEntry taken = entry(true);
-        taken.taken = () -> true;
         LoginEntry screen = entry(true);
         screen.screenHeld = true;
-        for (LoginEntry entry : List.of(taken, screen)) {
+        for (LoginEntry entry : List.of(screen)) {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             judging(elements, answer).card(entry, "T1", form(), true);

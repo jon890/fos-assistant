@@ -5,11 +5,11 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.testsupport.TestBrowserTurns;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -49,12 +49,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -76,11 +75,12 @@ class CheckoutReloginTurnTest {
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private BrowserQueuedApprovals approvals;
     private HandoffRelogins relogins;
-    private final Set<String> gone = ConcurrentHashMap.newKeySet();
+    /** 그 일의 비서 실행이 도는가. 돌지 않으면 카드의 답을 기다린다. */
+    private final AtomicBoolean working = new AtomicBoolean(true);
 
 
     @Test
-    @DisplayName("실행 안에서 로그인에 멈추면 다시 로그인과 이어 가기가 그 실행의 차례를 쥔 채 돌고, 그동안 다른 일은 차례를 받지 못하며, 끝나야 차례를 놓는다")
+    @DisplayName("실행 안에서 로그인에 멈추면 다시 로그인과 이어 가기가 그 실행의 차례를 쥔 채 돌고, 그동안 그 일의 비서는 차례를 받지 못하며, 끝나야 차례를 놓는다")
     void reloginAndResumeHoldApprovalTurn() throws InterruptedException {
         BrowserTurns turns = turns();
         CheckoutRelogins checkout = checkout(turns);
@@ -93,7 +93,7 @@ class CheckoutReloginTurnTest {
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
         when(resumes.resumeRelogged(OWNER, ACTION)).thenAnswer(call -> {
-            seen.add(turns.holder(OWNER).orElse(""));
+            seen.add(turns.actor(browser(OWNER)).orElse(""));
             return ReloggedResume.STARTED;
         });
 
@@ -104,13 +104,14 @@ class CheckoutReloginTurnTest {
         });
 
         assertThat(relogging.await(5, TimeUnit.SECONDS)).isTrue();
-        assertThat(turns.holder(OWNER)).as("다시 로그인하는 동안 승인 열쇠가 차례를 쥔다").contains(KEY);
-        assertThat(turns.request(OWNER, "turn:other", null, false).granted()).as("다른 일은 차례를 받지 못한다").isFalse();
+        assertThat(turns.actor(browser(OWNER))).as("다시 로그인하는 동안 승인 열쇠가 차례를 쥔다").contains(KEY);
+        assertThat(turns.request(browser(OWNER), false).granted()).as("그 일의 비서는 차례를 받지 못한다").isFalse();
+        assertThat(turns.request(browser(OWNER, "subtask:2"), false).granted()).as("같은 사용자의 다른 일은 자기 브라우저를 쓴다").isTrue();
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         assertThat(seen).as("이어 가기도 그 차례 안에서 한다").containsExactly(KEY);
-        assertThat(turns.holder(OWNER)).as("모두 끝나면 승인 열쇠는 차례를 놓는다").isNotEqualTo(Optional.of(KEY));
+        assertThat(turns.actor(browser(OWNER))).as("모두 끝나면 승인 열쇠는 차례를 놓는다").isNotEqualTo(Optional.of(KEY));
     }
 
 
@@ -122,11 +123,11 @@ class CheckoutReloginTurnTest {
         List<String> attempts = new CopyOnWriteArrayList<>();
         List<String> resumed = new CopyOnWriteArrayList<>();
         when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
-            attempts.add(turns.holder(OWNER).orElse(""));
+            attempts.add(turns.actor(browser(OWNER)).orElse(""));
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
         when(resumes.resumeRelogged(OWNER, ACTION)).thenAnswer(call -> {
-            resumed.add(turns.holder(OWNER).orElse(""));
+            resumed.add(turns.actor(browser(OWNER)).orElse(""));
             if (resumed.size() == 1) {
                 // 이어 간 실행이 다시 로그인 화면에서 멈춰 커밋 뒤 사건이 다시 온다
                 checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
@@ -144,7 +145,7 @@ class CheckoutReloginTurnTest {
         assertThat(attempts).containsExactly(KEY, KEY);
         assertThat(resumed).containsExactly(KEY, KEY);
         assertThat(relogins.running(ACTION)).isFalse();
-        assertThat(turns.holder(OWNER)).isNotEqualTo(Optional.of(KEY));
+        assertThat(turns.actor(browser(OWNER))).isNotEqualTo(Optional.of(KEY));
     }
 
 
@@ -155,18 +156,18 @@ class CheckoutReloginTurnTest {
         CheckoutRelogins checkout = checkout(turns);
         List<String> attempts = new CopyOnWriteArrayList<>();
         when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
-            attempts.add(turns.holder(OWNER).orElse(""));
+            attempts.add(turns.actor(browser(OWNER)).orElse(""));
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
         when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.STARTED);
-        assertThat(turns.request(OWNER, "turn:caller", null, false).granted()).isTrue();
+        assertThat(turns.request(browser(OWNER), false).granted()).isTrue();
 
         checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
         tasks.awaitIdle(Duration.ofSeconds(5));
         assertThat(attempts).as("부른 일이 차례를 쥔 동안은 기다린다").isEmpty();
         assertThat(relogins.running(ACTION)).isTrue();
 
-        gone.add("turn:caller");
+        working.set(false);
         turns.refresh(browser(OWNER));
         tasks.awaitIdle(Duration.ofSeconds(5));
 
@@ -178,16 +179,10 @@ class CheckoutReloginTurnTest {
     private BrowserTurns turns() {
         clock.set(Instant.parse("2026-12-08T00:00:00Z"));
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
-        when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
+        when(charge.cached(any())).thenReturn(HumanCharge.NOBODY);
         when(charge.read(any())).thenReturn(HumanCharge.NOBODY);
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
-        when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> {
-            String key = call.getArgument(1);
-            if (gone.contains(key)) {
-                return HolderState.GONE;
-            }
-            return key.startsWith("action:") && !approvals.active(browser(OWNER), key) ? HolderState.GONE : HolderState.ACTIVE;
-        });
+        when(holders.state(any(), any())).thenAnswer(call -> working.get() || approvals.active(browser(OWNER), KEY) ? HolderState.ACTIVE : HolderState.WAITING);
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
             Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
         // 차례를 받은 사건은 실제처럼 승인 줄이 듣는다
@@ -198,8 +193,8 @@ class CheckoutReloginTurnTest {
             }
             return null;
         }).when(events).publishEvent(any(Object.class));
-        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock, Mockito.mock(BrowserScreenLifecycle.class));
-        approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
+        BrowserTurns turns = TestBrowserTurns.turns(charge, holders, events, properties, clock);
+        approvals = new BrowserQueuedApprovals(turns, tasks, properties, clock);
         return turns;
     }
 
@@ -220,7 +215,7 @@ class CheckoutReloginTurnTest {
             mock(SavedLoginAlerts.class), mock(HandoffLoginContinuation.class),
             mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC(), cardKeys());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),
-            mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class));
+            mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class), cardKeys());
         return new CheckoutRelogins(actions, mock(ConnectorHandoffs.class), relogins, relogin, mock(BrowserLogins.class), mock(SavedLoginAlerts.class),
             resumes, tasks, browser, cardKeys());
     }

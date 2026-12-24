@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
@@ -49,7 +50,7 @@ class ConnectorApprovalBrowserTest {
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC), revival);
+    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC), revival, cardKeys());
 
 
     @BeforeEach
