@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
+import com.bifos.assistant.orchestration.domain.StartTextArguments;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
@@ -227,7 +228,7 @@ public class RunTraceIntake {
             errorType(record.errorType()),
             summary,
             record.describedToolNames(),
-            ToolDetailRedactor.redactFailedArguments(record.arguments(), record.toolName()));
+            ToolDetailRedactor.redactFailedArguments(StartTextArguments.mask(record.arguments(), record.toolName()), record.toolName()));
     }
 
 

@@ -49,6 +49,8 @@ import org.springframework.stereotype.Component;
 public class TaskAgentRequests implements TaskRequests {
     /** 하루 발화 수를 셀 앞날이다. 요일 주기 하나를 다 본다. */
     private static final Duration DAILY_LIMIT_HORIZON = Duration.ofDays(8);
+    private static final String START_TEXT_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 준 start_text 는 저장하지 않았다. "
+        + "그 작업의 시작 글을 바꾸려면 task_update 에 이 작업의 id 와 start_text 를 준다.";
     private final ServiceTimeProperties serviceTime;
     private final TaskService tasks;
     private final TaskAgentLookup lookup;
@@ -76,7 +78,7 @@ public class TaskAgentRequests implements TaskRequests {
         Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
-            return done("exists", user, same.get());
+            return exists(user, same.get(), input.startText());
         }
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
@@ -180,6 +182,18 @@ public class TaskAgentRequests implements TaskRequests {
         } catch (ApiException ex) {
             return failure(ex);
         }
+    }
+
+
+    /** 이미 있는 작업에는 받은 시작 글을 저장하지 않는다. 저장한 글과 다르면 고치는 길을 알려 모델이 저장했다고 말하지 않게 한다. */
+    private TaskToolResult exists(CurrentUser user, UUID taskId, String startText) {
+        TaskToolResult found = done("exists", user, taskId);
+        if (startText == null || startText.equals(tasks.get(user, taskId).task().startText())) {
+            return found;
+        }
+        Map<String, Object> body = new LinkedHashMap<>(found.body());
+        body.put("message", START_TEXT_NOT_SAVED);
+        return TaskToolResult.ok(body);
     }
 
 

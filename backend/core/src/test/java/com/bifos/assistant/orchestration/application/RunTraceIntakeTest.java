@@ -12,6 +12,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
@@ -36,7 +39,11 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 class RunTraceIntakeTest {
@@ -140,6 +147,43 @@ class RunTraceIntakeTest {
     void flattensLineBreaksForWarnLog() {
         assertThat(RunTraceIntake.oneLine("첫 줄\n둘째 줄\r\n셋째 줄")).isEqualTo("첫 줄 둘째 줄 셋째 줄");
         assertThat(RunTraceIntake.oneLine(null)).isNull();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"mcp__fos_assistant__task_create,start_text", "mcp__fos_assistant__task_update,start_text",
+        "mcp__fos_assistant__task_create,startText"})
+    @DisplayName("실패한 예약 작업 도구의 시작 글은 WARN 로그와 저장할 인자에서 가리고 이름과 시각은 남긴다")
+    void hidesStartTextOfFailedTaskTool(String tool, String field) {
+        List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith(tool,
+            "{\"title\":\"주간 알림\",\"cron\":\"*/10 * * * *\",\"" + field + "\":\"합성 시작 글\"}"))));
+
+        assertThat(captured().failedArguments())
+            .contains("주간 알림", "*/10 * * * *", "\"" + field + "\":\"[가림]\"").doesNotContain("합성 시작 글");
+        assertThat(logs).singleElement().asString().contains("주간 알림").doesNotContain("합성 시작 글");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"name\":\"mcp__fos_assistant__task_create\",\"arguments\":{\"title\":\"주간 알림\",\"start_text\":\"합성 시작 글\"}}",
+        "{\"name\":\"mcp__fos_assistant__task_create\",\"arguments\":\"{\\\"title\\\":\\\"주간 알림\\\",\\\"start_text\\\":\\\"합성 시작 글\\\"}\"}"})
+    @DisplayName("중계 도구로 부른 예약 작업 도구가 실패해도 안쪽 시작 글을 가린다")
+    void hidesStartTextBehindBridgeTool(String arguments) {
+        intake.receive(PROFILE, List.of(failedWith(ExecutionEvent.BRIDGE_TOOL, arguments)));
+
+        assertThat(captured().failedArguments()).contains("주간 알림").doesNotContain("합성 시작 글");
+    }
+
+
+    @Test
+    @DisplayName("읽지 못한 예약 작업 도구의 인자는 시작 글이 남지 않게 통째로 가리고, 다른 도구의 같은 이름 칸은 그대로 둔다")
+    void hidesUnreadableStartTextOnly() {
+        intake.receive(PROFILE, List.of(failedWith("mcp__fos_assistant__task_create", "{\"start_text\":\"합성 시작 글")));
+        assertThat(captured().failedArguments()).isEqualTo("[가림]");
+
+        intake.receive(PROFILE, List.of(failedWith("terminal", "{\"start_text\":\"보통 글\"}")));
+        assertThat(captured().failedArguments()).contains("보통 글");
     }
 
 
@@ -259,6 +303,20 @@ class RunTraceIntakeTest {
 
     private static ToolTraceRecord failed(String tool, String message, String type) {
         return record(tool, "call_1", true, type, message);
+    }
+
+
+    private static List<String> warnLogs(Runnable action) {
+        Logger logger = (Logger)LoggerFactory.getLogger(RunTraceIntake.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(logs);
+        }
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
 

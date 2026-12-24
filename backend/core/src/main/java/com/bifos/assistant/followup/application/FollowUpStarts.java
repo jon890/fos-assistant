@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.followup.application.dto.FollowUpStart;
+import com.bifos.assistant.followup.application.port.StartedWorkStates;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
@@ -21,6 +22,7 @@ import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.List;
@@ -54,11 +56,12 @@ public class FollowUpStarts {
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
     private final TurnCancellation turns;
+    private final StartedWorkStates startedWorks;
     private final TransactionTemplate transactions;
 
 
     /**
-     * 시작 글을 보낸다. 앞서 넣은 글이 대기 중이거나 그 글의 실행이 끝나지 않았으면 새로 넣지 않는다.
+     * 시작 글을 보낸다. 앞서 넣은 글이 대기 중이거나 그 글로 시작한 일이 끝나지 않았으면 새로 넣지 않는다.
      *
      * @throws ApiException 요청자의 할 일이 아니면 {@code FOLLOW_UP_NOT_FOUND}, 챙기는 할 일이 아니거나 시작 글이 없으면 {@code FOLLOW_UP_STATE_CONFLICT},
      * 대기 줄이 가득 찼으면 {@code PENDING_QUEUE_FULL}
@@ -85,7 +88,7 @@ public class FollowUpStarts {
         if (row.status() != FollowUpStatus.OPEN || detail == null) {
             throw new ApiException(ErrorCode.FOLLOW_UP_STATE_CONFLICT, "this follow-up cannot be started");
         }
-        Optional<UUID> running = running(row, detail);
+        Optional<UUID> running = running(user, row, detail);
         if (running.isPresent()) {
             return new Pressed(null, running.get());
         }
@@ -107,7 +110,8 @@ public class FollowUpStarts {
             transactions.executeWithoutResult(status -> followUps.findByPublicIdAndUserIdForUpdate(id, event.userId())
                 .ifPresent(row -> details.read(row)
                     // 취소한 뒤 이 사건이 오기 전에 다시 눌렀으면 새 표시를 지우지 않는다
-                    .filter(detail -> detail.started() != null && running(row, detail).isEmpty())
+                    .filter(detail -> detail.started() != null && !waiting(row, detail.started())
+                        && sent(row, detail.started()).isEmpty())
                     .ifPresent(detail -> details.write(row, detail.notStarted()))));
         } catch (RuntimeException ex) {
             log.warn("취소한 시작 글의 표시를 비우지 못했다 userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
@@ -116,11 +120,11 @@ public class FollowUpStarts {
 
 
     /**
-     * 앞서 시작한 일이 끝나지 않았으면 그 대화의 공개 식별자다. 대화를 지웠거나 대기 글과 보낸 메시지가 모두 없거나 그 실행이 끝났으면 비어 있다.
+     * 앞서 시작한 일이 끝나지 않았으면 그 대화의 공개 식별자다. 대화를 지웠거나 대기 글과 보낸 메시지가 모두 없거나 그 일이 끝났으면 비어 있다.
      *
      * <p>대기 줄에서 빼는 것과 메시지로 남기는 것은 한 트랜잭션이다. 대기 줄을 먼저 읽으면 그 사이의 글을 놓치지 않는다.
      */
-    private Optional<UUID> running(FollowUp row, StartDetail detail) {
+    private Optional<UUID> running(CurrentUser user, FollowUp row, StartDetail detail) {
         StartDetail.Started started = detail.started();
         if (started == null) {
             return Optional.empty();
@@ -130,25 +134,40 @@ public class FollowUpStarts {
         if (conversation == null) {
             return Optional.empty();
         }
-        boolean waiting = pendingRows.read(conversationId).items().stream()
-            .anyMatch(item -> item.resume() != null && item.resume().startedFrom(row.publicId()));
-        return waiting || sentAndRunning(row, started) ? Optional.of(conversation) : Optional.empty();
+        return waiting(row, started) || sentAndRunning(user, row, started) ? Optional.of(conversation) : Optional.empty();
     }
 
 
-    private boolean sentAndRunning(FollowUp row, StartDetail.Started started) {
-        Long conversationId = started.conversationId();
-        Optional<ChatMessage> sent = messages.findByConversationIdAndIdGreaterThanAndRoleAndSentPartsIsNotNullOrderByIdDesc(
-            conversationId, started.afterMessageId(), MessageRole.USER).stream()
+    private boolean waiting(FollowUp row, StartDetail.Started started) {
+        return pendingRows.read(started.conversationId()).items().stream()
+            .anyMatch(item -> item.resume() != null && item.resume().startedFrom(row.publicId()));
+    }
+
+
+    /** 그 시작이 남긴 사용자 메시지다. 보내지 않았거나 대화를 정리했으면 비어 있다. */
+    private Optional<ChatMessage> sent(FollowUp row, StartDetail.Started started) {
+        return messages.findByConversationIdAndIdGreaterThanAndRoleAndSentPartsIsNotNullOrderByIdDesc(
+            started.conversationId(), started.afterMessageId(), MessageRole.USER).stream()
             .filter(message -> message.sentParts() != null
                 && message.sentParts().resumes().stream().anyMatch(ref -> ref.startedFrom(row.publicId())))
             .findFirst();
+    }
+
+
+    /** 보낸 글의 실행이 돌거나, 답을 마쳤어도 그 시작에서 나온 사람 차례의 카드나 맡긴 하위 일이 남았는가. */
+    private boolean sentAndRunning(CurrentUser user, FollowUp row, StartDetail.Started started) {
+        Long conversationId = started.conversationId();
+        Optional<ChatMessage> sent = sent(row, started);
         if (sent.isEmpty()) {
             return false;
         }
-        List<ExecutionStatus> statuses = executions.findStatusesOfQuestion(conversationId, sent.get().id());
-        // 메시지를 남긴 뒤 실행 줄을 만들기 전이면 turn 잠금으로 안다. 잠금도 없으면 실행을 만들지 못하고 끝났다
-        return statuses.isEmpty() ? turns.findByConversation(conversationId).isPresent() : statuses.contains(ExecutionStatus.RUNNING);
+        List<AgentExecution> runs = executions.findByConversationIdAndQuestionMessageId(conversationId, sent.get().id());
+        if (runs.isEmpty()) {
+            // 메시지를 남긴 뒤 실행 줄을 만들기 전이면 turn 잠금으로 안다. 잠금도 없으면 실행을 만들지 못하고 끝났다
+            return turns.findByConversation(conversationId).isPresent();
+        }
+        return runs.stream().anyMatch(run -> run.status() == ExecutionStatus.RUNNING)
+            || startedWorks.unfinished(user, conversationId, sent.get().id(), runs.stream().map(AgentExecution::treeRootId).toList());
     }
 
 
