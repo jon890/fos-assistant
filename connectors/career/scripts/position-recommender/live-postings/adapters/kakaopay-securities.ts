@@ -15,7 +15,13 @@ import {
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://career.kakaopaysec.com";
-const LISTING_URLS = [`${HOST}/`, `${HOST}/job_posting`];
+/** 채용 사이트가 목록 화면에서 부르는 공개 목록. HTML 에는 첫 쪽만 들어 있다. */
+const LISTING_URL =
+  "https://api.ninehire.com/identity-access/homepage/recruitments";
+const COMPANY_ID = "54c7edd0-1f8a-11ed-bd78-476d9de76402";
+const PAGE_SIZE = 20;
+/** 응답의 전체 수가 잘못 와도 끝없이 부르지 않게 하는 한도 */
+const MAX_PAGES = 20;
 
 async function fetchHtml(
   url: string,
@@ -27,17 +33,31 @@ async function fetchHtml(
   return { ok: r.ok, status: r.status, text: await r.text() };
 }
 
-function absoluteUrl(pathOrUrl: string): string {
-  return pathOrUrl.startsWith("http") ? pathOrUrl : `${HOST}${pathOrUrl}`;
-}
-
-function extractDetailUrls(html: string): string[] {
+/** 공식 목록의 공고 주소를 마지막 쪽까지 모은다. 목록의 꼴이 다르면 0건으로 보지 않고 실패로 던진다. */
+export async function readKakaopaySecuritiesUrls(
+  readPage: (
+    page: number,
+  ) => Promise<{ ok: boolean; status: number; text: string }>,
+): Promise<string[]> {
   const urls = new Set<string>();
-  const re =
-    /(?:https:\/\/career\.kakaopaysec\.com)?\/job_posting\/[A-Za-z0-9]+/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(html)) !== null) urls.add(absoluteUrl(match[0]));
-  return [...urls];
+  let read = 0;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await readPage(page);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { count, results } = JSON.parse(response.text) as {
+      count?: number;
+      results?: { addressKey?: string }[];
+    };
+    if (typeof count !== "number" || !Array.isArray(results))
+      throw new Error("목록 응답의 꼴이 다르다");
+    read += results.length;
+    for (const { addressKey } of results)
+      if (addressKey) urls.add(`${HOST}/job_posting/${addressKey}`);
+    if (read >= count) return [...urls];
+    if (results.length === 0)
+      throw new Error(`전체 ${count}건 가운데 ${read}건만 왔다`);
+  }
+  throw new Error(`목록이 ${MAX_PAGES}쪽을 넘는다`);
 }
 
 function extractNextData(html: string): Record<string, unknown> | null {
@@ -181,23 +201,19 @@ export const kakaopaySecuritiesAdapter: SourceAdapter = {
   name: "kakaopay-securities",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const urls = new Set<string>();
+    let urls: string[] = [];
     let failedCount = 0;
-    for (const listingUrl of LISTING_URLS) {
-      try {
-        const listing = await fetchHtml(listingUrl);
-        if (!listing.ok) {
-          failedCount++;
-          errors.push(
-            `kakaopay-securities listing ${listingUrl.replace(HOST, "") || "/"}: HTTP ${listing.status}`,
-          );
-          continue;
-        }
-        for (const url of extractDetailUrls(listing.text)) urls.add(url);
-      } catch (error) {
-        failedCount++;
-        errors.push(`kakaopay-securities listing fetch failed: ${error}`);
-      }
+    let listingFailed = false;
+    try {
+      urls = await readKakaopaySecuritiesUrls((page) =>
+        fetchHtml(
+          `${LISTING_URL}?companyId=${COMPANY_ID}&page=${page}&countPerPage=${PAGE_SIZE}&order=created_at_desc`,
+        ),
+      );
+    } catch (error) {
+      listingFailed = true;
+      failedCount++;
+      errors.push(`kakaopay-securities listing: ${error}`);
     }
 
     const postings: Posting[] = [];
@@ -225,13 +241,13 @@ export const kakaopaySecuritiesAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "kakaopay-securities",
-        status: failedCount > 0 ? "partial" : "ok",
+        status: listingFailed ? "failed" : failedCount > 0 ? "partial" : "ok",
         collectedCount: postings.length,
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
         message:
-          `kakaopay-securities diagnostics: detail_candidates=${urls.size}, accepted=${postings.length}, ` +
+          `kakaopay-securities diagnostics: detail_candidates=${urls.length}, accepted=${postings.length}, ` +
           `skipped=${skippedCount}, failed=${failedCount}`,
       },
       errors,
