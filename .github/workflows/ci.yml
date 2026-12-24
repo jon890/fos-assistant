@@ -748,6 +748,10 @@ jobs:
     name: unit
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # actions: read 는 main push 의 비교 기준을 찾을 때 CI 실행 목록을 읽는다.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -779,10 +783,16 @@ jobs:
           node --test 'browser-image/**/*.test.ts'
       - name: 마이그레이션 버전 검사
         env:
-          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
+          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 CI 가 마지막으로 통과한 main, 정기 실행은 현재 main 과 비교한다.
           # 이벤트의 base.sha 는 그 뒤 main 에 들어온 커밋을 빠뜨릴 수 있어 쓰지 않는다.
           MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before || github.sha }}
-        run: node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
+          PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$PUSH_BEFORE" ]; then
+            MIGRATION_BASE="$(node scripts/ci/push-base.ts "$PUSH_BEFORE")"
+          fi
+          node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
       # 설치되는 파일을 바꾼 저장소 플러그인이 바뀐 점 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(connectors/README.md 의 「버전과 바뀐 점」).
       # plugin-version 브랜치의 봇 PR 은 같은 base 의 apply 결과와 같은지 본다.
       # 기준은 CI 가 체크아웃한 merge 커밋의 첫째 부모(합친 main)다. 이벤트의 base.sha 는 낡을 수 있어,

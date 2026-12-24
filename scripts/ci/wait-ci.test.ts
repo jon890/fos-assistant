@@ -67,6 +67,24 @@ test("취소된 CI 는 더 새 게시가 있으면 넘어가고, 더 새 CI 만 
   );
 });
 
+test("다시 돌린 옛 commit 의 CI 에 밀린 새 commit 은 자기 CI 를 다시 돌린다", () => {
+  const ci = {
+    ...run(5, "completed", "cancelled"),
+    created_at: "2026-12-24T06:00:00Z",
+  };
+  const old = (run_attempt: number, run_started_at: string): Run => ({
+    ...run(4, "queued"),
+    run_attempt,
+    run_started_at,
+  });
+  const next = (other: Run) =>
+    afterCancel(ci, 50, [ci, other], [run(50, "in_progress")]);
+  assert.equal(next(old(2, "2026-12-24T06:00:10Z")), "rerun");
+  // 이 CI 가 생기기 전에 다시 돌린 것이나 처음 돈 것에는 밀리지 않는다.
+  assert.equal(next(old(2, "2026-12-24T05:00:00Z")), "fail");
+  assert.equal(next(old(1, "2026-12-24T06:00:10Z")), "fail");
+});
+
 /** 답을 차례로 내는 가짜 GitHub. 마지막 답은 되풀이한다. */
 function fake(
   reads: Run[][],

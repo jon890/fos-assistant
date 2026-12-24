@@ -19,6 +19,8 @@ export type Run = {
   conclusion: string | null;
   html_url: string;
   run_attempt?: number;
+  created_at?: string;
+  run_started_at?: string;
 };
 export type Outcome =
   | { done: false; reason: string }
@@ -70,7 +72,8 @@ export function decide(runs: Run[]): Outcome {
  * 취소된 CI 를 어떻게 할지 정한다. main push 의 CI 는 도는 것과 가장 새 것만 남고 그 사이 것은 GitHub 이 취소한다.
  * - 더 새 게시가 있으면 그 게시가 이 commit 의 변경까지 담는다.
  * - 더 새 CI 만 있으면 게시하지 않는 문서 commit 에 밀린 것이다. 다시 돌리지 않으면 이 commit 은 배포되지 않는다.
- * - 더 새 CI 도 없으면 밀린 것이 아니라 누가 취소했다. 다시 돌리지 않고 실패로 드러낸다.
+ *   다시 돌린 옛 commit 의 CI 에 밀렸을 때도 같다. 다시 돌린 실행은 번호가 그대로라 시작 시각으로 본다.
+ * - 둘 다 없으면 밀린 것이 아니라 누가 취소했다. 다시 돌리지 않고 실패로 드러낸다.
  */
 export function afterCancel(
   ci: Run,
@@ -79,7 +82,15 @@ export function afterCancel(
   publishRuns: readonly Run[],
 ): "superseded" | "rerun" | "fail" {
   if (publishRuns.some((run) => run.id > publishRunId)) return "superseded";
-  return ciRuns.some((run) => run.id > ci.id) ? "rerun" : "fail";
+  const pushedOut = ciRuns.some(
+    (run) =>
+      run.id > ci.id ||
+      (run.id < ci.id &&
+        (run.run_attempt ?? 1) > 1 &&
+        Date.parse(run.run_started_at ?? "") >=
+          Date.parse(ci.created_at ?? "")),
+  );
+  return pushedOut ? "rerun" : "fail";
 }
 
 export type Source = {

@@ -18,7 +18,9 @@
    - **묶음(2026-12-24 개정, 사용자 결정).** main push 의 CI 와 게시는 저마다 concurrency 묶음 하나를 쓰고 `cancel-in-progress` 는 끈다. 도는 실행 하나와 가장 새 실행 하나만 남고 그 사이 것은 GitHub 이 취소한다. 그래서 중간 commit 의 이미지는 없을 수 있다. 뒤 commit 의 이미지가 앞 commit 의 변경을 담는다. 태그 모양과 다는 순서는 그대로다.
    - **CI 가 밀려 취소된 commit 의 게시.** 더 새 게시 실행이 있으면 게시 실행이 스스로를 취소해, 실패 알림 없이 `cancelled` 로 끝난다. 성공으로 끝내면 태그가 없는데 게시된 것으로 읽힌다.
    - **문서만 바꾼 commit 에 밀렸을 때.** 그 commit 은 CI 만 돌고 게시하지 않는다. 앞의 코드 commit 이 밀린 채 끝나면 다음 코드 commit 까지 배포되지 않는다. 더 새 게시가 없으면 게시 실행이 자기 commit 의 CI 를 다시 돌리고 그 결과를 기다린다. 이때 문서 commit 의 대기 중인 CI 가 밀려 취소될 수 있다.
-   - 더 새 CI 실행도 없이 취소됐으면 사람이 취소한 것이다. 다시 돌리지 않고 실패로 드러낸다.
+   - 다시 돌린 CI 가 그 사이 들어온 새 commit 의 대기 중인 CI 를 밀어낼 수 있다. 새 commit 의 게시도 같은 방법으로 자기 CI 를 다시 돌린다.
+   - 다른 실행에 밀리지 않고 취소됐으면 사람이 취소한 것이다. 다시 돌리지 않고 실패로 드러낸다.
+   - **건너뛴 commit 의 검사.** main push 의 마이그레이션 버전 검사는 직전 push 가 아니라 CI 가 마지막으로 통과한 main commit 과 비교한다(`scripts/ci/push-base.ts`). 직전 push 와 비교하면 CI 가 취소된 중간 commit 의 마이그레이션이 한 번도 검사받지 않는다.
    - 게시는 빌드 전에도 CI 를 한 번 본다. 차례를 기다리는 동안 CI 가 취소되거나 실패했으면 빌드하지 않는다.
 3. **이미지와 태그.** `ghcr.io/jon890/fos-assistant-backend`, `-web`, `-bundle` 세 개다. 태그는 40자리 commit SHA 하나뿐이다. `latest` 는 달지 않는다. 플랫폼은 `linux/amd64` 이다.
 4. **게시 순서.** 세 이미지를 태그 없이 digest 로만 올린다. 세 digest 에 GitHub 의 빌드 출처 증명(artifact attestation)을 붙인다. 그 뒤 SHA 태그를 backend, web, bundle 순서로 단다. 그래서 bundle 의 SHA 태그가 보이면 같은 SHA 의 backend 와 web 이 있고, 셋 다 증명이 있다. 운영 쪽 배포 계기는 bundle 태그 하나만 받는다.
