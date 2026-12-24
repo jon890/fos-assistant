@@ -2,7 +2,7 @@
 
 상태: 설계까지
 
-covers: `connectors/tossinvest/assistant.json`, `hermes/tests/fixtures/valuation-ontology/assistant.json`
+covers: `connectors/tossinvest/assistant.json`, `hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json`
 
 사용자가 세운 투자 가설을 [금융 워크벤치](../financial-workbench/README.md)의 온톨로지에 적고, 등록한 날의 주가로 가상으로 사 둔 뒤 정한 날에 공시와 시세로 맞았는지 확인하는 기능이다. 아직 구현하지 않았다.
 
