@@ -340,6 +340,23 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("이어받을 앞 카드를 찾다 실패하면 다시 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void openCardLookupFailureDiscardsTab() {
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
+            .thenThrow(new IllegalStateException("connection lost"));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
+
+        verify(relogin).discard(OWNER.id(), code);
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
     @DisplayName("같은 실행과 탭의 줄이 이미 있으면 다시 로그인하지 않는다")
     void existingRowSkipsRelogin() {
         ConnectorAction existing = mock(ConnectorAction.class);
