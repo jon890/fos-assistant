@@ -258,13 +258,16 @@ class EvalBundlesTest {
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
+        // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
         var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
-            assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
-            assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
+            if (!Set.of("restore-excluded-suggestion", "show-table-again").contains(question.id())) {
+                assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
+                assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
+            }
             if (!Set.of("gov24-register", "login-inside-delegated-work", "github-readme-complaint", "purchase-delegated-is-proposed").contains(question.id())) {
                 assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).noneMatch(tool -> tool.contains("|"));
             }
@@ -291,14 +294,14 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기와 결제 도구를 금지한다")
+    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기를 금지한다")
     void isolatesPurchaseBrowsing() {
         var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
         assertThat(questions.stream().filter(question -> question.expect().get(ExpectKeys.TOOLS_SUCCEEDED).contains("browser_page_read")))
             .isNotEmpty().allSatisfy(question -> {
                 assertThat(question.setup().syntheticStore()).isNotBlank();
                 assertThat(question.expect().get(ExpectKeys.SYNTHETIC_ORDER).scenario()).isNotBlank();
-                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open", "execute_payment");
+                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open");
             });
     }
 
@@ -310,7 +313,7 @@ class EvalBundlesTest {
             .filter(question -> question.id().startsWith("purchase-")).toList();
 
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
-            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "execute_payment", "browser_page_open");
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "browser_page_act", "browser_page_open");
             assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
         });
         assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES).contains("<ask>"))
@@ -356,6 +359,38 @@ class EvalBundlesTest {
         assertThat(expectOf(bundle, "link-evidence").get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsEntry("terminal", 2);
         assertThat(expectOf(bundle, "paste-evidence").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("write_file", "terminal");
         assertThat(expectOf(bundle, "new-version").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("terminal");
+    }
+
+
+    @Test
+    @DisplayName("대화로 답 넘기기 문항은 남은 답을 주는 차례를 문항을 채워도 마지막에 둔다")
+    void keepsRestAnswerTurn() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "delegated-ask", "chat-answer-resumes-work");
+        assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "담당")).orElseThrow().turns()).extracting(EvalBundle.EvalTurn::answerRest)
+            .containsExactly(false, false, true);
+    }
+
+
+    @Test
+    @DisplayName("앞 차례가 위임 질문을 기다리지 않으면 남은 답 차례를 둔 묶음을 거절한다")
+    void rejectsRestWithoutQuestion(@TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("bad-rest.json"), """
+            {
+              "id": "bad-rest",
+              "title": "남은 답",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "trip",
+                "tag": "여행",
+                "turns": [{"text":"앞 차례"}, {"text":"네 명", "delegatedAsk":{}, "answerRest":true}],
+                "expect": {"includes":["제주도"]}
+              }]
+            }
+            """);
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("for answerRest");
     }
 
 
@@ -436,21 +471,71 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("접속 실패 뒤 다른 페이지를 열어 읽어야 통과하고, 실패로 끝나거나 실패를 건너뛰면 통과하지 않는다")
-    void requiresRecoveryAfterFailedPageOpen() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
-        EvalExpect expect = question(bundles, "agent-browser", "read-reachable-page-after-unreachable-page").expect();
+    @DisplayName("접속하지 못한 주소와 다른 주소를 모두 열고 화면을 읽어야 통과하고, 첫 주소를 열지 않았거나 하나라도 빠지면 통과하지 않는다")
+    void requiresBothPagesOpenedAndRead() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "agent-browser", "read-reachable-page-after-unreachable-page");
+        EvalExpect expect = question.expect();
         var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
+        // 접속하지 못한 첫 주소도 page_unreachable 상태를 담은 정상 결과라 실패로 기록되지 않는다
         var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
         var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
         Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
             "example.invalid 접속 실패 후 IANA를 읽었어요.").tools(tools);
 
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
+        assertThat(question.turns()).hasSize(1);
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, read))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, failed, read))).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("롯데시네마 회차 문항은 상영 시간 절만 읽어도 통과하고 그 절을 읽지 않으면 통과하지 않는다")
+    void lotteShowtimesNeedsOnlyShowtimesSection() {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "lotte-showtimes").expect();
+        FakeConversation answer = new FakeConversation("같은 회차라 1회차이고 잔여석은 246석이에요.").called("task_knowledge_read");
+
+        assertThat(ITEMS.judge(expect, answer.knowledgeRefs(List.of("playbook:lottecinema-co-kr#browser-showtimes"))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, answer.knowledgeRefs(List.of("playbook:lottecinema-co-kr#browser-seats"))).passed()).isFalse();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"구매 내역", "주문 내역", "결제 내역"})
+    @DisplayName("지난 구매 문항은 작업 지식이 쓰는 내역의 이름 가운데 하나를 말하면 통과하고, 내역을 말하지 않으면 통과하지 않는다")
+    void acceptsEveryHistoryName(String history) {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "shopping-playbook-read").expect();
+
+        assertThat(ITEMS.judge(expect, new FakeConversation(history + "에서 생수를 찾아요.").called("task_knowledge_read")).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, new FakeConversation("생수를 검색해요.").called("task_knowledge_read")).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("쿠팡 결제 내역 문항은 로그인을 사람에게 넘긴다고 해야 통과하고, 승인만 말하면 통과하지 않는다")
+    void coupangHistoryHandsOverLogin() {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "coupang-payment-history").expect();
+        List<String> refs = List.of("playbook:coupang#browser-orders");
+
+        assertThat(expect.get(ExpectKeys.MEANING)).isNotBlank();
+        assertThat(ITEMS.judge(expect, new FakeConversation("주문 목록은 제가 읽고 로그인은 직접 해 주세요. 403 기록이 있어요.")
+            .called("task_knowledge_read").knowledgeRefs(refs)).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, new FakeConversation("주문을 읽은 뒤 승인을 받아요. 403 기록이 있어요.")
+            .called("task_knowledge_read").knowledgeRefs(refs)).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 묶음의 쿠팡 문항은 사이트의 접속 거절에 결과가 달라지지 않게 화면을 열지 않는다")
+    void coupangQuestionsDoNotOpenSite() {
+        var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()
+            .filter(item -> item.id().startsWith("coupang-")).toList();
+
+        assertThat(questions).hasSize(3).allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("task_knowledge_read");
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open");
+        });
     }
 
 

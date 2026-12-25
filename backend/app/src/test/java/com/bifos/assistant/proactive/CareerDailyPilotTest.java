@@ -37,6 +37,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.proactive.check.application.CheckReports;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -73,6 +74,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 커리어 에이전트의 매일 깨우기를 시계를 앞으로 돌려 여러 날 이어 돌린다. 이슈 #166 의 파일럿 검증이다.
@@ -86,7 +88,7 @@ import org.springframework.data.domain.PageRequest;
  * <ol>
  * <li>새 포지션을 찾아 답과 보고를 남긴다
  * <li>보고를 열지 않아 모델 없이 건너뛴다. 사용자가 보고를 열고 「이런 공고는 관심 없어」 라고 답하고 Memory 제안이 생긴다
- * <li>사용자 답이 변화 신호에 실린다. 모델이 같은 공고를 다시 내도 이미 알린 것이라 답과 보고 없이 침묵한다
+ * <li>사용자 답이 변화 신호에 실린다. 이미 알린 공고가 입력에 실리고, 모델이 고르지 않으면 답과 보고 없이 침묵한다
  * <li>사용자가 Memory 제안을 받아들인 뒤 Memory 문맥이 바뀌었다고 실린다. 새 근거가 없어 침묵한다
  * <li>커리어 출처를 읽지 못해 장애를 무소식과 구분해 남긴다
  * <li>사용자가 깨우기를 끄면 발화하지 않는다
@@ -147,6 +149,12 @@ class CareerDailyPilotTest {
 
     @Autowired
     ProactiveCheckRepository checks;
+
+    @Autowired
+    CheckReports reports;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     ChatMessageRepository messages;
@@ -215,7 +223,7 @@ class CareerDailyPilotTest {
 
 
     @Test
-    @DisplayName("매일 깨우기가 엿새 동안 발견, 건너뛰기, 피드백 뒤 되풀이 침묵, 정상 침묵, 출처 장애, 끄기를 차례로 지킨다")
+    @DisplayName("매일 깨우기가 엿새 동안 발견, 건너뛰기, 피드백 뒤 고르지 않은 침묵, 정상 침묵, 출처 장애, 끄기를 차례로 지킨다")
     void runsCareerDailyCycleAcrossSixDays() {
         // 살펴보기의 결과 메시지와 사용자의 답은 기본 대화에 남는다
         primaries.make(owner, agents.save(Agent.of(
@@ -236,9 +244,9 @@ class CareerDailyPilotTest {
         // 1일: 새 포지션을 찾는다.
         answerWith(command -> result(positionFindings(null)));
         ProactiveCheck first = wake(1);
-        assertThat(first.report()).as("1일 보고").isNotNull();
-        assertThat(first.report().announced()).as("1일 새 발견").hasSize(1);
-        assertThat(first.report().evidence()).containsExactly(POSITION_URL);
+        CheckReport firstReport = reports.of(first).orElseThrow();
+        assertThat(firstReport.announced()).as("1일 새 발견").hasSize(1);
+        assertThat(firstReport.evidence()).containsExactly(POSITION_URL);
         HermesRunCommand firstCommand = stub().received().getLast();
         assertThat(firstCommand.input()).contains("- 지난 살펴보기: 처음").contains("최근 보고에서 알린 것이 없다.");
         assertThat(firstCommand.instructions())
@@ -279,8 +287,8 @@ class CareerDailyPilotTest {
         messages.save(ChatMessage.fromUser(room.id(), owner.id(), FEEDBACK, clock.instant()));
         Memory proposal = memories.proposeUser(owner, "커리어 선호", "백엔드 플랫폼 공고는 원하지 않는다", null);
 
-        // 3일: 사용자 답이 실리고, 모델이 같은 공고를 다시 내도 침묵한다.
-        answerWith(command -> result(positionFindings(null)));
+        // 3일: 사용자 답과 이미 알린 공고가 실리고, 모델이 새로 알릴 것을 고르지 않아 침묵한다.
+        answerWith(command -> result("{\"version\":2,\"outcome\":\"NOTHING_NEW\"}"));
         ProactiveCheck third = wake(3);
         HermesRunCommand thirdCommand = stub().received().getLast();
         assertThat(thirdCommand.input())
@@ -291,7 +299,7 @@ class CareerDailyPilotTest {
             .contains("- " + POSITION_KEY + " · ")
             .contains("그 뒤 사용자 메시지 1개");
         assertThat(thirdCommand.sessionId()).as("살펴보기마다 새 점검 자리의 session").isNotEqualTo(firstCommand.sessionId());
-        assertThat(third.report()).as("되풀이만 있으면 보고를 만들지 않는다").isNull();
+        assertThat(third.hasReport()).as("고른 것이 없으면 보고를 만들지 않는다").isFalse();
         assertThat(messagesOf(third)).as("3일은 답을 남기지 않는다").extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 사용자가 Memory 제안을 받아들인다.
@@ -305,7 +313,7 @@ class CareerDailyPilotTest {
             .contains("- 지난 살펴보기: " + third.finishedAt())
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 0개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 바뀜");
-        assertThat(fourth.report()).isNull();
+        assertThat(fourth.hasReport()).isFalse();
         assertThat(messagesOf(fourth)).extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 5일: 커리어 출처 장애는 무소식으로 숨기지 않는다.
@@ -314,7 +322,7 @@ class CareerDailyPilotTest {
         ChatMessage failure = lastMessage(fifth);
         assertThat(failure.role()).isEqualTo(MessageRole.ASSISTANT);
         assertThat(failure.content()).contains("**확인하지 못한 출처**").contains("CAREER\\_UNAVAILABLE");
-        assertThat(fifth.report()).as("장애를 알린 보고").isNotNull();
+        assertThat(fifth.hasReport()).as("장애를 알린 보고").isTrue();
 
         // 6일: 사용자가 끄면 발화도 Hermes 제출도 없다.
         schedules.update(owner, agent.code(), false, "08:30", SEOUL.getId());
@@ -323,19 +331,19 @@ class CareerDailyPilotTest {
         assertThat(runsOfAgent()).as("끈 뒤 발화 줄").hasSize(5);
         assertThat(stub().received()).hasSize(submittedBeforeOff);
 
-        // 지표: 깨우기 5번, 모델 4번, 메시지 2번, 침묵 2번, 건너뛰기 1번, 출처 장애 1번. 되풀이 억제는 3일 단언이 본다.
+        // 지표: 깨우기 5번, 모델 4번, 메시지 2번, 침묵 2번, 건너뛰기 1번, 출처 장애 1번. 이미 알린 공고가 실리는지는 3일 단언이 본다.
         List<ProactiveCheck> all = checksOfAgent();
         assertThat(runsOfAgent()).as("wake count").hasSize(5);
         assertThat(all.stream().filter(check -> check.skippedReason() == null))
             .as("모델을 부른 깨우기")
             .hasSize(4);
-        assertThat(all.stream().filter(check -> check.report() != null))
+        assertThat(all.stream().filter(check -> check.hasReport()))
             .as("message surfaced count")
             .hasSize(2);
         assertThat(all.stream()
             .filter(check -> check.skippedReason() == null
                 && check.status() == CheckStatus.SUCCEEDED
-                && check.report() == null))
+                && !check.hasReport()))
                     .as("silence count")
                     .hasSize(2);
         assertThat(all.stream().flatMap(check -> messagesOf(check).stream()).filter(message -> message.role() == MessageRole.ASSISTANT))
@@ -410,11 +418,11 @@ class CareerDailyPilotTest {
         ProactiveCheck check = ProactiveCheck.started(userId, agentId, conversationId, CheckTrigger.SCHEDULED, false, ENABLED_AT);
         check.succeed(
             CheckOutcome.FINDINGS,
-            new CheckReport(List.of("새 포지션"), List.of(), List.of(POSITION_URL), List.of(), List.of()),
             0,
             0,
             ENABLED_AT.plusSeconds(60));
         ProactiveCheck saved = checks.save(check);
+        transactions.executeWithoutResult(status -> checks.recordReport(saved.id(), "{}", null));
         createdChecks.add(saved.id());
         return saved;
     }
@@ -521,7 +529,7 @@ class CareerDailyPilotTest {
         return "{\"version\":2,\"outcome\":\"FINDINGS\",\"summary\":\"새 포지션을 찾았어요\",\"findings\":[{"
             + "\"area\":\"position\",\"topicKey\":\"" + POSITION_KEY + "\",\"title\":\"예시 회사 백엔드 플랫폼\","
             + "\"sourceUrl\":\"" + POSITION_URL + "\",\"checkedAt\":\"" + clock.instant() + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"선호한 플랫폼 역할과 맞아요\","
+            + "\"whyItMatters\":\"선호한 플랫폼 역할과 맞아요\","
             + "\"facts\":[\"공고가 열려 있다\"],\"next\":{\"type\":\"QUESTION\",\"text\":\"지원을 검토해 볼까요\"}"
             + change + "}],\"report\":{\"changed\":[\"새 포지션 하나\"],\"done\":[\"공고 원문을 확인했다\"],"
             + "\"next\":[\"지원 여부를 정한다\"]}}";

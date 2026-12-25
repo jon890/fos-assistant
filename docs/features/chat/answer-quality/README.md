@@ -25,7 +25,7 @@ Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판�
 | 묶음 | 갖는 것 |
 | --- | --- |
 | `backend/core/src/main/resources/quality/bundles/answer-quality.json` | "답변 품질" 묶음. 문항마다 범주(`tag`), 보낼 차례, 통과를 보는 방식(`expect.check`), 사람 비교 대상인지(`keepConversation`) |
-| `backend/core/src/main/resources/quality/bundles/answer-hard.json` | "어려운 답변" 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다 |
+| `backend/core/src/main/resources/quality/bundles/answer-hard.json` | "어려운 답변" 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다. 로컬 전용 문항 `bigger-theater` 는 물은 기준을 끝까지 조사하고 못 찾은 것을 늘어놓지 않는지 본다(스펙 DECISION52). 시나리오 이름은 `chat-research-first` 다 |
 
 판정 규칙은 `AnswerQualityJudge` 이고 네트워크를 쓰지 않는 순수 함수다. `AnswerQualityJudgeTest` 가 검사한다. 범주와 사람 비교 문항의 고른 배치는 `test/repo/quality-bundles.test.ts` 가 본다.
 문항은 개인 사정이 없는 일반 질문이다. 날짜에 따라 정답이 바뀌므로 정답 글자를 심지 않는다.

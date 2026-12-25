@@ -67,7 +67,7 @@ export function AttachmentPreviews({
           ) : (
             <div className="relative h-16 w-16 overflow-hidden rounded-md border border-border bg-muted">
               {item.previewUrl ? (
-                // eslint 설정이 없는 저장소라 next/image 대신 object URL 을 바로 그린다.
+                // eslint-disable-next-line @next/next/no-img-element -- 올리기 전 사진의 object URL 이라 next/image 가 받지 못한다
                 <img
                   src={item.previewUrl}
                   alt=""

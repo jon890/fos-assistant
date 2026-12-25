@@ -109,10 +109,11 @@ export function savedLoginStatusView(item: SavedLoginItem): {
 } {
   if (item.status === "RECHECK")
     return { label: "다시 확인 필요", variant: "warning" };
-  // 그 값으로 로그인한 적이 없다. 자동 로그인에는 쓰고 한 번 되면 "쓸 수 있음" 이 된다
+  // 그 값으로 로그인한 적이 없다. 자동 로그인에는 쓰고 한 번 되면 "로그인 저장됨" 이 된다
   if (item.status === "UNVERIFIED")
     return { label: "확인 안 됨", variant: "warning" };
-  return { label: "쓸 수 있음", variant: "success" };
+  // 로그인을 저장했다는 뜻이다. 그 사이트의 일을 모두 할 수 있다고 읽히지 않게 저장한 사실만 말한다
+  return { label: "로그인 저장됨", variant: "success" };
 }
 
 const KIND_TEXT: Record<string, string> = {

@@ -119,12 +119,9 @@ public class MemoryRevisionWriter {
         }
         // revision 을 남기기 전에 암호화한다. key 를 풀지 못하면 여기서 거절돼 revision 도 본문도 바뀌지 않는다
         Optional<SealedMemoryText> sealed = texts.seal(memory.stored(), title, content, summary);
-        // 제안 중복 키는 주인 key 의 HMAC 이다. 평문의 해시를 남기지 않는다
-        String dedupKey = memory.proposalDedupKey() == null
-            ? null
-            : texts.proposalDedupKey(memory.ownerUserId(), title, content);
         saveRevision(memory, MemoryChangeType.UPDATED, changedBy, reason, clock.instant());
-        memory.revise(title, content, summary, sealed.orElse(null), retrieval, dedupKey, clock.instant());
+        // 개인 기억과 문서는 제안 중복 키를 쓰지 않는다. 남은 옛 값은 고칠 때 비운다
+        memory.revise(title, content, summary, sealed.orElse(null), retrieval, null, clock.instant());
         return memories.save(memory);
     }
 

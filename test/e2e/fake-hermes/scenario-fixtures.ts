@@ -191,7 +191,7 @@ export const LONG_ACTIVITY_PROBE = "긴 작업 과정 검사";
 export const PROACTIVE_CHECK_CALL =
   "먼저 살펴보기를 시작한다. 아래 맥락을 보고 이번에 살펴볼 것을 골라 Control Plane 지시대로 살펴본다.";
 
-/** 각본 없는 살펴보기가 내는 발견 하나의 주제 키와 원문 주소다. 브라우저 검사가 두 번째 답의 「이미 알린 것이에요」 를 이것으로 안다. */
+/** 각본 없는 살펴보기가 내는 발견 하나의 주제 키와 원문 주소다. */
 export const PROACTIVE_DEFAULT_FINDING = {
   topicKey: "study:e2e-sample",
   title: "검사용 공부 자료",
@@ -204,9 +204,7 @@ export function proactiveOutput(block: Record<string, unknown>): string {
 }
 
 /**
- * 각본 없는 살펴보기의 답이다. 발견 하나가 「새로 알릴 것」 의 조건을 모두 갖춘다.
- *
- * <p>확인 시각은 답을 만드는 지금이다. 고정 시각이면 Control Plane 이 「이번에 다시 확인하지 않았어요」 로 내린다.
+ * 각본 없는 살펴보기의 답이다. 모델이 새로 알릴 발견 하나를 고른 것과 같다.
  */
 export function defaultProactiveOutput(): string {
   return proactiveOutput({
@@ -220,7 +218,6 @@ export function defaultProactiveOutput(): string {
         title: PROACTIVE_DEFAULT_FINDING.title,
         sourceUrl: PROACTIVE_DEFAULT_FINDING.sourceUrl,
         checkedAt: new Date().toISOString(),
-        freshness: "CURRENT",
         whyItMatters: "검사에서만 쓰는 합성 발견이에요",
         facts: ["검사용 원문에 적힌 합성 사실"],
         next: { type: "QUESTION", text: "이 자료를 이번 주에 읽어 볼까요" },

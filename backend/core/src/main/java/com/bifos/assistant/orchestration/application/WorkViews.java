@@ -127,7 +127,7 @@ public class WorkViews {
                 texts.title(row),
                 report(row).filter(found -> row.status() != SubtaskStatus.SUCCEEDED || !Boolean.FALSE.equals(found.achieved())
                     || Objects.equals(found.executionId(), row.resultExecutionId())).orElse(null),
-                row.startRequestedAt(), row.movedAt(), row.startFailurePending()))
+                row.movedAt(), row.startFailurePending()))
             .toList();
     }
 
@@ -176,7 +176,7 @@ public class WorkViews {
         Map<Long, List<DelegatedSubtask>> works = subtasks.findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(conversationId)
             .stream()
             .filter(row -> owned(row, userId, conversationId))
-            .filter(row -> row.status() != SubtaskStatus.PLANNED || !WorkPlan.expired(row.plannedAt(), row.startRequestedAt(), now))
+            .filter(row -> row.status() != SubtaskStatus.PLANNED || !WorkPlan.expired(row.plannedAt(), now))
             .sorted(Comparator.comparing(DelegatedSubtask::workId).thenComparing(DelegatedSubtask::seq))
             .collect(Collectors.groupingBy(DelegatedSubtask::workId, LinkedHashMap::new, Collectors.toList()));
         return works.values().stream().map(rows -> lines(rows, 0)).toList();
@@ -196,7 +196,8 @@ public class WorkViews {
                 row.dependsOn(),
                 row.currentExecutionId(),
                 lineResult(row, resultMaxChars),
-                asking(row)))
+                asking(row),
+                resultMaxChars > 0 && row.status() == SubtaskStatus.FAILED && endedPayment(row).isPresent()))
             .toList();
     }
 
@@ -206,7 +207,7 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars));
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + endedPayment(row).map(fact -> "\n" + fact).orElse("");
             case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
             default -> null;
         };
@@ -284,6 +285,12 @@ public class WorkViews {
         String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
         List<String> parts = Stream.of(cause.orElse(null), blocked, note.orElse(null)).filter(Objects::nonNull).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글과 뒤 작업이 받는 앞 결과에 덧붙인다. 실패한 줄은 {@link #failureOf} 가 같은 글을 준다. */
+    Optional<String> endedPayment(DelegatedSubtask row) {
+        return waits.endedPayment(row.id(), row.queuedAt());
     }
 
 

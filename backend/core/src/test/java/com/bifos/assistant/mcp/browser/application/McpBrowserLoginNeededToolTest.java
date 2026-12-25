@@ -46,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -154,6 +155,19 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(text(tool.notify(caller, null, null))).contains("login_required");
         verify(requests).requestLogin(OWNER, 31L, "T1", null, true);
+    }
+
+
+    @Test
+    @DisplayName("지금 화면이 사이트의 오류 페이지면 카드를 띄우지 않고, 맞는 주소를 찾아 다시 알리라고 page_error 로 답한다")
+    void errorPageAsksForAnotherAddress() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.PAGE_ERROR));
+
+        Map<String, Object> result = tool.notify(caller, null, null);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("page_error", "같은 주소를 한 번만 다시", "맞는 주소를 찾아").doesNotContain("login_required");
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean());
     }
 
 
@@ -396,11 +410,12 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
-    @Test
-    @DisplayName("계정 화면 판단이 실패하면 지금처럼 로그인 주소를 열어 진행하고, 다른 등록 도메인이나 http 인 account 는 열지 않는다")
-    void accountFallsBackToLoginUrl() {
+    @ParameterizedTest
+    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "PAGE_ERROR"})
+    @DisplayName("계정 화면 판단이 실패하거나 짐작한 계정 주소가 오류 페이지면 로그인 주소를 열어 진행하고, 다른 등록 도메인이나 http 인 account 는 열지 않는다")
+    void accountFallsBackToLoginUrl(ScreenVerdict verdict) {
         BrowserKey browserKey = caller.browserKey();
-        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.FAILED, ORDERS, true, "example-shop.com"));
+        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(verdict, ORDERS, true, "example-shop.com"));
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
@@ -442,6 +457,24 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
+    @DisplayName("브리핑이 연 화면이 사이트의 오류 페이지면 저장한 로그인을 시도하지 않고, 그 서비스를 로그인 필요로 기록하지 않는다")
+    void briefingErrorPageIsNotLoginRequired() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        when(root.briefing()).thenReturn(true);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
+
+        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("page_error");
+
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verify(scope, never()).loginRequired(any());
+    }
+
+
+    @Test
     @DisplayName("계정 화면이 로그인 화면이었는데 저장한 로그인 확인 중 이미 로그인으로 나오면 카드 없이 already_logged_in 이다")
     void accountLoginScreenTurnsOutLoggedIn() {
         BrowserKey browserKey = caller.browserKey();
@@ -466,6 +499,19 @@ class McpBrowserLoginNeededToolTest {
         verify(pageTools, times(3)).open(caller, LOGIN_URL);
         verify(pageTools, never()).openAccount(caller, "javascript:alert(1)");
         verify(pages, never()).screen(any(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"human_held", "not_your_turn", "given_back"})
+    @DisplayName("계정 화면을 여는 도중 사람이 가져가 멈춘 답은 버리지 않고 그대로 돌려주며 로그인 주소를 열지 않는다")
+    void takenWhileOpeningAccountStops(String status) {
+        var stopped = McpToolService.jsonFailure(Map.of("status", status), ToolFailureText.alternative(status, "멈춘다"));
+        when(pageTools.openAccount(caller, ORDERS)).thenReturn(stopped);
+
+        assertThat(tool.notify(caller, null, LOGIN_URL, ORDERS)).isSameAs(stopped);
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+        verifyNoInteractions(pages);
     }
 
 

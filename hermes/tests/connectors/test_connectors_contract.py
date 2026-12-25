@@ -33,9 +33,6 @@ PLACEHOLDER_BASE_URL = "https://service.example"
 TOOL_NAME_WORDS_RE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 # 설명은 영어 요지 한 문장으로 시작한다. 첫 `.` 까지가 ASCII 이고 세 글자 이상의 낱말이 셋 이상이다.
 ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
-# 영어 요지 검사를 받지 않는 플러그인이다. **늘리지 않는다.** 설명을 고치는 PR 에서 목록에서 뺀다.
-# 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 은 설명이 모델 지시문이라 따로 동작을 확인해야 한다.
-ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "tossinvest"})
 # 대표 설명은 할 수 있는 일과 승인 범위를 쓴다. 사이트 로그인 안내는 대화 안 로그인 카드가 맡으므로 로그인 절차나
 # 로그인한 브라우저를 전제로 하는 낱말을 쓰지 않는다(docs/features/connectors/connector-tiers/design.md 의 DECISION6).
 DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
@@ -52,8 +49,41 @@ def read_json(path: pathlib.Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-async def _list_tools(command: str, args: list[str], env: dict[str, str]) -> dict[str, tuple[bool, set[str]]]:
-    """서버를 띄워 `{도구 이름: (read_only_hint 가 참인가, 입력 스키마의 맨 위 인자 이름)}` 을 돌려준다."""
+def schema_argument_names(schema) -> set[str]:
+    """입력 스키마가 받는 칸 이름을 배열과 객체 안까지 모은다. `$ref` 는 가리키는 정의가 실제로 쓰일 때만 따라간다."""
+    names: set[str] = set()
+    seen: set[str] = set()
+
+    def resolve(ref: str):
+        node = schema
+        for part in ref.removeprefix("#").strip("/").split("/") if ref not in ("#", "#/") else []:
+            node = node.get(part.replace("~1", "/").replace("~0", "~"), {}) if isinstance(node, dict) else {}
+        return node
+
+    def visit(node):
+        if isinstance(node, list):
+            for item in node:
+                visit(item)
+            return
+        if not isinstance(node, dict):
+            return
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#") and ref not in seen:
+            seen.add(ref)
+            visit(resolve(ref))
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            names.update(properties)
+            visit(list(properties.values()))
+        for key in ("items", "prefixItems", "additionalProperties", "anyOf", "oneOf", "allOf"):
+            visit(node.get(key))
+
+    visit(schema)
+    return names
+
+
+async def _list_tools(command: str, args: list[str], env: dict[str, str]) -> dict[str, tuple[bool, set[str], set[str]]]:
+    """서버를 띄워 `{도구 이름: (read_only_hint 가 참인가, 입력 스키마의 맨 위 인자 이름, 배열과 객체 안까지의 인자 이름)}` 을 돌려준다."""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -63,11 +93,12 @@ async def _list_tools(command: str, args: list[str], env: dict[str, str]) -> dic
             await session.initialize()
             result = await session.list_tools()
     return {tool.name: (bool(tool.annotations and tool.annotations.read_only_hint is True),
-                        set((tool.input_schema or {}).get("properties", {})))
+                        set((tool.input_schema or {}).get("properties", {})),
+                        schema_argument_names(tool.input_schema or {}))
             for tool in result.tools}
 
 
-def server_tools(server: dict, root: pathlib.Path) -> dict[str, tuple[bool, set[str]]]:
+def server_tools(server: dict, root: pathlib.Path) -> dict[str, tuple[bool, set[str], set[str]]]:
     args = [str(a).replace("${CLAUDE_PLUGIN_ROOT}", str(root)) for a in server.get("args", [])]
     # 칸마다 뜻 없는 글을 준다. 실제 값이 아니므로 서비스는 거절하고, 도구 목록만 읽는다.
     env = {name: "placeholder" for name in server.get("env", {})}
@@ -134,14 +165,12 @@ def closed_risk_problems(declared: dict) -> list[str]:
     return problems
 
 
-def tool_search_problems(name: str, tools: dict) -> list[str]:
+def tool_search_problems(tools: dict) -> list[str]:
     """도구 검색이 영어 낱말로 도구를 찾게 하는 선언의 위반이다."""
     problems = []
     for tool, spec in tools.items():
         if not TOOL_NAME_WORDS_RE.fullmatch(tool):
             problems.append("도구 이름이 영어 낱말 둘 이상의 snake_case 가 아니다: %s" % tool)
-        if name in ENGLISH_LEAD_EXEMPT:
-            continue
         lead = ENGLISH_LEAD_RE.match(str(spec.get("description", "")))
         words = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", lead.group(1))] if lead else []
         if len(words) < 3 or not set(words) & set(tool.split("_")):
@@ -244,7 +273,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
 
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))
-    problems.extend(tool_search_problems(name, tools))
+    problems.extend(tool_search_problems(tools))
     for tool, spec in tools.items():
         if spec.get("risk") != "READ" and not str(spec.get("title", "")).strip():
             problems.append("READ 가 아닌 도구에 title 이 없다: %s" % tool)
@@ -287,7 +316,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
             problems.append("Python MCP 서버는 허용하지 않는다")
         try:
             served = server_tools(server, root)
-            served_args = set().union(*(args for _, args in served.values()))
+            served_args = set().union(*(args for _, args, _ in served.values()))
         except Exception as error:
             problems.append("서버를 띄워 도구를 읽지 못한다: %r" % error)
         else:
@@ -296,21 +325,31 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 problems.append("서버 도구와 선언이 다르다: 선언에 없는 도구 %s, 서버에 없는 선언 %s" % (
                     sorted(set(served) - declared_names), sorted(declared_names - set(served))))
             read_declared = {t for t, spec in tools.items() if spec.get("risk") == "READ"}
-            read_served = {t for t, (read_only, _) in served.items() if read_only}
+            read_served = {t for t, (read_only, _, _) in served.items() if read_only}
             if read_served != read_declared:
                 problems.append("읽기 전용 표시와 READ 선언이 다르다: 서버만 읽기 전용 %s, 선언만 READ %s" % (
                     sorted(read_served - read_declared), sorted(read_declared - read_served)))
             # 식별자로 선언한 인자는 서버가 받는 인자여야 한다. 없는 이름의 선언은 아무것도 남기지 않는 죽은 글이다.
+            secret_names = {arg for spec in tools.values() for arg in spec.get("secret_arguments", [])}
             for tool, spec in tools.items():
-                missing = sorted(set(spec.get("identifiers", [])) - served.get(tool, (False, set()))[1])
+                _, top_args, all_args = served.get(tool, (False, set(), set()))
+                missing = sorted(set(spec.get("identifiers", [])) - top_args)
                 if missing:
                     problems.append("identifiers 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, missing))
+                # 이름이 틀리면 가려지지 않은 값이 기록에 남는다. 배열과 객체 안의 칸도 선언할 수 있다.
+                unknown = sorted(set(spec.get("secret_arguments", [])) - all_args)
+                if unknown:
+                    problems.append("secret_arguments 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, unknown))
+                # 한 도구에서 비밀인 값은 같은 이름으로 받는 다른 도구에서도 비밀이다. 한쪽만 선언하면 다른 쪽의 기록에 남는다.
+                undeclared = sorted((secret_names & all_args) - set(spec.get("secret_arguments", [])))
+                if undeclared:
+                    problems.append("다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: %s %s" % (tool, undeclared))
                 if "arg_labels" in spec:
                     labels = spec["arg_labels"]
                     normalized = loaded.get("tool_arg_labels", {}).get(tool) if loaded is not None else None
                     if not isinstance(labels, dict) or labels != normalized:
                         problems.append("arg_labels 가 표시 이름 검증을 통과하지 못했다: %s" % tool)
-                    elif set(labels) != served.get(tool, (False, set()))[1]:
+                    elif set(labels) != top_args:
                         problems.append("arg_labels 와 서버 입력 스키마의 인자 이름이 다르다: %s" % tool)
 
     allowed = set(sys.stdlib_module_names) | ALLOWED_IMPORTS
@@ -390,6 +429,30 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         path = pathlib.Path(tmp.name) / "SKILL.md"
         path.write_text("---\n- required_environment_variables\n---\n본문\n", encoding="utf-8")
         self.assertEqual(secret_requests(path), ["앞머리가 mapping 이 아니다"])
+
+
+class SchemaArgumentNamesTest(unittest.TestCase):
+    """비밀 인자 선언과 견줄 입력 스키마의 칸 이름을 배열과 객체 안까지 모으는지 본다."""
+
+    def test_names_inside_arrays_objects_and_references_are_collected(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "transactions": {"type": "array", "items": {"$ref": "#/$defs/transaction"}},
+                "option": {"anyOf": [{"type": "null"}, {"type": "object", "properties": {"picked": {}}}]},
+                "by_day": {"type": "object", "additionalProperties": {"properties": {"memo": {}}}},
+            },
+            "$defs": {
+                "transaction": {"properties": {"approvalNumber": {"type": "string"},
+                                               "children": {"items": {"$ref": "#/$defs/transaction"}}}},
+                "unused": {"properties": {"notServed": {}}},
+            },
+        }
+        self.assertEqual(schema_argument_names(schema), {
+            "transactions", "option", "by_day", "approvalNumber", "children", "picked", "memo"})
+
+    def test_schema_without_arguments_is_empty(self):
+        self.assertEqual(schema_argument_names({"type": "object"}), set())
 
 
 class ClosedRiskTest(unittest.TestCase):
@@ -515,7 +578,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
                 self.assert_reported(problems, "tier 는")
 
     def test_tool_without_english_lead_is_reported(self):
-        """새 플러그인의 설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
+        """설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
         github = CONNECTORS / "github"
         for description in ("이슈를 읽습니다.", "Read records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
             with self.subTest(description=description):
@@ -652,6 +715,24 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         problems = self.broken_copy(self.edit_declaration(
             lambda v: v["tools"]["delete_filter"].update(identifiers=["filter_id", "rule_id"])))
         self.assert_reported(problems, "입력 스키마에 없는 인자가 있다: delete_filter ['rule_id']")
+
+    def test_secret_argument_missing_from_the_server_schema_is_reported(self):
+        problems = self.broken_copy(self.edit_declaration(
+            lambda v: v["tools"]["search_messages"].update(secret_arguments=["query", "approvalNumber"])))
+        self.assert_reported(problems, "secret_arguments 에 서버의 입력 스키마에 없는 인자가 있다: search_messages ['approvalNumber']")
+
+    def test_secret_argument_in_the_server_schema_passes(self):
+        def mutate(value):
+            for tool in ("search_messages", "create_filter", "apply_labels_to_query"):
+                value["tools"][tool]["secret_arguments"] = ["query"]
+        self.assertEqual(self.broken_copy(self.edit_declaration(mutate)), [])
+
+    def test_secret_argument_left_out_of_another_tool_is_reported(self):
+        """한 도구가 비밀로 선언한 이름을 다른 도구도 받으면 그 도구의 기록에 같은 값이 남는다."""
+        problems = self.broken_copy(self.edit_declaration(
+            lambda v: v["tools"]["search_messages"].update(secret_arguments=["query"])))
+        self.assert_reported(
+            problems, "다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: apply_labels_to_query ['query']")
 
     def test_secret_field_not_marked_secret_is_reported(self):
         def mutate(value):

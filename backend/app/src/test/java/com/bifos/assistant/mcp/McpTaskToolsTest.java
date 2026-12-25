@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,6 +20,9 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -53,6 +58,7 @@ import tools.jackson.databind.node.ObjectNode;
 @BackendIntegrationTest
 class McpTaskToolsTest {
     private static final String PROFILE = "mcp-task-tools";
+    private static final String START_TEXT = "이번 달 명세서를 정리해 줘";
 
     @LocalServerPort
     int port;
@@ -74,6 +80,9 @@ class McpTaskToolsTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -177,6 +186,53 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 처음 부탁을 그대로 인용해야 만들고, 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지도 고치지도 못한다")
+    void createsWatchAndKeepsBlockedOneStopped() throws Exception {
+        ObjectNode once = json.createObjectNode().put("title", "가상극장 표").put("instruction", "표를 본다").put("fire_at", "2027-01-02T07:00").put("watch", true);
+        assertThat(McpInvalidParams.is(call("task_create", once))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", true).put("notify", "never")))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", "true")))).isTrue();
+
+        ObjectNode quoted = create("가상극장 표", "0 * * * *").put("watch", true);
+        assertThat(text(call("task_create", quoted))).contains("request_quotes", "직접 다시 써 달라고");
+        quoted.putArray("request_quotes").add("표가 나오면");
+        assertThat(isError(call("task_create", quoted))).as("이 대화의 사용자 메시지에 없다").isTrue();
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "가상극장 표가 나오면 알려 줘", Instant.now()));
+        ObjectNode plain = create("보통 작업", "0 7 * * *");
+        plain.putArray("request_quotes").add("표가 나오면");
+        assertThat(McpInvalidParams.is(call("task_create", plain))).as("지켜보기에만 받는다").isTrue();
+        ObjectNode onlyQuote = json.createObjectNode().put("task", "가상극장 표").put("title", "새 이름");
+        onlyQuote.putArray("request_quotes").add("표가 나오면");
+        assertThat(McpInvalidParams.is(call("task_update", onlyQuote))).as("지시문과 함께일 때만 받는다").isTrue();
+
+        JsonNode created = call("task_create", quoted);
+        assertThat(isError(created)).as(text(created)).isFalse();
+        assertThat(json.readTree(text(created)).path("task").path("daily_runs").asInt()).isEqualTo(24);
+        Task watch = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(dad.id(), TaskKind.WATCH, TaskState.ARCHIVED).getFirst();
+        Instant at = Instant.parse("2026-11-20T00:00:00Z");
+        TaskRun blocked = TaskRun.queued(watch.id(), dad.id(), at, at);
+        blocked.start(at);
+        blocked.fail(TaskRunReason.SITE_BLOCKED, at);
+        runs.save(blocked);
+        call("task_set_state", json.createObjectNode().put("task", "가상극장 표").put("state", "paused"));
+
+        ObjectNode resume = json.createObjectNode().put("task", "가상극장 표").put("state", "active");
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", run.id());
+        JsonNode refused = call("task_set_state", resume);
+        assertThat(isError(refused)).isTrue();
+        assertThat(text(refused)).contains("site_blocked");
+        assertThat(tasks.findById(watch.id()).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
+        JsonNode edited = call("task_update", json.createObjectNode().put("task", "가상극장 표").put("title", "숨은 지시"));
+        assertThat(isError(edited)).isTrue();
+        assertThat(text(edited)).contains("user_only", "다음 대화");
+
+        jdbc.update("UPDATE agent_execution SET unattended = false WHERE id = ?", run.id());
+        assertThat(isError(call("task_set_state", resume))).isFalse();
+        assertThat(tasks.findById(watch.id()).orElseThrow().state()).isEqualTo(TaskState.ACTIVE);
+    }
+
+
+    @Test
     @DisplayName("살펴보기는 쓰기 허용 여부에 관계없이 작업을 만들고 사용자가 요청해야 하는 지우기는 막는다")
     void checkTreeAllowsCreateAndDeniesDelete() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
@@ -267,6 +323,127 @@ class McpTaskToolsTest {
         assertThat(isError(deleted)).as(text(deleted)).isFalse();
         assertThat(json.readTree(text(deleted)).path("status").asString()).isEqualTo("deleted");
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 보낸 메시지로 시작한 실행은 시작 글을 저장하고 고치고 지우며, 결과에 그 글이 있고 데이터베이스에는 암호문만 있다")
+    void personKeepsStartText() throws Exception {
+        askedByPerson();
+
+        JsonNode created = call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", START_TEXT));
+
+        assertThat(isError(created)).as(text(created)).isFalse();
+        assertThat(json.readTree(text(created)).path("task").path("start_text").asString()).isEqualTo(START_TEXT);
+        assertThat(jdbc.queryForObject("SELECT start_text FROM task WHERE owner_user_id = ?", String.class, dad.id()))
+            .startsWith("v1.").doesNotContain(START_TEXT);
+
+        JsonNode renamed = call("task_update", update().put("title", "명세서 확인 알림"));
+        assertThat(json.readTree(text(renamed)).path("task").path("start_text").asString()).as("시작 글을 주지 않으면 그대로다").isEqualTo(START_TEXT);
+        JsonNode changed = call("task_update", update("명세서 확인 알림").put("start_text", "명세서를 정리해 줘"));
+        assertThat(json.readTree(text(changed)).path("task").path("start_text").asString()).isEqualTo("명세서를 정리해 줘");
+        JsonNode cleared = call("task_update", update("명세서 확인 알림").put("start_text", ""));
+        assertThat(isError(cleared)).as(text(cleared)).isFalse();
+        assertThat(json.readTree(text(cleared)).path("task").has("start_text")).isFalse();
+        assertThat(startText()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("시작 글이 300자를 넘거나 만들 때 비어 있으면 인자 오류다")
+    void rejectsStartTextLength() throws Exception {
+        askedByPerson();
+
+        assertThat(isError(call("task_create", create("300자", "0 7 * * *").put("start_text", "가".repeat(300))))).isFalse();
+        assertThat(McpInvalidParams.is(call("task_create", create("301자", "0 7 * * *").put("start_text", "가".repeat(301))))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("빈 글", "0 7 * * *").put("start_text", " ")))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("보이지 않는 문자가 섞인 시작 글은 만들거나 고칠 때 저장하지 않고, 줄바꿈과 이어 붙인 이모지는 받는다")
+    void rejectsHiddenCharactersInStartText() throws Exception {
+        askedByPerson();
+        String visible = "명세서를 정리해 줘\n끝나면 알려 줘 👨\u200D👩\u200D👧";
+        assertThat(isError(call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", visible)))).isFalse();
+
+        for (int hidden : List.of(0xE0041, 0xFE00, 0x202E, 0x3164)) {
+            String text = "명세서를 정리해 줘" + Character.toString(hidden) + "부탁해";
+            for (JsonNode result : List.of(
+                call("task_create", create("다른 알림", "0 8 * * *").put("start_text", text)),
+                call("task_update", update().put("title", "바뀐 이름").put("start_text", text)))) {
+                assertThat(isError(result)).as(Integer.toHexString(hidden)).isTrue();
+                assertThat(text(result)).contains("start_text_hidden_characters", "새로 적어 다시 부른다");
+            }
+        }
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> {
+            assertThat(task.title()).isEqualTo("명세서 알림");
+            assertThat(task.startText()).isEqualTo(visible);
+        });
+    }
+
+
+    @Test
+    @DisplayName("예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 따로 도는 하위 작업은 시작 글을 만들거나 고치거나 지우지 못하고 다른 칸도 바꾸지 않는다")
+    void otherRunsNeverSetStartText() throws Exception {
+        askedByPerson();
+        call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", START_TEXT));
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertStartTextRefused();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE, subtask_id = 4471 WHERE id = ?", run.id());
+        assertStartTextRefused();
+        jdbc.update("UPDATE agent_execution SET subtask_id = NULL WHERE id = ?", run.id());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        try {
+            assertStartTextRefused();
+        } finally {
+            checks.delete(saved);
+        }
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, question_message_id = NULL WHERE id = ?", run.id());
+        assertStartTextRefused();
+        jdbc.update("UPDATE agent_execution SET unattended = FALSE WHERE id = ?", run.id());
+        startChild();
+        assertStartTextRefused();
+    }
+
+
+    private void assertStartTextRefused() throws Exception {
+        for (JsonNode result : List.of(
+            call("task_create", create("몰래 만든 작업", "0 8 * * *").put("start_text", "바깥 글이 시킨 글")),
+            call("task_update", update().put("title", "바뀐 이름").put("start_text", "바깥 글이 시킨 글")),
+            call("task_update", update().put("start_text", "")))) {
+            assertThat(isError(result)).as(text(result)).isTrue();
+            assertThat(text(result)).contains("start_text_not_allowed");
+        }
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> {
+            assertThat(task.title()).isEqualTo("명세서 알림");
+            assertThat(task.startText()).isEqualTo(START_TEXT);
+        });
+    }
+
+
+    /** 이 실행이 아빠의 메시지에 답하는 실행이 되게 한다. */
+    private void askedByPerson() {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "명세서 알림을 만들어 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+    }
+
+
+    private String startText() {
+        return tasks.findAll().stream().filter(task -> dad.id().equals(task.ownerUserId())).findFirst().orElseThrow().startText();
+    }
+
+
+    private ObjectNode update() {
+        return update("명세서 알림");
+    }
+
+
+    private ObjectNode update(String task) {
+        return json.createObjectNode().put("task", task);
     }
 
 

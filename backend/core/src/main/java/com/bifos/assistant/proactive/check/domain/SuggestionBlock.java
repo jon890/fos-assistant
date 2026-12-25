@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -26,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 돌려준다. 틀린 카드는 버리고 까닭 분류의 수만 남긴다. 카드 글은 개인 맥락을 담을 수 있어 까닭에 넣지 않는다.
  *
  * <p>근거가 실제로 있는지와 읽은 곳 기록({@code readIds}, {@code readFrom}, {@code skipped})이 맞는지는 보지 않는다(스펙 DECISION30). 근거는 숨김과 시작을
- * 맞추는 열쇠로만 쓰고, 읽은 곳 기록은 글이 아닌 원소만 빼고 저장 크기만 자른다.
+ * 맞추는 열쇠로만 쓰고(날짜나 공개 정보로 고른 근거는 날짜가 붙어야 숨긴 제안이 다음 해까지 막히지 않는다), 읽은 곳 기록은 글이 아닌 원소만 빼고 저장 크기만 자른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SuggestionBlock {
@@ -57,7 +58,9 @@ public final class SuggestionBlock {
     private static final JsonMapper JSON = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final Pattern FORMAT_CHARS = Pattern.compile("\\p{Cf}+");
     private static final Pattern NEWLINES = Pattern.compile("\\s*\\R\\s*");
-    private static final Pattern BASIS = Pattern.compile("(knowledge|memory|mail|order|work|connector):\\S.*");
+    private static final Pattern BASIS = Pattern.compile(
+        "(?:knowledge|memory|mail|order|work|connector):\\S.*|ask:a\\d+|public:\\S.*@\\d{4}-\\d{2}(?:-\\d{2})?");
+    private static final String ASK_BASIS = "ask:";
     private static final Pattern AMOUNT = Pattern.compile("\\d[\\d,.]*\\s*(?:[만천억]\\s*)?원|₩\\s*\\d");
     private static final Pattern DIGITS = Pattern.compile("\\d(?:[\\d,]*\\d)?");
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
@@ -149,6 +152,18 @@ public final class SuggestionBlock {
             }
         }
         return new Read(null, cards, dropped, skipped);
+    }
+
+
+    /** 지난 부탁 하나를 근거로 댄 카드의 부탁 번호다({@code a3}). 다른 종류의 근거면 비어 있다. 번호가 입력에 있는지는 받는 쪽이 본다. */
+    public static Optional<String> askNumber(String basis) {
+        return basis != null && basis.startsWith(ASK_BASIS) ? Optional.of(basis.substring(ASK_BASIS.length())) : Optional.empty();
+    }
+
+
+    /** 지난 부탁의 근거다. 날마다 바뀌는 입력의 번호 대신 메시지 번호로 적어, 숨김과 시작이 다음 날에도 같은 부탁에 걸린다. */
+    public static String askBasis(Long messageId) {
+        return ASK_BASIS + messageId;
     }
 
 

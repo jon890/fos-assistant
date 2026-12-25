@@ -5,7 +5,7 @@ import { parseSkillCommand } from "./skill-command";
 import { emptyActivity, failActivity } from "./activity/activity-state";
 import { startChatStream } from "@/lib/chat-api";
 import { createPendingAnswer } from "./pending-answer";
-import { queueSourceOf } from "@/lib/pending-messages";
+import { queueSourceOf, type PressedText } from "@/lib/pending-messages";
 import { adoptQueued } from "./queued-bubbles";
 import {
   newTurnStreamState,
@@ -64,7 +64,7 @@ export function useConversationSend({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
-    card = false,
+    pressed?: PressedText,
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
     if (
@@ -112,14 +112,14 @@ export function useConversationSend({
         attachments,
         reply,
         // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다
-        ...(card
+        ...(pressed
           ? {
               parts: [
                 {
                   pendingId: 0,
                   length: text.length,
                   sentAt: new Date().toISOString(),
-                  card,
+                  ...pressed,
                 },
               ],
             }
@@ -253,7 +253,7 @@ export function useConversationSend({
             reply ? reply.messageId : null,
             reply?.planEdit?.(),
             undefined,
-            card,
+            pressed,
           )
         ) {
           queuedInstead = true;
@@ -333,7 +333,7 @@ export function useConversationSend({
             reply: reply ? replyRequestOf(reply) : null,
             // 계획 카드의 「고칠게요」 를 누른 계획의 일 번호와 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
             ...reply?.planEdit?.(),
-            ...(card ? { card } : {}),
+            ...pressed,
           });
         } catch {
           // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.
