@@ -1,0 +1,273 @@
+package com.bifos.assistant.connector.payment.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.ObjectProvider;
+
+/** 첫 결제의 내역을 확인하는 중에 같은 대화에서 둘째 결제 화면을 넘겼을 때, 첫 확인을 언제 시키고 언제까지 기다리는지 본다. */
+class PaymentHeldLookupTest {
+    private static final Long OWNER = 7L;
+    private static final Long CONVERSATION = 30L;
+    private static final Long FIRST = 11L;
+    private static final Long SECOND = 12L;
+    private static final Instant NOW = Instant.parse("2026-12-26T03:00:00Z");
+    private static final Set<PaymentOrderReport.Source> ORDERS = Set.of(PaymentOrderReport.Source.ORDERS);
+
+    private final BrowserScreens screens = mock(BrowserScreens.class);
+    private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+    private final PaymentFlowCodec codec = mock(PaymentFlowCodec.class);
+    private final HandoffLoginContinuation conversations = mock(HandoffLoginContinuation.class);
+    private final Map<Long, UUID> lookupIds = new HashMap<>();
+    /** 대화가 바빠 미룬 이어 가기다. 테스트가 답이 끝난 때를 정한다. */
+    private final List<Runnable> waiting = new ArrayList<>();
+    /** 실제로 연 이어 가기가 확인하는 묶음이다. */
+    private final List<Long> started = new ArrayList<>();
+    private boolean busy;
+    private PaymentContinuations continuations;
+
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        ObjectProvider<BrowserScreens> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(screens);
+        BackgroundTasks background = mock(BackgroundTasks.class);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(background).start(anyString(), any());
+        AppUserRepository users = mock(AppUserRepository.class);
+        AppUser user = mock(AppUser.class);
+        when(user.id()).thenReturn(OWNER);
+        when(users.findById(OWNER)).thenReturn(Optional.of(user));
+        ServiceTimeProperties time = mock(ServiceTimeProperties.class);
+        when(time.zone()).thenReturn(ZoneId.of("Asia/Seoul"));
+        when(conversations.continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any())).thenAnswer(call -> {
+            String text = call.getArgument(3);
+            Long root = lookupIds.entrySet().stream().filter(entry -> text.contains(entry.getValue().toString())).findFirst().orElseThrow().getKey();
+            BooleanSupplier ready = call.getArgument(4);
+            Runnable open = () -> {
+                if (ready.getAsBoolean()) {
+                    started.add(root);
+                }
+            };
+            if (busy) {
+                waiting.add(open);
+            } else {
+                open.run();
+            }
+            return true;
+        });
+        continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
+            time, background, mock(SubtaskExecutionRepository.class), provider);
+        ConnectorAction first = root(FIRST);
+        ConnectorAction second = root(SECOND);
+        when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(second, first));
+        looking(FIRST);
+        handed(SECOND);
+    }
+
+
+    @Test
+    @DisplayName("도는 답이 둘째 결제 화면을 넘기고 끝나면 첫 결제의 확인을 미루고, 둘째를 마치면 첫 결제부터 확인한 뒤 둘째를 확인한다")
+    void readsFirstPaymentBeforeSecondOnceSecondIsAnswered() {
+        busy = true;
+        continuations.request(FIRST, ORDERS);
+        answerEnds();
+        assertThat(started).as("둘째 화면을 사람이 쥐어 읽지 못한다").isEmpty();
+
+        looking(SECOND);
+        continuations.request(SECOND, ORDERS);
+
+        assertThat(started).containsExactly(FIRST, SECOND);
+        continuations.resumeHeld();
+        assertThat(started).as("다시 시키지 않는다").hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("둘째 결제를 마친 뒤 서버가 그 화면을 확인하는 동안에는 첫 결제의 확인을 시작하지 않는다")
+    void waitsWhileServerChecksSecondScreen() {
+        continuations.request(FIRST, ORDERS);
+        flow(SECOND, orderSheet().checking(PaymentEntry.FINISH), closed(NOW));
+
+        continuations.resumeHeld();
+        assertThat(started).isEmpty();
+
+        looking(SECOND);
+        continuations.request(SECOND, ORDERS);
+        assertThat(started).containsExactly(FIRST, SECOND);
+    }
+
+
+    @ParameterizedTest(name = "둘째 결제={0}")
+    @EnumSource(value = PaymentPhase.class, names = {"STOPPED", "DONE", "DEFERRED", "UNKNOWN"})
+    @DisplayName("둘째 결제가 내역 읽기 없이 끝나거나 할 일로 내려가도 첫 결제의 확인을 한 번 시킨다")
+    void resumesFirstWhenSecondEndsWithoutLookup(PaymentPhase end) {
+        continuations.request(FIRST, ORDERS);
+        continuations.resumeHeldLater(CONVERSATION);
+        assertThat(started).as("아직 열려 있다").isEmpty();
+
+        flow(SECOND, orderSheet().withPhase(end), closed(NOW));
+        continuations.resumeHeldLater(CONVERSATION);
+        continuations.resumeHeldLater(CONVERSATION);
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @Test
+    @DisplayName("미루는 사이 첫 결제가 다른 길로 닫혔으면 둘째 결제가 끝나도 확인을 시키지 않는다")
+    void forgetsFirstPaymentThatEnded() {
+        continuations.request(FIRST, ORDERS);
+        flow(FIRST, orderSheet().withPhase(PaymentPhase.TODO_DONE), closed(NOW));
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+
+        continuations.resumeHeldLater(CONVERSATION);
+
+        assertThat(started).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("둘째 결제 화면이 만료돼 비서 차례면 카드가 열려 있어도 첫 결제를 확인하고, 사람이 그 화면을 보고 있으면 미룬다")
+    void followsWhoHoldsExpiredSecondScreen() {
+        flow(SECOND, lookup(SECOND, PaymentEntry.OPEN), open());
+        when(screens.viewing(OWNER, card(SECOND))).thenReturn(true);
+        continuations.request(FIRST, ORDERS);
+        assertThat(started).as("사람이 보고 있다").isEmpty();
+
+        when(screens.viewing(OWNER, card(SECOND))).thenReturn(false);
+        continuations.screenClosed(SECOND);
+
+        assertThat(started).containsExactly(FIRST, SECOND);
+    }
+
+
+    @Test
+    @DisplayName("첫 결제의 시간 제한은 둘째 결제 화면이 열려 있는 동안 세지 않고, 닫히거나 내역 읽기로 넘어간 때부터 다시 센다")
+    void countsLimitFromSecondScreenEnd() {
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        assertThat(continuations.lookupHeldSince(first, NOW)).as("열려 있음").isTrue();
+
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        assertThat(continuations.lookupHeldSince(first, NOW)).as("방금 닫힘").isTrue();
+        assertThat(continuations.lookupHeldSince(first, NOW.plusSeconds(1))).as("닫힌 지 시간 제한이 지남").isFalse();
+
+        flow(SECOND, lookup(SECOND, PaymentEntry.OPEN), open());
+        ConnectorAction second = actions.findById(SECOND).orElseThrow();
+        when(second.paymentWaitSince()).thenReturn(NOW);
+        assertThat(continuations.lookupHeldSince(first, NOW)).as("방금 비서 차례가 됨").isTrue();
+        assertThat(continuations.lookupHeldSince(first, NOW.plus(Duration.ofSeconds(1)))).as("비서 차례가 된 지 시간 제한이 지남").isFalse();
+    }
+
+
+    private void answerEnds() {
+        busy = false;
+        List.copyOf(waiting).forEach(Runnable::run);
+        waiting.clear();
+    }
+
+
+    private ConnectorAction root(Long id) {
+        ConnectorAction row = mock(ConnectorAction.class);
+        UUID publicId = card(id);
+        when(row.id()).thenReturn(id);
+        when(row.userId()).thenReturn(OWNER);
+        when(row.conversationId()).thenReturn(CONVERSATION);
+        when(row.paymentRootId()).thenReturn(id);
+        when(row.publicId()).thenReturn(publicId);
+        when(row.productOfferId()).thenReturn(null);
+        when(row.paymentWaitSince()).thenReturn(NOW.minusSeconds(60));
+        when(actions.findById(id)).thenReturn(Optional.of(row));
+        when(actions.findByPaymentRootIdOrderByIdAsc(id)).thenReturn(List.of(row));
+        return row;
+    }
+
+
+    private static UUID card(Long id) {
+        return new UUID(0, id);
+    }
+
+
+    private void handed(Long id) {
+        flow(id, orderSheet(), open());
+    }
+
+
+    /** 사람이 마쳐 카드가 닫히고 비서가 내역을 읽을 차례다. */
+    private void looking(Long id) {
+        flow(id, lookup(id, PaymentEntry.FINISH), closed(NOW.minusSeconds(60)));
+    }
+
+
+    private PaymentFlow lookup(Long id, PaymentEntry entry) {
+        UUID lookupId = lookupIds.computeIfAbsent(id, unused -> UUID.randomUUID());
+        return orderSheet().lookingUp(new PaymentFlow.Lookup(lookupId, ORDERS, entry, NOW, false));
+    }
+
+
+    private void flow(Long id, PaymentFlow flow, ActionHandoff handoff) {
+        ConnectorAction row = actions.findById(id).orElseThrow();
+        when(row.handoff()).thenReturn(handoff);
+        when(codec.open(row)).thenReturn(Optional.of(flow));
+    }
+
+
+    private static PaymentFlow orderSheet() {
+        return PaymentFlow.orderSheet(new PaymentFlow.Scope(null, CONVERSATION), NOW, null);
+    }
+
+
+    private static ActionHandoff open() {
+        return ActionHandoff.open(HandoffNeed.PAYMENT, "TAB", NOW.minusSeconds(120));
+    }
+
+
+    private static ActionHandoff closed(Instant at) {
+        ActionHandoff handoff = mock(ActionHandoff.class);
+        when(handoff.need()).thenReturn(HandoffNeed.PAYMENT);
+        when(handoff.closedAt()).thenReturn(at);
+        return handoff;
+    }
+}

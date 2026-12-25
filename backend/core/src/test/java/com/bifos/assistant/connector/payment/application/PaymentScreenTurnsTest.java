@@ -118,14 +118,14 @@ class PaymentScreenTurnsTest {
         reading(null);
         when(screens.viewing(OWNER, CARD)).thenReturn(true);
         continuations.request(ROOT, ORDERS);
-        verify(conversations, never()).continueQuietly(any(), any(), any(), anyString());
+        verify(conversations, never()).continueQuietly(any(), any(), any(), anyString(), any());
 
         when(screens.viewing(OWNER, CARD)).thenReturn(false);
         turns.closed(OWNER, CARD);
         turns.closed(OWNER, CARD);
 
         verify(events, times(2)).publishEvent(new BrowserOwnerChanged(OWNER));
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 
@@ -137,7 +137,7 @@ class PaymentScreenTurnsTest {
         continuations.request(ROOT, ORDERS);
         turns.closed(OWNER, CARD);
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 

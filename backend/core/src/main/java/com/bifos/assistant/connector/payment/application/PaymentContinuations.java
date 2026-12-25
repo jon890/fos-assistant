@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -78,6 +79,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final ObjectProvider<BrowserScreens> screens;
     /** 화면을 닫은 뒤 이어 간 묶음과 그때의 기다림 시각이다. 같은 기다림을 두 번 시키지 않는다. */
     private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
+    /** 같은 대화의 다른 결제 화면을 사람이 쥐어 내역 읽기를 미룬 묶음과 그 대화다. 앞서 넘긴 결제부터 시킨다. 서버가 다시 뜨면 기동 정리가 그 묶음을 닫는다. */
+    private final Map<Long, Long> heldLookups = new ConcurrentSkipListMap<>();
 
 
     @Override
@@ -156,9 +159,109 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 그 대화에서 다른 결제 화면 때문에 미룬 내역 읽기를 시킨다. 화면을 쥔 결제가 끝날 때 부른다. 커밋 뒤 단계에서도 부르므로 새 스레드에서 한다. */
+    void resumeHeldLater(Long conversationId) {
+        if (conversationId == null || !heldLookups.containsValue(conversationId)) {
+            return;
+        }
+        try {
+            tasks.start("payment-held-lookup-" + conversationId, () -> resumeHeld(conversationId));
+        } catch (RuntimeException | Error ex) {
+            log.warn("미룬 결제 내역 읽기를 시키는 스레드를 띄우지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 알림을 놓쳐 남은 미룬 내역 읽기를 시킨다. 시간 제한 일정이 부른다. */
+    void resumeHeld() {
+        Set.copyOf(heldLookups.values()).forEach(this::resumeHeld);
+    }
+
+
+    private void resumeHeld(Long conversationId) {
+        heldLookups.forEach((rootId, conversation) -> {
+            if (!conversation.equals(conversationId)) {
+                return;
+            }
+            try {
+                ConnectorAction first = actions.findById(rootId).orElse(null);
+                PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+                if (flow == null || flow.phase() != PaymentPhase.LOOKUP) {
+                    heldLookups.remove(rootId);
+                } else if (!otherScreenHeld(first) && heldLookups.remove(rootId) != null) {
+                    resume(rootId);
+                }
+            } catch (RuntimeException ex) {
+                log.warn("미룬 결제 내역 읽기를 시키지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+
+    /** 대화의 비서가 이 묶음의 일을 지금 시작해도 되는가. 다른 결제 화면을 사람이 쥐었으면 읽을 수 없으므로 내역 읽기를 미루고 거짓이다. */
+    private boolean ready(Long rootId) {
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+        if (flow == null || flow.phase() != PaymentPhase.LOOKUP) {
+            return true;
+        }
+        // 먼저 적고 본다. 보는 사이 그 화면이 끝나도 어느 한쪽은 이어 가고, 적은 것을 지운 쪽만 시작해 두 번 시키지 않는다
+        heldLookups.put(rootId, flow.scope().conversationId());
+        if (otherScreenHeld(first)) {
+            log.info("다른 결제 화면이 열려 있어 결제 내역 읽기를 미룸 rootId={}", rootId);
+            return false;
+        }
+        return heldLookups.remove(rootId) != null;
+    }
+
+
+    /** 같은 대화의 다른 결제 화면을 사람이 쥐었거나 서버가 확인하는 중인가. 그동안에는 비서가 이 결제의 내역을 읽지 못한다. */
+    private boolean otherScreenHeld(ConnectorAction first) {
+        return otherRoots(first).anyMatch(other -> codec.open(other).filter(flow -> screenHeld(other, flow)).isPresent());
+    }
+
+
+    private boolean screenHeld(ConnectorAction first, PaymentFlow flow) {
+        if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.WRAPPING) {
+            return true;
+        }
+        // 만료를 확인한 화면은 카드가 열려 있어도 사람이 보고 있지 않으면 비서 차례다
+        return PaymentScreenTurns.ASSISTANT.contains(flow.phase()) ? viewed(first)
+            : bundleHandoffs(first).anyMatch(handoff -> handoff.closedAt() == null);
+    }
+
+
+    /**
+     * 다른 결제 화면 때문에 이 결제의 내역을 읽을 시간이 모자랐는가. 그 화면이 열려 있거나, 닫히거나 비서 차례가 된 지 시간 제한이 지나지 않았으면 참이다.
+     *
+     * @param before 시간 제한이 지난 것으로 보는 시각
+     */
+    boolean lookupHeldSince(ConnectorAction first, Instant before) {
+        return otherRoots(first).anyMatch(other -> codec.open(other).filter(flow -> screenHeld(other, flow)
+            || flow.phase() == PaymentPhase.LOOKUP && other.paymentWaitSince() != null && !other.paymentWaitSince().isBefore(before)
+            || bundleHandoffs(other).anyMatch(handoff -> handoff.closedAt() != null && !handoff.closedAt().isBefore(before))).isPresent());
+    }
+
+
+    private Stream<ConnectorAction> otherRoots(ConnectorAction first) {
+        return first.conversationId() == null ? Stream.empty()
+            : actions.findPaymentRoots(first.userId(), first.conversationId()).stream().filter(other -> !other.id().equals(first.id()));
+    }
+
+
+    private Stream<ActionHandoff> bundleHandoffs(ConnectorAction first) {
+        return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentBundleHandoffs::closedByBundle).map(ConnectorAction::handoff);
+    }
+
+
     private void resume(Long rootId) {
         ConnectorAction first = actions.findById(rootId).orElse(null);
         PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+        heldLookups.remove(rootId);
+        if (flow != null && flow.scope().conversationId() != null) {
+            // 이 결제의 화면 때문에 미룬 앞 결제가 있으면 그 확인부터 시킨다
+            resumeHeld(flow.scope().conversationId());
+        }
         String text = flow == null ? null : instruction(flow, serviceTime.zone());
         if (text == null) {
             return;
@@ -170,7 +273,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                handedBy(first), text));
+                handedBy(first), text, () -> ready(rootId)));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());

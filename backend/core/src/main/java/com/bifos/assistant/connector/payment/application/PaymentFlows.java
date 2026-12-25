@@ -2076,6 +2076,11 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 다시 알림 시계는 사람이 화면을 받은 HANDED 에서만 돈다(스펙 REQ7)
             first.stopPaymentClock();
         }
+        if (flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED) {
+            // 이 화면 때문에 미룬 앞 결제의 확인을 이어 간다. 내역 읽기로 넘어간 결제는 그 이어 가기가 앞 결제부터 시킨다
+            Long conversationId = first.conversationId();
+            afterCommit(() -> continuations.resumeHeldLater(conversationId));
+        }
     }
 
 

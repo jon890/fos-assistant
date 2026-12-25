@@ -30,6 +30,7 @@ public class PaymentWaitLimits {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentTodos todos;
+    private final PaymentContinuations continuations;
     private final PaymentHandoffProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -44,6 +45,7 @@ public class PaymentWaitLimits {
 
     /** {@code now} 기준으로 시간 제한이 지난 묶음을 닫는다. 한 묶음이 실패해도 나머지는 닫는다. */
     public void closeOverdue(Instant now) {
+        continuations.resumeHeld();
         Instant before = now.minus(properties.waitLimit());
         for (Long rootId : actions.findPaymentRootsWaitingBefore(before)) {
             try {
@@ -70,7 +72,14 @@ public class PaymentWaitLimits {
         }
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
-            case LOOKUP, WRAPPING -> close(locked, now);
+            case LOOKUP -> {
+                // 다른 결제 화면이 열려 있던 동안은 비서가 내역을 읽지 못한다. 그 화면이 끝난 때부터 다시 센다
+                if (continuations.lookupHeldSince(locked.first(), before)) {
+                    return false;
+                }
+                close(locked, now);
+            }
+            case WRAPPING -> close(locked, now);
             case REOPENING -> {
                 // 사람이 오른 금액을 확인하는 동안은 카드 기한까지 기다리고, 받은 뒤에는 받은 때부터 다시 센다
                 if (flows.awaitingPrice(locked, now) || flows.reopenedAt(locked, now).filter(at -> !at.isBefore(before)).isPresent()) {
