@@ -20,7 +20,10 @@ import {
   modelsUsed,
   needsModel,
   openThreads,
+  outputsOf,
+  partInputs,
   reviewPrompt,
+  singleResult,
   skipReason,
 } from "./claude-review.ts";
 
@@ -154,6 +157,115 @@ test("Draft 라 건너뛸 실행은 돌고 있는 리뷰를 취소하지 않고,
   assert.equal(key(false), "claude-review-7");
   assert.equal(key(true), "claude-review-7-draft");
   assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
+});
+
+const changed = (path: string, size: number) => ({
+  path,
+  hunks: [[{ kind: "+" as const, old: 0, now: 1, text: "가".repeat(size) }]],
+});
+
+test("나눈 부분은 자기 파일의 diff 와 지적만 받고 나머지 파일은 이름만 안다", () => {
+  const thread = (id: number, path: string) => ({
+    id,
+    url: "",
+    path,
+    line: 1,
+    resolved: false,
+    body: "",
+    replies: [],
+  });
+  const parts = partInputs(
+    [changed("a.ts", 100), changed("b.ts", 100), changed("pnpm-lock.yaml", 9)],
+    [thread(1, "a.ts"), thread(2, "b.ts"), thread(3, "이제 없는 파일.ts")],
+    400,
+  );
+  assert.deepEqual(
+    parts.map(({ threads }) => threads),
+    [[1, 3], [2]],
+  );
+  assert.match(parts[1].name, /^2\/2 부분\(b\.ts 부터 b\.ts 까지 1개\)$/);
+  assert.match(parts[1].diff, /^=== b\.ts\n/);
+  assert.doesNotMatch(parts[1].diff, /a\.ts/);
+  assert.match(
+    parts[1].index,
+    /^- b\.ts: diff\.txt 1~3줄\n- a\.ts: 다른 부분이 본다\n/,
+  );
+  assert.match(parts[1].index, /pnpm-lock\.yaml: 도구가 만든 파일/);
+});
+
+test("작은 PR 과 볼 파일이 없는 PR 은 부분 이름 없이 한 번만 부른다", () => {
+  for (const files of [[changed("a.ts", 1), changed("b.ts", 1)], []]) {
+    const parts = partInputs(files, []);
+    assert.deepEqual(
+      parts.map(({ number, name }) => ({ number, name })),
+      [{ number: 1, name: "" }],
+    );
+  }
+});
+
+test("다시 돌린 실행은 앞 준비에서 나온 부분의 결과를 쓰지 않는다", () => {
+  const record = (key: string, number: number, used: string) => ({
+    key,
+    number,
+    result: `${key}${number}`,
+    used,
+  });
+  const records = [
+    record("새", 1, "b, a"),
+    record("새", 2, "a"),
+    record("옛", 3, "c"),
+  ];
+  const { results, used } = outputsOf(records, "새");
+  assert.deepEqual(
+    [...results],
+    [
+      [1, "새1"],
+      [2, "새2"],
+    ],
+  );
+  assert.equal(used, "a, b");
+  assert.equal(outputsOf([record("", 1, "a")], "").results.size, 0);
+});
+
+test("모델을 한 번만 부르는 옛 워크플로의 결과는 모든 앞 지적을 맡은 한 부분으로 읽는다", () => {
+  const threads = openThreads(
+    [
+      {
+        isResolved: false,
+        path: "a.ts",
+        line: 1,
+        comments: {
+          nodes: [
+            {
+              databaseId: 7,
+              url: "",
+              body: "글",
+              author: { login: "github-actions", __typename: "Bot" },
+              authorAssociation: "NONE",
+            },
+          ],
+        },
+      },
+    ],
+    [],
+  );
+  const text = (previous: object[]) =>
+    JSON.stringify({ complete: true, summary: "", findings: [], previous });
+  const seen = [{ id: 7, status: "open", note: "남았다" }];
+  assert.equal(singleResult(text(seen), threads).complete, true);
+  assert.equal(singleResult(text([]), threads).complete, false);
+  assert.throws(() => singleResult(undefined, threads), /구조화 출력/);
+});
+
+test("워크플로가 부르는 명령과 읽는 출력을 도구가 모두 갖는다", () => {
+  const source = readFileSync("scripts/pr/claude-review.ts", "utf8");
+  const calls = [...workflow.matchAll(/claude-review\.ts (\w+)/g)].map(
+    (match) => match[1],
+  );
+  for (const command of [...calls, "record"])
+    assert.match(source, new RegExp(`command === "${command}"`), command);
+  for (const [, name] of workflow.matchAll(/steps\.prepare\.outputs\.(\w+)/g))
+    assert.match(source, new RegExp(`^ {4}${name}(?:,|:)`, "m"), name);
 });
 
 test("버전만 올리는 봇이 연 PR 에는 돌지 않는다", () => {
