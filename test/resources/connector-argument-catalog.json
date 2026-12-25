@@ -156,6 +156,11 @@
       "noun": "메일",
       "link": "https://mail.google.com/mail/#all/{id}"
     },
+    "file_send": {
+      "label": "내 Gmail 로 보내기",
+      "max_bytes": 17825792,
+      "address": "email"
+    },
     "tools": {
       "get_profile": {
         "risk": "READ",
@@ -284,6 +289,23 @@
           "body": "본문",
           "cc": "참조",
           "bcc": "숨은 참조"
+        }
+      },
+      "send_file_to_self": {
+        "risk": "WRITE",
+        "approval": "required",
+        "title": "내 Gmail 로 파일 보내기",
+        "grant": false,
+        "outbound": true,
+        "conversation_grant": false,
+        "identifiers": [],
+        "control_plane_only": true,
+        "description": "Send one of the user's own files to the connected Gmail address itself. 사용자가 화면에서 확인한 파일 하나를 연결한 계정 자신의 주소로 보냅니다. 받는 사람을 정하는 칸이 없습니다. name은 파일 이름, type은 파일 형식, content_base64는 파일 내용입니다. 보낸 메일의 id와 받은 주소 email을 돌려줍니다.",
+        "summary": "내 파일의 파일을 연결한 내 Gmail 주소로만 보내요. 화면에서 누를 때마다 확인하고, 비서는 쓸 수 없어요.",
+        "arg_labels": {
+          "name": "파일 이름",
+          "type": "파일 형식",
+          "content_base64": "파일 내용"
         }
       },
       "reply_to_message": {

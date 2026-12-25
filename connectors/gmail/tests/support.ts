@@ -87,6 +87,7 @@ function isAllowed(method: string, path: string) {
     "POST /gmail/labels",
     "GET /gmail/messages",
     "POST /gmail/messages/send",
+    "POST /upload/messages/send",
     "POST /gmail/messages/batchModify",
     "GET /gmail/settings/filters",
     "POST /gmail/settings/filters",

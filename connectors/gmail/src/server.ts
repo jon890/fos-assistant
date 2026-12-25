@@ -15,6 +15,7 @@ import { isExtractProcess, runExtractProcess } from "./attachment-process.ts";
 import { registerDraftTool, registerSendTools } from "./mail-tools.ts";
 import { registerModifyLabelsTool, registerLabelTools } from "./label-tools.ts";
 import { registerFilterTools } from "./filter-tools.ts";
+import { registerFileTools } from "./file-tools.ts";
 import { registerTrashTools } from "./trash-tools.ts";
 
 export { confirmComposedMessage } from "./compose.ts";
@@ -33,6 +34,7 @@ export function createGmailServer(options: GmailOptions = {}) {
   registerLabelTools(register, gmail);
   registerFilterTools(register, gmail);
   registerTrashTools(register, gmail);
+  registerFileTools(register, gmail);
   return server;
 }
 
