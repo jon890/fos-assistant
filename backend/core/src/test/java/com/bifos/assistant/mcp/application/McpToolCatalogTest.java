@@ -12,7 +12,7 @@ import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

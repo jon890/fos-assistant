@@ -28,7 +28,7 @@ PR2 부터는 같은 경계를 쓰고, 그 PR 이 바꾸는 결정만 이 문서
 | `hermes/plugins/fos-ctx/run_trace.py` (새 파일) | hook 인자에서 숫자와 오류 글만 뽑아 기록을 만들고, 대기열과 보내는 스레드를 갖는다. profile 맥락이 있는 hook 안에서 토큰과 `state.db` 경로를 기록에 담는다. 보내는 스레드는 맥락을 물려받지 못해서다 |
 | `mcp.presentation.RunTraceController` | 새 내부 경로 `/internal/hermes/run-trace`. MCP 토큰 인증과 본문 읽기만 한다. 다른 내부 경로(`SubagentSessionController`)와 같은 자리다 |
 | `mcp.application.dto.RunTraceBatch` | 본문 검증과 기록마다 서명 확인. 실패한 기록만 버린다. 경로는 `AgentTokenAuthenticationFilter` 와 `ControlPlaneJwtFilter` 두 목록에 함께 더한다 |
-| `orchestration.application.RunTraceIntake` | session 을 실행으로 풀고, 그 실행의 가림 범위로 오류 글을 가린 뒤 기록 저장에 넘긴다. session 등록과 도는 실행을 아는 패키지가 `orchestration` 이라 여기 둔다 |
+| `orchestration.trace.application.RunTraceIntake` | session 을 실행으로 풀고, 그 실행의 가림 범위로 오류 글을 가린 뒤 기록 저장에 넘긴다. session 등록과 도는 실행을 아는 패키지가 `orchestration` 이라 여기 둔다 |
 | `usage.execution.application.ToolTraceLedger` | 메모리의 짝짓기 장부. 같은 도구 호출의 사건 줄과 hook 기록이 어느 쪽이 먼저 와도 한 줄에 모이게 한다 |
 | `usage.execution.application.ToolTraceWriter` | 장부를 보고 hook 기록을 완료 줄에 옮긴다. 실패 규칙과 이름 확인을 갖는다 |
 | `usage.execution.application.ExecutionEventRecorder` | `TOOL_COMPLETED` 를 만들 때 기다리던 기록을 채운다. 사건을 저장하는 두 자리(`ChatRunEvents.store`, `ChildRunEvents.store`)가 저장 직후 `saved` 를 부른다 |

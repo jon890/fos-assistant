@@ -34,7 +34,7 @@ import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;

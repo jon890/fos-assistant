@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import tools.jackson.databind.json.JsonMapper;

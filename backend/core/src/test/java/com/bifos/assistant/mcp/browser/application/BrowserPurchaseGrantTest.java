@@ -61,7 +61,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.Optional;
 import java.util.UUID;
 
