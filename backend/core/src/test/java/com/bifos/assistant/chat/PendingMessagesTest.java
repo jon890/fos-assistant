@@ -110,6 +110,19 @@ class PendingMessagesTest {
     }
 
 
+    @Test
+    @DisplayName("사람의 말풍선과 함께 가는 카드 글은 새 부탁이라 앞 일을 잇지 않지만, 카드를 띄운 실행 번호는 저장한 뒤에도 남는다")
+    void carriedCardKeepsOriginWithoutContinuing() {
+        PendingMessages card = PendingMessages.EMPTY.append("다 했어요", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false);
+        assertThat(card.questionParts().continuedExecutionIds()).containsExactly(7L);
+
+        SentParts mixed = SentParts.decode(card.prependCarried(List.of(new PendingMessages.Carried(10L, "그건 빼 줘", false)), NOW).questionParts().encode());
+
+        assertThat(mixed.continuedExecutionIds()).isEmpty();
+        assertThat(mixed.parts().getFirst().originExecutionId()).isEqualTo(7L);
+    }
+
+
     private static PendingMessages judged(PendingMessages queue, int index, PendingJudgment judgment) {
         return queue.withJudgment(queue.items().get(index).id(), judgment, 7L, NOW);
     }

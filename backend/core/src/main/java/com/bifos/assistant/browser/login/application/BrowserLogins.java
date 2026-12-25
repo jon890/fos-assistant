@@ -102,6 +102,12 @@ public class BrowserLogins {
     }
 
 
+    /** 카드를 내기 전에 그 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았다. 카드에 남긴다. */
+    public void siteBlocked(UUID key, Long userId) {
+        cards.siteBlocked(key, userId, null);
+    }
+
+
     /** 비서가 로그인을 요청해 적은 넘기기다. 그 카드의 진행 기록도 같은 맥락으로 판단한다. */
     public void loginRequested(UUID key, BrowserKey browserKey) {
         requestedKeys.put(key, browserKey.userId());
@@ -112,6 +118,8 @@ public class BrowserLogins {
 
     private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
+        entry.screenInput = () -> steps.screenInput(entry.userId);
+        entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
         if (!closed.containsKey(key)) {
             entry.saving = cards.answers(key);
@@ -959,11 +967,19 @@ public class BrowserLogins {
 
     /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
     public void adopt(UUID key, BrowserKey browserKey, Relogin result) {
+        if (result.siteBlocked()) {
+            // 카드가 서기 전에 저장한 로그인을 해 보다 막혔다. 넘길 탭이 없어도 카드에 남긴다
+            cards.siteBlocked(key, browserKey.userId(), result.site());
+        }
         LoginValueAnswers answers = inherit(key, browserKey, result);
         if (result.tab() == null) {
             return;
         }
         LoginEntry entry = taken(browserKey, result.tab());
+        entry.card = key;
+        if (result.siteBlocked()) {
+            entry.siteBlocked.set(true);
+        }
         entry.tab = result.tab();
         entry.site = result.site();
         entry.saving = answers;
@@ -1021,6 +1037,7 @@ public class BrowserLogins {
         LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, browserKey.userId()))
             .orElseGet(() -> new LoginEntry(browserKey, clock.instant()));
         entry.tab = tab;
+        entry.screenInput = () -> steps.screenInput(entry.userId);
         return entry;
     }
 
@@ -1130,7 +1147,6 @@ public class BrowserLogins {
         // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 저장 후보로 옮긴다. 카드 읽기가 끝을 봐도 카드로 낸 앞선 값이 아니라 마지막에 낸 값을 저장한다
         Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
         entry.dropDoubted();
-        entry.step = LoginStep.DONE;
         finish(entry, true);
     }
 
@@ -1159,9 +1175,11 @@ public class BrowserLogins {
     }
 
 
-    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. */
+    /**
+     * 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. 끝났다는 표시는 저장 결과를 적은 뒤에
+     * 둔다. 잠금 없이 읽는 쪽이 저장 안내가 빠진 끝난 카드를 보지 않게 하려는 것이다.
+     */
     private void finish(LoginEntry entry, boolean reloadStuck) {
-        entry.finished = true;
         judging.ended(entry);
         // 원격 화면에서 사람이 유지 선택을 켠 채 제출했으면 켠 사이트다. 꺼서 냈거나 켜 둔 선택이 없었으면 세지 않는다
         if (Boolean.TRUE.equals(entry.keptByScreen)) {
@@ -1175,6 +1193,9 @@ public class BrowserLogins {
             cards.rememberMethod(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
+            cards.rememberSaving(entry);
+            entry.step = LoginStep.DONE;
+            entry.finished = true;
             entry.wipe();
             cleanup.close(entry, Set.of(), driver, steps);
             cards.reloadStuck(entry.browserKey, entry.site, entry.tab, reloadStuck);

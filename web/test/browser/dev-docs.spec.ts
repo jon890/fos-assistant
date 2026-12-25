@@ -2,6 +2,7 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
 import {
   DEV_DOCS_COMMIT,
   FLOW_FILL,
+  FORM_COMMENT,
   KOREAN_ADR_TITLE,
   OTHER_TITLE,
   ROADMAP_ITEM,
@@ -104,6 +105,7 @@ test("개발 문서는 찾기와 링크, 그림을 화면 안에서 보이고 �
       article(page).getByRole("cell", { name: ROADMAP_ITEM }),
     ).toBeVisible();
     await expect(article(page).getByText("로드맵이 아닌 절")).toHaveCount(0);
+    await expect(article(page).getByText(FORM_COMMENT)).toHaveCount(0);
 
     const commit = page.getByRole("link", {
       name: DEV_DOCS_COMMIT.slice(0, 7),

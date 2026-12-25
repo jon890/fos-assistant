@@ -43,8 +43,8 @@ covers: `docs/features/proactive/linked-change/spec.md`
 | 하루 정리는 합치기, 남은 제안 옮기기, 깨진 연결 고치기로만 문서를 쓴다 | `MemoryCaptureLimit.organizeGate` | 이 길을 막아도 보관은 남는다 |
 | 맡긴 일이 질문을 올리면 사람이 맡긴 일이어도 그 결과 답은 기억을 쓰지 못한다 | `DelegatedAsks.memoryReadOnly`, `McpController` | 지출의 분류를 물은 일의 결과 답에서 묶음을 남기지 못한다. PR2 가 묶음만 열었다 |
 | 기본 비서의 영역 전체를 보는 하루 정리는 기억 도구 밖의 도구도 부른다. 기억 도구만 받는 것은 신원 영역의 정리다 | `ProactiveCheckGuard.restrictedMemory`, `ProactiveCheck.organizesAllAreas`, `ProactiveCheckRun.instructions` | 묶음을 읽는 실행이 바깥 서비스에 쓸 수 있어 따로 막는다 |
-| 예약 작업의 읽기 전용 표시(`view_only`)는 지시문만 고르고 도구를 막지 않는다. 하루 정리도 이미 그 지시를 받는다 | `AgentExecution.viewOnly`, `UnattendedInstructions`, `CheckTrigger.viewOnly` | 이 표시만으로는 서버 경계가 되지 않는다 |
-| 살펴보기 트리의 플러그인 호출은 이미 읽기 경계로 판정한다. 승인 방식이 `none` 이 아닌 도구만 거절하므로, `none` 으로 선언한 쓰기는 통과한다. 하루 정리도 이 트리다 | `ConnectorPolicyService.checkBoundary`, `ToolPolicyDecision.decide` | 이 판정을 하루 정리에서만 좁힌다 |
+| 읽기 전용 표시(`view_only`)는 지시문을 고르고, 2026-12-25 부터 플러그인 쓰기도 막는다. 하루 정리도 이 표시를 받는다 | `AgentExecution.viewOnly`, `UnattendedInstructions`, `CheckTrigger.viewOnly`, `ConnectorPolicyService.checkBoundary` | 하루 정리의 플러그인 쓰기를 이 표시로 막는다 |
+| 살펴보기 트리의 플러그인 호출은 승인 방식이 `none` 이 아닌 도구를 읽기도 거절한다. 하루 정리도 이 트리다 | `ConnectorPolicyService.checkBoundary`, `ToolPolicyDecision.decide` | 위 표시의 쓰기 거절과 함께 걸린다 |
 | 사람이 시작한 일인지는 실행 줄의 `from_unattended_work` 가 갖는다 | `UnattendedOrigins`, `McpCaller.fromUnattendedWork` | 새 판정을 만들지 않는다 |
 
 ## 책임과 경계
@@ -194,8 +194,8 @@ flowchart LR
 
 하루 정리에서는 플러그인의 쓰기를 부르지 못한다. 지금 살펴보기 트리에 있는 읽기 경계를 쓰고 새 판정 자리를 만들지 않는다.
 
-- `ConnectorPolicyService.checkBoundary` 가 계기 `MEMORY_ORGANIZE` 의 트리에 더 좁은 경계를 준다. `ToolPolicyDecision.CheckBoundary` 에 값 하나를 더하고, 이 값이면 위험도가 `READ` 이고 승인 방식이 `none` 인 도구만 허용한다. 거절 까닭은 지금의 `READ_ONLY_RUN` 이다. 승인 없이 되는 쓰기를 거절할 때만 글을 "하루 정리는 바깥 서비스를 읽기만 한다" 로 바꾼다.
-- 트리의 루트로 판정하므로 하루 정리가 맡긴 하위 실행도 같다. 플러그인이 선언한 위험도를 보며 도구 이름과 인자는 보지 않는다.
+- 하루 정리는 사람이 시작하지 않은 살펴보기라 위험도가 `READ` 이고 승인 방식이 `none` 인 도구만 받는다. 거절 까닭은 `READ_ONLY_RUN` 이다. 2026-12-25 에 이 경계를 사람이 시작하지 않은 실행 모두로 넓혀 하루 정리만의 갈래와 거절 글을 없앴다([기본 열린 도구 설계](../../agent/open-agent-tools/design.md)의 "제안만 하는 실행").
+- 하루 정리가 맡긴 하위 실행도 같다. 플러그인이 선언한 위험도를 보며 도구 이름과 인자는 보지 않는다.
 - 새 루트로 이어지는 길도 막는다. 새 루트의 실행은 하루 정리로 보이지 않아 쓰기가 허용되기 때문이다. 하루 정리 트리인지는 `ProactiveCheck.organizesMemory` 하나로 판정한다.
   - 플러그인이 로그인에서 멈춰도 넘기기를 남기지 않는다. `browser_login_needed` 도 거절한다. 카드와 알림이 없으므로 로그인 뒤 이어 가는 실행도 없다. 읽지 못한 묶음은 그대로 둔다.
   - `task_create`, `task_update`, `task_set_state` 를 거절한다. 다시 켜기도 바깥 서비스에 쓰는 예약 작업을 돌게 할 수 있다. `task_list` 와 `task_read` 는 받는다.
