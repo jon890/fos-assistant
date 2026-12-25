@@ -143,6 +143,35 @@ export function candidateTotal(
 }
 
 /**
+ * 후보 옆에 보이는 배송비 글이다. 비서가 배송이 없는 상품이라고 알렸으면(`noShipping`) `null` 이다. 화면이 상품 이름으로 짐작하지 않고,
+ * 알리지 않은 후보는 배송이 있는 것으로 보아 모르는 배송비도 알린다(스펙 DECISION64)
+ */
+export function candidateShipping(candidate: ChoiceCandidate): string | null {
+  if (candidate.noShipping) return null;
+  if (candidate.shippingKrw === undefined)
+    return "배송비는 주문서에서 확인돼요";
+  return candidate.shippingKrw === 0
+    ? "무료배송"
+    : `배송비 ${won(candidate.shippingKrw)} 포함`;
+}
+
+/**
+ * 마지막 확인 카드의 배송비 글이다. 읽지 못했거나 배송이 없는 상품이면 `null` 이다. 배송이 없다고 알린 상품이어도 주문서에 배송비가
+ * 붙었으면 낼 돈이므로 숨기지 않는다
+ */
+export function orderShipping(
+  choice: Pick<LastChoice, "candidates" | "candidateId" | "conditions">,
+): string | null {
+  const fee = choice.conditions?.shippingKrw;
+  if (fee === undefined) return null;
+  if (fee > 0) return won(fee);
+  return choice.candidates.find((row) => row.id === choice.candidateId)
+    ?.noShipping
+    ? null
+    : "무료";
+}
+
+/**
  * 이번 구성에서 쓸 수 있는 포인트 상한이다. 잔액이나 허용액을 읽지 못했으면 0 이다. 서버의 `Terms.limit` 와 같은 식이다
  */
 export function pointsLimit(
@@ -716,6 +745,7 @@ function safeCandidate(value: unknown): ChoiceCandidate {
     ...soft("compareUrl", item.compareUrl, https),
     priceKrw: need(amount(item.priceKrw) ? (item.priceKrw as number) : null),
     ...num("shippingKrw", item.shippingKrw),
+    ...(item.noShipping === true ? { noShipping: true } : {}),
     ...soft("arrival", item.arrival, line(TEXT_MAX)),
     ...num("lastPriceKrw", item.lastPriceKrw),
     ...soft("lastPaidAt", item.lastPaidAt, line(TEXT_MAX)),
