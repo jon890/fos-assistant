@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newestAnswerId } from "../../src/components/chat/newest-answer.ts";
+import {
+  answersFailure,
+  newestAnswerId,
+} from "../../src/components/chat/newest-answer.ts";
 import { readEventStream, StreamSilentError } from "../../src/lib/stream.ts";
 
 const SILENT_MS = 40;
@@ -41,6 +44,22 @@ test("주석 줄도 오지 않는 스트림은 정한 시간 뒤 끊긴 것으�
   assert.equal(stream.state.cancelled, true);
 });
 
+test("조용한 시간이 막 지난 뒤에 쌓인 조각이 들어오면 끊긴 것으로 보지 않는다", async () => {
+  const stream = openStream();
+  const received: unknown[] = [];
+  const reading = readEventStream(
+    stream.response,
+    (event) => void received.push(event),
+    { silentMs: SILENT_MS },
+  );
+  await wait(SILENT_MS * 3);
+  stream.send('data: {"type":"done"}\n\n');
+  stream.close();
+  await reading;
+  assert.deepEqual(received, [{ type: "done" }]);
+  assert.equal(stream.state.cancelled, false);
+});
+
 test("주석 줄이 오는 동안에는 사건이 없어도 끊긴 것으로 보지 않는다", async () => {
   const stream = openStream();
   let chunks = 0;
@@ -79,5 +98,33 @@ test("가장 새 답은 저장된 답만 세고 질문과 알림 줄, 흐르는 
       { id: "assistant-auto-1", role: "ASSISTANT" },
     ]),
     7,
+  );
+});
+
+test("실패한 turn 의 답은 실행, 질문, 오류 뒤에 읽은 이력의 순서로 아는 것을 써서 가린다", () => {
+  const answer = (id: number, executionId: number) => ({
+    id,
+    role: "ASSISTANT" as const,
+    executionId,
+  });
+  const missed = [answer(100, 10), answer(105, 11)];
+  const continued = [...missed, answer(108, 12)];
+  const cases = [
+    { failure: { executionId: 12, answeredUpTo: 100 }, name: "실행" },
+    { failure: { questionId: 106, answeredUpTo: 100 }, name: "질문" },
+    { failure: { answeredUpTo: 105 }, name: "이력" },
+  ];
+  for (const { failure, name } of cases) {
+    assert.equal(answersFailure(missed, failure), false, `${name}: 앞 답`);
+    assert.equal(
+      answersFailure(continued, failure),
+      true,
+      `${name}: 이어진 답`,
+    );
+  }
+  assert.equal(
+    answersFailure(continued, { answeredUpTo: null }),
+    false,
+    "오류 뒤에 이력을 읽지 않았으면 판단하지 않는다",
   );
 });

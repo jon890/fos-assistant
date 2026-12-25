@@ -30,7 +30,8 @@ export function useConversationSend({
   sentTurnToken,
   setSending,
   setError,
-  setTurnError,
+  reportTurnError,
+  clearTurnFailure,
   reportComposerTurnError,
   setUnknownSkill,
   setDraft,
@@ -52,6 +53,7 @@ export function useConversationSend({
   assignConversationId,
   ensureConversation,
   consumeTurnStream,
+  readFinishedTurn,
   finishSentTurn,
 }: Context) {
   /**
@@ -86,7 +88,7 @@ export function useConversationSend({
     sentTurnToken.current = pendingId;
     setSending(true);
     setError(null);
-    setTurnError(null);
+    clearTurnFailure();
     setUnknownSkill(null);
     // 글을 인자로 받았으면 입력창의 글과 무관하게 보낸다. 추천 질문이 그렇다.
     if (replacementText === undefined) setDraft("");
@@ -154,10 +156,14 @@ export function useConversationSend({
       }
     };
     const stream = newTurnStreamState();
-    const startedFailureMessage = (message: string, refreshed: boolean) =>
-      refreshed
-        ? message
-        : `${message} 대화 이력을 다시 읽지 못했어요. 아래에서 다시 시도하거나 대화를 새로고침해 주세요.`;
+    const reportStartedFailure = (message: string, refreshed: boolean) =>
+      reportTurnError(message, {
+        executionId: currentExecutionId.current,
+        historyRead: refreshed,
+        unreadNote: refreshed
+          ? undefined
+          : "대화 이력을 다시 읽지 못했어요. 아래에서 다시 시도하거나 대화를 새로고침해 주세요.",
+      });
 
     /** 끝 사건 없이 끊긴 스트림을 마무리한다. 돌고 있거나 답이 저장됐으면 오류로 끝내지 않는다. */
     const finishInterrupted = async (
@@ -184,11 +190,13 @@ export function useConversationSend({
               const refreshed =
                 history !== null || (await refreshAfterStartedFailure());
               if (selectionVersion.current === version)
-                setTurnError(startedFailureMessage(message, refreshed));
+                reportStartedFailure(message, refreshed);
             } else {
               restoreFailedMessage();
               if (selectionVersion.current === version)
-                reportComposerTurnError(message);
+                reportComposerTurnError(message, {
+                  historyRead: history !== null,
+                });
             }
           },
         },
@@ -293,7 +301,7 @@ export function useConversationSend({
         needsCreationRefresh = false;
         await Promise.all([
           refresh(),
-          refreshMessages(event.conversationId!, version),
+          readFinishedTurn(event.conversationId!, version),
         ]);
       },
       onError: async (event) => {
@@ -301,9 +309,7 @@ export function useConversationSend({
         const fallback = event.message ?? "요청을 처리하지 못했어요.";
         if (stream.started && conversationIdRef.current !== null) {
           const refreshed = await refreshAfterStartedFailure();
-          setTurnError(
-            startedFailureMessage(describeError(code, fallback), refreshed),
-          );
+          reportStartedFailure(describeError(code, fallback), refreshed);
         } else if (dropGone(code, event.goneAttachmentIds)) {
           retryWithoutGone = true;
         } else {

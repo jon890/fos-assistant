@@ -48,7 +48,7 @@ type Context = Pick<
   | "setApprovalRefresh"
   | "setTurns"
   | "observedTurnFilter"
-  | "setTurnError"
+  | "reportTurnError"
   | "clearTurnFailure"
   | "setExpandedOnDone"
   | "setStopRequested"
@@ -80,7 +80,7 @@ export function useConversationEvents({
   setApprovalRefresh,
   setTurns,
   observedTurnFilter,
-  setTurnError,
+  reportTurnError,
   clearTurnFailure,
   setExpandedOnDone,
   setStopRequested,
@@ -390,11 +390,12 @@ export function useConversationEvents({
         setTurns((previous) =>
           previous.filter((turn) => turn.id !== pendingId),
         );
-        setTurnError(
+        reportTurnError(
           describeError(
             failed.code ?? "INTERNAL_ERROR",
             failed.message ?? "요청을 처리하지 못했어요.",
           ),
+          { executionId: currentExecutionId.current },
         );
         await finish();
       },
@@ -402,6 +403,7 @@ export function useConversationEvents({
   }
   return {
     consumeTurnStream,
+    readFinishedTurn,
     applyTurnEvent,
     runConversationTask,
     resumeAfterReconnect,

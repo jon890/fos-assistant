@@ -35,8 +35,8 @@ type Context = Pick<
   | "setPages"
   | "tailLow"
   | "setTailStart"
-  | "setError"
-  | "reportComposerTurnError"
+  | "settleHistoryRead"
+  | "reportHistoryError"
   | "setMessagesLoading"
   | "historyReadAt"
   | "observing"
@@ -60,8 +60,8 @@ export function useConversationObservation({
   setPages,
   tailLow,
   setTailStart,
-  setError,
-  reportComposerTurnError,
+  settleHistoryRead,
+  reportHistoryError,
   setMessagesLoading,
   historyReadAt: historyReadAtRef,
   observing,
@@ -118,7 +118,14 @@ export function useConversationObservation({
         // 최근 30개만 받는다(chat-paging 스펙 REQ1). 읽는 동안 대화 단위 SSE 로 먼저 받은 줄은 덮지 않고 이어 둔다.
         if (selectionVersion.current === version) {
           applyMessagePage(
-            { setTurns, turnsRef, setPages, tailLow, setTailStart },
+            {
+              setTurns,
+              turnsRef,
+              setPages,
+              tailLow,
+              setTailStart,
+              settleHistoryRead,
+            },
             page,
             null,
           );
@@ -126,7 +133,7 @@ export function useConversationObservation({
         }
       } catch (reason) {
         if (selectionVersion.current === version) {
-          setError(
+          reportHistoryError(
             reason instanceof Error
               ? reason.message
               : "대화 이력을 읽지 못했어요.",
@@ -176,7 +183,7 @@ export function useConversationObservation({
         loaded = await refreshMessages(id, version);
       } catch (reason) {
         if (selectionVersion.current === version) {
-          reportComposerTurnError(
+          reportHistoryError(
             reason instanceof Error
               ? reason.message
               : "대화 이력을 읽지 못했어요.",

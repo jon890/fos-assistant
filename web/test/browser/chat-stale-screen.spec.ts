@@ -20,6 +20,13 @@ const OBSERVE_INTERVAL_MS = 3_000;
 const LATE_ANSWER = "뒤늦게 저장된 답이에요.";
 const FAILED_TEXT = "실패한 turn 의 오류 글";
 const EXECUTION_ID = 90_100_001;
+/** 이 창이 받지 못한 앞 turn 의 답이다. 실패할 turn 보다 먼저 연 실행이 만들었다. */
+const MISSED_ANSWER = "이 창이 놓친 앞 질문의 답이에요.";
+const MISSED_EXECUTION_ID = 90_100_000;
+const HISTORY_FAILED = "이력을 읽지 못한 까닭";
+const DELIVERY_ID = 7;
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 type StreamWindow = {
   /** 연 대화 단위 SSE 의 수다 */
@@ -75,7 +82,12 @@ async function controlStreams(
             return new Response("{}", { status: eventsStatus });
           return open("events", init?.signal);
         }
-        if (send && pathname === "/api/chat/stream") return open("send");
+        if (
+          send &&
+          (pathname === "/api/chat/stream" ||
+            /\/(regenerate|deliveries\/\d+\/retry)$/.test(pathname))
+        )
+          return open("send");
         return original(input, init);
       };
     },
@@ -124,6 +136,10 @@ async function openableConversation(page: Page) {
     conversationId,
     question: null as string | null,
     answered: false,
+    /** 앞 turn 의 답이 저장돼 있다 */
+    missedAnswer: false,
+    /** 결과 전달에 실패한 알림 줄이 있다 */
+    failedDelivery: false,
     running: false,
     /** 이력 조회를 이만큼 503 으로 실패시킨다 */
     historyFailures: 0,
@@ -146,15 +162,37 @@ async function openableConversation(page: Page) {
       server.historyFailures -= 1;
       await route.fulfill({
         status: 503,
-        json: { code: "SERVICE_UPDATING", message: "updating" },
+        json: { code: "TEST_HISTORY_FAILED", message: HISTORY_FAILED },
       });
       return;
     }
     // 읽기를 받은 때의 저장 상태로 답한다.
-    const { question, answered } = server;
+    const { question, answered, missedAnswer, failedDelivery } = server;
     const response = await route.fetch();
     const turns = (await response.json()).messages as Record<string, unknown>[];
     const createdAt = new Date().toISOString();
+    if (missedAnswer)
+      turns.push({
+        ...EMPTY_ROW,
+        id: 90_100_005,
+        role: "ASSISTANT",
+        content: MISSED_ANSWER,
+        executionId: MISSED_EXECUTION_ID,
+        status: "SUCCEEDED",
+        createdAt,
+      });
+    if (failedDelivery)
+      turns.push({
+        ...EMPTY_ROW,
+        id: 90_100_006,
+        role: "SYSTEM",
+        content: "도우미의 결과가 도착했어요.",
+        delivery: {
+          id: DELIVERY_ID,
+          status: answered ? "DELIVERED" : "FAILED",
+        },
+        createdAt,
+      });
     if (question !== null)
       turns.push({
         ...EMPTY_ROW,
@@ -206,6 +244,26 @@ async function resizeAcross(page: Page, check: () => Promise<void>) {
     await page.setViewportSize({ width, height: 844 });
     await check();
   }
+}
+
+/** 보내지 못한 대기 글 하나가 있는 대화다. `held` 면 대기 줄이 멈춰 있어 사진을 보낼 수 없다. */
+async function routePending(page: Page, conversationId: string, held = false) {
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/pending`,
+    (route) =>
+      route.fulfill({
+        json: {
+          held,
+          items: [
+            {
+              id: 90_100_101,
+              text: "보내지 못한 대기 글",
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        },
+      }),
+  );
 }
 
 test.afterEach(async ({ page }) => {
@@ -464,22 +522,7 @@ test("대기 메시지를 보내지 못한 오류 글은 그 메시지의 답이
 }) => {
   const server = await openableConversation(page);
   const streams = await controlStreams(page);
-  await page.route(
-    `**/api/chat/conversations/${server.conversationId}/pending`,
-    (route) =>
-      route.fulfill({
-        json: {
-          held: false,
-          items: [
-            {
-              id: 90_100_101,
-              text: "보내지 못한 대기 글",
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        },
-      }),
-  );
+  await routePending(page, server.conversationId);
   await open(page, server.conversationId);
   await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
   await expect.poll(streams.opened).toBe(1);
@@ -495,5 +538,196 @@ test("대기 메시지를 보내지 못한 오류 글은 그 메시지의 답이
   await expect(stopButton(page)).toBeVisible();
   await resizeAcross(page, async () => {
     await expect(notice).toHaveCount(0);
+  });
+});
+
+test("놓쳤던 앞 질문의 답을 늦게 받아도 방금 실패한 답의 오류 글은 남고 그 답이 저장되면 지운다", async ({
+  page,
+}) => {
+  const server = await openableConversation(page);
+  const streams = await controlStreams(page);
+  await open(page, server.conversationId);
+  await expect.poll(streams.opened).toBe(1);
+
+  server.missedAnswer = true;
+  const reads = server.historyReads;
+  await streams.push("events", {
+    type: "started",
+    conversationId: server.conversationId,
+    executionId: EXECUTION_ID,
+  });
+  await expect(stopButton(page)).toBeVisible();
+  await streams.push("events", { type: "error", message: FAILED_TEXT });
+  await expect.poll(() => server.historyReads).toBeGreaterThan(reads);
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers.last()).toContainText(MISSED_ANSWER);
+  await expect(stopButton(page)).toHaveCount(0);
+  const turnError = page.getByTestId("turn-error");
+  await expect(turnError).toContainText(FAILED_TEXT);
+
+  server.answered = true;
+  await showTab(page);
+  await expect(answers.last()).toContainText(LATE_ANSWER);
+  await expect(turnError).toHaveCount(0);
+});
+
+test("시작하지 못한 대기 글의 오류 글은 놓쳤던 앞 답을 함께 받아도 남고 그 뒤의 새 답을 받으면 지운다", async ({
+  page,
+}) => {
+  const server = await openableConversation(page);
+  const streams = await controlStreams(page);
+  await routePending(page, server.conversationId);
+  await open(page, server.conversationId);
+  await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+  await expect.poll(streams.opened).toBe(1);
+
+  server.missedAnswer = true;
+  await streams.push("events", { type: "error", message: FAILED_TEXT });
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers.last()).toContainText(MISSED_ANSWER);
+  const notice = page.getByText(FAILED_TEXT);
+  await expect(notice).toBeVisible();
+
+  server.answered = true;
+  await showTab(page);
+  await expect(answers.last()).toContainText(LATE_ANSWER);
+  await expect(notice).toHaveCount(0);
+});
+
+test("이력을 읽지 못했다는 글은 새 답이 없어도 다시 읽으면 지운다", async ({
+  page,
+}) => {
+  const server = await openableConversation(page);
+  await controlStreams(page);
+  await page.clock.install();
+  const notice = page.getByText(HISTORY_FAILED);
+
+  await test.step("처음 이력을 읽지 못했으면 탭이 다시 보여 읽었을 때 지운다", async () => {
+    server.historyFailures = 1;
+    await page.goto(`/chat/${server.conversationId}`);
+    await expect(notice).toBeVisible();
+    await showTab(page);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(notice).toHaveCount(0);
+  });
+
+  await test.step("보던 답이 끝난 뒤 이력을 읽지 못했으면 뒤에서 다시 읽었을 때 지운다", async () => {
+    server.running = true;
+    await showTab(page);
+    await expect(stopButton(page)).toBeEnabled();
+    // 답 없이 끝났다.
+    server.historyFailures = 1;
+    server.running = false;
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      async () => server.historyFailures === 0,
+      "끝난 뒤 이력을 읽지 않았다",
+    );
+    await expect(notice).toBeVisible();
+    const reads = server.historyReads;
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      async () => server.historyReads > reads,
+      "이력을 다시 읽지 않았다",
+    );
+    await expect(notice).toHaveCount(0);
+  });
+});
+
+for (const { button, delivery } of [
+  { button: "다시 시도", delivery: false },
+  { button: "결과 다시 전달", delivery: true },
+]) {
+  test(`「${button}」 의 답이 끝난 뒤 이력을 읽지 못해도 오류로 끝내지 않고 다시 읽는다`, async ({
+    page,
+  }) => {
+    const server = await openableConversation(page);
+    const streams = await controlStreams(page, { send: true });
+    if (delivery) server.failedDelivery = true;
+    else server.question = "답을 받지 못한 질문";
+    await page.clock.install();
+    await open(page, server.conversationId);
+    await page.getByRole("button", { name: button }).click();
+    await expect(stopButton(page)).toBeVisible();
+    await streams.push("send", {
+      type: "started",
+      conversationId: server.conversationId,
+      executionId: EXECUTION_ID,
+    });
+    await streams.push("send", { type: "delta", text: LATE_ANSWER });
+
+    server.answered = true;
+    // 끝 사건을 받고 곧바로 다시 읽어도 실패한다.
+    server.historyFailures = 2;
+    const reads = server.historyReads;
+    await streams.push("send", {
+      type: "done",
+      conversationId: server.conversationId,
+      messageId: 90_100_011,
+      executionId: EXECUTION_ID,
+    });
+    await streams.close("send");
+    await expect(stopButton(page)).toHaveCount(0);
+    await expect.poll(() => server.historyFailures).toBeLessThan(2);
+    await expect(page.getByTestId("turn-error")).toHaveCount(0);
+    await expectLateAnswer(page);
+
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      async () => server.historyReads > reads,
+      "이력을 다시 읽지 않았다",
+    );
+    await expectLateAnswer(page);
+    await expect(page.getByTestId("turn-error")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: button })).toHaveCount(0);
+  });
+}
+
+test("취소와 사진의 오류 글은 새 답을 받아도 남는다", async ({ page }) => {
+  const server = await openableConversation(page);
+  const streams = await controlStreams(page);
+  await routePending(page, server.conversationId, true);
+  await page.route(
+    `**/api/chat/conversations/${server.conversationId}/pending/*`,
+    (route) =>
+      route.fulfill({
+        status: 500,
+        json: { code: "TEST_CANCEL_FAILED", message: "취소 실패" },
+      }),
+  );
+  await open(page, server.conversationId);
+  await expect.poll(streams.opened).toBe(1);
+  const answers = page.getByTestId("assistant-message");
+
+  await test.step("취소하지 못한 글", async () => {
+    await page.getByRole("button", { name: "보내기 취소" }).click();
+    const notice = page.getByText(/취소 실패|취소하지 못했어요/);
+    await expect(notice).toBeVisible();
+    server.missedAnswer = true;
+    await showTab(page);
+    await expect(answers.last()).toContainText(MISSED_ANSWER);
+    await expect(notice).toBeVisible();
+  });
+
+  await test.step("대기 글이 있어 사진을 보내지 못한 글", async () => {
+    await page.getByTestId("attachment-input").setInputFiles([
+      {
+        name: "photo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(ONE_PIXEL_PNG, "base64"),
+      },
+    ]);
+    await expect(page.getByTestId("attachment-previews")).toBeVisible();
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await page.getByRole("button", { name: "보내기", exact: true }).click();
+    const notice = page.getByText(/사진은 대기 중인 메시지를/);
+    await expect(notice).toBeVisible();
+    server.answered = true;
+    await showTab(page);
+    await expect(answers.last()).toContainText(LATE_ANSWER);
+    await expect(notice).toBeVisible();
   });
 });

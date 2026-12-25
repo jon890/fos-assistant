@@ -18,7 +18,8 @@ export type Context = Pick<
   | "setSending"
   | "setError"
   | "reportComposerTurnError"
-  | "setTurnError"
+  | "reportTurnError"
+  | "clearTurnFailure"
   | "setUnknownSkill"
   | "setDraft"
   | "setActivity"
@@ -41,7 +42,10 @@ export type Context = Pick<
     | "ensureConversation"
   > &
   Pick<ConversationQueue, "queueMessage"> &
-  Pick<ConversationEvents, "consumeTurnStream" | "finishSentTurn">;
+  Pick<
+    ConversationEvents,
+    "consumeTurnStream" | "readFinishedTurn" | "finishSentTurn"
+  >;
 
 export type ConversationSend = {
   send(

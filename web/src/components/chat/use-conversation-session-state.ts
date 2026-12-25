@@ -109,16 +109,9 @@ export function useConversationSessionState({
   const [messagesLoading, setMessagesLoading] = useState(
     initialConversationId !== null,
   );
-  const {
-    error,
-    setError,
-    reportComposerTurnError,
-    turnError,
-    setTurnError,
-    clearTurnFailure,
-  } = useTurnFailure(turns, messagesLoading, () => {
-    // 실패로 멈춘 작업 과정도 함께 치운다. 새 turn 이 도는 중이면 그 turn 의 것이라 둔다.
-    if (!sending) setActivity(null);
+  const failure = useTurnFailure(() => {
+    // 실패로 멈춘 작업 과정도 함께 치운다. 새 turn 의 도는 작업 과정은 끝난 때가 없어 남는다.
+    setActivity((previous) => (previous?.endedAt ? null : previous));
   });
   /** 연 대화의 이력을 처음 읽은 때다. 그 뒤에 한참 지나 처음 붙은 대화 단위 SSE 는 사이의 사건을 놓쳤을 수 있다 */
   const historyReadAt = useRef<number | null>(null);
@@ -224,12 +217,7 @@ export function useConversationSessionState({
     drainingConversationTasks,
     selectedVersions,
     setSelectedVersions,
-    error,
-    setError,
-    turnError,
-    setTurnError,
-    reportComposerTurnError,
-    clearTurnFailure,
+    ...failure,
     deliveryRetrying,
     setDeliveryRetrying,
     unknownSkill,

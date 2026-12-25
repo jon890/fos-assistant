@@ -32,6 +32,7 @@ type Context = Pick<
   | "setPages"
   | "tailLow"
   | "setTailStart"
+  | "settleHistoryRead"
 > &
   Pick<ConversationHistory, "beginObserving">;
 
@@ -56,6 +57,7 @@ export function followServerTurnOf({
   setPages,
   tailLow,
   setTailStart,
+  settleHistoryRead,
   beginObserving,
 }: Context) {
   /** 대화를 옮겼거나 다른 길이 이미 답을 그린다. 이 물음이 할 일이 없다. */
@@ -102,7 +104,14 @@ export function followServerTurnOf({
     if (drawing(id)) return settled(id);
     if (page !== null)
       applyMessagePage(
-        { setTurns, turnsRef, setPages, tailLow, setTailStart },
+        {
+          setTurns,
+          turnsRef,
+          setPages,
+          tailLow,
+          setTailStart,
+          settleHistoryRead,
+        },
         page,
         null,
       );

@@ -232,6 +232,8 @@ export function useConversationEffects({
       }
       window.clearTimeout(opening);
       if (live !== connection) return;
+      // 사건을 처리하다 예외가 나면 연결은 살아 있다. 끊지 않고 다시 열면 앞 연결이 남는다.
+      connection.abort();
       live = null;
       if (reconnect) {
         timer = window.setTimeout(() => void connect(), EVENTS_RECONNECT_MS);

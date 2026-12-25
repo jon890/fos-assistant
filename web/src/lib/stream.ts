@@ -1,7 +1,14 @@
 /** 정한 시간 동안 주석 줄도 오지 않아 끊긴 것으로 본 스트림이다. */
 export class StreamSilentError extends Error {}
 
-/** 다음 조각을 읽는다. `silentMs` 를 주면 그동안 아무것도 오지 않을 때 읽기를 그만두고 예외를 던진다. */
+/** 조용한 시간이 지난 뒤 끊긴 것으로 정하기 전에 한 번 더 기다리는 시간이다. */
+const WAKE_GRACE_MS = 1_000;
+
+/**
+ * 다음 조각을 읽는다. `silentMs` 를 주면 그동안 아무것도 오지 않을 때 읽기를 그만두고 예외를 던진다.
+ *
+ * <p>브라우저가 멈췄던 탭을 깨우면 쌓인 조각보다 타이머가 먼저 돌 수 있다. 그래서 시간이 지나도 같은 읽기를 짧게 더 기다려 본다.
+ */
 async function readChunk(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   silentMs: number | undefined,
@@ -9,10 +16,12 @@ async function readChunk(
   if (silentMs === undefined) return reader.read();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const silent = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new StreamSilentError("응답 연결이 조용해요.")),
-      silentMs,
-    );
+    timer = setTimeout(() => {
+      timer = setTimeout(
+        () => reject(new StreamSilentError("응답 연결이 조용해요.")),
+        WAKE_GRACE_MS,
+      );
+    }, silentMs);
   });
   try {
     return await Promise.race([reader.read(), silent]);
