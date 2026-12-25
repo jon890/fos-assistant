@@ -145,7 +145,11 @@ test("앞서 받은 파일뿐이면 앞서 받았다는 표시와 지난 시간�
   const signal = new AbortController().signal;
   const started = Date.now();
   const chosen = (name: string) =>
-    files.run("file.latest", { name }, signal) as Promise<unknown> as Promise<Latest>;
+    files.run(
+      "file.latest",
+      { name },
+      signal,
+    ) as Promise<unknown> as Promise<Latest>;
   assert.equal((await chosen("앞 문서.pdf")).file?.id, file?.id);
   assert.equal((await chosen("없는 문서.pdf")).file, null);
   assert.ok(Date.now() - started < 1_000);
@@ -381,7 +385,9 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       await press("큰 문서 받기");
       await until(
         async () =>
-          readdirSync(browser.files).some((name) => name.endsWith("crdownload")),
+          readdirSync(browser.files).some((name) =>
+            name.endsWith("crdownload"),
+          ),
         10_000,
         "받는 중인 파일",
       );
