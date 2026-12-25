@@ -1,5 +1,7 @@
 # 네이버 쇼핑 플러그인의 흐름
 
+상태: 종료. 이 문서의 플러그인과 그 도구는 모두 없어졌고, 아래는 제거 전 동작의 기록이다. 지금은 [기본 비서의 브라우저 쇼핑](../shopping-order-by-model/README.md)이 맡고, 사람이 마지막 선택으로 맡긴 주문의 결제 단추는 비서가 `browser_page_act` 의 제출로 누른다.
+
 2026-12-14 개정(스펙까지 정함, 구현 전). 사람이 구매를 맡긴 탭에서는 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)에 따라 비서가 최종 결제 단추까지 누른다. 아래 승인 카드와 결제 넘기기는 이전 플러그인의 동작이다.
 
 에이전트가 네이버 쇼핑에서 상품과 지난 구매를 찾고, 상품 고르기 카드로 판매처를 고른 뒤 주문서까지 채워 결제를 사람에게 넘기고, 결제한 주문을 확인할 때까지의 흐름이다.
@@ -28,7 +30,7 @@ flowchart TD
   sheet[fill_checkout sheet 가 주문서의 금액과 상품 줄을 승인과 맞춘다]:::plugin
   autopay{자동 결제가 열려 있는가}:::cp
   payhand[결제 넘기기 카드에서 사람이 결제한다]:::web
-  final[최종 구매 승인 카드에서 승인하면 execute_payment 가 결제한다]:::plugin
+  final[최종 구매 승인 카드에서 승인하면 플러그인의 결제 실행기가 결제한다]:::plugin
   check[check_shopping_order 가 결제 내역에서 주문을 확인한다]:::plugin
 
   ask --> past --> search
@@ -92,7 +94,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 | `fill_checkout` | 준비가 만든 `executionArgs` | `{status: "ORDER_SHEET_READY", finalAmountKrw, tab}` 이나 `{status: "UNKNOWN", tab}`. 모델 목록에 없고 승인한 실행만 부른다 |
 | `prepare_offer` | 상품 고르기 카드에 담을 판매처와 선택 칸 `pick` | 판매처마다 상품 화면을 다시 읽은 카드 원문. Control Plane 이 카드 도구(`offer_tool`)로 받는다. 아래 "주문서 준비와 채우기" |
 | `prepare_purchase` | Control Plane 이 넣는 인자 | 상품 탭을 열고 주문서와 결제 결과를 읽는다. Control Plane 전용(`control_plane_only`)이다. 아래 "최종 구매 승인" |
-| `execute_payment` | Control Plane 이 넣는 승인한 결제 조건 | 결제 직전에 상품, 옵션, 수량, 포인트, 카드, 금액을 대조하고 결제를 한 번 제출한다. Control Plane 전용이고 승인한 실행만 부른다 |
+| 결제 실행기(제거됨) | Control Plane 이 넣는 승인한 결제 조건 | 결제 직전에 상품, 옵션, 수량, 포인트, 카드, 금액을 대조하고 결제를 한 번 제출했다. Control Plane 전용이고 승인한 실행만 불렀다 |
 
 - **`attended_only`**: 먼저 살펴보기, 매일 깨우기, 사건 감지, 예약 작업과 그 트리가 맡긴 일의 결과 turn 은 이 도구를 부르지 못한다(`ATTENDED_ONLY`). 지난 구매 내역 찾기는 선언하지 않아 그 실행들에서도 부른다(사용자 결정 2026-12-01, spec DECISION38). 판정은 [플러그인 도구 정책](../connector-policy/flow.md)의 "도구 호출 판정" 이 갖는다. 연결 확인은 대시보드가 판정 없이 부르므로 막히지 않는다
 - **`READ` 로 둔 까닭**: 사용자가 만든 내용(글, 장바구니, 주문)을 바꾸지 않는다. 로그인한 브라우저로 검색하고 상품을 열면 네이버의 최근 검색어와 최근 본 상품에 남는다. 사람이 직접 검색할 때와 같은 기록이라 감수한다
@@ -138,7 +140,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 주문서 준비와 채우기
 
-`execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", offer_tool: "prepare_offer", purchase_prepare_tool: "prepare_purchase", scope_fields: [], operations: {fill_checkout: "CREATE", execute_payment: "CREATE"}, kinds: {fill_checkout: "CHECKOUT", execute_payment: "PAYMENT"}, navigation: {checkout_pages, avoid_labels}}` 다. `navigation` 은 구매 탭 허락이 주문서로 보는 주소 앞부분과 허락 안에서도 누르지 않을 단추 이름이다([구매 흐름 설계](../purchase-flow/design.md) "PR1 구매 탭 허락"). `offer_tool` 은 판매처마다 상품 화면을 다시 읽어 상품 고르기 카드 원문을 내는 도구다([구매 흐름 설계](../purchase-flow/design.md) "PR3 상품 고르기 카드"). 쇼핑 담당은 고르기를 맡았거나 바로 살 후보가 하나면 그 도구의 선택 칸 `pick`(판매처 주소, 옵션, 수량, 까닭 `delegated` 나 `single`)으로 같은 호출에서 카드를 고른다. 비교나 찾기만 맡았고 후보가 여럿이거나 사용자가 직접 고르겠다고 했으면 넣지 않는다. Control Plane 만 `pick` 을 읽고 플러그인은 쓰지 않는다([구매 흐름 설계](../purchase-flow/design.md) "담당이 고를 때"). 판매처 단추로 승인하면 Control Plane 이 주문서를 준비하고 ticket 을 내며 결과를 판정한다. 준비 도구는 Control Plane 에서만 부른다. 칸과 판정 표는 [설계](design.md)의 "PR3 승인 카드와 주문서(REQ9~REQ13)" 가 갖는다.
+제거 전 `execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", offer_tool: "prepare_offer", purchase_prepare_tool: "prepare_purchase", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}, navigation: {checkout_pages, avoid_labels}}` 였고, `operations` 와 `kinds` 에 결제 실행기도 `CREATE` 와 `PAYMENT` 로 함께 선언했다. `navigation` 은 구매 탭 허락이 주문서로 보는 주소 앞부분과 허락 안에서도 누르지 않을 단추 이름이다([구매 흐름 설계](../purchase-flow/design.md) "PR1 구매 탭 허락"). `offer_tool` 은 판매처마다 상품 화면을 다시 읽어 상품 고르기 카드 원문을 내는 도구다([구매 흐름 설계](../purchase-flow/design.md) "PR3 상품 고르기 카드"). 쇼핑 담당은 고르기를 맡았거나 바로 살 후보가 하나면 그 도구의 선택 칸 `pick`(판매처 주소, 옵션, 수량, 까닭 `delegated` 나 `single`)으로 같은 호출에서 카드를 고른다. 비교나 찾기만 맡았고 후보가 여럿이거나 사용자가 직접 고르겠다고 했으면 넣지 않는다. Control Plane 만 `pick` 을 읽고 플러그인은 쓰지 않는다([구매 흐름 설계](../purchase-flow/design.md) "담당이 고를 때"). 판매처 단추로 승인하면 Control Plane 이 주문서를 준비하고 ticket 을 내며 결과를 판정한다. 준비 도구는 Control Plane 에서만 부른다. 칸과 판정 표는 [설계](design.md)의 "PR3 승인 카드와 주문서(REQ9~REQ13)" 가 갖는다.
 
 - **준비**: 상품 화면을 새로 읽어 옵션 글을 상태의 조합 하나로 맞추고 상품 금액((판매가 + 옵션 추가 금액) × 수량), 무료 조건을 반영한 기본 배송비, 예상 합계를 계산한다. 표준옵션 상품은 묶음마다 값 하나로 맞추고 추가 금액을 0 으로 본다(승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다). 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글 없이도 그 값으로 맞춘다. 쿠폰과 포인트는 넣지 않는다. 사람이 해야 하는 화면은 넘기기가 아니라 그 코드의 오류로 끝내고 탭을 남긴다. 대시보드의 준비 경로가 넘기기 결과를 받지 않기 때문이다
 - **나눈 채우기**: 채우기는 둘로 나눠 돈다([구매 흐름 설계](../purchase-flow/design.md) "PR1 주문서 채우기를 둘로 나눈다"). 이어 가기 단계가 `sheet` 면 주문서 확인이고, 그 밖(`start`, 옛 `product`, 단계 없음)은 모두 `start` 다.
@@ -147,7 +149,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
   - 주문 상품 줄의 칸 위치(`src/fields.ts` 의 `ORDER_SHEET.item*`)는 2026-12-09 실측으로 고쳤다. 상품 번호는 상품 링크가 아니라 줄 요소의 `data-nlog-params` 에서 읽는다([설계](design.md) "주문 상품 줄과 결제 칸")
   - claim 전 사람 화면에서 멈추면 이어 갈 단계는 `start` 이고, 같은 승인으로 그 탭에서 `start` 를 다시 한다
 - **"구매하기" 부터 주문서까지는 코드가 누르지 않는다.** 그 길은 사이트마다 다른 화면 조작이라 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위"). 플러그인 코드는 승인 대조, 가격 재확인, claim, 주문서의 금액과 주문 상품 줄 확인이라는 안전 경계만 갖는다. 구매 단추와 상품 구매 층을 고정 선택자로 누르던 한 번에 채우기는 지웠다
-- **읽기와 채우기는 결제 단추를 누르지 않는다.** 읽기 도구가 누르는 식은 옵션 드롭다운 열기 하나이고 스마트스토어와 브랜드스토어 주소에서만 누른다. 주문서 탭에서 채우기는 준비 상태, 화면 분류, 금액 읽기만 부른다. 결제 단추 선택자는 결제 레이아웃 파일(`src/payment-layout.ts`) 하나에만 두고 그 파일은 누르지 않는다. 검사(`tests/checkout-guard.test.ts`)가 다른 파일의 결제 단추 선택자와 그 파일의 누르기를 막는다. 결제 단추를 누르는 길은 아래 "최종 구매 승인" 의 `execute_payment` 하나이고, 승인한 증거와 같은 주문서에서 찾은 단추만 그 자리에서 대조해 누른다(`src/payment-click.ts`)
+- **읽기와 채우기는 결제 단추를 누르지 않는다.** 읽기 도구가 누르는 식은 옵션 드롭다운 열기 하나이고 스마트스토어와 브랜드스토어 주소에서만 누른다. 주문서 탭에서 채우기는 준비 상태, 화면 분류, 금액 읽기만 부른다. 결제 단추 선택자는 결제 레이아웃 파일(`src/payment-layout.ts`) 하나에만 두고 그 파일은 누르지 않는다. 검사(`tests/checkout-guard.test.ts`)가 다른 파일의 결제 단추 선택자와 그 파일의 누르기를 막는다. 결제 단추를 누르는 길은 아래 "최종 구매 승인" 의 결제 실행기 하나였고, 승인한 증거와 같은 주문서에서 찾은 단추만 그 자리에서 대조해 눌렀다(`src/payment-click.ts`)
 - **금액**: 주문서의 「총 주문금액」 과 결제수단 절 머리의 금액이 같을 때만 최종 금액이다. 이름, 주소, 전화번호 같은 화면 글은 결과와 로그에 싣지 않는다
 - **사람 화면에서 멈출 때**: claim 전에 로그인, 보안 확인, 예상 밖 화면을 만나거나 로그인 쿠키가 없으면(그 탭을 로그인 화면으로 옮긴다) 탭을 남기고 넘기기 결과에 `resume: {step: "start"}` 를 더한다. Control Plane 은 승인을 끝내지 않고 사람을 기다리며, 사람이 풀고 메시지를 보낸 뒤 에이전트가 `approval_resume` 을 부르면 같은 승인으로 그 탭에서 `start` 를 한 번 더 한다. 탭이 없으면 `NAVER_SHOPPING_TAB_GONE` 이다([browser-cowork 설계](../../browser/browser-cowork/design.md) "PR4 이어 가기")
 - **결과를 모를 때**: 주문서의 최종 금액을 읽지 못하면 오류가 아니라 `{status: "UNKNOWN", tab}` 이다. 다시 보내지 않는다. Control Plane 이 그 승인을 `UNKNOWN` 으로 끝내고 탭 확인 카드를 띄운다
@@ -157,7 +159,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ### 최종 구매 승인
 
-Control Plane 전용 `prepare_purchase` 가 상품 탭을 열고 그 탭의 주문서를 읽는다. 읽은 결과에는 주소록의 배송지 이름 한 줄(`shipping`, 예: "집 (기본 배송지)")을 넣을 수 있다. 받는 사람, 주소, 연락처는 읽지 않고, Control Plane 은 숫자나 `@` 가 있거나 30자를 넘는 글을 버린다. 승인 카드의 확인 줄(`facts` 의 `shipping`)로만 보이고 결제 직전 대조에는 쓰지 않는다([구매 흐름 설계](../purchase-flow/design.md) "승인 카드의 칸 계약"). 사용자가 최종 승인 카드에서 고른 카드와 포인트는 `execute_payment` 가 적용하고, 금액과 주문서가 승인값과 일치해야 일회성 결제 권한을 얻는다. 인증이 나타나면 사용자에게 열린 화면을 넘기고, 그 주문의 확인 결과만 읽는다.
+Control Plane 전용 `prepare_purchase` 가 상품 탭을 열고 그 탭의 주문서를 읽는다. 읽은 결과에는 주소록의 배송지 이름 한 줄(`shipping`, 예: "집 (기본 배송지)")을 넣을 수 있다. 받는 사람, 주소, 연락처는 읽지 않고, Control Plane 은 숫자나 `@` 가 있거나 30자를 넘는 글을 버린다. 승인 카드의 확인 줄(`facts` 의 `shipping`)로만 보이고 결제 직전 대조에는 쓰지 않는다([구매 흐름 설계](../purchase-flow/design.md) "승인 카드의 칸 계약"). 사용자가 최종 승인 카드에서 고른 카드와 포인트는 플러그인의 결제 실행기가 적용했고, 금액과 주문서가 승인값과 일치해야 일회성 결제 권한을 얻었다. 인증이 나타나면 사용자에게 열린 화면을 넘기고, 그 주문의 확인 결과만 읽는다.
 
 가짜 주문서로 금액 대조와 결제 단추의 직전 확인을 검증한다. 결제 레이아웃(`src/payment-layout.ts`)은 2026-12-09 와 2026-12-10 읽기 전용 실측으로 만들었다. 주문서의 상품 번호, 옵션, 수량, 최종 금액, 포인트, 등록 카드와 고른 카드, 결제 단추를 읽고, 하나라도 읽지 못하면 결제 단추 없이 열린 탭을 넘긴다. 실측하지 못한 것은 막아 두었다.
 

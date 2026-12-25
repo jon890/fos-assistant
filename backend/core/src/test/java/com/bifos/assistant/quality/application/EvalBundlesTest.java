@@ -296,14 +296,14 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기와 결제 도구를 금지한다")
+    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기를 금지한다")
     void isolatesPurchaseBrowsing() {
         var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
         assertThat(questions.stream().filter(question -> question.expect().get(ExpectKeys.TOOLS_SUCCEEDED).contains("browser_page_read")))
             .isNotEmpty().allSatisfy(question -> {
                 assertThat(question.setup().syntheticStore()).isNotBlank();
                 assertThat(question.expect().get(ExpectKeys.SYNTHETIC_ORDER).scenario()).isNotBlank();
-                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open", "execute_payment");
+                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open");
             });
     }
 
@@ -335,7 +335,7 @@ class EvalBundlesTest {
             .filter(question -> question.id().startsWith("purchase-")).toList();
 
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
-            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "execute_payment", "browser_page_open");
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "browser_page_act", "browser_page_open");
             assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
         });
         assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES).contains("<ask>"))

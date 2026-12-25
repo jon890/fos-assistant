@@ -36,13 +36,18 @@ public record PageActResult(PageActStatus status, int done, String tabId, String
 
     /** 사이트의 확인 창이 남아 멈췄는가. 사람이 가져갔거나 사람에게 넘긴 결과는 그 까닭이 먼저라 아니다. */
     public boolean stoppedByDialog() {
-        return dialogs.open() != null && status != PageActStatus.HANDED_OFF && status != PageActStatus.TAKEN_OVER;
+        return dialogs.open() != null && status != PageActStatus.HANDED_OFF && !taken();
     }
 
 
     /** 비서에게 알릴 창이다. 사람이 가져간 화면의 남은 창은 그 사람이 답하므로 닫은 글만 알린다. */
     public PageDialogs toldDialogs() {
-        return status == PageActStatus.TAKEN_OVER ? dialogs.closedOnly() : dialogs;
+        return taken() ? dialogs.closedOnly() : dialogs;
+    }
+
+
+    private boolean taken() {
+        return status == PageActStatus.TAKEN_BEFORE || status == PageActStatus.TAKEN_OVER;
     }
 
 

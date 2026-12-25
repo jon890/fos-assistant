@@ -77,7 +77,7 @@ public class BrowserTurns {
             granted = Optional.empty();
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
@@ -460,7 +460,7 @@ public class BrowserTurns {
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
