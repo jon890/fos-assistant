@@ -12,7 +12,7 @@ export function useOfferNow(offer: ProductOffer) {
       : choice.expiresAt
     : offer.status === "OPEN"
       ? offer.expiresAt
-      : approval?.status === "READY"
+      : approval?.status === "READY" || approval?.status === "WAITING"
         ? approval.expiresAt
         : null;
   useEffect(() => {

@@ -5879,7 +5879,7 @@ components:
           description: 카드가 준 선택지 글 가운데 하나다
     SimpleAuthStep:
       type: string
-      description: FORM 은 값을 받는다. APPROVAL 은 휴대폰 승인을 기다리며 웹이 2초마다 다시 읽는다. DONE 은 마쳤으니 카드를 done 으로 닫는다. EXPIRED 는 5분 안에 승인을 받지 못했다. SCREEN 은 카드로 넣지 못해 원격 화면에서 사람이 한다
+      description: FORM 은 값을 받는다. APPROVAL 은 휴대폰 승인을 기다리며 웹이 2초마다 다시 읽는다. DONE 은 마쳤으니 카드를 done 으로 닫는다. notice 가 unsure 인 DONE 은 화면이 넘어간 것만 알고 마쳤는지는 이어 가는 비서가 확인한다. EXPIRED 는 5분 안에 승인을 받지 못했다. SCREEN 은 카드로 넣지 못해 원격 화면에서 사람이 한다
       enum:
       - FORM
       - APPROVAL
@@ -5951,7 +5951,7 @@ components:
           description: 저장한 본인 정보로 채울 칸이 있는가. FORM 에서 참이면 빈 객체를 보내 저장값으로 요청할 수 있다
         notice:
           type: string
-          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함이다. 안내가 없으면 없다
+          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. 안내가 없으면 없다
         tab:
           type: string
           description: 오지 않는다. 웹은 탭 번호 없이 지금 화면을 연다

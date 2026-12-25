@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -17,6 +18,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalWait;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
@@ -39,10 +41,12 @@ import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -68,6 +72,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class ProductOffers {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 다른 구매의 제출이 끝나기를 기다리는 상한이다. */
+    private static final Duration SUBMIT_WAIT = Duration.ofMinutes(5);
     private final LastChoiceOffers lastChoices;
     private final ChoiceCards choiceCards;
     private final PurchaseOrigins origins;
@@ -84,6 +90,7 @@ public class ProductOffers {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final CheckoutDrafts drafts;
+    private final PurchaseApprovalWaits waits;
     private final AppUserRepository users;
     private final BackgroundTasks background;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -321,21 +328,28 @@ public class ProductOffers {
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
         }
+        PurchaseApprovalWait waiting = waits.find(offerId).orElse(null);
+        if (waiting != null && (decision == null || decision.decision() != PurchaseApprovalDecision.Decision.STOP)) {
+            // 다른 구매를 기다리는 카드는 그만두기만 받는다. 같은 승인을 다시 보낸 것이면 기다리는 카드를 그대로 준다
+            if (waiting.decision().equals(decision)) {
+                return viewOf(user, offerId);
+            }
+            throw CheckoutDrafts.unavailable();
+        }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
         if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(user.id())) {
             // 결제는 브라우저를 쓴다. 결정 전에 브라우저 차례 줄에 서고, 차례가 오면 결정과 결제를 한다. 결제는 요청 밖에서 차례를 쥔 채 돈다
             // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사람이 쥐었으면 지금처럼 결정이 거절한다
-            String key = BrowserTurnKeys.offer(offerId);
-            approvals.enter(user.id(), key, () -> {
-                var started = decide(user, offerId, decision, tool).started();
-                if (started != null) {
-                    approvals.handOff(user.id(), key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
-                }
-                return true;
-            }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
+            payInTurn(user, offerId, decision, tool, null);
             return viewOf(user, offerId);
         }
-        var decided = decide(user, offerId, decision, tool);
+        PurchaseDecided decided;
+        try {
+            decided = decide(user, offerId, decision, tool, null);
+        } catch (AnotherPurchaseSubmitting ex) {
+            // 사람이 브라우저를 쥐었다가 막 돌려준 순간의 승인이다. 줄을 거치지 않았으므로 기다리지 않고 다시 누르게 한다
+            throw CheckoutDrafts.unavailable();
+        }
         var started = decided.started();
         if (started != null) {
             background.start("purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
@@ -349,12 +363,75 @@ public class ProductOffers {
     }
 
 
-    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool) {
+    /** 브라우저 차례를 얻어 결정하고 결제를 시작한다. {@code own} 은 다른 구매를 기다렸다가 다시 하는 승인이고, 처음 누른 승인이면 {@code null} 이다. */
+    private void payInTurn(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
+        approvals.enter(user.id(), BrowserTurnKeys.offer(offerId), () -> {
+            payNow(user, offerId, decision, tool, own);
+            return true;
+        }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
+    }
+
+
+    private void payNow(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
+        if (own == null && waits.find(offerId).filter(waiting -> waiting.decision().equals(decision)).isPresent()) {
+            // 같은 승인을 거의 동시에 두 번 눌렀다. 앞 요청이 이미 기다린다
+            return;
+        }
+        PurchaseDecided decided;
+        try {
+            decided = decide(user, offerId, decision, tool, own);
+        } catch (AnotherPurchaseSubmitting ex) {
+            // 이미 기다리던 승인이면 표시가 남아 있으므로 다음 확인이 다시 부른다
+            if (own == null) {
+                waits.start(user.id(), offerId, decision, clock.instant().plus(SUBMIT_WAIT), waiting -> payInTurn(user, offerId, decision, tool, waiting),
+                    () -> announce(user, offerId));
+                announce(user, offerId);
+            }
+            return;
+        } catch (ApiException ex) {
+            if (own == null) {
+                throw ex;
+            }
+            log.info("기다린 승인을 받을 수 없어 결제하지 않음 offerId={} code={}", offerId, ex.code());
+            waits.end(own);
+            return;
+        }
+        var started = decided.started();
+        try {
+            if (started != null) {
+                approvals.handOff(user.id(), BrowserTurnKeys.offer(offerId), "purchase-payment-" + started.actionId(),
+                    () -> drafts.execute(user.id(), started));
+            }
+        } finally {
+            if (own != null) {
+                waits.end(own);
+            }
+        }
+    }
+
+
+    /** 카드의 승인 상태가 바뀌었다고 화면에 알린다. */
+    private void announce(CurrentUser user, UUID offerId) {
+        offers.findByPublicIdAndUserId(offerId, user.id()).ifPresent(offer -> ProductOfferIntakeService.publishAfterCommit(events, offer));
+    }
+
+
+    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
             var offer = locked(user, offerId);
             requireLiveSubtask(offer);
-            return drafts.decide(offer, decision, tool);
+            PurchaseApprovalWait waiting = waits.find(offerId).orElse(null);
+            boolean stop = decision != null && decision.decision() == PurchaseApprovalDecision.Decision.STOP;
+            if (!stop && !Objects.equals(waiting, own)) {
+                // 기다리는 사이 그만두었거나, 기다리는 카드에 다른 내용의 승인이 왔다
+                throw CheckoutDrafts.unavailable();
+            }
+            var decided = drafts.decide(offer, decision, tool);
+            if (stop && waiting != null) {
+                waits.end(waiting);
+            }
+            return decided;
         });
     }
 
