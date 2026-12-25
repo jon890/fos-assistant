@@ -7,7 +7,20 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 
 ## 디렉터리 배치
 
-Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`, 실행 파일의 조립은 `app` 이다. `admin` 은 `core` 에 의존하고 `core` 는 `admin` 을 모른다([ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md)).
+Gradle 모듈은 다섯이다. 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
+
+| 모듈 | 두는 것 | 의존하는 모듈 |
+| --- | --- | --- |
+| `shared` | 최상위 패키지 `shared` 와 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
+| `crypto` | 최상위 패키지 `crypto` | `shared` |
+| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto` |
+| `admin` | 관리자 코드 | `shared`, `crypto`, `core` |
+| `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
+
+패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
+공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
+모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
+단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
 
 ### 패키지 배치 규칙
 
@@ -102,7 +115,7 @@ Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`
 1. 먼저 기능 패키지를 고른다. 책임은 위 「패키지와 책임」 표가 갖는다. 새 최상위 패키지를 만들면 아래 「최상위 패키지의 층 순서」 의 자리도 정한다.
 2. 그 기능 안에서는 위 「패키지 배치 규칙」 의 역할 표로 자리를 고른다.
 3. 관리자 전용이면 Gradle 모듈 `admin` 의 `admin.<하위 기능>` 에 둔다.
-4. 설정은 그 기능의 `config` 에 둔다([rule-24](../../docs/code-rules/rule-24.md)).
+4. 설정은 그 기능의 `config` 에 둔다([rule-24](../../docs/code-rules/rule-24.md)). 기본값은 `application.yml` 에만 적고, 테스트는 `ApplicationSettings` 로 그 값을 받는다.
 5. Spring 컨텍스트가 필요한 테스트는 아래 「통합 검사」 의 기반을 쓴다.
 
 ### 엔티티와 영속 ID 의 자리
@@ -298,7 +311,7 @@ actuator 는 앱 포트가 아닌 관리 포트(`management.server.port`, 환경
 ### 기반 주석
 
 Spring 컨텍스트가 필요한 검사는 `@SpringBootTest` 대신 `@BackendIntegrationTest` 를 단다.
-주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다.
+주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다. `shared` 의 테스트도 쓰는 로그 수집 도구는 `backend/shared/src/testFixtures/` 의 같은 패키지에 있다.
 
 ```java
 @BackendIntegrationTest

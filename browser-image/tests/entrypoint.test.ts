@@ -787,6 +787,11 @@ test("서비스가 끝나면 다른 자식을 끄지 않고 0.5초, 1초 뒤에 
 
   assert.equal(code, 0);
   assert.equal(services.length, 3);
+  // 처음 뜬 서비스가 아니라고 알려야 앞 서비스가 받은 값을 코드로 내보내지 않는다
+  assert.deepEqual(
+    services.map((each) => each.command.includes("--restarted")),
+    [false, true, true],
+  );
   assert.deepEqual(sleeps, [500, 1_000]);
   assert.ok(
     stderr.includes("browser child exited: browser-service code=1"),

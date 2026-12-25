@@ -15,6 +15,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import org.slf4j.LoggerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -82,7 +83,7 @@ class ArtifactSourceFetcherTest {
     @Test
     @DisplayName("주소 공급자 설정은 안전한 기본값과 형식만 받는다")
     void acceptsOnlySafeDefaultsAndFormatsForAddressProviderConfig() {
-        assertThat(new ArtifactSourceProperties(null, null, null, null).allowedHosts())
+        assertThat(ApplicationSettings.of(ArtifactSourceProperties.class).allowedHosts())
             .isEmpty();
         for (String invalid : List.of(
             "*.example.com",
@@ -90,10 +91,10 @@ class ArtifactSourceFetcherTest {
             "127.0.0.1",
             "images.example.com:443",
             "Images.example.com")) {
-            assertThatThrownBy(() -> new ArtifactSourceProperties(List.of(invalid), null, null, null))
+            assertThatThrownBy(() -> new ArtifactSourceProperties(List.of(invalid), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)))
                 .isInstanceOf(IllegalStateException.class);
         }
-        assertThatThrownBy(() -> new ArtifactSourceProperties(List.of(), Duration.ZERO, null, null))
+        assertThatThrownBy(() -> new ArtifactSourceProperties(List.of(), Duration.ZERO, Duration.ofSeconds(10), Duration.ofSeconds(30)))
             .isInstanceOf(IllegalStateException.class);
     }
 
@@ -103,7 +104,7 @@ class ArtifactSourceFetcherTest {
     void rejectsEmptyAllowlistAndUserinfoBeforeDns() throws Exception {
         AtomicInteger dns = new AtomicInteger();
         ArtifactSourceFetcher empty = new ArtifactSourceFetcher(
-            new ArtifactSourceProperties(List.of(), null, null, null),
+            new ArtifactSourceProperties(List.of(), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
             host -> {
                 dns.incrementAndGet();
                 return new InetAddress[] {InetAddress.getByName("8.8.8.8")};

@@ -456,6 +456,8 @@ public class ProviderSteps {
      */
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
+        // 팝업을 닫지 못해 다시 열지 않고 끝나도 앞 요청의 응답 없음이 이번 결과로 남지 않게 한다
+        stage.unanswered = false;
         close(entry, Set.of("username", "password", "code"));
         if (!stage.popups.isEmpty()) {
             return Optional.empty();

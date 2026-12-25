@@ -291,11 +291,11 @@ class BrowserServiceGateTest {
             secret, request -> transport.send(request),
             LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
                 false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-                Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null)),
+                Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null)),
             clock);
         BrowserProperties settings = new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null)
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null)
                 .withImageCommit(expectedCommit);
         return new BrowserServiceGate(client, secret, new NoopBrowserProfileStore() {
             @Override

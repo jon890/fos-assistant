@@ -77,6 +77,8 @@ function versionDate(version: string): number | undefined {
 
 const TEST_ROOTS = [
   "backend/src/test/java",
+  "backend/shared/src/test/java",
+  "backend/crypto/src/test/java",
   "backend/core/src/test/java",
   "backend/admin/src/test/java",
   "backend/app/src/test/java",

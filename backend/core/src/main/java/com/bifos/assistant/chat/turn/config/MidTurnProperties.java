@@ -1,9 +1,9 @@
 package com.bifos.assistant.chat.turn.config;
 
 import com.bifos.assistant.model.domain.type.ModelTier;
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -19,7 +19,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.chat.mid-turn")
 public record MidTurnProperties(
-    @DefaultValue("false") boolean enabled,
-    @DefaultValue("INSTANT") ModelTier judgeTier,
-    @DefaultValue("18s") Duration judgeTimeout) {
+    @NotNull Boolean enabled,
+    @NotNull ModelTier judgeTier,
+    @NotNull Duration judgeTimeout) {
 }
