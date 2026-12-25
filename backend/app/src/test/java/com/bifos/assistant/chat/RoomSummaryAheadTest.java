@@ -377,6 +377,7 @@ class RoomSummaryAheadTest {
         TurnHandle handle = turns.open(dad.id(), roomId);
         try {
             assertThat(chat.runDelegationResults(dad, roomId, handle, event -> {
+            }, deferred -> {
             })).isPresent();
         } finally {
             turns.close(handle);
@@ -686,6 +687,7 @@ class RoomSummaryAheadTest {
         TurnHandle handle = turns.open(dad.id(), roomId);
         try {
             chat.runDelegationResults(dad, roomId, handle, event -> {
+            }, deferred -> {
             });
         } catch (ApiException expected) {
             // 결과를 전하는 답이 실패한 상태를 만든다

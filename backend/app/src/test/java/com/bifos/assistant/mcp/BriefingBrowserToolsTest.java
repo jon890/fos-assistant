@@ -482,7 +482,8 @@ class BriefingBrowserToolsTest {
         JsonNode needed = call("browser_login_needed", json.createObjectNode());
 
         assertThat(isError(needed)).as(text(needed)).isFalse();
-        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false").doesNotContain("로그인 카드를 띄웠다");
+        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false", "login 속성으로 이 서비스의 입력 번호")
+            .doesNotContain("로그인 카드를 띄웠다");
         assertThat(actions.findAll()).as("넘기기 줄").isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()).stream().filter(message -> message.role() == MessageRole.SYSTEM))
             .as("알림 줄").isEmpty();

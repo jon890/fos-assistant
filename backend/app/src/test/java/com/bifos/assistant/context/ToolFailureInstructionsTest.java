@@ -63,10 +63,18 @@ class ToolFailureInstructionsTest {
     @DisplayName("사람이 정하거나 손을 써야 하는 실패와 보안 막힘은 바로 알린다")
     void asksAtOnceForHumanOnlyFailures(InstructionScope scope) {
         assertThat(instructions(scope))
-            .contains("승인 대기", "로그인·보안문자·기기 인증", "사용자가 거절한 것", "실행 여부를 알 수 없는 것", "결제", "다시 연결해야 하는 플러그인")
+            .contains("승인 대기", "로그인·보안문자·기기 인증", "사용자가 거절한 것", "실행 여부를 알 수 없는 것", "결제.")
             .contains("다른 도구로 같은 대상을 다시 노리지 않는다.")
             .contains("사이트의 명시 거절", "같은 화면 지문과 같은 까닭이 두 번", "같은 쓰기를 보내기 전에 읽기로 확인")
             .contains("막히지 않은 다른 대상으로 같은 일을 하는 것은 된다.");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("플러그인 연결이 끊기면 읽는 일은 브라우저로 먼저 해 보고 답과 함께 다시 연결하라고 알리고, 쓰는 일은 브라우저로 대신하지 않는다")
+    void readsInBrowserWhenPluginIsDisconnected(InstructionScope scope) {
+        assertThat(instructions(scope)).contains("플러그인 연결이 끊겼으면 읽는 일은 브라우저로 먼저 해 보고, 답과 함께 다시 연결하라고 알린다. 쓰는 일이면 브라우저로 대신하지 않고 다시 연결하라고 알린다.");
     }
 
 

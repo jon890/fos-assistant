@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -57,6 +59,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -146,6 +149,9 @@ class ConnectorActionDeliveryTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ConnectorActionResultSource resultSource;
 
     private CurrentUser dad;
     private Agent chief;
@@ -380,6 +386,19 @@ class ConnectorActionDeliveryTest {
         assertThat(deliveredInput())
             .endsWith("상태: UNKNOWN, 끝난 시각: " + executedText() + "]\n실행 여부를 알 수 없다. 다시 실행하지 말고 사용자에게 확인을 부탁한다.");
         assertThat(deliveredAt(actionId)).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("승인을 요청한 실행과 성공 여부는 그 사용자의 그 대화에서 온 결과만 내고, 결과를 모르면 성공이 아니다")
+    void originsOfOwnActionsOnly() {
+        List<String> keys = Stream.of("SUCCEEDED", "FAILED", "UNKNOWN")
+            .map(status -> action(status, null, null, conversation.id()).toString()).toList();
+
+        assertThat(resultSource.originsOf(conversation.id(), dad.id(), keys)).containsExactlyInAnyOrder(
+            new ResultOrigin(root.id(), null, true), new ResultOrigin(root.id(), null, false), new ResultOrigin(root.id(), null, false));
+        assertThat(resultSource.originsOf(conversation.id(), dad.id() + 1000, keys)).isEmpty();
+        assertThat(resultSource.originsOf(conversation.id() + 1000, dad.id(), keys)).isEmpty();
     }
 
 

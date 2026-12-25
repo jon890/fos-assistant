@@ -52,7 +52,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -848,6 +851,33 @@ class McpTaskOverlayTest {
             assertThat(open()).hasSize(2);
         } finally {
             jdbc.update("UPDATE memory SET content = ? WHERE id = ?", main.content(), main.id());
+        }
+    }
+
+
+    @Test
+    @DisplayName("관리자가 지운 사이트는 다음 실행의 목록과 절 읽기에서 모두 사라진다")
+    void hidesDeletedSiteFromNextRun() throws Exception {
+        Map<String, Integer> revisions = new LinkedHashMap<>();
+        List<Long> ids = new ArrayList<>();
+        PlaybookFormat.FILES.forEach(path -> {
+            var file = edits.read(SITE, path).file();
+            revisions.put(path, file.revision());
+            ids.add(file.id());
+        });
+        // 풀 수 없는 이름을 주면 사이트 목록이 온다
+        ObjectNode siteList = json.createObjectNode().put("site", "모르는 가게");
+        assertThat(read(siteList)).contains("\"" + SITE + "\"");
+        assertThat(read(site(SECTION))).contains("결제일을 확인한다");
+        try {
+            edits.delete(owner.id(), SITE, revisions);
+            nextRun();
+
+            assertThat(read(siteList)).contains("\"oliveyoung\"").doesNotContain("\"" + SITE + "\"");
+            assertThat(read(site(SECTION))).doesNotContain("결제일을 확인한다");
+        } finally {
+            ids.forEach(id -> jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND change_type = 'DELETED'", id));
+            TestPlaybookData.seed(jdbc);
         }
     }
 
