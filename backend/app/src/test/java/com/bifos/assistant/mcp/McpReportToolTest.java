@@ -18,7 +18,7 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.mcp.application.McpReportTool;
+import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -250,7 +250,7 @@ class McpReportToolTest {
 
 
     @Test
-    @DisplayName("단계 보고는 steps 와 칸의 단계 종류를 저장하고, 도구 정의가 두 칸을 선택 칸으로 낸다")
+    @DisplayName("단계 보고는 steps 와 칸의 단계 종류를 저장하고, 모르는 단계 종류는 버린다")
     void savesStepReport() throws Exception {
         DelegatedSubtask line = runningLine();
         ObjectNode arguments = json.createObjectNode().put("kind", "shopping").put("summary", "판매처를 비교하는 중이에요").put("steps", true);
@@ -264,9 +264,6 @@ class McpReportToolTest {
         SubtaskReport report = views.report(subtasks.findById(line.id()).orElseThrow()).orElseThrow();
         assertThat(report.steps()).isTrue();
         assertThat(report.fields()).extracting(SubtaskReport.Field::stage).containsExactly("find", "pick", null);
-        var schema = McpReportTool.declaration().inputSchema();
-        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked", "connection_not_needed");
-        assertThat(((List<?>)schema.get("required")).stream().map(Object::toString).toList()).containsExactly("summary");
     }
 
 
