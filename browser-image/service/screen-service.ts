@@ -155,6 +155,15 @@ async function withSelectionNavigation<T>(
   }
 }
 
+const siteAllowed = (url: string, rules: SiteRules): boolean => {
+  try {
+    allowSite(url, rules);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
@@ -774,6 +783,9 @@ export class ScreenService {
           void expired.promise.catch(() => {});
           // 여는 항목이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
           const guards: EntryGuard[] = [];
+          // 일반 쓰기의 누르기가 직접 연 창 하나다. 주소를 확인한 뒤에만 남긴다.
+          // 응답에 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
+          let keptTabId: string | undefined;
           const abort = () => {
             for (const guard of guards) void guard.stop().catch(() => {});
             void selected.drop();
@@ -787,6 +799,7 @@ export class ScreenService {
             signal.throwIfAborted();
             const actId = body.actId as string;
             let openedTabId: string | undefined;
+            let wrote = false;
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -831,7 +844,7 @@ export class ScreenService {
                     click(command, timeout),
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
-                writing = command.effect === "write";
+                writing = wrote = command.effect === "write";
 
                 try {
                   return await click(command, timeout);
@@ -841,6 +854,7 @@ export class ScreenService {
               };
               const command = driver.command;
               driver.command = async (operation) => {
+                wrote = false;
                 if (operation.op !== "select" || operation.effect !== "write")
                   return command(operation);
                 writing = true;
@@ -856,9 +870,14 @@ export class ScreenService {
                 session,
                 () =>
                   windows.closeOpened(id, (child) => {
-                    if (!delegated || openedTabId || signal.aborted)
-                      return false;
-                    openedTabId = child;
+                    if (signal.aborted) return false;
+                    if (delegated) {
+                      if (openedTabId) return false;
+                      openedTabId = child;
+                      return true;
+                    }
+                    if (!wrote || keptTabId) return false;
+                    keptTabId = child;
                     return true;
                   }),
                 confirmation?.allowed ??
@@ -924,11 +943,12 @@ export class ScreenService {
             void running.catch(() => {});
             const result = await Promise.race([running, expired.promise]);
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
-            if (delegated)
+            if (delegated || wrote)
               await Promise.all(guards.map((guard) => guard.stop()));
-            if (openedTabId && !dialogs.left) {
+            const newTabId = openedTabId ?? keptTabId;
+            if (newTabId && !dialogs.left) {
               // 새 창은 열리자마자 빈 문서일 수 있다. 후속 읽기가 최초 이동보다 앞서지 않게 한다.
-              const child = await windows.session(openedTabId, signal);
+              const child = await windows.session(newTabId, signal);
               await child?.page
                 .waitForURL((url) => /^https?:$/.test(url.protocol), {
                   waitUntil: "domcontentloaded",
@@ -939,6 +959,12 @@ export class ScreenService {
                 })
                 .catch(() => {});
               signal.throwIfAborted();
+            }
+            if (keptTabId) {
+              // 원래 탭의 제출과 같은 규칙이다. 통과하지 못한 창은 아래 finally 가 닫는다
+              const url = await windows.address(keptTabId);
+              if (url && submittableAddress(url) && siteAllowed(url, siteRules))
+                keptTabId = undefined;
             }
             return {
               tabId: id,
@@ -952,6 +978,7 @@ export class ScreenService {
             signal.removeEventListener("abort", abort);
             dialogs.signal.removeEventListener("abort", detach);
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
+            if (keptTabId) await windows.closeChild(keptTabId);
           }
         }
         const detach = () => {
