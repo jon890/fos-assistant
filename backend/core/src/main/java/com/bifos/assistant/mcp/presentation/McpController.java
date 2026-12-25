@@ -12,13 +12,13 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
@@ -30,13 +30,13 @@ import com.bifos.assistant.mcp.application.McpReportTool;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
@@ -50,6 +50,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.HashMap;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -86,6 +87,8 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
+    private static final ToolFailureText CONVERSATION_RESTART = ToolFailureText.alternative(
+        "이어 볼 자리가 이 질문이나 기간의 것이 아닙니다.", "cursor 없이 다시 찾는다");
     private static final String MEMORY_READ = "memory_read";
     private static final String MEMORY_SEARCH = "memory_search";
     private static final String ARTIFACT_WRITE = "artifact_write";
@@ -101,7 +104,7 @@ public class McpController {
     private static final Set<String> RETRYABLE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
         McpFileSpaceCalls.READ, McpFileSpaceCalls.SEARCH, McpFollowUpTools.LIST, McpConnectorListTool.NAME,
-        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
+        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpConversationTools.SEARCH, McpConversationTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.READ, McpTaskTools.SET_STATE,
         McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
 
     /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
@@ -113,9 +116,13 @@ public class McpController {
     /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
-        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
-    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpContentDraftSnapshots.SAVE);
+    /** 하루 정리 트리가 부르면 읽기 경계 밖의 새 루트 실행으로 이어지는 도구다. 로그인 뒤 이어 가는 turn 과 예약 작업의 실행이 그것이다. */
+    private static final Set<String> ORGANIZE_NEW_RUN_TOOLS = Set.of(
+        McpBrowserTabCalls.LOGIN_NEEDED, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE);
+
+    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpContentDraftSnapshots.SAVE);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -135,13 +142,13 @@ public class McpController {
     private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
+    private final McpConversationTools pastConversations;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
@@ -177,7 +184,6 @@ public class McpController {
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
-            Map.entry(McpPlanTools.START, (caller, id, args) -> workCalls.startPlan(caller, id, args)),
             Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
             Map.entry(MEMORY_REMEMBER, this::remember),
@@ -200,6 +206,7 @@ public class McpController {
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
                     : this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
+            Map.entry(McpTaskTools.READ, (caller, id, args) -> taskCalls.read(caller, id, args)),
             Map.entry(McpTaskTools.CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
@@ -207,14 +214,13 @@ public class McpController {
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpConversationTools.SEARCH, this::searchConversations),
+            Map.entry(McpConversationTools.READ, (caller, id, args) -> McpConversationTools.acceptsRead(args) ? response(id, pastConversations.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
-            Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
-                .map(connector -> response(id, connectorAttach.attach(caller, connector)))
-                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
@@ -251,7 +257,8 @@ public class McpController {
         }
         JsonNode id = request.get("id");
         String method = request.path("method").asString();
-        if ("notifications/initialized".equals(method)) {
+        // 알림에는 답이 없다. 도구 처리와 목록 변경 알림보다 먼저 받아, 뒤의 실패가 취소 같은 알림을 막지 않게 한다.
+        if (method.startsWith("notifications/")) {
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         }
         if ("initialize".equals(method)) {
@@ -307,10 +314,10 @@ public class McpController {
             body = dispatch(principal, id, params);
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
-            return serverFailure(id, ex);
+            return serverFailure(id, params.path("name").asString(""), ex);
         }
         McpCallLog.rejected(params, body);
-        return McpRpc.asToolResult(body);
+        return McpRpc.asToolResult(body, savesMemory(params.path("name").asString("")) ? MemorySaveStatus.INVALID_ARGUMENTS.fields() : Map.of());
     }
 
 
@@ -334,26 +341,29 @@ public class McpController {
             if (ex.code() != ErrorCode.MCP_CALL_CONTEXT_INVALID) {
                 throw ex;
             }
-            return response(id, tools.invalidContext());
+            return refused(id, toolName, tools.invalidContext());
         }
         McpCallLog.bind(caller);
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
         if (check.isPresent()) {
             ProactiveCheck run = check.get();
             if (ProactiveCheckGuard.restrictedMemory(run)
-                && (run.trigger() != CheckTrigger.MEMORY_ORGANIZE || !MEMORY_JOB_TOOLS.contains(toolName)
+                && (!run.organizesMemory() || !MEMORY_JOB_TOOLS.contains(toolName)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
-                return response(id, tools.notAllowedInOrganize());
+                return refused(id, toolName, tools.notAllowedInOrganize());
             }
-            if (run.trigger() == CheckTrigger.MEMORY_ORGANIZE
+            if (run.organizesMemory()
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
                 && MEMORY_JOB_TOOLS.contains(toolName)) {
                 caller = caller.organizing(run.organizeCollections());
             }
-            boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
+            if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
+                return response(id, tools.opensNoRunInOrganize());
+            }
+            boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
-                return response(id, tools.notAllowedInCheck());
+            if (askingUser || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+                return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
         if (ATTENDED_ONLY.contains(toolName) && callers.unattended(caller)) {
@@ -363,7 +373,13 @@ public class McpController {
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
-            return response(id, tools.memoryWriteInPromotedWork());
+            if (!answersPersonStartedWork(caller)) {
+                return refused(id, toolName, tools.memoryWriteInPromotedWork());
+            }
+            // 그 답에서는 예매와 딸린 기록의 묶음을 새로 쓰고 고치는 것만 연다. 보관과 다른 문서는 열지 않는다
+            if (!McpKnowledgeTools.WRITE.equals(toolName) || !knowledgeCalls.writesLinkedRecordOnly(caller, arguments)) {
+                return refused(id, toolName, tools.onlyLinkedRecordInResultAnswer());
+            }
         }
         if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
@@ -376,19 +392,44 @@ public class McpController {
             if (McpToolService.temporaryFailure(ex) && RETRYABLE_TOOLS.contains(toolName)) {
                 return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
             }
-            return serverFailure(id, ex);
+            return serverFailure(id, toolName, ex);
         }
     }
 
 
-    private Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
+    /** 결과가 저장 여부와 상태를 갖는 도구인가. 새 저장 도구는 여기에 더한다(docs/features/memory/career-doc-types/design.md 의 「저장 결과」). */
+    private static boolean savesMemory(String toolName) {
+        return MEMORY_REMEMBER.equals(toolName) || McpKnowledgeTools.WRITE.equals(toolName);
+    }
+
+
+    /** 도구를 부르기 전에 거절한 답이다. 저장 도구면 저장하기 전에 끝났으므로 저장하지 않았다고 적는다. */
+    private static Map<String, Object> refused(JsonNode id, String toolName, Map<String, Object> result) {
+        return response(id, savesMemory(toolName) ? McpToolService.saveResult(MemorySaveStatus.NOT_ALLOWED, result) : result);
+    }
+
+
+    /** 저장 도구면 저장됐는지 확인되지 않았다는 두 칸을 더하고, 찾아 확인하게 한다. */
+    private Map<String, Object> serverFailure(JsonNode id, String toolName, RuntimeException ex) {
         if (ex instanceof ApiException api && api.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
-            return response(id, tools.invalidContext());
+            return refused(id, toolName, tools.invalidContext());
         }
         String reason = ex instanceof ApiException api ? api.code().name() : "server_error";
-        return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0,
-            "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."),
-            ToolFailureText.askUser(reason)));
+        Map<String, Object> fields = new LinkedHashMap<>(Map.of("reason", reason, "remaining_attempts", 0,
+            "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."));
+        if (!savesMemory(toolName)) {
+            return response(id, McpToolService.jsonFailure(fields, ToolFailureText.askUser(reason)));
+        }
+        fields.put("message", fields.get("message") + " memory_search 로 그 글을 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다.");
+        fields.putAll(MemorySaveStatus.UNCONFIRMED.fields());
+        return response(id, McpToolService.jsonFailure(fields, ToolFailureText.askUser(reason)));
+    }
+
+
+    /** 사람이 시작한 일의 결과를 전하는 답인가(docs/features/proactive/linked-change/design.md 의 「결과 답에서 묶음 쓰기」). */
+    private boolean answersPersonStartedWork(McpCaller caller) {
+        return !caller.fromUnattendedWork()
+            && delegatedAsks.deliversWorkResult(caller.executionId(), caller.originExecution().treeRootId());
     }
 
 
@@ -456,6 +497,22 @@ public class McpController {
                 throw ex;
             }
             return invalidParams(id, SEARCH_RESTART, "search_restart");
+        }
+    }
+
+
+    /** 누구의 대화인지는 origin 실행에서만 정한다. 앞 질문의 이어 볼 자리면 처음부터 다시 찾게 한다. */
+    private Map<String, Object> searchConversations(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (!McpConversationTools.acceptsSearch(arguments)) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        try {
+            return response(id, pastConversations.search(caller, arguments));
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.VALIDATION_FAILED) {
+                throw ex;
+            }
+            return invalidParams(id, CONVERSATION_RESTART, "search_restart");
         }
     }
 

@@ -15,6 +15,7 @@ import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -34,6 +35,7 @@ public class McpToolCatalog {
     private static final int OPTIONS_MAX = 100;
     private static final int CARDS_MAX = 20;
     private static final int REWARDS_MAX = 60;
+    private static final int COMBINATIONS_MAX = 60;
     /**
      * 도구 설명 첫 문장에 붙이는 영어 요지다. Hermes 의 도구 검색은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서,
      * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
@@ -63,13 +65,15 @@ public class McpToolCatalog {
         Map.entry("agent_report", "Report whether delegated work achieved its goal, the summary and changed fields."),
         Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
         Map.entry("agent_ask_answer", "Pass the user chat answer to a question a delegated agent is waiting on."),
-        Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
+        Map.entry("conversation_search", "Search the user's own past conversations by words or dates."),
+        Map.entry("conversation_read", "Read one past message with the lines around it."),
         Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),
         Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
         Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
         Map.entry("task_list", "List the scheduled tasks of the user."),
+        Map.entry("task_read", "Read one scheduled task of the user with its full instruction."),
         Map.entry("task_create", "Create a scheduled task that runs once or on a cron schedule."),
         Map.entry("task_update", "Update the title, instruction, schedule, or notify setting of a scheduled task."),
         Map.entry("task_set_state", "Pause or resume a scheduled task by setting its state."),
@@ -82,7 +86,6 @@ public class McpToolCatalog {
         Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
         Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
-        Map.entry("connector_attach", "Attach a connected service to a specialist or return its existing specialist. Use for explicit attach requests even when a specialist is listed."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
@@ -105,7 +108,6 @@ public class McpToolCatalog {
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
     private final McpKnowledgeTools knowledgeTools;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -114,6 +116,7 @@ public class McpToolCatalog {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
     private final McpWorkTreeTools workTree;
+    private final McpConversationTools pastConversations;
     private final McpBrowserTabDefinitions browserDefinitions;
 
 
@@ -167,7 +170,7 @@ public class McpToolCatalog {
                 "name",
                 "agent_list",
                 "description",
-                "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. 비어 있는 칸은 빠진다.",
+                "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. detached_connectors 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 빠진다.",
                 "inputSchema",
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
@@ -242,8 +245,8 @@ public class McpToolCatalog {
                             "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
                         "required",
                         List.of("query")))),
-            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
+            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(), pastConversations.definitions(),
+            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
             browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
@@ -282,8 +285,14 @@ public class McpToolCatalog {
     private static final String REWARD_GUIDE = "주문서에서 읽은 적립은 rewards 에 카드와 포인트 조합마다 한 줄로 넣는다. 미리 골라 둘 조합의 적립은 꼭 읽어 본다. "
         + "그 카드로 결제할 때의 줄은 card 를 넣고 어느 카드로나 받는 적립까지 더한 전체 금액을 적는다. 어느 카드로 결제해도 받는 적립만 읽었으면 card 를 비운다. "
         + "pointsKrw 는 그때 쓴 포인트, expectedRewardKrw 는 받을 수 있다고 확인한 적립, conditionalRewardKrw 와 rewardConditions 는 조건이 남은 적립과 그 조건이다. 읽지 않은 조합은 짐작해 넣지 않는다. ";
+    private static final String COMBINATION_GUIDE = "구매를 맡긴 일이면 combinations 에 카드와 포인트 조합마다 읽은 할인과 주문 합계를 한 줄로 넣는다. 사람은 여기 있는 조합만 고를 수 있다. "
+        + "최상위 discountKrw 와 orderTotalKrw 는 카드 할인과 포인트를 쓰지 않은 주문서의 값이고, 줄의 discountKrw 와 orderTotalKrw 는 그 조합에서 읽은 전체 할인과 포인트를 빼기 전 합계다. "
+        + "카드 할인과 포인트 사용이 겹치지 않는 주문이 많다. 두 할인이 함께 되는지 화면에서 확인하고, 함께 쓸 수 없으면 금액 없이 unavailableReason 에 까닭 한 줄을 적는다. "
+        + "pointsKrw 는 그때 쓰는 포인트이고, 비우면 1원 이상 쓰는 모든 금액이다. 포인트를 쓰지 않을 때의 줄은 pointsKrw 0 으로 따로 넣는다. card 를 비운 줄은 어느 카드로 결제해도 같은 값이고, 포인트로 전액을 내는 줄에도 card 를 비운다. 나머지는 결제수단과 무관하다고 확인했을 때만 비운다. "
+        + "preferred 로 미리 골라 둘 조합과, 입력의 card 와 pointsKrw 로 사람이 물은 조합은 꼭 읽는다. 그 카드로 포인트를 쓰지 않을 때도 읽는다. 읽지 않은 조합은 짐작해 넣지 않는다. 결제수단을 바꿔 읽더라도 포인트를 실제로 쓰거나 주문하지 않는다. "
+        + "할인으로 자동 적립되는 금액과 새로 받을 적립은 rewards 에만 적고 discountKrw 나 pointsKrw 에 섞지 않는다. ";
     /** 기본값 표는 docs/features/connectors/purchase-flow/spec.md 의 「카드와 포인트의 기본값」 이 갖는다. 서버는 목록과 한도만 확인한다. */
-    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트의 개인 요령까지 읽는다. "
+    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트 주문서 절의 overlay 까지 읽는다. "
         + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, 우선 카드가 없어 바꿨다고 reason 에 적는다. "
         + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
         + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
@@ -317,6 +326,8 @@ public class McpToolCatalog {
         var line = Map.of("type", "string", "maxLength", 200);
         var reward = Map.of("type", "object", "additionalProperties", false, "required", List.of("pointsKrw"), "properties", Map.of("card", card,
             "pointsKrw", number, "expectedRewardKrw", number, "conditionalRewardKrw", number, "rewardConditions", line));
+        var combination = Map.of("type", "object", "additionalProperties", false, "properties", Map.of("card", card,
+            "pointsKrw", number, "discountKrw", number, "orderTotalKrw", number, "unavailableReason", line));
         var preferred = Map.of("type", "object", "additionalProperties", false, "properties",
             Map.of("card", card, "pointsKrw", number, "reason", line, "leaveCardEmpty", flag));
         var consent = Map.of("type", "object", "additionalProperties", false, "required", List.of("state"), "properties", Map.of("consentId", text, "coupon", line,
@@ -325,7 +336,8 @@ public class McpToolCatalog {
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
-                + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
                 + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. 반복 구매는 실제 이전 주문을 찾고 다른 포장 단위와 묶음을 상품 상세에서 비교하라. 검색 결과에 더 저렴할 수 있는 묶음이나 적립 혜택이 있으면 상품 상세와 실제 조건을 읽기 전에는 후보 등록을 서두르지 않는다. "
@@ -337,12 +349,13 @@ public class McpToolCatalog {
                 + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. "
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
-                + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
+                + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
+                + "요청 수량은 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number, "recommendation", recommendation,
                         "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
-            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards 와 preferred 의 카드도 cards 와 똑같이 적는다. "
+            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards, combinations, preferred 의 카드도 cards 와 똑같이 적는다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
                 + "실제 주문 수량은 quantity, 확인한 옵션은 받은 options 이름에 대응시킨 목록으로 options 에 보고한다. 선택과 일치할 때만 ready=true 로 보고한다. 옵션 없는 상품이면 빈 배열이다. "
                 + "주문서 화면을 실제로 열어 이 조건을 읽었으면 orderSheet=true, 상품 화면이나 장바구니, 결제수단 관리 화면에서만 읽었으면 false 다. "
@@ -352,7 +365,7 @@ public class McpToolCatalog {
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "
                 + "조건을 보고할 때는 pointsSupported, cardsSupported, cards, ready, orderSheet 를 꼭 넣는다. "
-                + CONSENT_GUIDE + REWARD_GUIDE + PREFERRED_GUIDE,
+                + CONSENT_GUIDE + REWARD_GUIDE + COMBINATION_GUIDE + PREFERRED_GUIDE,
                 "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId"),
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
                         Map.entry("lookupId", text), Map.entry("shippingKrw", number),
@@ -361,7 +374,8 @@ public class McpToolCatalog {
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
-                        Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)), Map.entry("preferred", preferred), Map.entry("consent", consent),
+                        Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)),
+                        Map.entry("combinations", Map.of("type", "array", "maxItems", COMBINATIONS_MAX, "items", combination)), Map.entry("preferred", preferred), Map.entry("consent", consent),
                         Map.entry("ready", flag), Map.entry("orderSheet", flag), Map.entry("failureReason", Map.of("type", "string", "maxLength", 200))),
                     "additionalProperties", false)));
     }

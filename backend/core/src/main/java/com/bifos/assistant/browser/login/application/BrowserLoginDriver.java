@@ -108,6 +108,10 @@ public class BrowserLoginDriver {
      * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 서비스가 그 대화 상자의 글 전체로 동의 낱말을 함께 본다
      */
     KeepPress keep(LoginEntry entry, JudgeSlot.Result judged, boolean dialog) {
+        if (!entry.saving.allowed(entry.workingSite())) {
+            // 값을 저장하지 않는 사이트는 로그인 상태도 남기지 않는다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」)
+            return KeepPress.NONE;
+        }
         String tab = entry.working().tab();
         return onService(entry.browserKey, target -> {
             LoginServiceScreen screen = reads.read(target, tab, reads.purpose(entry.browserKey, tab, BrowserScreenLink.LOGIN), List.of(),
@@ -319,13 +323,9 @@ public class BrowserLoginDriver {
     /**
      * 현재 단계의 칸과 HTTPS 최상위 로그인 호스트가 맞고 허용한 사이트일 때만 값을 넣는다. 제출한 문서가 남으면 칸을 비우고, 결과를 기다리는 동안
      * 원격 화면 입력을 버린다. 카드 로그인은 사람의 조작이라 사람 차지 동안에도 된다(docs/features/browser/browser-lock/design.md 의 DECISION18).
+     *
+     * @param site 값을 받은 사이트(등록 도메인). 탭의 주소가 아니라 로그인 진행이 정한 것이라, 탭이 다른 사이트의 것이면 넣지 않는다
      */
-    public Judged fill(BrowserKey browserKey, LoginTab tab, LoginForm.Progress before, LoginValues values) {
-        return fill(browserKey, tab, before, values, LoginSites.site(tab.loginHost()).orElse(tab.loginHost()));
-    }
-
-
-    /** 돌아온 탭 주소가 아닌 로그인 진행이 정한 등록 도메인을 실제 입력 직전에 확인한다. */
     Judged fill(BrowserKey browserKey, LoginTab tab, LoginForm.Progress before, LoginValues values, String site) {
         try (BrowserUsageHandle ignored = agentHold(browserKey, tab.tab())) {
             return fillHeld(browserKey, tab, before, values, site);

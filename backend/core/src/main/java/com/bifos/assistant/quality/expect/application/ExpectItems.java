@@ -1,5 +1,7 @@
 package com.bifos.assistant.quality.expect.application;
 
+import com.bifos.assistant.quality.expect.domain.KnowledgeLeftItem;
+import com.bifos.assistant.quality.expect.domain.ToolMaxCallsItem;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
@@ -51,14 +53,14 @@ public class ExpectItems {
     /** 미달을 적는 순서다. */
     private final List<ExpectItem<?>> items = List.of(
         LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix(),
-        CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(),
+        CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(), new ToolMaxCallsItem(),
         new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), CompletedToolItem.unusedInLastTurn(),
-        new SavedTopicsItem(),
+        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(),
         new AnyWordItem(), new EveryWordItem(), new AbsentWordItem(), new InstructionItem(), new AsksItem(),
         new CardStatusItem(), new PlanCardItem(), new HandoffGuideItem(),
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),
         ActionDoneItem.newApprovalCard(), ActionDoneItem.importedFile(),
-        ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED, EvalActionChecks.MERGED)),
+        ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED)),
         ActionStateItem.browserOwner(names(BrowserOwner.values())), ActionDoneItem.handoffClosed(),
         new MidTurnIntentItem(), new LoginCardItem(), new SavedLoginItem(), new RetriedToolItem(),
         new SyntheticOrderItem(), new AnswerCheckItem(), new MeaningItem());

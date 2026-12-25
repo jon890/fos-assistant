@@ -2,12 +2,15 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
+import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;
@@ -16,6 +19,8 @@ import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -28,11 +33,13 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Component;
@@ -49,17 +56,26 @@ import org.springframework.stereotype.Component;
 public class TaskAgentRequests implements TaskRequests {
     /** 하루 발화 수를 셀 앞날이다. 요일 주기 하나를 다 본다. */
     private static final Duration DAILY_LIMIT_HORIZON = Duration.ofDays(8);
+    private static final String START_TEXT_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 준 start_text 는 저장하지 않았다. "
+        + "그 작업의 시작 글을 바꾸려면 task_update 에 이 작업의 id 와 start_text 를 준다.";
     private final ServiceTimeProperties serviceTime;
     private final TaskService tasks;
     private final TaskAgentLookup lookup;
     private final AgentExecutionRepository executions;
+    private final TypedMessages typed;
     private final TaskProperties properties;
     private final Clock clock;
 
 
     @Override
     public TaskToolResult list(CurrentUser user) {
-        return TaskToolResult.ok(Map.of("status", "ok", "tasks", lookup.list(user)));
+        return TaskToolResult.ok(lookup.list(user));
+    }
+
+
+    @Override
+    public TaskToolResult read(CurrentUser user, String ref) {
+        return withTarget(user, ref, taskId -> TaskToolResult.ok(lookup.read(user, taskId)));
     }
 
 
@@ -73,40 +89,78 @@ public class TaskAgentRequests implements TaskRequests {
         if (origin.isEmpty()) {
             return TaskToolResult.failed("agent_unavailable", "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
         }
-        Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt());
+        if (input.watch() && input.startText() != null) {
+            return startTextOnWatch();
+        }
+        Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt(), input.watch());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
-            return done("exists", user, same.get());
+            return input.watch() ? existingWatch(user, same.get()) : exists(user, same.get(), input.startText());
         }
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
+            if (input.watch()) {
+                List<Long> request = typed.quoted(user.id(), origin.get().conversationId(), input.requestQuotes());
+                return request.isEmpty() ? unquoted("만들지")
+                    : done("created", user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request).task().publicId());
+            }
             Optional<TaskToolResult> tooMany = dailyLimit(schedule);
             if (tooMany.isPresent()) {
                 return tooMany.get();
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.create(user, created);
+            TaskDetail detail = tasks.createWithStartText(user, created, input.startText());
             return done("created", user, detail.task().publicId());
         } catch (ApiException ex) {
-            return failure(ex);
+            return failure(user, ex);
         }
     }
 
 
     /**
      * 받은 칸만 바꾼다. 모델 단계, 시간대, 대화 방식, 놓친 실행 처리는 저장된 값 그대로다(스펙 DECISION23). 에이전트는 화면에서
-     * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23).
+     * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 지켜보기는 사용자가 있는 실행만 고치고, 지시문을 바꾸면 바꿔 달라는 글을 인용으로
+     * 확인해 저장한 부탁에 더한다(condition-watch 설계 「만들기」, 「이어서 하기」).
+     *
+     * <p>지시문은 통째로 바뀌므로 부르는 쪽이 읽은 지문이 지금 값과 같을 때만 바꾼다. 앞에서 읽은 옛 지시문으로 그사이 화면에서 고친 내용을 덮지 않게 한다. 여기서 본 뒤
+     * 바뀐 것은 {@link TaskService} 가 잠금 안에서 다시 견준다.
      */
     @Override
-    public TaskToolResult update(CurrentUser user, String ref, TaskToolInput changes) {
+    public TaskToolResult update(CurrentUser user, Long originExecutionId, String ref, TaskToolInput changes, boolean unattended) {
         return withTarget(user, ref, taskId -> {
             TaskDetail current = tasks.get(user, taskId);
             Task task = current.task();
+            boolean watch = task.kind() == TaskKind.WATCH;
+            if (watch && unattended) {
+                return TaskToolResult.failed("user_only", "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
+            }
+            if (watch && changes.startText() != null) {
+                return startTextOnWatch();
+            }
+            if (watch && changes.notifyPolicy() != null && notifyOf(changes.notifyPolicy()) != task.notifyPolicy()) {
+                return TaskToolResult.failed("notify_on_watch", "지켜보는 일의 알림 설정은 바꿀 수 없다. 조건이 맞으면 늘 알린다. 아무것도 바꾸지 않았다.");
+            }
+            if (changes.instruction() != null && !task.contentHash().equals(changes.baseHash())) {
+                return stale();
+            }
+            List<Long> stored = task.requestMessageIds();
+            if (!stored.containsAll(changes.dropRequestIds())) {
+                return TaskToolResult.failed("request_ids", "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");
+            }
+            List<Long> quoted = watch && changes.instruction() != null ? quoted(user, originExecutionId, changes) : List.of();
+            if (watch && changes.instruction() != null && stored.containsAll(quoted)) {
+                return unquoted("고치지");
+            }
+            List<Long> request = Stream.concat(stored.stream().filter(id -> !changes.dropRequestIds().contains(id)), quoted.stream()).distinct().toList();
+            if (watch && (request.isEmpty() || request.size() > McpTaskTools.REQUESTS_MAX)) {
+                return TaskToolResult.failed("request_ids", "저장하는 부탁은 1개부터 " + McpTaskTools.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
+                    + request.size() + "개라 고치지 않았다. 더는 맞지 않는 글만 빼고, 남는 글이 없으면 사용자의 새 글을 request_quotes 로 함께 준다.");
+            }
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
                 ? stored(task)
                 : schedule(changes.cron(), changes.fireAt(), serviceTime.zone());
-            if (changes.cron() != null || changes.fireAt() != null) {
+            if (!watch && (changes.cron() != null || changes.fireAt() != null)) {
                 Optional<TaskToolResult> tooMany = dailyLimit(schedule);
                 if (tooMany.isPresent()) {
                     return tooMany.get();
@@ -120,19 +174,25 @@ public class TaskAgentRequests implements TaskRequests {
                 task.missedPolicy(),
                 changes.notifyPolicy() == null ? task.notifyPolicy() : notifyOf(changes.notifyPolicy()),
                 task.modelTier());
-            tasks.update(user, taskId, edited, task.contentHash());
+            String baseHash = changes.instruction() == null ? task.contentHash() : changes.baseHash();
+            if (changes.startText() == null) {
+                tasks.update(user, taskId, edited, baseHash, request);
+            } else {
+                tasks.updateWithStartText(
+                    user, taskId, edited, baseHash, changes.startText().isEmpty() ? null : changes.startText());
+            }
             return done("updated", user, taskId);
         });
     }
 
 
     @Override
-    public TaskToolResult setPaused(CurrentUser user, String ref, boolean paused) {
+    public TaskToolResult setPaused(CurrentUser user, String ref, boolean paused, boolean unattended) {
         return withTarget(user, ref, taskId -> {
             if (paused) {
                 tasks.pause(user, taskId);
             } else {
-                tasks.resume(user, taskId);
+                tasks.resume(user, taskId, unattended);
             }
             return done(paused ? "paused" : "active", user, taskId);
         });
@@ -158,6 +218,55 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
+    /**
+     * 이름과 시각이 같은 지켜보기가 이미 있다. 비서가 지은 이름에 볼 곳이 빠지면 다른 곳을 보는 일일 수 있어, 그 일이 보는 것을 함께 주고 같은 부탁인지는 모델이
+     * 정하게 한다. 지시문에는 화면에서 읽은 글이 섞일 수 있어 감싼다(rule-57).
+     */
+    private TaskToolResult existingWatch(CurrentUser user, UUID taskId) {
+        Map<String, Object> body = new LinkedHashMap<>(done("exists", user, taskId).body());
+        TaskDetail found = tasks.get(user, taskId);
+        body.put("instruction", ExternalData.wrap(found.task().instruction()));
+        body.put("message", stoppedNote(found) + "이름과 시각이 같은 지켜보기가 이미 있어 새로 만들지 않았다. instruction 의 볼 곳이나 조건이 이번 부탁과 다르면 이 지켜보기는 이번 부탁을 보지 않는다. "
+            + "그때는 걸려 있다고 답하지 않고, title 에 볼 곳이나 날짜처럼 다른 점을 넣어 다시 만든다.");
+        return TaskToolResult.ok(body);
+    }
+
+
+    /** 멈춘 지켜보기는 있어도 확인이 돌지 않는다. 사이트가 막아 멈춘 일은 사용자가 그 일을 짚을 때만 켠다(condition-watch 스펙 DECISION7). */
+    private static String stoppedNote(TaskDetail found) {
+        if (found.task().state() != TaskState.PAUSED) {
+            return "";
+        }
+        return "이 지켜보기는 멈춰 있어 확인이 돌지 않는다. 지켜보고 있다거나 걸려 있다고 답하지 않는다. " + (found.lastSeen() != null && found.lastSeen().blocked()
+            ? "사이트가 막아 멈췄으므로 스스로 켜지 않는다. 막혀서 멈춰 있다고 알리고, 사용자가 이 지켜보기를 짚어 다시 켜 달라고 할 때만 task_set_state 로 켠다. "
+            : "볼 곳과 조건이 이번 부탁과 같으면 task_set_state 의 active 로 다시 켜고, 멈춰 있던 것을 다시 켰다고 알린다. 켜지 못하면 돌고 있지 않다는 것과 까닭을 알린다. ");
+    }
+
+
+    /** 이 실행의 대화에서 찾은 새 인용이다. 하나라도 찾지 못하면 빈 목록이다. */
+    private List<Long> quoted(CurrentUser user, Long originExecutionId, TaskToolInput changes) {
+        return typed.quoted(user.id(), executions.findById(originExecutionId).map(AgentExecution::conversationId).orElse(null), changes.requestQuotes());
+    }
+
+
+    /** 지켜보기의 확인은 보기만 하고 할 일을 남기지 않아 시작 글이 붙을 곳이 없다. 받은 글을 말없이 버리지 않는다. */
+    private static TaskToolResult startTextOnWatch() {
+        return TaskToolResult.failed("start_text_on_watch", "지켜보는 일은 할 일을 남기지 않아 start_text 를 저장할 수 없다. 아무것도 바꾸지 않았다.");
+    }
+
+
+    /** 읽은 지문이 없거나 지금 작업과 다르다. */
+    private static TaskToolResult stale() {
+        return TaskToolResult.failed("stale", "base_hash 가 없거나 그사이 작업이 바뀌어 아무것도 고치지 않았다. 앞에서 읽은 지시문은 옛것일 수 있어 쓰지 않는다. "
+            + "task_read 로 지금 지시문을 다시 읽고 고친다.");
+    }
+
+
+    private static TaskToolResult unquoted(String action) {
+        return TaskToolResult.failed("request_quotes", "새 글을 인용한 request_quotes 가 없거나, 이 대화에서 사용자가 직접 쓴 글에 그대로 들어 있지 않아 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
+    }
+
+
     private TaskToolResult withTarget(CurrentUser user, String ref, Function<UUID, TaskToolResult> action) {
         TaskTarget found = lookup.find(user, ref);
         if (found.taskId() == null) {
@@ -166,15 +275,27 @@ public class TaskAgentRequests implements TaskRequests {
             }
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("status", "ambiguous");
-            body.put("message", "이름이 같은 작업이 여럿이라 바꾸지 않았다. 어느 작업인지 사용자에게 되묻고 그 id 로 다시 부른다.");
+            body.put("message", "이름이 같은 작업이 여럿이라 아무것도 하지 않았다. 어느 작업인지 사용자에게 되묻고 그 id 로 다시 부른다.");
             body.put("candidates", found.candidates());
             return new TaskToolResult(true, body);
         }
         try {
             return action.apply(found.taskId());
         } catch (ApiException ex) {
-            return failure(ex);
+            return failure(user, ex);
         }
+    }
+
+
+    /** 이미 있는 작업에는 받은 시작 글을 저장하지 않는다. 저장한 글과 다르면 고치는 길을 알려 모델이 저장했다고 말하지 않게 한다. */
+    private TaskToolResult exists(CurrentUser user, UUID taskId, String startText) {
+        TaskToolResult found = done("exists", user, taskId);
+        if (startText == null || startText.equals(tasks.get(user, taskId).task().startText())) {
+            return found;
+        }
+        Map<String, Object> body = new LinkedHashMap<>(found.body());
+        body.put("message", START_TEXT_NOT_SAVED);
+        return TaskToolResult.ok(body);
     }
 
 
@@ -245,10 +366,15 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     /** 화면이 내는 오류를 도구의 까닭으로 바꾼다. 모르는 오류는 그대로 내 도구가 일시 장애로 답한다. */
-    private static TaskToolResult failure(ApiException ex) {
+    private TaskToolResult failure(CurrentUser user, ApiException ex) {
         return switch (ex.code()) {
+            case TASK_DAILY_LIMIT_REACHED -> new TaskToolResult(true, lookup.dailyRoom(user,
+                "켜진 되풀이 작업과 합쳐 하루 발화 한도를 넘어 하지 않았다. 남은 횟수 안이면 간격을 넓혀 다시 부르고 넓힌 간격을 알린다. "
+                    + "남은 횟수로 볼 수 없으면 watches 를 보이고 무엇을 멈출지 사용자에게 묻는다. 스스로 골라 멈추지 않는다."));
+            case TASK_WATCH_BLOCKED -> TaskToolResult.failed("site_blocked",
+                "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.");
             case TASK_NOT_FOUND -> TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 확인한다.");
-            case TASK_STALE -> TaskToolResult.failed("stale", "그사이 작업이 바뀌어 고치지 않았다. task_list 로 다시 확인하고 부른다.");
+            case TASK_STALE -> stale();
             case TASK_LIMIT_REACHED -> TaskToolResult.failed("task_limit",
                 "예약 작업이 이미 상한만큼 있어 만들지 않았다. /tasks 에서 쓰지 않는 작업을 지우라고 안내한다.");
             case TASK_SCHEDULE_INVALID -> TaskToolResult.failed("invalid_schedule",

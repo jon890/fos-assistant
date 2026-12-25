@@ -11,6 +11,9 @@ import urllib.error
 import uuid
 
 PROTOCOL = "approval-claim-v2"
+# 지원 확인 하나의 제한이다. Control Plane 이 답하려고 이 대시보드의 카탈로그를 다시 읽는다.
+# 준비 안의 확인은 준비 도구의 한도에서 빠진다. 앞뒤의 상태 조회가 길어지면 Control Plane 의 준비 기한(22초)이 카드를 막는다.
+GUARD_SUPPORT_TIMEOUT_SECONDS = 3
 EXECUTION_ENV = frozenset({"FOS_APPROVAL_TICKET", "FOS_APPROVAL_ARGS_JSON", "FOS_APPROVAL_CLAIM_URL", "FOS_APPROVAL_RESUME_JSON"})
 GUARD_KEYS = {"v", "protocol", "bindingId", "connectionId", "connectionUpdatedAt", "manifestSha256"}
 RESERVED = set("orderId symbol market currency side quantity orderAmount price orderType timeInForce status "
@@ -257,8 +260,8 @@ def _guard_support(profile, manifest, entry):
         body = {**expected, "profile": profile, "connectorId": manifest["id"]}
         request = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
                                          headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json"})
-        # 한 요청, 1초 제한, redirect·재시도 없음. nonce와 성공 원문은 호출 스택에서만 산다.
-        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=1) as response:
+        # 한 요청, 3초 제한, redirect·재시도 없음. nonce와 성공 원문은 호출 스택에서만 산다.
+        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=GUARD_SUPPORT_TIMEOUT_SECONDS) as response:
             raw = response.read(4097)
             if response.status != 200 or len(raw) > 4096:
                 return result

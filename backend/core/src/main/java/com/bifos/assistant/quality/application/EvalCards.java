@@ -26,6 +26,7 @@ import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.function.Predicate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -148,6 +149,12 @@ class EvalCards {
     }
 
 
+    /** 열린 질문 카드에 든 질문의 수다. 한 카드에 여러 질문이 있으면 모두 센다. */
+    int openQuestionCount(CurrentUser user, Long conversationId) {
+        return openQuestions(user, conversationId).stream().mapToInt(open -> open.card().questions().size()).sum();
+    }
+
+
     /**
      * 확인할 값이 있으면 열린 질문 카드와 그 질문이 하나인 경우만 받는다. 답은 카드에 실제로 있는 선택지여야 한다. 통과하면 null, 아니면 어느 조건에서 어긋났는지와 카드에
      * 실제로 보인 값을 적은 실패 문구다. 문구 앞에 몇 번째 차례인지 붙인다. 다음 실패에서 대화를 열지 않고도 원인을 나눌 수 있게 한다.
@@ -197,8 +204,20 @@ class EvalCards {
 
     /** 한 문서를 여러 번 고쳐도 평가에서 한 주제로 센다. */
     long savedTopicCount(CurrentUser user, Long conversationId) {
+        return savedTopicCount(user, conversationId, row -> true);
+    }
+
+
+    /** 그 실행들이 남긴 저장만 센다. */
+    long savedTopicCount(CurrentUser user, Long conversationId, Set<Long> executions) {
+        return savedTopicCount(user, conversationId, row -> executions.contains(row.executionId()));
+    }
+
+
+    private long savedTopicCount(CurrentUser user, Long conversationId, Predicate<MemoryCapture> counted) {
         return captures.capturesOf(user, conversationId).stream()
             .map(CapturedMemory::capture)
+            .filter(counted)
             .filter(row -> row.kind() == MemoryCaptureKind.CREATED || row.kind() == MemoryCaptureKind.UPDATED)
             .map(MemoryCapture::memoryId)
             .distinct()

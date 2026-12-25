@@ -1,8 +1,40 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 43.1.0
+  version: 51.3.0
   description: |
+    51.3.0 은 모델 단계 목록에 오늘 공용 사용량의 남은 비율과 상태, 다시 채워지는 시각(`sharedQuota`)을 더한다. 금액은 담지 않는다.
+    51.2.0 은 로그인 카드 응답에 이 로그인의 값을 저장하는지(저장함, 저장하지 않음, 아직 모름)와 저장하지 않은 까닭, 전에 저장한 값을 넣지 않았는지를 담은 선택 칸 `valueSaving` 을 더한다. 같은 응답의 `saved` 는 거부를 만난 값을 이미 저장했다는 뜻에서 카드가 닫힐 때 확인 안 됨으로 저장한다는 뜻으로 바뀐다.
+    51.1.0 은 관리자 연결 목록의 줄에 첫 설치가 실패해 멈췄는지(`installStalled`)와 서버가 스스로 이어 가며 준비하는 중인지(`preparing`)를 더한다. 연결 응답과 에이전트의 연결 목록, 관리자 목록에서 기본 비서의 첫 설치가 실패했지만 서버가 다시 할 예정인 바인딩은 `preparing` 이 참이고 `installStalled` 와 `applyFailed` 가 거짓이다. 세 번 실패해 멈추면 뒤집힌다.
+    51.0.0 은 계획은 로그인을 먼저 확인하지 않고 바로 시작한다. `WorkPlanState` 에서 `STARTING` 이 없어지고, 계획 시작 API 는 대화가 바쁘거나 배포 중이라는 이유로 거절하지 않는다. 로그인은 시작한 하위 작업의 카드에서 받는다.
+    50.2.0 은 보내기와 대기 메시지 요청에 카드 단추가 만든 이어 가기 글(`card`)이 온 카드의 실행 번호를 담는 선택 칸 `originExecutionId` 를 더한다. 이어 간 답을 새 부탁이 아니라 그 카드의 일로 보는 데만 쓴다.
+    50.1.0 은 로그인 카드의 간편 로그인 제공자에 선택 칸 `confirmSite` 를 더한다. 열린 화면의 도메인이 고른 단추의 서비스인지 서버가 확인하지 못했음을 알린다.
+    50.0.0 은 연결마다 전문 에이전트를 만드는 `POST /api/v1/connections/{connectorId}/specialist` 를 없애고, 연결 응답의 `autoSpecialist` 를 붙였는지(`status`)와 붙이지 못한 까닭(`reason`)만 담는 `attachment` 로 바꾼다. 붙일 일이 없었으면 null 이다. 카탈로그 응답의 `singleBinding` 도 쓰는 화면이 없어 뺀다.
+    49.2.0 은 연결의 바인딩과 에이전트의 연결 목록에 서버가 스스로 이어 가며 준비하는 중인지(`preparing`)를 더한다.
+    49.1.0 은 관리자가 정하는 그룹 기본에 범주를 더해, 그룹 단계 조회가 `groupDefaultCategory` 를 내고 저장 요청이 `defaultCategory` 를 받는다.
+    49.0.0 은 예약 작업 목록이 하루 합계를 함께 주는 객체로 바뀌고, 조건 지켜보기의 종류와 마지막 확인, 이어서 하기 경로, 결과 메시지 알림 대상이 생겼다. 처음 부탁이 지워졌으면 이어서 하기가 `REQUEST_GONE` 으로 답하고, 지켜보는 일의 지시문을 바꾸는 요청은 `TASK_WATCH_INSTRUCTION_LOCKED` 로 거절한다. 메시지 보내기, 대기 메시지, 스킬 맡기기 요청과 메시지 조각이 단추가 대신 넣은 글의 표시 `button` 을 더 받고 준다.
+    48.1.0 은 알림 응답에 그 알림이 받는 사람의 조용한 시간에 생겼는지 알리는 `createdInQuietHours` 를 더한다. 만들 때의 설정으로 적어 두므로 뒤에 조용한 시간을 바꿔도 달라지지 않는다.
+    48.0.1 은 넘기기 카드의 `reopened` 가 다시 연 주문서에도 참으로 온다. 같은 일에서 앞서 닫은 결제가 있으면 `note` 는 그 결제의 상품 이름과 닫은 방식을 알린다.
+    48.0.0 은 로그인 카드의 "로그인을 마쳤어요" 뒤 화면을 새로 판단해도 로그인됐는지 알 수 없을 때의 오류 코드 `BROWSER_LOGIN_UNCONFIRMED`(409)를 더하고, 그 카드를 사람이 그대로 이어 가게 하는 닫기 값 `DONE_UNCONFIRMED` 를 더한다.
+    47.7.0 은 화면에 보인 비서 제안 카드의 번호를 적는 `POST /api/v1/task-catalog/suggestions/shown` 을 더한다. 제안을 그날 목록에서만 빼고 빼 달라고 했다고 적는 `POST /api/v1/task-catalog/suggestions/{id}/exclude` 를 더한다.
+    47.6.0 은 연결 카드 응답에 예시 제목(`examples`), 실행 방식(`actionSummary`), 값의 사본이 에이전트 설정에 남는지(`secretCopied`)를, 연결 응답에 `secretCopied` 를 더한다.
+    47.5.0 은 할 일의 "지금 하기" `POST /api/v1/follow-ups/{id}/start` 와 할 일 응답의 `startText` 칸을 더하고, 그 단추로 보낸 글의 출처 `ResumeRef` 에 할 일 id 를 담는 선택 칸 `followUp` 을 더한다.
+    47.4.0 은 구매 승인 카드의 상태 `PurchaseApprovalStatus` 에 `WAITING` 을 더한다. 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 카드이고, 그만두기(`STOP`)만 받는다.
+    47.3.0 은 간편인증 카드 상태의 `notice` 에 `unsure` 를 더한다. 인증 요청의 응답을 잃어 요청이 갔는지 모른다는 뜻이고, 승인 기다림부터 끝까지 남는다.
+    47.2.0 은 마지막 선택 카드의 결제 조건에 선택 칸 `combinations` 를 더한다. 카드와 포인트 조합마다 읽은 할인과 주문 합계, 함께 쓸 수 없는 까닭을 알리고, 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡기기 전의 `orderTotalKrw` 는 카드 할인과 포인트를 쓰지 않은 합계이고 `chargeKrw` 는 그 조합의 합계를 읽었을 때만 온다. 미리 고르려던 포인트를 함께 쓸 수 없어 비웠으면 결제 조건의 선택 칸 `refusedPointsKrw` 가 그 금액을 알린다. 사람이 맡긴 카드에는 선택 칸 `committed` 가 와서, 카드가 닫히거나 시간이 지나도 두 금액이 확정한 값임을 알린다.
+    47.1.1 은 연결 응답의 `autoSpecialist` 는 기본 비서나 독립 기능의 에이전트에 저절로 붙인 결과이고, 읽기 응답에도 다시 붙이기를 멈춘 연결이면 `FAILED` 와 까닭을 담는다. 사용자가 직접 뗀 독립 기능의 연결은 `SKIPPED` 와 `DETACHED_BY_OWNER` 를 담는다.
+    47.1.0 은 로그인 카드 응답에 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인(refusedSite)을 선택 항목으로 추가한다.
+    47.0.0 은 웹이 부르지 않는 경로를 없앴다. 브라우저를 만들고 켜고 끄는 `POST /api/v1/browser`, `/api/v1/browser/start`, `/api/v1/browser/stop` 이 없고, `GET /api/v1/browser/screen` 은 시작 주소 `url` 을 받지 않는다. 브라우저는 비서가 쓸 때와 화면을 열 때 서버가 켠다.
+    46.0.0 은 로그인 카드 상태의 notice 에서 같은 사이트의 다른 로그인 카드를 기다리던 값 elsewhere 를 지운다.
+    45.1.0 은 관리자의 사람 목록에 오늘 공용 사용량과 하루 한도(`dailyQuota`)를 더하고 한도를 바꾸는 경로를 만든다. 관리자 모델 목록에는 가격을 모르는 모델(`unpricedModels`)을 더한다.
+    45.0.0 은 부르는 곳이 없던 도구 전체 저장 `PUT /api/v1/agents/{code}/tools` 를 없앤다. 화면은 도구 하나만 바꾸는 `PUT /api/v1/agents/{code}/tools/{name}/enabled` 를 쓰고, 관리자 경로는 그대로다.
+    44.5.0 은 관리자 공용 제안에 비서가 화면에서 직접 확인하지 않은 내용(사용자가 말로 알려 준 것 등)이 들어 있는지 알리는 `includesHeard` 를 더한다.
+    44.4.0 은 연결 상태 응답(`ConnectionView`)에 `lastUsedAt` 을 더한다. 비서가 그 연결의 도구를 마지막으로 성공해 쓴 시각이고, 쓴 적이 없으면 `null` 이다.
+    44.3.0 은 `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 이 화면을 넘긴 카드의 번호 `handoffId` 를 받는다. 주면 그 카드가 가리키는 브라우저만 열고 입력한다. 남의 카드, 닫힌 카드, 다른 카드로 연 화면은 `BROWSER_SCREEN_CLOSED` 다.
+    44.2.0 은 로그인 카드 응답에 낸 값을 사이트에 넣지 않은 까닭(refusedReason)을 선택 항목으로 추가한다.
+    44.1.1 은 첨부 원본 조회(`/internal/hermes/attachment-inspect`)의 200 응답 설명에, 바이트 한도를 넘는 JPEG 와 PNG 결과는 화소를 그대로 둔 JPEG 로 압축해 돌려준다고 적는다.
+    44.1.0 은 내 정보 응답에 고른 테마 팩 이름 `themePack` 을 더하고, 요청자의 팩을 저장하는 `PUT /api/v1/me/theme-pack` 을 더한다.
+    44.0.0 은 작업 지식 목록이 사이트별 overlay 줄과 내 검토 전 제안, 주제 요령을 나눠 내고 overlay 수정은 `lines` 를 받으며, 공용으로 제안하는 경로와 합치기를 없애고 제안을 거두는 `DELETE /api/v1/task-knowledge/proposals/{id}` 와 관리자 제안의 `sectionChanged` 를 더하며, 공용 정리 까닭에서 더 내지 않는 `OVERLAP` 을 뺀다.
     43.1.0 은 일 카드 응답에 `orderExecutionId` 를 더한다. `/` 스킬로 맡겨 답이 없는 카드를 다른 답의 카드와 만든 순서로 놓는 값이다.
     43.0.0 은 오래 열어 둔 화면이 새 값을 덮지 않게, 예약 작업 고치기는 `baseHash`, 기억 고치기는 `expectedRevision` 을 필수로 받고, 대화의 기억 기록 응답에 돌려보낼 버전 번호 `revision` 을 싣고, 도구 하나만 켜고 끄는 `PUT …/tools/{name}/enabled` 두 경로를 더한다.
     42.3.0 은 보내기와 대기 메시지 요청에 사용자가 「고칠게요」 를 누른 계획을 가리키는 선택 칸 `planWorkId` 를 더합니다.
@@ -239,6 +271,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1done'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1method'
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1reopen'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1retry'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
@@ -311,10 +345,14 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
   /api/v1/task-catalog/suggestions/prepare:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
+  /api/v1/task-catalog/suggestions/shown:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1shown'
   /api/v1/task-catalog/suggestions/{id}/start:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
   /api/v1/task-catalog/suggestions/{id}/hide:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
+  /api/v1/task-catalog/suggestions/{id}/exclude:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1exclude'
   /api/v1/task-catalog/suggestions/{id}/restore:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
   /api/v1/agents:
@@ -367,8 +405,6 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1files~1{path}'
   /api/v1/connections/oauth/complete:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1oauth~1complete'
-  /api/v1/connections/{connectorId}/specialist:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{connectorId}~1specialist'
   /api/v1/connections/{id}:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}'
   /api/v1/connections/{id}/check:
@@ -419,10 +455,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
-  /api/v1/browser/start:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1start'
-  /api/v1/browser/stop:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1stop'
   /api/v1/browser/takeover:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:
@@ -455,8 +487,8 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1review'
   /api/v1/task-knowledge/{id}/revisions:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
-  /api/v1/task-knowledge/{id}/propose:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1propose'
+  /api/v1/task-knowledge/proposals/{id}:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1proposals~1{id}'
   /api/v1/memory-documents:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents'
   /api/v1/memory-documents/{id}:
@@ -499,6 +531,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
   /api/v1/follow-ups/{id}/resume-payment:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
+  /api/v1/follow-ups/{id}/start:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
   /api/v1/follow-ups/{id}/done:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:
@@ -513,6 +547,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1pause'
   /api/v1/tasks/{taskId}/resume:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1resume'
+  /api/v1/tasks/watch-results/{messageId}/resume:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1watch-results~1{messageId}~1resume'
   /api/v1/tasks/{taskId}/runs:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1runs'
   /api/v1/admin/agent-tokens:
@@ -567,6 +603,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people'
   /api/v1/admin/people/{id}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}'
+  /api/v1/admin/people/{id}/daily-quota:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1daily-quota'
   /api/v1/admin/people/{id}/purge-preview:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-preview'
   /api/v1/admin/people/{id}/purge-schedule:
@@ -681,6 +719,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+  /api/v1/me/theme-pack:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:
     $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:

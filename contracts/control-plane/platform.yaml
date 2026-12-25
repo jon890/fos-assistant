@@ -160,6 +160,32 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/me/profile/{field}/confirm
+  /api/v1/me/theme-pack:
+    put:
+      tags:
+      - platform
+      operationId: chooseThemePack
+      description: 요청자가 고른 테마 팩의 이름을 저장하고 저장된 이름을 낸다. onlyIfUnset 이 참이면 고른 적이 없을 때만 저장하고, 이미 골랐으면 저장돼 있던 이름을 낸다. 서버는 이름의 꼴만 확인하고 목록에 있는지는 보지 않는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThemePackRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThemePackView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/me/theme-pack
   /api/v1/notifications:
     get:
       tags:
@@ -577,10 +603,11 @@ components:
       - AI_SUBSCRIPTION
       - ADMIN_MODELS
       - EXECUTION
+      - RESULT_MESSAGE
       - null
     NotificationView:
       type: object
-      required: [id, kind, title, body, targetType, targetId, createdAt, readAt]
+      required: [id, kind, title, body, targetType, targetId, createdAt, createdInQuietHours, readAt]
       properties:
         id:
           type: string
@@ -596,10 +623,13 @@ components:
         targetId:
           type: string
           nullable: true
-          description: 대화와 작업은 공개 식별자, 실행 기록은 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
+          description: 대화와 작업은 공개 식별자, 실행 기록과 결과 메시지는 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
         createdAt:
           type: string
           format: date-time
+        createdInQuietHours:
+          type: boolean
+          description: 알림이 생긴 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가. 뒤에 조용한 시간을 바꿔도 달라지지 않는다
         readAt:
           type: string
           format: date-time
@@ -838,7 +868,7 @@ components:
           $ref: '#/components/schemas/OnboardingStepResult'
     MeView:
       type: object
-      required: [id, email, displayName, role]
+      required: [id, email, displayName, role, themePack]
       properties:
         id:
           type: integer
@@ -849,6 +879,26 @@ components:
           type: string
         role:
           $ref: '#/components/schemas/UserRole'
+        themePack:
+          type: string
+          nullable: true
+          description: 고른 테마 팩의 이름이다. 고른 적이 없으면 null 이다
+    ThemePackRequest:
+      type: object
+      required: [themePack]
+      properties:
+        themePack:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+        onlyIfUnset:
+          type: boolean
+          description: 참이면 고른 적이 없을 때만 저장한다. 없으면 거짓이다
+    ThemePackView:
+      type: object
+      required: [themePack]
+      properties:
+        themePack:
+          type: string
     UnregisterCurrentRequest:
       type: object
       properties:

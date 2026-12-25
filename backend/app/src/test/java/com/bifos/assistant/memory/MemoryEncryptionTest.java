@@ -33,7 +33,6 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import java.time.Instant;
@@ -41,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -114,10 +114,13 @@ class MemoryEncryptionTest {
     PlatformTransactionManager transactionManager;
 
 
+    /** 끝난 뒤에도 비운다. 남긴 그룹 기억은 같은 그룹의 다른 검사가 읽는다. */
     @BeforeEach
+    @AfterEach
     void clean() {
         revisionRepository.deleteAll();
         repository.deleteAll();
+        jdbc.update("DELETE FROM user_data_key WHERE user_id = 4242");
     }
 
 
@@ -356,20 +359,6 @@ class MemoryEncryptionTest {
 
 
     @Test
-    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("제안 중복 키는 평문의 SHA-256 이 아니라 주인 key 의 HMAC 이고 같은 글이면 같은 값이며 다른 사용자면 다르다")
-    void proposalDedupKeyIsOwnerHmac() {
-        Memory proposed = memories.proposeUser(ADMIN, TITLE, FIRST, 1L);
-        String stored = jdbc.queryForObject("SELECT proposal_dedup_key FROM memory WHERE id = ?", String.class, proposed.id());
-
-        assertThat(stored).hasSize(64).isNotEqualTo(Sha256.hex(ADMIN.id() + "\u0000" + TITLE + "\u0000" + FIRST));
-        assertThat(texts.proposalDedupKey(ADMIN.id(), TITLE, FIRST)).isEqualTo(stored);
-        assertThat(memories.proposeUser(ADMIN, TITLE, FIRST, 2L).id()).as("같은 글의 제안은 다시 만들지 않는다").isEqualTo(proposed.id());
-        assertThat(texts.proposalDedupKey(ADMIN.id() + 1, TITLE, FIRST)).isNotEqualTo(stored);
-    }
-
-
-    @Test
     @DisplayName("요약은 제목과 본문처럼 데이터 key 의 암호문으로 남고 다시 읽으면 원래 글이며 고치면 물러난 revision 에도 이전 요약이 암호문으로 남는다")
     void summaryIsSealedAndKeptInRevision() {
         Memory saved = insertWithSummary();
@@ -421,7 +410,7 @@ class MemoryEncryptionTest {
     /** 요약을 가진 개인 기억을 넣는다. 암호문은 넣은 뒤 같은 트랜잭션에서 적으므로 트랜잭션 안에서 넣는다. */
     private Memory insertWithSummary() {
         return new TransactionTemplate(transactionManager).execute(status -> texts.insert(Memory.remembered(
-            ADMIN.id(), TITLE, FIRST, MemoryPlacement.core(MemoryRetrieval.SEARCH), null, null,
+            ADMIN.id(), TITLE, FIRST, MemoryPlacement.core(MemoryRetrieval.SEARCH), null,
             Instant.parse("2026-11-20T00:00:00Z")).fillSummary(SUMMARY)));
     }
 

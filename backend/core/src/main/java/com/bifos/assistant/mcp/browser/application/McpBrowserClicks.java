@@ -129,6 +129,7 @@ public class McpBrowserClicks {
                 }
                 if (root == null && seen.read().authenticationRequired()) {
                     // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
+                    toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
                     return McpBrowserActPlan.identityRequired();
                 }
                 // 누르기 직전의 화면을 작업 주소로 기억한다. 누른 뒤 로그인 화면으로 넘어가도 로그인이 끝나면 이 화면으로 돌아간다
@@ -143,7 +144,7 @@ public class McpBrowserClicks {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
                 return replies.unavailable();
             }
-            return replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED));
+            return replies.humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_CLICKED));
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             if (CdpFailure.crashed(ex)) {
@@ -170,7 +171,7 @@ public class McpBrowserClicks {
                 runFrames.record(caller.browserKey(), caller.originExecution().treeRootId(), tabId, click.site());
             }
         }
-        if (click.dialogs().open() != null && click.status() != PageClick.Status.TAKEN_OVER) {
+        if (click.dialogs().open() != null && !click.status().taken()) {
             return replies.dialogOpen(click.dialogs(), click.acted());
         }
         String status = click.status().name().toLowerCase(Locale.ROOT);
@@ -192,7 +193,8 @@ public class McpBrowserClicks {
             case COVERED -> McpBrowserActPlan.covered(resources, Map.of("site", click.site()), purchase.shown(caller, click.cover()), click.dialogs(), root != null);
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
             case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()), click.dialogs());
-            case TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED)),
+            case TAKEN_BEFORE, TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(caller,
+                click.status() == PageClick.Status.TAKEN_BEFORE ? resources.text(BrowserToolText.DONE_NOT_CLICKED) : BrowserToolAccess.UNSURE),
                 click.dialogs().closedOnly());
         };
     }

@@ -11,6 +11,8 @@ import {
   FakeToss,
   accountNo,
   credentials,
+  record,
+  records,
   emptyHoldings,
   stockInfo,
   sampleOrder,
@@ -34,7 +36,9 @@ test("manifest와 env는 양의 int64 경계가 같고 모델의 URL/계좌/toke
     readFileSync(`${import.meta.dir}/../assistant.json`, "utf8"),
   );
   const pattern = new RegExp(
-    manifest.fields.find((field: any) => field.key === "account").pattern,
+    (manifest.fields as Array<{ key: string; pattern: string }>).find(
+      (field) => field.key === "account",
+    )!.pattern,
   );
   for (const value of [
     "1",
@@ -127,7 +131,10 @@ test("동명 비schema 필드와 문자열의 가짜 숫자는 변환하지 않�
   expect(parsed).toHaveProperty("accountSeq", 9);
   const native = JSON.parse;
   try {
-    JSON.parse = ((raw: string, reviver: any) =>
+    JSON.parse = ((
+      raw: string,
+      reviver: NonNullable<Parameters<typeof JSON.parse>[1]>,
+    ) =>
       native(raw, function (key, value) {
         return reviver.call(this, key, value);
       })) as typeof JSON.parse;
@@ -281,8 +288,8 @@ test("200개와 긴 symbol, 공식 result의 boolean/null/decimal을 보존한�
         expect(body.result).toEqual({ prices: [price], stocks: [stock] });
         expect(body.metadata).toEqual({ prices: {}, stocks: {} });
         expect(result.structuredContent).toEqual(body);
-        expect((body.quotes as any)[0].name).toBe("가".repeat(100));
-        expect((body.quotes as any)[0].last_price).toBe(price.lastPrice);
+        expect(records(body.quotes)[0]!.name).toBe("가".repeat(100));
+        expect(records(body.quotes)[0]!.last_price).toBe(price.lastPrice);
         expect(fake.seen("GET")).toHaveLength(2);
         await expectFailure(client, "TOSSINVEST_INVALID_INPUT", "get_quotes", {
           symbols: `${symbols},ONE_MORE`,
@@ -329,7 +336,7 @@ test("CLOSED 두 페이지와 긴 cursor/id, OPEN 121행, timeInForce와 긴 기
         });
         expect(first.body.nextCursor).toBe(cursor);
         expect(first.body.hasNext).toBe(true);
-        expect((first.body.orders as any)[0]).toMatchObject({
+        expect(records(first.body.orders)[0]).toMatchObject({
           order_id: order.orderId,
           time_in_force: "OPG",
           quantity: order.quantity,
@@ -353,7 +360,7 @@ test("CLOSED 두 페이지와 긴 cursor/id, OPEN 121행, timeInForce와 긴 기
           limit: 100,
         });
         expect(open.body.orders).toHaveLength(121);
-        expect((open.body.result as any).orders).toHaveLength(121);
+        expect(record(open.body.result).orders).toHaveLength(121);
         expect(open.body.has_more).toBe(false);
         await expectFailure(client, "TOSSINVEST_INVALID_INPUT", "list_orders", {
           status: "CLOSED",

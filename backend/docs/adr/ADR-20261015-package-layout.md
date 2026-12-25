@@ -36,10 +36,10 @@
 
 | 기능 | 하위 기능(아래에서 위로) |
 | --- | --- |
-| `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `photo`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
+| `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `search`, `contentdraft`, `reply`, `photo`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
 | `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `workloop`, `plan`, `browserlock`, `payment` |
 | `proactive` | `check`, `seed`, `organize` |
-| `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary` |
+| `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary`, `quota` |
 | `skill` | `usage`, `library`, `upload` |
 
 하위 기능이 맡는 일은 아래와 같다.
@@ -51,6 +51,7 @@
 | `chat.modelchoice` | 모델과 effort 선택, 모델 단계, 숨김 |
 | `chat.attachment` | 사진 첨부의 저장과 검사, 원본 조회, 첨부 관찰 |
 | `chat.artifact` | 에이전트가 만든 결과물 파일 |
+| `chat.search` | 지난 대화에서 낱말이나 기간으로 줄을 찾고 앞뒤를 읽기. 읽기만 한다 |
 | `chat.contentdraft` | 원고 초안과 snapshot |
 | `chat.reply` | 답장으로 집은 메시지와 그림의 검사, 실행 입력의 「사용자가 집은 메시지」 구역(2026-11-21 대화 답장 PR1 에서 더함. `chat.turn.application` 이 클래스 상한에 닿아 있었다) |
 | `chat.photo` | 비서 답의 결과 항목 사진을 받아 메모리에 잠시 두고 전하기(2026-12-16 결과 항목 사진에서 더함) |
@@ -73,7 +74,7 @@
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn. 카드 조회와 넘기기는 `connector.handoff` 를 쓴다 |
 | `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 가져간 일의 넘기기 적기, 돌려주기 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
 | `connector.payment` | 결제 넘기기의 결제 묶음 상태와 전이, 화면 판단, 주문 대조, 다시 누르기와 확정 단추의 지금 구현, 시간 제한과 기동 정리. 승인, 주문서, 넘기기를 쓰므로 맨 위에 두고, 그 아래 하위 기능은 `connector.approval.application.port` 의 포트로 묶음 전이를 부른다(2026-12-13 결제 넘기기 PR1 에서 더함, [결제 넘기기 설계](../../../docs/features/connectors/payment-handoff/design.md)) |
-| `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
+| `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고 |
 | `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
 | `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. [ADR-20261204 / memory-job-runs](../../../docs/adr/ADR-20261204-memory-job-runs.md)) |
 | `usage.pricing` | 가격표와 비용 환산 |
@@ -82,6 +83,7 @@
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |
 | `usage.tree` | 실행 트리와 루트 실행 목록, 앞 실행에서 물려받는 값 |
 | `usage.summary` | 월 합계와 축별 집계 |
+| `usage.quota` | 공용 계정의 오늘 금액과 사용자마다의 하루 한도 |
 | `skill.usage` | 스킬 호출 이력과 집계 |
 | `skill.library` | 올린 스킬의 읽기와 쓰기, 버전 디렉터리, Hermes 에 게시 |
 | `skill.upload` | 스킬 zip 묶음의 받기와 검사, 미리보기 |

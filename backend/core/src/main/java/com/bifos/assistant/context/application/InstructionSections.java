@@ -88,8 +88,10 @@ final class InstructionSections {
         put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null, ANSWER_QUALITY);
         put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null, List.of("answer-hard"));
         put(sections, InstructionSectionKey.REPORTED_PROBLEM, ReportedProblemInstructions.SECTION, conversation, null, List.of());
+        put(sections, InstructionSectionKey.CONNECTED_FACTS, ConnectedFactsInstructions.SECTION, conversation, null, List.of("connected-facts"));
         put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
         put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
+        put(sections, InstructionSectionKey.CALENDAR, CalendarInstructions.SECTION, remembering, null, List.of());
         put(sections, InstructionSectionKey.NEXT_STEP_HABIT, MemoryInstructions.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
         put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null, List.of());
         put(sections, InstructionSectionKey.TASK_KNOWLEDGE, TaskKnowledgeInstructions.SECTION, ALL, null, List.of("task-knowledge", "browser-playbook"));

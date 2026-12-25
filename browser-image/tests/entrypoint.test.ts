@@ -15,13 +15,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { type AddressInfo, connect } from "node:net";
 import type { Readable } from "node:stream";
 import test, { type TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import {
+  CDP_FAILED,
+  CDP_POLL_MS,
+  CDP_TIMEOUT_MS,
   type Child,
   DISPLAY_FAILED,
-  type NamedChild,
   RENDERER_PROCESS_LIMIT,
   type EntrypointHost,
   SCREEN_HEIGHT,
@@ -31,12 +36,15 @@ import {
   WINDOW_SIZE,
   chromiumCommand,
   clearSingletons,
+  closeChromium,
   holdProfile,
   KOREAN_LANGUAGES,
+  listening,
   preferKorean,
   main,
   readServiceKey,
   stopChildren,
+  stopChromium,
   waitDisplay,
   wrapChild,
   xvfbCommand,
@@ -263,6 +271,12 @@ class FakeChild implements Child {
     this.end(-15);
   }
 
+  /** 닫기 요청을 받아 스스로 끝난다. */
+  close(): void {
+    this.log.push(this.name);
+    this.end(0);
+  }
+
   kill(): void {
     this.end(-9);
   }
@@ -316,6 +330,12 @@ interface RunOptions {
   stopAfterServices?: number;
   profile?: string;
   beforeChromium?: () => void;
+  /** Chromium 대역이 CDP 포트를 열기까지 확인하는 횟수다. 주지 않으면 바로 연다. */
+  cdpOpensAfter?: number;
+  /** 포트가 열리면 제한 시간을 넘긴 뒤 종료 신호를 보낸다. */
+  stopAfterCdpOpens?: boolean;
+  /** Chromium 대역이 닫기 요청에 답하는지다. */
+  closeAnswered?: boolean;
 }
 
 async function runMain(t: TestContext, options: RunOptions = {}) {
@@ -335,6 +355,10 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
     child: FakeChild;
   }[] = [];
   const sleeps: number[] = [];
+  const closePorts: number[] = [];
+  const cdpPorts: number[] = [];
+  let slept = 0;
+  let chromium: FakeChild | undefined;
   let stop = () => {};
   const host: Omit<EntrypointHost, "holdProfile"> = {
     env: {
@@ -350,7 +374,13 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
       started.push({ command, ...spawnOptions });
       assert.equal(command[0], "chromium");
       options.beforeChromium?.();
-      return new FakeChild("chromium", stopped, chromiumExit);
+      return (chromium = new FakeChild("chromium", stopped, chromiumExit));
+    },
+    closeChromium: async (cdpPort) => {
+      closePorts.push(cdpPort);
+      if (options.closeAnswered === false) return false;
+      chromium?.close();
+      return true;
     },
     spawnService: (command, spawnOptions, key) => {
       const index = services.length;
@@ -368,10 +398,24 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
       return child;
     },
     serviceHealthy: async () => options.healthy?.(services.length - 1) ?? true,
-    now: () => options.clock?.(services.length) ?? 0,
-    // 살아 있음 확인 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
+    listening: (cdpPort) => {
+      const open = cdpPorts.push(cdpPort) > (options.cdpOpensAfter ?? 0);
+      if (open && options.stopAfterCdpOpens) {
+        // 포트가 열린 뒤에 제한 시간이 지나도 도는지 보려고, 시각을 넘기고 다른 일이 돌 차례를 준 다음 멈춘다
+        slept += CDP_TIMEOUT_MS * 2;
+        void (async () => {
+          for (let turn = 0; turn < 20; turn++)
+            await new Promise((resolve) => setImmediate(resolve));
+          stop();
+        })();
+      }
+      return open;
+    },
+    now: () => options.clock?.(services.length) ?? slept,
+    // 살아 있음 확인과 CDP 포트 확인의 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
     sleep: (ms) => {
-      if (ms !== 2_000) sleeps.push(ms);
+      if (ms === CDP_POLL_MS) slept += ms;
+      else if (ms !== 2_000) sleeps.push(ms);
       return new Promise((resolve) => setImmediate(resolve));
     },
     onStopSignal: (handler) => {
@@ -380,7 +424,18 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
   };
   const stderr = captureStderr(t);
   const code = await callMain(t, host);
-  return { code, started, stopped, stderr, services, sleeps, profile };
+  return {
+    code,
+    started,
+    stopped,
+    stderr,
+    services,
+    sleeps,
+    profile,
+    closePorts,
+    cdpPorts,
+    chromium,
+  };
 }
 
 test("Chromium 이 headless 와 User-Agent 덮어쓰기 없이 정한 창 크기로 가상 디스플레이에 뜬다", async (t) => {
@@ -452,6 +507,55 @@ test("Chromium 이 끝나면 그 종료 코드로 끝나고 서비스와 가상 
   );
 });
 
+test("Chromium 이 CDP 포트를 열지 못한 채 돌면 77 로 끝나고 Chromium 과 서비스, 가상 디스플레이를 끈다", async (t) => {
+  const { code, cdpPorts, stopped, stderr } = await runMain(t, {
+    chromiumExit: null,
+    cdpOpensAfter: Infinity,
+  });
+
+  assert.equal(code, CDP_FAILED);
+  assert.equal(cdpPorts[0], 40001);
+  assert.equal(cdpPorts.length, CDP_TIMEOUT_MS / CDP_POLL_MS + 1);
+  assert.ok(stderr.includes("browser cdp port did not open"));
+  assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb"]);
+});
+
+test("CDP 포트가 정한 시간 안에 늦게 열리면 끝내지 않는다", async (t) => {
+  const { code, cdpPorts } = await runMain(t, {
+    chromiumExit: null,
+    cdpOpensAfter: 10,
+    stopAfterCdpOpens: true,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(cdpPorts.length, 11);
+});
+
+test(
+  "자기 자신에게 붙은 접속이 쥔 포트는 열리지 않은 것으로 보고, 연결을 받기 시작하면 열린 것으로 본다",
+  { skip: process.platform !== "linux" && "/proc/net/tcp 가 없다" },
+  async (t) => {
+    const server = createServer().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    assert.equal(listening(port), true);
+    server.close();
+    await once(server, "close");
+    assert.equal(listening(port), false);
+
+    const own = connect({
+      port,
+      host: "127.0.0.1",
+      localPort: port,
+      localAddress: "127.0.0.1",
+    });
+    t.after(() => own.destroy());
+    await once(own, "connect");
+    assert.equal(own.remotePort, own.localPort);
+    assert.equal(listening(port), false);
+  },
+);
+
 test("다른 컨테이너가 프로필을 쓰고 있으면 자식을 띄우지 않고 75 로 끝난다", async (t) => {
   const profile = tempDir(t);
   const script = `import { holdProfile } from ${JSON.stringify(ENTRYPOINT)};
@@ -507,16 +611,63 @@ test("main 을 불러도 테스트 프로세스의 umask 가 그대로다", asyn
   assert.equal(process.umask(), before);
 });
 
-test("끌 때 Chromium 을 먼저 끄고 가상 디스플레이를 나중에 끈다", async () => {
+test("끌 때 Chromium 에 신호 대신 닫기를 요청하고, 끝난 뒤 서비스와 가상 디스플레이를 끈다", async (t) => {
+  const { code, stopped, closePorts, chromium } = await runMain(t, {
+    chromiumExit: null,
+    stopAfterServices: 1,
+  });
+
+  assert.equal(code, 0);
+  assert.deepEqual(closePorts, [40001]);
+  assert.equal(chromium?.exitCode, 0);
+  assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb"]);
+});
+
+test("Chromium 이 닫기 요청에 답하지 않으면 종료 신호로 끈다", async (t) => {
+  const { code, stopped, stderr, chromium } = await runMain(t, {
+    chromiumExit: null,
+    stopAfterServices: 1,
+    closeAnswered: false,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(chromium?.exitCode, -15);
+  assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb"]);
+  assert.ok(stderr.includes("browser close request was not answered"));
+});
+
+test("Chromium 이 닫기 요청에 답하고도 끝나지 않으면 정한 시간 뒤 강제로 끝낸다", async () => {
   const stopped: string[] = [];
-  const named: NamedChild[] = [
-    ["xvfb", new FakeChild("xvfb", stopped)],
-    ["chromium", new FakeChild("chromium", stopped)],
-  ];
+  const chromium = new FakeChild("chromium", stopped);
 
-  await stopChildren(named);
+  await stopChromium(chromium, async () => true, 50);
 
-  assert.deepEqual(stopped, ["chromium", "xvfb"]);
+  assert.equal(chromium.exitCode, -9);
+  assert.deepEqual(stopped, []);
+});
+
+test("닫기 요청과 종료 신호에 모두 답이 없어도 정한 시간 뒤 강제로 끝낸다", async (t) => {
+  captureStderr(t);
+  const chromium = new FakeChild("chromium", []);
+  chromium.terminate = () => {};
+
+  await stopChromium(chromium, async () => false, 50);
+
+  assert.equal(chromium.exitCode, -9);
+});
+
+test("닫기 요청은 연결을 받고 답하지 않는 Chromium 을 정한 시간까지만 기다린다", async (t) => {
+  const silent = createServer(() => {}).listen(0, "127.0.0.1");
+  await once(silent, "listening");
+  t.after(() => {
+    silent.closeAllConnections();
+    silent.close();
+  });
+  const { port } = silent.address() as AddressInfo;
+
+  const started = performance.now();
+  assert.equal(await closeChromium(port, 100), false);
+  assert.ok(performance.now() - started < 2_000);
 });
 
 test("종료 신호에 끝나지 않는 자식은 정한 시간 뒤 강제로 끝낸다", async () => {

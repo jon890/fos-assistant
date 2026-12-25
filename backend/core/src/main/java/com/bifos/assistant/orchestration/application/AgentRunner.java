@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
@@ -42,6 +43,7 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -113,7 +115,7 @@ public class AgentRunner {
         CurrentUser user,
         Conversation conversation,
         Agent agent,
-        String task,
+        RunInput input,
         Long parentExecutionId,
         Long rootExecutionId,
         RunSession session,
@@ -122,8 +124,8 @@ public class AgentRunner {
         BooleanSupplier cancelled,
         String instructionAddition,
         DelegationKey delegationKey) {
-        return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false));
+        return run(user, conversation, agent, input, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
+            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false, false));
     }
 
 
@@ -137,7 +139,7 @@ public class AgentRunner {
         CurrentUser user,
         Conversation conversation,
         Agent agent,
-        String task,
+        RunInput input,
         Long parentExecutionId,
         Long rootExecutionId,
         RunSession session,
@@ -157,7 +159,7 @@ public class AgentRunner {
         boolean proactiveTree = check.isPresent();
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         boolean fromUnattendedWork = known.fromUnattendedWork() || parentExecutionId != null && origins.fromUnattendedWork(parentExecutionId);
-        AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task, fromUnattendedWork);
+        AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : input.task(), fromUnattendedWork);
         boolean promotedTree = parentExecutionId != null && delegatedAsks.memoryReadOnly(parentExecutionId, rootExecutionId);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         context = contextAssembler.withResponseInstructions(context, user, scope);
@@ -177,10 +179,12 @@ public class AgentRunner {
             started = modelExecutionStart.start(user, agent,
                 current -> resolveModel(user, conversation, current, parentExecutionId, tier, unattended),
                 (current, resolved) -> new ChildStart(current, startExecution(
-                    user, conversation, current, parentExecutionId, rootExecutionId, snapshot,
+                    user, conversation, current, parentExecutionId, rootExecutionId,
+                    snapshot.withQuotaScope(resolved.quotaScope(known.evaluation())),
                     resolved.choice(), runSession.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt, resumedGrandchildOf)));
         } catch (ModelResolutionFailure failure) {
-            AgentExecution execution = startExecution(user, conversation, agent, parentExecutionId, rootExecutionId, snapshot,
+            AgentExecution execution = startExecution(user, conversation, agent, parentExecutionId, rootExecutionId,
+                snapshot.withQuotaScope(known.evaluation() ? QuotaScope.EVALUATION : null),
                 ModelChoice.defaults(), runSession.correlationSessionId(), delegationKey, null, requestReceivedAt, resumedGrandchildOf);
             onStarted.accept(execution);
             return fail(childRunEvents.unobserved(execution), execution, failure.failure());
@@ -197,7 +201,7 @@ public class AgentRunner {
         RunCommand command = new RunCommand(
             target.runtimeTarget(),
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 작업 글 앞에 붙인다. 대화의 turn 과 같은 자리이고 작업 글 앞에 표지를 둔다
-            context.turnMemory() == null ? task : context.inputWithTurnMemory(TASK_LABEL + task),
+            context.turnMemory() == null ? input.text() : context.inputWithTurnMemory(TASK_LABEL + input.text()),
             turnInstructions(context.instructions(), instructionAddition, scope),
             runSession.runtimeSessionId(),
             choice.provider(),

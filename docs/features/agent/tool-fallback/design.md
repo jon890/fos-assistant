@@ -58,7 +58,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 오류로 끝�
 브라우저가 거절 응답의 열린 화면을 읽으라고 안내하면 그 화면만 한 번 읽어 사람이 할 보안 확인인지 판단한다.
 보안이나 정책으로 막힌 주소와 도구는 다른 도구로 같은 대상을 다시 노리지 않는다. 막히지 않은 다른 대상으로 같은 일을 하는 것은 된다.
 다 해 보고도 못 했으면 답에 무엇을 해 봤는지 한 줄 적고 사용자에게 묻거나 부탁한다.
-다른 방법으로 해냈는데 결과가 처음 뜻과 달라졌으면(예: 기억을 고치지 못해 새로 남겼다) 답에 한 줄 알린다.
+다른 방법으로 해냈는데 결과가 처음 뜻과 달라졌으면(예: 대표 사진 대신 상품 정보의 사진을 썼다) 답에 한 줄 알린다.
 그림의 참고 사진을 받지 못했으면 설명만으로 비슷하게 그려 넣지 않는다. 먼저 그 사진을 쓰지 못한다는 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 알린다.
 ```
 
@@ -96,13 +96,13 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | `approval_guard.py` | `APPROVAL_WRITE_MESSAGE` | 다음 방법: 승인이 필요 없는 다른 경로로 같은 일을 한다(DECISION9). 같은 경로를 셸이나 코드 실행으로 우회하지 않는다 |
 | `connector_policy.py`, `tool_guard.py` | `POLICY_BLOCK_MESSAGE`, `GUARD_BLOCK_MESSAGE` | 다음 방법: 다른 도구가 있으면 그것으로, 없으면 잠시 뒤 다시 해 달라고 알린다(DECISION10) |
 | `hooks.py` | `DELEGATE_IMAGE_MESSAGE` | 다음 방법: HTTP(S) 주소나 이미지 data URL 로 바꿔 넘긴다(지금 글의 뜻) |
-| `connector_policy.py`, `hooks.py` | `CONTEXT_BLOCK_MESSAGE`, `UNKNOWN_SERVER_MESSAGE`, `CODE_EXECUTION_MESSAGE`, `SKILL_MANAGE_MESSAGE`, `BLOCK_MESSAGE` | 바로 알림. `CODE_EXECUTION_MESSAGE` 도 스펙 REQ2 의 「코드 실행으로 플러그인 부르기」 라 바로 알림이다 |
+| `connector_policy.py`, `hooks.py` | `PREPARE_UNKNOWN_MESSAGE`, `CONTEXT_BLOCK_MESSAGE`, `UNKNOWN_SERVER_MESSAGE`, `CODE_EXECUTION_MESSAGE`, `SKILL_MANAGE_MESSAGE`, `BLOCK_MESSAGE` | 바로 알림. `CODE_EXECUTION_MESSAGE` 도 스펙 REQ2 의 「코드 실행으로 플러그인 부르기」 라 바로 알림이다 |
 | `connector_policy.py` | `ARGS_TOO_LARGE_MESSAGE` | 다음 방법: 나눠서 부른다 |
 | `ConnectorPolicyService` | 정책 확인 실패, 연결 준비 안 됨, 바인딩 반영 대기, 허락 안 된 도구, 읽기 전용 실행, 사람이 연 대화 전용 | 정책 확인 실패는 다음 방법(DECISION10). 인자 크기는 다음 방법. 재시작이 필요 없고 반영까지 2초 이내면 남은 시간을 알리고 한 번만 재시도. 나머지는 바로 알림 |
 | `ConnectorFinancialIntake`, `ConnectorFinancialProducer` | 금융 준비 실패와 상한, 다른 대화에서 승인 대기, 같은 주문 실행 중, 이미 처리된 승인 카드, 대화 없는 실행의 승인 필요 | 모두 바로 알림(승인 대기, 결제, 결과를 알 수 없는 실행) |
 | `ConnectorApprovalReply` | 대화 없는 실행의 승인 필요(`APPROVAL_WITHOUT_CONVERSATION_MESSAGE`) | 바로 알림 |
 | `ToolGuardController`, `EventToolGuard` | 판정 실패, 사건 살펴보기와 사람 없는 실행의 막힘 | 판정 실패는 다음 방법(DECISION10). 사건 살펴보기는 지금 글대로 다음 방법: 붙은 플러그인의 읽기 도구로 살펴본다. 나머지는 바로 알림 |
-| `McpMemoryRemember` | 거절, 개수, collection, 고칠 기억 없음, 확인 필요, 암호화 불가, 입력 길이 | 고칠 기억 없음은 다음 방법: memory_id 없이 새로 남기고 답에 알린다(DECISION11). collection 은 collection 없이 다시. 입력 길이는 줄여 다시. 거절, 개수, 확인 필요, 암호화 불가는 바로 알림 |
+| `McpMemoryRemember` | 거절, 개수, collection, 고칠 기억 없음, 확인 필요, 암호화 불가, 입력 길이 | 고칠 기억 없음은 다음 방법: `memory_search` 로 번호를 다시 찾아 그 번호로 고친다. 새로 남기라고 하지 않는다. collection 은 collection 없이 다시. 입력 길이는 줄여 다시. 거절, 개수, 확인 필요, 암호화 불가는 바로 알림 |
 | `McpRpc` 를 부르는 `mcp.presentation` 경로(`McpController`, `McpArtifactCalls`, `McpFileSpaceCalls`, 원고 입력 읽기) | 인자, 확장자, 경로, 크기 오류와 검색 다시 시작 | 인자 오류는 다음 방법: 인자를 고쳐 다시. 검색 다시 시작은 지금 글의 안내를 다음 방법으로 |
 | `McpFinancialLimitTools`, `ConnectorApprovalResume` | 금융 상한 변경의 실패 상태(`unavailable`, `above_maximum`, `no_financial_connection`, `closed`), 승인 이어 가기의 이어 가지 못한 글 | 모두 바로 알림(결제 상한, 승인, 사람 손이 필요한 화면). 상한 변경은 결과 JSON 에 `next` 칸을 더하고 `isError` 는 그대로 둔다. 이어 가기의 「이미 이어 가는 중」 은 실패가 아니라 그대로 둔다 |
 | `McpToolService` 와 나머지 `mcp.application` 도구 | 기억 읽기, 결과물 저장, 할 일 제안, 원고, 파일 공간, 예약 작업 | 입력 형식의 실패는 다음 방법: 인자를 고쳐 다시. 권한·없는 대상·거절·개수 상한은 바로 알림. 저장 실패처럼 서버 쪽 실패는 다음 방법(DECISION10) |

@@ -5,11 +5,9 @@ import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
@@ -18,14 +16,15 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -48,6 +47,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -66,6 +66,7 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 끝난 접힌 카드를 서버가 닫기 전에 기다리는 시간이다. 웹이 보고 있으면 1.5초 뒤 웹이 먼저 닫는다(설계 DECISION73). */
     static final Duration CLOSE_DELAY = Duration.ofSeconds(5);
+    static final String SIMPLE_AUTH_UNCONFIRMED = "간편인증 요청이 갔는지 확인하지 못했어요. 다시 부탁하기 전에 휴대폰에 온 인증 요청이 있는지 확인해 주세요";
 
     private final ConnectorHandoffRepository actions;
     private final BrowserLogins logins;
@@ -74,11 +75,7 @@ public class HandoffLogins implements LoginCardSignals {
     private final LoginApprovals approvals;
     private final ProviderLogins providers;
     private final HandoffLoginTurns turns;
-    /** 다른 카드의 로그인을 따라가는 넘기기의 카드 알림 값이다. 웹이 칸 없이 "로그인하는 중이에요" 를 보인다. */
-    static final String ELSEWHERE = "elsewhere";
-
     private final SimpleAuths simpleAuths;
-    private final LoginWaits waits;
     private final LoginCardFollow follow;
     private final HandoffButtons buttons;
     private final HandoffOpenings openings;
@@ -103,44 +100,8 @@ public class HandoffLogins implements LoginCardSignals {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
         }
-        Optional<LoginFollowing> following = following(user, handoffId);
-        if (following.isPresent()) {
-            // 다른 카드에서 같은 사이트에 로그인하는 중이다. 칸 없이 안내만 보이고, 앞 카드가 끝나면 이 넘기기도 닫힌다
-            String site = following.get().site();
-            return new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), ELSEWHERE, null).withScreen(LoginCardState.SECONDARY);
-        }
         // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
         return logins.view(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
-    }
-
-
-    /**
-     * 그 넘기기가 따라가는 앞 카드다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 앞 카드를 그만뒀거나 주인의 로그인 넘기기가 아니면
-     * 따라가기를 풀고 빈 값이다. 그 뒤로는 보통 로그인 카드다.
-     */
-    private Optional<LoginFollowing> following(CurrentUser user, UUID handoffId) {
-        Optional<LoginFollowing> following = waits.following(handoffId);
-        if (following.isEmpty()) {
-            return following;
-        }
-        // 로그인으로 끝난 앞 카드는 닫힘 사건이 이 넘기기를 곧 닫는다. 그 사건보다 이 읽기가 먼저 와도 기록을 지우지 않고 따라가는 카드로 둔다
-        boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
-            .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN
-                && (leader.handoff().closedAt() == null || leader.handoff().outcome() == HandoffOutcome.DONE))
-            .isPresent();
-        if (!leading) {
-            waits.release(handoffId);
-            return Optional.empty();
-        }
-        return following;
-    }
-
-
-    /** 따라가는 넘기기는 로그인을 받지 않는다. 카드의 값 넣기와 화면 열기, 단추를 거절한다. */
-    private void refuseFollower(CurrentUser user, UUID handoffId) {
-        if (following(user, handoffId).isPresent()) {
-            throw busy();
-        }
     }
 
 
@@ -159,7 +120,7 @@ public class HandoffLogins implements LoginCardSignals {
             values.wipe();
             throw ex;
         }
-        if (following(user, handoffId).isPresent() || !gate.enterCard(user.id())) {
+        if (!gate.enterCard(user.id())) {
             values.wipe();
             throw busy();
         }
@@ -177,7 +138,6 @@ public class HandoffLogins implements LoginCardSignals {
     public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
         String tab = action.handoff().tab();
-        refuseFollower(user, handoffId);
         if (!gate.enterCard(user.id())) {
             throw busy();
         }
@@ -218,7 +178,6 @@ public class HandoffLogins implements LoginCardSignals {
         if (relogins.running(handoffId)) {
             return relogging();
         }
-        refuseFollower(user, handoffId);
         if (!gate.enterCard(user.id())) {
             throw busy();
         }
@@ -233,8 +192,9 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 누르기가 카드를 접었으면 뒤 따라가기를 시작한다. 받은 상태는 그대로 돌려준다. */
     private LoginCardState followed(ConnectorAction action, LoginCardState state) {
-        if (state.step() == LoginStep.DONE) {
-            turns.confirmed(action.publicId(), action.userId());
+        if (state.step() == LoginStep.DONE && !state.asksAgain()) {
+            // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
+            turns.confirmed(action);
         }
         if (state.step() == LoginStep.WORKING) {
             follow.start(keys.of(action), action.publicId(), this);
@@ -266,7 +226,7 @@ public class HandoffLogins implements LoginCardSignals {
      */
     @Override
     public void finished(UUID handoffId, BrowserKey browserKey) {
-        turns.confirmed(handoffId, browserKey.userId());
+        actions.findByPublicId(handoffId).filter(found -> Objects.equals(found.userId(), browserKey.userId())).ifPresent(turns::confirmed);
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
@@ -287,13 +247,22 @@ public class HandoffLogins implements LoginCardSignals {
         if (open.isEmpty()) {
             return;
         }
-        boolean recorded = open.get().loginDispatch() != null;
+        // 막힘 표시는 로그인을 확인한 기록이 아니다. 막혔던 카드도 사람이 원격 화면에서 마치면 보통 카드처럼 닫는다
+        String dispatch = open.get().loginDispatch();
+        boolean recorded = dispatch != null && !LoginCardDispatch.BLOCKED.equals(dispatch);
         if (recorded && !turns.claimConfirmed(handoffId, userId)) {
             return;
         }
         try {
             users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-                .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+                .ifPresent(owner -> {
+                    if (recorded) {
+                        // 서버가 이미 확인해 적어 둔 마침이다. 그 뒤 옮겨 간 화면을 다시 묻지 않는다
+                        buttons.closeConfirmed(owner, open.get());
+                    } else {
+                        buttons.closeForGiveBack(owner, open.get());
+                    }
+                });
         } finally {
             if (recorded) {
                 turns.releaseConfirmed(handoffId, userId);
@@ -422,6 +391,14 @@ public class HandoffLogins implements LoginCardSignals {
         } finally {
             gate.leaveCard(user.id());
         }
+    }
+
+
+    /** 응답을 잃은 간편인증 요청이 갔는지 끝까지 몰랐다. 요청이 두 번 가지 않게, 다시 부탁하기 전에 휴대폰을 확인하라고 그 대화에 알린다. */
+    @EventListener
+    public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
+        actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
+            .ifPresent(found -> notices.post(found.conversationId(), SIMPLE_AUTH_UNCONFIRMED));
     }
 
 

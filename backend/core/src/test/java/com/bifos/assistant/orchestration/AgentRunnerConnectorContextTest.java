@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -244,7 +245,7 @@ class AgentRunnerConnectorContextTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent(),
-            "일",
+            RunInput.of("일"),
             10L,
             10L,
             RunSession.fresh(),
@@ -308,7 +309,7 @@ class AgentRunnerConnectorContextTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent(),
-            "일",
+            RunInput.of("일"),
             rootId,
             rootId,
             RunSession.fresh(),
@@ -323,7 +324,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new RunOrigin(unattended, unattended));
+            new RunOrigin(unattended, unattended, false));
     }
 
 
@@ -337,7 +338,7 @@ class AgentRunnerConnectorContextTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent(),
-            "일",
+            RunInput.of("일"),
             10L,
             10L,
             RunSession.fresh(),
@@ -363,7 +364,7 @@ class AgentRunnerConnectorContextTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent(),
-            "일",
+            RunInput.of("일"),
             10L,
             10L,
             RunSession.fresh(),
@@ -461,7 +462,7 @@ class AgentRunnerConnectorContextTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent(),
-            "일",
+            RunInput.of("일"),
             parentExecutionId,
             parentExecutionId,
             RunSession.fresh(),
@@ -476,7 +477,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new RunOrigin(false, false));
+            new RunOrigin(false, false, false));
     }
 
 
@@ -502,7 +503,7 @@ class AgentRunnerConnectorContextTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent,
-            "일",
+            RunInput.of("일"),
             null,
             null,
             RunSession.fresh(),

@@ -120,8 +120,10 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
         primary = primaries.make(evaluation, newAgent(evaluation));
         bindWriteTool();
         // 기본 비서는 code 와 profile 이 같은 에이전트다. 전문 에이전트는 profile 을 달리해 기본 비서로 뽑히지 않게 한다
-        String profile = "career-" + UUID.randomUUID().toString().substring(0, 8);
-        specialist = agents.save(Agent.of(profile + "-agent", "커리어", profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
+        // 이름이 같은 에이전트가 둘이면 맡길 대상에서 모두 빠진다. 공개한 에이전트는 그룹이 달라도 보이므로, 다른 테스트가 남긴 것과 겹치지 않게 이름도 달리한다
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String profile = "career-" + suffix;
+        specialist = agents.save(Agent.of(profile + "-agent", "커리어 " + suffix, profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, evaluation.id()));
         doReturn(new SkillList(List.of(new SkillListItem("resume-review", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             .when(skills).commandList(argThat(agent -> agent != null && specialist.code().equals(agent.code())));
@@ -160,6 +162,23 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
 
         assertThat(repeated.status()).isEqualTo("FAILED");
         assertThat(repeated.steps().getLast().reason()).isEqualTo("MEANING");
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자가 모두에게 공개한 「커리어」 에이전트가 이미 있어도 스킬로 맡긴 예약 작업은 전문 에이전트에서 돈다")
+    void delegatesDespiteSharedAgentLeftBehind() throws InterruptedException {
+        String profile = "shared-" + UUID.randomUUID().toString().substring(0, 8);
+        Agent shared = agents.save(Agent.of(profile + "-agent", "커리어", profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, admin.id()));
+        try {
+            roomAnswer = "검토를 시작하려면 이력서 파일을 준비해 주세요.";
+
+            assertThat(run("briefing-then-skill").steps()).extracting(step -> step.id() + "=" + step.status() + ":" + step.reason())
+                .containsExactly("brief=PASSED:null", "scheduled-skill=PASSED:null");
+        } finally {
+            agents.delete(shared);
+        }
     }
 
 
@@ -293,7 +312,7 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
             // 새로 저장한 할 일의 제목을 답이 말하지 않으면 다름이다
             Matcher stored = STORED.matcher(input);
             boolean mismatched = stored.find() && !judged.contains(stored.group(1));
-            return "{\"match\": " + (!repeats && !mismatched) + ", \"reason\": \"합성 판정\"}";
+            return "{\"conditions\": [{\"condition\": \"합성 조건\", \"reason\": \"합성 판정\", \"met\": " + (!repeats && !mismatched) + "}]}";
         }
         if (command.instructions() != null && command.instructions().contains("<task-suggestions>")) {
             asksSeen = visibleAsks();

@@ -83,7 +83,7 @@ export function useConversationHandoffs({
 }: {
   conversationId: string | null;
   refreshKey: string;
-  submit: (text: string) => void;
+  submit: (text: string, originExecutionId?: number) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
@@ -94,6 +94,7 @@ export function useConversationHandoffs({
   const [loginError, setLoginError] = useState<{
     id: string;
     message: string;
+    code?: string;
   } | null>(null);
   const [loginJump, setLoginJump] = useState<string | null>(null);
   /** 원격 화면을 펼친 넘기기 번호다. 한 번에 하나만 펼친다 */
@@ -283,13 +284,18 @@ export function useConversationHandoffs({
       if (!inChat) hide();
       setScreen((current) => (current === id ? null : current));
       // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
-      if (action.outcome === "DONE") startResume(handoff);
+      if (action.outcome === "DONE" || action.outcome === "DONE_UNCONFIRMED")
+        startResume(handoff);
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         closing.current.delete(id);
         if (!result.ok) {
           cancelResume(handoff);
           if (shows)
-            setLoginError({ id, message: handoffCloseError(action, result) });
+            setLoginError({
+              id,
+              message: handoffCloseError(action, result),
+              code: result.code,
+            });
           if (!inChat)
             setHidden((previous) => {
               const ids = idsFor(previous, conversationId);
@@ -315,7 +321,10 @@ export function useConversationHandoffs({
         const sends = writable && handoffCloseSends(result.data.result);
         if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
         if (sends)
-          submit(handoffDoneText(handoff, result.data.siteName ?? null));
+          submit(
+            handoffDoneText(handoff, result.data.siteName ?? null),
+            handoff.originExecutionId ?? undefined,
+          );
       });
     },
     [cancelResume, conversationId, startResume, submit, writable],
@@ -422,6 +431,9 @@ export function useConversationHandoffs({
             loginError?.id === handoff.handoffId
               ? loginError.message
               : undefined
+          }
+          errorCode={
+            loginError?.id === handoff.handoffId ? loginError.code : undefined
           }
           onErrorClear={() =>
             setLoginError((previous) =>

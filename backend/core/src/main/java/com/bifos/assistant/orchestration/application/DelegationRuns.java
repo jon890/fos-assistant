@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.orchestration.domain.RunningDelegation;
 import com.bifos.assistant.orchestration.domain.Handoff;
@@ -101,18 +102,18 @@ final class DelegationRuns {
         Conversation conversation,
         AgentExecution origin,
         Agent agent,
-        String task,
+        RunInput input,
         DelegationKey delegationKey,
         boolean checkTree,
         Handoff handoff) {
-        run(user, conversation, origin, agent, task, delegationKey, checkTree, RunSession.fresh(), execution -> {
+        run(user, conversation, origin, agent, input, delegationKey, checkTree, RunSession.fresh(), execution -> {
         }, session -> {
         }, handoff, RunOrigin.INHERITED);
     }
 
 
     /**
-     * {@link #run(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, boolean, Handoff)} 와 같되 정해 둔 session 으로 돌고,
+     * {@link #run(CurrentUser, Conversation, AgentExecution, Agent, RunInput, DelegationKey, boolean, Handoff)} 와 같되 정해 둔 session 으로 돌고,
      * 실행 줄이 생긴 직후 기다리는 쪽을 깨우기 전에 {@code onRowCreated} 를 부른다. 하위 작업의 실행이 쓴다.
      *
      * @param onSession 실행이 끝나 Hermes 가 알려 준 session 을 받는다. 끝 사건({@code DelegationFinished})보다 먼저 불러, 이어서 다시 실행하는
@@ -124,7 +125,7 @@ final class DelegationRuns {
         Conversation conversation,
         AgentExecution origin,
         Agent agent,
-        String task,
+        RunInput input,
         DelegationKey delegationKey,
         boolean checkTree,
         RunSession session,
@@ -133,7 +134,7 @@ final class DelegationRuns {
         Handoff handoff,
         RunOrigin known) {
         Long rootId = origin.treeRootId();
-        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
+        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.task());
         RuntimeException failure = null;
         try {
             if (checkTree && !checkRunning(origin)) {
@@ -147,7 +148,7 @@ final class DelegationRuns {
                 conversation,
                 origin,
                 agent,
-                task,
+                input,
                 delegationKey,
                 session,
                 execution -> {
@@ -210,25 +211,27 @@ final class DelegationRuns {
      * <p>{@link #run} 과 같이 어떻게 끝나든 전체 한도 자리를 돌려주고 기다리는 쪽을 깨우며 시작과 끝 사건을 낸다. 루트 turn 이 없어 turn 중지에
      * 붙이지 않는다. 부르는 쪽이 {@link #tryAcquire} 로 자리를 얻은 뒤 부른다.
      *
+     * @param evaluation 품질 평가가 만든 예약 작업이 부른다
      * @param onRowCreated 실행 줄이 생긴 직후, 기다리는 쪽을 깨우기 전에 부른다. 질문을 잇는 일 같은 것을 한다
      */
     void runUnparented(
         CurrentUser user,
         Conversation conversation,
         Agent agent,
-        String task,
+        RunInput input,
         DelegationKey delegationKey,
         ModelTier tier,
         boolean unattended,
+        boolean evaluation,
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
-        runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
-        }, handoff, false, null, new RunOrigin(unattended, unattended));
+        runUnparented(user, conversation, agent, input, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
+        }, handoff, false, null, new RunOrigin(unattended, unattended, evaluation));
     }
 
 
     /**
-     * {@link #runUnparented(CurrentUser, Conversation, Agent, String, DelegationKey, ModelTier, boolean, Consumer, Handoff)} 와 같되 정해 둔
+     * {@link #runUnparented(CurrentUser, Conversation, Agent, RunInput, DelegationKey, ModelTier, boolean, boolean, Consumer, Handoff)} 와 같되 정해 둔
      * session 으로 돈다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다. {@code onSession} 은 {@link #run} 과 같다.
      *
      * @param known 부르는 쪽이 아는 출처. 실행 줄에 적을 값이다
@@ -237,7 +240,7 @@ final class DelegationRuns {
         CurrentUser user,
         Conversation conversation,
         Agent agent,
-        String task,
+        RunInput input,
         DelegationKey delegationKey,
         ModelTier tier,
         boolean unattended,
@@ -248,14 +251,14 @@ final class DelegationRuns {
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
         RunOrigin known) {
-        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
+        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.task());
         RuntimeException failure = null;
         try {
             AgentRun ran = children.runUnparented(
                 user,
                 conversation,
                 agent,
-                task,
+                input,
                 delegationKey,
                 tier,
                 unattended,

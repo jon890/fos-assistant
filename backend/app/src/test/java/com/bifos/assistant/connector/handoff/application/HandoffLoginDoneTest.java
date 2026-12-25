@@ -14,11 +14,9 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -40,7 +38,6 @@ import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import ch.qos.logback.classic.Level;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -82,8 +79,7 @@ class HandoffLoginDoneTest {
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
-        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()),
-        mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
+        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
         transactions, new TrackingBackgroundTasks(), cardKeys(), displays);
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final CountDownLatch judging = new CountDownLatch(1);
@@ -154,11 +150,11 @@ class HandoffLoginDoneTest {
         assertThat(waiting.hint()).isEqualTo(LoginCardMarks.CHECKING);
         assertThat(judging.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(FINISHING);
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
 
         release.countDown();
 
-        verify(turns, timeout(5000)).confirmed(HANDOFF, OWNER.id());
+        verify(turns, timeout(5000)).confirmed(actions.findByPublicId(HANDOFF).orElseThrow());
         assertThat(finishes).hasValue(1);
     }
 
@@ -199,7 +195,7 @@ class HandoffLoginDoneTest {
 
         verify(openings, timeout(5000)).renotify(any(), any());
         assertThat(seenAtMark.get()).isEqualTo(FINISHING);
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
     }
 
 
@@ -225,6 +221,6 @@ class HandoffLoginDoneTest {
 
         verify(openings, timeout(5000)).renotify(any(), any());
         verify(logins, never()).markNotDone(any(), any());
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
     }
 }

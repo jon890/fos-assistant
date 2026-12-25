@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -126,6 +129,7 @@ class LoginFillTest {
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());
+        JudgeDoubles.allow(entry, "example.com");
         return entry;
     }
 
@@ -332,6 +336,26 @@ class LoginFillTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장하지 말라는 답이거나 답이 없으면 값은 넣어도 로그인 유지 선택은 켜지 않는다")
+    void doesNotKeepWithoutPermission(boolean never) {
+        elements = new ArrayList<>(credentials());
+        elements.add(input(3, "checkbox", "로그인 유지"));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2,\"keep\":3}");
+        entry.saving = new LoginValueAnswers();
+        if (never) {
+            entry.saving.never("example.com");
+        }
+        service.handler = (action, request) -> Map.of("submitted", true);
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).singleElement().satisfies(request -> assertThat(request).doesNotContainKey("keep"));
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
     @Test
     @DisplayName("넣을 화면을 다시 판단하는 사이 간편 로그인이 원래 사이트로 돌아오면 계정 사이트로 받은 값을 원래 사이트에 넣지 않는다")
     void doesNotFillWhenWorkingSiteChangesWhileJudging() {
@@ -348,10 +372,18 @@ class LoginFillTest {
             return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(CREDENTIALS, digest).orElseThrow(), digest, Instant.now()));
         });
 
+        entry.submitting = true;
+
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
 
         assertThat(service.calls).isEmpty();
         verify(judging, never()).again(any(), any(), any(), any());
+        assertThat(entry.refusedReason).as("사람이 낸 값이면 카드에 까닭을 알린다").isEqualTo("site_changed");
+        entry.submitting = false;
+        entry.refusedReason = null;
+        entry.provider.returned = null;
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
+        assertThat(entry.refusedReason).as("서버가 저장한 값을 넣던 때는 알리지 않는다").isNull();
     }
 
 

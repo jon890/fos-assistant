@@ -1,11 +1,15 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
+  savingText,
+  storedUnusedText,
   withRo,
   type LoginApprovalAction,
+  type LoginCardState,
   type LoginField,
   type LoginProvider,
 } from "@/lib/handoff-login";
@@ -26,14 +30,14 @@ import {
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
-/** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
+/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
 export type FormText = { text: string; tone: "error" | "info" } | null;
 
 /**
  * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면 열기」 로 연다.
  * 카드로 할 수 없는 화면(서버의 `screen` 이 `primary`)이면 그 단추가 큰 주 단추가 된다. 화면을 읽는 동안(`JUDGING`)은 도는 표시를 보인다.
  * 제공자의 정보 제공 동의와 계정 고르기는 그 카드를 그린다(`login-consent.tsx`).
- * 로그인 화면이 아니라고 본 화면(`NOT_LOGIN`)은 사람이 이미 마쳤을 수 있어 「로그인을 마쳤어요」 도 둔다. 원격 화면은 저절로 열지 않는다. 모양은
+ * 로그인 화면이 아니라고 본 화면(`NOT_LOGIN`)과 알아보지 못한 화면(`UNKNOWN`)은 사람이 이미 마쳤을 수 있어 「로그인을 마쳤어요」 도 둔다. 원격 화면은 저절로 열지 않는다. 모양은
  * `docs/features/browser/in-chat-login/design.md` 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  */
 export function LoginForm({
@@ -42,6 +46,7 @@ export function LoginForm({
   text,
   stopLabel,
   onFinished,
+  onContinue,
   onScreen,
   onStop,
   onOpenField,
@@ -51,13 +56,15 @@ export function LoginForm({
   text: FormText;
   stopLabel: string;
   onFinished: () => void;
+  /** 로그인됐는지 확인하지 못해 그대로 이어서 할 수 있을 때만 있다 */
+  onContinue?: () => void;
   onScreen: () => void;
   onStop: () => void;
   /** 휴대폰 입력창이 있으면 칸을 누를 때 그 칸 이름으로 부른다. 카드의 칸은 글자를 받지 않는다 */
   onOpenField?: (field: LoginField) => void;
 }) {
   const { state, settled, sending, reenter, approval, expired } = login;
-  // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸과 선택지는 숨긴다
+  // 기억한 간편 로그인은 고르지 않고 바로 간다(다른 사이트라 값을 넣지 않은 카드만 단추로 둔다). 그동안 사이트 칸과 선택지는 숨긴다
   const remembered = state?.method ?? null;
   const fields = remembered ? [] : (state?.fields ?? []);
   const options = remembered ? [] : (state?.providers ?? []);
@@ -89,6 +96,8 @@ export function LoginForm({
     >
       <FormNotice text={text} />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
+      {/* 실제 도메인을 확인하라는 줄이 동의와 계정 단추보다 먼저 보여야 한다 */}
+      {provider ? <ProviderHead provider={provider} /> : null}
       <ProviderPick
         state={state}
         busy={sending}
@@ -98,14 +107,11 @@ export function LoginForm({
         <RememberedMethod
           option={remembered}
           busy={sending}
-          retry={
-            login.failure && !sending
-              ? () => login.chooseProvider(remembered)
-              : null
-          }
+          asks={login.asksMethod}
+          failed={login.failure !== null}
+          onChoose={() => login.chooseProvider(remembered)}
         />
       ) : null}
-      {provider ? <ProviderHead provider={provider} /> : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1.5">
           <StepHead
@@ -133,13 +139,8 @@ export function LoginForm({
           />
         </div>
       ))}
-      {fields.includes("password") ? (
-        <div className="rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground-soft">
-          <p>로그인 정보를 저장해 다음부터 자동으로 로그인해요.</p>
-          <p className="text-xs text-muted-foreground">
-            암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요.
-          </p>
-        </div>
+      {fields.includes("password") && state ? (
+        <SavingNote state={state} />
       ) : null}
       <StepFoot login={login} fields={fields} requests={codeRequests} />
       {settled ? <HumanStep login={login} /> : null}
@@ -163,9 +164,12 @@ export function LoginForm({
       <MainButtons
         cannot={wideScreen}
         finish={
-          (settled && !(approval && expired)) || state?.step === "NOT_LOGIN"
+          (settled && !(approval && expired)) ||
+          state?.step === "NOT_LOGIN" ||
+          (state?.step === "UNKNOWN" && cannot)
         }
         onFinished={onFinished}
+        onContinue={onContinue}
         onScreen={onScreen}
       />
       {options.length > 0 ? (
@@ -233,7 +237,7 @@ function FormNotice({ text }: { text: FormText }) {
       role={text.tone === "error" ? "alert" : undefined}
       className={
         text.tone === "error"
-          ? "text-sm font-semibold text-destructive"
+          ? "text-sm font-semibold break-words text-destructive"
           : "text-sm text-foreground-soft"
       }
     >
@@ -250,12 +254,14 @@ function MainButtons({
   cannot,
   finish,
   onFinished,
+  onContinue,
   onScreen,
 }: {
   cannot: boolean;
   /** 사람이 로그인을 마쳤다고 알릴 수 있는 단계다 */
   finish: boolean;
   onFinished: () => void;
+  onContinue?: () => void;
   onScreen: () => void;
 }) {
   return (
@@ -278,6 +284,16 @@ function MainButtons({
           onClick={onFinished}
         >
           로그인을 마쳤어요
+        </Button>
+      ) : null}
+      {onContinue ? (
+        <Button
+          type="button"
+          variant="outline"
+          className={`${LARGE_OUTLINE} justify-center`}
+          onClick={onContinue}
+        >
+          이대로 이어서 할게요
         </Button>
       ) : null}
     </>
@@ -377,6 +393,38 @@ function ChoiceButtons({
           {choice.label}
         </Button>
       ))}
+    </div>
+  );
+}
+
+/** 비밀번호 칸 아래의 저장 안내다. 서버가 저장한다고 답했을 때만 저장한다고 말한다(카드 이용 내역 설계의 「지키는 규칙」). */
+function SavingNote({ state }: { state: LoginCardState }) {
+  const saving = savingText(state);
+  const unused = storedUnusedText(state);
+  if (!saving && !unused) return null;
+  return (
+    <div
+      data-testid="login-card-saving"
+      className="rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground-soft"
+    >
+      {unused ? (
+        <p>
+          {unused}{" "}
+          <Link href="/connections" className="underline underline-offset-2">
+            저장한 로그인
+          </Link>
+        </p>
+      ) : null}
+      {saving ? (
+        <>
+          <p>{saving}</p>
+          <p className="text-xs text-muted-foreground">
+            {state.valueSaving?.state === "not_saved"
+              ? "비서도 비밀번호는 볼 수 없어요."
+              : "암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요."}
+          </p>
+        </>
+      ) : null}
     </div>
   );
 }

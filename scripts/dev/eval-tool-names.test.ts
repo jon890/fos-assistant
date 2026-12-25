@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+import "../../infra/local/shared/test-slot.ts";
+import { fakePluginDeclarations } from "../../infra/local/local-stack.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const JAVA = "backend/core/src/main/java/com/bifos/assistant/mcp";
@@ -22,21 +24,6 @@ const PLUGINS = [
   "connectors/gmail",
   "connectors/tossinvest",
   "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology",
-];
-
-/** 없어진 도구인데 `EvalBundlesTest` 가 문항에 있기를 요구해 남은 이름이다. 그 테스트를 고칠 때 문항과 이 목록에서 함께 지운다. */
-const PINNED = [
-  {
-    bundle: /^purchase-flow$/,
-    question: /^isolated-/,
-    tool: "execute_payment",
-  },
-  {
-    // 로컬 시나리오가 같은 문항으로 만드는 묶음도 든다
-    bundle: /^(local-)?next-step-habit/,
-    question: /^purchase-/,
-    tool: "execute_payment",
-  },
 ];
 
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
@@ -131,64 +118,76 @@ function pluginTools(): string[] {
   });
 }
 
+/** 로컬 스택의 가짜 플러그인이 등록하는 도구다. 선언은 스택이 실제 선언에서 만들고, 서버 이름은 플러그인 id 와 같다. */
+function fakePluginTools(): string[] {
+  return Object.entries(fakePluginDeclarations()).flatMap(([id, declared]) => {
+    const servers = Object.keys(
+      json<{ mcpServers: object }>(`infra/local/fake-plugins/${id}/.mcp.json`)
+        .mcpServers,
+    );
+    assert.deepEqual(servers, [id], `${id} 의 서버 이름이 다르다`);
+    return Object.keys(declared.tools as object).map(
+      (tool) => `mcp__${id.replaceAll("-", "_")}__${tool}`,
+    );
+  });
+}
+
 const KNOWN = new Set([
   ...controlPlaneTools(),
   ...hermesTools(),
   ...pluginTools(),
 ]);
+/** 로컬 전용 문항에서만 받는 이름이다. 운영 평가에는 가짜 플러그인이 없어 적어도 아무것도 막지 못한다. */
+const LOCAL_ONLY = new Set(fakePluginTools());
 
 /** 모르는 이름이면 까닭을 낸다. 플러그인 도구의 짧은 이름이면 적을 이름도 알린다. */
-function problem(tool: string): string | null {
-  if (KNOWN.has(tool)) return null;
+function problem(tool: string, local = false): string | null {
+  if (KNOWN.has(tool) || (local && LOCAL_ONLY.has(tool))) return null;
   const full = [...KNOWN].filter((name) => name.endsWith(`__${tool}`));
   return full.length > 0
     ? `${tool} 는 ${full.join(" 이나 ")} 로 적는다`
     : `${tool} 는 등록된 도구가 아니다`;
 }
 
-type Forbidden = { bundle: string; question: string; tool: string };
+type Forbidden = {
+  bundle: string;
+  question: string;
+  tool: string;
+  local: boolean;
+};
 
 /** 운영 묶음과 로컬 시나리오가 만드는 묶음의 금지 목록을 모두 편다. */
 function forbiddenTools(): Forbidden[] {
   return [...readQualityBundles().files.values()].flatMap((text) => {
     const { id, questions } = JSON.parse(text) as {
       id: string;
-      questions: { id: string; expect?: Record<string, string[]> }[];
+      questions: {
+        id: string;
+        local?: boolean;
+        expect?: Record<string, string[]>;
+      }[];
     };
     return questions.flatMap((question) =>
       FORBIDDEN_KEYS.flatMap((key) => question.expect?.[key] ?? []).map(
-        (tool) => ({ bundle: id, question: question.id, tool }),
+        (tool) => ({
+          bundle: id,
+          question: question.id,
+          tool,
+          local: question.local === true || id.startsWith("local-"),
+        }),
       ),
     );
   });
 }
 
-const pinned = (entry: Forbidden) =>
-  PINNED.findIndex(
-    (pin) =>
-      pin.bundle.test(entry.bundle) &&
-      pin.tool === entry.tool &&
-      pin.question.test(entry.question),
-  );
-
 test("평가 문항의 금지 목록에는 실행 기록에 남을 수 있는 도구 이름만 있다", () => {
   const entries = forbiddenTools();
   assert.ok(entries.length > 0, "금지 목록을 읽지 못했다");
-  const unknown = entries
-    .filter((entry) => pinned(entry) === -1)
-    .flatMap(({ bundle, question, tool }) => {
-      const reason = problem(tool);
-      return reason ? [`${bundle}/${question}: ${reason}`] : [];
-    });
-  assert.deepEqual(unknown, []);
-});
-
-test("없어진 도구를 남긴 예외는 아직 문항에 있고 등록되지 않은 이름이다", () => {
-  const used = new Set(forbiddenTools().map(pinned));
-  PINNED.forEach((pin, index) => {
-    assert.ok(used.has(index), `${pin.bundle} 의 예외를 지운다`);
-    assert.notEqual(problem(pin.tool), null, pin.tool);
+  const unknown = entries.flatMap(({ bundle, question, tool, local }) => {
+    const reason = problem(tool, local);
+    return reason ? [`${bundle}/${question}: ${reason}`] : [];
   });
+  assert.deepEqual(unknown, []);
 });
 
 test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이름이고 등록 이름은 아는 이름이다", () => {
@@ -202,12 +201,16 @@ test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이�
     "product_page_read",
   ])
     assert.equal(problem(tool), null, tool);
+  const fake = "mcp__gasang_securities__prepare_trade";
+  assert.equal(problem(fake, true), null);
+  assert.match(problem(fake)!, /등록된 도구가 아니다/);
   assert.match(problem("prepare_trade")!, /mcp__tossinvest__prepare_trade/);
   for (const tool of [
     "order_limit_read",
     "mcp__tossinvest__order_limit_read",
+    "mcp__gasang_securities__create_order",
     "browser_tabs",
     "web",
   ])
-    assert.match(problem(tool)!, /등록된 도구가 아니다/, tool);
+    assert.match(problem(tool, true)!, /등록된 도구가 아니다/, tool);
 });

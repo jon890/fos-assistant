@@ -17,6 +17,10 @@ import {
   type ModelTierCode,
 } from "@fos/shared/lib/model-tiers.ts";
 import {
+  GroupDefaultModelField,
+  type GroupDefaultModel,
+} from "./group-default-model-field.tsx";
+import {
   PersonalCategoriesSection,
   SharedNameField,
   categoryChanges,
@@ -58,6 +62,17 @@ function offered(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
   );
 }
 
+/** 그 단계의 모델이 가격을 몰라 하루 한도에서 0원으로 세는 모델인가. 가격표를 읽지 못했으면 알 수 없어 아니라고 본다 */
+function unpriced(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
+  return (
+    item.model !== null &&
+    (catalog?.providers
+      .find((row) => row.provider === item.provider)
+      ?.unpricedModels?.includes(item.model) ??
+      false)
+  );
+}
+
 /**
  * 한 단계가 도는 모델과 강도를 그룹 목록에서 고르는 칸이다. 임의 문자열은 받지 않는다.
  *
@@ -65,11 +80,13 @@ function offered(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
  * 있고, 다른 모델은 목록에 있는 것만 고른다.
  */
 function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
-  /** 「목록에 없음」 안내의 id 다 */
-  const missingHelpId = useId();
+  /** 「목록에 없음」 이나 「가격을 모름」 안내의 id 다. 목록에 있는 모델만 가격을 알 수 있어 둘이 함께 보이지 않는다 */
+  const modelHelpId = useId();
   const storedKey =
     item.model === null ? "" : modelKey(item.provider ?? "", item.model);
   const storedMissing = item.model !== null && !offered(catalog, item);
+  const missingHelp = storedMissing && catalog !== null;
+  const unpricedHelp = unpriced(catalog, item);
   const efforts = catalog?.reasoningEfforts ?? FALLBACK_EFFORTS;
   const effortOptions =
     item.reasoningEffort === null || efforts.includes(item.reasoningEffort)
@@ -105,7 +122,7 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
           <NativeSelect
             value={storedKey}
             aria-describedby={
-              storedMissing && catalog !== null ? missingHelpId : undefined
+              missingHelp || unpricedHelp ? modelHelpId : undefined
             }
             onChange={(event) => pickModel(event.target.value)}
           >
@@ -129,10 +146,15 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
             ))}
           </NativeSelect>
         </label>
-        {storedMissing && catalog !== null ? (
-          <p id={missingHelpId} className="text-xs text-muted-foreground">
+        {missingHelp ? (
+          <p id={modelHelpId} className="text-xs text-muted-foreground">
             저장된 모델이 지금 목록에 없어요. 그대로 두면 이 값으로 돌고,
             목록에서 다른 모델을 고를 수 있어요.
+          </p>
+        ) : null}
+        {unpricedHelp ? (
+          <p id={modelHelpId} className="text-xs text-muted-foreground">
+            가격을 몰라 하루 한도에서 세지 못해요.
           </p>
         ) : null}
         {readsToken ? (
@@ -161,43 +183,6 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
         </NativeSelect>
       </label>
     </fieldset>
-  );
-}
-
-/** 아직 단계를 고른 적 없는 사용자가 도는 그룹 기본 단계를 고르는 칸이다 */
-function GroupDefaultTierField({
-  tiers,
-  value,
-  onChange,
-}: {
-  tiers: readonly ModelTier[];
-  value: ModelTierCode | null;
-  onChange(tier: ModelTierCode | null): void;
-}) {
-  return (
-    <section className="grid grid-cols-1 gap-2">
-      <h3 className="text-sm font-medium">그룹 기본 단계</h3>
-      <p className="text-xs text-muted-foreground">
-        아직 단계를 고른 적 없는 사용자는 이 단계로 돌아요. 사용자가 입력창에서
-        고른 단계는 그 사용자의 다음 새 대화에도 남아요.
-      </p>
-      <label className="grid grid-cols-1 gap-1 text-sm">
-        그룹 기본 단계
-        <NativeSelect
-          value={value ?? ""}
-          onChange={(event) =>
-            onChange((event.target.value || null) as ModelTierCode | null)
-          }
-        >
-          <option value="">없음 (에이전트 기본 모델로 돌아요)</option>
-          {tiers.map((item) => (
-            <option key={item.tier} value={item.tier}>
-              {item.label}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
-    </section>
   );
 }
 
@@ -249,14 +234,16 @@ type Props = {
 };
 
 /**
- * 그룹의 기본 단계와 단계별 모델을 정한다. 단계 정의는 그룹의 설정이라 에이전트 없이 읽는다.
+ * 그룹의 기본 모델과 단계별 모델을 정한다. 단계 정의는 그룹의 설정이라 에이전트 없이 읽는다.
  * 에이전트로 읽으면 관리자가 대화를 시작할 수 없는 에이전트(다른 사용자의 비공개 에이전트)에서 조회가 실패한다.
  */
 export function GroupTierSettings({ refreshedCatalog = null }: Props) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [draftTiers, setDraftTiers] = useState<readonly ModelTier[]>([]);
-  const [groupDefaultTier, setGroupDefaultTier] =
-    useState<ModelTierCode | null>(null);
+  const [groupDefault, setGroupDefault] = useState<GroupDefaultModel>({
+    category: null,
+    tier: null,
+  });
   const [saveFailed, setSaveFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const lock = useOneSave();
@@ -272,7 +259,10 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
         if (!active) return;
         if (result.ok) {
           setDraftTiers(result.data.tiers);
-          setGroupDefaultTier(result.data.groupDefaultTier);
+          setGroupDefault({
+            category: result.data.groupDefaultCategory,
+            tier: result.data.groupDefaultTier,
+          });
           setCategories(categoryDraftOf(result.data));
           setLoad({ status: "loaded", catalog });
         } else {
@@ -313,7 +303,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     setSaved(false);
     const result = await saveGroupTiers(
       draftTiers,
-      groupDefaultTier,
+      groupDefault,
       categoryChanges(categories),
     );
     if (result.ok) setSaved(true);
@@ -343,7 +333,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
       className="mt-3 grid grid-cols-1 gap-4"
     >
       <p className="text-sm text-muted-foreground">
-        이 그룹 사용자가 어느 단계로 시작하는지와 각 단계가 어떤 모델로 도는지
+        이 그룹 사용자가 어느 모델로 시작하는지와 각 단계가 어떤 모델로 도는지
         정해요. 저장하면 다음 실행부터 적용돼요.
       </p>
       {needsTierSetup ? (
@@ -353,12 +343,13 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
         </p>
       ) : null}
       <SharedNameField draft={categories} onChange={changeCategories} />
-      <GroupDefaultTierField
+      <GroupDefaultModelField
         tiers={draftTiers}
-        value={groupDefaultTier}
-        onChange={(tier) => {
+        categories={categories}
+        value={groupDefault}
+        onChange={(next) => {
           setSaved(false);
-          setGroupDefaultTier(tier);
+          setGroupDefault(next);
         }}
       />
       <section className="grid grid-cols-1 gap-2">

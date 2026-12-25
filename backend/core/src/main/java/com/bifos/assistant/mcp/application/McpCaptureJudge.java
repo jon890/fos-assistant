@@ -12,6 +12,7 @@ import com.bifos.assistant.mcp.infra.McpPastedTextReadRepository;
 import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +50,7 @@ public class McpCaptureJudge {
      * 할 일 제목을 돌려주는 {@code follow_up_list} 와 {@code follow_up_done} 도 넣지 않는다. 예약 작업의 실행이 바깥 글을 읽고 적은
      * 제목일 수 있다. {@code memory_search} 는 {@code memory_read} 와 같은 요청자의 기억만 돌려준다. 빠뜨리면 기억을 찾기만 한 대화도
      * 바깥 글을 읽은 대화가 되어 표시가 붙는다. {@code tool_search} 와 {@code tool_describe} 는 도구 정의만 읽는다. 실행을 중계하는 {@code tool_call} 은 넣지 않는다.
+     * 작업의 지시문을 돌려주는 {@code task_read} 도 넣지 않는다. 바깥 글을 읽은 실행이 그 글을 지시문에 옮겨 두었을 수 있다.
      */
     static final Set<String> INTERNAL_TOOLS = Set.of(
         "mcp__fos_assistant__memory_read",
@@ -63,7 +66,6 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__knowledge_archive",
         "mcp__fos_assistant__agent_list",
         "mcp__fos_assistant__connector_list",
-        "mcp__fos_assistant__connector_attach",
         "mcp__fos_assistant__task_list",
         "mcp__fos_assistant__task_create",
         "mcp__fos_assistant__task_update",
@@ -76,6 +78,11 @@ public class McpCaptureJudge {
         "tool_search",
         "tool_describe");
 
+    /** 사이트의 overlay 와 제안을 남기기 전에 부르는 읽기를 더한 목록이다. 그 읽기가 무엇을 돌려줬는지는 따로 본다. */
+    private static final Set<String> TOOLS_AROUND_SITE_WRITE = Stream.concat(INTERNAL_TOOLS.stream(),
+        Stream.of(TaskKnowledgeTrail.READ_TOOL)).collect(Collectors.toUnmodifiableSet());
+
+    private final TaskKnowledgeTrail knowledgeTrail;
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
     private final McpPastedTextReadRepository pastedTextReads;
@@ -127,16 +134,52 @@ public class McpCaptureJudge {
      * 대화에 섞인 무인 실행의 결과는 바깥 글처럼 {@code EXTERNAL} 로 본다.
      */
     public CaptureOrigin originOf(McpCaller caller, AgentExecution origin) {
+        Long conversation = origin.conversationId();
+        if (conversation == null) {
+            return originOf(caller, origin, null, false);
+        }
+        Instant since = turnQuestions.externalReadSince(conversation, origin.hermesSessionId()).orElse(null);
+        return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, INTERNAL_TOOLS));
+    }
+
+
+    /**
+     * 사이트의 절에 덧대는 overlay 에 남길 출처 표시다. {@link #originOf} 와 두 가지가 다르다. 사건을 다 받지 못한 실행이 있으면 바깥 글을 읽은 것으로 보고,
+     * {@code task_knowledge_read} 는 무엇을 돌려줬는지로 센다. 남기기 전에 읽기를 먼저 부르므로 그대로 세면 모든 overlay 에 표시가 붙는다
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지 세는 법").
+     */
+    public CaptureOrigin siteOriginOf(McpCaller caller, AgentExecution origin) {
+        Long conversation = origin.conversationId();
+        if (conversation == null) {
+            return originOf(caller, origin, null, false);
+        }
+        Instant since = turnQuestions.externalReadSince(conversation, origin.hermesSessionId()).orElse(null);
+        return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, TOOLS_AROUND_SITE_WRITE)
+            || executionEvents.existsMissedEventsInConversation(conversation, since == null ? Instant.EPOCH : since)
+            || !knowledgeTrail.readOnlyInternal(conversation, since));
+    }
+
+
+    /** @param since 바깥 글을 보기 시작한 시각. 모든 조건이 같은 값을 쓴다. null 이면 대화 전체다 */
+    private CaptureOrigin originOf(McpCaller caller, AgentExecution origin, Instant since, boolean externalRead) {
         Instant now = clock.instant();
         List<Mark> marks = new ArrayList<>();
         if (unattended(caller, origin)) {
             marks.add(new Mark(Kind.UNATTENDED, origin.conversationId(), origin.id(), now));
         }
-        boolean externalRead = origin.conversationId() != null && externalRead(origin.conversationId());
-        if (externalRead || origin.conversationId() != null && hasUnaskedRun(origin.conversationId(), origin.id())) {
+        if (externalRead || origin.conversationId() != null && hasUnaskedRun(origin.conversationId(), origin.id(), since)) {
             marks.add(new Mark(Kind.EXTERNAL, origin.conversationId(), origin.id(), now));
         }
         return new CaptureOrigin(List.copyOf(marks), externalRead);
+    }
+
+
+    /**
+     * 사용자가 직접 한 말만 있는 실행인가. 사람이 보낸 질문의 실행이고 그 대화가 바깥 글을 읽지 않았다. 말로 들은 사이트의 사실을 공용 제안으로 받을 때 쓴다
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 "공용 제안(PR4c)").
+     */
+    public boolean spoken(McpCaller caller, AgentExecution origin) {
+        return siteOriginOf(caller, origin).marks().isEmpty();
     }
 
 
@@ -154,9 +197,9 @@ public class McpCaptureJudge {
      * 본다. 어제 session 의 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않게 한다. origin 실행 자신은 {@code UNATTENDED} 가 따로 보므로
      * 세지 않는다.
      */
-    private boolean hasUnaskedRun(Long conversationId, Long originId) {
-        List<Long> unasked = turnQuestions.runsWithoutQuestion(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null))
-            .stream().filter(id -> !id.equals(originId)).toList();
+    private boolean hasUnaskedRun(Long conversationId, Long originId, Instant since) {
+        List<Long> unasked = turnQuestions.runsWithoutQuestion(conversationId, since).stream()
+            .filter(id -> !id.equals(originId)).toList();
         if (unasked.isEmpty()) {
             return false;
         }
@@ -174,11 +217,16 @@ public class McpCaptureJudge {
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
     boolean externalRead(Long conversationId) {
-        Instant since = turnQuestions.externalReadSince(conversationId).orElse(null);
+        return externalReadOutsidePaste(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
+    }
+
+
+    /** 붙여넣은 글을 읽은 것은 바깥 글로 세지 않는다. */
+    private boolean externalReadOutsidePaste(Long conversationId, Instant since, Set<String> internalTools) {
         if (turnQuestions.repliedToTransfer(conversationId, since)) {
             return true;
         }
-        if (!outsideToolStarted(conversationId, since, INTERNAL_TOOLS)) {
+        if (!outsideToolStarted(conversationId, since, internalTools)) {
             return false;
         }
         List<ChatAttachment> pasted = attachments.allOf(conversationId).stream()
@@ -193,7 +241,7 @@ public class McpCaptureJudge {
                 attachmentProperties.agentRoot(), attachment.uploadedByUserId(), conversationId) + "/" + attachment.storedName())
             .collect(Collectors.toSet());
         Set<String> pastedNames = pasted.stream().map(ChatAttachment::storedName).collect(Collectors.toSet());
-        Set<String> internalOrFileReading = new HashSet<>(INTERNAL_TOOLS);
+        Set<String> internalOrFileReading = new HashSet<>(internalTools);
         internalOrFileReading.addAll(FILE_READING_TOOLS);
         return outsideToolStarted(conversationId, since, internalOrFileReading)
             || pastedTextReads.readsIn(conversationId, since, FILE_READING_TOOLS).stream()

@@ -133,7 +133,7 @@ LLM 은 최대한 자율적으로 판단하고, 서버 규칙은 최대한 없�
 **화면 카드는 모델이 읽은 내용을 그대로 보인다.** 고정 문구는 모델 글이 없을 때 보이는 단계 중립 문구 하나만 둔다.
 반례는 2026-12-18 원티드 로그인 카드다. 모델은 "이미 가입한 계정이 있어요" 화면을 맞게 읽었는데, 웹이 단계 값만 보고 고정된 휴대폰 승인 문구를 보여 사용자가 무엇을 해야 하는지 알 수 없었다.
 
-로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 계획 카드는 구현했고 나머지는 아직 하지 않았다.
+로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 셋 다 구현했다.
 
 판단의 수준, 축, 종류 같은 분류를 테이블 컬럼이나 enum으로 고정하지 않는다.
 모델이 좋아지면 판단이 더 세분화될 수 있어, 분류를 고정하면 모델을 바꿀 때마다 스키마와 코드를 함께 고쳐야 한다.
@@ -147,7 +147,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 - 도메인 목록, 사이트별 셀렉터, 사이트 이름 조건으로 동작을 나누지 않는다. 플러그인 코드도 같다.
 - 화면이나 응답을 읽은 결과를 모델에 주고 모델이 다음 행동을 고르게 한다.
 - 사이트마다의 순서와 요령은 [작업 지식](features/memory/task-knowledge/README.md) 의 playbook 에 적어 모델이 따르게 한다.
-- 코드가 정하는 것은 위 안전 경계와 모델이 판단할 재료를 모으는 일이다. 안전 경계에 쓰는 금융 호스트 목록은 이 원칙의 예외다.
+- 코드가 정하는 것은 위 안전 경계와 모델이 판단할 재료를 모으는 일이다. 로그인에는 금융 호스트 목록이 없다. 값을 저장하지 않을 금융 사이트인지는 화면을 읽은 모델과 작업 지식의 `login_values: never` 표시가 정하고, 코드는 답이 없으면 저장하지 않는 경계만 갖는다.
 - 서버는 모델이 낸 판단을 자기 규칙(주소 변화, 화면의 입력 칸 값)으로 다시 판정해 덮어쓰지 않는다(사용자 결정 2026-12-14). 모델 판단이 틀릴 수 있으면 다음 화면을 다시 모델에 보여 판단하게 한다. 반례는 로그인에서 "로그인 주소를 벗어나면 끝" 으로 보고 모델 판단을 건너뛰던 규칙과, 모델이 끝이라고 본 뒤 작업 탭을 다시 열어 그 결과로 판단을 뒤집던 확인이다.
 
 플러그인은 공식 API 호출을 연결하는 데 쓴다. 사용자 브라우저의 사이트 화면은 범용 도구와 작업 지식으로 다루고, 구매와 외부 게시의 안전 경계는 공통으로 적용한다. 화면 플러그인에서 옮기는 기준과 순서는 [ADR-20261213 / api-plugins-browser-playbooks](adr/ADR-20261213-api-plugins-browser-playbooks.md)와 [쇼핑 주문 스펙](features/connectors/shopping-order-by-model/spec.md)이 갖는다.
@@ -217,7 +217,7 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록에는 넣지 않는다.
-실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
+실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
 
 **칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
 중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.

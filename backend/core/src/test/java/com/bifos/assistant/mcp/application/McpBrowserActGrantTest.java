@@ -9,12 +9,12 @@ import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.mockito.ArgumentMatchers.argThat;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,6 +23,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -43,6 +45,8 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -57,7 +61,9 @@ import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
+import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
@@ -71,6 +77,10 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
@@ -93,6 +103,7 @@ class McpBrowserActGrantTest {
     private final List<PageStep> steps = List.of(PageStep.click("e1"));
     private final PageActLog log = new PageActLog(new WorkLogContext(7L, 1L, "아빠", null, 31L),
         "browser:mcp:31:" + Sha256.hex("fos-root\ncall_1"));
+    private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
     private McpBrowserTabTools tools;
 
 
@@ -113,11 +124,12 @@ class McpBrowserActGrantTest {
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-            mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
+            turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            mock(EarlierLoginCards.class), loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages());
+            loginGuard, TestBrowserScopes.none(),
+            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices());
     }
 
 
@@ -162,7 +174,8 @@ class McpBrowserActGrantTest {
 
         String result = tools.act(caller, "T1", steps).toString();
 
-        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다").doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
+        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다", "browser_page_read")
+            .doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
     }
 
 
@@ -245,6 +258,72 @@ class McpBrowserActGrantTest {
 
 
     @Test
+    @DisplayName("결제를 보낸 직후 화면을 읽는 도중 사람이 가져가면 멈춘 일을 적지 않고 주문 내역부터 확인하라는 답만 준다")
+    void takenAfterSubmitIsNotRecorded() {
+        delegatable();
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
+            assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).isNotEqualTo(PageReadStatus.OK);
+            return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
+        });
+
+        assertThat(tools.submit(caller, steps, ORDER).toString()).contains("checking_orders").doesNotContain("human_held");
+        verify(turns, never()).interrupted(any());
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 조작 뒤 화면을 읽는 도중 사람이 가져가면 멈춘 일을 한 번 적고, 멈추라는 답에 끝낸 단계 수를 남긴다")
+    void takenAfterDelegatedActIsTold() {
+        delegatable();
+        when(purchase.delegated(eq(caller), any(), eq(steps), eq(log)))
+            .thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1), "T1"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "가져갔다", "\"done\":1");
+        verify(turns).interrupted(any());
+    }
+
+
+    @Test
+    @DisplayName("사람에게 넘기기 전에 화면을 확인하는 도중 사람이 가져가면 넘기지 않고 멈춘 일도 적지 않는다")
+    void takenDuringHandoffCheckIsNotRecorded() {
+        delegatable();
+        BrowserKey browserKey = caller.browserKey();
+        when(purchase.attended(caller)).thenReturn(true);
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "상품", "https://shop.example.test/")));
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        assertThat(tools.paymentTab(caller, "current").refusal()).isNotNull();
+        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.choiceVerification(caller, "current").refusal()).isNotNull();
+        verify(tabs, atLeast(3)).readLeavingAlerts(eq(browserKey), any(), any());
+        verify(turns, never()).interrupted(any());
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = BrowserTurnReason.class, names = {"TAKEN", "HUMAN", "OTHER", "GRANTED"})
+    @DisplayName("결제 결과를 기다리는 동안 사람이 가져가 멈춘 답에는 돌려줬든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
+    void takenWhileCheckingWarnsAboutPaying(BrowserTurnReason reason) {
+        awaitingPayment();
+        when(turns.interrupted(any())).thenReturn(reason == BrowserTurnReason.GRANTED ? BrowserTurnAnswer.GRANTED : BrowserTurnAnswer.refused(reason, 0));
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        for (var result : List.of(tools.act(caller, steps, false), tools.click(caller, "e1"))) {
+            assertThat(result.toString()).contains("결제나 주문 단추를 다시 누르지 않는다");
+        }
+    }
+
+
+    @Test
     @DisplayName("결제 결과를 기다리는 동안 화면이 바뀐 뒤 다시 제출하거나 구매 조작을 하면 새 번호를 권하지 않고 주문 내역부터 확인하게 한다")
     void checkingOrdersComesBeforeScreenComparison() {
         delegatable();
@@ -319,6 +398,53 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.act(caller, "T1", steps, true).toString()).contains("넘기기 카드", "\"done\":0");
         verify(requests).handOff(user, 31L, "T1");
+    }
+
+
+    @ParameterizedTest(name = "카드를 새로 띄움={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("이미 마쳤거나 그만둔 구매라 넘긴 카드를 닫았으면 카드를 띄웠다고 하지 않고 넘기기 거절로 답한다")
+    void refusedPaymentHandoffIsNotReportedAsHandedOff(boolean requested) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(requests.handOff(user, 31L, "T1")).thenReturn(requested);
+        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep("주문서를 다시 넘기지 않는다.", null));
+        when(caller.originExecution().id()).thenReturn(31L);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).purchaseResult(requests, caller, "T1",
+            new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1)));
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.").doesNotContain("handed_off\"");
+    }
+
+
+    @Test
+    @DisplayName("닫은 결제가 있어 거절할 넘기기는 카드를 띄우지 않고 까닭을 답하고, 다른 주문이라고 밝힌 요약은 카드까지 전달한다")
+    void refusesBeforeCardAndPassesDeclaredOrder() {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        var cup = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L);
+        var declared = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true);
+        when(payments.refusal(7L, 31L, cup)).thenReturn(Optional.of("닫은 결제가 있다."));
+        when(payments.refusal(7L, 31L, declared)).thenReturn(Optional.empty());
+        when(payments.humanStep(7L, 31L, "T1", declared)).thenReturn(new PaymentHandoffs.HumanStep(null, "금액이 4000원에서 5000원으로 바뀌었다."));
+        when(requests.handOff(user, 31L, "T1")).thenReturn(true);
+        var plan = new McpBrowserActPlan(RESOURCES, provider, null, null);
+        var outcome = new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1));
+
+        assertThat(plan.purchaseResult(requests, caller, "T1", outcome, cup).toString()).contains("payment_handoff_refused", "닫은 결제가 있다.");
+        verify(requests, never()).handOff(user, 31L, "T1");
+
+        var handed = plan.purchaseResult(requests, caller, "T1", outcome, declared);
+        assertThat(handed.get("isError")).isEqualTo(false);
+        assertThat(handed.toString()).as("처음 주문서와 다른 점도 비서에게 알린다").contains("handed_off", "금액이 4000원에서 5000원으로 바뀌었다.");
+        verify(payments).humanStep(7L, 31L, "T1", declared);
     }
 
 

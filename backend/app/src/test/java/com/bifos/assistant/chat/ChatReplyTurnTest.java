@@ -35,7 +35,6 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
@@ -67,6 +66,8 @@ import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import javax.imageio.ImageIO;
@@ -74,6 +75,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -246,6 +249,88 @@ class ChatReplyTurnTest {
     }
 
 
+    @ParameterizedTest(name = "새 사진 {0}장이면 집은 사진 {1}장")
+    @CsvSource({"8, 2", "9, 1", "10, 0", "11, 0"})
+    @DisplayName("집은 사진은 이번에 올린 사진이 열 장을 채우고 남은 자리에만 들고, 못 든 사진은 도구로 열게 한다")
+    void pickedPhotosTakeOnlyRemainingSlots(int fresh, int picked) throws IOException {
+        byte[] red = png(Color.RED);
+        List<Long> first = uploadMany(2, red);
+        chat.stream(dad, conversationId, "먼저 보낸 두 장", null, first, null, null, event -> {
+        });
+        ChatMessage mine = lastUser();
+
+        chat.stream(dad, conversationId, "함께 봐 줘", null, uploadMany(fresh, red), null, new ReplyPick(mine.id(), null, null), event -> {
+        });
+
+        HermesRunCommand command = stub().received().getLast();
+        List<String> labels = command.images().stream().map(RunImage::label).toList();
+        assertThat(labels).hasSizeLessThanOrEqualTo(10);
+        assertThat(labels.stream().filter(it -> it.endsWith("번째 사진"))).hasSize(Math.min(fresh, 10));
+        assertThat(labels.stream().filter(it -> it.startsWith("집은 그림"))).hasSize(picked);
+        assertThat(command.input().split("입력에 넣지 못했다. 아직 보이지 않는다. attachment_inspect로 연다", -1)).hasSize(3 - picked);
+    }
+
+
+    @ParameterizedTest(name = "집은 사진 {0}장, 새 사진 {1}장")
+    @CsvSource({"30, 0, true", "14, 0, false", "15, 0, true", "30, 10, true", "2, 13, true", "1, 13, false"})
+    @DisplayName("넣지 못한 집은 사진과 새 사진을 합쳐 네 장을 넘을 때만 묶음으로 나눠 열라는 안내를 한 번 붙인다")
+    void manyPickedPhotosAreOpenedInSteps(int picked, int fresh, boolean guided) throws IOException {
+        byte[] red = png(Color.RED);
+        chat.stream(dad, conversationId, "먼저 보낸 사진", null, uploadMany(picked, red), null, null, event -> {
+        });
+        ChatMessage mine = lastUser();
+
+        chat.stream(dad, conversationId, "모두 읽어 줘", null, uploadMany(fresh, red), null, new ReplyPick(mine.id(), null, null), event -> {
+        });
+
+        HermesRunCommand command = stub().received().getLast();
+        assertThat(command.images()).hasSize(10);
+        assertThat(command.input().split("한 번에 한 묶음만 열고", -1)).hasSize(guided ? 2 : 1);
+    }
+
+
+    @Test
+    @DisplayName("새 사진 열한 장과 함께 만든 그림을 집으면 그림 자리를 먼저 남기고, 밀린 새 사진 두 장은 도구로 열게 한다")
+    void pickedPictureKeepsItsSlot() throws IOException {
+        ChatArtifact image = generated("call_1", "수채화 고양이", png(Color.ORANGE));
+        artifactService.recordTurn(conversationId, answer.id(), NOW);
+
+        chat.stream(dad, conversationId, "이 그림을 사진들과 비교해 줘", null, uploadMany(11, png(Color.RED)), null,
+            new ReplyPick(answer.id(), null, image.path()), event -> {
+            });
+
+        HermesRunCommand command = stub().received().getLast();
+        List<String> labels = command.images().stream().map(RunImage::label).toList();
+        assertThat(labels).hasSize(10).contains("9번째 사진", "집은 그림 1").doesNotContain("10번째 사진");
+        assertThat(command.input()).contains("입력에 넣지 못한 사진 2장: 10번째, 11번째 사진.");
+    }
+
+
+    @Test
+    @DisplayName("줄이지 못해 넣지 못한 그림은 입력 이미지라고 적지 않고 볼 수 없다고 적는다")
+    void unreadablePictureIsNotCalledAnInputImage() throws IOException {
+        // 저장은 앞머리로 형식만 보므로, 앞부분만 남긴 PNG 는 저장되지만 줄이지 못한다
+        ChatArtifact image = generated("call_1", "깨진 그림", Arrays.copyOf(png(Color.ORANGE), 40));
+        artifactService.recordTurn(conversationId, answer.id(), NOW);
+
+        chat.stream(dad, conversationId, "이 그림을 설명해 줘", null, List.of(), null, new ReplyPick(answer.id(), null, image.path()), event -> {
+        });
+
+        HermesRunCommand command = stub().received().getLast();
+        assertThat(command.images()).isEmpty();
+        assertThat(command.input()).contains("입력에 넣지 못했다. 볼 수 없으니 보았다고 하지 않는다").doesNotContain("입력 이미지 「");
+    }
+
+
+    private List<Long> uploadMany(int count, byte[] bytes) {
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            ids.add(attachments.upload(dad, conversationId, "사진-" + i + ".png", "image/png", bytes.length, resource(bytes)).id());
+        }
+        return ids;
+    }
+
+
     @Test
     @DisplayName("파일이 지워진 그림을 집으면 409 이고 질문을 저장하지 않는다")
     void deletedImageIsUnavailable() throws IOException {
@@ -371,7 +456,7 @@ class ChatReplyTurnTest {
         CurrentUserProvider provider = mock(CurrentUserProvider.class);
         when(provider.require()).thenReturn(dad);
         return new ChatController(
-            chat, provider, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), images, mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
+            chat, provider, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), images, mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 
 

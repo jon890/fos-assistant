@@ -27,7 +27,7 @@ public final class ToolDetailRedactor {
     /** 실패한 도구의 오류 요약 글자 상한이다(스펙 run-trace REQ2). 가린 뒤에 자른다. */
     public static final int ERROR_LIMIT = 200;
 
-    private static final String HIDDEN = "[가림]";
+    static final String HIDDEN = "[가림]";
 
     /** 커넥터 도구의 내용을 통째로 가린 자리에 남기는 글이다. */
     private static final String CONNECTOR_HIDDEN = "[연결 도구 내용 가림]";
@@ -46,6 +46,9 @@ public final class ToolDetailRedactor {
 
     /** 실패한 인자를 끝까지 읽지 못해 통째로 가렸다는 표시다. */
     static final String FAILED_ARGUMENTS_UNREADABLE = "[읽지 못한 도구 인자 가림]";
+
+    /** 플러그인의 선언을 찾지 못한 도구의 실패한 인자를 통째로 가린 자리의 글이다. 어느 칸이 비밀인지 모른다. */
+    public static final String UNDECLARED_ARGUMENTS_HIDDEN = "[선언을 찾지 못한 도구의 인자 가림]";
 
     /** 실패한 도구 호출의 가린 인자 글자 상한이다. 원인을 보려면 {@link #DETAIL_LIMIT} 보다 길어야 해 따로 둔다. */
     public static final int FAILED_ARGUMENTS_LIMIT = 2_000;
@@ -311,6 +314,17 @@ public final class ToolDetailRedactor {
      * @return 가린 인자. 인자가 없으면 null
      */
     public static String redactFailedArguments(String argsJson, String toolName) {
+        return redactFailedArguments(argsJson, toolName, Set.of());
+    }
+
+
+    /**
+     * {@link #redactFailedArguments(String, String)} 와 같다. 도구가 비밀 인자를 선언했으면 모양을 틀려 실패했을 수 있어 칸 이름과 배열의 모양만 남기고 값을 모두
+     * 가린다.
+     *
+     * @param secretArguments 그 도구가 비밀로 선언한 인자 이름. 비어 있으면 지금 규칙으로만 가린다
+     */
+    public static String redactFailedArguments(String argsJson, String toolName, Set<String> secretArguments) {
         if (argsJson == null || argsJson.isBlank()) {
             return null;
         }
@@ -321,7 +335,7 @@ public final class ToolDetailRedactor {
             return "[긴 도구 내용 가림]";
         }
         try {
-            String redacted = redactFailedContent(argsJson);
+            String redacted = redactFailedContent(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson));
             // 주소의 사용자 정보는 개인 정보 모양보다 먼저 가린다. 이메일 모양이 값의 뒷부분과 호스트를 먼저 잡으면 앞부분이 남는다.
             String userInfoMasked = URL_USER_INFO.matcher(redacted).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
             return truncate(maskCommandSecrets(PersonalDataPatterns.mask(userInfoMasked)), FAILED_ARGUMENTS_LIMIT);
@@ -571,6 +585,16 @@ public final class ToolDetailRedactor {
      */
     public static String redactArguments(String argsJson, Set<String> identifiers) {
         return argsJson == null ? null : redactArgumentsContent(argsJson, identifiers);
+    }
+
+
+    /**
+     * {@link #redactArguments(String, Set)} 와 같다. 도구가 비밀 인자를 선언했으면 칸 이름과 배열의 모양만 남기고 값을 모두 가린다.
+     *
+     * @param secretArguments 그 도구가 비밀로 선언한 인자 이름. 비어 있으면 지금 규칙으로만 가린다
+     */
+    public static String redactArguments(String argsJson, Set<String> identifiers, Set<String> secretArguments) {
+        return redactArguments(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson), identifiers);
     }
 
 

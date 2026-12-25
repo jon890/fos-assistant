@@ -126,7 +126,7 @@ class BriefingStopRecordTest extends EventWatchTestSupport {
 
 
     private ProactiveCheck start() throws InterruptedException {
-        proactiveChecks.startBriefing(user, primary.code(), List.of(), BriefingContext.EMPTY.withStops(List.of(login)),
+        proactiveChecks.startBriefing(user, primary.code(), List.of(), BriefingContext.EMPTY.withStops(List.of(login)), false,
             check -> {
             });
         awaitIdle();

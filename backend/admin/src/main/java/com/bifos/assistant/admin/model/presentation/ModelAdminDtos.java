@@ -12,11 +12,14 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.BiFunction;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -32,9 +35,10 @@ public final class ModelAdminDtos {
      */
     public record GroupModelCatalogView(CatalogView catalog) {
 
-        static GroupModelCatalogView from(GroupModelCatalog catalog) {
+        /** {@code unpriced} 는 provider 와 모델 이름들을 받아 가격을 모르는 모델을 낸다. 가격표를 읽지 못했으면 빈 값이다. */
+        static GroupModelCatalogView from(GroupModelCatalog catalog, BiFunction<String, List<String>, Optional<List<String>>> unpriced) {
             return new GroupModelCatalogView(new CatalogView(
-                catalog.providers().stream().map(ProviderView::from).toList(), catalog.reasoningEfforts()));
+                catalog.providers().stream().map(provider -> ProviderView.from(provider, unpriced)).toList(), catalog.reasoningEfforts()));
         }
 
 
@@ -91,14 +95,17 @@ public final class ModelAdminDtos {
      * @param models 그 provider 의 모델 이름
      * @param reasoning 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원. 모든 모델이 표에 있고, Hermes 가 밝히지 않은
      * 칸은 {@code UNKNOWN} 이다
+     * @param unpricedModels {@code models} 가운데 가격을 몰라 하루 한도에서 0원으로 세는 모델. 가격표를 읽지 못해 판단할 수 없으면 null 이다
      */
     public record ProviderView(
         String provider,
         String name,
         List<String> models,
-        Map<String, ReasoningCapability> reasoning) {
+        Map<String, ReasoningCapability> reasoning,
+        List<String> unpricedModels) {
 
-        static ProviderView from(HermesModelCatalog.Provider provider) {
+        static ProviderView from(
+            HermesModelCatalog.Provider provider, BiFunction<String, List<String>, Optional<List<String>>> unpriced) {
             Map<String, ReasoningCapability> reasoning = new LinkedHashMap<>();
             for (String model : provider.models()) {
                 ReasoningCapability capability = provider.reasoning().getOrDefault(model, ReasoningCapability.UNKNOWN_ALL);
@@ -108,7 +115,8 @@ public final class ModelAdminDtos {
                 provider.slug(),
                 provider.name(),
                 provider.models(),
-                Collections.unmodifiableMap(reasoning));
+                Collections.unmodifiableMap(reasoning),
+                unpriced.apply(provider.slug(), provider.models()).orElse(null));
         }
     }
 
@@ -123,12 +131,14 @@ public final class ModelAdminDtos {
      * 그룹의 범주별 단계표 저장 요청이다.
      *
      * @param tiers 공용 범주의 칸 다섯
+     * @param defaultCategory 그룹 기본 범주. {@code defaultTier} 와 한 쌍이고 null 이면 공용 범주다
      * @param sharedName 공용 범주 이름. null 이면 그대로 두고 빈 글이면 지운다
      * @param personal 선언 id 마다 개인 구독 범주. null 이면 모두 그대로 둔다
      */
     public record UpdateGroupModelTiersRequest(
         @NotNull List<@NotNull ModelTierDefinitionRequest> tiers,
         ModelTier defaultTier,
+        @Size(max = 64) String defaultCategory,
         String sharedName,
         Map<String, @NotNull @Valid PersonalCategoryRequest> personal) {
     }

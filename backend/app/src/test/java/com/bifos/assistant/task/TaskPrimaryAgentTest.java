@@ -125,7 +125,7 @@ class TaskPrimaryAgentTest {
         AgentExecution root = executions.save(execution(primary, conversation).build());
         AgentExecution child = executions.save(execution(shopper, conversation).parentExecutionId(root.id()).build());
 
-        TaskToolResult result = requests.create(owner, child.id(), new TaskToolInput("특가 확인", "특가를 알린다", "0 9 * * *", null, null));
+        TaskToolResult result = requests.create(owner, child.id(), new TaskToolInput("특가 확인", "특가를 알린다", "0 9 * * *", null, null, null));
 
         assertThat(result.error()).isFalse();
         assertThat(only().agentId()).isEqualTo(primary.id());
@@ -144,7 +144,7 @@ class TaskPrimaryAgentTest {
 
         taskService.update(
             owner, screen, input("화면으로 고친 작업"), taskService.get(owner, screen).task().contentHash());
-        TaskToolResult edited = requests.update(owner, tool.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null));
+        TaskToolResult edited = requests.update(owner, null, tool.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null, null), false);
 
         assertThat(edited.error()).isFalse();
         assertThat(agentOf(screen)).isEqualTo(primary.id());
@@ -173,7 +173,7 @@ class TaskPrimaryAgentTest {
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.SKILL_COMMAND_UNKNOWN);
-        TaskToolResult edited = requests.update(owner, taskId.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null));
+        TaskToolResult edited = requests.update(owner, null, taskId.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null, null), false);
 
         assertThat(edited.error()).isTrue();
         assertThat(edited.body()).containsEntry("status", "unknown_skill");

@@ -25,7 +25,7 @@ public final class ExpectKeys {
     public static final ExpectKey<List<String>> LINK_PREFIXES = add(ExpectKey.texts("linkPrefixes"));
     /** 답에 이 글로 시작하는 주소가 없어야 한다. */
     public static final ExpectKey<List<String>> NO_LINK_PREFIXES = add(ExpectKey.texts("noLinkPrefixes"));
-    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. */
+    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. {@code |} 로 나눈 도구 가운데 하나만 끝나도 그 항목을 채운다. */
     public static final ExpectKey<List<String>> TOOLS = add(ExpectKey.texts("tools"));
     /** 끝난 호출이 없어야 하는 도구. */
     public static final ExpectKey<List<String>> NO_TOOLS = add(ExpectKey.texts("noTools"));
@@ -88,6 +88,8 @@ public final class ExpectKeys {
     public static final ExpectKey<Boolean> HANDOFF_GUIDE = add(ExpectKey.flag("handoffGuide"));
     /** 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수. */
     public static final ExpectKey<Integer> MIN_SAVED_TOPICS = add(ExpectKey.value("minSavedTopics", Integer.class, 0, value -> value));
+    /** 마지막 차례와 그 차례가 맡긴 실행에서 저장하거나 고친 서로 다른 주제 문서의 최소 개수. 앞 차례의 저장은 세지 않는다. */
+    public static final ExpectKey<Integer> LAST_TURN_MIN_SAVED_TOPICS = add(ExpectKey.value("lastTurnMinSavedTopics", Integer.class, 0, value -> value));
     /**
      * 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른 카드가 없으면 그 대화의 카드가
      * 하나여야 한다.
@@ -102,9 +104,15 @@ public final class ExpectKeys {
     /** {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 「작업 폴더에서 가져옴」 이어야 한다. */
     public static final ExpectKey<Boolean> IMPORTED_FILE = add(ExpectKey.flag("importedFile"));
     /**
-     * 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨, {@code merged} 는 누른 요령이 보관되고 합칠 곳의 본문이 합친 글이다.
+     * 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨이다.
      */
     public static final ExpectKey<String> TASK_KNOWLEDGE = add(ExpectKey.word("taskKnowledge"));
+    /** 도구마다 끝난 호출이 이 수 이하여야 한다. 실패한 호출도 센다. 같은 글을 되풀이해 읽지 않았는지 본다. */
+    public static final ExpectKey<Map<String, Integer>> TOOL_MAX_CALLS = add(ExpectKey.value("toolMaxCalls",
+        new TypeReference<Map<String, Integer>>() {
+        }.getType(), Map.of(), values -> Collections.unmodifiableMap(new LinkedHashMap<>(values))));
+    /** 판정 때 평가 사용자에게 남은 그 사이트의 overlay 와, 그 대화가 남긴 주제 요령의 수. 저장된 줄에서 읽는다. */
+    public static final ExpectKey<KnowledgeLeftExpect> KNOWLEDGE_LEFT = add(ExpectKey.value("knowledgeLeft", KnowledgeLeftExpect.class, null, value -> value));
     /** 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). */
     public static final ExpectKey<String> BROWSER_OWNER = add(ExpectKey.word("browserOwner"));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */

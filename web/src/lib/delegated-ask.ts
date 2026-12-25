@@ -53,6 +53,12 @@ export type AskAnswer = {
   answers: string[][] | null;
 };
 
+/**
+ * 선택지 설명의 상한이다. 저장 선택지의 설명은 서버가 저장할 제목과 내용(서버의 `AskSave` 상한)으로 만들어 비서의 선택 카드보다 길다.
+ * 짧게 잡으면 카드 전체가 버려진다
+ */
+const MAX_SHOWN_DESCRIPTION = 2400;
+
 const STATES: readonly DelegatedAskState[] = ["OPEN", "ANSWERED", "CLOSED"];
 const PATH = "/api/v1/chat/conversations/:id/tasks";
 
@@ -188,7 +194,7 @@ function safeOption(value: unknown): AskOption | null {
   const row = record(value);
   if (row === null) return null;
   const label = trimmed(row.label, MAX_LABEL);
-  const description = trimmed(row.description, MAX_DESCRIPTION);
+  const description = trimmed(row.description, MAX_SHOWN_DESCRIPTION);
   if (label === undefined || label === null || description === undefined)
     return null;
   return {

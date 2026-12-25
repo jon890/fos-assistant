@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>사람 손을 기다리는 것은 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인, 하위 작업이 띄운 고르기 카드와 구매 승인
  * 카드({@link SubtaskOfferWaits})다. 넘기기가 닫힌 {@code WAITING} 승인은
  * 기준 실행 뒤에 닫혔으면 {@code approval_resume} 으로 이어 갈 글이 되고, 이미 넘긴 것이면(이어 가기가 되지 않았다) 수명이 끝낼 때까지 사람 손으로 본다.
- * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})는 넘길 글이 아니다.
+ * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})와 필요 없다고 보고한 연결({@code NOT_NEEDED})은 넘길 글이 아니다.
  *
  * <p>끝난 시각은 줄 종류마다 이 칸이다. 넘기기는 {@code handoff_closed_at}, 실행한 승인은 {@code executed_at}, 확인한 {@code UNKNOWN} 은
  * {@code acknowledged_at}, 거절과 만료는 {@code decided_at}, 이어 갈 수 있게 된 {@code WAITING} 은 비서 단계면 다시 멈출 때마다 바뀌는
@@ -54,8 +56,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ConnectorSubtaskWaits implements SubtaskWaits {
 
+    /** 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 고른 뒤 하위 작업에 주는 글이다. */
+    static final String LOGIN_UNCONFIRMED = "로그인됐는지 확인하지 못했어요. 지금 화면을 먼저 확인하고 멈춘 단계부터 이어서 해 주세요. 로그인이 안 돼 있으면 로그인을 다시 요청해 주세요.";
+
+    /** 사이트가 막은 로그인 카드를 사람이 마쳤다고 닫았지만 서버가 로그인을 확인하지 못한 뒤 하위 작업에 주는 글이다. */
+    static final String LOGIN_BLOCKED = "앞서 사이트가 로그인을 막았고 로그인됐는지 확인하지 못했어요. 지금 화면을 먼저 확인해 주세요. 로그인돼 있으면 멈춘 단계부터 이어서 해 주세요. "
+        + "로그인이 안 돼 있으면 같은 사이트에 다시 로그인하거나 로그인을 요청하지 말고, 멈춘 까닭을 결과로 알려 주세요.";
+
     static final String APPROVAL_RESUME = "멈춘 승인한 작업을 이어 간다. approval_resume 도구를 한 번 부른다.";
     static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나 연결이 끊겨 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
+    /** 함께 기다리던 로그인 카드가 그 카드의 대화를 지워 닫혔을 때의 글이다(docs/features/chat/mobile-default-chat/design.md 의 「대화를 지울 때」). */
+    static final String SHARED_LOGIN_DROPPED = "기다리던 로그인 카드가 닫혔고 로그인은 끝나지 않았다. 로그인이 필요하면 다시 요청하고 멈춘 단계부터 이어 간다.";
     static final String REJECTED = "사용자가 그 동작을 거절했다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXPIRED = "사용자가 답하지 않아 그 동작의 승인이 만료됐다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXECUTED = "사용자가 승인한 동작이 끝났다.";
@@ -115,7 +126,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
-        return String.join("\n\n", read.state().inputs());
+        return String.join("\n\n", Stream.concat(read.state().inputs().stream(), endedPayment(subtaskId, since).stream()).toList());
     }
 
 
@@ -134,6 +145,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         Optional<String> reason = payments == null ? Optional.empty() : payments.failureReason(subtaskId, since);
         return reason.or(() -> actionNoRetryReason(subtaskId, since));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> endedPayment(Long subtaskId, Instant since) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments == null ? Optional.empty() : payments.endedPayment(subtaskId, since);
     }
 
 
@@ -169,6 +188,30 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             .flatMap(subtaskId -> actions.findApprovalIdsOfSubtask(userId, subtaskId).stream())
             .toList();
         return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
+    }
+
+
+    @Override
+    @Transactional
+    public void dropUnneededConnections(Long userId, Long subtaskId) {
+        openConnections(userId, subtaskId).forEach(handoffs::closeUnneededConnection);
+    }
+
+
+    @Override
+    @Transactional
+    public boolean dropUnneededConnectionsOf(Long userId, Long executionId) {
+        List<ConnectorAction> closed = actions.findOpenConnectionsOf(userId, executionId).stream()
+            .filter(handoffs::closeUnneededConnection)
+            .toList();
+        return !closed.isEmpty();
+    }
+
+
+    /** 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 빼고, 도구 호출이 바로 낸 연결 카드만 준다. */
+    private Stream<ConnectorAction> openConnections(Long userId, Long subtaskId) {
+        return actions.findOwnedBySubtask(userId, subtaskId).stream()
+            .filter(action -> openHandoff(action) && action.status() == null && action.handoff().need() == HandoffNeed.CONNECTION);
     }
 
 
@@ -325,10 +368,49 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
             return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
+        if (HandoffOutcome.continues(handoff.outcome()) && handoff.need() == HandoffNeed.LOGIN
+            && LoginCardDispatch.BLOCKED.equals(action.loginDispatch())) {
+            return Optional.of(LOGIN_BLOCKED);
+        }
+        if (handoff.outcome() == HandoffOutcome.DONE_UNCONFIRMED) {
+            return Optional.of(LOGIN_UNCONFIRMED);
+        }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(handoff.need().done());
         }
+        if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
+            if (!reopened(action, subtaskId)) {
+                return Optional.empty();
+            }
+            return Optional.of(offerWaits.choiceReleased(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN
+                : LoginReopens.instruction(action, action.publicId().equals(actions.waitingLogin(subtaskId))));
+        }
+        if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
+            return Optional.of(SHARED_LOGIN_DROPPED);
+        }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
+    }
+
+
+    /**
+     * 이 줄이 만료된 그 카드의 "다시 열기" 로 다시 줄 섰는가. 카드가 닫힌 뒤 다시 줄 선 줄에서만 본다. 비서의 카드를 함께 기다리던 줄은 비서가 이어 가기 전에
+     * 시작하거나, 비서가 이어 가지 못해 카드가 {@code REOPENABLE} 로 돌아간 뒤에 시작할 수 있다. 그 줄은 만료로 끝났다가 다시 열기로만 되살아나므로, 기다리던
+     * 카드 번호가 남아 있으면 카드의 지금 값과 관계없이 다시 연 것이다.
+     */
+    private boolean reopened(ConnectorAction card, Long subtaskId) {
+        String dispatch = card.loginDispatch();
+        if (dispatch == null) {
+            return false;
+        }
+        Instant resumedAt = actions.subtaskResumedAt(subtaskId);
+        if (resumedAt == null || resumedAt.isBefore(card.handoff().closedAt())) {
+            return false;
+        }
+        return switch (dispatch) {
+            case LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED -> true;
+            case LoginCardDispatch.REOPENABLE -> card.publicId().equals(actions.waitingLogin(subtaskId));
+            default -> false;
+        };
     }
 
 

@@ -3,8 +3,10 @@ package com.bifos.assistant.task.infra;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
+import com.bifos.assistant.task.domain.type.TriggerType;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +19,11 @@ import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Task> {
 
+    /** 작업의 주인이다. 작업 줄보다 사용자 줄을 먼저 잠그려고 작업을 읽지 않고 번호만 얻는다. 주인은 바뀌지 않는다. */
+    @Query("select t.ownerUserId from Task t where t.id = :id")
+    Optional<Long> findOwnerUserIdById(@Param("id") Long id);
+
+
     /** 발화할 작업 번호를 예정 시각 순으로 읽는다. 실제 발화 전에는 작업을 잠그고 다시 읽는다. */
     @Query("select t.id from Task t where t.state = :state and t.nextFireAt <= :now order by t.nextFireAt, t.id")
     List<Long> findDueIds(@Param("now") Instant now, @Param("state") TaskState state);
@@ -26,21 +33,33 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     long countByOwnerUserIdAndKindAndStateNot(Long ownerUserId, TaskKind kind, TaskState state);
 
 
+    /** 그 사용자의 그 종류들 가운데 그 상태가 아닌 것의 수다. */
+    long countByOwnerUserIdAndKindInAndStateNot(Long ownerUserId, Collection<TaskKind> kinds, TaskState state);
+
+
+    /** 하루 횟수를 셀 그 사용자의 켜진 되풀이 작업이다. */
+    List<Task> findByOwnerUserIdAndTypeAndStateAndKindNot(Long ownerUserId, TriggerType type, TaskState state, TaskKind excluded);
+
+
     /** 그 사용자의 작업 한 줄이다. 남의 줄은 없는 줄과 같다. */
     Optional<Task> findByPublicIdAndOwnerUserIdAndKind(UUID publicId, Long ownerUserId, TaskKind kind);
 
 
-    /** 상태를 바꾸기 전에 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run} 다음 {@code task} 다. */
+    /** 그 사용자의 그 종류들 가운데 작업 한 줄이다. */
+    Optional<Task> findByPublicIdAndOwnerUserIdAndKindIn(UUID publicId, Long ownerUserId, Collection<TaskKind> kinds);
+
+
+    /** 상태를 바꾸기 전에 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run}, {@code app_user}, {@code task} 다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.id = :id")
     Optional<Task> findByIdForUpdate(@Param("id") Long id);
 
 
-    /** 상태를 바꾸기 전에 주인의 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run} 다음 {@code task} 다. */
+    /** 상태를 바꾸기 전에 주인의 작업 줄을 잠그고 다시 읽는다. 잠그는 순서는 {@code task_run}, {@code app_user}, {@code task} 다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from Task t where t.publicId = :publicId and t.ownerUserId = :ownerUserId and t.kind = :kind")
-    Optional<Task> findByPublicIdAndOwnerUserIdAndKindForUpdate(
-        @Param("publicId") UUID publicId, @Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
+    @Query("select t from Task t where t.publicId = :publicId and t.ownerUserId = :ownerUserId and t.kind in :kinds")
+    Optional<Task> findByPublicIdAndOwnerUserIdAndKindInForUpdate(
+        @Param("publicId") UUID publicId, @Param("ownerUserId") Long ownerUserId, @Param("kinds") Collection<TaskKind> kinds);
 
 
     /** 평문으로 남은 작업의 번호를 번호 순으로 읽는다(ADR-20261008 / data-encryption). */
@@ -65,6 +84,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     List<Task> findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(Long ownerUserId, TaskKind kind, TaskState state);
 
 
+    /** 그 사용자의 그 종류들 가운데 그 상태가 아닌 것을 만든 순서의 역순으로 읽는다. */
+    List<Task> findByOwnerUserIdAndKindInAndStateNotOrderByIdDesc(Long ownerUserId, Collection<TaskKind> kinds, TaskState state);
+
+
     Optional<Task> findByOwnerUserIdAndAgentIdAndKind(Long ownerUserId, Long agentId, TaskKind kind);
 
 
@@ -80,6 +103,12 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.kind = :kind")
     Optional<Task> findByOwnerUserIdAndKindForUpdate(@Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
+
+
+    /** 품질 평가의 작업으로 표시한다. 엔티티 저장이 이 칸을 덮지 않으므로 이 쿼리로만 바꾼다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Task t set t.evaluation = true where t.id = :id")
+    int markEvaluation(@Param("id") Long id);
 
 
     /** 아침 브리핑 줄의 서비스 지침 칸만 적는다. 엔티티 저장이 이 칸을 덮지 않는다. 부르는 쪽이 그 줄을 잠갔다. */

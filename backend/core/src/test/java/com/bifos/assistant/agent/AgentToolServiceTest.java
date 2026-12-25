@@ -44,10 +44,11 @@ class AgentToolServiceTest {
     private final ProfileSkillFiles skillFiles = mock(ProfileSkillFiles.class);
     private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
     private final AgentRepository agents = mock(AgentRepository.class);
+    private final AgentService agentService = mock(AgentService.class);
     private final AgentToolService service = new AgentToolService(
         toolsets,
         skillFiles,
-        mock(AgentService.class),
+        agentService,
         agents,
         connectorBindings,
         mock(ToolsetVisibilityService.class),
@@ -67,6 +68,8 @@ class AgentToolServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
+        when(agentService.requireReadableForUpdate(owner, agent.code())).thenReturn(agent);
         when(toolsets.readCatalog()).thenReturn(List.of(new ToolsetCatalogEntry("web", "Web", "검색")));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of(), List.of());
     }
@@ -75,7 +78,6 @@ class AgentToolServiceTest {
     @Test
     @DisplayName("기존 개인 profile에 원본 조회를 자동 제공하고 도구 설정을 보존한다")
     void originalInspectionIsAddedAutomaticallyToExistingPrivateProfile() {
-        when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
         when(connectorBindings.connectorServers(agent.id())).thenReturn(Set.of("mcp-demo"));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("web"), List.of("web", "fos-attachments"));
@@ -101,7 +103,6 @@ class AgentToolServiceTest {
     @Test
     @DisplayName("화면을 연 뒤 다른 곳에서 셸을 껐어도 도구 하나를 켜는 저장은 셸을 다시 켜지 않고 커넥터 서버를 남긴다")
     void togglingOneToolKeepsStateChangedElsewhere() {
-        when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
         when(connectorBindings.connectorServers(agent.id())).thenReturn(Set.of("mcp-demo"));
         when(toolsets.readCatalog()).thenReturn(List.of(
             new ToolsetCatalogEntry("web", "Web", "검색"),
@@ -124,7 +125,6 @@ class AgentToolServiceTest {
     @Test
     @DisplayName("도구 하나를 끄면 그 도구만 빠지고, 모르는 이름은 VALIDATION_FAILED 다")
     void toggleTurnsOffOnlyThatToolAndRejectsUnknownNames() {
-        when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
         when(toolsets.readCatalog()).thenReturn(List.of(
             new ToolsetCatalogEntry("web", "Web", "검색"), new ToolsetCatalogEntry("todo", "Todo", "할 일")));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
@@ -144,7 +144,7 @@ class AgentToolServiceTest {
     void returnsNotAppliedErrorWhenDifferentListComesBackAfterSave() {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of(), List.of());
 
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("web")))
+        assertThatThrownBy(() -> service.writeAsAdmin(admin, agent.code(), List.of("web")))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.AGENT_TOOLS_NOT_APPLIED);
@@ -160,7 +160,7 @@ class AgentToolServiceTest {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("web", "delegation"), List.of("web", "fos-assistant"));
 
-        AgentToolsetsView result = service.write(owner, agent, List.of("web", "delegation"));
+        AgentToolsetsView result = service.writeAsAdmin(admin, agent.code(), List.of("web", "delegation"));
 
         assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web");
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
@@ -185,10 +185,11 @@ class AgentToolServiceTest {
     @DisplayName("그룹 에이전트를 읽을 수 있는 다른 사용자도 주인 등급을 바꾸지 못한다")
     void otherUserReadingGroupAgentCannotChangeOwnerTier() {
         HermesToolsetClient isolatedToolsets = mock(HermesToolsetClient.class);
+        AgentService isolatedAgents = mock(AgentService.class);
         AgentToolService isolatedService = new AgentToolService(
             isolatedToolsets,
             mock(ProfileSkillFiles.class),
-            mock(AgentService.class),
+            isolatedAgents,
             mock(AgentRepository.class),
             mock(AgentConnectorBindings.class),
             mock(ToolsetVisibilityService.class),
@@ -203,8 +204,9 @@ class AgentToolServiceTest {
             AgentVisibility.GROUP,
             null);
         CurrentUser reader = new CurrentUser(2L, "reader@example.com", "읽는 사람", 1L, UserRole.MEMBER);
+        when(isolatedAgents.requireReadableForUpdate(reader, groupAgent.code())).thenReturn(groupAgent);
 
-        assertThatThrownBy(() -> isolatedService.write(reader, groupAgent, List.of()))
+        assertThatThrownBy(() -> isolatedService.toggleReadable(reader, groupAgent.code(), "web", false))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.FORBIDDEN);
@@ -266,7 +268,7 @@ class AgentToolServiceTest {
             .thenReturn(List.of("web", "demo", "connections"), List.of("web", "demo"), List.of("web", "demo"));
 
         AgentToolsetsView read = service.read(owner, agent);
-        AgentToolsetsView written = service.write(owner, agent, List.of("web", "demo"));
+        AgentToolsetsView written = service.writeAsAdmin(admin, agent.code(), List.of("web", "demo"));
 
         assertThat(read.unclassifiedEnabled()).containsExactly("connections");
         assertThat(written.unclassifiedEnabled()).isEmpty();
@@ -280,7 +282,7 @@ class AgentToolServiceTest {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of(), List.of("web", "connections"));
 
-        AgentToolsetsView result = service.write(owner, agent, List.of("web"));
+        AgentToolsetsView result = service.writeAsAdmin(admin, agent.code(), List.of("web"));
 
         assertThat(result.unclassifiedEnabled()).containsExactly("connections");
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
@@ -293,7 +295,7 @@ class AgentToolServiceTest {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of(), List.of("web", "terminal"));
 
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("web")))
+        assertThatThrownBy(() -> service.writeAsAdmin(admin, agent.code(), List.of("web")))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.AGENT_TOOLS_NOT_APPLIED);
@@ -307,7 +309,7 @@ class AgentToolServiceTest {
             .when(toolsets)
             .writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
 
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("web")))
+        assertThatThrownBy(() -> service.writeAsAdmin(admin, agent.code(), List.of("web")))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_SANDBOX_UNAVAILABLE));
     }
@@ -318,7 +320,7 @@ class AgentToolServiceTest {
     void rejectsDisablingSkillsWhenUploadedSkillsExistAndSkipsHermes() {
         when(skillFiles.hasUploaded(agent.hermesProfile())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("web")))
+        assertThatThrownBy(() -> service.writeAsAdmin(admin, agent.code(), List.of("web")))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -339,7 +341,7 @@ class AgentToolServiceTest {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("skills"), List.of("web", "skills"));
 
-        AgentToolsetsView result = service.write(owner, agent, List.of("web", "skills"));
+        AgentToolsetsView result = service.writeAsAdmin(admin, agent.code(), List.of("web", "skills"));
 
         assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web", "skills");
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "skills", "fos-assistant"), "u1");
@@ -355,7 +357,7 @@ class AgentToolServiceTest {
                 new ToolsetCatalogEntry("web", "Web", "검색"),
                 new ToolsetCatalogEntry("terminal", "Terminal", "셸")));
 
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("web", "terminal")))
+        assertThatThrownBy(() -> service.writeAsAdmin(admin, agent.code(), List.of("web", "terminal")))
             .isInstanceOfSatisfying(ApiException.class, ex -> {
                 assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_SKILL_REQUESTS_SECRETS);
                 assertThat(ex.getMessage()).endsWith(": legacy-env");
@@ -372,7 +374,7 @@ class AgentToolServiceTest {
         when(skillFiles.uploadedRequestingSecrets(agent.hermesProfile())).thenReturn(List.of("legacy-env"));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of(), List.of("web"));
 
-        AgentToolsetsView result = service.write(owner, agent, List.of("web"));
+        AgentToolsetsView result = service.writeAsAdmin(admin, agent.code(), List.of("web"));
 
         assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web");
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
@@ -390,7 +392,7 @@ class AgentToolServiceTest {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("web"), List.of("web", "image_gen"));
 
-        AgentToolsetsView result = service.write(owner, agent, List.of("web", "image_gen"));
+        AgentToolsetsView result = service.toggleReadable(owner, agent.code(), "image_gen", true);
 
         assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web", "image_gen");
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "image_gen", "fos-assistant"), "u1");

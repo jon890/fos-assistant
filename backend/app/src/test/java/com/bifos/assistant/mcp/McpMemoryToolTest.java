@@ -169,7 +169,7 @@ class McpMemoryToolTest {
         var purchaseTools = List.of("purchase_candidates", "purchase_preview_report");
         assertThat(names).doesNotHaveDuplicates();
         if (AgentExecution.LAST_CHOICE_INTAKE) {
-            assertThat(names).containsSequence("agent_plan_start", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
+            assertThat(names).containsSequence("agent_stop", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
         } else {
             assertThat(names).doesNotContainAnyElementsOf(purchaseTools);
         }
@@ -182,8 +182,6 @@ class McpMemoryToolTest {
                 "agent_delegate_steps",
                 "agent_status",
                 "agent_stop",
-                // 계획 보이기가 기본으로 켜져 있어 계획 시작 도구가 목록에 있다.
-                "agent_plan_start",
                 "agent_report",
                 "ask_user",
                 "agent_ask_answer",
@@ -205,6 +203,7 @@ class McpMemoryToolTest {
                 "memory_remember",
                 "memory_search",
                 "task_list",
+                "task_read",
                 "task_create",
                 "task_update",
                 "task_set_state",
@@ -213,10 +212,11 @@ class McpMemoryToolTest {
                 "follow_up_done",
                 "work_tree_list",
                 "work_tree_read",
+                "conversation_search",
+                "conversation_read",
                 "memory_forget",
                 "user_profile_read",
                 "user_profile_update",
-                "connector_attach",
                 "service_connect",
                 "browser_turn_wait",
                 "browser_login_needed",
@@ -658,7 +658,7 @@ class McpMemoryToolTest {
         String site = "{\"site\":\"https://www.coupang.com/vp/products/123\"}";
         assertThat(body(send(dadToken, request.formatted(site), false)).path("result").path("isError").asBoolean()).isTrue();
         String index = body(mcp(dadToken, request.formatted(site))).at("/result/content/0/text").asString();
-        assertThat(index).contains("<external-data>", "payment-history", "references/blocks.md").doesNotContain("narrow_layout");
+        assertThat(index).contains("<external-data>", "payment-history", "\"section\":\"blocks\"").doesNotContain("narrow_layout");
 
         String section = "{\"site\":\"coupang\",\"section\":\"blocks\"}";
         String detail = body(mcp(dadToken, request.formatted(section))).at("/result/content/0/text").asString();

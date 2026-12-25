@@ -108,11 +108,11 @@ class LoginCardRepeatTest {
 
     /** 진행 기록을 새로 만든다. Control Plane 이 다시 뜬 것과 같다. */
     private void build() {
-        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
         judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
             clock);
-        finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        finish = new CardLoginFinish(logins, judging);
     }
 
 
@@ -194,11 +194,11 @@ class LoginCardRepeatTest {
         // 운영에서는 카드가 뜬 지 4초 만에 눌렀다. 남은 시간만 줄었고 화면은 그대로다
         now = now.plusSeconds(4);
         stuckWaitsForApproval(166);
-        assertNotDone(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN));
+        assertNotDone(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false));
         assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
 
         stuckShowsOrders();
-        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
         verify(driver, never()).open(any(), anyString());
     }
 
@@ -218,7 +218,7 @@ class LoginCardRepeatTest {
         // 비서가 그 사이 작업 탭을 쇼핑 화면으로 옮겼다. 작업 탭에 로그인 칸이 없어 작업 탭 확인은 통과한다
         when(driver.resumeWork(browser(OWNER), tab)).thenReturn(true);
 
-        assertNotDone(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN));
+        assertNotDone(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false));
 
         assertThat(released).as("로그인 탭과 잠금을 놓지 않는다").hasValue(0);
         verify(driver, never()).close(any(), anyString(), anySet());
@@ -238,7 +238,9 @@ class LoginCardRepeatTest {
 
         assertThat(done.step()).as("웹은 끝을 받으면 카드를 닫고 멈춘 하위 작업을 이어 간다").isEqualTo(LoginStep.DONE);
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
-        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(finish.doneSite(browser(OWNER), key)).as("승인 뒤 끝난 화면의 사이트를 남겨 막힘을 풀 수 있다").contains("naver.com");
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
+        assertThat(finish.doneSite(browser(OWNER), key)).contains("naver.com");
         verify(driver, never()).open(any(), anyString());
     }
 
@@ -251,10 +253,49 @@ class LoginCardRepeatTest {
         viewed(key);
         build();
 
-        assertNotDone(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN));
+        assertNotDone(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false));
 
         stuckShowsOrders();
-        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
+    }
+
+
+    /** 비서가 보던 탭이 로그인됐는지 알 수 없는 화면이다. {@code answer} 가 null 이면 판단이 실패한다. */
+    private void stuckIsUnclear(String answer) {
+        when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(SHOPPING, 7)));
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(
+            new LoginScreenDigest(SHOPPING, "쇼핑", 7, List.of(new LoginScreenDigest.Text(0, "로그인 회원가입")), List.of(), List.of())));
+        judge.answer.set(answer);
+    }
+
+
+    private void assertUnconfirmedUntilDone(LoginStep shown, String answer) {
+        UUID key = UUID.randomUUID();
+        stuckIsUnclear(answer);
+        LoginCardState card = viewed(key);
+        assertThat(card.step()).isEqualTo(shown);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
+        assertThat(finish.continueUnconfirmed(browser(OWNER), key)).as("그대로 이어서 하기는 열려 있고, 확인된 마침은 아니다").isFalse();
+
+        stuckShowsOrders();
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭 없이 비서가 보던 탭의 판단이 실패한 카드는 「로그인을 마쳤어요」 로 닫지 않고 확인하지 못했다고 알리며, 그대로 이어서 할 수 있다")
+    void doneIsUnconfirmedWhenStuckTabJudgingFails() {
+        assertUnconfirmedUntilDone(LoginStep.UNKNOWN, null);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭 없이 비서가 보던 탭이 로그인하지 않은 홈인 카드도 「로그인을 마쳤어요」 로 닫지 않고 확인하지 못했다고 알린다")
+    void doneIsUnconfirmedOnLoggedOutStuckTab() {
+        assertUnconfirmedUntilDone(LoginStep.NOT_LOGIN, "{\"login\": false, \"done\": false}");
     }
 
 
@@ -284,11 +325,30 @@ class LoginCardRepeatTest {
 
         Thread holder = holdLock(key, 300);
         // 잠금이 풀리기를 기다려 지나간다. 앞서는 바로 BROWSER_LOGIN_BUSY 였다
-        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
         holder.join();
 
         assertThat(viewed(key).step()).as("다음 카드 읽기는 판단한 끝으로 카드를 끝낸다").isEqualTo(LoginStep.DONE);
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비서가 보던 탭이 값 칸을 보이는 카드는 다른 요청이 잠금을 쥐어 카드 읽기가 바쁨으로 끝나도 읽었을 때와 같이 사람의 말을 믿고 지나간다")
+    void valueCardPassesWhileViewIsBusy() throws InterruptedException {
+        UUID key = UUID.randomUUID();
+        when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(LOGIN, 3, "username", "password")));
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 3, List.of(new LoginScreenDigest.Text(0, "로그인")),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2}");
+        assertThat(viewed(key).step()).isEqualTo(LoginStep.CREDENTIALS);
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
+
+        Thread holder = holdLock(key, 300);
+        assertThatThrownBy(() -> logins.view(browser(OWNER), key, STUCK, ORIGIN)).as("그사이의 카드 읽기는 바쁨이다")
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
+        holder.join();
     }
 
 

@@ -33,9 +33,11 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,11 +58,13 @@ class ModelAdminResponseContractTest {
     private final GroupModelCatalogService groupCatalog = mock(GroupModelCatalogService.class);
     private final ModelVisibilityService visibility = mock(ModelVisibilityService.class);
     private final GroupModelSettingService groupSettings = mock(GroupModelSettingService.class);
+    private final CostEstimator costs = mock(CostEstimator.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ModelAdminController(
         new CurrentUserProvider(),
         visibility,
         groupSettings,
-        groupCatalog))
+        groupCatalog,
+        costs))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(matchesContract("admin"))
         .build();
@@ -115,6 +119,24 @@ class ModelAdminResponseContractTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("FAILED"))
             .andExpect(jsonPath("$.refreshedAt").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("관리자 모델 목록은 provider 마다 가격을 모르는 모델을 알리고, 가격표를 읽지 못했으면 null 이다")
+    void listsUnpricedModels() throws Exception {
+        signIn(ADMIN);
+        var priced = new HermesModelCatalog.Provider("example", "Example", List.of("model-a", "model-b"), Map.of());
+        var unknown = new HermesModelCatalog.Provider("other", "Other", List.of("model-c"), Map.of());
+        when(groupCatalog.catalogFor(ADMIN.groupId())).thenReturn(new GroupModelCatalog(List.of(priced, unknown), List.of("low")));
+        when(costs.unpricedModels("example", List.of("model-a", "model-b"))).thenReturn(Optional.of(List.of("model-b")));
+        when(costs.unpricedModels("other", List.of("model-c"))).thenReturn(Optional.empty());
+
+        mvc.perform(get(CATALOG))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.catalog.providers[0].unpricedModels[0]").value("model-b"))
+            .andExpect(jsonPath("$.catalog.providers[0].unpricedModels.length()").value(1))
+            .andExpect(jsonPath("$.catalog.providers[1].unpricedModels").value(nullValue()));
     }
 
 
@@ -183,11 +205,12 @@ class ModelAdminResponseContractTest {
             List.of(new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, "model-a", "Model A", null)),
             List.of(model), List.of("example"), false, null, List.of("model-b"));
         when(groupSettings.read(ADMIN))
-            .thenReturn(new GroupModelTiers(List.of(emptyTier), null, null, null, true, List.of(personal)));
+            .thenReturn(new GroupModelTiers(List.of(emptyTier), ModelTier.INSTANT, "personal", null, null, true, List.of(personal)));
 
         mvc.perform(get("/api/v1/admin/model-tiers"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.tiers[0].provider").value(nullValue()))
+            .andExpect(jsonPath("$.groupDefaultCategory").value("personal"))
             .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"))
             .andExpect(jsonPath("$.personal[0].models[0].source").value("LISTED"))
             .andExpect(jsonPath("$.personal[0].tiers[0].modelLabel").value("Model A"))

@@ -11,6 +11,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -141,11 +142,11 @@ class SkillDelegationLimitTest {
     @DisplayName("도는 스킬 맡기기로 사용자 자리가 차도 다음 맡기기는 거절하지 않고 질문을 남긴 채 줄을 서며, 한도를 넘겨 시작하지 않는다")
     void queuesWhenUserLimitIsFull() {
         Long conversationId = chat.openRoom(dad).id();
-        delegations.delegate(dad, conversationId, "career", TEXT);
-        delegations.delegate(dad, conversationId, "career", TEXT);
+        delegations.delegate(dad, conversationId, "career", TEXT, TextSource.PERSON);
+        delegations.delegate(dad, conversationId, "career", TEXT, TextSource.PERSON);
         long saved = messages.count();
 
-        var third = delegations.delegate(dad, conversationId, "career", TEXT);
+        var third = delegations.delegate(dad, conversationId, "career", TEXT, TextSource.PERSON);
 
         assertThat(third.executionId()).as("자리가 없어 아직 시작하지 않았다").isNull();
         assertThat(messages.count()).as("질문은 남는다").isEqualTo(saved + 1);
@@ -167,7 +168,7 @@ class SkillDelegationLimitTest {
             // TaskRunStarter 가 「/에이전트 · 스킬」 지시에서 잡는 잠금이다.
             TurnHandle lock = turns.openLockOnly(dad.id(), taskConversationId);
             try {
-                SkillDelegationRun run = delegations.runScheduled(dad, taskConversationId, "예약 작업을 시작했어요", TEXT, null);
+                SkillDelegationRun run = delegations.runScheduled(dad, taskConversationId, "예약 작업을 시작했어요", TEXT, null, false);
 
                 assertThat(run.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
             } finally {

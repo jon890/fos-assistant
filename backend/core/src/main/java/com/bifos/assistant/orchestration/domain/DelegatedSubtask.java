@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.domain;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -158,6 +159,11 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "view_only_edit", nullable = false, updatable = false)
     private boolean viewOnlyEdit;
 
+    /** 이 일을 받을 때 정한 하루 한도 구분이다. 지금은 품질 평가에서 나온 일만 적고, 그 밖의 줄은 비어 있어 실행마다 쓰는 계정을 따른다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quota_scope", length = 16, updatable = false)
+    private QuotaScope quotaScope;
+
     /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
     @ColumnDefault("false")
     @Column(name = "continue_dependents", nullable = false, updatable = false)
@@ -219,7 +225,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "planned_at", updatable = false)
     private Instant plannedAt;
 
-    /** 서버가 계획의 시작 요청을 적은 시각이다. 로그인을 먼저 볼 계획은 시작하기 전까지 「시작 중」 이다. */
+    /** 계획을 시작해 대기열에 넣은 시각이다. */
     @Column(name = "start_requested_at", updatable = false)
     private Instant startRequestedAt;
 
@@ -254,6 +260,22 @@ public class DelegatedSubtask extends CreatedAtEntity {
         subtask.runtimeSessionId = sessionId;
         subtask.correlationSessionId = sessionId;
         return subtask;
+    }
+
+
+    /** 저장하기 전에 품질 평가에서 나온 일인지 적는다. */
+    public DelegatedSubtask inEvaluation(boolean evaluation) {
+        if (id != null) {
+            throw new IllegalStateException("quota scope is written once");
+        }
+        quotaScope = evaluation ? QuotaScope.EVALUATION : null;
+        return this;
+    }
+
+
+    /** 품질 평가에서 나온 일인가. 이 줄의 실행과 결과 답은 하루 한도에서 빠진다. */
+    public boolean evaluation() {
+        return quotaScope == QuotaScope.EVALUATION;
     }
 
 

@@ -45,6 +45,11 @@ export const PROFILE_BUSY = 75;
 export const DISPLAY_FAILED = 70;
 // 브라우저 서비스가 10분 안에 3번 죽어 다시 띄우기를 멈췄다. Control Plane 이 이 종료 코드를 보고 줄을 FAILED 로 둔다.
 export const SERVICE_FAILED = 76;
+// Chromium 은 떴는데 CDP 포트를 열지 못했다. Control Plane 은 켜는 중에 끝난 컨테이너를 지우고, 다음에 쓸 때 새로 만든다.
+export const CDP_FAILED = 77;
+// Chromium 이 CDP 포트를 열기를 기다리는 시간과 다시 볼 때까지의 시간이다. Control Plane 이 켜기를 기다리는 시간(start-timeout)보다 짧다.
+export const CDP_TIMEOUT_MS = 20_000;
+export const CDP_POLL_MS = 250;
 // 화면과 창의 크기다. 크기를 정하지 않으면 새 탭이 좁은(모바일) 배치로 열려 구매 단추 같은 요소를 찾지 못했다.
 export const SCREEN_WIDTH = 1920;
 export const SCREEN_HEIGHT = 1080;
@@ -53,6 +58,9 @@ const DISPLAY_TIMEOUT_MS = 10_000;
 // 끌 때 Chromium 이 프로필을 정상 종료로 남길 시간이다. 그 뒤에 가상 디스플레이를 끈다.
 // 가상 디스플레이를 먼저 끄면 Chromium 이 X 연결을 잃고 비정상 종료해 「이전 세션 이어서 열기」 가 흔들린다.
 export const CHROMIUM_STOP_MS = 8_000;
+// Chromium 이 닫기 요청(CDP Browser.close)에 답하기를 기다리는 시간이다. 답이 없으면 SIGTERM 을 보낸다.
+// SIGTERM 은 저장하지 않은 쿠키를 버리므로, 컴퓨터가 바빠 늦는 답을 끊지 않게 넉넉히 둔다. 남은 3초는 SIGTERM 으로 끝날 시간이다.
+export const CHROMIUM_CLOSE_MS = 5_000;
 // 렌더러 프로세스 수의 상한이다. 운영 컨테이너는 프로세스(스레드 포함) 수 한도 512 를 받는다(값은 운영 저장소가 갖는다).
 // 2026-12-08 운영에서 한도에 닿았을 때 렌더러 20개가 스레드 407개(하나에 약 20개)를 썼고, 렌더러 밖 Chromium 프로세스가 약 100개를 썼다.
 // 그 100개와 시작 스크립트, Xvfb 를 빼면 렌더러에 남는 자리는 약 17개다(시작 스크립트는 node 하나에 스레드 4개로 고정이다).
@@ -361,6 +369,40 @@ export function chromiumCommand(profile: string, port: number): string[] {
   ];
 }
 
+/**
+ * 그 포트에서 연결을 받는 프로세스가 있는가. 접속해서 확인하지 않고 커널의 소켓 목록(`/proc/net/tcp`)을 본다.
+ * 닫힌 포트에 되풀이해 접속하면 커널이 그 포트를 접속의 출발 포트로 줄 수 있고, 그러면 접속이 자기 자신에게 붙어 Chromium 이 포트를 열지 못한다.
+ * 목록을 읽지 못하면 살아 있는 브라우저를 끄지 않으려고 true 로 본다.
+ */
+export function listening(port: number): boolean {
+  let table: string;
+  try {
+    table = readFileSync("/proc/net/tcp", "utf8");
+  } catch {
+    return true;
+  }
+  const suffix = ":" + port.toString(16).toUpperCase().padStart(4, "0");
+  return table.split("\n").some((line) => {
+    const [, local, , state] = line.trim().split(/\s+/);
+    // 0A 는 LISTEN 이다
+    return state === "0A" && local.endsWith(suffix);
+  });
+}
+
+/** Chromium 이 정한 시간 안에 CDP 포트를 열지 못하면 끝난다. 열었거나 끄는 중이면 끝나지 않는다. */
+async function cdpMissing(
+  host: EntrypointHost,
+  cdpPort: number,
+  ended: () => boolean,
+): Promise<void> {
+  const until = host.now() + CDP_TIMEOUT_MS;
+  while (!ended() && !host.listening(cdpPort)) {
+    if (host.now() >= until) return;
+    await host.sleep(CDP_POLL_MS);
+  }
+  await new Promise(() => {});
+}
+
 /** promise 가 ms 안에 끝나면 true 다. 기다린 타이머는 지워 프로세스가 끝나는 것을 막지 않는다. */
 async function settlesWithin(
   promise: Promise<unknown>,
@@ -496,16 +538,72 @@ export class ServiceSupervisor {
   }
 }
 
-/** Chromium 을 먼저 끄고 기다린 뒤 나머지를 끈다. 끝나지 않으면 강제로 끝낸다. */
+/**
+ * CDP 로 Chromium 에게 스스로 닫으라고 요청한다. 요청을 받았다고 답하면 true 다.
+ * SIGTERM 으로 끄면 Chromium 이 종료 코드 0 으로 끝나도 아직 저장하지 않은 쿠키(약 30초마다 저장한다)를 버린다(2026-12-25 이미지에서 측정).
+ */
+export async function closeChromium(
+  cdpPort: number,
+  timeoutMs = CHROMIUM_CLOSE_MS,
+): Promise<boolean> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let socket: WebSocket | undefined;
+  try {
+    const response = await fetch(`http://127.0.0.1:${cdpPort}/json/version`, {
+      signal,
+    });
+    const { webSocketDebuggerUrl } = (await response.json()) as {
+      webSocketDebuggerUrl: string;
+    };
+    const opened = new WebSocket(webSocketDebuggerUrl);
+    socket = opened;
+    return await new Promise<boolean>((resolve) => {
+      signal.addEventListener("abort", () => resolve(false));
+      opened.onopen = () =>
+        opened.send(JSON.stringify({ id: 1, method: "Browser.close" }));
+      opened.onmessage = ({ data }) => {
+        const answer = JSON.parse(String(data)) as {
+          id?: number;
+          error?: unknown;
+        };
+        if (answer.id === 1) resolve(answer.error === undefined);
+      };
+      opened.onerror = () => resolve(false);
+      opened.onclose = () => resolve(false);
+    });
+  } catch {
+    return false;
+  } finally {
+    socket?.close();
+  }
+}
+
+/** Chromium 에게 닫으라고 요청하고 프로필을 저장하고 끝나기를 기다린다. 답이 없으면 SIGTERM, 모두 합쳐 stopMs 가 지나면 SIGKILL 로 끝낸다. */
+export async function stopChromium(
+  child: Child,
+  close: () => Promise<boolean>,
+  stopMs = CHROMIUM_STOP_MS,
+): Promise<void> {
+  if (child.exitCode !== null) return;
+  const requested = close().then((accepted) => {
+    if (!accepted && child.exitCode === null) {
+      console.error("browser close request was not answered");
+      child.terminate();
+    }
+  });
+  if (!(await settlesWithin(child.exited, stopMs))) {
+    child.kill();
+    await child.exited;
+  }
+  await requested;
+}
+
+/** 자식을 준 순서대로 끈다. 끝나지 않으면 강제로 끝낸다. Chromium 은 stopChromium 이 먼저 끈다. */
 export async function stopChildren(
   named: NamedChild[],
   stopMs = CHROMIUM_STOP_MS,
 ): Promise<void> {
-  const order = [
-    ...named.filter(([name]) => name === "chromium"),
-    ...named.filter(([name]) => name !== "chromium"),
-  ];
-  for (const [, child] of order) {
+  for (const [, child] of named) {
     if (child.exitCode !== null) continue;
     child.terminate();
     if (!(await settlesWithin(child.exited, stopMs))) {
@@ -530,6 +628,10 @@ export interface EntrypointHost {
     options: { env: NodeJS.ProcessEnv; dialogs?: Dialogs },
     key: string | null,
   ): Child;
+  /** Chromium 에게 닫으라고 요청한다. 요청을 받았다고 답하면 true 다. */
+  closeChromium(cdpPort: number): Promise<boolean>;
+  /** 그 포트에서 연결을 받는 프로세스가 있으면 true 다. */
+  listening(port: number): boolean;
   /** loopback 의 살아 있음 확인이 시간 안에 답하면 true 다. */
   serviceHealthy(port: number, timeoutMs: number): Promise<boolean>;
   now(): number;
@@ -543,6 +645,8 @@ export const nodeHost: EntrypointHost = {
   startDialogs: Dialogs.start,
   startDisplay,
   holdProfile,
+  closeChromium,
+  listening,
   spawn: (command, options) =>
     wrapChild(spawn(command[0], command.slice(1), options)),
   spawnService: (command, options, key) => {
@@ -609,8 +713,10 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     throw new Error("BROWSER_CDP_PORT 가 정수가 아니다");
   const port = Number(portText);
   const named: NamedChild[] = [];
+  let chromium: Child | null = null;
   let supervisor: ServiceSupervisor | null = null;
   let stopping = false;
+  let ended = false;
   let stopRequested = () => {};
   const stopSignal = new Promise<void>((resolve) => {
     stopRequested = resolve;
@@ -628,13 +734,11 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     }
     // 가상 디스플레이를 기다리는 동안 끄라는 신호가 왔으면 Chromium 을 띄우지 않는다
     if (stopping) return 0;
-    named.push([
-      "chromium",
-      host.spawn(chromiumCommand(profile, port), {
-        env: { ...host.env, DISPLAY: display },
-        stdio: ["ignore", "ignore", "ignore"],
-      }),
-    ]);
+    chromium = host.spawn(chromiumCommand(profile, port), {
+      env: { ...host.env, DISPLAY: display },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    named.push(["chromium", chromium]);
     const backend = requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS");
     supervisor = new ServiceSupervisor(
       host,
@@ -643,15 +747,24 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
       port + 2,
     );
     let serviceFailed = false;
+    let cdpFailed = false;
     await Promise.race([
       stopSignal,
       ...named.map(([, child]) => child.exited),
       supervisor.failed.then(() => {
         serviceFailed = true;
       }),
+      // Chromium 은 CDP 포트를 열지 못해도 끝나지 않고 다시 열어 보지도 않는다
+      cdpMissing(host, port + 1, () => ended).then(() => {
+        cdpFailed = true;
+      }),
     ]);
     if (stopping) return 0;
     if (serviceFailed) return SERVICE_FAILED;
+    if (cdpFailed) {
+      console.error("browser cdp port did not open");
+      return CDP_FAILED;
+    }
     // 끝난 자식의 이름과 종료 코드만 남긴다. Chrome 출력은 남기지 않는다
     for (const [name, child] of named) {
       if (child.exitCode !== null)
@@ -663,8 +776,10 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
         .find((code) => code !== null && code !== 0) ?? 0
     );
   } finally {
+    ended = true;
     // Chromium 을 먼저 끄고, 서비스, 나머지 순서로 끈다
-    await stopChildren(named.filter(([name]) => name === "chromium"));
+    if (chromium !== null)
+      await stopChromium(chromium, () => host.closeChromium(port + 1));
     await supervisor?.stop();
     await stopChildren(named.filter(([name]) => name !== "chromium"));
   }

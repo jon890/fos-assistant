@@ -54,19 +54,32 @@ const TIERS: Tier[] = [
   },
 ];
 
-const CATALOG = {
+type Catalog = {
+  providers: {
+    provider: string;
+    name: string;
+    models: string[];
+    reasoning: object;
+    unpricedModels: string[] | null;
+  }[];
+  reasoningEfforts: string[];
+};
+
+const CATALOG: Catalog = {
   providers: [
     {
       provider: "openai-codex",
       name: "ChatGPT 구독",
       models: ["listed-fast", "listed-deep"],
       reasoning: {},
+      unpricedModels: [],
     },
     {
       provider: "anthropic",
       name: "Anthropic",
       models: ["other-model"],
       reasoning: {},
+      unpricedModels: [],
     },
   ],
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
@@ -75,7 +88,7 @@ const CATALOG = {
 /** 단계 정의와 그룹 목록을 바꿔 끼우고, 저장 요청의 본문을 모은다. */
 async function stub(
   page: Page,
-  catalog: typeof CATALOG | null,
+  catalog: Catalog | null,
   categories: Record<string, unknown> = {},
 ): Promise<unknown[]> {
   const saved: unknown[] = [];
@@ -162,6 +175,42 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
     });
   });
 
+  await test.step("가격을 모르는 모델을 고르면 하루 한도에서 세지 못한다고 알리고 저장은 된다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const [codex, anthropic] = CATALOG.providers;
+    const saved = await stub(page, {
+      ...CATALOG,
+      providers: [
+        { ...codex, unpricedModels: ["listed-deep"] },
+        // 가격표를 읽지 못한 provider 는 알리지 않는다
+        { ...anthropic, unpricedModels: null },
+      ],
+    });
+    await page.goto("/admin/models");
+    const instant = tierFieldset(page, "Instant");
+    const model = instant.getByLabel("모델");
+    const notice = page.getByText("가격을 몰라 하루 한도에서 세지 못해요.");
+    await expect(model).toHaveValue(
+      JSON.stringify(["openai-codex", "listed-fast"]),
+    );
+    await expect(notice).toHaveCount(0);
+
+    await model.selectOption(JSON.stringify(["anthropic", "other-model"]));
+    await expect(notice).toHaveCount(0);
+
+    await model.selectOption(JSON.stringify(["openai-codex", "listed-deep"]));
+    await expect(notice).toHaveCount(1);
+    await expect(model).toHaveAccessibleDescription(
+      "가격을 몰라 하루 한도에서 세지 못해요.",
+    );
+    await page
+      .getByRole("region", { name: "그룹 모델 설정" })
+      .getByRole("button", { name: "저장", exact: true })
+      .click();
+    await expect(page.getByText("저장했어요", { exact: true })).toBeVisible();
+    expect(saved).toHaveLength(1);
+  });
+
   await test.step("저장된 모델이 목록에 없으면 그 값을 남겨 보이고 그대로 저장하거나 다른 모델로 바꿀 수 있다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const saved = await stub(page, CATALOG);
@@ -240,6 +289,90 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
       reasoningEffort: null,
     });
   });
+});
+
+test("그룹 기본 모델은 켜진 범주의 채운 단계에서 고르고, 저장한 뒤 다시 열어도 남으며, 범주를 끄면 공용으로 돈다고 알린다 @both", async ({
+  page,
+}) => {
+  const personalTiers = EMPTY_TIERS.map((item) =>
+    item.tier === "MEDIUM"
+      ? { ...item, model: "claude-sonnet-5-5", reasoningEffort: "high" }
+      : item,
+  );
+  const stored: Record<string, unknown> = {
+    tiers: TIERS,
+    groupDefaultTier: null,
+    groupDefaultCategory: null,
+    sharedName: "OpenAI",
+    providersRead: true,
+    personal: [claude({ enabled: true, tiers: personalTiers })],
+  };
+  await stub(page, CATALOG);
+  // 저장한 값을 다음 읽기가 돌려준다. 저장한 뒤 다시 연 화면을 본다.
+  await page.route(
+    (url) => url.pathname === "/api/admin/model-tiers",
+    (route) => route.fulfill({ json: stored }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/chat/model-tiers/group",
+    (route) => {
+      const body = route.request().postDataJSON() as {
+        defaultTier: string | null;
+        defaultCategory: string | null;
+        personal: Record<string, { enabled: boolean }>;
+      };
+      stored.groupDefaultTier = body.defaultTier;
+      stored.groupDefaultCategory = body.defaultCategory;
+      stored.personal = [
+        claude({
+          enabled: body.personal["claude-subscription"]?.enabled,
+          tiers: personalTiers,
+        }),
+      ];
+      return route.fulfill({ status: 204 });
+    },
+  );
+  const section = page.getByRole("region", { name: "그룹 모델 설정" });
+  const field = section.getByLabel("그룹 기본 모델");
+  const save = section.getByRole("button", { name: "저장", exact: true });
+  const fallback = section.getByText("지금은 OpenAI 범주로 돌아요.", {
+    exact: false,
+  });
+
+  await page.goto("/admin/models");
+  await expect(field).toHaveValue("");
+  // 비워 둔 단계(High 이상의 공용 칸, Medium 밖의 Claude 칸)는 선택지에 없다.
+  await expect(field.locator("option")).toHaveText([
+    "없음 (OpenAI의 채운 첫 단계로 돌아요)",
+    "OpenAI · Instant",
+    "OpenAI · Medium",
+    "Claude · Medium",
+  ]);
+  await field.selectOption({ label: "Claude · Medium" });
+  await save.click();
+  await expect(section.getByText("저장했어요", { exact: true })).toBeVisible();
+  expect(stored).toMatchObject({
+    groupDefaultTier: "MEDIUM",
+    groupDefaultCategory: "claude-subscription",
+  });
+
+  await page.reload();
+  await expect(field.locator("option:checked")).toHaveText("Claude · Medium");
+  await expect(fallback).toHaveCount(0);
+
+  await section.getByLabel("Claude 켜기").uncheck();
+  await expect(fallback).toBeVisible();
+  await save.click();
+  await expect(section.getByText("저장했어요", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(field.locator("option:checked")).toHaveText(
+    "Claude · Medium (지금 쓸 수 없음)",
+  );
+  await expect(fallback).toBeVisible();
+  await expect(
+    field.locator("option", { hasText: /^Claude · Medium$/ }),
+  ).toHaveCount(0);
 });
 
 const EMPTY_TIERS: Tier[] = TIERS.map((item) => ({
