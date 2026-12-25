@@ -265,6 +265,7 @@ test("투자 가설 스킬은 같은 종목의 가설이 여럿이면 내 제안
 test("투자 가설 스킬은 판정하기 전에 가설 전문을 읽게 한다", () => {
   const order = watchSection("판정 순서");
   expect(order).toContain("`get_node` 로 가설 전문을 읽는다");
+  expect(order).toContain("`get_node` 를 대신하지 못한다");
   expect(order.indexOf("`get_node`")).toBeLessThan(
     order.indexOf("조건마다 공시를 읽는다"),
   );
