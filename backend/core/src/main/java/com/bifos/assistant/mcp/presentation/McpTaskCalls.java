@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 public class McpTaskCalls {
     private static final Set<String> CREATE_FIELDS = Set.of("title", "instruction", "cron", "fire_at", "notify", "start_text", "watch", "request_quotes");
     private static final Set<String> UPDATE_FIELDS = Set.of("task", "title", "instruction", "cron", "fire_at", "notify", "start_text", "request_quotes",
-        "drop_request_ids");
+        "drop_request_ids", "base_hash");
     private static final Set<String> STATE_FIELDS = Set.of("task", "state");
     private static final Set<String> READ_FIELDS = Set.of("task");
     private static final Set<String> DELETE_FIELDS = Set.of("task");
@@ -35,9 +35,14 @@ public class McpTaskCalls {
 
 
     Map<String, Object> list(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments.propertyNames().isEmpty()) {
-            return response(id, tools.list(caller));
+        if (!arguments.propertyNames().isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
         }
+        return response(id, tools.list(caller));
+    }
+
+
+    Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
         Optional<String> task = text(arguments, "task", Integer.MAX_VALUE);
         if (!fieldsWithin(arguments, READ_FIELDS) || task.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
@@ -96,10 +101,10 @@ public class McpTaskCalls {
         if (!fieldsWithin(arguments, allowed)) {
             return Optional.empty();
         }
-        String[] values = new String[6];
-        String[] names = {"title", "instruction", "cron", "fire_at", "notify", "start_text"};
+        String[] values = new String[7];
+        String[] names = {"title", "instruction", "cron", "fire_at", "notify", "start_text", "base_hash"};
         int[] limits = {McpTaskTools.TITLE_MAX, McpTaskTools.INSTRUCTION_MAX, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
-            McpTaskTools.START_TEXT_MAX};
+            McpTaskTools.START_TEXT_MAX, Integer.MAX_VALUE};
         for (int i = 0; i < names.length; i++) {
             JsonNode node = arguments.get(names[i]);
             if (node == null) {
@@ -124,7 +129,8 @@ public class McpTaskCalls {
             return Optional.empty();
         }
         return quotes(arguments.get("request_quotes")).flatMap(quotes -> ids(arguments.get("drop_request_ids"))
-            .map(ids -> new TaskToolInput(values[0], values[1], values[2], values[3], values[4], values[5], watch != null && watch.booleanValue(), quotes, ids)));
+            .map(ids -> new TaskToolInput(values[0], values[1], values[2], values[3], values[4], values[5], watch != null && watch.booleanValue(), quotes, ids,
+                values[6])));
     }
 
 

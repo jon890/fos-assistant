@@ -57,7 +57,7 @@ class HermesRunEventStreamTest {
     @Test
     @DisplayName("예약 작업 읽기는 작업 이름과 지시문, 시작 글을 시작 완료 실패 사건의 어느 칸에도 남기지 않고 도구 이름만 남긴다")
     void hidesTaskInstructionInEveryEvent() {
-        for (String tool : List.of("task_list", "mcp__fos_assistant__task_list")) {
+        for (String tool : List.of("task_list", "mcp__fos_assistant__task_list", "task_read", "mcp__fos_assistant__task_read")) {
             for (String type : List.of("tool.started", "tool.completed", "tool.failed")) {
                 for (String field : List.of("preview", "detail", "result", "delta", "text", "output", "error")) {
                     for (String wire : List.of(

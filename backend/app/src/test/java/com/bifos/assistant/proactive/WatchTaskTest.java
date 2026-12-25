@@ -286,7 +286,7 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("지켜보기는 할 일을 남기지 않으므로 시작 글을 함께 주면 만들지도 고치지도 않고 까닭을 알린다")
     void startTextIsRefusedOnWatch() {
         TaskToolResult refused = requests.create(user, origin(),
-            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of()));
+            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null));
         assertThat(refused.error()).isTrue();
         assertThat(refused.body()).containsEntry("status", "start_text_on_watch");
         assertThat(tasks.findAll()).isEmpty();
@@ -674,6 +674,10 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
 
         Long second = say("두 자리 말고 세 자리로");
+        assertThat(requests.update(user, origin(), TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()), false).body()).as("지켜보기의 조건도 지문이 있어야 바꾼다")
+            .containsEntry("status", "stale");
+        assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
         assertThat(edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of())).body()).containsEntry("status", "updated");
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
         assertThat(edit(TITLE, changed("다시 두 자리를 본다", List.of("세 자리로"), List.of())).body()).as("이미 저장한 글만으로는 바꾸지 못한다")
@@ -863,17 +867,25 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private static TaskToolInput changed(String instruction, List<String> quotes, List<Long> drops) {
-        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops);
+        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops, null);
     }
 
 
     private static TaskToolInput dropped(List<Long> drops) {
-        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops);
+        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops, null);
     }
 
 
     private TaskToolResult edit(String title, TaskToolInput changes) {
-        return requests.update(user, origin(), title, changes, false);
+        return requests.update(user, origin(), title, changes.instruction() == null ? changes : based(changes, title), false);
+    }
+
+
+    /** 지금 지시문을 읽고 얻은 지문을 붙인다. */
+    private TaskToolInput based(TaskToolInput changes, String title) {
+        Map<String, Object> read = (Map<String, Object>)requests.read(user, title).body().get("task");
+        return new TaskToolInput(changes.title(), changes.instruction(), changes.cron(), changes.fireAt(), changes.notifyPolicy(), changes.startText(),
+            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), (String)read.get("base_hash"));
     }
 
 
@@ -884,7 +896,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private TaskToolResult create(String title, String cron, String... quotes) {
-        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of()));
+        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null));
     }
 
 

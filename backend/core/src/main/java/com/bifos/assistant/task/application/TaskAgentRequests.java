@@ -122,6 +122,9 @@ public class TaskAgentRequests implements TaskRequests {
      * 받은 칸만 바꾼다. 모델 단계, 시간대, 대화 방식, 놓친 실행 처리는 저장된 값 그대로다(스펙 DECISION23). 에이전트는 화면에서
      * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 지켜보기는 사용자가 있는 실행만 고치고, 지시문을 바꾸면 바꿔 달라는 글을 인용으로
      * 확인해 저장한 부탁에 더한다(condition-watch 설계 「만들기」, 「이어서 하기」).
+     *
+     * <p>지시문은 통째로 바뀌므로 부르는 쪽이 읽은 지문이 지금 값과 같을 때만 바꾼다. 앞에서 읽은 옛 지시문으로 그사이 화면에서 고친 내용을 덮지 않게 한다. 여기서 본 뒤
+     * 바뀐 것은 {@link TaskService} 가 잠금 안에서 다시 견준다.
      */
     @Override
     public TaskToolResult update(CurrentUser user, Long originExecutionId, String ref, TaskToolInput changes, boolean unattended) {
@@ -137,6 +140,9 @@ public class TaskAgentRequests implements TaskRequests {
             }
             if (watch && changes.notifyPolicy() != null && notifyOf(changes.notifyPolicy()) != task.notifyPolicy()) {
                 return TaskToolResult.failed("notify_on_watch", "지켜보는 일의 알림 설정은 바꿀 수 없다. 조건이 맞으면 늘 알린다. 아무것도 바꾸지 않았다.");
+            }
+            if (changes.instruction() != null && !task.contentHash().equals(changes.baseHash())) {
+                return stale();
             }
             List<Long> stored = task.requestMessageIds();
             if (!stored.containsAll(changes.dropRequestIds())) {
@@ -168,11 +174,12 @@ public class TaskAgentRequests implements TaskRequests {
                 task.missedPolicy(),
                 changes.notifyPolicy() == null ? task.notifyPolicy() : notifyOf(changes.notifyPolicy()),
                 task.modelTier());
+            String baseHash = changes.instruction() == null ? task.contentHash() : changes.baseHash();
             if (changes.startText() == null) {
-                tasks.update(user, taskId, edited, task.contentHash(), request);
+                tasks.update(user, taskId, edited, baseHash, request);
             } else {
                 tasks.updateWithStartText(
-                    user, taskId, edited, task.contentHash(), changes.startText().isEmpty() ? null : changes.startText());
+                    user, taskId, edited, baseHash, changes.startText().isEmpty() ? null : changes.startText());
             }
             return done("updated", user, taskId);
         });
@@ -245,6 +252,13 @@ public class TaskAgentRequests implements TaskRequests {
     /** 지켜보기의 확인은 보기만 하고 할 일을 남기지 않아 시작 글이 붙을 곳이 없다. 받은 글을 말없이 버리지 않는다. */
     private static TaskToolResult startTextOnWatch() {
         return TaskToolResult.failed("start_text_on_watch", "지켜보는 일은 할 일을 남기지 않아 start_text 를 저장할 수 없다. 아무것도 바꾸지 않았다.");
+    }
+
+
+    /** 읽은 지문이 없거나 지금 작업과 다르다. */
+    private static TaskToolResult stale() {
+        return TaskToolResult.failed("stale", "base_hash 가 없거나 그사이 작업이 바뀌어 아무것도 고치지 않았다. 앞에서 읽은 지시문은 옛것일 수 있어 쓰지 않는다. "
+            + "task_read 로 지금 지시문을 다시 읽고 고친다.");
     }
 
 
@@ -360,7 +374,7 @@ public class TaskAgentRequests implements TaskRequests {
             case TASK_WATCH_BLOCKED -> TaskToolResult.failed("site_blocked",
                 "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.");
             case TASK_NOT_FOUND -> TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 확인한다.");
-            case TASK_STALE -> TaskToolResult.failed("stale", "그사이 작업이 바뀌어 고치지 않았다. task_list 로 다시 확인하고 부른다.");
+            case TASK_STALE -> stale();
             case TASK_LIMIT_REACHED -> TaskToolResult.failed("task_limit",
                 "예약 작업이 이미 상한만큼 있어 만들지 않았다. /tasks 에서 쓰지 않는 작업을 지우라고 안내한다.");
             case TASK_SCHEDULE_INVALID -> TaskToolResult.failed("invalid_schedule",
