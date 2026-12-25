@@ -36,7 +36,12 @@ export interface Result {
     document: string;
     text: string;
     payment_screen?: boolean;
-    elements: { ref: string; label: string; human_only?: boolean }[];
+    elements: {
+      ref: string;
+      label: string;
+      human_only?: boolean;
+      effect?: string;
+    }[];
   };
   done: number;
   stopped?: string;
@@ -314,11 +319,15 @@ export class LiveBrowser {
     await exited;
   }
 
-  /** 서명한 요청 하나를 보낸다. */
+  /** 서명한 요청 하나를 보낸다. signal 이 끝나면 답을 기다리지 않고 연결을 끊는다. */
   async call(
     operation: string,
     data?: object,
-    { deadline = 5000, caller = "tool" } = {},
+    {
+      deadline = 5000,
+      caller = "tool",
+      signal,
+    }: { deadline?: number; caller?: string; signal?: AbortSignal } = {},
   ): Promise<Answer> {
     const method = data === undefined ? "GET" : "POST";
     const body = data === undefined ? "" : JSON.stringify(data);
@@ -328,6 +337,7 @@ export class LiveBrowser {
       {
         method,
         body: data === undefined ? undefined : body,
+        signal,
         headers: this.sign({ method, path, caller, deadline, body }).headers,
       },
     );

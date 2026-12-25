@@ -21,7 +21,7 @@ import java.util.function.Function;
  * @param context 서명을 확인한 {@code _fos_ctx}
  * @param organizeCollections 하루 정리 트리의 호출이면 그 실행의 collection 집합이다. 범위를 모르면 빈 집합이라 쓰기를 모두 거절한다. 아니면 null 이다
  * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행의 호출인가. 기억 도구가 습관 문서와 묶음을 다루는지와, 할 일 도구의 결과 글에 습관을
- * 남길지 보라는 문장을 붙이는지를 정한다
+ * 남길지 보라는 문장을 붙이는지, 기억을 읽기만 하는 결과 답에서 묶음 쓰기를 예외로 여는지를 정한다
  */
 public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCallContext context, Set<String> organizeCollections,
     boolean fromUnattendedWork) {
