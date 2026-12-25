@@ -45,6 +45,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
@@ -107,6 +108,25 @@ class McpToolServiceTest {
         var response = workTools.delegate(caller, "worker", "조회", false, true, null);
 
         assertThat(response.toString()).contains("다음 차례에 따로 온다").doesNotContain("한 번만 다시 맡기거나 직접");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 답이 결과를 바로 받으면 결제를 넘긴 일의 남은 결제 안내를 함께 준다")
+    void deliveredResultCarriesRemainingPaymentNote() {
+        WorkDelegations works = mock(WorkDelegations.class);
+        DelegationWaiter waiter = mock(DelegationWaiter.class);
+        WorkViews views = mock(WorkViews.class);
+        McpWorkTools workTools = new McpWorkTools(tools, works, views, waiter, null, null, null, Clock.systemUTC(), null, null, null);
+        when(parent.profileName()).thenReturn("fos");
+        when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
+        when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("요금 납부"), eq(null), eq(Map.of())))
+            .thenReturn(WorkCreated.saved(1L, List.of(1L)));
+        WorkLine done = new WorkLine(1L, 1L, "요금 납부", "worker", SubtaskStatus.SUCCEEDED, List.of(), null, "관리비를 냈다", null, false);
+        when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(done), true, true, false, true));
+        when(views.remainingPaymentNote(1L)).thenReturn(Optional.of("남은 결제 안내"));
+
+        assertThat(workTools.delegate(caller, "worker", "요금 납부", false, true, null).toString()).contains("관리비를 냈다", "남은 결제 안내");
     }
 
 
