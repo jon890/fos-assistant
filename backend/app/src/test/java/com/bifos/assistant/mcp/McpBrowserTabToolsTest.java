@@ -1749,6 +1749,8 @@ class McpBrowserTabToolsTest {
         assertThat(guide).contains(browserDefinitions.text(BrowserToolText.PAYMENT_SCREEN_NEXT));
         assertThat(guide).contains("browser_page_act", "purchase 없이", "steps 를 그 단추 ref 의 click 하나만", "handoff_required 를 true",
             "handoff_reason 을 payment", "order 에 화면의 주문 요약", "사이트 이름, 상품, 옵션, 수량, 결제 금액");
+        assertThat(guide).as("수량과 옵션은 앞 화면에서 바꾸고 새 금액을 읽어 넘기게 한다")
+            .contains("앞 화면으로 돌아가 바꾸고", "새 수량과 금액을 읽은 뒤 넘긴다", "돌아갈 수 없을 때만 그대로 넘기고");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
 
         ObjectNode told = act("e1", "click", null).put("handoff_required", true).put("handoff_reason", "payment");

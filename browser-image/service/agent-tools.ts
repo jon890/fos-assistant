@@ -521,7 +521,9 @@ export const texts: Readonly<Record<string, string>> = {
     PAYMENT_HANDOFF_FIELDS +
     "order 에는 " +
     ORDER_SUMMARY +
-    " 그러면 단추를 누르지 않고 그 앞에서 멈춰 넘기기 카드를 띄운다. browser_handoff 로는 이 화면을 넘기지 못한다",
+    " 그러면 단추를 누르지 않고 그 앞에서 멈춰 넘기기 카드를 띄운다. browser_handoff 로는 이 화면을 넘기지 못한다. " +
+    "결제 화면의 수량과 옵션은 여기서 바꾸지 못한다. 바꿔야 하면 상품이나 장바구니 같은 앞 화면으로 돌아가 바꾸고, 주문서를 다시 열어 새 수량과 금액을 읽은 뒤 넘긴다. " +
+    "앞 화면으로 돌아갈 수 없을 때만 그대로 넘기고 사용자에게 바꿀 것을 알린다",
   "purchase.not_granted.message":
     "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
   "purchase.not_granted.next":
