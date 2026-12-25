@@ -73,6 +73,11 @@ public class McpPaymentTools {
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
         + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
+    /** 두 내역의 읽기 표시는 서버가 낸 조회 번호와 함께만 받는다. 번호 없는 첫 보고에 표시를 넣어 거절되지 않게 먼저 알린다. */
+    private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시에 받은 lookupId 를 넣을 때만 둘 다 넣는다. lookupId 를 받지 않았으면 셋 다 빼고 "
+        + "readable 과 orders 만 보낸다. 번호를 지어내지 않는다. 결과 글이 lookupId 를 주면 그 지시대로 다시 보고한다.";
+    private static final String LOOKUP_ID_DESCRIPTION = "내역을 확인하라는 지시에 적힌 번호 그대로. 받지 않았으면 이 칸을 뺀다.";
+    private static final String SOURCE_READABLE_DESCRIPTION = "을 읽었는가. lookupId 가 있을 때만 다른 읽기 표시와 함께 넣고, lookupId 가 없으면 뺀다.";
 
     private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
@@ -236,16 +241,16 @@ public class McpPaymentTools {
         }
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
         var report = new LinkedHashMap<String, Object>();
-        report.put("lookupId", Map.of("type", "string", "format", "uuid"));
-        report.put("readable", Map.of("type", "boolean"));
+        report.put("lookupId", Map.of("type", "string", "format", "uuid", "description", LOOKUP_ID_DESCRIPTION));
+        report.put("readable", Map.of("type", "boolean", "description", "읽어야 할 내역을 모두 읽었을 때만 true."));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
         if (choice) {
-            report.put("ordersReadable", Map.of("type", "boolean"));
-            report.put("paymentsReadable", Map.of("type", "boolean"));
+            report.put("ordersReadable", Map.of("type", "boolean", "description", "주문 내역" + SOURCE_READABLE_DESCRIPTION));
+            report.put("paymentsReadable", Map.of("type", "boolean", "description", "결제 내역" + SOURCE_READABLE_DESCRIPTION));
         }
         return Map.of(
             "name", REPORT,
-            "description", REPORT_DESCRIPTION,
+            "description", choice ? REPORT_DESCRIPTION + " " + REPORT_CHOICE : REPORT_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "additionalProperties", false,
