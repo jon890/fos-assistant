@@ -954,7 +954,7 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("맡긴 주문서에 본인 확인을 마친 인증번호 칸이 남아 있어도 결제 인증으로 보지 않고, 이름표 없는 앱카드 코드 칸만 결제 인증으로 본다")
+    @DisplayName("맡긴 주문서에 본인 확인을 마친 인증번호 칸이 남아 있어도 결제 인증으로 보지 않는다")
     void finishedVerificationOnOrderSheetIsNotPaymentAuthentication() {
         var caller = clickCaller(mock(AgentExecution.class));
         var preparation = mock(PurchasePreparationGrants.class);
@@ -969,8 +969,6 @@ class BrowserPurchaseGrantTest {
             assertThat(gate.available(caller, sheet)).isTrue();
             assertThat(gate.paymentAuthentication(caller, sheet)).as(done).isFalse();
         }
-        var card = codeScreen(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "1234567"));
-        assertThat(gate.paymentAuthentication(caller, card)).isTrue();
     }
 
 

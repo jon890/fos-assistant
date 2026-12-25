@@ -97,13 +97,6 @@ public record PageRead(
     }
 
 
-    /** 이름표 없이 읽기만 되는 칸에 코드가 보이는가. 앱카드 결제 창의 코드 칸이 이렇다. */
-    public boolean showsUnnamedCode() {
-        return elements.stream().anyMatch(row -> row.containsKey(SHOWN_CODE) && Boolean.TRUE.equals(row.get("readonly"))
-            && !Boolean.TRUE.equals(row.get("disabled")) && Objects.toString(row.get("label"), "").isBlank());
-    }
-
-
     /** 앱에 넣을 코드가 보이는 화면에서 비서가 누를 수 있는 요소들인가. 비밀 칸과 한 묶음이라 잠긴 단추는 사람이 누른다. */
     public boolean codeClickable(List<String> refs) {
         return showsCode() && refs.stream().allMatch(ref -> element(ref).filter(row -> !"locked".equals(row.get("effect"))).isPresent());
