@@ -483,28 +483,12 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
-    /**
-     * 카탈로그에서 빠진 커넥터는 이름 대신 번호를 쓰고 도구와 스킬을 모른다. 빠진 스킬은 바인딩의 기록이라 카탈로그와 상관없다. 잠근 채 부르는
-     * 곳이 있어 카탈로그를 다시 읽지 않고 받은 선언만 본다.
-     */
+    /** 잠근 채 부르는 곳이 있어 카탈로그를 다시 읽지 않고, 다시 할 예정인지를 받은 선언만으로 정한다. */
     private AgentConnectionView view(
         ConnectorConnection connection, ConnectorBinding binding, ConnectorManifest manifest) {
         Instant now = now();
         boolean retrying = binding != null && retries.scheduled(binding, now, connectorId -> ConnectorAttachRetries.kept(manifest));
-        return new AgentConnectionView(
-            connection.connectorId(),
-            manifest == null ? connection.connectorId() : manifest.title(),
-            connection.status(),
-            binding != null,
-            binding == null ? null : binding.status(),
-            binding != null && binding.restartRequired(),
-            binding != null && binding.applyFailedAt() != null && !retrying,
-            ConnectorManifests.unavailable(connection.connectorId()),
-            manifest == null ? 0 : manifest.tools().size(),
-            manifest == null ? List.of() : manifest.skills(),
-            binding == null ? List.of() : binding.skippedSkills(),
-            binding != null && binding.installStalled(now) && !retrying,
-            binding != null && (binding.preparing(now) || retrying));
+        return AgentConnectionView.from(connection, binding, manifest, retrying, now);
     }
 
 
