@@ -35,6 +35,7 @@ import java.util.concurrent.CompletableFuture;
 import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -191,21 +192,27 @@ public class MidTurnJudgeService {
     }
 
 
-    /** 가장 앞의 판단 차례를 기다리는 글에 판단을 시작한 시각을 찍고 가져온다. */
+    /** 가장 앞의 판단 차례를 기다리는 글을 잡고, 판단 스레드가 멈췄을 때를 위해 정리를 예약한다. */
     private Optional<PendingMessage> claimNext(Long conversationId) {
         Instant now = clock.instant();
+        Optional<PendingMessage> claimed = claim(conversationId, now, MidTurnJudgeService::nextReady);
+        if (claimed.isPresent()) {
+            scheduleSweep(conversationId, now);
+        }
+        return claimed.map(item -> item.withDirectQuestion(item.beforeRun() && inputs.directQuestion(item.judgedExecutionId())));
+    }
+
+
+    /** 대화 줄 잠금 안에서 고른 글에 판단을 시작한 시각을 찍고 그 글을 돌려준다(rule-68). 고른 글이 없으면 빈 값이다. */
+    private Optional<PendingMessage> claim(Long conversationId, Instant now, Function<PendingMessages, Optional<PendingMessage>> pick) {
         AtomicReference<PendingMessage> claimed = new AtomicReference<>();
-        pendingMessages.change(conversationId, queue -> nextReady(queue)
+        pendingMessages.change(conversationId, queue -> pick.apply(queue)
             .map(item -> {
                 claimed.set(item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now));
                 return queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now);
             })
             .orElse(queue));
-        if (claimed.get() != null) {
-            scheduleSweep(conversationId, now);
-        }
-        return Optional.ofNullable(claimed.get())
-            .map(item -> item.withDirectQuestion(item.beforeRun() && inputs.directQuestion(item.judgedExecutionId())));
+        return Optional.ofNullable(claimed.get());
     }
 
 
@@ -440,11 +447,10 @@ public class MidTurnJudgeService {
         for (PendingMessage item : pendingMessages.read(conversationId).items()) {
             if (waitingForJudge(item) && item.judgedExecutionId() != null) {
                 try {
-                    PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
-                    if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
+                    claim(conversationId, now, queue -> queue.find(item.id()).filter(MidTurnJudgeService::waitingForJudge)).ifPresent(claimed -> {
                         MidTurnVerdict failed = MidTurnVerdict.failed("THREAD_FAILED");
                         record(conversationId, new MidTurnJudged(failed, null, 0L), claimed, apply(conversation, owner, claimed, failed));
-                    }
+                    });
                 } finally {
                     finishEarly(conversationId, item);
                 }
