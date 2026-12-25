@@ -155,6 +155,19 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
 });
 
+test("실제 도메인을 보이라는 표시는 참일 때만 카드에 넘긴다", () => {
+  const provider = {
+    site: "example.org",
+    siteName: "example.org",
+    name: "모모",
+  };
+  const confirm = (confirmSite: unknown) =>
+    safeLoginCardState({ ...STATE, provider: { ...provider, confirmSite } })
+      ?.provider?.confirmSite;
+  assert.equal(confirm(true), true);
+  assert.equal(confirm("yes"), undefined);
+});
+
 test("로그인 카드와 계정 제공자의 파비콘은 제한 안의 PNG 주소만 받는다", () => {
   const provider = {
     site: "example.com",

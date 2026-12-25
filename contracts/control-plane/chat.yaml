@@ -2541,19 +2541,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskCardView'
         "409":
-          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다. 로그인 확인 turn을 열 수 없는 CONVERSATION_BUSY 응답에는 카드가 없다
+          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StartWorkPlanConflict"
         4XX:
           description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        "503":
-          description: 배포 중에는 로그인 확인 turn 을 열 수 없다
           content:
             application/json:
               schema:
@@ -3724,6 +3718,11 @@ components:
         button:
           type: boolean
           description: 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남기고 실행 입력과 권한은 같다. 사용자가 직접 쓴 글로 세지 않는다. card 와 함께 주면 card 로 본다
+        originExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지 정하는 데만 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다
     SendMessageResponse:
       type: object
       required: [conversationId, executionId, assistantText]
@@ -4012,7 +4011,7 @@ components:
         expiresAt:
           type: string
           format: date-time
-          description: 접히는 시각. 시작 중이면 누른 때부터, 아니면 plannedAt 부터 24시간 뒤다
+          description: 접히는 시각. plannedAt 부터 24시간 뒤다
         questions:
           type: array
           description: 시작 전에 고를 조건 질문. 0~3개이고 화면이 1번 단계로 그린다
@@ -4030,10 +4029,9 @@ components:
             $ref: '#/components/schemas/WorkPlanStep'
     WorkPlanState:
       type: string
-      description: PLANNED 조건이나 재시도를 기다리는 중, STARTING 비서가 로그인을 먼저 보는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
+      description: PLANNED 조건이나 재시도를 기다리는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
       enum:
       - PLANNED
-      - STARTING
       - STARTED
       - EXPIRED
       - UNSTARTED
@@ -4353,6 +4351,11 @@ components:
         button:
           type: boolean
           description: 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남기고 실행 입력과 권한은 같다. 사용자가 직접 쓴 글로 세지 않는다. card 와 함께 주면 card 로 본다
+        originExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지 정하는 데만 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다
       required:
       - text
     Action:
@@ -4618,6 +4621,9 @@ components:
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
         name:
           type: string
+        confirmSite:
+          type: boolean
+          description: 열린 제공자 화면의 도메인(site)이 고른 단추의 서비스인지 확인하지 못했으면 true 다. 웹은 실제 도메인을 보이고 확인해 달라고 한다. 확인했으면 필드를 생략한다.
     HandoffCloseRequest:
       type: object
       properties:

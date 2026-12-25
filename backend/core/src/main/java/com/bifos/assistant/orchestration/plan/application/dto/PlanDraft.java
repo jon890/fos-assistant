@@ -9,15 +9,14 @@ import java.util.List;
  * @param steps 단계 목록
  * @param questions 시작 전에 사용자가 고를 조건 질문
  * @param known 비서가 대화에서 읽은 조건 글
- * @param loginCheck 시작하기 전에 비서가 로그인 상태를 볼지
  * @param workId 고칠 계획의 일 번호. 새 계획이면 null
  * @param title 카드 맨 위에 보일 일 이름. 없으면 null
  */
 public record PlanDraft(
-    List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, boolean loginCheck, Long workId, String title, boolean withUserMessage) {
+    List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, Long workId, String title, boolean withUserMessage) {
 
-    public PlanDraft(List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, boolean loginCheck, Long workId, String title) {
-        this(steps, questions, known, loginCheck, workId, title, false);
+    public PlanDraft(List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, Long workId, String title) {
+        this(steps, questions, known, workId, title, false);
     }
 
 

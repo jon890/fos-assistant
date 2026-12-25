@@ -14,6 +14,7 @@ import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionRea
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.quality.domain.MidTurnJudgment;
 import com.bifos.assistant.quality.browserguide.application.BrowserGuideReads;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
@@ -35,7 +36,8 @@ class DeployCheckObserverMidTurnTest {
     private final ExecutionEventRepository events = mock(ExecutionEventRepository.class);
     private final DeployCheckObserver observer = new DeployCheckObserver(executions, roots, events, mock(ChatService.class),
         mock(ResultDeliveryReads.class), mock(ArtifactVaultFinder.class), mock(ConnectorActionRepository.class), mock(ExecutionContextSourceRepository.class),
-        mock(WorkViews.class), mock(PlaybookExecutionReads.class), mock(BrowserGuideReads.class));
+        mock(WorkViews.class), mock(PlaybookExecutionReads.class), mock(BrowserGuideReads.class),
+        mock(LoginJudgeExecutions.class));
 
 
     @Test
