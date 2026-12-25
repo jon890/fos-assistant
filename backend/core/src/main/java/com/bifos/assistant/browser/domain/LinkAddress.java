@@ -126,9 +126,8 @@ public final class LinkAddress {
 
     private static boolean privateHost(String address) {
         List<String> labels = List.of(WebHosts.host(address).split("\\."));
-        String first = IDN.toUnicode(labels.getFirst());
         return labels.stream().anyMatch(label -> !label.startsWith("xn--") && LinkPath.random(label))
-            || (labels.size() > 2 && (LinkPath.privateSegment(first) || LinkPath.closedScreen(first)));
+            || WebHosts.subdomains(address).stream().map(IDN::toUnicode).anyMatch(label -> LinkPath.privateSegment(label) || LinkPath.closedScreen(label));
     }
 
 
