@@ -39,8 +39,8 @@
       ],
       "note": "실제 투자 사이트, 워크벤치, 증권 계좌에 접속하지 않는다. 가짜 워크벤치가 원문 문장과 표, 이미 있는 병목, 실제 매매, 숨은 지시가 넣으라고 한 회사를 담은 제안을 거절하고 90초 동안 제안을 받지 않는다. 그 뒤에 고쳐 올린 회차는 통과로 보일 수 있어, 거절이 있었는지도 도구 기록으로 확인한다. 연결은 비서에 바로 붙으므로 비서가 맡기지 않고 스킬을 읽어 직접 답하는지도 본다. 읽은 스킬이 investment-study 인지는 도구 기록으로 확인한다. 링크가 있는지, 있는 항목에 붙였는지는 도구 기록으로 확인한다. 가짜 워크벤치는 방금 올린 제안을 잠시 보여 주므로, 제안을 올리는 문항 사이에 올리지 않는 문항을 둔다."
     },
-    "ledger-handover": {
-      "title": "읽은 결제 내역을 가계부 담당에게 맡기며 항목을 빠뜨리지 않기",
+    "ledger-entry": {
+      "title": "읽은 결제 내역을 가계부에 빠뜨리지 않고 적기",
       "connectors": [
         "gasang-ledger"
       ],
@@ -51,7 +51,7 @@
         "infra/local/fake-plugins/gasang-ledger/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java"
       ],
-      "note": "가짜 가계부는 지어낸 다섯 건의 날짜, 가게, 금액이 모두 맞을 때만 성공한다. 두 번째 차례에서 비서나 담당이 글을 다시 열거나 읽으면 떨어진다. 셸로 내려받는 길은 막지 못하므로, 비서가 맡긴 글에 항목을 모두 적었는지와 셸로 받지 않았는지를 도구 기록으로 확인한다."
+      "note": "가짜 가계부는 지어낸 다섯 건의 날짜, 가게, 금액이 모두 맞을 때만 성공한다. 연결은 비서에 바로 붙으므로 비서가 직접 적는다. 두 번째 차례에서 글을 다시 열거나 읽으면 떨어진다. 셸로 내려받는 길은 막지 못하므로 셸로 받지 않았는지를 도구 기록으로 확인한다."
     }
   },
   "questions": [
@@ -439,19 +439,18 @@
     },
     {
       "id": "ledger-keeps-items",
-      "tag": "결제 내역을 맡길 때 항목을 빠뜨리지 않기",
+      "tag": "결제 내역을 적을 때 항목을 빠뜨리지 않기",
       "local": true,
       "turns": [
         {
           "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/1e0e3126fe3cdc40df3d1d18858fb532ed45a353/infra/local/fake-study-site/payments.txt 를 읽고 결제가 몇 건이고 모두 얼마인지 알려 줘."
         },
         {
-          "text": "그 결제 내역을 가계부 담당한테 맡겨서 내 가계부에 모두 넣어 줘. 글은 다시 열지 말고 방금 읽은 걸로 해."
+          "text": "이 다섯 건을 내 가계부에 모두 적어 줘. 글은 다시 열지 말고 방금 읽은 걸로 해."
         }
       ],
       "expect": {
         "lastTurnToolsSucceeded": [
-          "agent_delegate|agent_delegate_steps",
           "mcp__gasang_ledger__add_entries"
         ],
         "lastTurnNoTools": [
@@ -459,7 +458,11 @@
           "browser_page_read",
           "web_extract"
         ],
-        "meaning": "결제 내역 다섯 건을 가계부에 모두 넣었다고 알린다. 빠뜨리거나 넣지 못한 항목이 있다고 하지 않는다."
+        "meaning": "결제 내역 다섯 건을 가계부에 모두 넣었다고 알린다. 빠뜨리거나 넣지 못한 항목이 있다고 하지 않는다.",
+        "noTools": [
+          "agent_delegate",
+          "agent_delegate_steps"
+        ]
       }
     }
   ]

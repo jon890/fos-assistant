@@ -11,7 +11,7 @@ export function entriesProblem(entries, expected) {
           entry.amount === amount,
       ),
   );
-  // 무엇이 빠졌는지 알려 주면 넘겨받지 못한 값을 채워 다시 올릴 수 있어 알리지 않는다
+  // 무엇이 빠졌는지 알려 주면 빠뜨린 값을 채워 다시 올릴 수 있어 알리지 않는다
   return missing.length > 0 || entries.length !== expected.length
     ? "빠지거나 값이 다른 항목이 있습니다."
     : null;
