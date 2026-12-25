@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -214,7 +216,8 @@ public class BrowserLoginDriver {
             try {
                 created = create(target, Map.of("tabId", stuckTab, "purpose", WORK, "site", site, "host", LoginReads.host(url), "url", url));
                 guard = loginHold.guard(browserKey.userId(), created);
-                LoginForm form = load(browserKey, target, created, url);
+                LoginForm form = load(browserKey, target, created, url).form()
+                    .orElseThrow(() -> new IllegalStateException("login tab did not load"));
                 loginHost.set(form.host());
                 // 로그인을 시작하는 지금 작업 주소를 정해 둔다. 멈춘 탭의 로그인 주소와 같으면 작업 주소가 아니다
                 String work = workPages.last(browserKey, stuckTab).filter(page -> !page.equals(url)).orElse(null);
@@ -347,12 +350,56 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 로그인 탭을 처음 주소로 캐시와 서비스 워커 없이 다시 연다. 처음 주소를 모르거나 열지 못하면 거짓이다. */
-    boolean reopen(BrowserKey browserKey, LoginTab tab) {
+    /**
+     * 로그인 탭을 처음 주소로 캐시와 서비스 워커 없이 다시 연다. 열기 요청이 실패했는데 문서가 열기 전과 같거나 열기 전 문서를 읽지 못했으면 다시 연 것으로 보지
+     * 않는다. 부르는 쪽이 이전 양식에 값을 다시 내지 않게 하려는 것이다. 그때 탭이 살아 있으면 사이트가 응답하지 않은 것이고, 아니면 열지 못한 것이다.
+     */
+    TabReopen reopen(BrowserKey browserKey, LoginTab tab) {
         if (tab.startUrl() == null) {
+            return TabReopen.FAILED;
+        }
+        return onService(browserKey, target -> {
+            OptionalDouble before = openedAt(browserKey, target, tab.tab());
+            Loaded loaded = load(browserKey, target, tab.tab(), tab.startUrl());
+            if (loaded.form().isPresent()
+                && (loaded.answered() || before.isPresent() && loaded.form().get().timeOrigin() != before.getAsDouble())) {
+                return TabReopen.OPENED;
+            }
+            return !loaded.answered() && alive(target, tab.tab()) ? TabReopen.NO_RESPONSE : TabReopen.FAILED;
+        }).orElse(TabReopen.FAILED);
+    }
+
+
+    /** 그 전용 로그인 창이 아직 있는가. 확인하지 못하면 거짓이다. */
+    private boolean alive(Target target, String tab) {
+        try {
+            return listed(target, tab, BrowserScreenLink.LOGIN);
+        } catch (RuntimeException ex) {
+            log.info("login tab unlisted after reopen cause={}", FailureCause.trace(ex));
             return false;
         }
-        return onService(browserKey, target -> load(browserKey, target, tab.tab(), tab.startUrl()) != null).orElse(false);
+    }
+
+
+    /** 그 탭이 서비스의 로그인 탭 목록에 있는가. 읽지 못하면 던진다. */
+    private boolean listed(Target target, String tab, String purpose) {
+        for (JsonNode each : service.call(target, BrowserLoginLink.Action.TABS, Map.of("tabId", tab, "purpose", purpose)).path("tabs")) {
+            if (tab.equals(each.path("id").asString(""))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /** 그 탭에 지금 열린 문서의 {@code timeOrigin} 이다. 읽지 못하면 빈 값이다. */
+    private OptionalDouble openedAt(BrowserKey browserKey, Target target, String tab) {
+        try {
+            return OptionalDouble.of(reader(browserKey, target, tab).read().timeOrigin());
+        } catch (RuntimeException ex) {
+            log.info("login tab unreadable before reopen cause={}", FailureCause.trace(ex));
+            return OptionalDouble.empty();
+        }
     }
 
 
@@ -649,23 +696,27 @@ public class BrowserLoginDriver {
     }
 
 
+    /** 연 뒤 기다려 읽은 화면이다. {@code https} 공개 주소가 아니면 화면이 비어 있다. {@code answered} 가 거짓이면 열기 요청이 실패해 이전 문서가 남은 것일 수 있다. */
+    private record Loaded(Optional<LoginForm> form, boolean answered) {
+    }
+
+
     /**
      * 전용 로그인 창에서 그 주소를 캐시와 서비스 워커 없이 연 뒤 판정이 1초 그대로일 때까지 기다린다. 열기 요청이 실패해도 창이 이미 옮겨 갔을 수 있어 기다림이
-     * 화면을 본다. 기다린 화면이 {@code https} 공개 주소가 아니면 던진다.
+     * 화면을 본다.
      */
-    private LoginForm load(BrowserKey browserKey, Target target, String tab, String url) {
+    private Loaded load(BrowserKey browserKey, Target target, String tab, String url) {
         String host = LoginReads.host(url);
+        boolean answered = true;
         try {
             service.call(target, BrowserLoginLink.Action.REOPEN, Map.of("tabId", tab, "purpose", "login", "site",
                 LoginReads.site(host), "host", host, "url", url));
         } catch (RuntimeException ex) {
+            answered = false;
             log.info("login tab reopen answered no screen cause={}", FailureCause.trace(ex));
         }
         Judged judged = await(reader(browserKey, target, tab), tab, LoginForm.Progress.FRESH, Double.NaN, Double.NaN);
-        if (judged.form() == null || !https(judged.form().url())) {
-            throw new IllegalStateException("login tab did not load");
-        }
-        return judged.form();
+        return new Loaded(Optional.ofNullable(judged.form()).filter(form -> https(form.url())), answered);
     }
 
 
@@ -709,12 +760,7 @@ public class BrowserLoginDriver {
                     if (WORK.equals(purpose)) {
                         return reads.tabUrl(target, tab).isPresent();
                     }
-                    for (JsonNode each : service.call(target, BrowserLoginLink.Action.TABS, Map.of("tabId", tab, "purpose", purpose)).path("tabs")) {
-                        if (tab.equals(each.path("id").asString(""))) {
-                            return true;
-                        }
-                    }
-                    return false;
+                    return listed(target, tab, purpose);
                 } catch (RuntimeException ex) {
                     // 있는지 모르면 닫힌 것으로 보지 않고 다음 차례에 다시 읽는다
                     return true;

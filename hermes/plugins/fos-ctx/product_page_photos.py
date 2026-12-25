@@ -3,6 +3,7 @@
 import json
 import re
 from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
 
 
 MAX_URL_CHARS = 2048
@@ -16,6 +17,44 @@ _LAYOUT_TAGS = frozenset({"header", "nav", "footer", "aside"})
 MIN_PHOTO_SIDE = 200
 # 크기를 모르는 그림의 파일 이름이나 alt 가 배지, 아이콘, 로고, 스프라이트면 상품 사진이 아니다.
 _DECORATION = re.compile(r"(?i)(?:^|[^a-z])(?:badges?|icons?|favicon|logos?|sprites?)(?:[^a-z]|$)")
+
+
+def valid_https_url(url):
+    if (not isinstance(url, str) or not 0 < len(url) <= MAX_URL_CHARS
+            or any(ch.isspace() or ord(ch) < 32 or ch in "\\\x7f" for ch in url)):
+        return False
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme == "https" and bool(parsed.hostname) and parsed.port in (None, 443)
+                and parsed.username is None and parsed.password is None)
+    except ValueError:
+        return False
+
+
+def as_https(url):
+    """http 주소를 https 로 바꾼다. 다른 값은 그대로 돌려준다."""
+    return "https://" + url[7:] if isinstance(url, str) and url[:7].lower() == "http://" else url
+
+
+def _photo_address(url, base):
+    """페이지에 적힌 주소를 모델이 그대로 쓸 https 전체 주소로 푼다. 그렇게 쓸 수 없으면 None 이다.
+
+    http 는 https 로 바꾼다. Control Plane 도 같은 주소로 보고 https 로만 받는다.
+    """
+    try:
+        address = as_https(urljoin(base, url))
+    except ValueError:
+        return None
+    return address if valid_https_url(address) else None
+
+
+def _base_address(href, page):
+    """`<base href>` 를 최종 페이지 주소로 푼다. 웹 주소가 아니면 브라우저처럼 페이지 주소를 쓴다."""
+    try:
+        address = urljoin(page, (href or "").strip())
+        return address if urlsplit(address).scheme in ("http", "https") else page
+    except ValueError:
+        return page
 
 
 def _size(text):
@@ -98,7 +137,8 @@ def _product_images(text):
 class _Photos(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.images = {"product": {}, "og": {}, "body": {}}
+        self.base_href = None
+        self.found = []
         self.script = None
         self.layout = []
 
@@ -106,15 +146,27 @@ class _Photos(HTMLParser):
         if not isinstance(url, str):
             return
         url = url.strip()
-        if not url or len(url) > MAX_URL_CHARS or url.lower().startswith(("#", "data:", "javascript:")):
+        if not url or len(url) > MAX_URL_CHARS or url.startswith("#"):
             return
-        entries = self.images[kind]
-        entries[url] = min(MAX_IMAGE_AREA, max(size, entries.get(url, 0)))
+        self.found.append((kind, url, size))
+
+    def images(self, page):
+        """찾은 주소를 전체 주소로 푼다. `<base>` 가 그림 뒤에 올 수 있어 파싱이 끝난 뒤에 부른다."""
+        base = _base_address(self.base_href, page)
+        images = {"product": {}, "og": {}, "body": {}}
+        for kind, url, size in self.found:
+            address = _photo_address(url, base)
+            if address is not None:
+                entries = images[kind]
+                entries[address] = min(MAX_IMAGE_AREA, max(size, entries.get(address, 0)))
+        return images
 
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
         if tag in _LAYOUT_TAGS:
             self.layout.append(tag)
+        if tag == "base" and self.base_href is None:
+            self.base_href = fields.get("href")
         if tag == "script" and (fields.get("type") or "").lower() == "application/ld+json":
             self.script = []
         if tag == "meta" and (fields.get("property") or fields.get("name") or "").lower() in {
@@ -154,12 +206,17 @@ class _Photos(HTMLParser):
                     self.add("body", fields.get(key), _area(width, height))
 
 
-def photos(html):
+def photos(html, base):
+    """사진 후보를 `[{"kind", "url", "size"}]` 로 준다. `url` 은 https 전체 주소다.
+
+    상대 주소는 페이지의 첫 `<base href>` 로 풀고, 없으면 최종 페이지 주소 `base` 로 푼다.
+    """
     parser = _Photos()
     parser.feed(html[:MAX_HTML_CHARS])
     parser.close()
+    images = parser.images(base)
     return [
         {"kind": kind, "url": url, "size": size}
-        for kind, entries in parser.images.items()
-        for url, size in sorted(entries.items(), key=lambda entry: -entry[1])[:MAX_IMAGES // len(parser.images)]
+        for kind, entries in images.items()
+        for url, size in sorted(entries.items(), key=lambda entry: -entry[1])[:MAX_IMAGES // len(images)]
     ]

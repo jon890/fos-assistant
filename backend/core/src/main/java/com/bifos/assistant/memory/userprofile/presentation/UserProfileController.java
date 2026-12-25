@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.userprofile.presentation;
 import com.bifos.assistant.memory.userprofile.application.UserProfileOnboarding;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Dates;
+import com.bifos.assistant.memory.userprofile.application.dto.OnboardingStepResult;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Place;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Tone;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
@@ -17,6 +18,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -88,11 +90,10 @@ public class UserProfileController {
 
     @PostMapping("/onboarding/steps/{step}")
     public OnboardingView finishStep(@PathVariable String step, @RequestBody OnboardingStepRequest request) {
-        if (request == null || !"DONE".equals(request.result()) && !"SKIPPED".equals(request.result())) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "result must be DONE or SKIPPED");
-        }
+        OnboardingStepResult result = Optional.ofNullable(request).flatMap(body -> OnboardingStepResult.of(body.result()))
+            .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "result must be DONE or SKIPPED"));
         Long userId = currentUser.require().id();
-        return OnboardingView.from(true, onboarding.finishStep(userId, step, "SKIPPED".equals(request.result())));
+        return OnboardingView.from(true, onboarding.finishStep(userId, step, result == OnboardingStepResult.SKIPPED));
     }
 
 

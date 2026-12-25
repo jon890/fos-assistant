@@ -75,11 +75,15 @@ class DeferredAskNotices {
 
     /** 바로 알렸으면 질문과 알림 시각이 같다. 미룬 질문은 같은 시각에 알린 묶음을 읽음으로 바꾼다. */
     void resolve(Long userId, DelegatedAskRow row) {
+        notifications.resolve(userId, NotificationKind.DELEGATED_QUESTION, sourceOf(userId, row));
+    }
+
+
+    private static UUID sourceOf(Long userId, DelegatedAskRow row) {
         Instant notifiedAt = row.getNotifiedAt();
-        UUID source = notifiedAt != null && notifiedAt.isAfter(row.getAskedAt())
+        return notifiedAt != null && notifiedAt.isAfter(row.getAskedAt())
             ? sourceOf(userId, notifiedAt)
             : individualSource(row.getExecutionId());
-        notifications.resolve(userId, NotificationKind.DELEGATED_QUESTION, source);
     }
 
 
