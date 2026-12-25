@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,7 +23,7 @@ import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
-import com.bifos.assistant.mcp.application.dto.DialogAnswerCall;
+import com.bifos.assistant.mcp.tool.payment.application.dto.DialogAnswerCall;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.auth.CurrentUser;

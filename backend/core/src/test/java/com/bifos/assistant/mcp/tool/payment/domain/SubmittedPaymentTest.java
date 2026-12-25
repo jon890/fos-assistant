@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.domain;
+package com.bifos.assistant.mcp.tool.payment.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

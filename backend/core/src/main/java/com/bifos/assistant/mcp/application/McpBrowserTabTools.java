@@ -42,7 +42,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
-import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;

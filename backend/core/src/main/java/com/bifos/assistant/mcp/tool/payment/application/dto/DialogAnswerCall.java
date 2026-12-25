@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.dto;
+package com.bifos.assistant.mcp.tool.payment.application.dto;
 
 /**
  * 확인 창에 답하는 도구의 인자다.

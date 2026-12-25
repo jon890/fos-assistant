@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.dto;
+package com.bifos.assistant.mcp.tool.payment.application.dto;
 
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import java.util.List;

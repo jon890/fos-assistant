@@ -45,7 +45,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
-import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;

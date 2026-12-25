@@ -1,6 +1,6 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
-import com.bifos.assistant.mcp.application.dto.PaymentIdentityCall;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentIdentityCall;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
@@ -12,7 +12,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
-import com.bifos.assistant.mcp.payment.application.dto.OpenedPaymentWindow;
+import com.bifos.assistant.mcp.tool.payment.application.dto.OpenedPaymentWindow;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.List;

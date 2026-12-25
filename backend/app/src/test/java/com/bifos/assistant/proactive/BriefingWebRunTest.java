@@ -1,12 +1,12 @@
 package com.bifos.assistant.proactive;
 
-import com.bifos.assistant.mcp.application.dto.DialogAnswerCall;
-import com.bifos.assistant.mcp.application.dto.PaymentIdentityCall;
+import com.bifos.assistant.mcp.tool.payment.application.dto.DialogAnswerCall;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentIdentityCall;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
-import com.bifos.assistant.mcp.payment.application.McpPaymentIdentityTool;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.payment.application.McpPurchaseDialogTool;
+import com.bifos.assistant.mcp.tool.payment.application.McpPurchaseDialogTool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;

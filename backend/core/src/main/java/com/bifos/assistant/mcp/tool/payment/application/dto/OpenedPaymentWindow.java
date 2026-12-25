@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application.dto;
+package com.bifos.assistant.mcp.tool.payment.application.dto;
 
 /**
  * 결제 창의 요청 단추를 누른 뒤에 본 창이다.

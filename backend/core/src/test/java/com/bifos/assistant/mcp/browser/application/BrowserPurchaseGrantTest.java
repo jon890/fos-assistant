@@ -1,9 +1,9 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
-import com.bifos.assistant.mcp.application.dto.PaymentWindow;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentWindow;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;

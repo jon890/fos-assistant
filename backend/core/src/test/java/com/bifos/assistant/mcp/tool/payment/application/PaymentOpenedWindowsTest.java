@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,7 +17,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.payment.application.dto.OpenedPaymentWindow;
+import com.bifos.assistant.mcp.tool.payment.application.dto.OpenedPaymentWindow;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.application.dto;
+package com.bifos.assistant.mcp.tool.payment.application.dto;
 
 /** 승인한 결제를 보낸 뒤 지금 화면에서 비서가 할 다음 일이다. 안내하는 쪽과 받아 주는 도구가 같은 값을 보아, 안내한 도구가 거절하지 않게 한다. */
 public enum PaymentStep {

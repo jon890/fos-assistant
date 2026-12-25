@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.dto;
+package com.bifos.assistant.mcp.tool.payment.application.dto;
 
 /**
  * 맡긴 구매의 주문서나 그 제출이 연 결제 창이다.

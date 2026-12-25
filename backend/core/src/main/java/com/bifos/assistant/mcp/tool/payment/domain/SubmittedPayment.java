@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.domain;
+package com.bifos.assistant.mcp.tool.payment.domain;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.LoginSites;

@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;

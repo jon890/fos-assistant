@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.DialogAnswer;
@@ -9,12 +9,12 @@ import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.application.dto.DialogAnswerCall;
+import com.bifos.assistant.mcp.tool.payment.application.dto.DialogAnswerCall;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.List;
-import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import java.util.Map;
 import java.util.Optional;

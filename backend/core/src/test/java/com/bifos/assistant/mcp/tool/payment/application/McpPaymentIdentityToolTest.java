@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.mcp.application.dto.PaymentWindow;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentWindow;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
@@ -29,7 +29,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
-import com.bifos.assistant.mcp.payment.application.dto.OpenedPaymentWindow;
+import com.bifos.assistant.mcp.tool.payment.application.dto.OpenedPaymentWindow;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
