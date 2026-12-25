@@ -6,6 +6,7 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
+| [예약 작업의 승인한 제거](approved-removal/README.md) | 스펙만 | [스펙](approved-removal/spec.md) |
 | [지금 화면과 알림, 할 일](attention/README.md) | 구현됨 | [스펙](attention/spec.md), [설계](attention/design.md) |
 | [브리핑 줄](briefing-lines/README.md) | 구현됨 | [스펙](briefing-lines/spec.md), [설계](briefing-lines/design.md) |
 | [아침 브리핑 맞춤 지침과 웹 로그인 서비스](briefing-personalization/README.md) | 구현됨 | [스펙](briefing-personalization/spec.md), [설계](briefing-personalization/design.md) |
