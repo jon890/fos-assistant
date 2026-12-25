@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -1092,13 +1093,24 @@ public class LoginJudging {
         if (element == null) {
             return "no_element";
         }
-        if (!LoginEntry.pressable(element, digest)) {
+        if (judgment.entrance() && !LoginSites.belongs(digest.host(), entry.site)) {
+            // 카드의 사이트를 벗어난 화면이다. 다른 등록 도메인의 로그인 입구로 들어가지 않는다
+            return "other_site";
+        }
+        if (!LoginEntry.pressable(element, digest) && !(judgment.entrance() && sameSiteLink(element, digest))) {
             return "not_pressable";
         }
-        if (mentionsConsent(digest, element)) {
+        if (mentionsConsent(digest, element, judgment.entrance())) {
             return "consent_words";
         }
         return codeRequest(judgment) ? requestBlock(entry, tab.tab(), digest, element) : null;
+    }
+
+
+    /** 로그인 입구인 링크가 같은 등록 도메인으로 가는가. 로그인 화면은 다른 하위 호스트에 있는 일이 많다. */
+    private static boolean sameSiteLink(LoginScreenDigest.Element element, LoginScreenDigest digest) {
+        return !element.disabled() && element.link() && digest.docOf(element).isPresent()
+            && LoginSites.site(element.href()).filter(site -> LoginSites.belongs(digest.hostOf(element), site)).isPresent();
     }
 
 
@@ -1118,10 +1130,13 @@ public class LoginJudging {
     }
 
 
-    /** 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. */
-    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element) {
-        return ConsentWords.mentions(element.label())
-            || digest.texts().stream().anyMatch(text -> text.within() == element.n() && ConsentWords.mentions(text.text()));
+    /**
+     * 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. 로그인 입구({@code entrance})에서는 "광고 닫기" 처럼 가린
+     * 안내 창을 닫는 글이면 창의 이름일 뿐인 낱말을 보지 않는다.
+     */
+    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element, boolean entrance) {
+        Predicate<String> mentions = entrance ? ConsentWords::mentionsUnlessClosing : ConsentWords::mentions;
+        return mentions.test(element.label()) || digest.texts().stream().anyMatch(text -> text.within() == element.n() && mentions.test(text.text()));
     }
 
 
@@ -1132,7 +1147,10 @@ public class LoginJudging {
 
 
     private static String autoKey(LoginTab tab, JudgeSlot.Result result) {
-        return tab.tab() + "@" + result.digest().timeOrigin() + "#" + result.judgment().flow().auto();
+        Integer auto = result.judgment().flow().auto();
+        String button = tab.tab() + "@" + result.digest().timeOrigin() + "#" + auto;
+        // 안내 창을 닫으면 같은 문서의 번호가 당겨진다. 입구 단추는 글까지 같아야 같은 단추로 본다
+        return result.judgment().entrance() ? button + ":" + result.digest().element(auto).map(LoginScreenDigest.Element::label).orElse("") : button;
     }
 
 

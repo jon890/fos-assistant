@@ -116,6 +116,8 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
+    /** 로그인 입구를 눌러 들어온 로그인 탭이다. 처음 주소로 다시 열면 입구부터 다시 들어간다({@link LoginEntrance#reenter}). */
+    boolean entered;
     /**
      * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 사람이 「직접 할게요」 로 가져갔는지 묻는다. 참이면 다음 값 넣기와 제출을 하지 않는다. 카드에서 사람이 하는
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).

@@ -1,6 +1,7 @@
 package com.bifos.assistant.followup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -11,11 +12,13 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -24,6 +27,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -233,6 +237,44 @@ class FollowUpProposalTest {
 
 
     @Test
+    @DisplayName("살펴보기 제안 셋이 기본 대화에 있어도 그 대화의 보통 제안이 만들어지고, 점검 자리를 지운 뒤에도 같다")
+    void checkProposalsLeaveChatLimit() {
+        primaries.make(dad, agent);
+        Conversation check = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검 제안 검사", agent.id(), NOW));
+        conversation = check;
+        for (int i = 1; i <= 3; i++) {
+            assertThat(propose(run(), "점검 할 일 " + i)).isEqualTo(FollowUpProposalOutcome.CREATED);
+        }
+        Long room = rowsOf(dad).getFirst().conversationId();
+        assertThat(room).isNotEqualTo(check.id());
+        conversation = conversations.findById(room).orElseThrow();
+
+        assertThat(propose(run(), "보통 할 일 1")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), check.id());
+        assertThat(propose(run(), "보통 할 일 2")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        assertThat(propose(run(), "보통 할 일 3")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        assertThat(propose(run(), "보통 할 일 4")).as("보통 제안 셋은 그대로 센다").isEqualTo(FollowUpProposalOutcome.TOO_MANY_PROPOSALS);
+    }
+
+
+    @Test
+    @DisplayName("살펴보기 실행은 직접 시킨 할 일이라고 해도 살펴보기 제안의 상한과 거절한 제목의 쉬는 기간을 지킨다")
+    void checkRunCannotClaimRequest() {
+        primaries.make(dad, agent);
+        conversation = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검 제안 검사", agent.id(), NOW));
+        propose(run(), TITLE);
+        followUps.reject(dad, rowsOf(dad).getFirst().publicId());
+
+        assertThat(proposeRequested(run(), TITLE)).isEqualTo(FollowUpProposalOutcome.DECLINED_BEFORE);
+
+        for (int i = 1; i <= 3; i++) {
+            propose(run(), "점검 할 일 " + i);
+        }
+        assertThat(proposeRequested(run(), "점검 할 일 4")).isEqualTo(FollowUpProposalOutcome.TOO_MANY_PROPOSALS);
+    }
+
+
+    @Test
     @DisplayName("만료돼 화면에서 빠진 제안은 상한에 세지 않아 새 제안을 막지 않는다")
     void expiredProposalsLeaveLimit() {
         propose(run(), "보통 할 일 1");
@@ -242,6 +284,65 @@ class FollowUpProposalTest {
 
         assertThat(propose(run(), "보통 할 일 1")).isEqualTo(FollowUpProposalOutcome.CREATED);
         assertThat(followUps.list(dad)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("만료돼 화면에서 빠진 살펴보기 제안과 제목이 같아도 직접 시킨 할 일과 스스로 낸 제안은 새 카드로 보인다")
+    void expiredProposalLeavesTitle() {
+        for (boolean asked : List.of(true, false)) {
+            String title = TITLE + asked;
+            propose(run(), title);
+            jdbc.update("UPDATE follow_up SET expires_at = created_at WHERE user_id = ? AND title = ?", dad.id(), title);
+            assertThat(followUps.list(dad)).extracting(FollowUpSnapshot::title).doesNotContain(title);
+
+            assertThat(asked ? proposeRequested(run(), title) : propose(run(), title)).isEqualTo(FollowUpProposalOutcome.CREATED);
+
+            assertThat(followUps.list(dad)).extracting(FollowUpSnapshot::title).containsOnlyOnce(title);
+        }
+    }
+
+
+    @Test
+    @DisplayName("지운 대화에는 직접 시킨 할 일도 스스로 낸 제안도 남기지 않는다")
+    void refusesDeletedConversation() {
+        AgentExecution run = run();
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), conversation.id());
+
+        assertThatThrownBy(() -> proposeRequested(run, TITLE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> propose(run, TITLE)).isInstanceOf(ApiException.class);
+        assertThat(rowsOf(dad)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 실행이 직접 시킨 할 일 여럿을 나란히 내도 한 실행의 상한을 넘지 않는다")
+    void keepsRunCapForConcurrentRequests() throws Exception {
+        AgentExecution run = run();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<FollowUpProposalOutcome>> results = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                String title = TITLE + " " + i;
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return proposeRequested(run, title);
+                }));
+            }
+            start.countDown();
+            List<FollowUpProposalOutcome> outcomes = new ArrayList<>();
+            for (Future<FollowUpProposalOutcome> result : results) {
+                outcomes.add(result.get());
+            }
+
+            assertThat(outcomes).containsExactlyInAnyOrder(
+                FollowUpProposalOutcome.CREATED, FollowUpProposalOutcome.CREATED,
+                FollowUpProposalOutcome.TOO_MANY_IN_RUN, FollowUpProposalOutcome.TOO_MANY_IN_RUN);
+            assertThat(rowsOf(dad)).hasSize(2);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
 
@@ -301,6 +402,11 @@ class FollowUpProposalTest {
 
     private FollowUpProposalOutcome propose(AgentExecution run, String title) {
         return followUps.propose(dad, conversation.id(), run.id(), title, null, false, null);
+    }
+
+
+    private FollowUpProposalOutcome proposeRequested(AgentExecution run, String title) {
+        return followUps.proposeRequested(dad, conversation.id(), run.id(), title, null, false);
     }
 
 

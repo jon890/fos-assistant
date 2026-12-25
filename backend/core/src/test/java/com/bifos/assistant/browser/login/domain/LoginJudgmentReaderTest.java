@@ -554,4 +554,28 @@ class LoginJudgmentReaderTest {
             assertThat(read(human.formatted(continued, same)).orElseThrow().flow().auto()).as(same).isEqualTo(3);
         }
     }
+
+
+    @Test
+    @DisplayName("로그인 칸 없이 스스로 누를 이어 가기 단추만 고른 답은 로그인 입구이고, 로그인 칸이나 간편 로그인 단추가 있거나 사이트가 막았으면 입구가 아니다")
+    void readsEntrance() {
+        String press = "\"buttons\": [{\"n\": 3, \"use\": \"continue\"}], \"auto\": 3";
+
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + press + "}").orElseThrow().entrance()).isTrue();
+        for (String other : List.of("\"stage\": \"credentials\", \"username\": 1", "\"stage\": \"credentials\", \"blocked\": true",
+            "\"stage\": \"credentials\", \"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}]", "\"stage\": \"human\"")) {
+            assertThat(read("{\"login\": true, " + other + ", " + press + "}").orElseThrow().entrance()).as(other).isFalse();
+        }
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().entrance()).as("누를 단추를 고르지 않았다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면도 아니고 로그인됐다고도 하지 않은 답만 로그인 화면을 열지 못한 것으로 본다")
+    void readsUnopened() {
+        assertThat(read("{\"login\": false, \"done\": false}").orElseThrow().unopened()).isTrue();
+        assertThat(read("{\"login\": false, \"done\": true}").orElseThrow().unopened()).isFalse();
+        assertThat(read("{\"login\": false, \"moving\": true}").orElseThrow().unopened()).isFalse();
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().unopened()).isFalse();
+    }
 }

@@ -1,0 +1,213 @@
+package com.bifos.assistant.browser.login.application;
+
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.testsupport.TestClock;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 로그인 입구만 있는 화면에서 로그인 화면까지 들어가는지 본다(docs/features/browser/in-chat-login/flow.md 의 "로그인 입구 누르기"). 화면과 판단 실행은 대역이다. */
+@DisplayName("로그인 입구 누르기")
+class LoginEntranceTest {
+
+    private static final Long OWNER = 7L;
+    private static final String PRESS = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+    private static final String FIELDS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1}";
+    private static final LoginScreenDigest AD = page("https://m.example.com/", 1, new LoginScreenDigest.Element(2, "button", "", "", "닫기"));
+    /** 안내 창을 닫아 같은 문서의 번호가 당겨진 첫 화면이다. */
+    private static final LoginScreenDigest HOME = page("https://m.example.com/", 1,
+        new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "member.example.com", false, 0));
+    private static final LoginScreenDigest LOGIN = page("https://member.example.com/login", 2, new LoginScreenDigest.Element(1, "input", "text", "", "아이디"));
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final LoginScreens elements = JudgeDoubles.screens();
+    private final TestClock clock = new TestClock();
+    private final ArrayDeque<LoginScreenDigest> screens = new ArrayDeque<>();
+    private final ArrayDeque<String> answers = new ArrayDeque<>();
+    private final LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.ofNullable(answers.poll())),
+        mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), driver, clock);
+    private LoginEntrance entrance;
+    private LoginTab tab;
+
+
+    private static LoginScreenDigest page(String url, double origin, LoginScreenDigest.Element element) {
+        return new LoginScreenDigest(url, "화면", origin, List.of(new LoginScreenDigest.Text(0, element.label())), List.of(element), List.of());
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        tab = new LoginTab("LOGIN", "m.example.com", () -> {
+        });
+        when(driver.open(browser(OWNER), "TAB1")).thenReturn(Optional.of(tab));
+        when(driver.progress(any(), anyString(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
+        when(elements.digest(browser(OWNER), "LOGIN")).thenAnswer(call -> Optional.ofNullable(screens.size() > 1 ? screens.poll() : screens.peek()));
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
+        entrance = new LoginEntrance(driver, mock(BrowserOwnership.class), logins, judging, fill(), clock);
+    }
+
+
+    /** 판단만 실제로 돌리는 저장값 넣기다. */
+    private SavedLoginFill fill() {
+        SavedLoginFill fill = mock(SavedLoginFill.class);
+        when(fill.judgeNow(any(), anyString())).thenAnswer(call -> elements.digest(browser(OWNER), call.getArgument(1))
+            .flatMap(digest -> judging.now(call.getArgument(0), digest)));
+        return fill;
+    }
+
+
+    private Relogin enter() {
+        return entrance.enter(browser(OWNER), "TAB1", "example.com", 31L);
+    }
+
+
+    @Test
+    @DisplayName("가린 안내 창을 닫고 로그인 링크를 눌러 다른 호스트의 로그인 화면이 나오면, 그 호스트의 로그인 탭을 카드가 이어받게 맡긴다")
+    void closesNoticeAndEnters() {
+        screens.addAll(List.of(AD, HOME, LOGIN));
+        answers.addAll(List.of(PRESS, PRESS, FIELDS));
+
+        Relogin result = enter();
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(result.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(result.tab().loginHost()).isEqualTo("member.example.com");
+        verify(elements, times(2)).attempt(any(), any(), any(), any());
+        verify(logins).park(any());
+        verify(logins, never()).discard(any());
+    }
+
+
+    @Test
+    @DisplayName("눌러도 같은 화면에 머물면 같은 문서의 같은 입구를 다시 누르지 않고, 로그인 탭을 닫고 들어가지 못했다고 알린다")
+    void samePageIsPressedOnce() {
+        screens.add(HOME);
+        answers.addAll(List.of(PRESS, PRESS, PRESS));
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+        verify(logins).discard(any());
+        verify(logins, never()).park(any());
+    }
+
+
+    @Test
+    @DisplayName("입구가 끝없이 이어지면 정한 횟수까지만 누르고 멈춘다")
+    void stopsAtLimit() {
+        AtomicInteger opened = new AtomicInteger();
+        when(elements.digest(browser(OWNER), "LOGIN")).thenAnswer(call -> Optional.of(page("https://m.example.com/" + opened.incrementAndGet(), opened.get(),
+            new LoginScreenDigest.Element(2, "button", "", "", "로그인"))));
+        for (int i = 0; i < 10; i++) {
+            answers.add(PRESS);
+        }
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(elements, times(LoginEntrance.MAX_PRESSES)).attempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("입구가 다른 등록 도메인으로 가거나 로그인 화면이 아닌 곳이 나오면 카드로 넘기지 않고 로그인 탭을 닫는다")
+    void leavesOutsideOrNotLogin() {
+        screens.addAll(List.of(HOME, page("https://login.other.net/", 2, new LoginScreenDigest.Element(1, "input", "text", "", "아이디"))));
+        answers.addAll(List.of(PRESS, FIELDS));
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        screens.clear();
+        screens.addAll(List.of(HOME, page("https://m.example.com/event", 3, new LoginScreenDigest.Element(1, "button", "", "", "참여"))));
+        answers.addAll(List.of(PRESS, "{\"login\": false, \"done\": false}"));
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(logins, times(2)).discard(any());
+        verify(logins, never()).park(any());
+    }
+
+
+    @Test
+    @DisplayName("새로 연 화면이 이미 로그인돼 있으면 카드 대신 멈춘 탭을 새로 고치게 알린다")
+    void alreadyLoggedIn() {
+        screens.add(HOME);
+        answers.add("{\"login\": false, \"done\": true}");
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NO_LOGIN_SCREEN);
+
+        verify(logins).discard(any());
+        verify(elements, never()).attempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("입구를 눌러 다른 등록 도메인의 화면으로 갔으면, 그 화면에 이어 가기 단추가 있어도 더 누르지 않고 로그인 탭을 닫는다")
+    void doesNotPressOutsideSite() {
+        screens.addAll(List.of(HOME, page("https://login.other.net/", 2, new LoginScreenDigest.Element(2, "button", "", "", "계속"))));
+        answers.addAll(List.of(PRESS, PRESS, PRESS));
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+        verify(logins).discard(any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, 약관 동의가 든 단추는 누르지 않는다")
+    void closesAdButNotConsent() {
+        screens.addAll(List.of(page("https://m.example.com/", 1, new LoginScreenDigest.Element(2, "button", "", "", "광고 닫기")), HOME, LOGIN));
+        answers.addAll(List.of(PRESS, PRESS, FIELDS));
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.FAILED);
+        verify(elements, times(2)).attempt(any(), any(), any(), any());
+
+        screens.clear();
+        screens.add(page("https://m.example.com/", 7, new LoginScreenDigest.Element(2, "button", "", "", "약관 동의하고 닫기")));
+        answers.add(PRESS);
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+        verify(elements, times(2)).attempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 광고를 닫은 뒤 다른 등록 도메인의 화면으로 갔으면, 그 화면의 입구는 누르지 않는다")
+    void savedLoginDoesNotPressOutsideSite() {
+        LoginEntry entry = new LoginEntry(browser(OWNER), clock.instant());
+        entry.site = "example.com";
+        entry.judgeOrigin = 31L;
+        entry.savedSiteLogin = true;
+        entry.loginRequested = true;
+        entry.tab = tab;
+        answers.addAll(List.of(PRESS, PRESS));
+        screens.add(HOME);
+        assertThat(judging.autoPress(entry, tab, judging.now(entry, HOME).orElseThrow())).isEqualTo(AutoPressResult.PRESSED);
+        LoginScreenDigest outside = page("https://login.other.net/", 2, new LoginScreenDigest.Element(2, "button", "", "", "로그인"));
+
+        assertThat(judging.autoPress(entry, tab, judging.now(entry, outside).orElseThrow())).isEqualTo(AutoPressResult.NONE);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+    }
+}

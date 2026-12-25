@@ -243,6 +243,25 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("광고를 닫고 로그인을 눌러야 칸이 나오는 첫 화면이면 두 번 이어 누른 뒤 저장값을 넣고, 처음 주소를 다시 열 때 다시 들어가게 적는다")
+    void pressesThroughAdBeforeFilling() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result ad = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(ad.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        JudgeSlot.Result entrance = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(entrance.digest().host()).thenReturn(tab.loginHost());
+        when(judging.autoPress(entry, tab, ad)).thenReturn(AutoPressResult.PRESSED);
+        when(judging.autoPress(entry, tab, entrance)).thenReturn(AutoPressResult.PRESSED);
+        screens(ad, entrance, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
+        assertThat(entry.entered).isTrue();
+    }
+
+
+    @Test
     @DisplayName("판단이 고른 아이디와 비밀번호 칸에 넣고, 제출 뒤 판단이 승인을 기다리면 승인 기다림이고 넣은 아이디를 가리기용으로 쥔다")
     void fillsJudgedFieldsAndHoldsUsername() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.APPROVAL, null, null));

@@ -304,6 +304,10 @@ public class BrowserRelogin {
         // 방식마다 새로 여는 진행 기록이 멈춘 탭의 판단을 옮겨 쓰게 쥔다(설계 DECISION37)
         base.shown = judged.get();
         base.shownTab = tab;
+        if (base.loginRequested && judgment.unopened()) {
+            // 로그인됐다는 근거가 없는 공개 화면이고 누를 입구도 고르지 못했다. 이미 로그인된 화면으로 답하지 않는다
+            return new Relogin(ReloginOutcome.NOT_OPENED, null, false, site, LoginStep.NOT_LOGIN, null, null);
+        }
         if (!judgment.login()) {
             // 경계는 맞는데 판단만 로그인 화면이 아니라고 본다. 모델이 틀릴 때마다 보안 알림이 쌓이지 않게 알리지 않는다. 비서가 알린 로그인 주소에서는
             // 쿠키로 이미 로그인된 화면이 보통이라 기록하지 않는다(설계 「PR10 저장한 로그인 먼저」 의 3)
@@ -332,6 +336,9 @@ public class BrowserRelogin {
             || SavedLoginFill.opensSiteLogin(base, judgment), remembered,
             savedLogins.rows(browserKey.userId(), providerSites), provider -> BrowserTabControl.nonPublicAddress("https://" + provider + "/"));
         if (ways.isEmpty()) {
+            if (base.loginRequested && judgment.entrance()) {
+                return new Relogin(ReloginOutcome.LOGIN_ENTRANCE, null, false, site, LoginStep.CREDENTIALS, null, null);
+            }
             if (atLoginUrl && !buttons.isEmpty()) {
                 return new Relogin(ReloginOutcome.PROVIDER_CHOICE, null, false, site, LoginStep.CREDENTIALS, null, null);
             }
