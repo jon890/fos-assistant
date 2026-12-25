@@ -64,7 +64,7 @@ function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
 }
 
 /**
- * 앞 문서를 유지하는 `#` 주소의 새 문서를 연다. 새로고침은 앞 화면이 제출의 결과면 거부된 값을 다시 보내므로(2026-12-26 실측),
+ * 앞 문서를 유지하는 `#` 주소의 새 문서를 연다. 새로고침은 앞 화면이 제출의 결과면 그 제출을 다시 보내므로(2026-12-26 실측),
  * `#` 을 뗀 주소를 GET 으로 연 뒤 그 문서에서 `#` 자리로 옮긴다.
  *
  * @return 연 문서의 loader 번호다. 응답이 없으면 앞 문서를 둔 채 요청의 마감에서 던진다
@@ -75,6 +75,10 @@ async function openAfresh(
   previous: string,
   signal: AbortSignal,
 ): Promise<string> {
+  // 그사이 화면이 스스로 다른 문서로 옮겨 갔으면 덮지 않는다
+  const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+  check(frame.loaderId === previous);
+  signal.throwIfAborted();
   const opened = await session.send("Page.navigate", {
     url: url.split("#", 1)[0],
   });
@@ -119,22 +123,9 @@ async function navigate(
     // 시간이 지나 끊은 이동은 화면이 바뀐 것이 아니다
     signal.throwIfAborted();
     check(!result.errorText);
-    let opened = result.loaderId;
-    if (resume && !opened) {
-      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
-      check(
-        frame.loaderId === previous &&
-          frame.url + (frame.urlFragment ?? "") === url,
-      );
-      signal.throwIfAborted();
-      await session.send("Page.reload", {
-        ignoreCache: true,
-        loaderId: previous,
-      });
-    } else {
-      opened ??= await openAfresh(session, url, previous, signal);
-      check(opened !== previous);
-    }
+    const opened =
+      result.loaderId ?? (await openAfresh(session, url, previous, signal));
+    check(opened !== previous);
     let reading = "";
     let failures = 0;
     for (;;) {

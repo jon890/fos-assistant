@@ -2796,25 +2796,32 @@ test(
       assert.equal(page.url(), at("/start"), op);
     }
     // 앞 화면이 제출의 결과인 조각 주소다. 응답이 없으면 앞 문서를 둔 채 끝나고, 살아나면 제출을 다시 보내지 않고 새 문서를 연다
-    dedicated = true;
-    await page.goto(at("/submits"));
-    await page.waitForURL(at("/saved"));
-    const origin = () => page.evaluate(() => performance.timeOrigin);
-    const before = await origin();
-    requests.length = 0;
-    dead.add("/saved");
-    for (let i = 0; i < 2; i++) {
-      await assert.rejects(run("login.reopen", at("/saved#/login"), 1000), {
-        message: "timeout",
-      });
-      assert.equal(await answers(), true);
-      assert.equal(await origin(), before, "앞 문서가 그대로다");
+    for (const op of ["login.reopen", "login.resume"] as const) {
+      dedicated = op === "login.reopen";
+      await page.goto(at("/submits"));
+      await page.waitForURL(at("/saved"));
+      const origin = () => page.evaluate(() => performance.timeOrigin);
+      const before = await origin();
+      requests.length = 0;
+      dead.add("/saved");
+      for (let i = 0; i < 2; i++) {
+        await assert.rejects(
+          run(op, at("/saved#/login"), 1000),
+          { message: "timeout" },
+          op,
+        );
+        assert.equal(await answers(), true, op);
+        assert.equal(await origin(), before, `${op} 앞 문서가 그대로다`);
+      }
+      dead.delete("/saved");
+      await run(op, at("/saved#/login"));
+      assert.equal(page.url(), at("/saved#/login"), op);
+      assert.notEqual(await origin(), before, op);
+      assert.ok(requests.length > 0, op);
+      assert.ok(
+        requests.every((request) => request === "GET /saved"),
+        op,
+      );
     }
-    dead.delete("/saved");
-    await run("login.reopen", at("/saved#/login"));
-    assert.equal(page.url(), at("/saved#/login"));
-    assert.notEqual(await origin(), before);
-    assert.ok(requests.length > 0);
-    assert.ok(requests.every((request) => request === "GET /saved"));
   },
 );
