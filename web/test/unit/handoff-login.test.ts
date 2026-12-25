@@ -906,15 +906,6 @@ test("끝난 카드는 실제 저장 결과를 알리고, 까닭이 없으면 �
     done("saved", { state: "saved", reason: null, storedUnused: false }) ?? "",
     /저장했어요/,
   );
-  for (const notice of ["saved", null] as const)
-    assert.equal(
-      done(notice, {
-        state: "saved",
-        reason: "financial",
-        storedUnused: false,
-      }),
-      "금융 사이트의 로그인 정보는 저장하지 않고, 간편 로그인 정보만 저장했어요.",
-    );
   assert.equal(
     done(null, not("financial")),
     "금융 사이트라 저장하지 않았어요.",
@@ -923,4 +914,27 @@ test("끝난 카드는 실제 저장 결과를 알리고, 까닭이 없으면 �
   assert.equal(done(null, not(null)), null);
   assert.equal(done(null, null), null);
   assert.match(done("save_unavailable", not(null)) ?? "", /저장할 수 없어요/);
+});
+
+test("한쪽만 금융 사이트라 저장하지 않았으면, 금융 사이트가 원래 사이트든 간편 로그인 계정이든 어느 쪽인지 단정하지 않는다", () => {
+  for (const [site, account] of [
+    ["example-bank.com", "momo-id.net"],
+    ["example-shop.com", "example-pay.com"],
+  ] as const)
+    for (const notice of ["saved", null] as const)
+      assert.equal(
+        doneSavingText({
+          ...STATE,
+          site,
+          provider: { site: account, siteName: account, name: account },
+          step: "DONE",
+          notice,
+          valueSaving: {
+            state: "saved",
+            reason: "financial",
+            storedUnused: false,
+          },
+        }),
+        "금융 사이트의 로그인 정보는 저장하지 않고, 다른 로그인 정보만 저장했어요.",
+      );
 });
