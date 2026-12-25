@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
@@ -24,7 +25,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
@@ -97,7 +97,7 @@ public class McpController {
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryRemember memoryRemember;
-    private final McpKnowledgeCalls knowledgeCalls;
+    private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpAskCalls askCalls;
@@ -146,7 +146,6 @@ public class McpController {
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
-            Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
@@ -322,7 +321,7 @@ public class McpController {
                 return refused(id, toolName, tools.memoryWriteInPromotedWork());
             }
             // 그 답에서는 예매와 딸린 기록의 묶음을 새로 쓰고 고치는 것만 연다. 보관과 다른 문서는 열지 않는다
-            if (!McpKnowledgeTools.WRITE.equals(toolName) || !knowledgeCalls.writesLinkedRecordOnly(caller, arguments)) {
+            if (!linkedRecords.only(caller, toolName, arguments)) {
                 return refused(id, toolName, tools.onlyLinkedRecordInResultAnswer());
             }
         }

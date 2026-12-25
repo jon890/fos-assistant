@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -75,7 +76,7 @@ class McpFileSpaceReadTreeTest {
             artifacts, callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            remember, mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
+            remember, mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));

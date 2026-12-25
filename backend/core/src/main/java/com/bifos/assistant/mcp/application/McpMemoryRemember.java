@@ -182,11 +182,11 @@ public class McpMemoryRemember {
         // 번호로 고치기는 사용자 프로필 칸과만 본다(사용자 프로필 설계 「기억 저장 기준의 변경(PR1)」)
         if (!caller.organizing()) {
             boolean merging = replaces != null && !replaces.isEmpty();
-            Optional<Map<String, Object>> similar = memoryId == null && !merging
+            Optional<McpToolResult> similar = memoryId == null && !merging
                 ? similarTopics.refuse(caller, access, null, strippedTitle, strippedSummary, strippedContent)
                 : memoryId != null ? similarTopics.refuseProfileField(caller, strippedTitle, strippedSummary, strippedContent) : Optional.empty();
             if (similar.isPresent()) {
-                return similar.get();
+                return McpToolService.success(similar.get().text());
             }
         }
         // 하루 정리 트리는 그 실행이 아니라 옮기는 제안과 합치는 옛 기억의 출처를 남긴다(설계 「하루 정리(PR2)」 의 쓰기)

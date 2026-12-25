@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +64,7 @@ class McpEventStreamLineTest {
             mock(McpArtifactCalls.class), callers(),
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
+            mock(McpMemoryRemember.class), mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
     }
 

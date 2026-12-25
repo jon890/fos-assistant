@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -74,10 +76,10 @@ class McpProfileFieldSimilarityTest {
     @Test
     @DisplayName("프로필 칸과 비슷한 새 기억은 status=profile_field 로 돌려보내고 그 칸을 profile_field:<키> 줄로 남긴다")
     void refusesAndRecords() {
-        Optional<Map<String, Object>> refused = topics.refuseProfileField(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다");
+        Optional<McpToolResult> refused = topics.refuseProfileField(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다");
 
         assertThat(refused).isPresent();
-        assertThat(textOf(refused.get())).contains("status=profile_field").contains("부를 이름").contains("user_profile_update");
+        assertThat(refused.get().text()).contains("status=profile_field").contains("부를 이름").contains("user_profile_update");
         verify(sources).appendOnce(any(), any());
     }
 
@@ -124,9 +126,9 @@ class McpProfileFieldSimilarityTest {
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
         McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
 
-        Map<String, Object> result = tools.write(caller, null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, List.of(), null, null);
+        McpToolResult result = tools.write(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null));
 
-        assertThat(textOf(result)).contains("status=profile_field").contains("직업과 회사");
+        assertThat(result.text()).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());
     }
 
