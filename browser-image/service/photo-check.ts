@@ -10,6 +10,7 @@ const FRAME_CHECK_MS = 1_500;
 /** 격리된 실행 공간에서 돈다. 이 문서에 비밀값이 글자로 보이는 칸이 없으면 참이다. */
 export const photoSafe = (screenParts) => {
   const parts = screenParts();
+  const { dom } = parts;
   parts.watchPasswords();
   // 본인 정보를 넣은 결제 창은 칸이 글로 바뀌어도 값이 보일 수 있어 그 문서를 벗어날 때까지 찍지 않는다
   if (parts.identityFilled()) return false;
@@ -36,12 +37,12 @@ export const photoSafe = (screenParts) => {
   const CODE = /인증\s*번호|인증\s*코드|verification\s*code/i;
   const near = (el) => {
     for (
-      let box = el.parentElement, depth = 0;
-      box && depth < 5 && !box.matches("body, form, main");
-      box = box.parentElement, depth++
+      let box = dom.parent(el), depth = 0;
+      box && depth < 5 && !dom.matches(box, "body, form, main");
+      box = dom.parent(box), depth++
     ) {
-      const fields = Array.from(box.querySelectorAll("input")).filter(typed);
-      const text = box.innerText || "";
+      const fields = Array.from(dom.all(box, "input")).filter(typed);
+      const text = dom.text(box) || "";
       // 인증번호는 한 글자씩 나눈 칸이 여럿이다
       const digits = fields.every((field) => field.maxLength === 1);
       if (fields.length > (digits ? 8 : 4) || text.length > 200) return false;
@@ -90,8 +91,8 @@ export const photoSafe = (screenParts) => {
     depth <= 5 &&
     Array.from(root.querySelectorAll("*")).every(
       (el) =>
-        (!el.shadowRoot || safe(el.shadowRoot, depth + 1)) &&
-        (!el.matches("input, textarea") || !secret(el)),
+        (!dom.shadow(el) || safe(dom.shadow(el), depth + 1)) &&
+        (!dom.matches(el, "input, textarea") || !secret(el)),
     );
   return safe(document, 0);
 };

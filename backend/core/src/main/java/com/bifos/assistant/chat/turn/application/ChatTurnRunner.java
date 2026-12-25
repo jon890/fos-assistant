@@ -270,7 +270,7 @@ public class ChatTurnRunner {
                     ModelChoice.defaults(), null, intent, requestReceivedAt, onEvent);
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
-                chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
+                chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId, intent);
                 responseTimes.open(timing, failed.execution().id());
                 chatRunEvents.failBeforeRun(failed, ex, code);
                 throw ex;
@@ -281,7 +281,7 @@ public class ChatTurnRunner {
             if (command != null) {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
-            chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId);
+            chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId, intent);
             responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
             steers.turnStarted(handle, pending.execution().id());

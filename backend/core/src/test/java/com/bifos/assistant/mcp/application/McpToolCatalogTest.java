@@ -262,6 +262,16 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 비교 링크만 비울 수 있고, 사용자가 준 링크는 그대로 넣고, 주소를 모르는 상품은 후보에서 빼고 비교에 까닭과 함께 넣으라고 안내한다")
+    void offerLeavesOutProductsWithoutAddress() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("화면이나 도구에서 읽었거나 사용자가 준 주소만", "사용자가 준 상품 링크는", "두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다", "candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {
@@ -287,8 +297,8 @@ class McpToolCatalogTest {
         List<Map<String, Object>> plain = catalog.tools();
         List<Map<String, Object>> planned = catalog.tools();
 
-        assertThat(plain).extracting(tool -> tool.get("name")).doesNotContain("agent_plan_start");
-        assertThat(schema(planned, "agent_plan_start").get("required")).isEqualTo(List.of("work_id"));
+        assertThat(planned).extracting(tool -> tool.get("name")).as("시작은 서버가 하므로 켜도 도구가 늘지 않는다")
+            .containsExactlyElementsOf(plain.stream().map(tool -> tool.get("name")).toList());
         Map<String, Object> plainSteps = schema(plain, "agent_delegate_steps");
         assertThat((Map<String, Object>)plainSteps.get("properties")).doesNotContainKey("preview").doesNotContainKey("questions");
         assertThat((List<String>)stepItems(plainSteps).get("required")).contains("agent_code");
@@ -296,7 +306,7 @@ class McpToolCatalogTest {
         assertThat(description(plain, "agent_delegate_steps")).doesNotContain("계획 카드");
 
         Map<String, Object> plannedSteps = schema(planned, "agent_delegate_steps");
-        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known", "login_check");
+        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known").doesNotContainKey("login_check");
         assertThat((List<String>)stepItems(plannedSteps).get("required")).doesNotContain("agent_code");
         var plannedStepFields = (Map<String, Object>)stepItems(plannedSteps).get("properties");
         assertThat(plannedStepFields).containsKeys("summary", "purchase_scope");

@@ -8,7 +8,7 @@ import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 시작을 기다리거나 로그인을 확인하는 기한 안의 계획 카드다. 시작하면 서버가 같은 대화에서 로그인 확인을 이어 간다. */
+/** 조건의 답이나 다시 시작하기를 기다리는 기한 안의 계획 카드다. */
 @Service
 @RequiredArgsConstructor
 public class PlanRoomCards implements RoomCards {
