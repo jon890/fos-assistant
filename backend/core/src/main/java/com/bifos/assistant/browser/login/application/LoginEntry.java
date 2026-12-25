@@ -1126,8 +1126,9 @@ final class LoginEntry {
     /**
      * 사람이 낸 값을 사이트에 넣고 제출했거나 원격 화면에서 감지했다. 같은 사이트에서 앞서 낸 값에 이어 붙이고({@link ReceivedLogin#after}), 다른 사이트의 값이면
      * 계정 사이트의 자리로 옮기거나 지운다. 새 값이 앞서 넣은 저장값을 대신하므로 저장값 확인 표시도 지운다. 새 값이 10분이 지나 지워진 뒤 끝나도 넣었던 저장값을
-     * 확인된 것으로 기록하지 않게 하려는 것이다. 비밀번호 없이 다른 아이디만 냈으면 쥔 값과 그 아이디의 것이 아닌 저장값 확인 표시도 지운다. 휴대폰 승인처럼
-     * 비밀번호를 내지 않고 끝나면 새 아이디가 앞 계정의 비밀번호와 한 쌍으로 저장되기 때문이다.
+     * 확인된 것으로 기록하지 않게 하려는 것이다. 같은 사이트에 아이디만 냈어도, 그 아이디가 저장값과 같아도 지운다. 사이트가 아이디부터 다시 물은 새 시도라 휴대폰 승인처럼
+     * 비밀번호를 내지 않고 끝나면 저장한 비밀번호로 끝난 것이 아니다. 비밀번호 없이 다른 아이디만 냈으면 쥔 값도 지운다. 새 아이디가 앞 계정의 비밀번호와 한 쌍으로
+     * 저장되기 때문이다.
      */
     void submitted(ReceivedLogin login) {
         if (current != null && !current.from(login.site())) {
@@ -1139,7 +1140,7 @@ final class LoginEntry {
         if (alone && held != null && held.username() != null && !Arrays.equals(held.username(), login.username())) {
             dropHeld();
         }
-        if (!alone || login.from(savedValuesSite) && !Arrays.equals(savedUsername, login.username())) {
+        if (!alone || login.from(savedValuesSite)) {
             savedValuesSite = null;
         }
         ReceivedLogin before = current;

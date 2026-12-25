@@ -644,6 +644,26 @@ class LoginValueSavingTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장값을 넣은 뒤 사람이 같은 아이디만 다시 내고 비밀번호 없이 끝나면 저장값을 확인됨으로 적지 않고, 아무것도 내지 않고 끝나면 적는다")
+    void savedValuesAreConfirmedOnlyWithoutNewInput(boolean usernameAgain) {
+        LoginEntry entry = new LoginEntry(BROWSER, NOW);
+        entry.site = SITE;
+        entry.tab = tab;
+        entry.savedUsername = bytes("test-user");
+        entry.savedValuesSite = SITE;
+        if (usernameAgain) {
+            entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", null, NOW));
+        }
+
+        cards.save(entry);
+
+        verify(saved, times(usernameAgain ? 0 : 1)).recordValuesUsed(OWNER, SITE);
+        verifyNotSaved();
+    }
+
+
     @Test
     @DisplayName("금융 서비스로 판단된 간편 로그인 계정을 쓴 뒤 일반 사이트의 값으로 마쳐도 응답은 저장함과 금융 사이트의 까닭을 함께 알린다")
     void savedAnswerTellsFinancialAccount() {
