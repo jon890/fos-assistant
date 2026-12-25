@@ -71,16 +71,6 @@ class CheckAnswerRendererTest {
 
 
     @Test
-    @DisplayName("옛 보고에 셸 사용 수가 적혀 있어도 보고 칸에 셸 줄과 실행 기록 링크를 그리지 않는다")
-    void reportHidesShellCount() {
-        CheckReport old = new CheckReport(List.of("바뀜"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), 2, 31L);
-        CheckResultBlock result = block(null, List.of(), List.of(), List.of(), List.of());
-
-        assertThat(renderer.render(result, List.of(), old)).contains("바뀜").doesNotContain("셸 명령", "/executions/");
-    }
-
-
-    @Test
     @DisplayName("새로 알릴 것과 참고와 질문과 할 일 후보와 확인하지 못한 출처를 문서의 모양대로 그린다")
     void rendersAllSections() {
         Finding fresh = new Finding(

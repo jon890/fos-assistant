@@ -36,21 +36,16 @@ class ProactiveCheckReportHistoryTest {
 
     private static final Instant NOW = Instant.parse("2026-12-20T00:00:00Z");
     private static final Duration WINDOW = Duration.ofDays(30);
-    private static final String LEGACY_REPORT = """
-        {"changed":["소식"],"done":[],"evidence":[],"needsApproval":[],"next":[],
-         "announced":[{"topicKey":"topic:a","sourceUrl":"https://example.com/a","title":"알린 소식"}],
-         "acceptedProblemKeys":["problem:a"]}
-        """;
 
 
     @Test
-    @DisplayName("사건 살펴보기 입력은 읽지 못한 보고를 건너뛰고 정상인 옛 보고를 사용한다")
+    @DisplayName("사건 살펴보기 입력은 읽지 못한 보고를 건너뛰고 나머지 보고를 사용한다")
     void usesReadableReportsInCheckHistory() {
         ProactiveCheck unreadable = storedReport(2L, "{\"announced\":123}");
-        ProactiveCheck legacy = storedReport(1L, LEGACY_REPORT);
+        ProactiveCheck readable = report(1L, List.of(finding(1)), List.of("problem:a"));
         ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
         when(checks.findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
-            1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(List.of(unreadable, legacy));
+            1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(List.of(unreadable, readable));
         ProactiveCheckRun.Deps deps = mock(ProactiveCheckRun.Deps.class);
         when(deps.checks()).thenReturn(checks);
         when(deps.reports()).thenReturn(plainReports());
@@ -58,6 +53,7 @@ class ProactiveCheckReportHistoryTest {
             new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
         when(deps.followUps()).thenReturn(mock(FollowUpService.class));
+        when(deps.rooms()).thenReturn(mock(RoomConversations.class));
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);
         EventBatch event = new EventBatch(1L, "test", "원천", "항목", "https://example.com/{id}", 1, List.of("a"));
@@ -65,7 +61,7 @@ class ProactiveCheckReportHistoryTest {
 
         String input = new ProactiveCheckInput(owner, 2L, current, event, deps).buildInput(NOW);
 
-        assertThat(input).contains("최근 보고에서 알린 것", "topic:a · 알린 소식 · https://example.com/a · 알린 날 2026-12-19", "받아들인 문제 키 · problem:a");
+        assertThat(input).contains("최근 보고에서 알린 것", "topic:1 · 소식 1 · https://example.com/1 · 알린 날 2026-12-19", "받아들인 문제 키 · problem:a");
     }
 
 
