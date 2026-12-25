@@ -38,6 +38,7 @@ const STATE = {
   valueSaving: null,
   humanMethod: null,
   humanTitle: null,
+  ways: null,
   choices: [],
 };
 
