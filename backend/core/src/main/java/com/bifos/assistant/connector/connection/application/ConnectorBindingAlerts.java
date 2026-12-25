@@ -18,6 +18,8 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -47,6 +49,7 @@ public class ConnectorBindingAlerts {
     /** Spring Boot 가 transaction manager 로 만든 기본 설정이다. 바인딩마다 트랜잭션을 따로 연다. */
     private final TransactionTemplate transactions;
     private final ConnectorBindingProperties properties;
+    private final ConnectorAttachRetries retries;
     private final Clock clock;
 
 
@@ -67,9 +70,15 @@ public class ConnectorBindingAlerts {
         Instant now = clock.instant();
         Instant before = now.minus(properties.adminAlertAfter());
         int notified = 0;
-        for (DueBinding due : bindings.findAdminAlertDue(before, RemovedConnectors.ids())) {
+        List<DueBinding> candidates = bindings.findAdminAlertDue(before, RemovedConnectors.ids());
+        if (candidates.isEmpty()) {
+            return 0;
+        }
+        // 카탈로그 읽기는 외부 호출이라 사용자와 에이전트를 잠그기 전에 한다.
+        Predicate<String> kept = retries.keptConnectors();
+        for (DueBinding due : candidates) {
             try {
-                Boolean sent = transactions.execute(status -> notifyLocked(due, now, before));
+                Boolean sent = transactions.execute(status -> notifyLocked(due, kept, now, before));
                 if (Boolean.TRUE.equals(sent)) {
                     notified++;
                 }
@@ -81,14 +90,14 @@ public class ConnectorBindingAlerts {
     }
 
 
-    private boolean notifyLocked(DueBinding due, Instant now, Instant before) {
+    private boolean notifyLocked(DueBinding due, Predicate<String> kept, Instant now, Instant before) {
         AppUser owner = users.findByIdForUpdate(due.userId()).orElse(null);
         if (owner == null) {
             return false;
         }
         agents.findByIdForUpdate(due.agentId());
         ConnectorBinding binding = bindings.findById(due.bindingId()).orElse(null);
-        if (binding == null || !due(binding, before)) {
+        if (binding == null || !due(binding, retries.scheduled(binding, now, kept), before)) {
             return false;
         }
         binding.adminNotified(now);
@@ -104,9 +113,12 @@ public class ConnectorBindingAlerts {
     }
 
 
-    /** 저장소 조회와 같은 조건을 잠근 뒤 다시 본다. 없앤 플러그인인지는 도는 동안 바뀌지 않아 조회에서만 본다. */
-    private static boolean due(ConnectorBinding binding, Instant before) {
-        if (binding.status() != BindingStatus.PENDING || binding.adminNotifiedAt() != null) {
+    /**
+     * 저장소 조회와 같은 조건을 잠근 뒤 다시 본다. 없앤 플러그인인지는 도는 동안 바뀌지 않아 조회에서만 본다. 서버가 첫 설치를 다시 할 예정이면
+     * 관리자가 할 일이 없으므로 알리지 않고, 멈춘 뒤의 주기가 알린다.
+     */
+    private static boolean due(ConnectorBinding binding, boolean retrying, Instant before) {
+        if (binding.status() != BindingStatus.PENDING || binding.adminNotifiedAt() != null || retrying) {
             return false;
         }
         return binding.applyFailedAt() != null
