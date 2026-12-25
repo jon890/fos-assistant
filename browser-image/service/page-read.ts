@@ -12,6 +12,7 @@ import { pagePayment } from "./page-payment.ts";
 import { pagePress } from "./page-press.ts";
 import { pageAuthentication, pageSecret } from "./page-secret.ts";
 import { pageText } from "./page-text.ts";
+import { pageValues } from "./page-values.ts";
 import { photoSafe } from "./photo-check.ts";
 import { screenParts } from "./screen-parts.ts";
 
@@ -20,16 +21,15 @@ import { screenParts } from "./screen-parts.ts";
 const readPage = (command, functions) => {
   const { limits, readableAddress, submittableAddress } = functions;
   const parts = functions.screenParts();
-  const { dom, visible } = parts;
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
   // 이어 읽을 글까지 모두 달라고 했으면 나누기 전의 글을 준다(text-pages.ts)
   const maxText = command?.maxText ?? limits.MAX_TEXT;
   const text = functions.pageText();
-  const { cut, maskPrivate } = text;
+  const { cut } = text;
   const traits = functions.pageElement({ parts, text });
-  const { textField, protectedValue, fieldContext } = traits;
+
   const keys = functions.pageKeypad({ purchaseAssigned, parts, traits });
   const { keypad, exemptLineKeys } = keys;
   const cover = functions.pageCover({ parts });
@@ -103,84 +103,17 @@ const readPage = (command, functions) => {
       payment,
       list,
     });
-  const loginFields = [];
-  // 끼워진 화면의 읽기다. 칸의 값은 주지 않고 값이 있는지만 알린다
-  const inner = command?.inner === true;
-  if (command?.fieldValues === true || inner) {
-    // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
-    const uninspected = (root, depth) =>
-      Array.from(root.querySelectorAll("*")).some(
-        (el) =>
-          (dom.matches(el, "iframe,frame") && visible(el)) ||
-          (dom.shadow(el) &&
-            (depth >= 5 ||
-              dom
-                .shadow(el)
-                .querySelector("input,textarea,select,[contenteditable]") ||
-              uninspected(dom.shadow(el), depth + 1))),
-      );
-    const hardBlocked =
-      inner ||
-      authentication ||
-      orderScreen() ||
-      !submittableAddress(location.href) ||
-      Array.from(
-        document.querySelectorAll(
-          "input[type=password],input[autocomplete~='current-password' i]",
-        ),
-      ).some(visible) ||
-      uninspected(document, 0);
-    let remaining = limits.MAX_FIELD_VALUES;
-    // 라디오는 묶음에서 하나라도 골랐는지 본다
-    const answered = (el) => {
-      if (el.localName !== "input") {
-        const group = dom.closest(el, "[role=radiogroup]");
-        return !!group && !!dom.one(group, "[role=radio][aria-checked=true]");
-      }
-      return (
-        el.checked ||
-        (el.name !== "" &&
-          Array.from(document.getElementsByName(el.name)).some(
-            (each) =>
-              each.type === "radio" && each.form === el.form && each.checked,
-          ))
-      );
-    };
-    for (const [index, row] of elements.entries()) {
-      const el = nodes[index];
-      const code = el && row.kind === "input" ? parts.shownCode(el) : "";
-      if (code) {
-        // 로그인 화면이어도 준다. 사용자가 앱에 넣거나 확인할 번호다
-        row.shown_code = code;
-        continue;
-      }
-      // 고른 값은 통신사나 성별처럼 본인 정보일 수 있다. 고른 이름과 라디오의 checked 는 frames.ts 가 응답에서 뺀다
-      if (inner && el && (row.kind === "select" || row.radio)) {
-        row.value_withheld = true;
-        if (row.radio ? answered(el) : el.value !== "")
-          row.value_present = true;
-        continue;
-      }
-      if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
-      const secretValue = protectedValue(el, row);
-      if (!hardBlocked) loginFields.push(fieldContext(el, row));
-      if (secretValue || (hardBlocked && textField(el))) {
-        row.value_withheld = true;
-        if (el.value !== "") row.value_present = true;
-      } else if (textField(el)) {
-        const value = el.value;
-        if (!value) {
-          row.value_empty = true;
-        } else {
-          const masked = maskPrivate(value);
-          row.value = cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining));
-          remaining -= row.value.length;
-          if (masked !== value) row.value_redacted = true;
-          if (row.value.length < masked.length) row.value_truncated = true;
-        }
-      }
-    }
-  }
+  const loginFields = functions.pageValues({
+    command,
+    limits,
+    authentication,
+    submittableAddress,
+    parts,
+    text,
+    traits,
+    press,
+    list,
+  });
   const raw = ((document.body && document.body.innerText) || "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -242,6 +175,7 @@ const pageFunctions = {
   pageAround,
   pageList,
   pageCommand,
+  pageValues,
   loginScreen,
   photoSafe,
 };
