@@ -158,8 +158,8 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /**
-     * 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 시각 뒤에 시작해 보고를 남긴 것을 최근 것부터 읽는다. 되풀이 판정과 입력의 "최근 보고에서
-     * 알린 발견" 이 보고에 담긴 판정 재료를 읽는다.
+     * 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 시각 뒤에 시작해 보고를 남긴 것을 최근 것부터 읽는다. 입력의 "최근 보고에서 알린
+     * 것" 이 보고에 담긴 알린 발견과 받아들인 문제 키를 읽는다.
      */
     List<ProactiveCheck> findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
         Long userId, Long agentId, Instant after, Collection<CheckTrigger> triggers);

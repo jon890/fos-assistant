@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -31,6 +32,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.browser.domain.WriteClickNames;
+import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -104,6 +106,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
+    /** 이보다 긴 읽기 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다. 기준은 {@code McpFileSpaceRead} 의 결과 상한과 같다. */
+    private static final int DELIVERED_MAX = 48_000;
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
     private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
@@ -128,6 +132,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final McpBrowserActPlan actPlan;
     private final BrowserSiteTerms siteTerms;
     private final BrowserWorkPages workPages;
+    private final BrowserReadNotices readNotices;
 
 
     /**
@@ -397,8 +402,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (find != null) {
             body.put("found", read.refsNamed(find));
         }
-        body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
-        return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));
+        boolean received = readNotices.received(caller);
+        body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
+        String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
+        if (!received && JSON.writeValueAsString(result).length() <= DELIVERED_MAX) {
+            readNotices.gave(caller);
+        }
+        return McpToolService.success(result);
     }
 
 
@@ -458,24 +468,27 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff) {
-        return act(caller, steps, handoff, false);
+        return act(caller, steps, handoff, false, null);
     }
 
 
-    /** @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다 */
-    public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null)));
+    /**
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
+     * @param sheet 결제로 넘길 때 비서가 화면에서 읽은 주문서 요약. 없으면 null
+     */
+    public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff, PaymentHandoffs.Order sheet) {
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null, sheet)));
     }
 
 
     /** 주문 준비라고 명시한 요청이다. 인자는 권한을 만들지 않으며 서버가 실행과 탭을 대조한다. */
     public Map<String, Object> purchase(McpCaller caller, List<PageStep> steps) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, null)));
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, null, null)));
     }
 
 
     public Map<String, Object> submit(McpCaller caller, List<PageStep> steps, Order order) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, order)));
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, order, null)));
     }
 
 
@@ -486,7 +499,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
-        return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handoff, false, false, null)));
+        return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handoff, false, false, null, null)));
     }
 
 
@@ -522,7 +535,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
-        boolean delegated, Order order) {
+        boolean delegated, Order order, PaymentHandoffs.Order sheet) {
         Map<String, Object> failure = new LinkedHashMap<>();
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
@@ -628,9 +641,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty()
                 : purchase.act(caller, view, purchaseSteps, handoff, actLog, rebound);
             if (granted.isPresent()) {
-                return actPlan.purchaseResult(requests, caller, tabId, granted.get());
+                return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff), actLog, view,
+            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff, sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();

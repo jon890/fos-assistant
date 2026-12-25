@@ -85,8 +85,8 @@
 | --- | --- | --- |
 | `cycle_phase` VARCHAR(16) NULL | PR1 | 껐다 켜기 단계. 비었거나 `IDLE_WAIT`(실행이 비기를 기다림), `OFF`(끈 뒤 다시 켜기를 기다림) |
 | `cycle_at` DATETIME(6) NULL | PR1 | `IDLE_WAIT` 이면 단계를 시작한 시각(10분 상한의 기준), `OFF` 이면 꺼졌다는 답을 처음 받은 설치 시도의 시작 시각 |
-| `apply_failed_at` DATETIME(6) NULL | PR1 | 자동 경로가 실패한 시각(스펙 DECISION10). 사용자나 관리자가 시작한 설치(등록, 연결 확인, 다시 확인)와 `READY` 가 비운다. 자동 경로의 설치는 비우지 않는다 |
-| `waiting_since` DATETIME(6) NULL | PR3 | 자동 대기가 시작된 시각. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `READY` 와 사용자나 관리자가 시작한 설치가 비운다 |
+| `apply_failed_at` DATETIME(6) NULL | PR1 | 자동 경로가 실패한 시각(스펙 DECISION10). 사용자나 관리자가 시작한 설치(등록, 연결 확인, 다시 확인)와 `READY`, 실패 뒤에 성공한 자동 경로의 설치(재시작이나 껐다 켜기가 필요하다는 답 포함)가 비운다 |
+| `waiting_since` DATETIME(6) NULL | PR3 | 자동 대기가 시작된 시각. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `READY`, 사용자나 관리자가 시작한 설치, 실패 뒤에 성공한 자동 경로의 설치가 비운다 |
 | `admin_notified_at` DATETIME(6) NULL | PR3 | 지금 대기에 관리자 알림을 보낸 시각. `waiting_since` 가 비워지면 함께 비운다 |
 
 자동 경로는 반영 예정 확인, 껐다 켜기 진행, 재시작 감지, 정의 어긋남 점검이다. `ConnectorBindingAttempt` 에 「자동 경로」 표시를 더해 결과 적용이 구분한다.
@@ -184,7 +184,7 @@
 | `boundReadiness`, `connectionStatusLabel` | `applyFailed` 면 「반영하지 못했어요. 관리자에게 알렸어요.」, `restartRequired` 면 「자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.」(상태 글은 「자동 반영 중」), 그 밖의 `PENDING` 은 「몇 분 안에 자동으로 반영돼요.」 |
 | `isAwaitingApply` 와 다시 읽기 상한 | 실패한 바인딩은 다시 읽지 않는다. 상한을 껐다 켜기의 10분 대기와 두 번의 `apply-delay` 를 덮도록 15분 이상으로 늘린다 |
 | `ConnectorAdminPanel` | 상태 글을 「자동 반영 중」 과 「반영 실패」 로 나눈다. 「다시 확인」 단추는 `recheckable` 줄에만 보인다. 설명에 「자동 반영이 실패했을 때만 누르세요」 |
-| 연결 상태 배지 | 실패한 바인딩은 「반영 실패」, 재시작 대기를 포함해 반영 중인 바인딩은 「붙이는 중」 이다. 쓰이지 않던 `connectionStatusLabel` 의 재시작 대기 글은 지운다 |
+| 연결 상태 배지 | 실패한 바인딩은 「반영 실패」, 첫 설치가 멈춘 바인딩은 「붙이지 못함」, 재시작 대기를 포함해 반영 중인 바인딩은 「붙이는 중」 이다. 쓰이지 않던 `connectionStatusLabel` 의 재시작 대기 글은 지운다 |
 
 ## 실패와 일관성
 

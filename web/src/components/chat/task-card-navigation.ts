@@ -1,19 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { originalRequest, taskCardKey, type TaskCard } from "@/lib/task-card";
 import type { SidePanelTarget } from "./conversation-session-types";
-import type { Turn } from "./message-types";
 import { scrollToTask } from "./task-stop-actions";
 import type { MessagePaging } from "./use-message-pages";
-
-/** 받은 줄 가운데 그 실행 번호의 답이다. 「대화에서 보기」 진입도 쓴다 */
-export function answerOf(turns: Turn[], executionId: number) {
-  return turns.find(
-    (turn): turn is Turn & { id: number } =>
-      turn.role === "ASSISTANT" &&
-      turn.executionId === executionId &&
-      typeof turn.id === "number",
-  );
-}
 
 /**
  * 맡긴 일 카드에서 대화의 줄로 가는 동작이다. 카드가 달린 답이나 결과가 아직 받지 않은 줄이면 그 주변을 받아 연다
@@ -24,12 +13,9 @@ export function taskCardNavigation({
   shownAnswers,
   setPanelTarget,
   setDraft,
-  hasMessage,
   shownMessage,
 }: {
   paging: MessagePaging;
-  /** 그 메시지를 이미 받았는가 */
-  hasMessage: (messageId: number) => boolean;
   /** 그 메시지가 지금 고른 버전에서 그려지는가 */
   shownMessage: (messageId: number) => boolean;
   /** 카드를 그린 답의 실행 번호다. 그 답이 지금 보이면 버전을 고르지 않고 카드로 간다 */
@@ -46,14 +32,7 @@ export function taskCardNavigation({
           : card.resultExecutionId !== null
             ? { executionId: card.resultExecutionId }
             : null;
-      if (target === null) return;
-      const loaded = await paging.openMessage(target);
-      if (loaded === null) return;
-      const id =
-        "messageId" in target
-          ? target.messageId
-          : answerOf(loaded, target.executionId)?.id;
-      if (id !== undefined) paging.jumpTo(id);
+      if (target !== null) await paging.moveTo(target, { notify: false });
     },
     /** 「다시 맡기기」 다. 원래 요청을 입력창에 채운다. 그 답을 받지 않았으면 답을 열어 묶음의 질문을 읽는다. */
     onRetry: async (card: TaskCard) => {
@@ -91,26 +70,20 @@ export function taskCardNavigation({
       const near =
         card.movedAfterMessageId ??
         (card.answerExecutionId === null ? card.anchorMessageId : null);
-      if (near !== null) {
-        // 지금 그린 줄에 있으면 카드가 이미 그려져 있어 바로 간다. 받았지만 다른 버전에 숨었으면 그 버전을 열고,
-        // 받지 않았으면 그 주변을 받아 그린 뒤 간다.
-        if (
-          !shownMessage(near) &&
-          (hasMessage(near) ||
-            (await paging.openMessage({ messageId: near })) !== null)
-        )
-          paging.jumpTo(near);
-      } else if (
-        card.answerExecutionId !== null &&
-        !shownAnswers.has(card.answerExecutionId)
-      ) {
-        const loaded = await paging.openMessage({
-          executionId: card.answerExecutionId,
-        });
-        const answer =
-          loaded && answerOf(loaded, card.answerExecutionId as number);
-        if (answer) paging.jumpTo(answer.id);
-      }
+      // 지금 그린 줄에 있으면 카드가 이미 그려져 있어 바로 간다. 받았지만 다른 버전에 숨었으면 그 버전을 열고,
+      // 받지 않았으면 그 주변을 받아 그린 뒤 간다.
+      const target =
+        near !== null
+          ? shownMessage(near)
+            ? null
+            : { messageId: near }
+          : card.answerExecutionId !== null &&
+              !shownAnswers.has(card.answerExecutionId)
+            ? { executionId: card.answerExecutionId }
+            : null;
+      if (target === null) paging.startMove();
+      else if ((await paging.moveTo(target, { notify: false })) === "stale")
+        return;
       // 버전을 바꾸거나 답을 받았으면 카드가 그려진 다음 그림에서 찾는다. 버전을 바꾸는 그림이 한 번 더 늦을 수 있어 그려질 때까지 몇 그림 기다린다.
       scrollWhenDrawn(taskCardKey(card));
     },

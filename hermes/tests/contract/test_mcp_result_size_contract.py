@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """내 파일 읽기 도구의 결과 크기 계산이 기대는 Hermes 의 동작이 그대로인지 본다(docs/features/agent/file-space-read/design.md 의 「한 번에 읽는 양」).
 
 Control Plane 의 `file_space_read` 는 Hermes 가 재는 방식대로 결과 길이를 세어 한 번에 48,000자까지만 돌려준다.

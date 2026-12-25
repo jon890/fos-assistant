@@ -5,10 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -16,6 +18,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,11 +34,13 @@ class ConnectorListingsTest {
 
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final AgentService agents = mock(AgentService.class);
-    private final ConnectorListings listings = new ConnectorListings(connections, agents);
+    private final PrimaryAgents primaryAgents = mock(PrimaryAgents.class);
+    private final ConnectionAttachments attachments = mock(ConnectionAttachments.class);
+    private final ConnectorListings listings = new ConnectorListings(connections, agents, primaryAgents, attachments);
 
 
     @Test
-    @DisplayName("붙은 상태를 셋으로 나누고 쓸 수 없는 항목을 빼며, 링크에는 에이전트 번호를 붙이지 않는다")
+    @DisplayName("붙은 연결의 상태를 나누고 쓸 수 없는 항목을 빼며, 링크에는 에이전트 번호를 붙이지 않는다")
     void ownPrivateAgentGetsAgentLinkAndBindingStates() {
         agent(AgentVisibility.PRIVATE, OWNER.id());
         when(connections.catalog(OWNER)).thenReturn(List.of(
@@ -79,6 +84,131 @@ class ConnectorListingsTest {
     }
 
 
+    @Test
+    @DisplayName("기본 비서에 아직 붙지 않은 연결은 기다리는 중이고, 다시 붙이기를 멈췄으면 까닭과 함께 멈춤으로 준다")
+    void primaryWaitsUntilRetriesStop() {
+        primary();
+        ConnectorSummary missing = summary("calendar", ConnectionStatus.READY, true, List.of());
+        ConnectorSummary stalled = summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)));
+        when(connections.catalog(OWNER)).thenReturn(List.of(missing, stalled));
+
+        assertThat(listings.list(OWNER, AGENT_ID)).allSatisfy(item -> assertThat(item)
+            .containsEntry("thisAgent", "pending").doesNotContainKey("reason"));
+
+        when(attachments.stopped(OWNER, "calendar"))
+            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
+        when(attachments.stopped(OWNER, "mail"))
+            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
+        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+        assertThat(items).allSatisfy(item -> assertThat(item).containsEntry("thisAgent", "stopped"));
+        assertThat((String)items.get(0).get("reason")).contains("실행 공간");
+        assertThat((String)items.get(1).get("reason")).contains("붙이지 못했다");
+    }
+
+
+    @Test
+    @DisplayName("첫 설치가 한 번 실패해 반영 실패 표시가 있어도, 기본 비서에 다시 붙여 볼 횟수가 남았으면 기다리는 중으로 준다")
+    void failedFirstInstallStillWaitsWhileRetriesRemain() {
+        primary();
+        when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.READY, true,
+            List.of(new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, true, false, List.of(), true)))));
+
+        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "pending").doesNotContainKey("reason");
+
+        when(attachments.stopped(OWNER, "calendar"))
+            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
+        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "stopped").containsKey("reason");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 직접 뗀 독립 기능은 멈춤이 아니라 안 붙음이고, 뗀 에이전트의 이름과 다시 붙이는 화면을 준다")
+    void ownerDetachedShellPluginPointsToItsAgent() {
+        primary();
+        Agent detached = Agent.of("career-agent", "커리어 담당", "profile", "http://hermes.invalid", CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER.id());
+        when(attachments.detachedByOwner(OWNER, "career")).thenReturn(Optional.of(detached));
+        when(connections.catalog(OWNER)).thenReturn(List.of(shell("career", List.of())));
+
+        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+
+        assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/career-agent");
+        assertThat((String)item.get("reason")).contains("커리어 담당", "직접 뗐다").doesNotContain("붙이지 못했다");
+    }
+
+
+    @Test
+    @DisplayName("비서가 아닌 에이전트에는 저절로 붙지 않으므로 기다리는 중이라고 하지 않고, 설치가 끊긴 줄은 멈춤으로 준다")
+    void otherAgentNeverWaitsForAutomaticAttach() {
+        agent(AgentVisibility.PRIVATE, OWNER.id());
+        when(connections.catalog(OWNER)).thenReturn(List.of(
+            summary("calendar", ConnectionStatus.READY, true, List.of()),
+            summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)))));
+
+        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+
+        assertThat(items.get(0)).containsEntry("thisAgent", "none");
+        assertThat(items.get(1)).containsEntry("thisAgent", "stopped").containsKey("reason");
+    }
+
+
+    @Test
+    @DisplayName("반영이 실패한 연결은 기다리는 중이 아니라 멈춤이고, 연결 값이 준비되지 않았으면 붙은 상태를 말하지 않는다")
+    void failedApplyIsStoppedAndUnreadyConnectionIsNone() {
+        primary();
+        when(connections.catalog(OWNER)).thenReturn(List.of(
+            summary("calendar", ConnectionStatus.READY, true, List.of(new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, true))),
+            summary("mail", ConnectionStatus.PENDING, true, List.of(bound(CODE, BindingStatus.PENDING, false)))));
+
+        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+
+        assertThat(items.get(0)).containsEntry("thisAgent", "stopped");
+        assertThat((String)items.get(0).get("reason")).contains("관리자");
+        assertThat(items.get(1)).containsEntry("connected", false).containsEntry("thisAgent", "none");
+    }
+
+
+    @Test
+    @DisplayName("독립 기능이 자기 에이전트에 붙어 있으면 비서에는 안 붙음이고, 다시 붙지 못했으면 까닭과 함께 멈춤으로 준다")
+    void shellPluginIsStoppedWhenItsAgentLostIt() {
+        primary();
+        when(attachments.stopped(OWNER, "limit"))
+            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name())));
+        when(connections.catalog(OWNER)).thenReturn(List.of(
+            shell("held", List.of(bound("other", BindingStatus.READY, false))),
+            shell("limit", List.of()),
+            shell("broken", List.of(stalled("other")))));
+
+        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+
+        assertThat(items.get(0)).containsEntry("thisAgent", "none").doesNotContainKey("reason");
+        assertThat(items.get(1)).containsEntry("thisAgent", "stopped");
+        assertThat((String)items.get(1).get("reason")).contains("에이전트 수");
+        assertThat(items.get(2)).containsEntry("thisAgent", "stopped").containsKey("reason");
+    }
+
+
+    @Test
+    @DisplayName("하나에만 붙는 연결을 다른 에이전트가 쓰고 있으면 기다리라고 하지 않고 어느 에이전트인지 알린다")
+    void singleBindingHeldElsewhereNamesHolder() {
+        primary();
+        when(connections.catalog(OWNER)).thenReturn(List.of(new ConnectorSummary("stock", "증권", "설명", ConnectorAppearance.NONE, List.of(),
+            List.of(), ConnectionStatus.READY, true, List.of(bound("other", BindingStatus.READY, false)), false, true)));
+
+        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+
+        assertThat(item).containsEntry("thisAgent", "none");
+        assertThat((String)item.get("reason")).contains("other");
+    }
+
+
+    private void primary() {
+        agent(AgentVisibility.PRIVATE, OWNER.id());
+        Optional<Agent> own = agents.findById(AGENT_ID);
+        when(primaryAgents.of(OWNER)).thenReturn(own);
+    }
+
+
     private void agent(AgentVisibility visibility, Long ownerUserId) {
         Agent agent = Agent.of(CODE, "내 에이전트", "profile", "http://hermes.invalid", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
             visibility, ownerUserId);
@@ -88,6 +218,17 @@ class ConnectorListingsTest {
 
     private static ConnectorSummary summary(String id, ConnectionStatus status, boolean available, List<BoundAgentSummary> bindings) {
         return new ConnectorSummary(id, id + " 이름", "설명", ConnectorAppearance.NONE, List.of(), List.of(), status, available, bindings);
+    }
+
+
+    private static ConnectorSummary shell(String id, List<BoundAgentSummary> bindings) {
+        return new ConnectorSummary(id, id, "설명", ConnectorAppearance.NONE, List.of(), List.of(), ConnectionStatus.READY, true, bindings,
+            false, false, false, null, List.of(), null, true);
+    }
+
+
+    private static BoundAgentSummary stalled(String code) {
+        return new BoundAgentSummary(code, code, BindingStatus.PENDING, false, false, false, List.of(), true);
     }
 
 

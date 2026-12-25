@@ -181,6 +181,63 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("인증이 만료돼 다시 제출하려는데 다른 구매가 제출 중이면 스레드를 쥐지 않고 미뤘다가, 그 제출이 끝난 뒤 한 번만 다시 누른다")
+    void resubmitWaitsForOtherPurchase() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        openExpiredAndFindNothing(waiting);
+        lookForSubmissionTurn();
+        assertThat(sentArgs()).as("기다리는 동안 다시 보내지 않는다").hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        assertThat(sentArgs()).as("처음 제출과 다시 누르기 한 번이다").hasSize(2);
+        assertThat(scheduler.drain()).as("남은 예약이 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다시 제출을 기다리는 동안 새 주문서의 금액이 바뀌면, 차례가 나도 누르지 않고 결과 모름으로 닫는다")
+    void resubmitChecksAmountAfterWaiting() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        openExpiredAndFindNothing(waiting);
+
+        reprepareAs(sheet -> sheet.replace("18900", "19900"));
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+
+        assertThat(sentArgs()).hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 제출하려는데 다른 구매가 2분 안에 끝나지 않으면, 다시 누르지 않고 결과 모름으로 닫는다")
+    void resubmitGivesUpAfterTwoMinutes() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        openExpiredAndFindNothing(waiting);
+
+        clock.advance(Duration.ofMinutes(2));
+        lookForSubmissionTurn();
+
+        assertThat(sentArgs()).as("처음 제출 한 번뿐이다").hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        otherPurchaseEnded(other);
+        assertThat(scheduler.drain()).as("나중에 차례가 나도 다시 누르지 않는다").isEmpty();
+    }
+
+
+    @Test
     @DisplayName("다시 준비한 주문서의 금액이 승인값과 다르면 다시 누르지 않고 결과 모름으로 닫는다")
     void doesNotResubmitWhenAmountChanged() throws Exception {
         var waiting = authenticationHanded();

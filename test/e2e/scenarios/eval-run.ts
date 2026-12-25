@@ -18,6 +18,7 @@ import {
 } from "../harness.ts";
 import { TEST_SCRIPT_PATH } from "../fake-hermes/runtime-fixtures.ts";
 import { connectEvaluationMcp } from "../quality-support.ts";
+import { deployCheckScenario } from "./deploy-check.ts";
 
 /** 러너가 Control Plane 에 주는 문항 상한이다. 답하지 않는 문항이 없어 넉넉하게 둔다. */
 export const E2E_QUALITY_EVAL_TIMEOUT = "30s";
@@ -80,6 +81,8 @@ async function waitFinished(
 
 export const evalRunScenario: Scenario = {
   name: "묶음 평가가 평가 사용자로 문항을 돌리고 통과한 대화를 지운다",
+  // 평가 전용 사용자를 준비한다.
+  needs: [deployCheckScenario],
 
   async run(context) {
     step("테스트 묶음 폴더의 묶음이 목록에 보인다");
