@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 아침 브리핑이 어제 멈춘 일을 입력에 넣고 답 맨 앞에 두며, 짚은 일은 다음 날 다시 넣지 않는다(resume-yesterday 스펙 REQ1, REQ3, REQ4, REQ5).
+ * 아침 브리핑이 어제 멈춘 일을 입력에 넣고 답에 짚으며, 짚은 일은 다음 날 다시 넣지 않는다(resume-yesterday 스펙 REQ1, REQ3, REQ4, REQ5).
  */
 @BackendIntegrationTest
 @LongProactiveCheckTimeouts
@@ -44,7 +44,7 @@ class BriefingResumeRunTest extends BriefingResumeTestSupport {
 
 
     @Test
-    @DisplayName("어제 로그인 넘기기에서 멈춘 일이 입력에 들고 모델이 빠뜨려도 답의 첫 항목이며, 짚은 일은 다음 날 입력에 없고 8일 된 일은 들지 않는다")
+    @DisplayName("어제 로그인 넘기기에서 멈춘 일이 입력에 들고 모델이 빠뜨려도 답에 보인다. 짚은 일과 8일 된 일은 다음 날 입력에 없다")
     void briefsYesterdayStopOnce() throws InterruptedException {
         UUID login = loginStop("두유 주문해 줘\n저번 거랑 같은 걸로", YESTERDAY);
         loginStop("오래된 일", SEVEN.minus(Duration.ofDays(8)));

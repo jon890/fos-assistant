@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.contentdraft.application;
 
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftInput;
+import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.HashSet;
@@ -40,13 +41,13 @@ public class ContentDraftInputReader {
         int stickers = 0;
         int maps = 0;
         for (var block : blocks) {
-            String type = text(block.get("type"), 1, 20);
+            var type = ContentDraftBlockType.of(text(block.get("type"), 1, 20)).orElseThrow(ContentDraftInputReader::invalid);
             switch (type) {
-                case "paragraph" -> {
+                case PARAGRAPH -> {
                     fields(block, Set.of("type", "text"), Set.of());
                     line(block.get("text"), 20_000);
                 }
-                case "image" -> {
+                case IMAGE -> {
                     fields(block, Set.of("type", "assetId"), Set.of("caption", "observationRef"));
                     id(block.get("assetId"));
                     if (block.has("caption")) {
@@ -60,14 +61,14 @@ public class ContentDraftInputReader {
                     }
                     images++;
                 }
-                case "sticker" -> {
+                case STICKER -> {
                     fields(block, Set.of("type", "code"), Set.of());
                     if (!text(block.get("code"), 1, 64).matches("[A-Za-z0-9_-]{1,64}")) {
                         throw invalid();
                     }
                     stickers++;
                 }
-                case "map" -> {
+                case MAP -> {
                     fields(block, Set.of("type", "name", "address"), Set.of());
                     if (text(block.get("name"), 1, 200).matches("(?s).*[\\r\\n\\]|].*")
                         || text(block.get("address"), 1, 200).matches("(?s).*[\\r\\n\\]].*")) {
@@ -75,7 +76,6 @@ public class ContentDraftInputReader {
                     }
                     maps++;
                 }
-                default -> throw invalid();
             }
         }
         if (images > 50 || stickers > 30 || maps > 30
@@ -94,7 +94,7 @@ public class ContentDraftInputReader {
     public static void requireUniquePhotos(ContentDraftInput input) {
         Set<String> seen = new HashSet<>();
         for (var block : input.blocks()) {
-            if ("image".equals(block.path("type").asString()) && !seen.add(block.path("assetId").asString())) {
+            if (ContentDraftBlockType.IMAGE.matches(block.path("type").asString()) && !seen.add(block.path("assetId").asString())) {
                 throw new ApiException(ErrorCode.CONTENT_DRAFT_DUPLICATE_PHOTO, DUPLICATE_PHOTO_MESSAGE);
             }
         }

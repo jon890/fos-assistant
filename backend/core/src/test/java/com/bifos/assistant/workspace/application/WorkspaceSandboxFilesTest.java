@@ -2,9 +2,9 @@ package com.bifos.assistant.workspace.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.mcp.application.port.SandboxFiles;
-import com.bifos.assistant.mcp.application.port.SandboxFiles.SandboxFile;
-import com.bifos.assistant.mcp.application.port.SandboxFiles.Status;
+import com.bifos.assistant.mcp.tool.file.application.port.SandboxFiles;
+import com.bifos.assistant.mcp.tool.file.application.port.SandboxFiles.SandboxFile;
+import com.bifos.assistant.mcp.tool.file.application.port.SandboxFiles.Status;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;
 import java.io.IOException;

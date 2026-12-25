@@ -17,6 +17,13 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     List<MemoryRevision> findByIdMemoryIdOrderByIdRevisionAsc(Long memoryId);
 
 
+    /** 지운 공용 문서가 마지막으로 쓴 버전이다. 지운 적이 없으면 0 이다. */
+    @Query("select coalesce(max(r.id.revision), 0) from MemoryRevision r where r.documentKey = :key"
+        + " and r.scope = com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
+        + " and r.changeType = com.bifos.assistant.memory.domain.type.MemoryChangeType.DELETED")
+    int lastDeletedServiceRevision(@Param("key") String key);
+
+
     /** 그 사용자의 버전 기록 가운데 그 까닭으로 시작하고 그 시각부터 남은 것의 수다. 하루 정리의 그날 알림이 코드 단계의 바뀜을 센다. */
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
 
