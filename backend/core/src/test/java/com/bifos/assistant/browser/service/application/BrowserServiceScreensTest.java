@@ -600,6 +600,6 @@ class BrowserServiceScreensTest {
         return LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
             Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30),
-            null, null));
+            null, Duration.ofSeconds(10), 4, null));
     }
 }

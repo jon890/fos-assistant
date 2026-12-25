@@ -1,9 +1,9 @@
 package com.bifos.assistant.notification.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -21,21 +21,16 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.push")
 public record PushProperties(
-    @DefaultValue( {
-        "fcm.googleapis.com",
-        "jmt17.google.com",
-        "updates.push.services.mozilla.com",
-        "web.push.apple.com",
-        ".notify.windows.com"}) List<String> allowedEndpointHosts,
-    @DefaultValue("5s") Duration connectTimeout,
-    @DefaultValue("10s") Duration requestTimeout,
-    @DefaultValue({"1s", "4s"}) List<Duration> retryDelays,
-    @DefaultValue("30s") Duration retryAfterMax,
-    @DefaultValue("10") int maxDevices){
+    @NotNull List<String> allowedEndpointHosts,
+    @NotNull Duration connectTimeout,
+    @NotNull Duration requestTimeout,
+    @NotNull List<Duration> retryDelays,
+    @NotNull Duration retryAfterMax,
+    int maxDevices) {
 
     public PushProperties {
-        allowedEndpointHosts = allowedEndpointHosts == null ? List.of() : List.copyOf(allowedEndpointHosts);
-        retryDelays = retryDelays == null ? List.of() : List.copyOf(retryDelays);
+        allowedEndpointHosts = allowedEndpointHosts == null ? null : List.copyOf(allowedEndpointHosts);
+        retryDelays = retryDelays == null ? null : List.copyOf(retryDelays);
         if (maxDevices < 1) {
             throw new IllegalArgumentException("assistant.push.max-devices must be at least 1");
         }

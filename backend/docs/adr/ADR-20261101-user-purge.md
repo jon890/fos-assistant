@@ -54,7 +54,7 @@
 사용자가 모두 지워지면 `purge_scheduled_at` 을 비운다. 한 단계가 실패하면 다음 차례에 첫 단계부터 다시 한다.
 실패가 이어지면 기다리는 간격을 한 시간까지 두 배씩 늘리고, 다섯 번 잇달아 실패하면 error 로그를 남긴다.
 
-정리 작업은 `user` 가 갖고 `shared` 밖의 기능을 부르지 않는다. 다른 기능의 표는 `user.application.port` 의 port 를 그 표를 가진 기능이 구현해 지운다. 3번의 개인 데이터는 `UserPurgeParticipant` 구현 모두가 `@Order` 차례로 지우고, 에이전트, 대화, 보관본, 데이터 key 는 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 가 맡는다.
+정리 작업은 `user` 가 갖고 `shared` 밖의 기능을 부르지 않는다. 다른 기능의 표는 `user.application.port` 의 port 를 그 표를 가진 기능이 구현해 지운다. 3번의 개인 데이터는 `UserPurgeParticipant` 구현 모두가 `@Order` 차례로 지우고, 에이전트, 대화, 보관본, 데이터 key 는 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 가 맡는다. `UserPurgeKeys` 는 구현하는 `crypto` 가 `user` 를 볼 수 없는 모듈이라 `shared.purge` 에 둔다.
 
 ### 넘겨받을 관리자가 없을 때(사용자 결정 2026-11-02)
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -36,7 +37,7 @@ class UserExecutionRunningTotalTest {
             executions,
             TestAgentRuntimes.hermes(mock(HermesRunsClient.class)),
             LiveProperties.fixed(
-                HermesProperties.class, new HermesProperties(null, null, null, null, null, null, null, null)),
+                HermesProperties.class, ApplicationSettings.of(HermesProperties.class)),
             new VirtualThreadBackgroundTasks());
         @SuppressWarnings("unchecked")
         Map<Long, Set<Long>> holds = (Map<Long, Set<Long>>)ReflectionTestUtils.getField(limiter, "remoteEndHolds");

@@ -1,6 +1,9 @@
 package com.bifos.assistant.chat.artifact.config;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Duration;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -16,34 +19,9 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.artifact-vault")
 public record ArtifactVaultProperties(
-    Long userQuotaBytes,
-    Long maxFileBytes,
-    Long maxBundleBytes,
-    Integer maxBundleFiles,
-    Duration autoRetryDelay) {
-
-
-    private static final long DEFAULT_USER_QUOTA_BYTES = 5L * 1024 * 1024 * 1024;
-    private static final long DEFAULT_MAX_FILE_BYTES = 25L * 1024 * 1024;
-    private static final long DEFAULT_MAX_BUNDLE_BYTES = 100L * 1024 * 1024;
-    private static final int DEFAULT_MAX_BUNDLE_FILES = 1_000;
-    private static final Duration DEFAULT_AUTO_RETRY_DELAY = Duration.ofSeconds(60);
-
-    public ArtifactVaultProperties {
-        userQuotaBytes = userQuotaBytes == null ? DEFAULT_USER_QUOTA_BYTES : userQuotaBytes;
-        maxFileBytes = maxFileBytes == null ? DEFAULT_MAX_FILE_BYTES : maxFileBytes;
-        maxBundleBytes = maxBundleBytes == null ? DEFAULT_MAX_BUNDLE_BYTES : maxBundleBytes;
-        maxBundleFiles = maxBundleFiles == null ? DEFAULT_MAX_BUNDLE_FILES : maxBundleFiles;
-        autoRetryDelay = autoRetryDelay == null ? DEFAULT_AUTO_RETRY_DELAY : autoRetryDelay;
-        if (userQuotaBytes <= 0 || maxFileBytes <= 0 || maxBundleBytes <= 0 || maxBundleFiles <= 0
-            || autoRetryDelay.isNegative() || autoRetryDelay.isZero()) {
-            throw new IllegalStateException("assistant.artifact-vault limits must be positive");
-        }
-    }
-
-
-    /** 한도를 모두 기본값으로 둔다. */
-    public static ArtifactVaultProperties defaults() {
-        return new ArtifactVaultProperties(null, null, null, null, null);
-    }
+    @Positive long userQuotaBytes,
+    @Positive long maxFileBytes,
+    @Positive long maxBundleBytes,
+    @Positive int maxBundleFiles,
+    @NotNull @DurationMin(nanos = 1) Duration autoRetryDelay) {
 }

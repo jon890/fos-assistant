@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.tools.DiagnosticCollector;
@@ -158,6 +159,27 @@ class ArchitectureRulesTest {
                     .toString());
         }
         return String.join(File.pathSeparator, entries);
+    }
+
+
+    @Test
+    @DisplayName("구조 검사는 모든 Gradle 모듈의 운영 클래스와 테스트 클래스를 읽는다")
+    void readsEveryGradleModule() throws IOException {
+        var include = Pattern.compile("(?m)^include\\((.+)\\)$").matcher(Files.readString(Path.of("settings.gradle.kts")));
+        assertThat(include.find()).isTrue();
+        for (String name : include.group(1).split(",")) {
+            String module = name.strip().replace("\"", "");
+            assertThat(readsModule(mainClasses, module)).as("%s 의 운영 클래스", module).isTrue();
+            if (Files.isDirectory(Path.of(module, "src/test/java"))) {
+                assertThat(readsModule(testClasses, module)).as("%s 의 테스트 클래스", module).isTrue();
+            }
+        }
+    }
+
+
+    private static boolean readsModule(JavaClasses classes, String module) {
+        return classes.stream()
+            .anyMatch(type -> type.getSource().orElseThrow().getUri().toString().contains("/" + module + "/build/"));
     }
 
 

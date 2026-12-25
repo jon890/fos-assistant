@@ -7,7 +7,20 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 
 ## 디렉터리 배치
 
-Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`, 실행 파일의 조립은 `app` 이다. `admin` 은 `core` 에 의존하고 `core` 는 `admin` 을 모른다([ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md)).
+Gradle 모듈은 다섯이다. 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
+
+| 모듈 | 두는 것 | 의존하는 모듈 |
+| --- | --- | --- |
+| `shared` | 최상위 패키지 `shared` 와 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
+| `crypto` | 최상위 패키지 `crypto` | `shared` |
+| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto` |
+| `admin` | 관리자 코드 | `shared`, `crypto`, `core` |
+| `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
+
+패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
+공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
+모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
+단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
 
 ### 패키지 배치 규칙
 
@@ -66,6 +79,7 @@ Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
 | `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
 | `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
+| `shared/purge` | 사용자 정리에서 `user` 가 부르고 `crypto` 가 구현하는 port(`UserPurgeKeys`) |
 | `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
 | `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
 | `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
@@ -101,7 +115,7 @@ Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`
 1. 먼저 기능 패키지를 고른다. 책임은 위 「패키지와 책임」 표가 갖는다. 새 최상위 패키지를 만들면 아래 「최상위 패키지의 층 순서」 의 자리도 정한다.
 2. 그 기능 안에서는 위 「패키지 배치 규칙」 의 역할 표로 자리를 고른다.
 3. 관리자 전용이면 Gradle 모듈 `admin` 의 `admin.<하위 기능>` 에 둔다.
-4. 설정은 그 기능의 `config` 에 둔다([rule-24](../../docs/code-rules/rule-24.md)).
+4. 설정은 그 기능의 `config` 에 둔다([rule-24](../../docs/code-rules/rule-24.md)). 기본값은 `application.yml` 에만 적고, 테스트는 `ApplicationSettings` 로 그 값을 받는다.
 5. Spring 컨텍스트가 필요한 테스트는 아래 「통합 검사」 의 기반을 쓴다.
 
 ### 엔티티와 영속 ID 의 자리
@@ -154,7 +168,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 `runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
 `acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
 `user` 는 맨 아래다. 거의 모든 기능이 사용자와 허용 목록을 읽으므로 `shared` 밖의 어느 기능도 쓰지 않는다. 위 기능의 일은 `user.application.port` 에 port 를 두고 그 기능이 구현한다. 첫 로그인(`FirstSignInListener`)은 `agent` 와 `task`, 사람을 더할 때의 profile(`PersonProfiles`)은 `agent`, 마지막 대화 시각(`LastUserMessages`)은 `chat` 이 구현한다. 검사: `ArchitectureRules.USER_USES_ONLY_SHARED`
-`crypto` 는 `user` 바로 위다. 사용자 정리의 데이터 key 지우기(`UserPurgeKeys`)를 구현하는 것 말고는 `user` 를 쓰지 않는다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
+`crypto` 는 `user` 바로 위지만 `user` 를 쓰지 않고 `shared` 만 쓴다. 사용자 정리의 데이터 key 지우기는 `shared.purge.UserPurgeKeys` 를 구현한다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
 `task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
@@ -164,7 +178,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 `notification` 은 `browser` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
 `agent` 는 profile 에 묶는 MCP 토큰의 발급과 폐기를 port(`ProfileTokens`)로 부르고 `mcp` 가 구현한다.
 `agent` 는 지운 에이전트의 행을 정리할 때 위 패키지 표의 딸린 줄을 직접 지우지 않는다. `agent.application.port`에 port(`AgentPurgeParticipant`)를 두고 `chat`, `proactive`, `connector` 가 구현해, 기다릴지 답하고 자기 표의 줄을 지우거나 비운다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
-`user` 는 사용자 정리 때 다른 기능의 표를 직접 지우지 않는다. 개인 데이터를 가진 기능은 port(`UserPurgeParticipant`)를 구현하고 `@Order` 로 차례를 정한다. 에이전트, 대화, 보관본, 데이터 key 는 단계와 결과가 달라 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 로 나눈다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
+`user` 는 사용자 정리 때 다른 기능의 표를 직접 지우지 않는다. 개인 데이터를 가진 기능은 port(`UserPurgeParticipant`)를 구현하고 `@Order` 로 차례를 정한다. 에이전트, 대화, 보관본, 데이터 key 는 단계와 결과가 달라 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 로 나눈다. `UserPurgeKeys` 는 구현하는 `crypto` 모듈이 `user` 를 볼 수 없어 `shared.purge` 에 둔다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
 `finishedwork` 는 `worktree` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, `worktree` 만 그 응답 모양(`ChatPlace`)을 쓴다.
 `worktree` 는 `taskcatalog` 바로 아래다. 대기와 진행 중 작업을 읽으려고 `connector`, `followup`, `usage`, `chat` 의 `application` 과 `finishedwork` 의 응답 모양을 부르고, 어느 패키지도 `worktree` 를 import 하지 않는다.
 `taskcatalog` 는 `worktree` 와 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 제목 없이 맡긴 일의 이름을 찾으려고 `orchestration` 을, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.
@@ -299,7 +313,7 @@ actuator 는 앱 포트가 아닌 관리 포트(`management.server.port`, 환경
 ### 기반 주석
 
 Spring 컨텍스트가 필요한 검사는 `@SpringBootTest` 대신 `@BackendIntegrationTest` 를 단다.
-주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다.
+주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다. `shared` 의 테스트도 쓰는 로그 수집 도구는 `backend/shared/src/testFixtures/` 의 같은 패키지에 있다.
 
 ```java
 @BackendIntegrationTest

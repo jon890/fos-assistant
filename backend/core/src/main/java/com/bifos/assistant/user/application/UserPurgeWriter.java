@@ -4,7 +4,7 @@ import com.bifos.assistant.user.application.dto.UserPurgeOutcome;
 import com.bifos.assistant.user.application.dto.UserPurgeStep;
 import com.bifos.assistant.user.application.port.UserPurgeAgents;
 import com.bifos.assistant.user.application.port.UserPurgeConversations;
-import com.bifos.assistant.user.application.port.UserPurgeKeys;
+import com.bifos.assistant.shared.purge.UserPurgeKeys;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.user.application.port.UserPurgeVault;
 import com.bifos.assistant.user.domain.AllowedPerson;

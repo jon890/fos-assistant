@@ -3,6 +3,7 @@ package com.bifos.assistant.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.domain.entity.UserDataKey;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.infra.FileKeyEncryptionKeys;
@@ -119,7 +120,7 @@ class FileKeyEncryptionKeysTest {
 
 
     private static DataEncryptionProperties properties(String file, String activeId, boolean required) {
-        return new DataEncryptionProperties(file, activeId, required, Duration.ofMinutes(10), 1000, null, 0);
+        return new DataEncryptionProperties(file, activeId, required, Duration.ofMinutes(10), 1000, BackfillDirection.SEAL, 200);
     }
 
 

@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.StubHermesDashboardClient;
 import com.bifos.assistant.hermes.StubHermesDashboardClient.EnvWrite;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
@@ -23,6 +22,7 @@ import com.bifos.assistant.agent.application.dto.IssuedProfileToken;
 import com.bifos.assistant.agent.application.port.ProfileTokens;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,7 +57,7 @@ class HermesProfileProvisionerTest {
 
 
     private HermesProfileKeyStore keyStoreAt(Path dir) {
-        return new HermesProfileKeyStore(new HermesProperties(
+        return new HermesProfileKeyStore(TestHermesProperties.of(
             dir.toString(),
             "https://hermes-dashboard.example.com",
             "test-dashboard-token",
