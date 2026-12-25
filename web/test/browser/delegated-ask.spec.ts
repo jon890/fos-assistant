@@ -449,6 +449,62 @@ test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 �
   expect(calls.map((call) => call.body)).toEqual([{ answers: [["국민카드"]] }]);
 });
 
+test("저장 선택지는 저장할 긴 글을 줄바꿈까지 자르지 않고 보인다 @both", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `저장할 글 ${Date.now()}`,
+  );
+  const lines = Array.from({ length: 60 }, (_, at) => `- 찾는 직무 ${at + 1}`);
+  const description = `고르면 기존 기억을 이 내용으로 바꿔요(기본). 「커리어: 역할 선호」\n${lines.join("\n")}`;
+  const cards = [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(5, "공고 추천", "NEEDS_ACTION", {
+        asks: [
+          ask(51, {
+            questions: [
+              {
+                ...CARD_QUESTION,
+                options: [
+                  {
+                    label: "이번만 쓰기",
+                    emoji: null,
+                    description: null,
+                    recommended: true,
+                  },
+                  {
+                    label: "저장하고 추천",
+                    emoji: null,
+                    description,
+                    recommended: false,
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      }),
+    ]),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+
+  const option = page
+    .getByTestId("task-card")
+    .getByTestId("delegated-ask")
+    .getByRole("button", { name: /저장하고 추천/ });
+  await expect(option).toContainText("찾는 직무 60");
+  const shown = await option.evaluate((button: HTMLElement) => ({
+    text: button.innerText,
+    hidden:
+      button.scrollHeight > button.clientHeight + 1 ||
+      button.scrollWidth > button.clientWidth + 1,
+  }));
+  expect(shown.text).toContain(lines.join("\n"));
+  expect(shown.hidden).toBe(false);
+});
+
 test("아침 브리핑이 물은 일은 대화 끝에 질문 카드를 보이고 카드에서 답을 보낸다", async ({
   page,
 }) => {
