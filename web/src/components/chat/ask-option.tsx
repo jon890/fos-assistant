@@ -105,10 +105,11 @@ export function OptionFace({
             {recommended}
           </span>
           {option.description ? (
+            // 저장 선택지는 저장할 글을 여러 줄로 보인다. 줄을 접거나 자르지 않는다.
             // 고른 선택지는 옅은 주색 바탕이라 보조 글자 대신 foreground-soft 로 쓴다(4.5:1).
             <span
               className={cn(
-                "block break-words text-xs",
+                "block break-words whitespace-pre-line text-xs",
                 selected ? "text-foreground-soft" : "text-muted-foreground",
               )}
             >
