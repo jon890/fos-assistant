@@ -1276,6 +1276,30 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(value = PaymentJudgement.Screen.class, names = {"UNREADABLE", "ACTIVE"})
+    @DisplayName("금액 확인을 기다리는 사이 대화의 비서가 넘긴 주문서를 돌려받았으면, 오른 금액을 수락해도 그 주문서가 정리 중이든 결과 모름이든 내역에 주문이 없다고 확인한 뒤에도 결제하지 않는다")
+    void acceptingPriceDoesNotPaySheetHandedByConversationAssistant(PaymentJudgement.Screen seen) {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        doNothing().when(continuations).wrapUp(any());
+        doReturn(Optional.empty()).when(screens).declineTarget(any(), any(), any());
+        doReturn(PaymentJudgement.of(seen)).when(screens).judge(any(), any(), any(), any(), any());
+        handStep(conversationRun(), "tab");
+        flows.finished(handoff(), true);
+        clock.advance(Duration.ofMinutes(1));
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        clock.advance(Duration.ofMinutes(1));
+
+        // 내역에 늦게 나타나는 주문일 수 있어 "없음" 을 확인해도 풀리지 않는다
+        checked(true, List.of());
+
+        assertThat(click(order("컵", 0, 19400, false), false)).as("제출").isFalse();
+        assertThat(pressWithoutSubmission()).as("제출 표시 없는 조작").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
     @Test
     @DisplayName("승인한 구매의 탭을 하위 작업 밖의 비서가 일반 카드로 넘겼다가 돌려받아도 내역을 확인한 뒤에만 결제한다")
     void plainScreenHandedByConversationAssistantCounts() {

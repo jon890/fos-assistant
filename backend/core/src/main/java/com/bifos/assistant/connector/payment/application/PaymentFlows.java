@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
+import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -179,9 +180,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskTexts subtaskTexts;
     private final CardBrowserKeys browserKeys;
     private final ResultDeliveryReads results;
-    /** 다른 구매의 제출이 끝나기를 기다려 확정 단추를 미룬 묶음이다. 아직 비서에게 정리를 맡기지 않았으므로 turn 이 끝나도 정리가 끝난 것으로 보지 않는다. */
     /** 새 후보 카드에 앞선 결제를 알리는 기간이다. 오래된 결제까지 알리면 상관없는 구매마다 같은 글이 붙는다. */
     private static final Duration TELL_WITHIN = Duration.ofDays(1);
+    /** 다른 구매의 제출이 끝나기를 기다려 확정 단추를 미룬 묶음이다. 아직 비서에게 정리를 맡기지 않았으므로 turn 이 끝나도 정리가 끝난 것으로 보지 않는다. */
     private final Set<Long> confirmWaiting = ConcurrentHashMap.newKeySet();
 
 
@@ -294,15 +295,22 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 새 후보 카드에 알릴 앞선 결제다. {@link #closedPayments} 를 앞에 두고, 새 메시지나 고친 지시로 다시 부탁한 구매도 알 수 있게 같은 대화에서 하루 안에 사용자가 그만뒀거나
      * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제를 더한다. 알리기만 하고 막지는 않는다.
      */
-    List<PaymentFlow> paymentsToTell(AgentExecution origin) {
+    List<PriorPayment> paymentsToTell(AgentExecution origin) {
         Instant since = clock.instant().minus(TELL_WITHIN);
         List<PaymentFlow> closed = closedPayments(origin);
         var others = roots(origin.userId(), origin.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && !root.flow().phase().confirmed() && !closed.contains(root.flow()))
             .flatMap(root -> Optional.ofNullable(answeredAt(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList()))
-                .filter(at -> at.isAfter(since)).map(at -> Map.entry(at, root.flow())).stream())
-            .sorted(Map.Entry.<Instant, PaymentFlow>comparingByKey().reversed()).map(Map.Entry::getValue);
-        return Stream.concat(closed.stream(), others).toList();
+                .filter(at -> at.isAfter(since)).map(at -> Map.entry(at, new PriorPayment(root.flow(), leftAt(root.first().id(), at)))).stream())
+            .sorted(Map.Entry.<Instant, PriorPayment>comparingByKey().reversed()).map(Map.Entry::getValue);
+        return Stream.concat(closed.stream().map(PriorPayment::closed), others).toList();
+    }
+
+
+    /** 그때의 응답이 화면을 그만둔 것인가. "결제했어요" 뒤의 본인 확인을 그만두면 묶음은 결과 모름으로 닫힌다. */
+    private boolean leftAt(Long rootId, Instant answeredAt) {
+        return handoffRows(rootId).stream().map(ConnectorAction::handoff)
+            .anyMatch(row -> row.outcome() == HandoffOutcome.STOPPED && answeredAt.equals(row.closedAt()));
     }
 
 
@@ -436,7 +444,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(root -> !root.flow().scope().equals(scope));
         return Stream.concat(scoped, onTabs).filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET)
             .map(root -> new HandedScreen(root.flow().orderSince(),
-                handedRow(root.first().id(), root.flow()).map(row -> Optional.ofNullable(row.handoff().closedAt())).orElse(Optional.of(Instant.MAX)).orElse(null)))
+                handedRow(root.first().id(), root.flow()).map(row -> Optional.ofNullable(row.handoff().closedAt())).orElse(Optional.of(Instant.MAX)).orElse(null),
+                root.flow().phase().closedByUser()))
             .toList();
     }
 
@@ -452,7 +461,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var flow = locked.flow();
         var choice = choices.choice(locked.first().userId(), flow.choice().current().offerId()).orElse(null);
         return choice == null || sheets(locked.first().userId(), flow.scope(), choice).stream()
-            .anyMatch(sheet -> sheet.returnedAt() == null || sheet.returnedSince(choice.approvedAt()));
+            .anyMatch(sheet -> sheet.returnedAt() == null || sheet.mayHavePaid(choice));
     }
 
 

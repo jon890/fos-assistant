@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -229,18 +230,18 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
     /** 같은 일에서 사용자가 닫은 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. */
     private void noteClosed(ConnectorAction row, AgentExecution origin) {
-        closedNote(flows.closedPayments(origin)).ifPresent(note -> bodies.noteHandoff(row, note));
+        closedNote(flows.closedPayments(origin).stream().map(PriorPayment::closed).toList()).ifPresent(note -> bodies.noteHandoff(row, note));
     }
 
 
     /** 닫은 결제를 카드에 적을 글이다. 넘기기 카드와 후보 카드가 함께 쓴다. */
-    static Optional<String> closedNote(List<PaymentFlow> closed) {
+    static Optional<String> closedNote(List<PriorPayment> closed) {
         if (closed.isEmpty()) {
             return Optional.empty();
         }
         String others = closed.size() > CLOSED_NOTE_LIMIT ? " 외 " + (closed.size() - CLOSED_NOTE_LIMIT) + "건도 닫으셨어요." : "";
         return Optional.of(closed.stream().limit(CLOSED_NOTE_LIMIT)
-            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + "를 " + (done(flow) ? "마쳤다고 하셨어요." : "그만두셨어요."))
+            .map(payment -> "앞서 " + payment.flow().productName().map(name -> "「" + shortened(name) + "」 결제").orElse("다른 결제") + "를 " + payment.told())
             .collect(Collectors.joining(" ")) + others + CLOSED_NOTE_END);
     }
 
@@ -251,8 +252,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     private static boolean done(PaymentFlow flow) {
-        // 닫지 않고 결과를 확인하지 못한 결제도 사용자가 마쳤다고 한 것이다
-        return flow.phase() != PaymentPhase.STOPPED;
+        return flow.phase() == PaymentPhase.TODO_DONE;
     }
 
 
