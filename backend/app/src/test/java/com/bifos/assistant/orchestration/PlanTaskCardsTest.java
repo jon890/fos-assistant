@@ -118,7 +118,7 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
         Long workId = before.workId();
         Long compareId = before.subtaskIds().get(1);
         Long noticeId = before.subtaskIds().get(2);
-        assertThat(starts.automatic(dad, origin.conversationId(), workId, key + ":0").queued()).isTrue();
+        assertThat(starts.automatic(dad, origin.conversationId(), workId, key + ":0")).isTrue();
         release(count);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && submitted(oldCompare), "집계가 끝나고 비교가 시작된다");
         Long completedExecution = row(workId, 0).currentExecutionId();
@@ -204,7 +204,7 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
 
     private WorkCreated save(AgentExecution origin, String key, List<PlanStep> steps,
         List<Question> questions) {
-        WorkCreated created = drafts.save(dad, origin, key, new PlanDraft(steps, questions, List.of(), false, null, null));
+        WorkCreated created = drafts.save(dad, origin, key, new PlanDraft(steps, questions, List.of(), null, null));
         assertThat(created.accepted()).as("결과: %s", created).isTrue();
         return created;
     }
