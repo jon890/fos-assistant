@@ -114,6 +114,7 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
         jdbc.update("UPDATE connector_action SET status = 'UNKNOWN' WHERE public_id = ?", bytes(executing));
         release.sweepDeleted();
+        background.awaitIdle(WAIT_LIMIT);
 
         assertThat(outcome(executing)).isEqualTo("STOPPED");
         assertThat(column("status", executing)).as("실행 결과는 바꾸지 않는다").isEqualTo("UNKNOWN");
@@ -138,6 +139,34 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
         assertThat(outcome(kept)).isNull();
         assertThat(column("handoff_closed_at", kept)).isNull();
         assertThat(column("status", waiting)).isEqualTo("PENDING");
+    }
+
+
+    @Test
+    @DisplayName("두 대화의 일이 로그인 카드 하나를 함께 기다릴 때 카드가 있는 대화를 지우면, 다른 대화의 일은 그만두지 않고 로그인을 다시 청하도록 이어 간다")
+    void resumesOtherConversationSharingLogin() throws Exception {
+        AgentExecution keeping = archivedTurn();
+        String mark = held("남는일");
+        Long workId = create(keeping, step(mark));
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        UUID own = insertAction(row(workId, 0).currentExecutionId(), keeping.conversationId(), null, "LOGIN", null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+        AgentExecution origin = archivedTurn();
+        UUID shared = insertAction(origin.id(), origin.conversationId(), null, "LOGIN", null, null);
+        // 다른 대화가 같은 사이트의 로그인을 청해 앞 카드를 대신했다
+        jdbc.update("UPDATE delegated_subtask SET login_wait_handoff_id = ?, login_wait_execution_id = ? WHERE id = ?",
+            bytes(shared), origin.id(), row(workId, 0).id());
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'SUPERSEDED' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(own));
+
+        chat.delete(dad, origin.conversationId());
+
+        eventually(() -> row(workId, 0).status().terminal(), "남은 대화의 일이 끝난다");
+        assertThat(outcome(shared)).isEqualTo("STOPPED");
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.SUCCEEDED);
+        assertThat(stub().received()).as("이어 가는 실행이 로그인을 다시 청하라는 글을 받는다")
+            .anyMatch(command -> command.input().contains("로그인이 필요하면 다시 요청하고"));
     }
 
 

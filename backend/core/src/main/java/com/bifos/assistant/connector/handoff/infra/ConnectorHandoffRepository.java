@@ -91,6 +91,15 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findLeftForHuman(@Param("conversationId") Long conversationId);
 
 
+    /** 그 카드가 이 하위 작업의 대화가 아닌 다른 대화를 지워 닫혔는가. 두 대화가 같은 사이트의 로그인 카드를 함께 기다릴 때다. 지우기 전에 그만둔 카드는 거짓이다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a, Conversation c, DelegatedSubtask s
+            where a.id = :actionId and s.id = :subtaskId and c.id = a.conversationId and s.conversationId <> a.conversationId
+              and a.handoff.outcome = STOPPED and c.deletedAt <= a.handoff.closedAt
+            """)
+    boolean droppedWithOtherConversation(@Param("actionId") Long actionId, @Param("subtaskId") Long subtaskId);
+
+
     /** 닫을 줄({@link #LEFT_FOR_HUMAN})이 남은 지운 대화의 번호다. */
     @Query("select distinct a.conversationId from ConnectorAction a, Conversation c "
         + "where a.conversationId = c.id and c.deletedAt is not null and " + LEFT_FOR_HUMAN)

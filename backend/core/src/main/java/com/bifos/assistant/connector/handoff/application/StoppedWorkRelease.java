@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -54,6 +55,7 @@ public class StoppedWorkRelease {
     private final TransactionTemplate transactions;
     private final BackgroundTasks background;
     private final Clock clock;
+    private final AtomicBoolean sweeping = new AtomicBoolean();
 
 
     /**
@@ -93,9 +95,29 @@ public class StoppedWorkRelease {
     }
 
 
-    /** 지운 대화에 남은 넘기기와 승인 대기를 주기마다 다시 놓는다. 앞서 실패한 것과, 지운 뒤 끝난 실행이 새로 연 것이 남는다. */
+    /** 주기마다 새 스레드에서 한 번 훑는다. 실행 멈춤을 기다릴 수 있어 공용 스케줄러를 붙잡지 않는다. 앞 주기가 아직 돌면 건너뛴다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void sweepDeleted() {
+        if (!sweeping.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            background.start("deleted-conversation-sweep", () -> {
+                try {
+                    sweepDeletedOnce();
+                } finally {
+                    sweeping.set(false);
+                }
+            });
+        } catch (RuntimeException | Error ex) {
+            sweeping.set(false);
+            log.warn("지운 대화의 넘기기를 훑는 스레드를 띄우지 못했다", ex);
+        }
+    }
+
+
+    /** 지운 대화에 남은 넘기기와 승인 대기를 다시 놓는다. 앞서 실패한 것과, 지운 뒤 끝난 실행이 새로 연 것이 남는다. */
+    private void sweepDeletedOnce() {
         actions.findDeletedConversationsWithLeft().forEach(this::releaseDeleted);
     }
 
@@ -105,7 +127,7 @@ public class StoppedWorkRelease {
         try {
             // 결제 인증은 기다림을 먼저 끝내야 결제 줄과 묶음이 결과 모름으로 함께 남는다. 그때 새로 열리는 탭 확인 카드는 아래에서 닫는다
             for (ConnectorAction row : actions.findLeftForHuman(conversationId)) {
-                if (row.status() == ActionStatus.WAITING && need(row) == HandoffNeed.PAYMENT_AUTH) {
+                if (awaitingPayment(row)) {
                     quietly(row, () -> waitingApprovals.endWaiting(row.userId(), row.publicId()));
                 }
             }
@@ -113,7 +135,7 @@ public class StoppedWorkRelease {
             Set<Long> seen = new HashSet<>();
             for (ConnectorAction row : actions.findLeftForHuman(conversationId)) {
                 Long subtaskId = subtaskExecutions.findSubtaskId(row.originExecutionId());
-                if (subtaskId != null && seen.add(subtaskId) && !confirmingPayment(row.userId(), subtaskId)) {
+                if (subtaskId != null && seen.add(subtaskId) && !holdsPayment(row.userId(), subtaskId)) {
                     quietly(row, () -> subtasks.stopSubtask(row.userId(), subtaskId, false));
                 }
             }
@@ -127,6 +149,10 @@ public class StoppedWorkRelease {
 
 
     private void close(ConnectorAction row) {
+        if (awaitingPayment(row)) {
+            // 기다림을 끝내지 못했다. 카드만 닫으면 결제 결과를 확인하는 줄과 구분되지 않으므로 열어 두고 다음 훑기가 처음부터 다시 한다
+            return;
+        }
         if (need(row) != null && row.handoff().closedAt() == null) {
             transactions.executeWithoutResult(status -> handoffs.abandon(row, true, HandoffOutcome.STOPPED));
         }
@@ -139,10 +165,19 @@ public class StoppedWorkRelease {
     }
 
 
-    /** 그 하위 작업에 인증 화면이 닫혀 결제 결과를 확인하는 줄이 있는가. 그만두면 확인이 끝나기 전에 결과 모름으로 끝나므로 하위 작업을 그대로 둔다. */
-    private boolean confirmingPayment(Long userId, Long subtaskId) {
+    /**
+     * 그 하위 작업에 아직 끝나지 않은 결제 인증이 있는가. 결제 결과를 확인하는 중이면 그만두기가 확인이 끝나기 전에 결과 모름으로 끝내고, 기다림을 끝내지
+     * 못했으면 그만두기가 카드만 닫을 수 있어 하위 작업을 그대로 둔다.
+     */
+    private boolean holdsPayment(Long userId, Long subtaskId) {
         return actions.findOwnedBySubtask(userId, subtaskId).stream()
-            .anyMatch(row -> row.status() == ActionStatus.WAITING && need(row) == HandoffNeed.PAYMENT_AUTH && row.handoff().closedAt() != null);
+            .anyMatch(StoppedWorkRelease::awaitingPayment);
+    }
+
+
+    /** 결제 인증을 기다리거나, 인증 화면이 닫혀 결제 결과를 확인하는 줄인가. */
+    private static boolean awaitingPayment(ConnectorAction row) {
+        return row.status() == ActionStatus.WAITING && need(row) == HandoffNeed.PAYMENT_AUTH;
     }
 
 
