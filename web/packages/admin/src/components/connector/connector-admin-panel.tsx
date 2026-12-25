@@ -24,7 +24,7 @@ const key = (connection: AdminConnection) =>
   `${connection.agentCode}/${connection.connectorId}`;
 
 /**
- * 서버가 스스로 이어 가는 줄(재시작 대기 포함)만 「자동 반영 중」 이고, 나머지는 사용자 화면과 같은 말을 쓴다. 멈춘 줄은
+ * 서버가 스스로 이어 가는 줄(재시작 대기와 실패한 첫 설치를 다시 할 예정인 줄 포함)만 「자동 반영 중」 이고, 나머지는 사용자 화면과 같은 말을 쓴다. 멈춘 줄은
  * 「확인하지 못함」 이나 「붙이지 못함」, 실패한 줄은 「반영 실패」 다.
  * 바인딩의 `READY` 는 에이전트에 붙었다는 뜻이라 연결 상태의 「연결됨」 이 아니라 「붙음」 이다.
  */
@@ -91,8 +91,8 @@ export function ConnectorAdminPanel({
       <CardHeader>
         <CardTitle>연결 반영 확인</CardTitle>
         <CardDescription>
-          연결은 자동으로 반영돼요. 「다시 확인」 은 자동 반영이 실패했을 때만
-          누르세요.
+          연결은 자동으로 반영돼요. 「다시 확인」 은 자동 반영이 실패했거나
+          멈췄을 때만 누르세요.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

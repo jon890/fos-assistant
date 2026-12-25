@@ -542,7 +542,7 @@ test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에�
   await expect(rows.nth(0)).toContainText("자동 반영 중");
   await expect(rows.nth(1)).toContainText("에이전트 agent-second");
   await expect(panel).toContainText(
-    "「다시 확인」 은 자동 반영이 실패했을 때만 누르세요.",
+    "「다시 확인」 은 자동 반영이 실패했거나 멈췄을 때만 누르세요.",
   );
   await expect(rows.nth(0)).toContainText(
     "하루 넘게 자동 반영이 끝나지 않았어요.",
