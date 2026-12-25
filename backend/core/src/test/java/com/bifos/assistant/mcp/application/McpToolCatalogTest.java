@@ -83,14 +83,14 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("감싼 지시문을 주고받는 두 도구의 설명은 감싼 표시와 안내문을 빼고 안쪽 글만 옮기라고 한다")
+    @DisplayName("감싼 지시문을 주고받는 두 도구의 설명은 감싼 표시와 안내문을 빼고 안쪽 글만 옮기라고 하고, 고치기는 바꾸지 않을 내용을 빠뜨리지 말라고 한다")
     void tellsToMoveOnlyInnerInstruction() {
         var declarations = new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")).declarations();
         assertThat(declarations).filteredOn(tool -> List.of(McpTaskTools.READ, McpTaskTools.UPDATE).contains(tool.name()))
             .hasSize(2)
             .allSatisfy(tool -> assertThat(tool.description()).contains("표시와 안내문은 빼고 안쪽 글만"));
         assertThat(declarations).filteredOn(tool -> McpTaskTools.UPDATE.equals(tool.name())).singleElement()
-            .satisfies(tool -> assertThat(tool.description()).contains("바꾸기 직전에 task_read 로 지금 지시문을 읽고"));
+            .satisfies(tool -> assertThat(tool.description()).contains("바꾸기 직전에 task_read 로 지금 지시문을 읽고", "바꾸지 않을 내용은 빠뜨리지 않는다"));
     }
 
 
