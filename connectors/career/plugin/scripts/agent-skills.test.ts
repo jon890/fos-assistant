@@ -401,7 +401,7 @@ test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고
     "이 조회는 개인 맞춤 추천의 `collect`·리포트 생성·정책 저장을 하지 않는다",
   );
   expect(skill).toContain(
-    "이미 개인 맞춤 추천을 시작한 실행에서 도구가 실패했을 때는 이 조회로 바꿔 성공으로 처리하지 않는다",
+    "개인 맞춤 추천이 실패해 이 조회로 이어 갈 때는 추천 리포트를 만든 것처럼 말하지 않는다",
   );
   expect(skill).toContain(
     "`web_search` 를 쓸 수 없으면 이미 아는 공개 채용 사이트나 사용자가 준 주소를 다른 읽기 도구(브라우저 등)로 열어 확인한다",
@@ -555,7 +555,7 @@ test("실행기가 실패하면 공고 추천, 읽을거리, 이력서 평가는
       .find((text) => text.includes("실행기 명령") && text.includes(notice));
     expect(line, name).toBeDefined();
     expect(skill, name).toMatch(
-      /(큐|후보풀)와 리포트를 직접 만들지 않는다|실행기의 결과를 직접 만들지 않는다/,
+      /(큐와 리포트|후보풀과 리포트|실행기의 결과)를 직접 만들지 않는다/,
     );
   }
   for (const name of agentSkillNames.filter(
