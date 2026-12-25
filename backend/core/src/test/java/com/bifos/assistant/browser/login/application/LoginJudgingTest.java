@@ -1634,4 +1634,25 @@ class LoginJudgingTest {
         assertThat(screen.read(180, 2)).containsOnly(LoginStep.CODE);
         assertThat(screen.calls).isGreaterThan(JudgeSlot.MAX_FAILURES);
     }
+
+
+    @Test
+    @DisplayName("로그인 입구 링크는 같은 등록 도메인의 다른 호스트로 가도 누르고, 다른 등록 도메인이거나 동의 낱말이 있으면 누르지 않는다")
+    void pressesEntranceWithinSite() {
+        String entrance = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+        Map<LoginScreenDigest.Element, Integer> presses = Map.of(
+            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "member.example.com", false, 0), 1,
+            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "login.other.net", false, 0), 0,
+            new LoginScreenDigest.Element(2, "button", "", "", "약관에 동의하고 로그인", "", "", "", -1, "", false, 0), 0);
+        presses.forEach((element, times) -> {
+            LoginScreens elements = JudgeDoubles.screens();
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/", "첫 화면", 5, List.of(),
+                List.of(element), List.of())));
+            doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
+
+            judging(elements, entrance).card(entry(false), "T1", form(), true);
+
+            verify(elements, times(times)).attempt(any(), any(), any(), any());
+        });
+    }
 }

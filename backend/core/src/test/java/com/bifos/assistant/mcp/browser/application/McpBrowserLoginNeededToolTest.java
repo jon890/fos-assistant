@@ -576,4 +576,25 @@ class McpBrowserLoginNeededToolTest {
         assertThat(text(tool.notify(caller, null, null))).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(text(tool.notify(caller, null, null))).contains("retry_exhausted");
     }
+
+
+    @Test
+    @DisplayName("로그인 화면이 아니고 입구도 고르지 못했으면 카드 대신 비서가 직접 입구를 눌러 들어간 뒤 다시 부르라고 답한다")
+    void notOpenedTellsAssistantToEnter() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.NOT_OPENED));
+
+        assertThat(text(tool.notify(caller, null, null))).contains("not_login_screen", "browser_page_click", "다시 부른다", "사용자에게 맡기지 않는다")
+            .doesNotContain("login_required");
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("서버가 입구를 누르고도 로그인 화면에 들어가지 못했으면 login_required 가 아니라 not_login_screen 이다")
+    void notEnteredIsNotLoginRequired() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.NOT_OPENED));
+
+        assertThat(text(tool.notify(caller, null, null))).contains("not_login_screen").doesNotContain("login_required");
+    }
 }

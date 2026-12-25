@@ -128,6 +128,22 @@ public record LoginJudgment(
     }
 
 
+    /**
+     * 로그인 칸이나 간편 로그인 단추, 다른 로그인 방법은 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 사람에게 넘기지 않고
+     * 서버가 누른다.
+     */
+    public boolean entrance() {
+        return login && stage == JudgeStage.CREDENTIALS && !blocked && username == null && password == null && code == null && captcha == null
+            && consent == null && providers.isEmpty() && ways.equals(JudgedWays.NONE) && flow.auto() != null;
+    }
+
+
+    /** 로그인 화면이 아닌데 로그인됐다는 근거도 없다. 비서가 로그인을 요청한 화면에서는 로그인 화면을 아직 열지 못했다는 뜻이다. */
+    public boolean unopened() {
+        return !login && !flow.done() && !flow.moving();
+    }
+
+
     /** 판단이 고른 단추 가운데 카드에 올리거나 누를 수 있는 단추다. 금지 쓰임은 뺀다. */
     public List<Button> pressable() {
         return buttons.stream().filter(button -> button.use() == null || !button.use().forbidden()).toList();

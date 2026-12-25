@@ -73,10 +73,10 @@ public class LoginPages {
 
 
     /** 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다. */
-    private record Seen(ScreenVerdict verdict, boolean siteBlocked) {
+    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance) {
 
         private static Seen of(ScreenVerdict verdict) {
-            return new Seen(verdict, false);
+            return new Seen(verdict, false, false);
         }
     }
 
@@ -224,7 +224,9 @@ public class LoginPages {
                     boolean siteBlocked = read.login() && read.blocked();
                     // 로그인했다는 답이면 오류 페이지로 읽지 않는다. 사이트가 로그인을 막은 화면도 오류 문구와 상관없이 카드로 넘긴다
                     boolean pageError = loginRequested && read.login() && !siteBlocked && !read.flow().done() && read.flow().pageError();
-                    seen = new Seen(pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN, siteBlocked);
+                    ScreenVerdict verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN
+                        : loginRequested && read.unopened() ? ScreenVerdict.NOT_OPENED : ScreenVerdict.NOT_LOGIN;
+                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance());
                     judged.put(key, new Remembered(seen, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (seen.verdict() != ScreenVerdict.PAGE_ERROR && digest.https() && readable(read)) {
@@ -256,6 +258,21 @@ public class LoginPages {
                 .filter(digest -> site == null || site.equals(LoginSites.site(digest.host()).orElse(digest.host())))
                 .filter(digest -> remembersBlocked(key(browserKey.userId(), tab, true, digest)) || remembersBlocked(key(browserKey.userId(), tab, false, digest)))
                 .isPresent();
+        } catch (RuntimeException ex) {
+            log.debug("login screen read failed cause={}", FailureCause.trace(ex));
+            return false;
+        }
+    }
+
+
+    /**
+     * 비서가 로그인을 요청해 판단한 그 탭의 지금 화면이 로그인 입구만 있는 화면이었는가. 저장한 로그인이 없어 다시 로그인이 화면을 판단하지 않은 때에 쓴다. 모델을
+     * 부르지 않는다. 판단한 적이 없거나, 화면이 그 뒤 바뀌었거나, 읽지 못하면 거짓이다.
+     */
+    public boolean entrance(BrowserKey browserKey, String tab) {
+        try {
+            return elements.digest(browserKey, tab, List.of()).map(digest -> judged.get(key(browserKey.userId(), tab, true, digest)))
+                .filter(known -> known.seen().entrance() && !known.at().isBefore(clock.instant().minus(JUDGED_FOR))).isPresent();
         } catch (RuntimeException ex) {
             log.debug("login screen read failed cause={}", FailureCause.trace(ex));
             return false;
