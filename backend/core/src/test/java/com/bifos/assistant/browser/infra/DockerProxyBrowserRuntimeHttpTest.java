@@ -95,7 +95,7 @@ class DockerProxyBrowserRuntimeHttpTest {
             Duration.ofSeconds(30),
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            null, null);
+            null, Duration.ofSeconds(10), 4, null);
     }
 
 

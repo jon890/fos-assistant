@@ -45,13 +45,13 @@ class SkillStoreTest {
 
 
     private static SkillStore storeAt(Path root) {
-        return new SkillStore(new SkillProperties(root.toString(), AGENT_ROOT + "/", 3, null), Clock.systemUTC());
+        return new SkillStore(new SkillProperties(root.toString(), AGENT_ROOT + "/", 3, 30), Clock.systemUTC());
     }
 
 
     private static PreviousSkillStore previousAt(Path root) {
         return new PreviousSkillStore(
-            new SkillProperties(root.toString(), AGENT_ROOT + "/", 3, null), Clock.systemUTC());
+            new SkillProperties(root.toString(), AGENT_ROOT + "/", 3, 30), Clock.systemUTC());
     }
 
 
@@ -374,7 +374,7 @@ class SkillStoreTest {
     void previousGivesBackBundleAndTimeAndLaterWinsAndSurvivesPrune(@TempDir Path root) {
         Instant firstAt = Instant.parse("2026-10-09T01:02:03.004Z");
         MutableClock clock = new MutableClock(firstAt);
-        SkillProperties properties = new SkillProperties(root.toString(), AGENT_ROOT, 3, null);
+        SkillProperties properties = new SkillProperties(root.toString(), AGENT_ROOT, 3, 30);
         SkillStore store = new SkillStore(properties, clock);
         PreviousSkillStore previous = new PreviousSkillStore(properties, clock);
         assertThat(previous.readPrevious(PROFILE, "weekly-plan")).isEmpty();

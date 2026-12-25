@@ -92,7 +92,7 @@ export function IdentityRows({
   );
 }
 
-/** 이름표가 있으면 이름 옆에 사이트를 함께 보인다. */
+/** 도메인과 다른 이름이 있으면 이름 옆에 사이트를 함께 보인다. 긴 이름과 도메인은 자르지 않고 줄을 바꾼다. */
 export function SiteName({
   site,
   siteName,
@@ -107,9 +107,13 @@ export function SiteName({
 }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="font-medium">{title ?? siteName}</span>
+      <span className="min-w-0 font-medium wrap-anywhere">
+        {title ?? siteName}
+      </span>
       {siteName !== site ? (
-        <span className="text-sm text-muted-foreground">{site}</span>
+        <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+          {site}
+        </span>
       ) : null}
       {children}
     </span>

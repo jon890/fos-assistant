@@ -226,7 +226,7 @@ class ProactiveCheckReportHistoryTest {
 
     private static FollowUpSnapshot followUp(String title, FollowUpStatus status) {
         return new FollowUpSnapshot(
-            UUID.randomUUID(), null, null, title, null, false, status, false, null, NOW, NOW, null, null, false, null);
+            UUID.randomUUID(), null, null, title, null, false, status, false, null, NOW, NOW, null, null, false, null, null);
     }
 
 

@@ -151,7 +151,7 @@ class HandoffDeferredSeatTest {
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
         when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> states.getOrDefault(call.<String>getArgument(1), HolderState.ACTIVE));
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         return new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class), LiveProperties.fixed(BrowserTurnProperties.class, properties),
             clock, mock(BrowserScreenLifecycle.class));
     }

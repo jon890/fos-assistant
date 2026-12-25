@@ -59,7 +59,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String WEB_INSTRUCTION = "먼저 browser_login_needed 를 위 주소와 함께 불러 로그인한다. 로그인되면 위 「읽을 것」 대로 읽어 보통 답으로 알린다. "
         + "읽기만 하고 이 사이트 밖으로 가지 않는다. 브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
     static final String FOLLOW_UP_HEADER = "[할 일에서 시작한 일]";
-    static final String FOLLOW_UP_INSTRUCTION = "사용자가 위 할 일의 「지금 하기」 를 눌러 보낸 메시지다. 이 메시지가 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 위 key 를 그대로 주어 "
+    static final String FOLLOW_UP_INSTRUCTION = "사용자가 위 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 를 눌러 보낸 메시지다. 이 메시지가 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 위 key 를 그대로 주어 "
         + "그 할 일을 끝낸다. 로그인이나 승인, 사용자의 선택이 남았거나 일을 마치지 못했으면 부르지 않고, 뒤에 이어서 마친 때 부른다.";
     /** 답이 도는 중에 시작한 할 일은 다른 글과 한 메시지로 합쳐진다. 마친 할 일만 끝내게 글마다 key 를 짝지어 준다. */
     static final String FOLLOW_UPS_INSTRUCTION = "여러 글이 한 메시지로 합쳐졌다. 위 줄마다 할 일의 key 와 사용자가 그 할 일의 「지금 하기」 를 눌러 보낸 글을 적었다. 글마다 따로 부탁한 일이다. "

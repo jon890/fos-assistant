@@ -74,7 +74,7 @@ class BrowserTurnsTest {
             return null;
         }).when(events).publishEvent(any(Object.class));
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
         turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
@@ -770,7 +770,7 @@ class BrowserTurnsTest {
             return HolderState.ACTIVE;
         });
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         BrowserTurns paused = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class),
             LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
         paused.request(USER, "subtask:1", null, true);

@@ -11,9 +11,5 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.memory.maintenance")
-public record MemoryMaintenanceProperties(@Min(1) Integer archiveIdleDays) {
-
-    public MemoryMaintenanceProperties {
-        archiveIdleDays = archiveIdleDays == null ? 90 : archiveIdleDays;
-    }
+public record MemoryMaintenanceProperties(@Min(1) int archiveIdleDays) {
 }

@@ -22,7 +22,6 @@ import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -67,9 +66,7 @@ class FollowUpProposalSaveFailureTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class),
             mock(ObjectProvider.class),
-            executionId -> Optional.empty(),
-            mock(FollowUpStartDetails.class),
-            mock(AppUserRepository.class));
+            mock(FollowUpStartDetails.class));
     }
 
 
@@ -81,7 +78,7 @@ class FollowUpProposalSaveFailureTest {
             .thenReturn(Optional.empty(), Optional.of(winner));
         when(repository.saveAndFlush(any())).thenThrow(new CannotAcquireLockException("deadlock"));
 
-        FollowUpProposalOutcome outcome = followUps.propose(DAD, 11L, 33L, TITLE, null, false);
+        FollowUpProposalOutcome outcome = followUps.propose(DAD, 11L, 33L, TITLE, null, false, null);
 
         assertThat(outcome).isEqualTo(FollowUpProposalOutcome.DUPLICATE);
     }
@@ -95,7 +92,7 @@ class FollowUpProposalSaveFailureTest {
             .thenReturn(Optional.empty());
         when(repository.saveAndFlush(any())).thenThrow(failure);
 
-        assertThatThrownBy(() -> followUps.propose(DAD, 11L, 33L, TITLE, null, false))
+        assertThatThrownBy(() -> followUps.propose(DAD, 11L, 33L, TITLE, null, false, null))
             .isSameAs(failure);
     }
 }

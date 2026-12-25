@@ -3,13 +3,14 @@ package com.bifos.assistant.subscription.application;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 차례에 다시 한다. 사용자 줄이 지워지며 칸도 사라지고, 데이터 key 도 정리가 지우므로 남은 백업의 암호문은 풀리지 않는다.
  */
 @Component
+@Order(70)
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 class ProviderCredentialUserPurge implements UserPurgeParticipant {

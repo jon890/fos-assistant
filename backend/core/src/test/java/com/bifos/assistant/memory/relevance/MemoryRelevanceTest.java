@@ -20,6 +20,8 @@ import com.bifos.assistant.memory.application.dto.RelevanceResult;
 import com.bifos.assistant.memory.application.dto.RelevanceScore;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
 import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
+import com.bifos.assistant.testsupport.ApplicationSettings;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -31,12 +33,12 @@ import org.mockito.Mockito;
 /** 가짜 벡터로 키워드 순위와 의미 순위를 RRF 로 합치는 계산을 확인한다. 실제 모델은 부르지 않는다. */
 class MemoryRelevanceTest {
 
-    private static final MemoryEmbeddingProperties EMBEDDING = new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, null, null, null, null);
+    private static final MemoryEmbeddingProperties EMBEDDING = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60));
     private static final float[] QUERY = {1f, 0f, 0f};
 
     private final List<MemoryEmbeddingVector> stored = new ArrayList<>();
     private final MemoryRelevance relevance = new MemoryRelevance(
-        new KeywordScorer(), MemoryRelevanceProperties.defaults(), new MemoryVectorCache(repository(), EMBEDDING, plainTexts()));
+        new KeywordScorer(), ApplicationSettings.of(MemoryRelevanceProperties.class), new MemoryVectorCache(repository(), EMBEDDING, plainTexts()));
 
 
     @Test
@@ -111,7 +113,7 @@ class MemoryRelevanceTest {
     @DisplayName("질문 임베딩은 항목과 같은 글자 수 상한에서 잘라 보낸다")
     void truncatesLongQuestionBeforeEmbedding() {
         List<String> sent = new ArrayList<>();
-        MemoryEmbeddingProperties small = new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, null, null, 10, null);
+        MemoryEmbeddingProperties small = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 10, Duration.ofSeconds(60));
         QueryEmbedder embedder = new QueryEmbedder(small, (inputs, timeout) -> {
             sent.addAll(inputs);
             return List.of(new float[] {1f});

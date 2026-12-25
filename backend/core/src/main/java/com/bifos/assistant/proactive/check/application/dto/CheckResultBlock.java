@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application.dto;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import java.util.List;
 
@@ -97,12 +98,12 @@ public record CheckResultBlock(
     }
 
     /**
-     * 모델이 낸 제안 항목 하나다. 서버는 소유와 크기만 검사하고 {@code detailJson} 의 구조를 보지 않는다.
+     * 모델이 낸 제안 항목 하나다. 빠진 칸과 길이는 저장하는 쪽이 {@link ProposalText#problem} 으로 본다.
      *
      * @param id 모델이 준 항목 식별자. 없으면 비어 있고 저장할 때 블록 안의 순번을 쓴다
-     * @param detailJson 모델이 낸 자유 JSON 을 글로 옮긴 것. 없으면 비어 있다
+     * @param text 카드에 보일 글과 시작 글. 빠진 칸은 빈 글이다
      */
-    public record Suggestion(String id, String title, String detailJson) {
+    public record Suggestion(String id, String title, ProposalText text) {
     }
 
     /** 결과 블록 v2에서 모델이 제안한 보고 글이다. 근거와 승인 항목은 Control Plane 이 채운다. */

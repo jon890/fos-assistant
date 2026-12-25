@@ -7,6 +7,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.CreateFollowUpRequest;
+import com.bifos.assistant.followup.presentation.FollowUpDtos.StartFollowUpRequest;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import com.bifos.assistant.shared.contract.common.FollowUpStartView;
@@ -118,10 +119,13 @@ public class FollowUpController {
     }
 
 
-    /** 저장한 시작 글로 기본 대화에서 일을 시작한다. 본문을 받지 않아 요청이 글을 정하지 못한다. */
+    /** 저장한 시작 글로 기본 대화에서 일을 시작한다. 요청은 무엇으로 보고 눌렀는지만 알리고 글을 정하지 못한다. */
     @PostMapping("/{id}/start")
-    public FollowUpStartView start(@PathVariable UUID id) {
-        return FollowUpDtos.from(starts.start(currentUser.require(), id));
+    public FollowUpStartView start(@PathVariable UUID id, @RequestBody StartFollowUpRequest request) {
+        if (request.proposal() == null) {
+            throw invalid("proposal is required");
+        }
+        return FollowUpDtos.from(starts.start(currentUser.require(), id, request.proposal()));
     }
 
 

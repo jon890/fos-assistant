@@ -48,7 +48,7 @@ class BrowserQueuedApprovalsTest {
     private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
     private final LiveProperties<BrowserTurnProperties> properties = LiveProperties.fixed(BrowserTurnProperties.class,
         new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3),
-            Duration.ofMinutes(10), Duration.ofSeconds(15)));
+            Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
     private BrowserTurns turns;
     private BrowserQueuedApprovals approvals;
     /** 승인 카드를 띄운 일의 열쇠다 */
