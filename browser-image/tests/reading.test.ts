@@ -229,6 +229,64 @@ test(
         ],
         [`<label>비밀번호<input value="123456"></label>`, undefined],
         [`<label>카드 보안코드 인증번호<input value="123"></label>`, undefined],
+        [
+          `<ol><li>앱에서 PC결제 선택</li><li>7자리 인증코드 입력 또는 QR코드 촬영<div><p>남은 시간 4분 52초</p><div><span>7자리 인증코드</span><div><input type=tel readonly value="1364319"></div></div></div></li><li>결제비밀번호 6자리 입력</li></ol>`,
+          "1364319",
+        ],
+        // 이름이 표나 묶음의 제목, 가까운 글에 있는 본인 정보와 비밀 값이다
+        ...[
+          "비밀번호",
+          "주민등록번호 앞 6자리",
+          "카드번호",
+          "휴대폰",
+          "생년월일",
+          "아이디",
+        ].flatMap((name) =>
+          ["", "readonly"].flatMap((state) => [
+            [
+              `<table><tr><th>${name}</th><td><input ${state} value="900101"><button>인증번호 받기</button></td></tr></table>`,
+              undefined,
+            ] as const,
+            [
+              `<dl><dt>${name}</dt><dd><div><input ${state} value="900101"><span>인증번호</span></div></dd></dl>`,
+              undefined,
+            ] as const,
+            [
+              `<div><span>${name}</span><div><input ${state} value="900101"><a href="#">인증번호 재발송</a></div></div>`,
+              undefined,
+            ] as const,
+          ]),
+        ),
+        ...[
+          "회원번호",
+          "고객번호",
+          "ID",
+          "PIN",
+          "계좌번호",
+          "핸드폰 번호",
+          "본인확인",
+        ].map(
+          (name) =>
+            [
+              `<div><label>${name} <input value="20231234"></label><button>인증번호 받기</button></div>`,
+              undefined,
+            ] as const,
+        ),
+        ...[
+          "인증번호 받을 핸드폰",
+          "인증번호 받을 ID",
+          "자동입력 방지 인증코드",
+        ].map(
+          (name) =>
+            [
+              `<label>${name} <input value="839201"></label>`,
+              undefined,
+            ] as const,
+        ),
+        [
+          `<div><p>인증번호를 보냈습니다</p><input readonly value="12345678"></div>`,
+          undefined,
+        ],
       ] as const) {
         await page.setContent(html);
         const field = (await read()).elements.find(

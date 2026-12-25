@@ -90,6 +90,12 @@ public record PageRead(
     }
 
 
+    /** 사이트가 앱에 넣으라고 띄운 코드나 인증번호가 화면에 보이는가. */
+    public boolean showsCode() {
+        return elements.stream().anyMatch(row -> row.containsKey(SHOWN_CODE));
+    }
+
+
     public boolean hasFieldValues() {
         return elements.stream().anyMatch(row -> row.containsKey("value"));
     }

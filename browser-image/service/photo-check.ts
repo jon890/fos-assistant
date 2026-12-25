@@ -76,6 +76,9 @@ export const photoSafe = (screenParts) => {
     return (
       parts.wasPassword(el) ||
       parts.secretField(el, name) ||
+      parts
+        .headings(el)
+        .some((each) => parts.secretName(each) && !parts.codeName(each)) ||
       RESIDENT.test(name) ||
       numbered(value) ||
       (/^\d{1,8}$/.test(value) && near(el))

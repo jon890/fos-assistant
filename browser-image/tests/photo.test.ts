@@ -116,6 +116,12 @@ test(
           "처음부터 글자로 보이는 비밀번호": [
             `<label>비밀번호 <input value="shown-1"></label>`,
           ],
+          "인증번호 받기 단추 옆의 주민등록번호 앞자리": [
+            `<table><tr><th>주민등록번호 앞 6자리</th><td><input value="900101"><button>인증번호 받기</button></td></tr></table>`,
+          ],
+          "인증번호 받기 단추 옆의 글자로 보이는 비밀번호": [
+            `<table><tr><th>비밀번호</th><td><input value="482913"><button>인증번호 받기</button></td></tr></table>`,
+          ],
           "카드 번호": [`<label>카드 번호 <input value="${CARD}"></label>`],
           "네 칸으로 나눈 카드 번호": [
             `<div><b>카드번호</b>${`<input size="4" value="4111">`.repeat(4)}</div>`,
