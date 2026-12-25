@@ -865,7 +865,7 @@ class BrowserTurnsTest {
 
         human.set(Optional.of(HumanCharge.NOBODY));
         states.put("turn:1", HolderState.IDLE);
-        seats.resuming(USER, "turn:1", 3L);
+        turns.holdForHandOver(USER, "turn:1", true);
         turns.refresh(USER);
 
         assertThat(turns.holder(USER)).as("받을 열쇠가 아직 없는 자리가 쥔 쪽이다").contains("turn:1");
@@ -886,7 +886,7 @@ class BrowserTurnsTest {
 
         human.set(Optional.of(HumanCharge.NOBODY));
         states.put("subtask:1", HolderState.IDLE);
-        seats.resuming(USER, "subtask:1", 3L);
+        turns.holdForHandOver(USER, "subtask:1", true);
         turns.refresh(USER);
 
         assertThat(turns.holder(USER)).contains("subtask:1");
@@ -908,7 +908,7 @@ class BrowserTurnsTest {
         turns.request(USER, "subtask:2", 8L, true);
         human.set(Optional.of(HumanCharge.NOBODY));
         states.put("turn:1", HolderState.IDLE);
-        seats.resuming(USER, "turn:1", 3L);
+        turns.holdForHandOver(USER, "turn:1", true);
         turns.refresh(USER);
         assertThat(turns.holder(USER)).contains("turn:1");
 
@@ -928,7 +928,7 @@ class BrowserTurnsTest {
         turns.refresh(USER);
         turns.request(USER, "subtask:2", 3L, true);
 
-        seats.resuming(USER, "subtask:1", 3L);
+        turns.holdForHandOver(USER, "subtask:1", true);
         states.put("subtask:1", HolderState.GONE);
         turns.refresh(USER);
         assertThat(turns.known(USER, "subtask:1")).isTrue();
@@ -948,7 +948,7 @@ class BrowserTurnsTest {
         human.set(Optional.of(card()));
         states.put("turn:1", HolderState.HANDED);
         turns.refresh(USER);
-        seats.resuming(USER, "turn:1", 3L);
+        turns.holdForHandOver(USER, "turn:1", true);
         turns.holdForHandOver(USER, "turn:1", false);
         states.put("turn:1", HolderState.GONE);
         states.put("turn:2", HolderState.PARKED);
@@ -993,21 +993,6 @@ class BrowserTurnsTest {
         assertThat(turns.request(USER, "subtask:2", 8L, true).reason()).isEqualTo(BrowserTurnReason.HELD);
         assertThat(turns.request(USER, "turn:9", 3L, false).granted()).isTrue();
 
-    }
-
-
-    @Test
-    @DisplayName("서버가 다시 떠 줄에 없는 일을 카드 마침이 이어 가면 맡아 둔 자리를 다시 만든다")
-    void resumingRecreatesSeat() {
-        human.set(Optional.of(card()));
-        turns.request(USER, "subtask:3", 8L, true);
-
-        seats.resuming(USER, "turn:9", 3L);
-        human.set(Optional.of(HumanCharge.NOBODY));
-        turns.refresh(USER);
-
-        assertThat(turns.holder(USER)).contains("turn:9");
-        assertThat(turns.request(USER, "turn:10", 3L, false)).isEqualTo(BrowserTurnAnswer.GRANTED);
     }
 
 

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -53,6 +54,7 @@ class HandoffLoginContinuationTest {
     private static final Long ORIGIN_ID = 5L;
 
     private final ConversationAccess access = mock(ConversationAccess.class);
+    private final ConversationEntry entry = mock(ConversationEntry.class);
     private final AgentService agents = mock(AgentService.class);
     private final TurnCancellation turns = mock(TurnCancellation.class);
     private final ChatService chat = mock(ChatService.class);
@@ -65,7 +67,7 @@ class HandoffLoginContinuationTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, agents, turns, chat, events, notices, tasks, intake, loginTurns);
+        access, entry, agents, turns, chat, events, notices, tasks, intake, loginTurns);
 
 
     @BeforeEach

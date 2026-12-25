@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.presentation;
 
+import java.util.UUID;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
@@ -7,6 +9,7 @@ import org.springframework.http.MediaType;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +26,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -255,6 +259,23 @@ class UserBrowserControllerTest {
     }
 
 
+    @Test
+    @DisplayName("카드의 화면을 열면 카드 종류와 상관없이 사람이 쓰기 시작했다고 먼저 남긴다")
+    void openingScreenMarksHumanActivity() throws Exception {
+        MockMvc mvc = mvc(true);
+        UUID handoffId = UUID.randomUUID();
+        when(cards.find(MEMBER.id(), handoffId)).thenReturn(Optional.of(BrowserKeys.browser(MEMBER.id())));
+        browsers.create(MEMBER.id());
+        browsers.start(MEMBER.id());
+
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString())).andExpect(status().isOk());
+
+        verify(owners).screenOpened(MEMBER.id());
+    }
+
+
+    private final BrowserOwnership owners = TestBrowserOwners.nobody();
+    private final BrowserScreenCards cards = mock(BrowserScreenCards.class);
     private UserBrowserService browsers;
 
 
@@ -281,8 +302,8 @@ class UserBrowserControllerTest {
                 control,
                 new SseShutdown(),
                 UserBrowserServiceTestFactory.revival(browsers, repository, runtime),
-                TestBrowserOwners.nobody(),
-                mock(BrowserScreenCards.class)),
+                owners,
+                cards),
             new UserBrowserAdminController(browsers, names, currentUser, control))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

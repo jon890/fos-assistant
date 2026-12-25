@@ -142,44 +142,28 @@ public class HandoffButtons {
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
     public HandoffCloseView closeByServer(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, false, null);
+        return closeOnScreen(user, card, null);
     }
 
 
     /** 서버가 로그인 마침을 이미 확인해 적어 둔 카드를 닫는다. {@link #closeByServer} 와 같고 화면을 다시 확인하지 않는다. */
     public HandoffCloseView closeConfirmed(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, false, LoginProof.CONFIRMED);
+        return closeOnScreen(user, card, LoginProof.CONFIRMED);
     }
 
 
-    /**
-     * 대화 번호 없이 카드 번호로 받은 마침이 그 카드를 닫는다. {@link #closeByServer} 과 같고, 결제 묶음의 카드는 명시한 마침이라 카드의 「다 했어요」 와 같은 길로 닫는다.
-     * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 서버가 닫을 때처럼 주문 내역만 읽는다.
-     */
-    public HandoffCloseView finishFromBand(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, true, null);
-    }
-
-
-    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish, LoginProof known) {
+    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, LoginProof known) {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        boolean movedOn = subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card);
-        if (PaymentBundleHandoffs.closedByBundle(card) && (!finish || movedOn)) {
+        if (PaymentBundleHandoffs.closedByBundle(card)) {
             return paymentView(paymentFlows.getObject().givenBack(card));
         }
-        if (movedOn) {
+        if (subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card)) {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, known);
-    }
-
-
-    /** 마친 읽기 전용 대화의 카드를 서버가 이어 가는 turn 으로 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 연다. */
-    public boolean continueAfterFinish(CurrentUser user, ConnectorAction card, String text) {
-        return loginContinuation.continueAfterFinish(user, card.conversationId(), card.originExecutionId(), text);
     }
 
 
@@ -274,7 +258,11 @@ public class HandoffButtons {
         if (closed == HandoffOutcome.STOPPED) {
             return HandoffCloseView.of(stopped(user, action, siteNames.shown(action)));
         }
-        return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
+        String siteReference = siteNames.reference(action);
+        if (loginContinuation.continueReadOnly(user, conversationId, action.originExecutionId(), need.doneFor(siteReference))) {
+            return HandoffCloseView.of(HandoffCloseResult.RESUMED);
+        }
+        return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteReference);
     }
 
 

@@ -2,6 +2,8 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -24,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import com.bifos.assistant.connector.browserlock.application.BrowserHandoffFinisher;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +71,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
     TransactionTemplate transactions;
 
     @Autowired
-    BrowserHandoffFinisher finisher;
+    HandoffButtons buttons;
 
 
     @AfterEach
@@ -133,7 +134,8 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "화면을 넘긴 하위 작업이 멈춘다");
 
         messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "다른 것도 물어볼게요", Instant.now()));
-        finisher.finish(new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role()), card);
+        buttons.view(new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role()), origin.conversationId(), card,
+            HandoffCloseOutcome.DONE);
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "카드를 마친 하위 작업이 이어 가 끝난다");
         assertThat(subtaskRuns(subtask).getLast().input()).as("메시지 없이 같은 하위 작업으로 이어 간다").doesNotContain("다른 것도 물어볼게요");

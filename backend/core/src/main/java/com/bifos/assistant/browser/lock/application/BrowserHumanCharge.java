@@ -40,7 +40,7 @@ public class BrowserHumanCharge {
     private final BrowserHumanStops stops;
     private final Clock clock;
     private final Map<Long, Judged> last = new ConcurrentHashMap<>();
-    /** 사람 차지 동안 원격 화면에 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
+    /** 사람이 원격 화면을 열었거나 사람 차지 동안 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
     private final Map<Long, Instant> humanInputs = new ConcurrentHashMap<>();
 
 
@@ -93,7 +93,7 @@ public class BrowserHumanCharge {
     }
 
 
-    /** 사람 차지 동안 원격 화면에 입력했다. */
+    /** 사람이 원격 화면을 열었거나 사람 차지 동안 입력했다. */
     public void humanInput(Long userId) {
         humanInputs.put(userId, clock.instant());
     }
@@ -117,8 +117,9 @@ public class BrowserHumanCharge {
     /** 한 번 읽어 마지막 판정으로 둔다. 읽는 사이 사람 차지가 적혀 사람이 없다는 답을 버렸으면 비어 있다. */
     private Optional<HumanCharge> readOnce(Long userId) {
         long seen = humanCount(last.get(userId));
+        Instant activeAt = humanInputs.get(userId);
         UserBrowser browser = browsers.findByUserId(userId).orElse(null);
-        HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser);
+        HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser, activeAt);
         AtomicBoolean started = new AtomicBoolean();
         AtomicBoolean stale = new AtomicBoolean();
         last.compute(userId, (id, before) -> {
@@ -131,7 +132,10 @@ public class BrowserHumanCharge {
                 stale.set(true);
                 return before;
             }
-            humanInputs.remove(id);
+            if (activeAt != null) {
+                // 읽는 사이 화면을 열거나 입력해 새로 적은 시각은 지우지 않는다
+                humanInputs.remove(id, activeAt);
+            }
             return new Judged(now, count);
         });
         if (started.get()) {
@@ -147,8 +151,7 @@ public class BrowserHumanCharge {
     }
 
 
-    private HumanCharge chargeOf(Long userId, UserBrowser browser) {
-        Instant activeAt = humanInputs.get(userId);
+    private HumanCharge chargeOf(Long userId, UserBrowser browser, Instant activeAt) {
         boolean human = browser.screenSince() != null && cards.holding(userId, browser.screenSince(), activeAt);
         return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), activeAt);
     }

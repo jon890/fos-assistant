@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.nextturn.application.port.HeldContinuations;
@@ -42,6 +43,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private static final String RESUME_FAILED = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
 
     private final ConversationAccess access;
+    private final ConversationEntry entry;
     private final AgentService agents;
     private final TurnCancellation turns;
     private final ChatService chat;
@@ -60,7 +62,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
 
 
     HandoffLoginContinuation(
-        ConversationAccess access,
+        ConversationAccess access, ConversationEntry entry,
         AgentService agents,
         TurnCancellation turns,
         ChatService chat,
@@ -70,6 +72,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         DeployIntake intake,
         HandoffLoginTurns loginTurns) {
         this.access = access;
+        this.entry = entry;
         this.agents = agents;
         this.turns = turns;
         this.chat = chat;
@@ -134,14 +137,16 @@ public class HandoffLoginContinuation implements HeldContinuations {
 
 
     /**
-     * 마친 읽기 전용 대화(예약 작업, 먼저 살펴보기, 보관함)의 카드를 이어 가는 turn 으로 이어 간다(browser-lock 설계의 「카드를 마친 뒤 이어 가기」).
-     * 카드는 이미 닫혔다. 그 대화에 도는 turn 이 있으면 닫힐 때 다시 열어 본다.
+     * 사람이 글을 쓸 수 없는 대화(예약 작업, 먼저 살펴보기, 보관함)의 마친 카드를 서버가 이어 간다. 화면은 그 대화에 이어 가는 글을 보낼 수 없다. 카드는 이미
+     * 닫혔다. 그 대화에 도는 turn 이 있으면 닫힐 때 연다.
      *
-     * @return 이어 가는 turn 을 열었거나 미뤘으면 참
+     * @return 서버가 이어 가면 참. 사람이 쓸 수 있는 대화면 거짓이고 화면이 글을 보낸다
      */
-    boolean continueAfterFinish(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
-        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
-        });
+    boolean continueReadOnly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
+        if (entry.writable(user, access.requireOwn(user, conversationId))) {
+            return false;
+        }
+        return continueQuietly(user, conversationId, originExecutionId, text);
     }
 
 

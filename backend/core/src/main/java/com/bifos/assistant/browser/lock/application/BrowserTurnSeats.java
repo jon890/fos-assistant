@@ -18,26 +18,6 @@ public class BrowserTurnSeats {
     private final BrowserTurns turns;
 
 
-    /**
-     * 사람이 그 일의 카드를 마쳐 이어 간다. 그 열쇠를 이어 가는 중으로 표시하고, 줄에 없으면(서버가 다시 떴다) 맡아 둔 자리를 다시 만든다(설계의 「카드를 마친 뒤
-     * 이어 가기」 3번).
-     */
-    public void resuming(Long userId, String key, Long conversationId) {
-        turns.change(userId, line -> {
-            if (line.passing) {
-                return null;
-            }
-            line.touch(key);
-            line.remember(key, conversationId);
-            if (!line.inLine(key)) {
-                line.reserved.put(key, BrowserSeatCause.HANDED);
-            }
-            line.resuming.put(key, turns.now());
-            return null;
-        });
-    }
-
-
     /** 그 열쇠가 승인 카드를 띄워 브라우저를 넘겼다. 쥔 쪽이면 놓고 다음에 차례를 준다(스펙 DECISION22). */
     public void release(Long userId, String key) {
         turns.change(userId, line -> {

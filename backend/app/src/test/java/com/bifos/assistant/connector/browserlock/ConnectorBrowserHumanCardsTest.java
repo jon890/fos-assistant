@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.browserlock;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -58,6 +60,9 @@ class ConnectorBrowserHumanCardsTest {
 
     @Autowired
     BrowserScreenCards screens;
+
+    @Autowired
+    BrowserOwnership owners;
 
     @Autowired
     BrowserLogins logins;
@@ -145,6 +150,26 @@ class ConnectorBrowserHumanCardsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"LOGIN", "SIMPLE_AUTH"})
+    @DisplayName("뜬 지 10분이 지난 로그인과 간편인증 카드도 화면을 열면 사람이 입력할 수 있고, 그 뒤 10분 동안 아무것도 하지 않으면 다시 놓는다")
+    void openingScreenOfOldCardAcceptsInput(String need) {
+        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "d".repeat(64), Timestamp.from(STARTED), Timestamp.from(STARTED),
+            Timestamp.from(STARTED), Timestamp.from(STARTED));
+        card(need, NOW.minus(Duration.ofMinutes(11)), null);
+        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
+
+        owners.screenOpened(owner.id());
+
+        assertThat(owners.owner(owner.id())).as("화면을 열면 바로 입력을 받는다").isEqualTo(BrowserOwner.HUMAN);
+        clock.set(NOW.plus(Duration.ofMinutes(9)));
+        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.HUMAN);
+        clock.set(NOW.plus(Duration.ofMinutes(11)));
+        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
+    }
+
+
     @Test
     @DisplayName("서버에 진행 기록이 없는 오래된 로그인 카드를 조회해도 브라우저 차례를 막지 않는다")
     void viewingOldLoginDoesNotHold() {
@@ -179,6 +204,7 @@ class ConnectorBrowserHumanCardsTest {
     void cleanup() {
         jdbc.update("DELETE FROM connector_action WHERE connector_id = 'human-cards'");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email LIKE 'human-cards%@example.com')");
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
         jdbc.update("DELETE FROM app_user WHERE email LIKE 'human-cards%@example.com'");
     }

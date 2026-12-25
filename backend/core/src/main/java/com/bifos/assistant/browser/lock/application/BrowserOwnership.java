@@ -127,6 +127,13 @@ public class BrowserOwnership {
     }
 
 
+    /** 사람이 카드에서 원격 화면을 열었다. 카드 종류와 상관없이 이때부터 10분을 다시 세고 주인을 다시 읽어, 뜬 지 오래된 카드의 화면에도 입력이 들어가게 한다. */
+    public void screenOpened(Long userId) {
+        charge.humanInput(userId);
+        charge.refresh(userId);
+    }
+
+
     @EventListener
     public void onOwnerChanged(BrowserOwnerChanged event) {
         charge.refresh(event.userId());

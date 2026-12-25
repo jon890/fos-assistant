@@ -94,7 +94,9 @@ public class UserBrowserController {
         requireEnabled();
         Long owner = browserOf(userId, handoffId).userId();
         BrowserScreenStream stream = new BrowserScreenStream();
-        browsers.openScreen(owner, handoffId, revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint(), stream);
+        var endpoint = revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint();
+        owners.screenOpened(owner);
+        browsers.openScreen(owner, handoffId, endpoint, stream);
         return sseShutdown.register(stream.emitter());
     }
 

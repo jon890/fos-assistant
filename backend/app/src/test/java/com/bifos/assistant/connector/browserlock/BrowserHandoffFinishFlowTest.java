@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.browserlock;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -16,7 +15,6 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.browserlock.application.BrowserHandoffFinisher;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -24,8 +22,6 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
@@ -88,9 +84,6 @@ class BrowserHandoffFinishFlowTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    BrowserHandoffFinisher finisher;
-
-    @Autowired
     BrowserTurnRequests turnRequests;
 
     private AppUser owner;
@@ -139,7 +132,7 @@ class BrowserHandoffFinishFlowTest {
 
 
     @Test
-    @DisplayName("읽기 전용 대화의 멈춘 답은 카드를 마치면 대기 메시지를 넣지 않고 이어 가는 turn 으로 정해 둔 글을 넣는다")
+    @DisplayName("사람이 글을 쓸 수 없는 예약 작업 대화의 멈춘 답은 카드를 마치면 대기 메시지를 넣지 않고 이어 가는 turn 으로 정해 둔 글을 넣는다")
     void readOnlyConversationContinuesByTurn() {
         Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution stopped = executions.save(AgentExecution.builder()
@@ -153,8 +146,9 @@ class BrowserHandoffFinishFlowTest {
             .build());
         UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)), stopped, readOnly);
 
-        finisher.finish(user(), card);
+        HandoffCloseResult result = buttons.close(user(), readOnly.id(), card, HandoffCloseOutcome.DONE);
 
+        assertThat(result).as("화면이 글을 보내지 않게 서버가 이어 간다고 답한다").isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(outcomeOf(card)).isEqualTo("DONE");
         assertThat(PendingQueueFixtures.rows(pending, readOnly.id())).isEmpty();
         Instant until = Instant.now().plusSeconds(5);
@@ -168,48 +162,17 @@ class BrowserHandoffFinishFlowTest {
 
 
     @Test
-    @DisplayName("서버의 카드 마침은 그 카드 하나만 닫고 그 카드의 글을 서버가 넣으며, 다른 대화의 결제 카드는 그대로 남는다")
+    @DisplayName("카드를 마치면 그 카드 하나만 닫고 다른 대화의 결제 카드는 그대로 남는다")
     void finishClosesOnlyThatCard() {
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         UUID other = card("PAYMENT", now.minus(Duration.ofMinutes(3)), origin, elsewhere);
         UUID shown = card("PAYMENT", now.minus(Duration.ofMinutes(2)));
 
-        HandoffCloseView view = finisher.finish(user(), shown);
+        HandoffCloseView view = buttons.view(user(), conversation.id(), shown, HandoffCloseOutcome.DONE);
 
         assertThat(view.result()).isEqualTo(HandoffCloseResult.CONTINUE);
         assertThat(outcomeOf(shown)).isEqualTo("DONE");
         assertThat(outcomeOf(other)).isNull();
-        assertThat(sent()).filteredOn(text -> text.contains("결제를 마쳤어요")).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("서버의 카드 마침은 화면에서 열 수 없는 점검 자리 대화의 카드도 대화 번호 없이 마친다")
-    void finishClosesCardOfUnopenableConversation() {
-        Conversation check = conversations.save(Conversation.startedForCheckRun(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
-        UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(2)), origin, check);
-
-        finisher.finish(user(), card);
-
-        assertThat(outcomeOf(card)).isEqualTo("DONE");
-    }
-
-
-    @Test
-    @DisplayName("서버의 카드 마침은 남의 카드와 이미 닫힌 카드를 없는 카드와 같은 응답으로 거절한다")
-    void finishRefusesOthersAndClosedCards() {
-        UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(2)));
-        CurrentUser stranger = new CurrentUser(owner.id() + 100_000, "stranger@example.com", "남", 1L, UserRole.MEMBER);
-
-        assertThatThrownBy(() -> finisher.finish(stranger, card))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
-        assertThat(outcomeOf(card)).isNull();
-
-        finisher.finish(user(), card);
-        assertThatThrownBy(() -> finisher.finish(user(), card))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
-        assertThatThrownBy(() -> finisher.finish(user(), UUID.randomUUID()))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
     }
 
 
@@ -223,7 +186,7 @@ class BrowserHandoffFinishFlowTest {
         owners.refreshed(owner.id());
         assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.HANDED);
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
-        finisher.finish(user(), card);
+        buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
 
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());

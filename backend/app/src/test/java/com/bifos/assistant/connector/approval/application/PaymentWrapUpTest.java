@@ -595,31 +595,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     }
 
 
-    @Test
-    @DisplayName("인증 카드 뒤에 새 글을 보냈으면 브라우저 띠의 다 했어요도 확정 단추를 누르지 않고 내역만 읽는다")
-    void bandFinishAfterNewMessageNeverConfirms() throws Exception {
-        var waiting = readyToConfirm();
-        sayAfter(waiting);
-
-        assertThat(handoffButtons.finishFromBand(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
-
-        assertOnlyLooksUp(waiting);
-    }
-
-
-    @Test
-    @DisplayName("새 글이 없으면 브라우저 띠의 다 했어요는 카드의 다 했어요처럼 확정 단추를 한 번 누른다")
-    void bandFinishConfirmsLikeCard() throws Exception {
-        var waiting = readyToConfirm();
-        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.finishFromBand(user, reload(waiting));
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("직접 결제하던 주문서에서 다 했어요 를 누르면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")

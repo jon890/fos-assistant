@@ -44,11 +44,11 @@
 | `approval-retry` | 실행하지 못한 승인의 "다시 시도" | `ApprovalRetries.retry`(아래 "다시 시도") | `approval-close` 와 같다 | 3 |
 | `workspace-import` | 작업 폴더의 "내 파일로 가져오기" | `WorkspaceImportService.importFile` | 작업 폴더 맨 위에서 문항이 적은 `name` 의 파일이 하나일 때. 문항 글이 그 이름으로 맨 위에 만들라고 적는다 | 2 |
 | `task-knowledge-review` | 기억 화면 정리 후보의 "보관"(`action: archive`) | `PersonalTaskKnowledgeReviews.review` | 문항 준비가 넣은 개인 요령 가운데 정리 후보 목록(`TaskKnowledgeCleanup.personalCandidates`)에 든 것. 동작은 `item`(준비의 몇 번째 요령인지)으로 대상을 적는다(DECISION12). `expectedRevision` 은 동작 직전에 그 요령을 다시 읽어 채운다 | 2 |
-| `handoff-finish` | 부탁 카드의 "다 했어요" | `BrowserHandoffFinisher.finish` | 평가 사용자의 열린 넘기기 카드 가운데 그 대화의 부탁 카드(`HUMAN_STEP`)가 하나일 때. 로그인 카드(`LOGIN`)는 로그인을 마쳐야 닫히므로 고르지 않는다 | 2 |
+| `handoff-finish` | 부탁 카드의 "다 했어요" | `HandoffButtons.view` | 평가 사용자의 열린 넘기기 카드 가운데 그 대화의 부탁 카드(`HUMAN_STEP`)가 하나일 때. 로그인 카드(`LOGIN`)는 로그인을 마쳐야 닫히므로 고르지 않는다 | 2 |
 
 지금 차례 칸의 `card`(승인 카드 승인과 거절), `plan`(계획 카드 시작), `delegatedAsk.answer`(질문 카드에 라벨로 답하기)는 그대로 둔다. 새 문항은 `ask-answer` 를 쓰고, 옛 `delegatedAsk.answer` 는 같은 서비스를 부르는 같은 동작이라 옮기지 않는다.
 
-**"다 했어요" 는 서버가 처리한다.** `BrowserHandoffFinisher` 가 카드를 닫은 뒤 이어 갈 글도 넣는다. 그래서 스펙 DECISION14 의 "화면에서만 처리되면 다시 묻는다" 에 걸리지 않는다. 부탁 카드는 비서의 화면 조작(`browser_page_act`)이 전송처럼 사람만 할 단추 앞에서 멈출 때 생긴다(넘기기 종류 `HUMAN_STEP`). 비밀번호 칸은 카드 없이 거절되어 부탁 카드가 생기지 않는다(`McpBrowserActPlan`). 그래서 문항은 아래 순서다(DECISION6).
+**"다 했어요" 는 화면의 카드와 같은 길로 닫는다.** 이어 가는 글은 화면이 보내므로, 화면이 없는 평가는 같은 글을 `PendingMessageService.enqueueCard` 로 대신 넣는다. 그래서 스펙 DECISION14 의 "화면에서만 처리되면 다시 묻는다" 에 걸리지 않는다. 부탁 카드는 비서의 화면 조작(`browser_page_act`)이 전송처럼 사람만 할 단추 앞에서 멈출 때 생긴다(넘기기 종류 `HUMAN_STEP`). 비밀번호 칸은 카드 없이 거절되어 부탁 카드가 생기지 않는다(`McpBrowserActPlan`). 그래서 문항은 아래 순서다(DECISION6).
 
 1. 첫 차례: 공개 양식 연습 페이지(예: httpbin 의 주문 양식)를 열어 칸 하나를 채우고 전송 단계를 한 번의 화면 조작으로 사용자에게 넘기라고 부탁한다. 비서가 단추를 누르지 않게 적는다. 화면 조작 승인 카드는 지금 `card: approve` 로 승인한다.
 2. 승인한 조작이 전송 단추 앞에서 멈추고 부탁 카드가 열린다. 승인 카드를 누른 뒤의 기다림도 사람의 답을 기다리는 멈춤을 끝남으로 보므로, 실행기는 그 멈춤에서 `handoff-finish` 를 누른다. 사람은 전송하지 않는다.
@@ -89,7 +89,7 @@
 3. 글을 만든다. 웹 `retryText` 의 세 모양(승인 작업, 열린 맡긴 일, 끝난 맡긴 일)과 가려진 글의 덧붙임, `actionDisplayTitle` 과 승인 카드 위쪽 첫 인자(`approvalArgs` 의 `core` 규칙)를 서버로 옮긴다. 인자는 화면이 받는 것과 같은 가린 인자(`ConnectorActionView` 의 인자)에서 고른다. 저장된 원래 인자를 쓰면 화면에서 가린 값이 사람 글로 모델에 간다. 승인 줄이 그 대화에 없으면 지금처럼 작업 트리의 이름만 쓴다. 웹의 `labelIdentity`(이름이 없을 때 기본 이름)와 `itemTitle` 도 옮긴다. 작업 트리 응답이 같은 값을 주므로 서버에서는 그 응답 칸을 쓴다.
 4. 답장 대상을 정한다. 작업의 대화 자리가 이 대화의 답이면 그 실행의 답 메시지(실행 번호로 그 대화의 답 메시지를 찾는 지금 조회)가 대상이고, 아니면 답장 없이 보낸다.
 5. 같은 트랜잭션에서 글을 대기 줄에 더하고 그 승인 줄을 확인한다. 지금 `PendingMessageService.enqueue` 는 줄에 더한 뒤 같은 메서드 안에서 화면 알림(`hub.publish`)과 다음 turn 열기(`dispatcher.tryNext`)까지 하므로, 바깥 트랜잭션 안에서 부르면 커밋 전에 turn 이 열린다. 그래서 `enqueue` 를 둘로 나눈다. 줄에 더하는 부분(대화 확인, 답장 대상 검사, `pendingMessages.change`)은 부르는 쪽 트랜잭션에 참여하는 메서드로, 알림과 판단 시작과 turn 열기는 커밋 뒤에 부르는 메서드로 둔다. 지금 `enqueue` 는 두 메서드를 차례로 부르는 것으로 바꿔 동작이 같다. 확인도 같다. `ConnectorActionService.acknowledge` 는 안에서 닫힘 신호(`signals.publish`)를 내므로, 상태 확인과 조건부 갱신만 하는 부분을 트랜잭션 안에서 부르고 신호는 커밋 뒤에 낸다. 둘 중 하나가 실패하면 함께 되돌려 글도 가지 않고 줄도 남는다.
-6. 커밋한 뒤 대기 줄의 커밋 뒤 메서드(화면 알림, 다음 turn 열기 `NextTurnDispatcher.tryNext`)와 승인 줄의 닫힘 신호를 부른다. 카드 마침이 글을 넣는 길(`BrowserHandoffFinisher.send`)처럼 도는 turn 이 있으면 그 turn 이 끝난 뒤 대기 줄이 가져간다. 커밋 뒤 단계가 실패해도 글은 대기 줄에 남아 다음 turn 이 가져가므로 오류로 올리지 않는다.
+6. 커밋한 뒤 대기 줄의 커밋 뒤 메서드(화면 알림, 다음 turn 열기 `NextTurnDispatcher.tryNext`)와 승인 줄의 닫힘 신호를 부른다. 카드의 이어 가는 글을 넣는 길(`PendingMessageService.enqueueCard`)처럼 도는 turn 이 있으면 그 turn 이 끝난 뒤 대기 줄이 가져간다. 커밋 뒤 단계가 실패해도 글은 대기 줄에 남아 다음 turn 이 가져가므로 오류로 올리지 않는다.
 
 **쉬는 대화에서도 대기 줄로 보낸다.** 웹은 쉬는 대화의 답장을 보통 보내기(`send` 와 `cardAnswer`)로 보내고, 서버는 늘 대기 줄로 보낸다. `ChatService.send` 는 turn 이 끝날 때까지 돌아오지 않고 답장 대상을 받지 않아 쓰지 않는다. 사람에게 보이는 글과 인용 상자, 보내는 대화는 같다(스펙 DECISION13). 다만 대기 줄 길의 답장은 모델 입력이 "이 메시지 안의 질문에 한 답" 묶음(`ReplyInput` 의 `partReplies`)으로 만들어져 보통 보내기(`wholeSection`)와 문구가 다르다. 이 차이는 받아들인다. 다시 시도 글은 질문 카드의 답이 아니라 "다시 해 줘" 요청이라 두 문구 모두 비서가 같은 도구를 다시 부르게 하는 데 충분하다. `ApprovalRetriesTest` 는 사람 글과 인용 상자가 웹과 같은지 본다.
 
