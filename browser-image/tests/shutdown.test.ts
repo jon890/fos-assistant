@@ -56,12 +56,13 @@ async function vacant(port: number): Promise<boolean> {
  * 시작 스크립트에 줄 기준 포트다. Chromium 은 다음 포트, 서비스는 그 다음 포트에서 받는다.
  * 커널이 연결의 출발 포트로 나눠 주는 범위보다 아래에서 고른다. 범위 안이면 뜨기를 기다리며 되풀이하는 접속이 그 포트를
  * 출발 포트로 받아 자기 자신에게 붙을 수 있다. 그러면 Chromium 은 CDP 포트를 열지 못하고도 끝나지 않는다.
+ * 아래 끝은 Node 의 fetch 가 접속을 거부하는 포트(가장 큰 것이 10080) 위로 둔다.
  */
 async function basePort(): Promise<number> {
   const range = readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8");
   const lowest = Number(range.trim().split(/\s+/)[0]);
   for (;;) {
-    const port = randomInt(1024, lowest - 2);
+    const port = randomInt(10080, lowest - 2);
     if ((await vacant(port + 1)) && (await vacant(port + 2))) return port;
   }
 }
