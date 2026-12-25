@@ -2,7 +2,6 @@ package com.bifos.assistant.task.config;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -14,7 +13,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task.briefing-web")
-public record BriefingWebProperties(@DefaultValue("5m") Duration readLimit, @DefaultValue("20s") Duration capacityWait) {
+public record BriefingWebProperties(Duration readLimit, Duration capacityWait) {
 
     /** 상한이 0 이하면 웹 서비스를 하나도 읽지 못하는데 기동은 성공해 알아채지 못하므로 기동을 멈춘다. */
     public BriefingWebProperties {

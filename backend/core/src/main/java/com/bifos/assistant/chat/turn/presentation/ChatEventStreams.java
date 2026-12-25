@@ -32,7 +32,7 @@ public class ChatEventStreams {
 
 
     @Autowired
-    public ChatEventStreams(@Value("${assistant.chat.stream-heartbeat:20s}") Duration heartbeat, SseShutdown shutdown) {
+    public ChatEventStreams(@Value("${assistant.chat.stream-heartbeat}") Duration heartbeat, SseShutdown shutdown) {
         this.heartbeat = heartbeat;
         this.shutdown = shutdown;
     }
