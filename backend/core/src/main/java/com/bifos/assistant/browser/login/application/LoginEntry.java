@@ -42,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
@@ -121,6 +122,8 @@ final class LoginEntry {
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
      */
     BooleanSupplier taken = () -> false;
+    /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
+    Supplier<Optional<Instant>> screenInput;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
@@ -446,6 +449,7 @@ final class LoginEntry {
             provider.screenUsed = true;
         }
         firstWaiting = false;
+        refuseReturned();
         valuesDoubted |= !accepted();
     }
 
@@ -676,9 +680,20 @@ final class LoginEntry {
     }
 
 
-    /** 새로 낸 값 없이 로그인이 끝났거나 계정 단계를 지났다. 글 없이 돌아온 줄 알았던 값은 응답이 느렸을 뿐 통과한 값이다. */
+    /**
+     * 새로 낸 값 없이 로그인이 끝났거나 계정 단계를 지났다. 글 없이 돌아온 줄 알았던 값은 응답이 느렸을 뿐 통과한 값이다. 값을 낸 뒤 사람이 어느 원격 화면에든 입력했으면
+     * 그 입력으로 끝났을 수 있어 틀린 값으로 확정한다.
+     */
     private void passReturned() {
-        answerReturned(ReceivedLogin.State.SUBMITTED);
+        if (awaitsAnswer()) {
+            answerReturned(typedSince(current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
+        }
+    }
+
+
+    /** 그때나 그 뒤에 사람이 원격 화면에 입력했는가. 시각을 알 수 없으면 참이다. */
+    private boolean typedSince(Instant at) {
+        return screenInput == null || at == null || screenInput.get().filter(input -> !input.isBefore(at)).isPresent();
     }
 
 

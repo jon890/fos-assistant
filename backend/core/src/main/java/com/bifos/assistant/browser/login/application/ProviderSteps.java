@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -158,11 +159,13 @@ public class ProviderSteps {
             if (!watch.ready() || entry.taken.getAsBoolean()) {
                 return Optional.empty();
             }
+            Optional<Instant> inputBefore = screenInput(entry.userId);
             entry.pressed();
             if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
             entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
+            entry.provider.inputBefore = inputBefore;
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -240,11 +243,20 @@ public class ProviderSteps {
     }
 
 
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 이 카드의 "화면 열기" 가 아닌 다른 화면의 입력도 든다. */
+    Optional<Instant> screenInput(Long userId) {
+        return owners.lastHumanInput(userId);
+    }
+
+
     /**
-     * 사람이 카드의 "화면 열기" 가 아니라 "직접 할게요" 로 브라우저를 가져갔는지 본다. 가져갔으면 간편 로그인은 원격 화면을 쓴 것과 같이 적어, 브라우저를 돌려준 뒤에도 사람이
-     * 진행한 화면을 새로 열지 않는다. 글 없이 돌아온 채 결과를 모르던 값은, 사람이 다른 값으로 마쳐도 확인된 값으로 저장하지 않게 틀린 값으로 확정한다.
+     * 사람이 카드의 "화면 열기" 가 아니라 다른 화면이나 "직접 할게요" 로 브라우저를 쓰는지 본다. 간편 로그인 단추를 누른 뒤 원격 화면에 입력했거나 브라우저를 가져갔으면 이
+     * 카드에서 원격 화면을 연 것과 같이 적어, 브라우저를 돌려준 뒤에도 사람이 진행한 화면을 새로 열지 않는다. 글 없이 돌아온 채 결과를 모르던 값은, 사람이 다른 값으로 마쳐도 확인된 값으로 저장하지 않게 틀린 값으로 확정한다.
      */
     private void noteTaken(LoginEntry entry) {
+        if (entry.provider != null && !entry.provider.inputBefore.equals(screenInput(entry.userId))) {
+            entry.provider.screenUsed = true;
+        }
         boolean opensLater = entry.provider != null && !entry.provider.screenUsed;
         if (!opensLater && !entry.awaitsAnswer() || !owners.taken(entry.userId)) {
             return;

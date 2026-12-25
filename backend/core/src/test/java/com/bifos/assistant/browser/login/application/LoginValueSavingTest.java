@@ -105,6 +105,8 @@ class LoginValueSavingTest {
     private final LoginValueSaving saving = new LoginValueSaving(saved, rules);
     private LoginCards cards;
     private BrowserLogins logins;
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. */
+    private Optional<Instant> screenInput = Optional.empty();
 
 
     @BeforeEach
@@ -114,6 +116,7 @@ class LoginValueSavingTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.screenInput(OWNER)).thenAnswer(call -> screenInput);
         when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards, steps, clock);
         when(saved.available()).thenReturn(true);
@@ -151,6 +154,7 @@ class LoginValueSavingTest {
     /** 아이디와 비밀번호를 받아 넣은 진행 기록이다. */
     private LoginEntry entry(ValueSaving answer) {
         LoginEntry entry = new LoginEntry(BROWSER, NOW);
+        entry.screenInput = () -> screenInput;
         entry.site = SITE;
         entry.tab = tab;
         entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "test-secret", NOW));
@@ -927,6 +931,80 @@ class LoginValueSavingTest {
         verify(turns).confirmed(key, OWNER);
         assertThat(displays.decorate(OWNER, key, done).valueSaving()).isEqualTo(financial
             ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"-1, true", "0, false", "5, false", ", true"})
+    @DisplayName("글 없이 돌아온 값을 낸 뒤 사람이 원격 화면에 입력하고 로그인이 끝나면 그 값을 저장하지 않고, 입력이 없거나 값을 내기 전이면 저장한다")
+    void screenInputAfterReturnedValues(Integer secondsAfter, boolean stores) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        screenInput = Optional.ofNullable(secondsAfter).map(NOW::plusSeconds);
+
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("원격 화면의 입력 시각을 알 수 없으면 글 없이 돌아온 값을 저장하지 않는다")
+    void unknownScreenInputIsNotSaved() {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        entry.screenInput = null;
+
+        logins.finish(entry);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 사이트의 값이 글 없이 돌아온 뒤 사람이 원격 화면에 입력해 원래 사이트로 돌아오면 그 값을 저장하지 않고, 입력이 없었으면 저장한다")
+    void screenInputBeforeAccountReturn(boolean typed) {
+        when(saved.savesFor(OWNER, ACCOUNT)).thenReturn(true);
+        LoginEntry entry = accountPassed();
+        entry.provider.wipeValues();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "b", NOW));
+        entry.returnedInPlace();
+        screenInput = typed ? Optional.of(NOW.plusSeconds(5)) : Optional.empty();
+
+        entry.providerReturned(tab, LoginForm.Progress.FRESH);
+        cards.save(entry);
+
+        verify(saved, times(typed ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("한 계정 사이트의 값이 글 없이 돌아온 채 화면 열기로 다른 계정 사이트에 로그인하면 뒤 사이트의 값만 저장하고, 앞 값이 통과했으면 둘 다 저장한다")
+    void screenOpenedOnOtherAccountSite(boolean returned) {
+        String other = "example-sso.com";
+        String otherHost = "login.example-sso.com";
+        when(saved.savesFor(OWNER, ACCOUNT)).thenReturn(true);
+        when(saved.savesFor(OWNER, other)).thenReturn(true);
+        LoginEntry entry = accountPassed();
+        entry.saving.allow(other);
+        entry.provider.wipeValues();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "b", NOW));
+        if (returned) {
+            entry.returnedInPlace();
+        }
+        entry.screenOpened();
+        entry.provider.row(other);
+        entry.provider.accountSite = other;
+        entry.provider.account = new LoginTab("ACCOUNT2", otherHost, () -> {
+        }, null);
+        entry.capture(new LoginValues(Map.of("username", bytes("c"), "password", bytes("d"))), NOW.plusSeconds(9), other, otherHost);
+
+        entry.providerReturned(tab, LoginForm.Progress.FRESH);
+        cards.save(entry);
+
+        verify(saved, times(returned ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved).save(eq(OWNER), eq(other), eq(otherHost), any(), eq(SavedLoginStatus.READY));
     }
 
 

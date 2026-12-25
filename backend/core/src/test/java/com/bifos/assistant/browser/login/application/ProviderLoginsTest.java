@@ -845,6 +845,29 @@ class ProviderLoginsTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 단추를 누른 뒤 사람이 다른 원격 화면에서 입력한 제공자 창은 카드 읽기가 새로 열지 않고, 누르기 전의 입력뿐이면 새로 연다")
+    void windowTypedOnOtherScreenIsNotReopened(boolean typedAfter) {
+        Instant before = Instant.parse("2026-12-25T00:00:00Z");
+        when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before));
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        failedJudges.set(0);
+        if (typedAfter) {
+            when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before.plusSeconds(5)));
+        }
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN).stream().anyMatch(request -> POPUP.equals(request.get("tabId")))).isEqualTo(!typedAfter);
+        assertThat(state.fields().contains("password")).isEqualTo(!typedAfter);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("글 없이 돌아온 값의 결과를 모르는 동안 사람이 브라우저를 가져가면 로그인이 끝나도 그 값을 저장하지 않고, 가져가지 않았으면 저장한다")
     void returnedValuesAreRefusedWhenPersonTakesBrowser(boolean taken) {
         LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-25T00:00:00Z"));
@@ -853,6 +876,7 @@ class ProviderLoginsTest {
         }, SITE_LOGIN);
         entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", USER, SECRET, Instant.parse("2026-12-25T00:00:00Z")));
         entry.returnedInPlace();
+        entry.screenInput = Optional::empty;
         when(humans.taken(OWNER)).thenReturn(taken);
 
         steps.settle(entry, new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
