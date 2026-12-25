@@ -66,6 +66,8 @@ services:
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - ./docker/docker-proxy.ts:/proxy/docker-proxy.ts:ro
       - ./docker/sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
+      - ./docker/request-block.ts:/proxy/request-block.ts:ro
+      - ./docker/request-guard.ts:/proxy/request-guard.ts:ro
       - sandbox-proxy:/sandbox-proxy
       - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces:ro
       - ${FOS_LOCAL_STACK_HOME}/attachments:${FOS_LOCAL_STACK_HOME}/attachments:ro
