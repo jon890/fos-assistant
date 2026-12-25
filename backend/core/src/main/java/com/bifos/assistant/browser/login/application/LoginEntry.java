@@ -697,9 +697,11 @@ final class LoginEntry {
             return;
         }
         ReceivedLogin kept = unfinished.get(LoginSites.key(last.site()));
-        if (kept != null && kept.covers(last)) {
+        ReceivedLogin asked = provider == null ? last.copy() : provider.withAccountUsername(last);
+        if (kept != null && kept.covers(asked)) {
             dropUnfinished(last.site());
         }
+        asked.wipe();
         current = last.answered(answer);
         last.wipe();
     }

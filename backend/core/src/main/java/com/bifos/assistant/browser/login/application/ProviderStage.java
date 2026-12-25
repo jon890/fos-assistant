@@ -112,6 +112,10 @@ final class ProviderStage {
                 // 앞서 그 계정으로 통과한 값이 있고, 다시 들른 계정 화면에는 같은 아이디만 냈다. 통과한 값을 그대로 둔다
                 return;
             }
+            if (received.refused() && login != null && login.passed() && !login.covers(received)) {
+                // 다시 들른 계정 화면이 받지 않은 값은 앞서 통과한 값과 다르다. 통과한 값을 그대로 둔다
+                return;
+            }
             ReceivedLogin joined = received.after(login);
             wipe();
             savedUsed = false;
@@ -122,16 +126,11 @@ final class ProviderStage {
 
         /** 이 사이트가 그 값을 틀렸다고 했다. 앞서 통과한 값과 같으면 바로 틀림으로 적는다. 뒤에 다른 값을 내도 틀렸다고 나온 값이 통과한 값으로 남지 않는다. */
         void wrong(ReceivedLogin refused) {
-            if (login == null) {
-                return;
-            }
-            ReceivedLogin joined = refused.after(login);
-            if (joined.sameValues(login)) {
+            if (login != null && login.covers(refused)) {
                 ReceivedLogin before = login;
                 login = before.answered(ReceivedLogin.State.WRONG);
                 before.wipe();
             }
-            joined.wipe();
         }
 
 
@@ -159,6 +158,13 @@ final class ProviderStage {
         AccountRow row = row(received.site());
         row.receive(received, newPassword);
         row.typed = true;
+    }
+
+
+    /** 그 값을 낸 아이디까지 붙인 사본이다. 비밀번호만 냈으면 그 계정 사이트의 자리에 있는 아이디를 잇는다. */
+    ReceivedLogin withAccountUsername(ReceivedLogin submitted) {
+        AccountRow row = accounts.get(submitted.site());
+        return submitted.after(submitted.username() == null && row != null ? row.login : null);
     }
 
 

@@ -129,8 +129,14 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
     }
 
 
-    /** 그 낸 값이 이 묶음의 것인가. 아이디를 먼저 받는 사이트에서 이 묶음의 아이디만 다시 냈으면 비밀번호가 없어도 참이다. */
+    /**
+     * 그 낸 값이 이 묶음의 것인가. 아이디를 먼저 받는 사이트에서 이 묶음의 아이디만 다시 냈으면 비밀번호가 없어도 참이다. 사이트가 아이디를 기억해 비밀번호만 냈으면 이
+     * 묶음의 아이디로 낸 것으로 보고 비밀번호만 견준다.
+     */
     public boolean covers(ReceivedLogin submitted) {
+        if (submitted.username == null && submitted.password != null) {
+            return Arrays.equals(password, submitted.password);
+        }
         return sameValues(submitted) || submitted.password == null && at.equals(submitted.at) && Arrays.equals(username, submitted.username);
     }
 

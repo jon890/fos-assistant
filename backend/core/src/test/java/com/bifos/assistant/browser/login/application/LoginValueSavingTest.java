@@ -38,7 +38,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import java.util.Set;
-import org.junit.jupiter.params.provider.CsvSource;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -77,6 +76,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("로그인 값을 저장해도 되는지의 검사")
@@ -684,18 +684,72 @@ class LoginValueSavingTest {
     }
 
 
+    private static List<String> keptPasswords(LoginEntry entry) {
+        return entry.unfinished().stream().map(kept -> new String(kept.password(), StandardCharsets.UTF_8)).sorted().toList();
+    }
+
+
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("계정 화면에 다시 들러 비밀번호만 냈는데 틀렸다고 나오면, 앞서 통과한 값과 다를 때만 통과한 값을 다시 요청에 남긴다")
-    void otherWrongAccountValuesKeepPassedOnes(boolean same) {
+    @CsvSource({"a, first-secret, false", ", first-secret, false", "a, other-secret, true", ", other-secret, true", "other, first-secret, true", "other, , true"})
+    @DisplayName("다시 들른 계정 화면이 틀렸다고 한 값이 앞서 통과한 값과 같으면 비밀번호만 냈어도 다시 요청에 남기지 않고, 다르면 통과한 값을 남긴다")
+    void otherWrongAccountValuesKeepPassedOnes(String username, String password, boolean kept) {
         LoginEntry entry = accountPassed();
-        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, null, same ? "first-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, username, password, NOW.plusSeconds(5)));
         entry.wrong();
 
         entry.keepForRetry();
 
-        assertThat(entry.unfinished()).extracting(kept -> new String(kept.password(), StandardCharsets.UTF_8))
-            .isEqualTo(same ? List.of() : List.of("first-secret"));
+        assertThat(keptPasswords(entry)).isEqualTo(kept ? List.of("first-secret") : List.of());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("로그인하지 못해 쥔 값과 같은 비밀번호만 다시 내 틀렸다고 나오면 쥔 값을 버리고, 다른 비밀번호면 닫힐 때 확인 안 됨으로 저장한다")
+    void wrongPasswordAloneDropsKeptValues(boolean same) {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        entry.startedOver();
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, null, same ? "test-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+
+        cards.saveClosed(entry);
+
+        verify(saved, times(same ? 0 : 1)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("한 계정 사이트의 값이 틀렸다고 나온 뒤 다른 계정 사이트의 값을 원격 화면에서 받아도, 앞 사이트에서는 통과한 값과 다를 때만 통과한 값을 남긴다")
+    void accountSitesDoNotMixOnRetry(boolean same) {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, null, same ? "first-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+        entry.provider.row("example-sso.com");
+        entry.provider.accountSite = "example-sso.com";
+        entry.provider.account = new LoginTab("ACCOUNT2", "login.example-sso.com", () -> {
+        }, null);
+        entry.capture(new LoginValues(Map.of("username", bytes("c"), "password", bytes("second-secret"))), NOW.plusSeconds(9), "example-sso.com",
+            "login.example-sso.com");
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(same ? List.of("second-secret") : List.of("first-secret", "second-secret"));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다시 들른 계정 화면에 글 없이 그대로 보인 값의 결과를 모른 채 다시 요청하면, 앞서 통과한 값과 다를 때만 통과한 값을 남긴다")
+    void returnedAccountValuesKeepOtherPassedOnes(boolean same) {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", same ? "first-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.returnedInPlace();
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(same ? List.of() : List.of("first-secret"));
     }
 
 
