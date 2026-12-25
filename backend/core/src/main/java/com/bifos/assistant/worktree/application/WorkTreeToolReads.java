@@ -126,7 +126,7 @@ public class WorkTreeToolReads implements WorkTreeReads {
         ResultAnswer answer = range.answers().get(key);
         List<MessageFile> files = finished.get().files().stream().filter(file -> !file.deleted()).toList();
         if (link == null) {
-            return WorkTreeToolResult.ok(finishedDetail(finished.get(), answer, files));
+            return WorkTreeToolResult.ok(finishedDetail(finished.get(), answer, files, zone));
         }
         return linkText(user, key, link, answer, files);
     }
@@ -217,7 +217,7 @@ public class WorkTreeToolReads implements WorkTreeReads {
     }
 
 
-    private static Map<String, Object> finishedDetail(FinishedItem item, ResultAnswer answer, List<MessageFile> files) {
+    private static Map<String, Object> finishedDetail(FinishedItem item, ResultAnswer answer, List<MessageFile> files, ZoneId zone) {
         Map<String, Object> detail = finishedSummary(item);
         if (item.agent() != null && item.agent().name() != null) {
             detail.put("agent", item.agent().name());
@@ -228,7 +228,7 @@ public class WorkTreeToolReads implements WorkTreeReads {
             putIfPresent(detail, "error", more.errorCode());
             putIfPresent(detail, "target", more.target());
             if (more.dueAt() != null) {
-                detail.put("due_at", more.dueAt().toString());
+                detail.put("due_at", more.dueAt().atZone(zone).toOffsetDateTime().toString());
             }
             if (!more.lines().isEmpty()) {
                 detail.put("steps", more.lines().stream().map(line -> {

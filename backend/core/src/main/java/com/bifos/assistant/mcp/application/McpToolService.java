@@ -200,7 +200,15 @@ public class McpToolService {
         MemorySearchPage page = memories.searchFor(
             caller.user(), caller.memoryAccess(memories::accessOf), query, limit, cursor, queryVector);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", page.items());
+        // 모델이 시각을 그대로 옮길 수 있어 서비스 시간대로 적는다
+        data.put("items", page.items().stream().map(item -> {
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("id", item.id());
+            line.put("title", item.title());
+            line.put("revision", item.revision());
+            line.put("updatedAt", item.updatedAt() == null ? null : item.updatedAt().atZone(serviceTime.zone()).toOffsetDateTime().toString());
+            return line;
+        }).toList());
         data.put("nextCursor", page.nextCursor());
         log.info(
             "memory search executionId={} resultCount={} selector={}",

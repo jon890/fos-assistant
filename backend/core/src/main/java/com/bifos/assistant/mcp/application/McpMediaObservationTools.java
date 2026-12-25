@@ -22,7 +22,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 서명된 현재 대화의 모델 선언을 저장한다. 실행 출처와 실제 모델의 검증 여부는 구분한다. */
@@ -37,7 +36,7 @@ public class McpMediaObservationTools {
     private final MediaObservationService observations;
     private final MediaObservationInputReader reader;
     private final McpCurrentCallerGuard guard;
-    private final ObjectMapper json;
+    private final ServiceTimeJson json;
 
 
     public Map<String, Object> list(McpCaller caller, String afterAssetId, int limit) {
@@ -84,7 +83,7 @@ public class McpMediaObservationTools {
             guard.requireCurrent(caller);
             JsonNode result = action.get();
             guard.requireCurrent(caller);
-            return McpToolService.success(ExternalData.wrap(json.writeValueAsString(result)));
+            return McpToolService.success(ExternalData.wrap(json.write(result)));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.VALIDATION_FAILED) {
                 throw MediaObservationInputReader.invalid();
@@ -114,7 +113,7 @@ public class McpMediaObservationTools {
 
 
     private ObjectNode response(MediaObservationView view) {
-        ObjectNode result = json.valueToTree(view);
+        ObjectNode result = json.tree(view);
         String assurance = view.observation() == null || view.provenance() == null
             ? null
             : view.provenance().kind() == ObservationProvenanceKind.USER_CORRECTION

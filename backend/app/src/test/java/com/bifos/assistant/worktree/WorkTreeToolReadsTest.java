@@ -24,6 +24,7 @@ import com.bifos.assistant.worktree.application.WorkTreeToolReads;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.UUID;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -148,6 +149,17 @@ class WorkTreeToolReadsTest {
         assertThat(reads.read(owner, "task:999999", null, null).body()).containsEntry("status", "not_found");
         assertThat(reads.read(owner, key, LocalDate.parse("2026-12-01"), null).body()).as("다른 날로는 찾지 못한다")
             .containsEntry("status", "not_found");
+    }
+
+
+    @Test
+    @DisplayName("끝난 할 일의 기한은 UTC 가 아니라 서비스 시간대로 준다")
+    void finishedDueAtUsesServiceTime() {
+        UUID done = fixture.followUp(owner, room, null, "병원 예약", "DONE", NOW.minusSeconds(3600));
+        jdbc.update("UPDATE follow_up SET due_at = ? WHERE public_id = ?", Timestamp.from(Instant.parse("2026-12-03T13:40:00Z")),
+            FinishedWorkFixture.bytes(done));
+
+        assertThat(reads.read(owner, "follow-up:" + done, null, null).body()).containsEntry("due_at", "2026-12-03T22:40+09:00");
     }
 
 
