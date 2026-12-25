@@ -144,7 +144,7 @@ public class McpBrowserClicks {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
                 return replies.unavailable();
             }
-            return replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED));
+            return replies.humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_CLICKED));
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             if (CdpFailure.crashed(ex)) {
@@ -193,7 +193,7 @@ public class McpBrowserClicks {
             case COVERED -> McpBrowserActPlan.covered(resources, Map.of("site", click.site()), purchase.shown(caller, click.cover()), click.dialogs(), root != null);
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
             case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()), click.dialogs());
-            case TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED)),
+            case TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(caller, BrowserToolAccess.PRESS_UNSURE),
                 click.dialogs().closedOnly());
         };
     }

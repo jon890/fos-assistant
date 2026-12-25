@@ -6,6 +6,8 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
@@ -37,6 +39,13 @@ public class BrowserToolAccess {
         AgentControlStatus.ADMIN_OFF, BrowserToolText.ADMIN_OFF_MESSAGE,
         AgentControlStatus.USER_OFF, BrowserToolText.USER_OFF_MESSAGE);
 
+    /** 누르는 도중 사람이 가져가 눌렸는지 모를 때 {@link #humanHeld} 에 주는 글이다. */
+    public static final String PRESS_UNSURE = "눌렸는지 확실하지 않다";
+    /** 도구가 도는 도중 사람이 가져갔다가 답이 나가기 전에 돌려준 상태다. */
+    public static final String GIVEN_BACK = "given_back";
+    /** 멈춘 도구를 이어 할 때의 순서다. 이미 됐을 수 있는 누르기와 입력을 자동으로 다시 하지 않게 한다. */
+    private static final String READ_FIRST = "browser_page_read 로 지금 화면을 먼저 읽고, 아직 되지 않은 일만 이어서 한다. 이미 된 누르기와 입력은 되풀이하지 않는다";
+
     private final BrowserStartPolicy policy;
     private final UserBrowserRevival browsers;
     private final BrowserRefusalNotices notices;
@@ -67,6 +76,43 @@ public class BrowserToolAccess {
         return turns.refusal(caller.originExecution()).map(message -> McpToolService.jsonFailure(
             Map.of("status", "not_your_turn", "message", message),
             ToolFailureText.alternative("not_your_turn", subtask ? resources.text(BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT) : resources.text(BrowserToolText.NOT_YOUR_TURN_NEXT))));
+    }
+
+
+    /**
+     * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝난 결과다. 브라우저 도구는 모두 이 길로 답한다. 가져가서 멈췄으면 돌려줄 때 이어 가도록 멈춘 일을 적고,
+     * 그사이 돌려줬으면 화면을 먼저 읽고 다시 하라고 답한다(docs/features/browser/browser-lock/design.md 의 「가져오기와 멈춤」).
+     *
+     * @param done 그 도구가 어디까지 했는지의 글. 마침표를 붙이지 않는다
+     */
+    public Map<String, Object> humanHeld(McpCaller caller, String done) {
+        BrowserTurnReason reason = interrupted(caller).reason();
+        // 차례를 기다리게 할 때도 끝난 호출을 그대로 다시 하라고 하지 않는다. 이미 됐을 수 있는 동작이라 기다린 뒤에 화면부터 읽는다
+        String wait = (caller.originExecution().subtaskId() == null ? "browser_turn_wait 로 기다린다. 차례가 오면 "
+            : "지금 단계에서 멈추고 짧게 끝낸다. 이어 할 때는 ") + READ_FIRST;
+        return switch (reason) {
+            case GRANTED -> held(GIVEN_BACK, "사용자가 브라우저를 가져갔다가 이미 돌려줬다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
+            case TAKEN, HANDED, GAVE_UP -> held("human_held", done + ". " + BrowserTurnRequests.text(reason, false),
+                "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
+            case HUMAN -> held("human_held", resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
+            case OTHER, HELD -> held("not_your_turn", done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
+        };
+    }
+
+
+    private BrowserTurnAnswer interrupted(McpCaller caller) {
+        try {
+            return turns.interrupted(caller.originExecution());
+        } catch (RuntimeException ex) {
+            // 사람 차지를 다시 읽지 못했다. 사람이 쥔 것으로 두고 기다리게 한다. 기다리는 도구가 가져간 것을 다시 본다
+            log.warn("browser interrupted turn check failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        }
+    }
+
+
+    private static Map<String, Object> held(String status, String message, String next) {
+        return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.alternative(status, next));
     }
 
 

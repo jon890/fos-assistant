@@ -159,8 +159,7 @@ public class McpServiceConnectTool {
                 return result;
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이라 열지 않았다."),
-                    ToolFailureText.askUser("human_held"));
+                return access.humanHeld(caller, "연결 화면을 열지 않았다");
             }
             log.warn("service connect failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();

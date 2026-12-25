@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -62,11 +64,14 @@ public class McpBrowserActPlan {
     static final String DIALOG_OPEN = "dialog_open";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
+    /** 조작하는 도중 사람이 브라우저를 가져가 멈춘 상태 값이다. */
+    private static final String TAKEN_OVER = "taken_over";
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
     /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element");
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
+        BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
@@ -350,9 +355,7 @@ public class McpBrowserActPlan {
 
     /** 화면을 다시 읽고 새 번호로 조작하라는 거절에, 보낸 결제의 결과를 기다리는 동안은 결제 단추를 다시 누르지 말라는 말을 더한다. */
     Map<String, Object> withoutRepay(Map<String, Object> result, BooleanSupplier awaiting) {
-        String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
-            && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
-        if (!text.startsWith("{") || !REREAD.contains(String.valueOf(JSON.readValue(text, RESULT_BODY).get("status"))) || !awaiting.getAsBoolean()) {
+        if (!REREAD.contains(failedStatus(result)) || !awaiting.getAsBoolean()) {
             return result;
         }
         return rewritten(result, body -> {
@@ -363,9 +366,42 @@ public class McpBrowserActPlan {
     }
 
 
+    /**
+     * 조작하는 도중 사람이 가져가 멈춘 결과면 안내와 다음 방법을 {@code held} 의 것으로 바꾼다. 끝낸 단계 수와 만난 창의 글은 그대로 둔다. 일반 조작, 맡긴 구매,
+     * 결제 뒤 팝업이 모두 같은 상태 값으로 끝나므로 여기 한 곳에서 본다.
+     */
+    Map<String, Object> takenOver(Map<String, Object> result, Supplier<Map<String, Object>> held) {
+        if (!TAKEN_OVER.equals(failedStatus(result))) {
+            return result;
+        }
+        Map<String, Object> stopped = bodyOf(held.get());
+        return rewritten(result, body -> {
+            Map<String, Object> told = new LinkedHashMap<>(body);
+            if (BrowserToolAccess.GIVEN_BACK.equals(stopped.get("status"))) {
+                told.put("status", BrowserToolAccess.GIVEN_BACK);
+            }
+            told.put("message", stopped.get("message"));
+            told.put("next", stopped.get("next"));
+            return told;
+        });
+    }
+
+
+    /** 실패로 끝난 도구 결과의 상태 값이다. 실패가 아니거나 JSON 글이 아니면 빈 글이다. */
+    private static String failedStatus(Map<String, Object> result) {
+        String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
+            && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
+        return text.startsWith("{") ? String.valueOf(JSON.readValue(text, RESULT_BODY).get("status")) : "";
+    }
+
+
+    private static Map<String, Object> bodyOf(Map<String, Object> result) {
+        return JSON.readValue(String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text")), RESULT_BODY);
+    }
+
+
     private static Map<String, Object> rewritten(Map<String, Object> result, UnaryOperator<Map<String, Object>> change) {
-        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
-        Map<String, Object> body = JSON.readValue(text, RESULT_BODY);
+        Map<String, Object> body = bodyOf(result);
         Map<String, Object> told = new LinkedHashMap<>(result);
         told.put("content", List.of(Map.of("type", "text", "text", JSON.writeValueAsString(change.apply(body)))));
         return told;
@@ -759,12 +795,5 @@ public class McpBrowserActPlan {
 
     Optional<Map<String, Object>> capacityStopped(McpCaller caller, String serviceId) {
         return retries.serviceStopped(caller, serviceId);
-    }
-
-
-    Map<String, Object> humanHeld(String done) {
-        return McpToolService.jsonFailure(
-            Map.of("status", "human_held", "message", resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done)),
-            ToolFailureText.askUser("human_held"));
     }
 }

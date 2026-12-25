@@ -7,6 +7,8 @@ import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +36,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -134,6 +138,8 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(origin.conversationId()).thenReturn(10L);
             when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
             when(access.turn(caller)).thenReturn(Optional.empty());
+            when(access.humanHeld(eq(caller), anyString())).thenAnswer(call -> McpToolService.jsonFailure(
+                Map.of("status", "human_held", "message", call.getArgument(1)), ToolFailureText.askUser("human_held")));
             when(caller.browserKey()).thenReturn(browserKey);
             when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
@@ -190,7 +196,9 @@ class McpBrowserSimpleAuthRequestToolTest {
             Map<String, Object> result = call.run();
 
             assertThat(result.get("isError")).as(pressed.name()).isEqualTo(true);
-            assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held");
+            assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held", "카드를 띄우지 않았다");
+            // 누르는 사이 가져갔으면 눌렸을 수 있다고 알린다
+            assertThat(String.valueOf(result.get("content")).contains(BrowserToolAccess.PRESS_UNSURE)).as(pressed.name()).isEqualTo(pressed.mayHavePressed());
             verify(call.requests, never()).openEntry(any(), any(), any(), any());
         }
     }

@@ -42,6 +42,8 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -117,8 +119,10 @@ class McpBrowserActGrantTest {
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
+        BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-            mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
+            turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices());
@@ -166,7 +170,8 @@ class McpBrowserActGrantTest {
 
         String result = tools.act(caller, "T1", steps).toString();
 
-        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다").doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
+        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다", "browser_page_read")
+            .doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
     }
 
 

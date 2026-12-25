@@ -191,6 +191,7 @@ public class BrowserTabControl {
      * 쥔 화면의 창은 닫지 않는다.
      *
      * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 가져갔을 때도 던진다. 그때는 화면이 이미 열렸을 수 있다
      */
     public Optional<PageOpened> open(BrowserKey browserKey, BrowserTabScope scope, String url, boolean start, List<OwnedSite> ownedSites) {
         return withScreenAccess(browserKey, () -> navigateCurrent(browserKey, url, start, ownedSites,
@@ -210,6 +211,10 @@ public class BrowserTabControl {
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
+            }
+            if (excluded != null) {
+                // 비서가 여는 사이 사람이 가져갔으면 성공이든 실패든 도착한 화면을 비서에게 주지 않고 멈춘 일로 답하게 한다
+                requireNotHeld(browserKey);
             }
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");

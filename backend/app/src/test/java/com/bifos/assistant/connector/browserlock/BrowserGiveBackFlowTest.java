@@ -59,6 +59,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -300,6 +302,21 @@ class BrowserGiveBackFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
             + " AND handoff_closed_at IS NULL", Integer.class, origin.id())).isEqualTo(1);
         assertThat(notices()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("한 실행의 도구 여럿이 도는 도중 가져가 함께 끝나도 열린 멈춘 일은 하나다")
+    void interruptedToolsLeaveOneCard() {
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+
+        List<CompletableFuture<BrowserTurnAnswer>> tools = Stream.generate(() -> CompletableFuture.supplyAsync(() -> turnRequests.interrupted(origin)))
+            .limit(4)
+            .toList();
+
+        assertThat(tools).allSatisfy(tool -> assertThat(tool.orTimeout(10, TimeUnit.SECONDS).join().reason()).isEqualTo(BrowserTurnReason.TAKEN));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'",
+            Integer.class, origin.id())).isEqualTo(1);
     }
 
 

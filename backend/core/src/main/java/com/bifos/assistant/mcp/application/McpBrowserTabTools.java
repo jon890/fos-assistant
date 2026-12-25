@@ -508,7 +508,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         Map<String, Object> result = BrowserScreenTools.RULES.get(name).requiresWrite()
             ? refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action)) : afterRetryWait(caller, action);
-        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller).isPresent()) : result;
+        if (!ACT.equals(name) && !CLICK.equals(name)) {
+            return result;
+        }
+        Map<String, Object> stopped = actPlan.takenOver(result, () -> humanHeld(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED)));
+        return actPlan.withoutRepay(stopped, () -> purchase.checkingOrders(caller).isPresent());
     }
 
 
@@ -642,7 +646,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
-            return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
+            return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             boolean repeated = access.cdpFailed(caller, ex);
@@ -739,7 +743,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             screen = reading.get();
         } catch (ApiException ex) {
             log.info("browser page read tool stopped executionId={} kind={}", caller.executionId(), ex.code());
-            failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());
+            failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());
             return null;
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
@@ -935,7 +939,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return startFailure(caller, ex.code(), true, serviceId);
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return humanHeld(resources.text(BrowserToolText.DONE_NOT_OPENED));
+                return humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_OPENED));
             }
             log.warn("browser tab open tool failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
@@ -1036,8 +1040,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     @Override
-    public Map<String, Object> humanHeld(String done) {
-        return actPlan.humanHeld(done);
+    public Map<String, Object> humanHeld(McpCaller caller, String done) {
+        return access.humanHeld(caller, done);
     }
 
 
