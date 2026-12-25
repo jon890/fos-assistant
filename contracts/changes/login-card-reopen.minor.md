@@ -1,1 +1,1 @@
-시간이 지난 로그인 카드를 다시 여는 경로(POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen)와 오류 코드 `BROWSER_LOGIN_NOT_REOPENABLE` 을 더하고, 넘기기 응답에 `reopen` 을, 맡긴 일 카드의 하위 작업 줄에 `expiredLogin` 을 선택 칸으로 더한다.
+시간이 지난 로그인 카드를 다시 여는 경로(POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen)와 오류 코드 `BROWSER_LOGIN_NOT_REOPENABLE` 을 더하고, 넘기기 응답에 `reopen` 을, 맡긴 일 카드의 하위 작업 줄에 `expiredLogin` 을 선택 칸으로 더한다. 상품 카드 상태 `RETRIED` 의 설명에, 누른 시각이 없으면 서버가 끝낸 카드라는 것을 더한다.
