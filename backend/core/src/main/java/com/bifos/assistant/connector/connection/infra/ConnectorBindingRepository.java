@@ -53,6 +53,12 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     boolean existsByAgentId(Long agentId);
 
 
+    /** 에이전트 목록이 준비하는 중인 연결을 한 번에 읽는다. 트랜잭션 밖에서 에이전트와 연결을 읽으므로 함께 가져온다. */
+    @EntityGraph(attributePaths = {"agent", "connection"})
+    List<ConnectorBinding> findByAgentIdInAndStatusAndConnectionStatus(
+        Collection<Long> agentIds, BindingStatus status, ConnectionStatus connectionStatus);
+
+
     /** 관리자 목록이 같은 그룹 사용자의 바인딩을 한 번에 읽는다. */
     List<ConnectorBinding> findByConnectionUserIdIn(Collection<Long> userIds);
 

@@ -465,7 +465,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 | 반영 예정이 있다 | 예정 시각까지 남은 시간 |
 | 재시작을 기다린다, 첫 설치의 답을 기다린다 | 싣지 않는다. 언제 끝날지 모른다 |
 
-독립 기능이 자기 에이전트에서 준비하는 중이면 기본 비서도 `pending` 을 받고 `reason` 에서 그 에이전트를 안다. 비서는 그동안 맡기거나 로그인 카드를 띄우지 않는다(`ServiceConceptsInstructions`).
+독립 기능이 자기 에이전트에서 준비하는 중이면 기본 비서도 `pending` 을 받고 `reason` 에서 그 에이전트를 안다. 맡길 수 있는 에이전트 목록과 `agent_list` 도 같은 남은 시간을 보인다([연결 설명 설계](../connection-explain/design.md#준비하는-중인-연결)). 비서는 그동안 맡기거나 로그인 카드를 띄우지 않는다(`ServiceConceptsInstructions`).
 
 ### 재시작 감지
 
