@@ -1,7 +1,9 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,14 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
  * 다음 차례에 다시 한다. 부르는 쪽의 정리 트랜잭션 안에서만 돈다.
  */
 @Component
+@Order(90)
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class UserBrowserPurge {
+public class UserBrowserPurge implements UserPurgeParticipant {
 
     private final UserBrowserRepository browsers;
     private final UserBrowserService service;
 
 
+    @Override
     public void purgeUser(Long userId) {
         browsers.findByUserId(userId).ifPresent(service::remove);
     }

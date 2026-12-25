@@ -7,6 +7,8 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -418,6 +420,20 @@ class McpTaskToolsTest {
         assertStartTextRefused();
         jdbc.update("UPDATE agent_execution SET unattended = FALSE WHERE id = ?", run.id());
         startChild();
+        assertStartTextRefused();
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 제안의 시작 글로 시작한 실행은 예약 작업의 시작 글을 만들거나 고치거나 지우지 못한다")
+    void proposalRunNeverSetsStartText() throws Exception {
+        askedByPerson();
+        call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", START_TEXT));
+        String offered = "명세서 알림을 바꿔 줘";
+        ChatMessage pressed = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), offered, Instant.now()).withSentParts(
+            new SentParts(List.of(new SentParts.Part(1L, offered.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()))))));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", pressed.id(), run.id());
+
         assertStartTextRefused();
     }
 

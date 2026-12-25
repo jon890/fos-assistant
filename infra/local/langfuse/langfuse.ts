@@ -1,5 +1,5 @@
-// 로컬 실제 검증 스택에 붙이는 자체 호스팅 Langfuse 의 준비와 켜짐 상태다. 부르는 쪽은 infra/local/local-stack.ts 다.
-// 구성은 langfuse.yml, Hermes 에 키를 주는 덧붙임은 langfuse-hermes.yml, 이미 있는 profile 의 plugin 켜기는 local-stack.ts 의 syncLangfuseProfiles 가 갖는다.
+// 로컬 실제 검증 스택에 붙이는 자체 호스팅 Langfuse 의 준비와 켜짐 상태다. 부르는 쪽은 infra/local/stack/langfuse.ts 다.
+// 구성은 langfuse.yml, Hermes 에 키를 주는 덧붙임은 langfuse-hermes.yml, 이미 있는 profile 의 plugin 켜기는 stack/langfuse.ts 의 syncLangfuseProfiles 가 갖는다.
 // 쓰는 법은 infra/local/README.md 「Langfuse」 절이 갖는다. 비밀값은 데이터 자리의 mode 600 파일에만 두고 출력하지 않는다.
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";

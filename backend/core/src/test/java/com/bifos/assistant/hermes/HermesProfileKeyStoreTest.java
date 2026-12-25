@@ -1,12 +1,12 @@
 package com.bifos.assistant.hermes;
 
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 class HermesProfileKeyStoreTest {
 
     private HermesProfileKeyStore storeAt(Path dir) {
-        return new HermesProfileKeyStore(new HermesProperties(
+        return new HermesProfileKeyStore(TestHermesProperties.of(
             dir.toString(),
             "https://hermes-dashboard.example.com",
             "test-dashboard-token",

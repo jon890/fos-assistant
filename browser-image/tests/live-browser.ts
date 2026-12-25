@@ -257,7 +257,7 @@ export class LiveBrowser {
     );
   }
 
-  private serve() {
+  private serve(restarted = false) {
     this.service = spawn(
       process.execPath,
       [
@@ -270,6 +270,7 @@ export class LiveBrowser {
         "127.0.0.1",
         "--profile",
         this.directory,
+        ...(restarted ? ["--restarted"] : []),
       ],
       {
         // 임시 탭 장부가 다른 실행과 섞이지 않게 임시 폴더를 따로 준다
@@ -291,7 +292,7 @@ export class LiveBrowser {
   async restart(): Promise<void> {
     this.up = false;
     await this.kill(this.service);
-    this.serve();
+    this.serve(true);
     await until(() =>
       this.call("ready", undefined).then(
         () => true,

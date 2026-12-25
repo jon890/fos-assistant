@@ -19,6 +19,7 @@ import {
   keep,
   press,
 } from "./login-fill.ts";
+import { typedCodes } from "./typed-codes.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
 async function withSession<T>(
@@ -230,8 +231,11 @@ export class LoginService {
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });
       try {
-        if (op === "login.fill" || op === "login.auth")
+        if (op === "login.fill" || op === "login.auth") {
+          for (const value of Object.values(request.values))
+            typedCodes.note(value);
           values = new LoginBytes(request);
+        }
         const result = await this.execute(
           op,
           request,

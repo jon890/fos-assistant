@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.user.application.port.UserPurgeAgents;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(propagation = Propagation.MANDATORY)
-public class AgentUserPurge {
+public class AgentUserPurge implements UserPurgeAgents {
 
     private final AgentRepository agents;
     private final AgentLifecycleService lifecycle;
@@ -34,6 +35,7 @@ public class AgentUserPurge {
 
 
     /** 그 사용자가 주인인 지우지 않은 그룹 공개 에이전트가 있는가. 넘겨받을 관리자가 필요한지 정한다. */
+    @Override
     public boolean ownsGroupAgents(Long userId) {
         return agents.findOwnedForUpdate(userId).stream().anyMatch(agent -> agent.visibility() == AgentVisibility.GROUP);
     }
@@ -48,6 +50,7 @@ public class AgentUserPurge {
      *
      * @return 넘긴 에이전트 수
      */
+    @Override
     public int transferGroupAgents(Long userId, Long newOwnerId) {
         List<Agent> shared = agents.findOwnedForUpdate(userId).stream()
             .filter(agent -> agent.visibility() == AgentVisibility.GROUP)
@@ -67,6 +70,7 @@ public class AgentUserPurge {
      *
      * @return 지운 것으로 적은 에이전트 수
      */
+    @Override
     public int deletePrivateAgents(Long userId, Instant now) {
         List<Agent> owned = agents.findOwnedForUpdate(userId).stream()
             .filter(agent -> agent.visibility() == AgentVisibility.PRIVATE)

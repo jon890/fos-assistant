@@ -182,7 +182,7 @@ flowchart TB
 - 화면 단위로 `login` 칸을 준다. 지금 사이트에 저장한 비밀번호가 있는지, 기억한 방식의 이름, 남은 시도 횟수, 지난번에 사람이 필요했는지, 전에 사용자가 동의한 제공자와 항목이다. 값과 아이디는 담지 않는다.
 - 서비스는 마지막 읽기의 요소를 문서와 노드까지 기억한다. 누르기와 넣기는 번호로 받고 그 노드가 그대로인지 다시 본다. 문서나 노드가 바뀌었으면 `page_changed` 다.
 
-로그인 양식의 잠금을 좁힌다. 지금 `page-read.ts` 는 비밀번호나 인증번호 칸이 든 양식 전체를 잠가(`protectedGroups`), 양식 안의 "네이버로 로그인" 도 누를 수 없다.
+로그인 양식의 잠금을 좁힌다. 지금 `page-secret.ts` 는 비밀번호나 인증번호 칸이 든 양식 전체를 잠가(`protectedGroups`), 양식 안의 "네이버로 로그인" 도 누를 수 없다.
 
 - 결제 화면, 구매를 맡긴 탭, 숫자 키패드가 아니면 비밀 칸 자체만 잠그고 같은 양식의 단추와 체크 칸은 푼다. 비밀 칸에 글자 넣기는 계속 `browser_secret_fill` 만 한다.
 - `McpBrowserClicks` 의 `identityRequired` 거절도 같은 기준으로 좁힌다. 결제 인증(`purchase.paymentAuthentication`)은 그대로 막는다.
@@ -193,7 +193,8 @@ flowchart TB
 
 입력 칸에 글이 있다는 것만으로 막지 않는다. 아래 하나라도 맞으면 `secret_visible` 로 찍지 않는다. 찍기 전과 찍은 뒤에 같은 검사를 한다.
 
-- 비밀번호, 인증번호, 주민등록번호, 카드 번호 칸에 값이 있고 글자로 보인다. 가려진 것은 `type=password` 이거나 계산된 스타일이 글자를 가리는 칸이다. 번호를 여러 칸에 나눠 넣으면 가까운 글로 알아보고, 이름을 알 수 없는 칸은 값이 주민등록번호나 카드 번호 모양인지 본다.
+- 비밀번호, 인증번호, 주민등록번호, 카드 번호 칸에 값이 있고 글자로 보인다. 사이트가 고칠 수 없는 칸에 띄운 인증번호와 앱에 넣을 코드는 막지 않고, 읽기 결과의 `shown_code` 로도 준다. 끼워진 화면 안의 코드는 찍지도 주지도 않는다. 가려진 것은 `type=password` 이거나 계산된 스타일이 글자를 가리는 칸이다. 번호를 여러 칸에 나눠 넣으면 가까운 글로 알아보고, 이름을 알 수 없는 칸은 값이 주민등록번호나 카드 번호 모양인지 본다.
+- 사이트가 띄운 코드로 보이지만 사용자가 최근 한 시간 안에 넣은 값과 같다. 칸이 아니라 값으로 본다. 사이트는 넣은 번호를 새로 그린 칸이나 다음 문서에 다시 보이기도 하고, 휴대폰 번호를 넣은 칸을 코드를 띄우는 칸으로 다시 쓰기도 하기 때문이다. 원격 화면과 로그인 카드로 넣은 값의 지문을 브라우저 서비스가 기억하고(`typed-codes.ts`), 읽기 결과의 `shown_code` 도 같은 값이면 뺀다. 값과 지문은 기록하지 않는다. 브라우저 서비스만 다시 뜨면 앞에서 넣은 값을 모르므로, 시작 스크립트가 다시 띄웠다고 알리고 그 서비스는 한 시간 동안 코드를 주지도 찍지도 않는다.
 - 이 문서에서 `type=password` 였던 칸이 지금은 아니고 값이 있다("비밀번호 보기").
 - 간편인증을 하는 동안 그 사이트의 입력 칸이나 고르기 칸에 값이 보인다.
 - 서버가 넣은 비밀번호, 인증번호, 보안문자 답, 주민등록번호 뒷자리가 화면 글이나 가려지지 않은 칸에 있다. 간편인증을 마치기 전에는 생년월일과 휴대폰 번호도 본다.
@@ -433,7 +434,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | --- | --- |
 | 1 | `login-screen.ts` 에서 `page-read.ts` 와 겹치는 보임 판정, 요소 고르기, 이름 붙이기 |
 | 2 | `LoginScreenGuard` 139. 승인 요청 주소를 직접 여는 것의 거절은 `browser_page_open` 처럼 비서가 주소로 여는 도구로 옮긴다 |
-| 4 | `HandoffRelogins` 310, `CheckoutRelogins` 247, `PrepareRelogins` 102, `ReloginNotices` 65. 브리핑의 `WriteClickNames` 와 `write-click-names.txt`, `page-read.ts` 의 `click_kind` 와 누르기 단계의 `wide` 표시 |
+| 4 | `HandoffRelogins` 310, `CheckoutRelogins` 247, `PrepareRelogins` 102, `ReloginNotices` 65. 브리핑의 `WriteClickNames` 와 `write-click-names.txt`, `page-press.ts` 의 `click_kind` 와 누르기 단계의 `wide` 표시 |
 | 5 | `BrowserLoginRequester` 586, `McpBrowserLoginNeededTool` 498, 웹의 로그인 카드 단계 화면, `method`, `retry`, `action`, `screen`, `done` 요청 |
 | 6 | `McpBrowserSimpleAuthRequestTool` 292, `SimpleAuths` 506, `BrowserSimpleAuthRequester` 153, `SimpleAuthEntryCheck` 141, `LeftLoginTabSweep` 85, `SimpleAuthEntries` 80, `SimpleAuthAsks` 72, `SimpleAuthRequests` 55, `SimpleAuthEntryOpener` 53, 웹의 간편인증 카드, 지시문 `login-judge.txt` 와 `consent-words.txt`, 이미지의 `login.*` 요청과 `login-screen.ts`, `login-form.ts`. `HandoffLoginJudgeRuns` 229 와 `LoginJudgePurge` 193 은 결제 판단이 쓰므로 로그인 이름만 뺀다 |
 

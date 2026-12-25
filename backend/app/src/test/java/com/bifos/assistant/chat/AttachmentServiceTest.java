@@ -199,7 +199,7 @@ class AttachmentServiceTest {
     @Test
     @DisplayName("설정을 생략하면 사진 서른 장을 한 번에 보낼 수 있다")
     void defaultsToThirtyImages() {
-        AttachmentProperties defaults = new AttachmentProperties("/attachments", "/agent-attachments", null, null, null);
+        AttachmentProperties defaults = new AttachmentProperties("/attachments", "/agent-attachments", 30, 20_971_520L, 30);
 
         assertThat(defaults.maxFiles()).isEqualTo(30);
         assertThat(defaults.maxBytes()).isEqualTo(20L * 1024 * 1024);

@@ -18,14 +18,24 @@ function bodyPartSource(gmail: Gmail, accessToken: string): BodyPartSource {
   return {
     remaining: BODY_PART_FETCH_MAX,
     fetch: (messageId, attachmentId) =>
-      gmail.api(
-        `/messages/${messageId}/attachments/${attachmentId}`,
-        "GET",
-        undefined,
-        undefined,
-        accessToken,
-      ),
+      fetchPart(gmail, accessToken, messageId, attachmentId),
   };
+}
+
+/** 메일 조각 하나의 내용을 받는다. 첨부 endpoint 를 부르는 곳은 여기뿐이다. */
+export function fetchPart(
+  gmail: Gmail,
+  accessToken: string,
+  messageId: string,
+  attachmentId: string,
+) {
+  return gmail.api(
+    `/messages/${messageId}/attachments/${attachmentId}`,
+    "GET",
+    undefined,
+    undefined,
+    accessToken,
+  );
 }
 
 export function registerReadTools(register: RegisterTool, gmail: Gmail) {

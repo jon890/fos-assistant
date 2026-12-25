@@ -200,6 +200,26 @@ test("로그인 카드와 계정 제공자의 파비콘은 제한 안의 PNG 주
   }
 });
 
+test("공개 이름은 카드와 제공자에서 글일 때만 읽고, 모양이 다르면 카드를 버리지 않고 그 이름만 뺀다", () => {
+  const provider = { site: "kakao.com", siteName: "카카오", name: "카카오" };
+  const read = safeLoginCardState({
+    ...STATE,
+    publicSiteName: "NAVER",
+    provider: { ...provider, publicSiteName: "Kakao" },
+  });
+  assert.equal(read?.publicSiteName, "NAVER");
+  assert.equal(read?.provider?.publicSiteName, "Kakao");
+  for (const publicSiteName of [1, "", null, "가".repeat(254)]) {
+    const kept = safeLoginCardState({
+      ...STATE,
+      publicSiteName,
+      provider: { ...provider, publicSiteName },
+    });
+    assert.equal(kept?.publicSiteName, undefined);
+    assert.deepEqual(kept?.provider, provider);
+  }
+});
+
 test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양의 번호만 받고, 없으면 null 이다", () => {
   const settled = { ...STATE, step: "HUMAN", fields: [], approval: APPROVAL };
   assert.deepEqual(safeLoginCardState(settled)?.approval, APPROVAL);
@@ -385,19 +405,19 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED", siteMessage: "점검 중" }),
-    "네이버 사이트가 로그인을 받지 않았어요: 점검 중",
+    "네이버 (naver.com) 사이트가 로그인을 받지 않았어요: 점검 중",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED" }),
-    "네이버 사이트가 로그인을 받지 않았어요.",
+    "네이버 (naver.com) 사이트가 로그인을 받지 않았어요.",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED", hint: "no_response" }),
-    "네이버 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.",
+    "네이버 (naver.com) 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED", hint: "no_response_blocked" }),
-    "네이버 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.",
+    "네이버 (naver.com) 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.",
     "사이트가 로그인을 막은 카드는 다시 해 보기를 권하지 않는다",
   );
   assert.equal(
@@ -431,11 +451,14 @@ test("누르는 칸으로 접힌 줄의 종류를 정하고, 간편 로그인은
     "카카오 로그인을 확인했어요. 로그인해 볼게요.",
   );
   assert.equal(
-    workingText({ ...STATE, siteName: "" }, "credentials"),
+    workingText({ ...STATE, site: "", siteName: "" }, "credentials"),
     "사이트 로그인 정보를 확인했어요. 로그인해 볼게요.",
   );
   assert.equal(
-    rejectedText("coupang.com", "데이터 요청에 실패 하였습니다"),
+    rejectedText(
+      { ...STATE, site: "coupang.com", siteName: "coupang.com" },
+      "데이터 요청에 실패 하였습니다",
+    ),
     "coupang.com 사이트가 로그인을 받지 않았어요: 데이터 요청에 실패 하였습니다",
   );
 });

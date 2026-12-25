@@ -155,8 +155,8 @@ class MergedStartTextTest {
         UUID books = startable("책 반납", "도서관 책을 연장해 줘");
         UUID plants = startable("화분", "화분 물 주기를 정리해 줘");
         PendingQueueFixtures.queue(pendingRows, room.id(), "직접 쓴 글", true, Instant.now());
-        assertThat(starts.start(owner, books).started()).isTrue();
-        assertThat(starts.start(owner, plants).started()).isTrue();
+        assertThat(starts.start(owner, books, false).started()).isTrue();
+        assertThat(starts.start(owner, plants, false).started()).isTrue();
 
         pending.release(owner, room.id());
         awaitUntil(() -> !stub().received().isEmpty());
