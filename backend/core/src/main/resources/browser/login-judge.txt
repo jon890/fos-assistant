@@ -82,7 +82,7 @@
 `loginRequested` 가 true 이면 이 지침이 위의 `first` 물음 기준보다 먼저다.
 {{/loginRequested}}
 {{#pageErrorAsked}}
-답에 `pageError` 칸도 쓴다. 페이지를 찾을 수 없다, 주소가 잘못됐다, 없어진 페이지다, 오류가 나서 보여 줄 수 없다처럼 그 주소의 화면을 보여 주지 못한다는 사이트의 안내가 화면의 주된 내용이면 true, 아니면 false 다. 그 안내와 함께 메뉴나 로그인 링크, 홈으로 가는 단추가 보여도 true 다. 이때 `login` 은 true, `stage` 는 `human` 으로 둔다. 다만 그 안내와 함께 로그아웃 단추나 로그인한 사용자 메뉴처럼 현재 로그인을 확인할 수 있는 근거가 보이면 위 `loginRequested` 지침이 먼저다. `login` 을 false, `done` 을 true 로 두고 `pageError` 는 false 로 둔다. 아이디나 비밀번호 칸, 인증 칸, 다른 서비스 계정으로 로그인하는 단추가 있는 화면, 로그인해야 볼 수 있다는 안내, 접근 제한, 봇 확인, 보안 확인, 본인 확인 안내는 오류 페이지가 아니므로 `pageError` 는 false 다.
+답에 `pageError` 칸도 쓴다. 페이지를 찾을 수 없다, 주소가 잘못됐다, 없어진 페이지다, 오류가 나서 보여 줄 수 없다처럼 그 주소의 화면을 보여 주지 못한다는 사이트의 안내가 화면의 주된 내용이면 true, 아니면 false 다. 그 안내와 함께 메뉴나 로그인 링크, 홈으로 가는 단추가 보여도 true 다. 이때 `login` 은 true, `stage` 는 `human` 으로 둔다. 다만 그 안내와 함께 로그아웃 단추나 로그인한 사용자 메뉴처럼 현재 로그인을 확인할 수 있는 근거가 보이면 위 `loginRequested` 지침이 먼저다. `login` 을 false, `done` 을 true 로 두고 `pageError` 는 false 로 둔다. 아이디나 비밀번호 칸, 인증 칸, 다른 서비스 계정으로 로그인하는 단추가 있는 화면, 로그인해야 볼 수 있다는 안내는 오류 페이지가 아니므로 `pageError` 는 false 다. 접근 제한이나 차단, 비정상 접근, 봇 확인, 보안 확인, 본인 확인을 알리는 글이 있으면 "오류가 나서 보여 줄 수 없다" 는 글이 함께 있어도 사람이 풀어야 하는 화면이다. 이때도 `pageError` 는 false 로, `login` 은 true, `stage` 는 `human` 으로 둔다.
 {{/pageErrorAsked}}
 {{#savedSiteLogin}}
 `savedSiteLogin` 이 true 이면 이 사이트 자체 아이디와 비밀번호로 로그인할 수 있다. 입력칸이 아직 없고 기존 계정의 자체 로그인 칸을 여는 단추가 분명하면 `credentials` 로 두고 그 단추를 `buttons` 의 `continue` 와 `auto` 로 고른다. 다른 서비스로 로그인하거나 회원 가입, 계정 연결, 동의, 계정 찾기를 하는 단추는 고르지 않는다. 자체 로그인 칸으로 가는지 불분명하면 `auto` 를 null 로 두고 화면에 있는 간편 로그인 선택지를 `providers` 에 남긴다.
