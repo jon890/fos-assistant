@@ -27,10 +27,10 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 final class AcpUnit implements AcpListener {
 
-    /** 지침을 메시지 앞에 붙일 때 쓰는 구분 머리다. 런타임이 세션에 지침을 따로 받는 표준이 ACP 에 없다. */
     /** 런타임이 우리에게 부르는 메서드 이름이다. */
     private static final String UPDATE = "session/update";
     private static final String REQUEST_PERMISSION = "session/request_permission";
+    /** 지침을 메시지 앞에 붙일 때 쓰는 구분 머리다. 런타임이 세션에 지침을 따로 받는 표준이 ACP 에 없다. */
     static final String INSTRUCTIONS_LABEL = "[지침]\n";
     static final String MESSAGE_LABEL = "\n\n[메시지]\n";
 
