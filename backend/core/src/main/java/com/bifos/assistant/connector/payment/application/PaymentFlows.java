@@ -237,38 +237,65 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 같은 부탁을 받은 다른 일이 앞서 넘긴 결제다. 답이 주문서를 직접 넘기면서 같은 구매를 하위 작업에도 맡기거나, 하위 작업 둘이 같은 구매를 맡으면 카드가 둘 떠 두 번 결제할 수
-     * 있다. 보내지 않은 결제만 빼고 열린 카드까지 모두 본다. 같은 주문인지는 비서가 보고 밝힌다. 내역에서 확인된 결제는 그 뒤에 이어 간 답의 다음 구매를 막지 않는다. 자기 주문서를
-     * 다시 열라는 지시를 받은 일은 그 주문서를 넘겨야 하므로 보지 않는다.
+     * 같은 부탁을 받은 다른 일이 앞서 넘긴 결제다. 답이 주문서를 직접 넘기면서 같은 구매를 하위 작업에도 맡기거나, 하위 작업 둘이 같은 구매를 맡거나, 맡긴 구매의 결과를 전하는 답이 그
+     * 구매를 다시 시작하면 카드가 둘 떠 두 번 결제할 수 있다. 보내지 않은 결제만 빼고 열린 카드까지 모두 본다. 같은 주문인지는 비서가 보고 밝힌다. 자기 주문서를 다시 열라는 지시를 받은 일은 그
+     * 주문서를 넘겨야 하므로 보지 않는다.
      */
     List<PaymentFlow> relatedPayments(AgentExecution origin) {
         List<PaymentRoot> roots = roots(origin.userId(), origin.conversationId());
-        if (roots.stream().anyMatch(root -> root.flow().phase() == PaymentPhase.REOPENING && sameScope(root, origin)
-            && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))) {
+        if (roots.stream().anyMatch(root -> root.flow().phase() == PaymentPhase.REOPENING && sameScope(root, origin))) {
             return List.of();
         }
-        List<PaymentRoot> others = roots.stream().filter(root -> !sameScope(root, origin) && root.flow().phase() != PaymentPhase.NOT_SENT).toList();
+        List<PaymentRoot> others = roots.stream().filter(root -> root.flow().phase() != PaymentPhase.NOT_SENT && !sameScope(root, origin)).toList();
         if (others.isEmpty()) {
             return List.of();
         }
         Set<Long> asked = requestIds(origin);
-        Instant started = requester(origin).map(this::workStartedAt).orElseGet(() -> workStartedAt(origin));
+        AgentExecution answer = requester(origin).orElse(origin);
+        Instant started = workStartedAt(answer);
+        List<AgentExecution> tellers = firstRuns(answer).stream().filter(run -> !deliveredTasks(run).isEmpty()).toList();
         return others.stream().filter(root -> root.first().originExecutionId() != null)
             .filter(root -> executions.findById(root.first().originExecutionId()).filter(run -> !Collections.disjoint(requestIds(run), asked)).isPresent())
-            .filter(root -> sheetClosedAt(root).filter(at -> correctedAfter(origin, at) || confirmed(root.flow().phase()) && started.isAfter(at)).isEmpty())
+            .filter(root -> sheetClosedAt(root).filter(at -> correctedAfter(origin, at) || purchaseCorrected(root, tellers, at)
+                || confirmed(root.flow().phase()) && started.isAfter(at) && tellers.stream().allMatch(run -> run.startedAt().isBefore(at))).isEmpty())
             .map(PaymentRoot::flow).toList();
     }
 
 
-    private static boolean sameScope(PaymentRoot root, AgentExecution origin) {
-        return Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId());
+    /** 같은 일이 넘긴 결제인가. 하위 작업은 같은 하위 작업, 직접 대화는 같은 질문이다. 이런 결제는 다른 규칙이 본다. */
+    private boolean sameScope(PaymentRoot root, AgentExecution origin) {
+        return Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId()) && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin));
     }
 
 
-    /** 그 실행이 받은 부탁의 질문 번호다. 하위 작업은 맡긴 답의 질문으로 본다. 질문이 없는 부탁은 처음 실행의 번호를 음수로 넣어 질문 번호와 섞이지 않게 한다. */
+    /** 그 결제를 맡았던 하위 작업을 사람이 결제가 닫힌 뒤에 고쳐 다시 시켰고, 이번 답이 그 뒤의 결과를 전하는가. */
+    private boolean purchaseCorrected(PaymentRoot root, List<AgentExecution> tellers, Instant closedAt) {
+        Long purchase = root.flow().scope().subtaskId();
+        return purchase != null && tellers.stream().anyMatch(run -> deliveredTasks(run).stream().filter(task -> task.id().equals(purchase))
+            .anyMatch(task -> corrected(task) && task.queuedAt().isAfter(closedAt) && !run.startedAt().isBefore(task.queuedAt())));
+    }
+
+
+    /**
+     * 그 실행이 받은 부탁의 질문 번호다. 하위 작업은 맡긴 답의 질문으로, 맡긴 일의 결과를 전하는 답은 그 일을 맡긴 답의 질문으로 본다. 질문을 찾지 못하면 처음 실행의 번호를 음수로 넣어 질문
+     * 번호와 섞이지 않게 한다.
+     */
     private Set<Long> requestIds(AgentExecution run) {
-        return Stream.concat(Stream.of(run), requester(run).stream()).flatMap(found -> firstRuns(found).stream())
-            .map(found -> found.questionMessageId() != null ? found.questionMessageId() : Long.valueOf(-found.id())).collect(Collectors.toSet());
+        return firstRuns(requester(run).orElse(run)).stream().flatMap(first -> {
+            if (first.questionMessageId() != null) {
+                return Stream.of(first.questionMessageId());
+            }
+            List<AgentExecution> askers = deliveredTasks(first).stream().map(DelegatedSubtask::originExecutionId).filter(Objects::nonNull).distinct()
+                .map(executions::findById).flatMap(Optional::stream).filter(found -> found.id() < first.id() && sameConversation(found, first)).toList();
+            return askers.isEmpty() ? Stream.of(-first.id()) : askers.stream().flatMap(found -> requestIds(found).stream());
+        }).collect(Collectors.toSet());
+    }
+
+
+    /** 그 답이 결과를 전하는 일의 하위 작업들이다. 사용자의 질문에 답하는 실행이면 비어 있다. */
+    private List<DelegatedSubtask> deliveredTasks(AgentExecution run) {
+        return run.questionMessageId() != null ? List.of()
+            : results.workOfAttempt(run.id()).map(subtasks::findByWorkIdOrderBySeqAsc).orElse(List.of());
     }
 
 
@@ -353,8 +380,14 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 응답한 뒤 사람이 하위 작업을 고쳐 다시 줄 세웠고, 그 뒤에 시작한 실행인가. 줄 선 시각 앞의 실행은 옛 지시의 것이다. */
     private boolean correctedAfter(AgentExecution origin, Instant answeredAt) {
-        return origin.subtaskId() != null && subtasks.findById(origin.subtaskId()).map(DelegatedSubtask::queuedAt)
+        return origin.subtaskId() != null && subtasks.findById(origin.subtaskId()).filter(PaymentFlows::corrected).map(DelegatedSubtask::queuedAt)
             .filter(queued -> queued.isAfter(answeredAt) && !origin.startedAt().isBefore(queued)).isPresent();
+    }
+
+
+    /** 사람이 고쳐 다시 줄 세운 일인가. 새로 맡긴 일은 만들 때, 계획은 시작할 때 처음 줄을 서므로 고친 것이 아니다. */
+    private static boolean corrected(DelegatedSubtask task) {
+        return task.queuedAt().isAfter(task.createdAt()) && !task.queuedAt().equals(task.startRequestedAt());
     }
 
 

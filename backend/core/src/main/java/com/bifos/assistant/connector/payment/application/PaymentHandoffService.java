@@ -63,6 +63,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 자리에는 같은 부탁을 받은 다른 일(답이나 하위 작업)이 앞서 넘긴 결제들을 넣는다. 카드가 둘 떠 두 번 결제하는 것을 막는다. */
     static final String RELATED_PAYMENT = "같은 부탁으로 앞서 넘긴 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 두 번 결제될 수 있으니 카드를 또 띄우지 말고 이 구매를 끝낸다. "
         + "카드가 열려 있는 결제는 그 카드에서 하면 된다고 말한다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않는다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. "
+        + "결과를 모르거나 확인하는 중이거나 나중에 하기로 한 결제는 됐다거나 안 됐다고 단정하지 말고, 주문 내역을 확인해 보고 결제가 안 됐으면 다시 말해 달라고 안내한다. "
         + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     static final String UNDECLARED_AFTER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있어 카드를 띄우지 않았다: %s. 다른 상품의 결제 단추면 handoff_reason 을 payment 로 하고 order 에 화면의 상품과 금액, "
         + "order.differentOrder 는 true 를 주어 다시 넘긴다. 결제 단추가 없는 화면이면 browser_handoff 로 넘긴다.";
@@ -194,7 +195,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             // 밝히면 모두 건너뛰므로, 비서가 모두와 견주게 닫은 결제, 확인된 결제, 같은 부탁의 다른 일이 넘긴 결제를 한 번에 적는다
             List<PaymentFlow> closed = flows.closedPayments(origin);
             List<PaymentFlow> confirmed = flows.confirmedPayments(origin);
-            List<PaymentFlow> related = flows.relatedPayments(origin);
+            List<PaymentFlow> related = flows.relatedPayments(origin).stream().filter(flow -> !closed.contains(flow) && !confirmed.contains(flow)).toList();
             if (!closed.isEmpty() || !confirmed.isEmpty() || !related.isEmpty()) {
                 String text = !related.isEmpty() ? RELATED_PAYMENT : closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT;
                 return Optional.of(text.formatted(closedTexts(Stream.of(related, closed, confirmed, earlier).flatMap(List::stream).distinct())));
