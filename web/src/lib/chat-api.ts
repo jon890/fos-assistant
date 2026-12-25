@@ -32,6 +32,8 @@ export function startSkillDelegation(body: {
   conversationId: string;
   agentCode: string;
   text: string;
+  /** 단추가 대신 넣은 글이다 */
+  button?: boolean;
 }): Promise<Response> {
   return fetch("/api/chat/skill-delegations", {
     method: "POST",

@@ -65,7 +65,7 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
-      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills]
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills, installStalled, preparing]
       properties:
         connectorId:
           type: string
@@ -99,6 +99,12 @@ components:
           description: 마지막 설치에서 빠진 에이전트용 스킬이다. 바인딩이 없으면 빈 목록이다
           items:
             $ref: '#/components/schemas/SkippedSkillResponse'
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. 바인딩이 없으면 거짓이다
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중인가. 거짓인 PENDING 은 기다려도 끝나지 않는다. 바인딩이 없으면 거짓이다
     SkippedSkillResponse:
       type: object
       required: [name, reasons]
@@ -220,9 +226,11 @@ components:
         orderTotalKrw:
           type: integer
           format: int64
+          description: 구매를 맡기기 전에는 카드 할인과 포인트를 쓰지 않은 주문서의 합계다. 고른 조합의 합계는 conditions.combinations에서 읽는다. 맡긴 뒤에는 고른 조합의 합계다
         chargeKrw:
           type: integer
           format: int64
+          description: 고른 카드와 포인트의 카드 청구액이다. 그 조합의 합계를 읽지 않았으면 생략한다
         change:
           $ref: '#/components/schemas/ChoicePriceChange'
         canPreview:
@@ -240,6 +248,9 @@ components:
           format: int32
           minimum: 1
           description: 후보를 보고할 때의 요청 수량이다. comparisons의 금액은 이 수량에만 맞는다. 지금 고른 수량은 quantity다
+        committed:
+          type: boolean
+          description: 사람이 마지막 선택으로 맡긴 카드면 true다. 닫히거나 시간이 지난 뒤에도 남는다. 이때 orderTotalKrw와 chargeKrw는 서버가 확정한 금액이다. 맡기지 않았으면 생략한다
         consents:
           type: array
           description: 이 구매에서 비서가 대신 한 판매처 소식 받기 동의다. 후보를 다시 고르거나 카드가 닫혀도 남는다. 이미 소식을 받던 판매처는 넣지 않는다. 없으면 생략한다
@@ -374,6 +385,7 @@ components:
         discountKrw:
           type: integer
           format: int64
+          description: 카드 할인과 포인트를 쓰지 않은 주문서의 할인이다. 조합마다 다른 할인은 combinations가 갖는다
         destination:
           type: string
         pointsSupported:
@@ -400,6 +412,12 @@ components:
           description: 카드와 포인트 조합마다 읽은 적립이다. 읽지 않은 조합은 없다. 없으면 생략한다
           items:
             $ref: '#/components/schemas/ChoiceReward'
+        combinations:
+          type: array
+          maxItems: 60
+          description: 카드와 포인트 조합마다 읽은 할인과 주문 합계, 또는 함께 쓸 수 없는 까닭이다. 맞는 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡긴 카드에만 온다. 없으면 생략한다
+          items:
+            $ref: '#/components/schemas/ChoiceCombination'
         defaultReason:
           type: string
           maxLength: 200
@@ -407,6 +425,39 @@ components:
         leaveCardEmpty:
           type: boolean
           description: 참이면 비서가 쓸 카드를 정하지 못했다. 카드가 하나뿐이어도 대신 고르지 않는다. 거짓이면 생략한다
+        refusedPointsKrw:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 미리 고르려던 포인트가 그 카드와 함께 쓸 수 없어 0원으로 비웠을 때 비운 금액이다. 까닭은 combinations의 그 줄에 있다. 비우지 않았으면 생략한다
+    ChoiceCombination:
+      type: object
+      description: >-
+        한 카드와 포인트 조합에서 읽은 결과다. discountKrw와 orderTotalKrw가 함께 있거나 unavailableReason만 있다.
+        고른 카드의 줄을 cardId 없는 줄보다 먼저 쓰고, 같은 카드에서는 pointsKrw가 같은 줄을 pointsKrw 없는 줄보다 먼저 쓴다.
+      properties:
+        cardId:
+          type: string
+          format: uuid
+          description: 없으면 어느 카드로 결제해도, 카드 없이 포인트로 전액을 내도 같은 줄이다
+        pointsKrw:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 그때 쓰는 포인트다. 없으면 포인트를 1원 이상 쓰는 모든 금액이다
+        discountKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        orderTotalKrw:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 이 조합의 할인을 뺀, 포인트를 빼기 전 주문 합계다
+        unavailableReason:
+          type: string
+          maxLength: 200
+          description: 있으면 함께 쓸 수 없는 조합이다. 까닭은 보여 주기만 한다
     ChoiceReward:
       type: object
       description: 한 카드와 포인트 조합에서 받는 적립의 전체 금액이다. 다른 줄과 더하지 않는다.
@@ -596,7 +647,8 @@ components:
           type: string
     PurchaseApprovalStatus:
       type: string
-      enum: [READY, EXECUTING, FINISHED, EXPIRED]
+      description: WAITING 은 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 상태다. 이때는 STOP 만 받고, 같은 승인을 다시 보내면 지금 카드를 준다
+      enum: [READY, WAITING, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
       x-log-fields: [id, status]
       type: object
@@ -612,6 +664,7 @@ components:
       - acceptedAt
       - closedAt
       - paymentResumable
+      - startText
       properties:
         id:
           type: string
@@ -647,6 +700,29 @@ components:
         paymentResumable:
           type: boolean
           description: 결제 넘기기를 나중에 하기로 내린 결제 할 일이고, 그 결제를 "지금 하기" 로 이어 갈 수 있으면 참이다. 참일 때만 할 일 줄에 "지금 하기" 단추를 둔다
+        startText:
+          type: string
+          nullable: true
+          description: 이 할 일을 "지금 하기" 로 시작하면 사용자 메시지로 보낼 글이다. 예약 작업에 사용자가 저장해 둔 글이고 300자까지다. 챙기는(OPEN) 할 일에 저장한 글이 있을 때만 차고, 글을 풀지 못하면 null 이다. null 이 아닐 때만 글을 그대로 보이고 "지금 하기" 단추를 둔다. 결제 할 일은 늘 null 이라 paymentResumable 과 함께 참이 되지 않는다
+    FollowUpStartView:
+      type: object
+      description: 할 일의 "지금 하기" 를 누른 결과다
+      required:
+      - outcome
+      - conversationId
+      properties:
+        outcome:
+          $ref: '#/components/schemas/FollowUpStartOutcome'
+        conversationId:
+          type: string
+          format: uuid
+          description: 시작 글을 넣은 기본 대화다. 이미 시작했으면 앞서 넣은 대화다
+    FollowUpStartOutcome:
+      type: string
+      description: STARTED 는 시작 글을 기본 대화에 넣었다. ALREADY_STARTED 는 앞서 넣은 글이 대기 중이거나 그 글로 시작한 실행이 끝나지 않아 새로 넣지 않았다
+      enum:
+      - STARTED
+      - ALREADY_STARTED
     FollowUpConfirmView:
       x-log-fields: [followUpId, answerExecutionId, state]
       type: object
@@ -1636,6 +1712,9 @@ components:
       - TASK_NOT_FOUND
       - TASK_STALE
       - TASK_LIMIT_REACHED
+      - TASK_DAILY_LIMIT_REACHED
+      - TASK_WATCH_BLOCKED
+      - TASK_WATCH_INSTRUCTION_LOCKED
       - TASK_SCHEDULE_INVALID
       - BRIEFING_ITEMS_UNREADABLE
       - BRIEFING_WEB_READ_REQUIRED
@@ -1657,6 +1736,7 @@ components:
       - BROWSER_HUMAN_HELD
       - BROWSER_LOGIN_BUSY
       - BROWSER_LOGIN_NOT_DONE
+      - BROWSER_LOGIN_UNCONFIRMED
       - BROWSER_APPROVAL_RUNNING
       - BROWSER_AGENT_CONTROL_OFF
       - SAVED_LOGIN_NOT_FOUND

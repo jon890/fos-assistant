@@ -130,7 +130,7 @@ class ConnectorConnectionTest {
         ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);
         connection.connected(FIELDS, LATER);
 
-        connection.agentMade(12L);
+        connection.recordHomeAgent(12L);
         connection.detachedByOwner(11L);
         assertThat(connection.homeAgent()).as("만든 에이전트가 원래 에이전트다").contains(12L);
         assertThat(connection.detachedAgent()).contains(11L);

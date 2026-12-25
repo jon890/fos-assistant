@@ -74,14 +74,14 @@ function initialTier(
 }
 
 /**
- * 개인 구독 범주에서 보일 칸이다. 공용 범주는 {@link initialTier} 그대로다.
- * 개인 구독 범주는 고른 칸이 비었으면 그 범주의 기본 칸으로 돌므로 그 칸을 보인다(Claude 구독 스펙 REQ5).
+ * 고른 범주에서 보일 칸이다. 그 칸이 비었으면 서버가 그 범주의 기본 칸으로 돌리므로 그 칸을 보인다(Claude 구독 스펙 REQ5, DECISION36).
+ * 범주가 모두 비었으면 기본 칸도 없어 칸 이름을 보이지 않는다.
  */
 function categoryTier(
   category: ModelCategory | null,
   shown: ModelTierCode | null,
 ): ModelTierCode | null {
-  if (category === null || category.kind === "SHARED") return shown;
+  if (category === null) return shown;
   if (category.tiers.some((item) => item.tier === shown)) return shown;
   return category.defaultTier;
 }

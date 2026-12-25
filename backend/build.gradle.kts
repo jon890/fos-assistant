@@ -637,6 +637,8 @@ project(":core") {
         extendsFrom(configurations.named("runtimeOnly").get())
     }
     dependencies {
+        // 로그인 사이트의 SVG 아이콘을 PNG 로 그린다. 다른 라이브러리를 끌어오지 않는다(docs/features/browser/in-chat-login/design.md 의 "그림 처리").
+        add("implementation", catalog.jsvg)
         add("testFixturesCompileOnly", catalog.lombok)
         add("testFixturesAnnotationProcessor", catalog.lombok)
         add("testFixturesImplementation", catalog.bundles.spring.test)
@@ -654,11 +656,12 @@ project(":core") {
         "BrowserQueueStateView", "AgentLabelView", "DraftActionStatusView", "ContentDraftActionSummary",
         "FinancialActionSummary", "Normalization", "CheckoutActionSummary", "Option",
         "PreparedActionDisplay", "Row", "Notice", "OfferView",
-        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceStage", "ChoiceIntent",
+        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceCombination", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceStage", "ChoiceIntent",
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
         "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
+        "FollowUpStartView", "FollowUpStartOutcome",
         "ToolsetView", "ToolsetsView", "ToolsetTier",
     )
     contractModels(

@@ -80,7 +80,7 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         Long conversationId, FollowUpStatus status, Instant createdAfter);
 
 
-    /** 그 실행이 제안한 줄의 수다. 끝난 줄도 센다. */
+    /** 그 실행이 제안했거나 바로 만든 줄의 수다. 끝난 줄도 센다. */
     long countByProposedByExecutionId(Long executionId);
 
 

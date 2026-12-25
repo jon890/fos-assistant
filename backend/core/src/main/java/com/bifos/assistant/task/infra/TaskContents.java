@@ -10,16 +10,19 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 예약 작업의 제목과 지시문을 저장할 때 암호화하고 읽을 때 푼다(ADR-20261008 / data-encryption).
+ * 예약 작업의 제목과 지시문, 시작 글을 저장할 때 암호화하고 읽을 때 푼다(ADR-20261008 / data-encryption).
  *
- * <p>AAD 는 {@code task:<작업 번호>:title:user:<작업 주인>} 과 {@code task:<작업 번호>:instruction:user:<작업 주인>} 이다.
- * 데이터베이스에서 암호문을 다른 줄이나 다른 칸으로 옮기거나 주인을 바꾸면 풀리지 않고 {@link Task#UNREADABLE_CONTENT} 가 보인다.
+ * <p>AAD 는 {@code task:<작업 번호>:title:user:<작업 주인>} , {@code task:<작업 번호>:instruction:user:<작업 주인>},
+ * {@code task:<작업 번호>:start_text:user:<작업 주인>} 이다.
+ * 데이터베이스에서 암호문을 다른 줄이나 다른 칸으로 옮기거나 주인을 바꾸면 풀리지 않고 {@link Task#UNREADABLE_CONTENT} 가 보인다. 풀지 못한 시작 글은 없는 것으로 본다.
  * 작업 줄이 주인을 갖고 있어 따로 읽지 않는다. 점검 작업의 지시문은 없으므로(null) 암호화하지 않는다.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class TaskContents implements TaskContentOpener {
+
+    private static final String START_TEXT = "start_text";
 
     private final TextCipher cipher;
 
@@ -53,11 +56,24 @@ public class TaskContents implements TaskContentOpener {
             sealedTitle.keyId(),
             sealedInstruction == null ? null : sealedInstruction.content(),
             sealedInstruction == null ? null : sealedInstruction.keyId());
+        // 고치지 않은 시작 글은 이미 암호문이다. 풀지 못한 암호문을 다시 적어 잃지 않게 평문일 때만 암호화한다.
+        String startText = task.startTextKeyId() == null ? task.startText() : null;
+        if (startText != null) {
+            SealedText sealedStartText = cipher.seal(owner, aad(task, START_TEXT), startText)
+                .orElseThrow(() -> new IllegalStateException("task encryption is not enabled"));
+            task.sealStartText(sealedStartText.content(), sealedStartText.keyId());
+        }
     }
 
 
     /** 방금 적은 암호문이 그 평문으로 풀리는지 본다. 이미 있는 줄을 암호화하는 배치가 옛 글을 잃지 않게 한다. */
-    public boolean opensTo(Task task, String title, String instruction) {
+    public boolean opensTo(Task task, String title, String instruction, String startText) {
+        Optional<String> openedStartText = task.startTextKeyId() == null
+            ? Optional.ofNullable(task.storedStartText())
+            : cipher.open(task.startTextKeyId(), task.ownerUserId(), aad(task, START_TEXT), task.storedStartText());
+        if (!openedStartText.equals(Optional.ofNullable(startText))) {
+            return false;
+        }
         boolean titleOk = cipher.open(task.titleKeyId(), task.ownerUserId(), aad(task, "title"), task.storedTitle())
             .filter(title::equals)
             .isPresent();
@@ -72,7 +88,7 @@ public class TaskContents implements TaskContentOpener {
 
 
     /**
-     * 암호문 제목과 지시문을 풀어 평문과 빈 key 칸으로 되돌린다. 옛 버전으로 내리기 전의 풀기 배치만 쓴다.
+     * 암호문 제목과 지시문, 시작 글을 풀어 평문과 빈 key 칸으로 되돌린다. 옛 버전으로 내리기 전의 풀기 배치만 쓴다.
      *
      * @return 하나라도 풀지 못하면 거짓이고 줄은 그대로다
      */
@@ -90,7 +106,16 @@ public class TaskContents implements TaskContentOpener {
             }
             instruction = opened.get();
         }
-        task.unsealContent(title.get(), instruction);
+        String startText = task.storedStartText();
+        if (task.startTextKeyId() != null) {
+            Optional<String> opened = cipher.open(
+                task.startTextKeyId(), task.ownerUserId(), aad(task, START_TEXT), task.storedStartText());
+            if (opened.isEmpty()) {
+                return false;
+            }
+            startText = opened.get();
+        }
+        task.unsealContent(title.get(), instruction, startText);
         return true;
     }
 
@@ -104,6 +129,17 @@ public class TaskContents implements TaskContentOpener {
     @Override
     public String openInstruction(Task task) {
         return open(task, "instruction", task.instructionKeyId(), task.storedInstruction());
+    }
+
+
+    @Override
+    public String openStartText(Task task) {
+        Optional<String> opened = cipher.open(
+            task.startTextKeyId(), task.ownerUserId(), aad(task, START_TEXT), task.storedStartText());
+        if (opened.isEmpty()) {
+            log.warn("예약 작업 글을 풀지 못했다 taskId={} field={}", task.id(), START_TEXT);
+        }
+        return opened.orElse(null);
     }
 
 

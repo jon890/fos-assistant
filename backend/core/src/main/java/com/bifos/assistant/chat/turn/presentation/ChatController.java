@@ -131,7 +131,7 @@ public class ChatController {
             request.agentCode(),
             request.attachmentIds(),
             request.delegateTo(),
-            request.replyPick(), request.planEdit(), Boolean.TRUE.equals(request.card()),
+            request.replyPick(), request.planEdit(), request.source(),
             event -> event.forViewer(user).ifPresent(send)));
     }
 

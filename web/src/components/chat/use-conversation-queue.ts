@@ -9,6 +9,7 @@ import type { MessageAttachment } from "./message-types";
 import {
   hasUnsettledJudgment,
   queueSourceOf,
+  type PressedText,
   type QueueSource,
 } from "@/lib/pending-messages";
 import type { QueuedConfirm } from "./use-queued-confirm";
@@ -59,7 +60,7 @@ export function useConversationQueue({
    * @param replyMessageId 지난 선택 카드의 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계)
    * @param planEdit 계획 카드의 「고칠게요」 답장이면 그 계획의 일 번호와 고르던 조건이다(plan-preview design 「계획 고치기」)
    * @param planReply 계획 카드의 「고칠게요」 답장이면 그 답장 대상이다. 취소하면 글과 함께 되돌린다
-   * @param card 카드 단추가 만든 이어 가기 글이다. 저장한 뒤의 말풍선을 그리지 않는다
+   * @param pressed 단추가 만든 글의 표시다. 사용자가 직접 쓴 글이면 없다
    */
   async function queueMessage(
     text: string,
@@ -69,7 +70,7 @@ export function useConversationQueue({
     replyMessageId: number | null = null,
     planEdit?: PlanEdit,
     planReply?: ReplyTarget,
-    card = false,
+    pressed?: PressedText,
   ): Promise<boolean> {
     // 첫 송신 전에 빈 대화 식별자를 확보한다. 아직 확보하지 못했으면 대기 메시지를 받지 않는다.
     if (
@@ -89,7 +90,7 @@ export function useConversationQueue({
         onAccepted,
         replyMessageId,
         planEdit,
-        card,
+        pressed,
       );
       if (selectionVersion.current !== version) return result.ok;
       if (!result.ok) {
@@ -136,7 +137,7 @@ export function useConversationQueue({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
-    card = false,
+    pressed?: PressedText,
   ): Promise<boolean> {
     if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
       return send(
@@ -145,7 +146,7 @@ export function useConversationQueue({
         attachments,
         reply,
         onAttachmentsGone,
-        card,
+        pressed,
       );
     // 계획 카드의 「고칠게요」 는 지난 선택 카드의 답처럼 그 계획이 붙은 답을 가리켜 대기 줄로 보낸다(plan-preview design 「계획 고치기」).
     // 대기 줄은 글만 받으므로 사진이나 문서를 붙였으면 이 길로 보내지 않고 아래에서 거절해 첨부를 남긴다.
@@ -180,7 +181,7 @@ export function useConversationQueue({
       null,
       undefined,
       undefined,
-      card,
+      pressed,
     );
   }
 
