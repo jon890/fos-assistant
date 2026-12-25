@@ -110,6 +110,10 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 return stopped.get();
             }
         }
+        if (result.block() != null) {
+            return ControlPlaneActionOutcome.failed("비밀 칸이나 결제처럼 대신 누르지 않는 화면이라 아무것도 하지 않았어요. 화면을 열어 직접 해 주세요" + alerts,
+                "act_blocked");
+        }
         return switch (result.status()) {
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요" + alerts);
             case HANDED_OFF -> ControlPlaneActionOutcome.handedOff((total > 0 ? "조작 " + total + "개를 했어요. " : "")
