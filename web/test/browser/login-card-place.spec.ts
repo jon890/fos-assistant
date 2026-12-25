@@ -41,6 +41,9 @@ const CONNECTION = {
       guideText: null,
     },
   ],
+  examples: [],
+  actionSummary: "READ_ONLY",
+  secretCopied: false,
 };
 
 type Row = { id: number; role: string; executionId: number | null };
