@@ -205,21 +205,16 @@ test("그림 만들기 도구는 도는 중과 끝난 뒤 그림을 만드는 �
   assert.equal(toolLabel("image_generate", false), "그림을 만들었어요");
 });
 
-test("예약 작업 지우기와 연결 붙이기는 승인 요청이 아니라 바로 하는 말로 보인다", () => {
+test("예약 작업 지우기는 승인 요청이 아니라 바로 하는 말로 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__task_delete", false),
     "예약 작업 지우기를 마쳤어요",
   );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__connector_attach", false),
-    "서비스 붙이기를 마쳤어요",
-  );
-  for (const tool of ["task_delete", "connector_attach"])
-    for (const running of [true, false])
-      assert.doesNotMatch(
-        toolLabel(`mcp__fos_assistant__${tool}`, running),
-        /승인/,
-      );
+  for (const running of [true, false])
+    assert.doesNotMatch(
+      toolLabel("mcp__fos_assistant__task_delete", running),
+      /승인/,
+    );
 });
 
 test("agent_delegate 는 맡은 에이전트 이름을 알면 그 이름에게 맡기는 말이고, 모르면 「다른 에이전트」 다", () => {
