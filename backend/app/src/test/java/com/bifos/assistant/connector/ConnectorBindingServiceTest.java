@@ -890,6 +890,44 @@ class ConnectorBindingServiceTest {
 
 
     @Test
+    @DisplayName("떼기의 외부 호출이 실패하면 바인딩과 승인 줄, 직접 뗀 기록이 모두 떼기 전 그대로다")
+    void unbindFailureKeepsBindingActionsAndRecords() {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        ConnectorConnection connection = connect(owner, DEMO, VALUES);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), DEMO);
+        UUID pending = action(owner, agent, "PENDING");
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("boom"));
+
+        assertCode(() -> service.unbind(owner, agent.code(), DEMO), ErrorCode.CONNECTOR_OPERATION_FAILED);
+
+        verify(connector).unbindConnector(agent.hermesProfile(), DEMO, agent.sandboxOwner());
+        assertThat(onlyBinding().status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(actionStatus(pending)).isEqualTo(tuple("PENDING", null));
+        ConnectorConnection stored = connections.findById(connection.id()).orElseThrow();
+        assertThat(stored.detachedAgent()).isEmpty();
+        assertThat(stored.homeAgent()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("카탈로그에서 빠진 플러그인의 줄은 이름 대신 번호를 쓰고 도구와 스킬 없이 바인딩 상태를 그대로 보인다")
+    void listsConnectionMissingFromCatalogWithBindingState() {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        connect(owner, SKILLED, Map.of());
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent unbound = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), SKILLED);
+        when(connector.readCatalog()).thenReturn(List.of());
+
+        assertThat(service.listForAgent(owner, agent.code()).connections()).containsExactly(new AgentConnectionView(
+            SKILLED, SKILLED, ConnectionStatus.READY, true, BindingStatus.PENDING, true, false, false, 0, List.of(), List.of(), false, true));
+        assertThat(service.listForAgent(owner, unbound.code()).connections()).containsExactly(new AgentConnectionView(
+            SKILLED, SKILLED, ConnectionStatus.READY, false, null, false, false, false, 0, List.of(), List.of(), false, false));
+    }
+
+
+    @Test
     @DisplayName("그 에이전트의 승인 실행이 돌고 있으면 CONNECTOR_ACTION_EXECUTING 이고 떼지 않는다")
     void unbindRefusesWhileExecuting() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
