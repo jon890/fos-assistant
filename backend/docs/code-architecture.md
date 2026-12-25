@@ -470,6 +470,18 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 그 대신 기준에 든 파일에 같은 규칙의 위반이 새로 생겨도 잡지 못한다.
 그 파일을 고칠 때는 그 규칙의 위반을 모두 고치고 기준 줄을 지우는 것을 원칙으로 한다.
 
+### 타입 없는 코드의 기준 파일
+
+`config/untyped-code/baseline.json` 이 타입 없는 Map 과 글자 비교의 지금 수를 파일마다 갖는다([rule-45](../../docs/code-rules/rule-45.md)).
+기준에 없는 파일의 상한은 0 이다. 무엇을 어떻게 세는지는 `scripts/checks/check-untyped-code.ts` 가 갖는다.
+
+| 언제 | 어떻게 |
+| --- | --- |
+| 수를 줄였다 | 저장소 root 에서 `node scripts/checks/check-untyped-code.ts fix` 로 기준을 낮추고 같은 커밋에 넣는다. `node scripts/checks/quality.ts fix` 도 같은 일을 한다 |
+| 파일을 다른 패키지나 모듈로 옮겼다 | 같은 명령이 기준의 경로를 옮긴다. 파일 이름도 바꿨으면 기준의 경로를 직접 고친다 |
+| 수가 늘었다 | 실패 메시지대로 record 나 enum 으로 바꾼다. 명령은 수를 올리지 않는다 |
+| 외부 JSON 을 우리 타입으로 바꾸는 경계 파일이다 | `exceptions` 에 경로와 까닭을 직접 적고 `fix` 로 `counts` 의 줄을 뺀다 |
+
 ### 파일 길이
 
 파일 줄 수 상한은 두지 않는다([rule-44](../../docs/code-rules/rule-44.md)).
