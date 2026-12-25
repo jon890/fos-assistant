@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.application.dto;
+package com.bifos.assistant.browser.login.domain.type;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
