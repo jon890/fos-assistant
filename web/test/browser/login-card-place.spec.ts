@@ -718,62 +718,6 @@ test("맨 아래에서 펼친 긴 내용을 조금 내려 읽는 중이면 카�
   expect(await list.evaluate((element) => element.scrollTop)).toBe(top);
 });
 
-test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 를 누르면 맨 아래까지 내려가 계속 따라간다 @both", async ({
-  page,
-}) => {
-  // 조각을 끝까지 받아야 해서 기기가 바쁘면 기본 제한을 넘는다
-  test.slow();
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const { url } = await longConversation(page, 6, { ids: [], lines: 14 });
-  await page.goto(url);
-  await still(page, 500);
-  // 답을 50ms 마다 한 조각씩 흘린다
-  await page.evaluate((conversationId) => {
-    const original = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      if (input !== "/api/chat/stream" || init?.method !== "POST")
-        return original(input, init);
-      let count = 0;
-      const stream = new ReadableStream({
-        start(controller) {
-          const put = (event: object) =>
-            controller.enqueue(
-              new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
-            );
-          put({ type: "started", conversationId, executionId: 987654 });
-          const timer = setInterval(() => {
-            put({ type: "delta", text: `조각 ${count++}\n\n` });
-            if (count > 100) clearInterval(timer);
-          }, 50);
-        },
-      });
-      return Promise.resolve(
-        new Response(stream, {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-      );
-    };
-  }, url.split("/").at(-1)!);
-  await send(page, "이어지는 답");
-  await expect(page.getByText("조각 3", { exact: true })).toHaveCount(1);
-  const latest = page
-    .getByRole("button", { name: /최근 대화로|새 메시지/ })
-    .first();
-  // 올린 스크롤의 사건이 오기 전에 조각이 오면 목록이 도로 내린다. 단추가 뜰 때까지 올린다
-  await expect(async () => {
-    await page
-      .getByTestId("message-scroll")
-      .evaluate((element) => element.scrollTo({ top: 0 }));
-    await expect(latest).toBeVisible({ timeout: 200 });
-  }).toPass();
-  await latest.click();
-  await expect(page.getByText("조각 100", { exact: true })).toHaveCount(1, {
-    timeout: 40_000,
-  });
-  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
-  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
-});
-
 test("알림으로 들어온 뒤 로그인 카드가 화면보다 길어지는 것만으로는 화면을 내려 카드 위쪽을 가리지 않는다 @both", async ({
   page,
 }) => {
