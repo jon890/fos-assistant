@@ -72,12 +72,19 @@ public class WorkViews {
      *
      * @param executionId 보고를 부른 실행
      * @param raw 모델이 보낸 값 그대로의 보고
-     * @param connectionNotNeeded 뜬 연결 카드 없이도 맡은 일을 이어 갈 수 있다고 모델이 알렸다. 저장한 보고면 그 하위 작업의 연결 카드를 닫고, 하위 작업이 다시 맡긴 실행이면 저장하지 않고 그 실행이 띄운 것만 닫는다
+     * @param connectionNotNeeded 뜬 연결 카드 없이도 맡은 일을 이어 갈 수 있다고 모델이 알렸다. 저장한 보고면 그 하위 작업의 연결 카드를 닫고, 하위 작업 자신이 아닌 맡긴 실행이면 저장하지 않고 그 실행이 띄운 것만 닫는다
      */
     @Transactional
     public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw, boolean connectionNotNeeded) {
         Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
-        Optional<DelegatedSubtask> row = subtaskId == null ? Optional.empty() : subtasks.findById(subtaskId);
+        if (subtaskId == null) {
+            // 아직 하위 작업이 아닌 맡긴 실행이다. 사용자에게 물으면 하위 작업이 되어 이 카드를 기다리므로 지금 닫을 수 있게 한다
+            boolean delegated = executions.findById(executionId)
+                .filter(execution -> execution.userId().equals(userId) && execution.delegationKey() != null)
+                .isPresent();
+            return delegated ? closeOwnConnections(userId, executionId, connectionNotNeeded) : ReportOutcome.notSubtask();
+        }
+        Optional<DelegatedSubtask> row = subtasks.findById(subtaskId);
         if (row.isEmpty() || !row.get().userId().equals(userId) || row.get().status() != SubtaskStatus.RUNNING) {
             return ReportOutcome.notSubtask();
         }
@@ -85,8 +92,7 @@ public class WorkViews {
         if (!executionId.equals(row.get().currentExecutionId())
             || !executions.findById(executionId).map(execution -> ownRun(execution, row.get())).orElse(false)) {
             // 맡긴 하위 작업은 이 실행보다 먼저 끝날 수 있어 대신 보고하지 못한다. 카드를 띄운 실행이 스스로 닫게 한다
-            return connectionNotNeeded && waits.dropUnneededConnectionsOf(userId, subtaskId, executionId)
-                ? ReportOutcome.connectionClosed() : ReportOutcome.notSubtask();
+            return closeOwnConnections(userId, executionId, connectionNotNeeded);
         }
         Optional<String> problem = reportProperties.rules().problem(raw);
         if (problem.isPresent()) {
@@ -101,6 +107,13 @@ public class WorkViews {
             waits.dropUnneededConnections(userId, subtaskId);
         }
         return ReportOutcome.saved();
+    }
+
+
+    /** 보고는 저장하지 않고 그 실행이 직접 띄운 연결 카드만 닫는다. 닫은 것이 없으면 거절한다. */
+    private ReportOutcome closeOwnConnections(Long userId, Long executionId, boolean connectionNotNeeded) {
+        return connectionNotNeeded && waits.dropUnneededConnectionsOf(userId, executionId)
+            ? ReportOutcome.connectionClosed() : ReportOutcome.notSubtask();
     }
 
 

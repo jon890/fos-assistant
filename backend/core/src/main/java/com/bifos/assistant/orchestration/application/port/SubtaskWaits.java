@@ -53,11 +53,11 @@ public interface SubtaskWaits {
 
 
     /**
-     * {@link #dropUnneededConnections} 과 같지만 그 하위 작업 안의 실행 하나가 직접 띄운 연결 넘기기만 닫는다.
+     * {@link #dropUnneededConnections} 과 같지만 맡긴 실행 하나가 직접 띄운 연결 넘기기만 닫는다. 그 실행이 하위 작업에 들었는지는 보지 않는다.
      *
      * @return 닫은 것이 있는지
      */
-    boolean dropUnneededConnectionsOf(Long userId, Long subtaskId, Long executionId);
+    boolean dropUnneededConnectionsOf(Long userId, Long executionId);
 
 
     /** 실패 결과를 전달할 때 덧붙이는 실행 사실이다. 재시도 금지 여부와는 별도로 읽는다. */

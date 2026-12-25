@@ -450,8 +450,8 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("하위 작업 안에서 다시 맡기면 필요 없는 연결 카드를 스스로 닫으라는 안내가 맡기는 글 끝에 붙고, 하위 작업 자신과 하위 작업 밖의 맡기기에는 붙지 않는다")
-    void delegationInsideSubtaskCarriesConnectionNote() throws Exception {
+    @DisplayName("다른 에이전트에게 맡기면 하위 작업 안이든 밖이든 필요 없는 연결 카드를 스스로 닫으라는 안내가 맡기는 글 끝에 붙고, 하위 작업 자신에게는 붙지 않는다")
+    void delegationCarriesConnectionNote() throws Exception {
         String note = "agent_report 를 summary 와 connection_not_needed true 로 한 번 부른다";
         AgentExecution origin = originTurn();
         String mark = held("[안내부모]");
@@ -465,7 +465,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
         eventually(() -> submitted("[안쪽]") && submitted("[바깥쪽]"), "둘 다 제출된다");
         assertThat(inputWith("[안쪽]")).startsWith("[안쪽] 을 한다").contains(note);
-        assertThat(inputWith("[바깥쪽]")).doesNotContain(note);
+        assertThat(inputWith("[바깥쪽]")).startsWith("[바깥쪽] 을 한다").contains(note);
         assertThat(inputWith(mark)).doesNotContain(note);
         release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");

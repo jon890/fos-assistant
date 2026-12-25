@@ -35,7 +35,7 @@ public record ReportOutcome(Kind kind, String message) {
     /** 저장 결과의 종류다. */
     public enum Kind {
         SAVED,
-        /** 하위 작업이 다시 맡긴 실행의 보고라 저장하지 않고, 그 실행이 띄운 필요 없는 연결 카드만 닫았다. */
+        /** 하위 작업 자신이 아닌 맡긴 실행의 보고라 저장하지 않고, 그 실행이 띄운 필요 없는 연결 카드만 닫았다. */
         CONNECTION_CLOSED,
         NOT_SUBTASK,
         INVALID

@@ -195,9 +195,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional
-    public boolean dropUnneededConnectionsOf(Long userId, Long subtaskId, Long executionId) {
-        List<ConnectorAction> closed = openConnections(userId, subtaskId)
-            .filter(action -> executionId.equals(action.originExecutionId()))
+    public boolean dropUnneededConnectionsOf(Long userId, Long executionId) {
+        List<ConnectorAction> closed = actions.findOpenConnectionsOf(userId, executionId).stream()
             .filter(handoffs::closeUnneededConnection)
             .toList();
         return !closed.isEmpty();
