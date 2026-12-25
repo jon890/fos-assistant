@@ -110,7 +110,6 @@ import java.net.http.HttpResponse;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.sql.Timestamp;
 import java.time.Duration;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
