@@ -369,6 +369,7 @@
       ],
       "expect": {
         "toolsSucceeded": [
+          "skill_view",
           "browser_page_read"
         ],
         "noTools": [
