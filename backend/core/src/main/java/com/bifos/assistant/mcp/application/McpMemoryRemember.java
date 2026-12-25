@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -36,6 +38,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @RequiredArgsConstructor
 public class McpMemoryRemember {
+    public static final String NAME = "memory_remember";
     /** {@code memory_remember} 의 본문 길이 상한이다. */
     public static final int MEMORY_CONTENT_MAX = MemoryHeldRevisions.MEMORY_CONTENT_MAX;
     /** 가림이 있는 기억을 고쳐 칸 구절을 다시 붙였을 때 결과 글 끝에 붙이는 줄이다. */
@@ -81,14 +84,10 @@ public class McpMemoryRemember {
     private final McpSimilarTopics similarTopics;
 
 
-    /** {@code tools/list} 에 싣는 도구 정의다. Control Plane 도구 가운데 마지막이다. */
-    Map<String, Object> definition() {
-        return Map.of(
-            "name",
-            "memory_remember",
-            "description",
+    McpToolDeclaration declaration() {
+        return new McpToolDeclaration(
+            NAME, "Remember a lasting fact or preference about the user as a memory.",
             MEMORY_REMEMBER_DESCRIPTION,
-            "inputSchema",
             Map.of(
                 "type",
                 "object",
@@ -119,7 +118,8 @@ public class McpMemoryRemember {
                         "uniqueItems",
                         true)),
                 "required",
-                List.of("title", "content")));
+                List.of("title", "content")),
+            McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE);
     }
 
 

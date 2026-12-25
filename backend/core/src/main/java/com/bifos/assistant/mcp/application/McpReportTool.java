@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
@@ -72,7 +73,7 @@ public class McpReportTool {
 
 
     /** 도구 정의다. {@code kind} 와 {@code stage} 는 모르는 값을 비우도록 스키마의 값 목록에 두지 않고 설명에만 적는다(spec DECISION39). */
-    public static Map<String, Object> definition() {
+    public static McpToolDeclaration declaration() {
         Map<String, Object> link = Map.of(
             "type", "object",
             "additionalProperties", false,
@@ -90,10 +91,10 @@ public class McpReportTool {
                 "sensitive", Map.of("type", "boolean"),
                 "stage", Map.of("type", "string")),
             "required", List.of("name", "state"));
-        return Map.of(
-            "name", NAME,
-            "description", DESCRIPTION,
-            "inputSchema", Map.of(
+        return new McpToolDeclaration(
+            NAME, "Report whether delegated work achieved its goal, the summary and changed fields.",
+            DESCRIPTION,
+            Map.of(
                 "type", "object",
                 "additionalProperties", false,
                 "properties", Map.of(

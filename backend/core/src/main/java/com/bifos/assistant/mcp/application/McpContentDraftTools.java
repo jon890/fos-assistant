@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.LinkedHashMap;
@@ -161,34 +163,36 @@ public class McpContentDraftTools {
     }
 
 
-    public Map<String, Object> writeDefinition() {
+    public McpToolDeclaration writeDeclaration() {
         var fields = Map.<String, Object>of("requestId", uuid(), "draftId", uuid(), "expectedRevision", revision(true), "draft", draftSchema());
         var schema = object(fields, List.of("draft"));
         schema.put("oneOf", List.of(
             Map.of("required", List.of("requestId"), "not", Map.of("anyOf", List.of(
                 Map.of("required", List.of("draftId")), Map.of("required", List.of("expectedRevision"))))),
             Map.of("required", List.of("draftId", "expectedRevision"), "not", Map.of("required", List.of("requestId")))));
-        return Map.of("name", WRITE, "description",
+        return new McpToolDeclaration(WRITE, "Write or revise the content draft of this conversation.",
             "현재 대화의 원고를 저장한다. 첫 생성은 requestId UUID를 한 번 정한다. 응답 유실 뒤 재시도는 같은 requestId와 최초 원고를 그대로 보낸다. "
                 + "별도 원고 의도일 때만 새 requestId와 새 도구 호출을 쓴다. 수정은 draftId와 expectedRevision을 함께 주고 requestId는 생략한다. "
                 + "사진은 다시 분석하지 않으며 충돌은 현재 revision을 읽고 판단한다. "
                 + "같은 사진(assetId)은 원고 전체에서 이미지 블록 하나에만 넣는다. 두 번 넣으면 CONTENT_DRAFT_DUPLICATE_PHOTO로 거절된다.",
-            "inputSchema", schema);
+            schema);
     }
 
 
-    public Map<String, Object> readDefinition() {
-        return Map.of("name", READ, "description", "현재 대화의 원고를 읽는다. revision을 생략하면 현재 판을 읽는다.",
-            "inputSchema", object(Map.of("draftId", uuid(), "revision", revision(false)), List.of("draftId")));
+    public McpToolDeclaration readDeclaration() {
+        return new McpToolDeclaration(READ, "Read the content draft of this conversation, optionally at a revision.",
+            "현재 대화의 원고를 읽는다. revision을 생략하면 현재 판을 읽는다.",
+            object(Map.of("draftId", uuid(), "revision", revision(false)), List.of("draftId")),
+            McpToolRule.RETRYABLE);
     }
 
 
-    public Map<String, Object> imageDefinition() {
-        return Map.of("name", IMAGE, "description",
+    public McpToolDeclaration imageDeclaration() {
+        return new McpToolDeclaration(IMAGE, "Turn an image made in this conversation into a draft photo.",
             "지금 대화에서 만든 그림을 블로그 원고에 넣을 사진으로 꺼낸다. title 에는 그림 제목을 글자 그대로 준다. "
                 + "결과의 assetId 는 원고 사진 자리의 assetId 에, fileName 과 photoDir 은 초안의 사진 줄과 photo_dir 에 쓴다. "
                 + "같은 그림을 다시 부르면 같은 값을 준다. 보관 기간이 지난 그림은 IMAGE_SOURCE_GONE 으로 거절된다.",
-            "inputSchema", object(Map.of("title", text(1, IMAGE_TITLE_MAX)), List.of("title")));
+            object(Map.of("title", text(1, IMAGE_TITLE_MAX)), List.of("title")));
     }
 
 
