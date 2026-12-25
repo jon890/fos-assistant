@@ -4,6 +4,7 @@ import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.saveResult;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
 
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
@@ -11,6 +12,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
@@ -69,6 +71,7 @@ public class McpKnowledgeTools {
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "
         + "collection 에는 문서를 둘 영역의 key 를 준다. 지시문의 받는 기억 영역 가운데 주제에 맞는 것을 고르고, 주지 않으면 개인 지식(knowledge)이다. "
         + "건강, 재무처럼 상태가 바뀌는 이슈는 그 영역에 이슈마다 문서 하나로 두고, 새 소식이 오면 새 문서를 만들지 않고 그 문서를 memory_id 로 고친다. "
+        + MemoryKindArguments.KINDS_RULE
         + "사람이 화면에서 쓴 문서와 가져온 문서도 같은 방법으로 고친다. 고칠 때 collection 은 주지 않아도 된다. "
         + "같은 주제의 지식 문서 여럿을 하나로 합치려면 새 문서를 만들며 옛 문서 번호를 replaces 에 준다. 옛 문서는 지워지고 새 문서가 대신한다. "
         + "옛 문서의 document_key 를 그대로 쓰면 새 문서가 그 key 를 넘겨받는다. "
@@ -95,6 +98,7 @@ public class McpKnowledgeTools {
         writeProperties.put("summary", Map.of("type", "string", "maxLength", Memory.SUMMARY_MAX));
         writeProperties.put("memory_id", Map.of("type", "integer"));
         writeProperties.put("collection", Map.of("type", "string"));
+        writeProperties.put(MemoryKindArguments.FIELD, MemoryKindArguments.schema(1));
         writeProperties.put("replaces", Map.of(
             "type", "array", "items", Map.of("type", "integer"), "minItems", 1, "maxItems", REPLACES_MAX, "uniqueItems", true));
         return List.of(
@@ -114,10 +118,11 @@ public class McpKnowledgeTools {
      *
      * @param replaces 새 문서가 합쳐 대신할 옛 문서 번호. 합치기가 아니면 빈 목록이다
      * @param collection 새 문서를 둘 collection. 주지 않았으면 null 이고 개인 지식이다
+     * @param kinds 붙일 커리어 종류. 주지 않았으면 null 이고 지금 종류를 둔다
      */
     public Map<String, Object> write(
         McpCaller caller, String documentKey, String title, String content, String summary, Long memoryId, List<Long> replaces,
-        String collection) {
+        String collection, MemoryKinds kinds) {
         AgentExecution origin = caller.originExecution();
         String strippedTitle = title.strip();
         String strippedContent = content.strip();
@@ -150,7 +155,7 @@ public class McpKnowledgeTools {
         try {
             result = knowledge.write(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
-                source.marks(), strippedSummary, replaces, collection), judge.organizeScopeOf(caller));
+                source.marks(), strippedSummary, replaces, collection, kinds), judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
             return saveResult(MemorySaveStatus.HELD, McpMemoryRemember.heldRefusal(refused));
         } catch (DataIntegrityViolationException ex) {
@@ -159,7 +164,7 @@ public class McpKnowledgeTools {
                 "같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다")));
         }
         log.info("knowledge write userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
-        return saveResult(statusOf(result.outcome()), result.memoryId(), result.notReplaced(), writeResult(result));
+        return saveResult(statusOf(result.outcome()), result.memoryId(), result.kinds().keys(), result.notReplaced(), writeResult(result));
     }
 
 
@@ -187,6 +192,7 @@ public class McpKnowledgeTools {
         return switch (outcome) {
             case CREATED -> MemorySaveStatus.CREATED;
             case UPDATED, UPDATED_HELD -> MemorySaveStatus.UPDATED;
+            case KINDS_UPDATED -> MemorySaveStatus.KINDS_UPDATED;
             case ALREADY_KNOWN -> MemorySaveStatus.ALREADY_SAVED;
             case ARCHIVED_COPY -> MemorySaveStatus.ARCHIVED_COPY;
             case SUPERSEDED_COPY -> MemorySaveStatus.SUPERSEDED_COPY;
@@ -219,6 +225,7 @@ public class McpKnowledgeTools {
                         + result.assignedKey() + "]] 를 쓴다."));
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
             case UPDATED_HELD -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
+            case KINDS_UPDATED -> success(McpMemoryRemember.KINDS_UPDATED);
             case ALREADY_KNOWN -> success("이미 같은 내용이 저장돼 있다. 새로 남기지 않았다.");
             case ARCHIVED_COPY -> success(McpMemoryRemember.ARCHIVED_COPY);
             case SUPERSEDED_COPY -> failure(McpMemoryRemember.SUPERSEDED_COPY);

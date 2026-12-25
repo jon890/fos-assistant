@@ -132,9 +132,8 @@ public class McpToolCatalog {
                     contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
                     contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
                     approvalResume.declaration()))),
-            new KeptBlock(280, joined(
-                List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
-                taskTools.declarations(), followUpTools.declarations())),
+            new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
+            new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(420, joined(
                 List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),

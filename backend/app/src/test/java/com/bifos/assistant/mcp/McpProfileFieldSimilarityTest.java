@@ -109,7 +109,7 @@ class McpProfileFieldSimilarityTest {
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics);
 
-        Map<String, Object> result = remember.remember(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, List.of());
+        Map<String, Object> result = remember.remember(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, List.of(), null);
 
         assertThat(textOf(result)).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());
@@ -124,7 +124,7 @@ class McpProfileFieldSimilarityTest {
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
         McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
 
-        Map<String, Object> result = tools.write(caller, null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, List.of(), null);
+        Map<String, Object> result = tools.write(caller, null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, List.of(), null, null);
 
         assertThat(textOf(result)).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());
