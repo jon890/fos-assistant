@@ -13,8 +13,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import "./shared/test-slot.ts";
-import { ensureDashboardToken, parseUpArgs } from "./local-stack.ts";
 import { restoreSandboxDefaults, waitForFirstAdmin } from "./shared/api.ts";
+import { ensureDashboardToken } from "./stack/secrets.ts";
+import { parseUpArgs } from "./stack/up.ts";
 
 test("문자 종류가 부족한 대시보드 토큰은 교체하고 다음 기동에 재사용한다", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "local-dashboard-token-"));

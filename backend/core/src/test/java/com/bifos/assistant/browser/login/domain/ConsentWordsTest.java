@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,11 +32,11 @@ class ConsentWordsTest {
 
 
     @Test
-    @DisplayName("안내 창의 이름에도 쓰이는 낱말은 로그인 입구를 가린 창을 닫을 때만 보지 않고, 동의와 수신은 그때도 걸린다")
+    @DisplayName("안내 창의 이름에도 쓰이는 낱말은 창을 닫는 글에서만 보지 않고, 혜택이나 쿠폰을 받겠다는 글과 동의, 수신은 그때도 걸린다")
     void noticeWordsPassOnlyForNotice() {
         assertThat(ConsentWords.mentions("광고 닫기")).isTrue();
-        assertThat(ConsentWords.mentionsBesidesNotice("광고 닫기")).isFalse();
-        assertThat(ConsentWords.mentionsBesidesNotice("광고 수신 후 닫기")).isTrue();
-        assertThat(ConsentWords.mentionsBesidesNotice("이벤트 약관 동의")).isTrue();
+        assertThat(List.of("광고 닫기", "오늘 하루 이벤트 보지 않기", "Close promotion", "닫기", "로그인")).noneMatch(ConsentWords::mentionsUnlessClosing);
+        assertThat(List.of("혜택 소식 받기", "쿠폰 받기", "이벤트 참여", "혜택 받고 닫기", "광고 수신 후 닫기", "이벤트 약관 동의", "약관 동의하고 닫기"))
+            .allMatch(ConsentWords::mentionsUnlessClosing);
     }
 }

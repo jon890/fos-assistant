@@ -14,6 +14,7 @@ from test_fos_ctx import PluginFixture
 
 PAGE = "https://shop.example.com/product"
 FINAL = "https://sale.example.com/product"
+PHOTO = "https://sale.example.com/photo.jpg"
 HTML = "<meta property='og:image' content='/photo.jpg'>"
 FIRECRAWL = "https://firecrawl.example.com/v2/scrape"
 JINA = "https://r.jina.ai/"
@@ -80,9 +81,9 @@ class ProductPageReadersTest(PluginFixture):
     def jina(self, *, url=FINAL, **fields):
         return 200, {"code": 200, "status": 20000, "data": {"url": url, "html": HTML, **fields}}
 
-    def read(self, context=None):
+    def read(self, context=None, page=PAGE):
         with self.assertLogs(self.plugin.logger, level="INFO") as logs:
-            result = json.loads(asyncio.run(self.tool.handle({"url": PAGE, "_fos_ctx": context})))
+            result = json.loads(asyncio.run(self.tool.handle({"url": page, "_fos_ctx": context})))
         rows = [record.getMessage() for record in logs.records if record.getMessage().startswith("product_page_read ")]
         self.assertEqual(len(rows), 1)
         self.assertNotIn(PAGE, rows[0])
@@ -117,10 +118,17 @@ class ProductPageReadersTest(PluginFixture):
         finally:
             guard.side_effect = original
 
+    def test_http_page_address_is_read_over_https(self):
+        """검색 결과가 준 http 상품 주소는 거절하지 않고 https 로 바꿔 읽는다."""
+        self.responses.append(self.firecrawl())
+        result, _ = self.read(page=PAGE.replace("https://", "http://"))
+        self.assertEqual([image["url"] for image in result["images"]], [PHOTO])
+        self.validate.assert_any_call([PAGE])
+
     def test_firecrawl_reads_origin_html_without_needing_jina(self):
         self.responses.append(self.firecrawl())
         result, metric = self.read()
-        self.assertEqual(result, {"base": FINAL, "images": [{"kind": "og", "url": "/photo.jpg", "size": 0}], "_read": metric})
+        self.assertEqual(result, {"base": FINAL, "images": [{"kind": "og", "url": PHOTO, "size": 0}], "_read": metric})
         self.assertEqual(metric, {"provider": "firecrawl", "fallbacks": 0,
                                   "attempts": [{"provider": "firecrawl", "outcome": "ok"}]})
         self.assertEqual(self.calls, [("POST", FIRECRAWL, {
@@ -220,7 +228,7 @@ class ProductPageReadersTest(PluginFixture):
         self.responses[:] = [(429, {}), TimeoutError(PAGE), self.browser(url=PAGE, status=302, location=FINAL), self.browser()]
         result, metric = self.read(CTX)
         self.assertEqual(result["base"], FINAL)
-        self.assertEqual(result["images"], [{"kind": "og", "url": "/photo.jpg", "size": 0}])
+        self.assertEqual(result["images"], [{"kind": "og", "url": PHOTO, "size": 0}])
         self.assertEqual(metric, {"provider": "browser", "fallbacks": 2, "attempts": [
             {"provider": "firecrawl", "outcome": "http_429"}, {"provider": "jina", "outcome": "timeout"},
             {"provider": "browser", "outcome": "ok"},

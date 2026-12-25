@@ -34,6 +34,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.testsupport.LogCapture;
 import ch.qos.logback.classic.Level;
 import java.nio.charset.StandardCharsets;
@@ -164,7 +165,7 @@ class BrowserLoginsRejectedTest {
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(browser(OWNER)), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(any(), anyString(), anySet())).thenReturn(true);
-        when(driver.reopen(browser(OWNER), tab)).thenReturn(true);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.OPENED);
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), call.getArgument(2)));
         when(driver.judge(eq(browser(OWNER)), eq(tab), eq(LoginForm.Progress.FRESH)))
@@ -459,6 +460,95 @@ class BrowserLoginsRejectedTest {
         assertThat(savedStatuses).isEmpty();
         logins.end(key, false);
         assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("다시 해 보기에 사이트가 응답하지 않으면 값을 넣지 않고 다시 해 보기를 남기며, 사이트가 살아난 뒤 다시 누르면 쥔 값을 넣는다")
+    void unansweredRetryKeepsRetryAndValues() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        judge.answer.set(CREDENTIALS);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.NO_RESPONSE);
+
+        for (int i = 0; i < 3; i++) {
+            LoginCardState card = approvals.retry(browser(OWNER), key, STUCK);
+            assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+            assertThat(card.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+            LoginCardState read = logins.view(browser(OWNER), key, STUCK, ORIGIN);
+            assertThat(read.step()).as("남은 이전 양식을 다시 판단하지 않는다").isEqualTo(LoginStep.REJECTED);
+            assertThat(read.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+            assertThat(approvals.retry(browser(OWNER), key, STUCK).hint()).as("바로 다시 눌러도 안내가 거부 문구로 바뀌지 않는다")
+                .isEqualTo(LoginCardMarks.NO_RESPONSE);
+            now = now.plusSeconds(11);
+        }
+        verify(driver, times(3)).reopen(browser(OWNER), tab);
+        assertThat(judgedFills).isEmpty();
+        verify(fill, never()).card(any(), any(), any(), anyBoolean());
+
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.OPENED);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)), Optional.of(screen(21, null, false)));
+        doAnswer(call -> {
+            judge.answer.set("{\"login\": true, \"stage\": \"code\", \"code\": 1}");
+            return null;
+        }).when(filledAgain).run();
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.CODE);
+        assertThat(card.hint()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다시 해 보기에 브라우저가 꺼졌거나 탭이 사라졌으면 사이트가 응답하지 않는다고 하지 않고, 값을 넣지 않은 채 화면을 다시 본다")
+    void failedRetryIsNotNoResponse() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.FAILED);
+
+        LoginCardState card = approvals.retry(browser(OWNER), key, STUCK);
+
+        assertThat(card.step()).isEqualTo(LoginStep.WORKING);
+        assertThat(card.hint()).isNull();
+        assertThat(judgedFills).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 로그인을 막은 카드는 응답이 없을 때 다시 해 보기를 권하지 않는 안내를 단다")
+    void unansweredBlockedSiteDoesNotSuggestRetry() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        logins.entry(browser(OWNER), key).orElseThrow().siteBlocked.set(true);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.NO_RESPONSE);
+
+        LoginCardState card = approvals.retry(browser(OWNER), key, STUCK);
+
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE_BLOCKED);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 거부 카드에서 사이트가 응답하지 않으면 다시 해 보기를 남긴다")
+    void unansweredProviderRetryKeepsRetry() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1, false);
+        when(steps.again(entry)).thenAnswer(call -> {
+            entry.provider.unanswered = true;
+            return Optional.empty();
+        });
+
+        LoginCardState card = approvals.retry(browser(OWNER), key, STUCK);
+
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+        now = now.plusSeconds(11);
+        approvals.retry(browser(OWNER), key, STUCK);
+        verify(steps, times(2)).again(entry);
     }
 
 
@@ -812,6 +902,35 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
         logins.entry(browser(OWNER), key).orElseThrow().entered = true;
+        opensFormFromEntrance();
+
+        CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 눌러 들어온 카드의 다시 해 보기에서 다시 넣을 값이 없으면, 로그인 화면까지 다시 들어간 뒤 빈 칸과 함께 사이트의 거부 문구를 보인다")
+    void rejectedRetryKeepsMessageAfterEntering() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.entered = true;
+        entry.wipe();
+        when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
+        opensFormFromEntrance();
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
+    }
+
+
+    /** 로그인 단추만 있는 첫 화면이고, 그 단추를 누르면 로그인 칸이 나온다. */
+    private void opensFormFromEntrance() {
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://www.naver.com/", "첫 화면", 9,
             List.of(new LoginScreenDigest.Text(0, "로그인", 1)), List.of(new LoginScreenDigest.Element(1, "button", "", "", "로그인")), List.of())));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
@@ -820,9 +939,5 @@ class BrowserLoginsRejectedTest {
             judge.answer.set(CREDENTIALS);
             return PressOutcome.PRESSED;
         }).when(elements).attempt(any(), any(), any(), any());
-
-        CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
-
-        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
     }
 }

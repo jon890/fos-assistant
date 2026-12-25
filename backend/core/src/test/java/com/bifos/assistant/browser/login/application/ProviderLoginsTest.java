@@ -37,6 +37,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -2118,6 +2119,96 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("계정 팝업을 닫은 뒤 원래 사이트가 응답하지 않으면 카드가 닫힌 팝업이 아니라 로그인 탭을 보고, 사이트가 살아난 뒤 다시 누르면 간편 로그인 단추부터 다시 해 쥔 값을 넣는다")
+    void unansweredProviderRetryReturnsToLoginTab() {
+        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        reopenFails = true;
+
+        LoginCardState card = approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        assertThat(cdp.closed).contains(POPUP);
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+        assertThat(card.tab()).isEqualTo(LOGIN_TAB);
+        assertThat(entry.working().tab()).isEqualTo(LOGIN_TAB);
+        assertThat(entry.judgedTab().tab()).isEqualTo(LOGIN_TAB);
+        assertThat(entry.workingSite()).isEqualTo("example.com");
+
+        reopenFails = false;
+        entry.retriedAt = null;
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = () -> {
+            pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of()));
+            replaceTarget("POP2", ACCOUNT_CODE);
+        };
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+
+        assertThat(typed).contains("POP2:" + USER, "POP2:" + SECRET);
+        assertThat(card().hint()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("응답이 없던 간편 로그인 카드를 사이트가 살아난 뒤 다시 눌렀는데 같은 글의 단추가 없으면, 응답 없음 안내를 지우고 다음 읽기에도 선택지를 보인다")
+    void unansweredHintClearsWhenButtonIsGone() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        reopenFails = true;
+        assertThat(approvals.retry(browser(OWNER), KEY, "STUCK").hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+
+        reopenFails = false;
+        logins.entry(browser(OWNER), KEY).orElseThrow().retriedAt = null;
+        pages.put("STUCK", page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
+        approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        LoginCardState read = card();
+        assertThat(read.hint()).isNull();
+        assertThat(read.step()).isNotEqualTo(LoginStep.REJECTED);
+        assertThat(read.providers()).extracting(LoginCardState.Choice::label).contains("Continue with Zeta");
+    }
+
+
+    @Test
+    @DisplayName("팝업 없이 로그인 탭에서 이어진 계정 화면은 원래 사이트가 응답하지 않아도 그대로 남아 있어 계정 단계를 지우지 않는다")
+    void unansweredSameTabKeepsAccountStep() {
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_LOGIN);
+        };
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(LOGIN_TAB, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_REJECTED);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.REJECTED);
+        reopenFails = true;
+
+        LoginCardState card = approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+        assertThat(entry.working().tab()).isEqualTo(LOGIN_TAB);
+        assertThat(entry.workingSite()).isEqualTo("momo-id.net");
+    }
+
+
     /** 계정 팝업의 다음 제출부터 인증번호 화면이 되고, 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다. 그 뒤로 눌린 횟수를 센다. */
     private long requestsAfterNextSubmit(LoginValues next) {
         onFormSubmit = () -> {
@@ -2641,6 +2732,34 @@ class ProviderLoginsTest {
         assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
         // 처음 고른 간편 로그인의 꺼내기만 시도로 세고, 다시 요청으로 다시 누른 것은 세지 않는다
         verify(saved, times(1)).markAttempt(OWNER, "momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 눌러 들어온 카드에서 간편 로그인을 다시 요청하면, 다시 연 첫 화면의 입구를 눌러 로그인 화면까지 들어간 뒤 같은 글의 단추를 다시 누른다")
+    void retryEntersAgainBeforePressingProvider() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step())
+            .isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
+        logins.entry(browser(OWNER), KEY).orElseThrow().entered = true;
+        // 처음 주소는 로그인 단추만 있는 첫 화면이다
+        Page home = page(SITE_LOGIN, List.of(), List.of());
+        home.tab = "로그인";
+        pages.put(LOGIN_TAB, home);
+        answers.put(SITE_LOGIN, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": " + TAB_N + ", \"use\": \"continue\"}], \"auto\": " + TAB_N + "}");
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(SITE_LOGIN + "/member", List.of("username", "password"), List.of(LABEL)));
+            onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        };
+
+        LoginCardState again = approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.tab()).isEqualTo("POP2");
+        assertThat(again.provider()).isNotNull();
     }
 
 

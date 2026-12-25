@@ -22,9 +22,11 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
@@ -56,7 +58,8 @@ class LoginWayChoicesTest {
     private final LoginScreens elements = JudgeDoubles.screens();
     private final LoginCards cards = mock(LoginCards.class);
     private final LoginJudging judging = mock(LoginJudging.class);
-    private final LoginWayChoices choices = new LoginWayChoices(logins, driver, elements, judging, cards, mock(ProviderSteps.class), clock);
+    private final ProviderSteps steps = mock(ProviderSteps.class);
+    private final LoginWayChoices choices = new LoginWayChoices(logins, driver, elements, judging, cards, steps, clock);
     private final LoginEntry entry = new LoginEntry(browser(7L), clock.instant());
     private final LoginCardState now = new LoginCardState("example.com", "example.com", LoginStep.METHOD, List.of(), null, "T1");
 
@@ -154,13 +157,44 @@ class LoginWayChoicesTest {
     void backAfterSubmitReopens() {
         shown(CODE_SHOWN);
         entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false);
-        when(driver.reopen(any(), any())).thenReturn(true);
+        when(driver.reopen(any(), any())).thenReturn(TabReopen.OPENED);
         when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
 
         choices.choose(entry, "T0", LoginWayChoices.BACK);
 
         verify(driver).reopen(browser(7L), entry.tab);
         assertThat(entry.progress.submitted()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 방법을 눌러 화면을 다시 열 때 사이트가 응답하지 않으면 응답 없음 안내를 보이고, 다시 고르면 안내를 지운다")
+    void unansweredReopenShowsNotice() {
+        shown(CODE_SHOWN);
+        entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false);
+        when(driver.reopen(any(), any())).thenReturn(TabReopen.NO_RESPONSE);
+
+        choices.choose(entry, "T0", LoginWayChoices.BACK);
+        assertThat(entry.unanswered).isTrue();
+
+        choices.choose(entry, "T0", LoginWays.choiceId(WayKind.CODE));
+        assertThat(entry.unanswered).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인에서 다른 방법을 눌렀는데 사이트가 응답하지 않으면, 닫힌 계정 창이 아니라 로그인 탭을 보며 응답 없음 안내를 보인다")
+    void unansweredProviderReturnsToLoginTab() {
+        LoginMethod.Option option = new LoginMethod.Option("IdP", "IdP 로 계속", "idp.example");
+        ProviderStage stage = new ProviderStage(option, List.of(option), 0, true);
+        stage.current = new LoginTab("P1", "idp.example", null);
+        stage.unanswered = true;
+        entry.choseProvider(stage);
+
+        choices.choose(entry, "T0", LoginWayChoices.BACK);
+
+        assertThat(entry.unanswered).isTrue();
+        assertThat(entry.judgedTab().tab()).isEqualTo("T1");
     }
 
 
@@ -181,7 +215,7 @@ class LoginWayChoicesTest {
         JudgeSlot.Result entrance = entry.shown;
         entry.shown = code;
         entry.entered = true;
-        when(driver.reopen(any(), any())).thenReturn(true);
+        when(driver.reopen(any(), any())).thenReturn(TabReopen.OPENED);
         when(judging.nowOn(entry, "T1")).thenReturn(Optional.of(entrance), Optional.of(code));
         when(judging.autoPress(entry, entry.tab, entrance)).thenReturn(AutoPressResult.PRESSED);
 

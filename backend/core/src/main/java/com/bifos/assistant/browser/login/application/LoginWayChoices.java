@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
@@ -73,6 +74,7 @@ class LoginWayChoices {
         entry.unpressed = null;
         entry.refusedReason = null;
         entry.notDone = false;
+        entry.unanswered = false;
         if (entry.card != null) {
             // 사람이 방법을 골랐다. 판단 전 기본 칸 카드로 돌아가지 않는다
             cards.takeUnjudged(entry.card, entry.browserKey);
@@ -189,9 +191,17 @@ class LoginWayChoices {
         entry.forgetApproval();
         entry.forgetValues();
         if (entry.provider != null) {
-            return steps.leave(entry);
+            boolean left = steps.leave(entry);
+            if (!left && entry.provider.unanswered) {
+                ProviderSteps.watchLoginTab(entry);
+                entry.unanswered = true;
+            }
+            return left;
         }
-        if (!driver.reopen(entry.browserKey, entry.tab)) {
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        if (reopened != TabReopen.OPENED) {
+            // 사이트가 응답하지 않으면 남아 있는 옛 화면 대신 응답 없음 안내와 "다시 해 보기" 를 보인다
+            entry.unanswered = reopened == TabReopen.NO_RESPONSE;
             log.info("card login way restart failed site={}", entry.site);
             return false;
         }

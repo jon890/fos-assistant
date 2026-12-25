@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookExecutionRead;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskCandidate;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskOutcomeScope;
 import com.bifos.assistant.quality.taskoutcome.config.TaskOutcomeProperties;
@@ -131,7 +132,7 @@ public class TaskOutcomeJob {
         long tokens = executions.sumTokens(ids) + executions.sumChildTokens(ids);
         Set<String> tools = calls.stream().filter(call -> ids.contains(call.originExecutionId())).map(PluginCall::hermesTool)
             .filter(Objects::nonNull).collect(Collectors.toSet());
-        boolean blocked = "FAILED".equals(task.status()) || !tools.isEmpty() && executions.countFailedTools(ids, tools) > 0;
+        boolean blocked = task.status() == PurchaseTaskStatus.FAILED || !tools.isEmpty() && executions.countFailedTools(ids, tools) > 0;
         ObjectNode outcome = JSON.createObjectNode()
             .put("v", TaskOutcomeJudge.VERSION)
             .put("connector", task.connectorId())

@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.time.Instant;
@@ -450,11 +451,19 @@ public class ProviderSteps {
     }
 
 
-    /** 간편 로그인을 그만두고 로그인 탭을 처음 주소로 다시 연다. 팝업을 닫지 못했거나 탭을 열지 못하면 간편 로그인 진행을 그대로 두고 거짓이다. */
+    /**
+     * 간편 로그인을 그만두고 로그인 탭을 처음 주소로 다시 연다. 입구를 눌러 들어온 카드면 로그인 화면까지 다시 들어간다. 팝업을 닫지 못했거나 탭을 열지 못하면 간편
+     * 로그인 진행을 그대로 두고 거짓이다. 사이트가 응답하지 않았으면 진행에 적는다.
+     */
     boolean leave(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         close(entry, Set.of("username", "password", "code"));
-        if (!stage.popups.isEmpty() || !driver.reopen(entry.browserKey, entry.tab)) {
+        if (!stage.popups.isEmpty()) {
+            return false;
+        }
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        stage.unanswered = reopened == TabReopen.NO_RESPONSE;
+        if (reopened != TabReopen.OPENED) {
             return false;
         }
         if (stage.account != null) {
@@ -462,12 +471,30 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        LoginEntrance.reenter(entry, judging, driver);
         return true;
     }
 
 
     /**
-     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
+     * 계정 팝업을 닫았지만 로그인 탭을 다시 열지 못했다. 카드와 원격 화면이 닫힌 팝업이 아니라 로그인 탭을 보게 한다. 로그인 탭에서 이어진 계정 화면은 그대로 남아 있어
+     * 두고 본다.
+     */
+    static void watchLoginTab(LoginEntry entry) {
+        String loginTab = entry.tab.tab();
+        if (loginTab.equals(entry.working().tab()) && loginTab.equals(entry.judgedTab().tab())) {
+            return;
+        }
+        if (entry.provider.account != null) {
+            entry.provider.account.release().close();
+        }
+        entry.provider = entry.provider.atLoginTab();
+        entry.refreshWatch.run();
+    }
+
+
+    /**
+     * 다시 요청이다. 팝업을 닫고 로그인 탭을 다시 연 뒤({@link #leave}) 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
      * 화면에 같은 글의 단추가 없으면 빈 값이고 간편 로그인 진행은 지운다. 저장값을 넣어도 시도로 세지 않는다.
      */
     Optional<Judged> again(LoginEntry entry) {
@@ -745,7 +772,7 @@ public class ProviderSteps {
         entry.keepSubmitted();
         entry.following = false;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
-        stage.fresh = driver.reopen(entry.browserKey, stage.account);
+        stage.fresh = driver.reopen(entry.browserKey, stage.account) == TabReopen.OPENED;
         if (stage.fresh) {
             // 새로 열지 못했으면 적어 둔 채로 두어 카드가 값을 받지 않는다
             stage.found = null;

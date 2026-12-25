@@ -772,6 +772,14 @@ public class LoginCards {
     }
 
 
+    /** 사이트가 응답하지 않아 로그인 화면을 다시 열지 못한 카드다. 거부 단계로 두어 "다시 해 보기" 를 남긴다. */
+    static LoginCardState unanswered(LoginEntry entry) {
+        entry.step = LoginStep.REJECTED;
+        return state(entry, null).withSite(null, entry.savedMark())
+            .withHint(entry.siteBlocked.get() ? LoginCardMarks.NO_RESPONSE_BLOCKED : LoginCardMarks.NO_RESPONSE);
+    }
+
+
     /**
      * 잠금 없이 읽는 마지막 단계다. 칸이 필요 없는 단계(승인 기다림, 끝, 알 수 없음)만 돌려주고, 칸이 필요한 단계이거나 첫 제출이 도는 중이거나
      * 카드가 닫혔으면 null 이다. 칸 없는 응답은 입력칸을 지우기 때문이다.

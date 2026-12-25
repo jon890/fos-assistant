@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -39,6 +40,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -1650,9 +1652,46 @@ class LoginJudgingTest {
                 List.of(element), List.of())));
             doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
 
-            judging(elements, entrance).card(entry(false), "T1", form(), true);
+            LoginEntry entry = entry(false);
+            entry.site = "example.com";
+            judging(elements, entrance).card(entry, "T1", form(), true);
 
             verify(elements, times(times)).attempt(any(), any(), any(), any());
         });
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, '혜택 소식 받기' 와 '쿠폰 받기' 처럼 받겠다는 단추는 판단이 골라도 누르지 않는다")
+    void pressesOnlyClosingNotice() {
+        assertThat(entrancePresses("https://login.example.com/", "광고 닫기")).isEqualTo(1);
+        assertThat(entrancePresses("https://login.example.com/", "혜택 소식 받기")).isZero();
+        assertThat(entrancePresses("https://login.example.com/", "쿠폰 받기")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("카드가 읽은 화면이 카드의 사이트와 다른 등록 도메인이면, 판단이 로그인 입구를 골라도 누르지 않는다")
+    void doesNotPressEntranceOutsideSite() {
+        assertThat(entrancePresses("https://login.example.com/", "로그인")).isEqualTo(1);
+        assertThat(entrancePresses("https://login.other.net/", "로그인")).isZero();
+    }
+
+
+    /** 그 주소의 화면에 입구 단추 하나만 있고 판단이 그 단추를 골랐을 때 카드 읽기가 누른 횟수다. */
+    private static long entrancePresses(String url, String label) {
+        LoginScreens elements = JudgeDoubles.screens();
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest(url, "첫 화면", 5, List.of(),
+            List.of(new LoginScreenDigest.Element(2, "button", "", "", label)), List.of())));
+        AtomicInteger presses = new AtomicInteger();
+        doAnswer(call -> {
+            presses.incrementAndGet();
+            return PressOutcome.PRESSED;
+        }).when(elements).attempt(any(), any(), any(), any());
+        LoginEntry entry = entry(false);
+        entry.site = "example.com";
+        judging(elements, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}")
+            .card(entry, "T1", form(), true);
+        return presses.get();
     }
 }

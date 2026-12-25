@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
@@ -188,5 +189,25 @@ class LoginEntranceTest {
         answers.add(PRESS);
         assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
         verify(elements, times(2)).attempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 광고를 닫은 뒤 다른 등록 도메인의 화면으로 갔으면, 그 화면의 입구는 누르지 않는다")
+    void savedLoginDoesNotPressOutsideSite() {
+        LoginEntry entry = new LoginEntry(browser(OWNER), clock.instant());
+        entry.site = "example.com";
+        entry.judgeOrigin = 31L;
+        entry.savedSiteLogin = true;
+        entry.loginRequested = true;
+        entry.tab = tab;
+        answers.addAll(List.of(PRESS, PRESS));
+        screens.add(HOME);
+        assertThat(judging.autoPress(entry, tab, judging.now(entry, HOME).orElseThrow())).isEqualTo(AutoPressResult.PRESSED);
+        LoginScreenDigest outside = page("https://login.other.net/", 2, new LoginScreenDigest.Element(2, "button", "", "", "로그인"));
+
+        assertThat(judging.autoPress(entry, tab, judging.now(entry, outside).orElseThrow())).isEqualTo(AutoPressResult.NONE);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
     }
 }

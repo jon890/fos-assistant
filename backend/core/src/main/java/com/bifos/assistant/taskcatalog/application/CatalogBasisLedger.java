@@ -1,5 +1,8 @@
 package com.bifos.assistant.taskcatalog.application;
 
+import com.bifos.assistant.taskcatalog.application.dto.BasisState;
+import com.bifos.assistant.taskcatalog.application.dto.PastBasisState;
+import com.bifos.assistant.taskcatalog.domain.type.CatalogReason;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.feedback.application.ReactionLedger;
@@ -39,11 +42,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class CatalogBasisLedger implements SuggestBases {
 
-    static final String HIDE = "TASK_CATALOG_HIDE";
-    static final String START = "TASK_CATALOG_START";
-    static final String EXCLUDE = "TASK_CATALOG_EXCLUDE";
-    /** 「이런 건 빼 줘」 로 뺀 근거의 상태다. */
-    static final String EXCLUDED = "EXCLUDED";
     /** 근거 해시의 글자 수다. 사건 열쇠 칸(80자)에 주체 머리와 함께 들어간다. */
     static final int KEY_LENGTH = 32;
     private static final String PURPOSE = "task_catalog:basis";
@@ -86,13 +84,13 @@ public class CatalogBasisLedger implements SuggestBases {
 
     /** 다음 제안에서도 서버가 막는 제어인지다. 빼 달라고 한 것은 범위와 기간을 모델이 정하므로 막지 않는다. */
     private static boolean blocks(ReactionRecord control) {
-        String state = state(control);
-        return "HIDDEN".equals(state) || "STARTED".equals(state);
+        BasisState state = state(control);
+        return state == BasisState.HIDDEN || state == BasisState.STARTED;
     }
 
 
     private static boolean excludedSince(ReactionRecord control, Instant since) {
-        return EXCLUDED.equals(state(control)) && !control.occurredAt().isBefore(since);
+        return state(control) == BasisState.EXCLUDED && !control.occurredAt().isBefore(since);
     }
 
 
@@ -106,20 +104,20 @@ public class CatalogBasisLedger implements SuggestBases {
 
 
     /** 숨겼거나({@code HIDDEN}) 시작했거나({@code STARTED}) 빼 달라고 한({@code EXCLUDED}) 근거인지다. 아니면 {@code OPEN} 이다. */
-    static String state(ReactionRecord control) {
+    static BasisState state(ReactionRecord control) {
         if (control == null || control.type() != FeedbackEventType.DISMISSED) {
-            return "OPEN";
+            return BasisState.OPEN;
         }
-        if (EXCLUDE.equals(control.reasonCode())) {
-            return EXCLUDED;
+        if (CatalogReason.EXCLUDE.matches(control.reasonCode())) {
+            return BasisState.EXCLUDED;
         }
-        return START.equals(control.reasonCode()) ? "STARTED" : "HIDDEN";
+        return CatalogReason.START.matches(control.reasonCode()) ? BasisState.STARTED : BasisState.HIDDEN;
     }
 
 
     /** 빼 달라고 한 시각이다. 그 상태가 아니면 null 이다. */
     static Instant excludedAt(ReactionRecord control) {
-        return EXCLUDED.equals(state(control)) ? control.occurredAt() : null;
+        return state(control) == BasisState.EXCLUDED ? control.occurredAt() : null;
     }
 
 
@@ -127,12 +125,13 @@ public class CatalogBasisLedger implements SuggestBases {
      * 지난 제안을 입력에 넣을 때의 상태다. 숨기거나 시작하거나 빼 달라고 했으면 {@link #state} 와 같고, 아니면 봤는지에 따라 {@code SEEN} 이나 {@code UNSEEN} 이다. 숨겼다가 되돌린 근거는
      * 본 기록이 없어도 사용자가 본 것이다.
      */
-    static String pastState(ReactionRecord control, boolean seen) {
-        String state = state(control);
-        if (!"OPEN".equals(state)) {
-            return state;
-        }
-        return seen || control != null ? "SEEN" : "UNSEEN";
+    static PastBasisState pastState(ReactionRecord control, boolean seen) {
+        return switch (state(control)) {
+            case HIDDEN -> PastBasisState.HIDDEN;
+            case STARTED -> PastBasisState.STARTED;
+            case EXCLUDED -> PastBasisState.EXCLUDED;
+            case OPEN -> seen || control != null ? PastBasisState.SEEN : PastBasisState.UNSEEN;
+        };
     }
 
 
@@ -154,7 +153,7 @@ public class CatalogBasisLedger implements SuggestBases {
     /** 그 근거를 숨긴다. 이미 숨기거나 시작했으면 넘긴다. 전에 빼 달라고 한 근거면 숨김이 대신한다. 같은 요청 키의 재전송은 한 줄이 된다. */
     void hide(Long userId, String key, String requestKey) {
         if (!blocks(controls(userId).get(key))) {
-            append(userId, key, FeedbackEventType.DISMISSED, HIDE, requestKey);
+            append(userId, key, FeedbackEventType.DISMISSED, CatalogReason.HIDE, requestKey);
         }
     }
 
@@ -163,7 +162,7 @@ public class CatalogBasisLedger implements SuggestBases {
     void exclude(Long userId, String key, Instant dayStart) {
         ReactionRecord control = controls(userId).get(key);
         if (!blocks(control) && !excludedSince(control, dayStart)) {
-            append(userId, key, FeedbackEventType.DISMISSED, EXCLUDE, null);
+            append(userId, key, FeedbackEventType.DISMISSED, CatalogReason.EXCLUDE, null);
         }
     }
 
@@ -171,8 +170,8 @@ public class CatalogBasisLedger implements SuggestBases {
     /** 그 근거를 시작했다고 적는다. 이미 시작했으면 넘긴다. 숨긴 근거면 시작이 숨김을 대신한다. */
     void start(Long userId, String key) {
         ReactionRecord control = controls(userId).get(key);
-        if (control == null || control.type() != FeedbackEventType.DISMISSED || !START.equals(control.reasonCode())) {
-            append(userId, key, FeedbackEventType.DISMISSED, START, null);
+        if (state(control) != BasisState.STARTED) {
+            append(userId, key, FeedbackEventType.DISMISSED, CatalogReason.START, null);
         }
     }
 
@@ -180,15 +179,15 @@ public class CatalogBasisLedger implements SuggestBases {
     /** 숨긴 그 근거를 되돌린다. 숨기지 않았거나 시작한 근거면 아무것도 하지 않는다. */
     void restore(Long userId, String key) {
         ReactionRecord control = controls(userId).get(key);
-        if (control != null && control.type() == FeedbackEventType.DISMISSED && HIDE.equals(control.reasonCode())) {
-            append(userId, key, FeedbackEventType.RESTORED, CatalogStopLedger.RESTORE, null);
+        if (control != null && control.type() == FeedbackEventType.DISMISSED && CatalogReason.HIDE.matches(control.reasonCode())) {
+            append(userId, key, FeedbackEventType.RESTORED, CatalogReason.RESTORE, null);
         }
     }
 
 
-    private void append(Long userId, String key, FeedbackEventType type, String reason, String requestKey) {
+    private void append(Long userId, String key, FeedbackEventType type, CatalogReason reason, String requestKey) {
         String subjectKey = BASIS.key(key);
-        FeedbackEntry entry = FeedbackEntry.ofKey(userId, BASIS, subjectKey, type, FeedbackActor.USER, clock.instant()).reason(reason);
+        FeedbackEntry entry = FeedbackEntry.ofKey(userId, BASIS, subjectKey, type, FeedbackActor.USER, clock.instant()).reason(reason.code());
         String eventKey = requestKey == null ? null : "task_catalog:" + Sha256.hex(type.name() + "|" + subjectKey + "|" + requestKey);
         ledger.append(new ControlEntry(entry, CatalogStopLedger.CARD, null, eventKey));
     }

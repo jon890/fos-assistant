@@ -45,6 +45,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -162,6 +163,10 @@ class BrowserLoginDriverTest {
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     /** 브라우저 이미지가 서버보다 늦게 배포된 때다. */
     private boolean historyOnly;
+    /** 전용 창의 다시 열기 요청을 거절하는 code 다. null 이면 거절하지 않는다. */
+    private String reopenRefusal;
+    /** 거절한 다시 열기도 새 문서를 연다. */
+    private boolean refusedReopenMoves;
     /** 다음 복귀 요청은 탭을 옮긴 뒤에 거절한다. */
     private boolean refuseAfterMove;
 
@@ -213,7 +218,12 @@ class BrowserLoginDriverTest {
                     yield refuse();
                 }
                 String url = String.valueOf(request.get("url"));
-                navigate(tab, url);
+                if (reopenRefusal == null || refusedReopenMoves) {
+                    navigate(tab, url);
+                }
+                if (reopenRefusal != null) {
+                    throw new BrowserLoginLink.Refused(reopenRefusal);
+                }
                 yield served(tab);
             }
             case RESUME -> {
@@ -416,6 +426,56 @@ class BrowserLoginDriverTest {
         assertThat(cdp.closed).containsExactly(loginTab.tab());
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 연 로그인 화면이 응답하지 않아 이전 양식이 남으면 다시 연 것으로 보지 않고, 사이트가 살아난 뒤에는 다시 연다")
+    void unansweredReopenIsNotOpened() {
+        LoginTab loginTab = open();
+        reopenRefusal = "timeout";
+
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.NO_RESPONSE);
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.NO_RESPONSE);
+
+        reopenRefusal = null;
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.OPENED);
+    }
+
+
+    @Test
+    @DisplayName("다시 열기 요청이 실패했어도 새 문서가 열렸으면 다시 연 것으로 본다")
+    void failedReopenWithNewDocumentIsOpened() {
+        LoginTab loginTab = open();
+        reopenRefusal = "timeout";
+        refusedReopenMoves = true;
+
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.OPENED);
+    }
+
+
+    @Test
+    @DisplayName("주소에 # 이 있어도 이동이 실패하고 문서가 그대로면 다시 연 것으로 보지 않는다")
+    void failedInPlaceReopenIsNotOpened() {
+        LoginTab opened = open();
+        LoginTab loginTab = new LoginTab(opened.tab(), opened.loginHost(), opened.release(), LOGIN + "#/login");
+        reopenRefusal = "page_changed";
+
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.NO_RESPONSE);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 사라졌거나 브라우저가 꺼져 다시 열지 못한 것은 사이트가 응답하지 않는 것과 나눈다")
+    void reopenWithoutTabOrBrowserFails() {
+        LoginTab loginTab = open();
+        reopenRefusal = "timeout";
+        cdp.pages.removeIf(page -> page.id().equals(loginTab.tab()));
+        pages.remove(loginTab.tab());
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.FAILED);
+
+        // 켜진 브라우저가 없는 사용자다
+        assertThat(driver.reopen(browser(OWNER + 1), loginTab)).isEqualTo(TabReopen.FAILED);
     }
 
 

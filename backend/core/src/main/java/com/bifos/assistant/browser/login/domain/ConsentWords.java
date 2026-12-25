@@ -20,22 +20,38 @@ public final class ConsentWords {
 
     /** 동의가 아니라 화면을 가린 안내 창의 이름에도 쓰이는 낱말 앞에 붙은 표시다. */
     private static final String NOTICE = "~";
+    /** 창을 닫는 말 앞에 붙은 표시다. */
+    private static final String CLOSING = "+";
+    /** 창을 닫는 말이 있어도 받겠다는 말이 함께 있으면("혜택 받고 닫기") 닫는 글로 보지 않는다. */
+    private static final String ACCEPT = "받";
     private static final List<String> LINES = load();
-    private static final List<String> WORDS = LINES.stream().map(line -> line.startsWith(NOTICE) ? line.substring(1) : line).toList();
-    private static final List<String> BESIDES_NOTICE = LINES.stream().filter(line -> !line.startsWith(NOTICE)).toList();
+    private static final List<String> BESIDES_NOTICE = LINES.stream().filter(line -> !line.startsWith(NOTICE) && !line.startsWith(CLOSING)).toList();
+    private static final List<String> NOTICES = marked(NOTICE);
+    private static final List<String> CLOSINGS = marked(CLOSING);
 
 
     /** 글에 동의 낱말이 하나라도 들었는가. 대소문자와 공백을 무시한다. 글이 없으면 거짓이다. */
     public static boolean mentions(String text) {
-        return contains(WORDS, text);
+        return contains(BESIDES_NOTICE, text) || contains(NOTICES, text);
     }
 
 
     /**
-     * {@link #mentions} 와 같되 광고나 이벤트처럼 화면을 가린 안내 창의 이름에도 쓰이는 낱말은 보지 않는다. 로그인 입구를 가린 창의 "광고 닫기" 를 누를 때 쓴다.
+     * {@link #mentions} 와 같되 "광고 닫기" 처럼 창을 닫는 글이면 광고나 이벤트 같은 안내 창의 이름은 보지 않는다. "혜택 소식 받기" 처럼 닫는 말이 없는 글은
+     * 똑같이 막는다. 로그인 입구를 가린 창을 닫을 때 쓴다.
      */
-    public static boolean mentionsBesidesNotice(String text) {
-        return contains(BESIDES_NOTICE, text);
+    public static boolean mentionsUnlessClosing(String text) {
+        return contains(BESIDES_NOTICE, text) || contains(NOTICES, text) && !closes(text);
+    }
+
+
+    private static boolean closes(String text) {
+        return contains(CLOSINGS, text) && !text.contains(ACCEPT);
+    }
+
+
+    private static List<String> marked(String mark) {
+        return LINES.stream().filter(line -> line.startsWith(mark)).map(line -> line.substring(mark.length())).toList();
     }
 
 

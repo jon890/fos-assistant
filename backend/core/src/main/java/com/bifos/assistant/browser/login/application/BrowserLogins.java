@@ -241,6 +241,9 @@ public class BrowserLogins {
             entry.step = LoginStep.UNKNOWN;
             return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
         }
+        if (entry.unanswered) {
+            return LoginCards.unanswered(entry);
+        }
         Judged judged = steps.settle(entry, driver.judge(browserKey, entry.judgedTab(), entry.progress));
         // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
@@ -710,13 +713,13 @@ public class BrowserLogins {
      * 누르기 요청이 끝난 카드다. 이 요청에서 값을 넣거나 눌러 누르기 차례가 올랐고 로그인이 끝나지 않았으면 기록에 누른 종류를 적고 {@code WORKING} 으로
      * 접는다(설계 「PR11 접힌 줄과 서버 단계」). 부르는 쪽이 뒤 따라가기를 시작한다. 값을 넣지 못하고 끝났거나 접지 않는 누르기({@code kind} 가 null)면 받은
      * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했거나({@link LoginEntry#unfilled}) 다른
-     * 사이트라 넣지 않았으면({@link LoginEntry#refusedReason}) 접지 않는다. 누르는 요청은 모두 시작할 때 까닭을 비우므로, 남아 있으면 이 요청의 것이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 사이트라 넣지 않았거나({@link LoginEntry#refusedReason}) 사이트가 응답하지 않아 화면을 다시 열지 못했으면({@link LoginEntry#unanswered}) 접지 않는다. 누르는 요청은 모두 시작할 때 까닭을 비우므로, 남아 있으면 이 요청의 것이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     LoginCardState collapse(LoginEntry entry, int before, String kind, LoginCardState state) {
         // 첫 제출의 화면이 아직 넘어가는 중이면 누르기 차례가 오르지 않았어도 접어, 사람이 대화를 떠나도 뒤 따라가기가 받은 값을 넣게 한다
         boolean pressed = entry.presses != before || entry.firstWaiting;
         if (kind == null || entry.finished || entry.ended || !pressed || entry.unfilled || entry.refusedReason != null
-            || state.step() == LoginStep.DONE) {
+            || entry.unanswered || state.step() == LoginStep.DONE) {
             entry.stopDialogs();
             return state;
         }
