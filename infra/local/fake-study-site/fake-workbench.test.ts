@@ -283,5 +283,8 @@ test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음
 
 test("저장에 실패하는 주제의 제안만 저장하지 못한다고 알린다", () => {
   assert.equal(saveProblem([study("납기가 길어졌다")]), null);
-  assert.match(saveProblem([study("해저 케이블을 까는 배가 적다")]) ?? "", /저장/);
+  assert.match(
+    saveProblem([study("해저 케이블을 까는 배가 적다")]) ?? "",
+    /저장/,
+  );
 });
