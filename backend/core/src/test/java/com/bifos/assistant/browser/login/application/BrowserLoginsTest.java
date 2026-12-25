@@ -1023,7 +1023,7 @@ class BrowserLoginsTest {
         Consumer<JsonNode> screen = screenWatch(key);
 
         screen.accept(submittedEvent(USER, SECRET, "login-field", true));
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), "LOGIN1", now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), now);
         screen.accept(submittedEvent("", "482913", "pin-field", null));
 
         assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
@@ -1833,7 +1833,7 @@ class BrowserLoginsTest {
         LoginSubmitWatch.submitted(unread, tab.loginHost(), values -> entry.capture(values, now, "naver.com", "nid.naver.com"));
         typedOnScreen(key, "482913", "pin-field");
 
-        assertThat(readUntilDone(key).notice()).isNull();
+        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
         assertSaved("2차 비밀번호를 저장했다");
     }
 
@@ -1861,7 +1861,7 @@ class BrowserLoginsTest {
 
     @ParameterizedTest
     @CsvSource({"true", "false"})
-    @DisplayName("카드로 아이디만 낸 뒤 2차 비밀번호 화면이나 보안 키패드 다음 화면에서 계좌번호와 계좌 비밀번호를 함께 내면 저장하지도 다시 묻지도 않는다")
+    @DisplayName("카드로 아이디만 낸 뒤 2차 비밀번호 화면이나 보안 키패드 다음 화면에서 계좌번호와 계좌 비밀번호를 함께 내면 저장하지 않고, 판단하지 못한 키패드 다음 화면일 때만 다시 묻는다")
     void accountNumberWithSecondPasswordIsNeverSaved(boolean keypad) {
         UUID key = screenAfterUsername(keypad ? PASSWORD_ONLY : SECOND_PASSWORD.formatted("human"));
         if (keypad) {
@@ -1870,7 +1870,7 @@ class BrowserLoginsTest {
 
         typedBothOnScreen(key, "sample-account", "4829", "account-field");
 
-        assertThat(readUntilDone(key).notice()).isNull();
+        assertThat(readUntilDone(key).notice()).isEqualTo(keypad ? "reenter" : null);
         assertSaved("계좌 비밀번호를 저장했다");
     }
 
@@ -1889,6 +1889,30 @@ class BrowserLoginsTest {
 
         assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
         assertThat(savedValues).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    @DisplayName("칸에 이름이 없는 사이트가 누르기와 제출로 같은 값을 두 번 보내면 한 번 낸 것으로 보고 저장한다")
+    void sameValuesTwiceAreOneSubmission(boolean named) {
+        UUID key = named ? UUID.randomUUID() : screenAfterUsername(PASSWORD_ONLY);
+        savedValues.clear();
+        when(saved.available()).thenReturn(true);
+        if (named) {
+            screenWatch(key);
+        }
+
+        for (int i = 0; i < 2; i++) {
+            if (named) {
+                typedBothOnScreen(key, USER, SECRET, null);
+            } else {
+                typedOnScreen(key, SECRET, null);
+            }
+        }
+
+        assertThat((named ? logins.done(browser(OWNER), key) : readUntilDone(key)).notice()).isEqualTo("saved");
+        assertSaved("같은 제출을 두 번 낸 것으로 세었다");
     }
 
 
@@ -1939,12 +1963,14 @@ class BrowserLoginsTest {
 
     @ParameterizedTest
     @CsvSource({"900101, account-field", "900101, ", ", pin-field"})
-    @DisplayName("서버가 저장한 값을 넣고 사이트가 거절하지 않았으면, 그 뒤 원격 화면에서 낸 비밀번호로 저장한 값을 덮지도 다시 묻지도 않는다")
+    @DisplayName("서버가 저장한 값을 넣고 사이트가 받아들여 승인을 물었으면, 그 뒤 원격 화면에서 낸 비밀번호로 저장한 값을 덮지도 다시 묻지도 않는다")
     void unjudgedPairAfterSavedFillKeepsStoredValues(String username, String field) {
         UUID key = UUID.randomUUID();
         when(saved.available()).thenReturn(true);
         Consumer<JsonNode> screen = screenWatch(key);
-        logins.entry(browser(OWNER), key).orElseThrow().savedValuesSite = "naver.com";
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.savedFilledOn("naver.com");
+        entry.judgedPassword(judged(JudgeStage.APPROVAL), now);
 
         screen.accept(submittedEvent(username == null ? "" : username, "4829", field, null));
 
@@ -1957,6 +1983,25 @@ class BrowserLoginsTest {
 
 
     @ParameterizedTest
+    @CsvSource({"true, true", "false, false"})
+    @DisplayName("저장값을 넣고 사이트가 받아들였는지 모를 때 원격 화면에서 낸 새 비밀번호는, 아이디와 함께 냈으면 저장하고 아이디 없이 냈으면 다시 묻는다. 저장값은 확인된 값으로 바꾸지 않는다")
+    void valuesAfterUnknownSavedFill(boolean named, boolean taken) {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        Consumer<JsonNode> screen = screenWatch(key);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.savedUsername = USER.getBytes(StandardCharsets.UTF_8);
+        entry.savedFilledOn("naver.com");
+
+        screen.accept(submittedEvent(named ? USER : "", SECRET, "login-field", null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo(taken ? "saved" : "reenter");
+        assertThat(savedValues).isEqualTo(taken ? List.of(USER + "/" + SECRET) : List.of());
+        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
+    }
+
+
+    @ParameterizedTest
     @EnumSource(value = JudgeStage.class, names = {"WRONG", "REJECTED"})
     @DisplayName("서버가 넣은 저장값을 사이트가 거절했으면 그 뒤 원격 화면에서 낸 값을 새로 저장한다")
     void valuesAfterRejectedSavedFillAreSaved(JudgeStage stage) {
@@ -1965,10 +2010,7 @@ class BrowserLoginsTest {
         Consumer<JsonNode> screen = screenWatch(key);
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.savedValuesSite = "naver.com";
-        LoginJudgment refused = mock(LoginJudgment.class);
-        when(refused.login()).thenReturn(true);
-        when(refused.stage()).thenReturn(stage);
-        entry.judgedPassword(refused, "LOGIN1", now);
+        entry.judgedPassword(judged(stage), now);
 
         screen.accept(submittedEvent(USER, SECRET, "login-field", null));
 
@@ -1984,13 +2026,21 @@ class BrowserLoginsTest {
         UUID key = screenAfterUsername("{\"login\": true, \"stage\": \"username\", \"username\": 1}");
         savedValues.clear();
         if (judged) {
-            logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(loginPassword(), "LOGIN1", now);
+            logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(loginPassword(), now);
         }
 
         typedOnScreen(key, SECRET, "login-field");
 
         assertThat(readUntilDone(key).notice()).isEqualTo("saved");
         assertSaved("정상 로그인의 비밀번호를 저장하지 않았다");
+    }
+
+
+    private static LoginJudgment judged(JudgeStage stage) {
+        LoginJudgment judgment = mock(LoginJudgment.class);
+        when(judgment.login()).thenReturn(true);
+        when(judgment.stage()).thenReturn(stage);
+        return judgment;
     }
 
 
@@ -2002,19 +2052,18 @@ class BrowserLoginsTest {
     }
 
 
-    @ParameterizedTest
-    @CsvSource({"STUCK, true", "LOGIN1, false"})
-    @DisplayName("카드가 작업 탭을 인증서 암호 화면으로 판단한 뒤 새 로그인 탭에서 아이디로 로그인하면 저장하고, 판단한 그 탭에서 로그인하면 저장할 값을 다시 묻는다")
-    void usernameLoginAfterCertificateScreen(String judgedTab, boolean taken) {
+    @Test
+    @DisplayName("카드가 화면을 인증서 암호 화면으로 판단한 뒤 원격 화면에서 아이디 로그인으로 바꿔 로그인하면 저장할 값을 다시 묻는다")
+    void usernameLoginAfterCertificateScreenAsksAgain() {
         UUID key = UUID.randomUUID();
         when(saved.available()).thenReturn(true);
         Consumer<JsonNode> screen = screenWatch(key);
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), judgedTab, now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), now);
 
         screen.accept(submittedEvent(USER, SECRET, "login-field", null));
 
-        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo(taken ? "saved" : "reenter");
-        assertThat(savedValues).isEqualTo(taken ? List.of(USER + "/" + SECRET) : List.of());
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
     }
 
 
@@ -2024,7 +2073,7 @@ class BrowserLoginsTest {
         UUID key = screenAfterUsername("{\"login\": true, \"stage\": \"username\", \"username\": 1}");
         typedOnScreen(key, "111111", "pin-field");
         now = now.plusSeconds(1);
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), "LOGIN1", now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), now);
 
         typedOnScreen(key, "482913", "pin-field");
 
@@ -2040,7 +2089,7 @@ class BrowserLoginsTest {
         UUID key = screenAfterUsername(PASSWORD_ONLY);
         savedValues.clear();
         typedOnScreen(key, SECRET, "login-field");
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), "LOGIN1", now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), now);
 
         typedOnScreen(key, "482913", field);
 
@@ -2059,15 +2108,36 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("보안 키패드 칸을 지난 뒤 낸 비밀번호는 로그인 비밀번호인지 몰라 저장하지 않고, 키패드 사이트라 다시 묻지도 않는다")
-    void typedAfterKeypadIsNotSaved() {
+    @DisplayName("카드가 작업 탭을 2차 비밀번호 화면으로 판단한 뒤 화면 열기가 새 탭을 열어도, 그 화면에서 낸 생년월일과 계좌 비밀번호를 저장하지 않는다")
+    void secondPasswordJudgedBeforeNewTabIsKept() {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"passwordField\": 1, \"secondPassword\": true}");
+        when(elements.digest(eq(browser(OWNER)), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/second", "확인", 5,
+            List.of(), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "계좌 비밀번호")), List.of())));
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().tab).as("아직 새 로그인 탭이 없다").isNull();
+        Consumer<JsonNode> screen = screenWatch(key);
+
+        screen.accept(submittedEvent("900101", "4829", "account-field", null));
+
+        assertThat(readUntilDone(key).notice()).isNotEqualTo("saved");
+        assertThat(savedValues).as("계좌 비밀번호를 저장했다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보안 키패드 칸을 지난 뒤 값을 읽은 비밀번호는 로그인 비밀번호인지 몰라 저장하지 않고 다시 묻는다")
+    void typedAfterKeypadAsksAgain() {
         UUID key = screenAfterUsername(PASSWORD_ONLY);
         savedValues.clear();
 
         logins.entry(browser(OWNER), key).orElseThrow().capture(LoginValues.unread(), now, "naver.com", "nid.naver.com");
         typedOnScreen(key, SECRET, "login-field");
 
-        assertThat(readUntilDone(key).notice()).isNull();
+        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
         assertThat(savedValues).isEmpty();
     }
 
@@ -2082,7 +2152,7 @@ class BrowserLoginsTest {
         typedOnScreen(key, "482913", "pin-field");
         assertThat(entry.captured.get()).as("판단 전에는 로그인 비밀번호로 본다").isNotNull();
 
-        entry.judgedPassword(secondPassword(), "LOGIN1", asked);
+        entry.judgedPassword(secondPassword(), asked);
 
         assertThat(entry.captured.get()).isNull();
         assertThat(readUntilDone(key).notice()).isNull();

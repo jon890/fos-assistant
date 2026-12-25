@@ -859,7 +859,7 @@ public class LoginCards {
             return state(entry, null);
         }
         if (!login && entry.savedValuesSite != null) {
-            // 서버가 넣은 저장값을 사이트가 거절하지 않았고 나머지를 화면으로 마쳤다. 저장한 값을 그대로 두고 다시 묻지 않는다
+            // 서버가 넣은 저장값을 사이트가 받아들였고 나머지를 화면으로 마쳤다. 저장한 값을 그대로 두고 다시 묻지 않는다
             finish.accept(entry);
             return state(entry, null);
         }

@@ -381,12 +381,12 @@ public class BrowserLogins {
 
     /**
      * 카드 읽기가 본 끝이다. 원격 화면을 열었고 저장할 값이 남지 않았으면 「다 했어요」 와 같은 규칙({@link LoginCards#screenDone})으로 값을 다시 묻거나 저장 없이
-     * 끝낸다. 저장한 값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
+     * 끝낸다. 사이트가 받아들인 저장값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
      */
     private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
-        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.savedValuesSite == null && entry.captured.get() == null) {
+        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.captured.get() == null) {
             entry.dropDoubted();
-            if (!entry.hasPassword()) {
+            if (!entry.hasPassword() && entry.savedValuesSite == null) {
                 return cards.screenDone(entry, new Judged(LoginStep.DONE, null, entry.progress, false), this::finish);
             }
         }

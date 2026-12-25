@@ -225,6 +225,21 @@ class LoginValueSavingTest {
     }
 
 
+    @Test
+    @DisplayName("사이트에 내지 않고 쥐기만 한 카드 값이 있어도, 원격 화면에서 아이디와 함께 낸 비밀번호를 첫 값으로 받아 저장한다")
+    void screenValuesWinOverHeldValues() {
+        UUID key = submitted(BOT);
+        logins.screen(BROWSER, key, STUCK, ORIGIN);
+        logins.entry(BROWSER, key).orElseThrow().capture(new LoginValues(new HashMap<>(Map.of("username", bytes("test-user"), "password",
+            bytes("new-secret")))).fromPasswordField("login-field"), NOW.plusSeconds(5), SITE, HOST);
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.SAVED);
+
+        assertThat(logins.done(BROWSER, key).notice()).isEqualTo("saved");
+        verify(saved).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.READY));
+    }
+
+
     private static final String BOT = "{\"login\": true, \"stage\": \"human\"}";
     private static final String HOME = "{\"login\": false, \"done\": false}";
 

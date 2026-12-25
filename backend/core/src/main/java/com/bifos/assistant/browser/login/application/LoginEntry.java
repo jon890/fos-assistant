@@ -32,7 +32,6 @@ import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -180,8 +179,10 @@ final class LoginEntry {
     boolean approvalSeen;
     /** 카드로 낸 값 뒤에 로그인 비밀번호가 아닌 비밀번호를 묻는 화면을 보았다. 사이트가 낸 값을 받아들인 것이다. */
     boolean secondPasswordSeen;
-    /** 마지막으로 비밀번호를 묻는다고 판단한 화면이 2차 비밀번호 화면이면 그 탭이다. 아니면 null 이다. 그 탭에서 낸 값은 로그인 비밀번호로 세지 않는다. */
-    private String secondPasswordTab;
+    /** 마지막으로 비밀번호를 묻는다고 판단한 화면이 2차 비밀번호 화면이다. 원격 화면이 같은 주소로 새 탭을 열어도 이어진다. 참인 동안 낸 값은 로그인 비밀번호로 세지 않는다. */
+    private boolean onSecondPassword;
+    /** 서버가 저장한 값을 넣은 뒤 사이트가 그 값을 받아들인 단계(인증번호, 승인, 2차 비밀번호 등)를 판단했다. */
+    private boolean savedAccepted;
     /** 어느 것이 로그인 비밀번호인지 모르는 값을 받았다. 받은 값을 저장하지 않고 끝에서 다시 묻는다. */
     private volatile boolean mixed;
     /** 앞서 낸 비밀번호 없이 보안 키패드라 값을 읽지 못한 비밀번호 칸을 지났다. */
@@ -331,6 +332,8 @@ final class LoginEntry {
     /** 저장 후보를 낸 뒤 사이트가 그 값을 받아들였는지 모르는 채 사람이 원격 화면을 열었다. 새 값을 내거나 화면에서 값을 받으면 거짓이 된다. */
     private boolean valuesDoubted;
     /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. {@code HUMAN} 은 퍼즐처럼 값을 확인하기 전의 화면도 담아 {@link #accepted} 가 따로 본다. */
+    /** 저장한 아이디와 비밀번호를 사이트가 받아들인 뒤에 나오는 판단의 단계다. */
+    private static final Set<JudgeStage> PASSED = Set.of(JudgeStage.CODE, JudgeStage.QUESTION, JudgeStage.CONSENT, JudgeStage.ACCOUNT, JudgeStage.APPROVAL);
     private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
@@ -456,11 +459,15 @@ final class LoginEntry {
     /**
      * 로그인이 끝났는데 원격 화면에서 받은 값이 없으면 의심한 저장 후보를 지운다. QR 이나 보안 키패드처럼 제출을 감지하지 못하는 방법으로 로그인했을 수 있어,
      * 앞서 카드로 낸 틀린 값을 확인된 값으로 저장하지 않으려는 것이다. 사이트에 내지 않고 쥐기만 한 값은 확인 안 됨으로 저장하므로 둔다.
-     * 어느 것이 로그인 비밀번호인지 모르는 값을 받았으면({@link #mixed}) 카드로 낸 값까지 모두 지운다.
+     * 어느 것이 로그인 비밀번호인지 모르는 값을 받았으면({@link #mixed}) 카드로 낸 값까지 모두 지운다. 받아들였는지 모르는 저장값도 이 로그인을 끝낸 값으로 보지 않는다.
      */
     void dropDoubted() {
         if (mixed || valuesDoubted && captured.get() == null && hasPassword() && current.state() != ReceivedLogin.State.HELD) {
             wipeCurrent();
+        }
+        if (watch != null && !savedAccepted) {
+            // 넣은 저장값을 사이트가 받아들였는지 모르는 채 사람이 화면에서 로그인했다. 저장값을 확인된 값으로 바꾸지 않는다
+            savedValuesSite = null;
         }
     }
 
@@ -1065,7 +1072,7 @@ final class LoginEntry {
      * 쥔 동안의 카드 읽기에서도 불려, 거기서 지우면 읽지 못한 칸과 2차 비밀번호 화면을 잊는다.
      */
     synchronized void forgetSecondPassword() {
-        secondPasswordTab = null;
+        onSecondPassword = false;
         mixed = false;
         passwordUnread = false;
         onlySecondPassword = false;
@@ -1073,23 +1080,27 @@ final class LoginEntry {
 
 
     /**
-     * 판단이 답한 화면이 2차 비밀번호 화면인지 기억한다. 그렇다면 판단을 시작한 뒤에 받은 하나뿐인 값도 그 화면에서 낸 것이라 지운다. 사이트가 서버가 넣은 저장값을
-     * 거절했다는 답이면 그 뒤에 낸 비밀번호를 처음부터 다시 센다.
+     * 판단이 답한 화면이 2차 비밀번호 화면인지, 사이트가 서버가 넣은 저장값을 받아들였는지 기억한다. 2차 비밀번호 화면이면 판단을 시작한 뒤에 받은 하나뿐인 값도 그
+     * 화면에서 낸 것이라 지운다. 저장값을 거절했다는 답이면 그 뒤에 낸 비밀번호를 처음부터 다시 센다.
      *
-     * @param tab 판단한 탭
      * @param asked 그 화면의 판단을 시작한 때
      */
-    synchronized void judgedPassword(LoginJudgment judgment, String tab, Instant asked) {
-        if (judgment.flow() != null && judgment.flow().secondPassword()) {
-            secondPasswordTab = tab;
-            ReceivedLogin got = captured.get();
-            if (got != null && got.at().isAfter(asked) && onSecondPassword() && passwordBefore(got.site(), null).isEmpty()) {
+    synchronized void judgedPassword(LoginJudgment judgment, Instant asked) {
+        boolean second = judgment.flow() != null && judgment.flow().secondPassword();
+        ReceivedLogin got = captured.get();
+        if (savedValuesSite != null && got == null && !mixed && (second || judgment.login() && PASSED.contains(judgment.stage()))) {
+            // 화면에서 낸 비밀번호가 있으면 어느 값으로 넘어온 단계인지 모른다
+            savedAccepted = true;
+        }
+        if (second) {
+            onSecondPassword = true;
+            if (got != null && got.at().isAfter(asked) && passwordBefore(got.site(), null).isEmpty()) {
                 boolean named = got.username() != null;
                 dropCaptured(got);
                 onlySecondPassword = !named || usedUsername(got.site());
             }
-        } else if (judgment.login() && judgment.password() != null && Objects.equals(tab, secondPasswordTab)) {
-            secondPasswordTab = null;
+        } else if (judgment.login() && judgment.password() != null) {
+            onSecondPassword = false;
         }
         if (savedValuesSite != null && judgment.login() && (judgment.stage() == JudgeStage.WRONG || judgment.stage() == JudgeStage.REJECTED)) {
             savedValuesSite = null;
@@ -1098,16 +1109,10 @@ final class LoginEntry {
     }
 
 
-    /** 값을 넣는 탭의 번호다. 로그인 탭이 아직 없으면 null 이다. */
-    String workingTab() {
-        LoginTab working = working();
-        return working == null ? null : working.tab();
-    }
-
-
-    /** 지금 값을 넣는 탭이 2차 비밀번호를 묻는 화면인가. */
-    private boolean onSecondPassword() {
-        return secondPasswordTab != null && secondPasswordTab.equals(workingTab());
+    /** 이 흐름이 그 사이트 줄의 저장 비밀번호를 넣고 제출했다. 받아들였는지는 뒤의 판단({@link #judgedPassword})이 정한다. */
+    synchronized void savedFilledOn(String site) {
+        savedValuesSite = site;
+        savedAccepted = false;
     }
 
 
@@ -1296,14 +1301,14 @@ final class LoginEntry {
             }
             if (password.isEmpty()) {
                 if (passwordBefore(site, captured.get()).isEmpty()) {
-                    // 키패드로 넣는 사이트는 저장해도 자동으로 넣지 못한다. 끝나도 저장할 값을 다시 묻지 않는다
+                    // 키패드로만 넣는 사이트는 저장해도 자동으로 넣지 못한다. 뒤에 읽은 값이 없으면 저장할 값을 다시 묻지 않는다
                     passwordUnread = true;
                     onlySecondPassword = true;
                 }
                 return;
             }
             ReceivedLogin before = captured.get();
-            if (loginPassword(before, typedName.orElse(null), values.passwordField(), site, host)) {
+            if (loginPassword(before, typedName.orElse(null), password.get(), values.passwordField(), site, host)) {
                 onlySecondPassword = false;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
@@ -1329,20 +1334,22 @@ final class LoginEntry {
 
 
     /**
-     * 원격 화면에서 온 비밀번호를 저장할 값으로 두는가. 이번 로그인에서 그 사이트에 처음 낸 비밀번호이고 아이디를 알거나, 앞 비밀번호와 같은 칸에 다시 낸 것일 때만 그렇다. 2차
-     * 비밀번호로 판단한 화면의 값과, 사이트가 거절하지 않은 저장값을 넣은 뒤의 값은 세지 않는다. 그 밖에 또 온 값은 어느 것이 로그인 비밀번호인지 몰라 받은 값을 모두 버린다
-     * (docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」).
+     * 원격 화면에서 온 비밀번호를 저장할 값으로 두는가. 이 판정은 여기서만 한다. 이번 로그인에서 그 사이트에 처음 낸 비밀번호이고 아이디를 알거나, 앞 비밀번호와 같은 칸에
+     * 다시 낸 것일 때만 그렇다. 2차 비밀번호로 판단한 화면의 값과, 사이트가 받아들인 저장값을 넣은 뒤의 값은 세지 않는다. 그 밖에는 어느 것이 로그인 비밀번호인지 몰라 받은
+     * 값을 모두 버리고 끝에서 다시 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」).
      *
      * @param before 앞서 원격 화면에서 받은 값
      * @param name 함께 온 아이디. 없으면 null 이다
      */
-    private boolean loginPassword(ReceivedLogin before, byte[] name, Optional<String> field, String site, String host) {
-        if (mixed || site.equals(savedValuesSite)) {
+    private boolean loginPassword(ReceivedLogin before, byte[] name, byte[] password, Optional<String> field, String site, String host) {
+        if (mixed || savedAccepted && site.equals(savedValuesSite)) {
             return false;
         }
         ReceivedLogin earlier = passwordBefore(site, before).orElse(null);
-        boolean same = earlier != null && earlier.samePasswordField(site, host, field);
-        if (onSecondPassword()) {
+        // 칸에 이름이 없는 사이트는 누르기와 제출이 같은 값을 한 번씩 보낸다. 값이 똑같으면 같은 제출이다
+        boolean same = earlier != null && (earlier.samePasswordField(site, host, field)
+            || Arrays.equals(password, earlier.password()) && (name == null || Arrays.equals(name, earlier.username())));
+        if (onSecondPassword) {
             boolean otherField = earlier != null && !same && field.isPresent() && earlier.passwordField() != null;
             if (before != null && !otherField && passwordBefore(site, null).isEmpty()) {
                 // 하나뿐인 앞 값도 이 화면에서 낸 것일 수 있다. 같은 칸이면 2차 비밀번호이고, 칸을 모르면 버리고 다시 묻는다
@@ -1353,28 +1360,31 @@ final class LoginEntry {
             onlySecondPassword = earlier == null && !mixed && (name == null || usedUsername(site));
             return false;
         }
-        if (earlier == null) {
-            return !passwordUnread && (name != null || usedUsername(site));
-        }
-        if (!same) {
+        boolean first = earlier == null && !passwordUnread && (name != null || cardUsername(site));
+        if (!same && !first) {
             dropCaptured(before);
             mixed = true;
             onlySecondPassword = false;
         }
-        return same;
+        return same || first;
     }
 
 
-    /** 이 로그인에서 카드나 저장한 값으로 그 사이트의 아이디를 이미 넣었거나 받아 쥐었는가. */
+    /** 이 로그인에서 카드로 그 사이트에 낸 아이디가 있는가. 내지 않고 쥐기만 한 값은 세지 않는다. */
+    private boolean cardUsername(String site) {
+        return current != null && current.state() != ReceivedLogin.State.HELD && current.username() != null && current.from(site);
+    }
+
+
+    /** 이 로그인에서 카드나 저장한 값으로 아이디를 이미 냈는가. 그 뒤에 함께 온 글자는 아이디가 아니라 생년월일이나 계좌번호로 본다. */
     private boolean usedUsername(String site) {
-        return savedUsername != null || Stream.of(Optional.ofNullable(current), Optional.ofNullable(held)).flatMap(Optional::stream)
-            .anyMatch(login -> login.username() != null && login.from(site));
+        return savedUsername != null || cardUsername(site);
     }
 
 
     /**
-     * 아이디 없는 제출이 이어지거나 바꿀 수 있는, 그 사이트에서 앞서 받은 비밀번호의 묶음이다. 원격 화면에서 받은 것, 카드로 낸 것, 카드로 받아 쥔 것, 계정 사이트의 자리에
-     * 옮긴 것 차례로 본다. 카드로 아이디만 냈으면 다음 화면의 비밀번호를 기다리는 새 시도라, 계정 사이트의 자리에 남은 앞 시도의 비밀번호는 보지 않는다.
+     * 그 사이트에서 앞서 낸 비밀번호의 묶음이다. 원격 화면에서 받은 것, 카드로 낸 것, 계정 사이트의 자리에 옮긴 것 차례로 본다. 사이트에 내지 않고 쥐기만 한 값은 세지
+     * 않는다. 카드로 아이디만 냈으면 다음 화면의 비밀번호를 기다리는 새 시도라, 계정 사이트의 자리에 남은 앞 시도의 비밀번호는 보지 않는다.
      */
     private Optional<ReceivedLogin> passwordBefore(String site, ReceivedLogin before) {
         if (before != null) {
@@ -1383,8 +1393,8 @@ final class LoginEntry {
         ReceivedLogin last = current;
         boolean trying = last != null && last.from(site);
         ReceivedLogin moved = trying || provider == null ? null : provider.received(site);
-        return Stream.of(Optional.ofNullable(trying ? last : null), Optional.ofNullable(held), Optional.ofNullable(moved)).flatMap(Optional::stream)
-            .filter(login -> login.password() != null && login.from(site)).findFirst();
+        return Stream.of(Optional.ofNullable(trying ? last : null), Optional.ofNullable(moved)).flatMap(Optional::stream)
+            .filter(login -> login.password() != null && login.from(site) && login.state() != ReceivedLogin.State.HELD).findFirst();
     }
 
 
@@ -1472,6 +1482,8 @@ final class LoginEntry {
         requestedAt = -1;
         requestedLabel = null;
         forgetApproval();
+        // 계정 사이트에서 센 것을 원래 사이트로 가져오지 않는다. 섞인 값은 위의 dropDoubted 가 이미 지웠다
+        forgetSecondPassword();
         // 서버가 복귀를 알아챈 것이지 사람이 원격 화면에서 돌아온 것이 아니다. 쥔 표시를 그대로 둔다(login-keep 스펙 REQ4)
         boolean held = screenHeld;
         pressed();

@@ -264,7 +264,7 @@ public class SavedLoginFill {
             passwordFilled |= fields.contains("password");
             if (fields.contains("password")) {
                 // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
-                entry.savedValuesSite = site;
+                entry.savedFilledOn(site);
             }
             if (entry.provider != null && judged.step() == LoginStep.LEFT) {
                 // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다
