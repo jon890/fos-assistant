@@ -1,4 +1,3 @@
-import type { components } from "@/lib/contracts/generated/control-plane";
 import type { PreparedDisplay } from "@/lib/prepared-display";
 import type { AgentLabel } from "@/lib/delegation";
 import type { ToolRisk } from "@/lib/connection";
