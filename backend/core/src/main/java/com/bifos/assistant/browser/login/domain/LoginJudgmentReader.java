@@ -123,7 +123,8 @@ public final class LoginJudgmentReader {
             throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
+            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")))
+                .withValueSaving(valueSaving(root.path("value_saving")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
@@ -167,7 +168,7 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, stage));
+            flow(root, buttons, stage), valueSaving(root.path("value_saving")));
     }
 
 
@@ -252,6 +253,19 @@ public final class LoginJudgmentReader {
     /** 정수로 읽은 번호가 {@code n} 이 아닌가. */
     private static boolean otherNumber(JsonNode value, int n) {
         return value.isInt() && value.asInt() != n;
+    }
+
+
+    /** 저장해도 되는지의 답이다. 모양이 틀리거나 모르는 값이면 판단을 버리지 않고 답이 없는 것으로 본다. */
+    private static LoginJudgment.ValueSaving valueSaving(JsonNode value) {
+        if (!value.isString()) {
+            return null;
+        }
+        return switch (value.asString()) {
+            case "allowed" -> LoginJudgment.ValueSaving.ALLOWED;
+            case "never" -> LoginJudgment.ValueSaving.NEVER;
+            default -> null;
+        };
     }
 
 

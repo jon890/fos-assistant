@@ -1,0 +1,5 @@
+{
+  "name": "gasang-ledger",
+  "description": "로컬 확인용 가짜 가계부",
+  "skills": "./skills"
+}

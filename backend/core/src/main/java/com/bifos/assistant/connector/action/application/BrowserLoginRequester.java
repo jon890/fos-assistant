@@ -143,6 +143,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (choice.isPresent()) {
             return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
         }
+        Relogin before = Relogin.skipped(site);
         if (relogin.worthTrying(user.id(), site)) {
             Relogin result = relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id());
             if (result.reason() == SavedLoginReason.JUDGED_NOT_LOGIN) {
@@ -154,19 +155,21 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             if (!untried || relogin.siteSaved(user.id(), site)) {
                 return markRequested(origin, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result));
             }
-            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
+            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다.
+            // 이미 화면을 판단했으므로 저장해도 되는지의 답은 카드가 이어받는다
+            before = result;
         }
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent()) {
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
-            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site);
+            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site, before);
             logins.loginRequested(next.publicId(), BrowserTurnKeys.browser(origin));
             return new LoginCardResult(REQUESTED, next.publicId());
         }
         ServiceConnectArgs args = screenArgs(loginArgs(site), BrowserTurnKeys.browser(origin), tabId, site);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, args, cleaned));
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
-        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site);
+        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site, before);
         logins.loginRequested(written.publicId(), BrowserTurnKeys.browser(origin));
         return new LoginCardResult(REQUESTED, written.publicId());
     }

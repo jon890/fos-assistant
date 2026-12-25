@@ -58,11 +58,14 @@ import java.util.function.Predicate;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -642,7 +645,7 @@ class BrowserPageActsTest {
             };
         });
 
-        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1"));
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_BEFORE, 0, "T1"));
         assertThat(service.count("screen.act")).isZero();
         verify(workLogResults).settle(101L, WorkLogResult.FAILED);
     }
@@ -860,7 +863,7 @@ class BrowserPageActsTest {
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_CHANGED);
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN));
-        assertThat(click("e2").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
+        assertThat(click("e2").status()).as("멈춤을 먼저 받아 시작하지 않았다").isEqualTo(PageClick.Status.TAKEN_BEFORE);
         service.acting = act -> new BrowserScreenLink.Done<>(new Acted(act.tabId(), 1, null,
             List.of(new ActedStep("https://mail.example.org/", DOCUMENT, act.steps().getFirst().target()))));
         assertThat(acts.click(browser(OWNER), PageActScreen.unread("T1", List.of(new OwnedSite("example.org", "mail"))), "e2", url -> false).status())
@@ -880,6 +883,30 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("누르거나 조작하는 도중 사람이 가져갔으면, 시작하지 않은 것이 확실할 때만 하지 않았다고 끝내고 답을 받지 못했거나 시작했으면 됐을 수 있다고 끝낸다")
+    void tellsWhetherTakenActStarted() {
+        Map<Function<BrowserScreenLink.Act, BrowserScreenLink.Reply<Acted>>, Boolean> replies = new LinkedHashMap<>();
+        replies.put(act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN)), true);
+        replies.put(act -> new BrowserScreenLink.Refused<>("page_changed", "", "", ""), true);
+        replies.put(FakeBrowserScreens::allDone, false);
+        replies.put(act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED)), false);
+        replies.put(act -> new BrowserScreenLink.Refused<>("act_failed", "", "", ""), false);
+        replies.put(act -> new BrowserScreenLink.Unreachable<>(), false);
+
+        replies.forEach((reply, before) -> {
+            service.acting = act -> {
+                kick.get().run();
+                return reply.apply(act);
+            };
+            show("[{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"expand:test\",\"label\":\"더 보기\",\"free_click\":true}]");
+            assertThat(click("e2").status()).isEqualTo(before ? PageClick.Status.TAKEN_BEFORE : PageClick.Status.TAKEN_OVER);
+            show(ELEMENTS);
+            assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false).status()).isEqualTo(before ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER);
+        });
+    }
+
+
+    @Test
     @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 누르기 요청을 보내지 않는다")
     void clickStopsWhenTakenOverAfterHolding() {
         show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
@@ -889,7 +916,7 @@ class BrowserPageActsTest {
             };
         });
 
-        assertThat(click("e1").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.TAKEN_BEFORE);
         assertThat(service.count("screen.act")).isZero();
     }
 
