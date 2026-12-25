@@ -268,6 +268,21 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
+    @DisplayName("대화에서 말한 방법으로 카드가 바뀐 것처럼 메시지 뒤에 카드를 다뤘으면, 로그인이 끝난 뒤 비서가 같은 일을 이어 간다")
+    void handledCardAfterMessageContinues() {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(card.loginActivityAt()).thenReturn(AT.plusSeconds(30));
+        when(messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(40L, MessageRole.USER, 7L, AT)).thenReturn(true);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
+
+        assertThat(buttons.closeConfirmed(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+    }
+
+
+    @Test
     @DisplayName("승인한 주문서 채우기가 로그인에서 멈춘 줄은 대화가 넘어가도 닫으면 승인이 이어 가므로 지금처럼 이어 갈 수 없다고 닫는다")
     void waitingApprovalKeepsUnavailable() {
         UUID id = goneLoginCard();

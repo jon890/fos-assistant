@@ -35,6 +35,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -391,10 +392,20 @@ public class HandoffButtons {
     }
 
 
-    /** 그 카드를 띄운 뒤 주인이 그 대화에 메시지를 보냈는가. 카드를 두고 대화로 넘어갔다는 뜻이다. */
+    /**
+     * 그 카드를 띄운 뒤 주인이 그 대화에 메시지를 보냈는가. 카드를 두고 대화로 넘어갔다는 뜻이다. 로그인 카드는 메시지 뒤에 그 카드를 다뤘으면(대화에서 말한 방법으로
+     * 비서가 카드를 바꾼 것도 든다) 로그인을 이어 하는 것이라 넘어간 것으로 보지 않는다.
+     */
     private boolean movedOn(CurrentUser user, ConnectorAction action) {
         return messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
-            action.conversationId(), MessageRole.USER, user.id(), action.handoff().at());
+            action.conversationId(), MessageRole.USER, user.id(), lastHandled(action));
+    }
+
+
+    private static Instant lastHandled(ConnectorAction action) {
+        Instant at = action.handoff().at();
+        Instant activity = action.handoff().need() == HandoffNeed.LOGIN ? action.loginActivityAt() : null;
+        return activity != null && activity.isAfter(at) ? activity : at;
     }
 
 
