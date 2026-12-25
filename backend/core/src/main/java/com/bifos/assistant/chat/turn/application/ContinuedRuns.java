@@ -21,7 +21,7 @@ public class ContinuedRuns {
     private final ChatMessageRepository messages;
 
 
-    /** 카드 글이 연 실행이면 그 글에 적힌 실행들이고, 질문 없이 이어 간 실행이면 저장해 둔 앞 실행이다. 이어 간 실행이 아니면 비어 있다. */
+    /** 카드 글이 연 실행이면 그 글에 적힌 실행들이고, 질문 없이 이어 갔거나 카드에서 그만둔 뒤의 마무리 답을 쓰는 실행이면 저장해 둔 앞 실행이다. 이어 간 실행이 아니면 비어 있다. */
     public Set<Long> idsOf(AgentExecution run) {
         return run.questionMessageId() == null ? questions.continuedFrom(run.id()).map(Set::of).orElse(Set.of())
             : messages.findById(run.questionMessageId()).map(ChatMessage::continuedExecutionIds).orElse(Set.of());

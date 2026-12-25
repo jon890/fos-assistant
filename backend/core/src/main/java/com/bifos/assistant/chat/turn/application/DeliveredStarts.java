@@ -66,7 +66,7 @@ public class DeliveredStarts {
 
     /**
      * 그 실행이 끝낼 수 있는 할 일들이다. 결과를 전하는 실행이면 성공한 결과의 할 일이고, 로그인이나 결제 카드를 마치고 질문 없이 이어 간 실행이면 처음 시작한 할 일이다. 이어 간
-     * 실행은 남은 일을 스스로 하므로 앞 결과의 성공을 보지 않는다. 이미 끝났거나 지워진 할 일도 들어 있다.
+     * 실행은 남은 일을 스스로 하므로 앞 결과의 성공을 보지 않는다. 카드를 그만둔 뒤의 마무리 답은 끝낼 수 있는 할 일이 없다. 이미 끝났거나 지워진 할 일도 들어 있다.
      */
     @Transactional(readOnly = true)
     public FinishableStarts finishableBy(Long userId, Long conversationId, Long executionId) {
@@ -221,6 +221,10 @@ public class DeliveredStarts {
             Optional<Long> question = questions.messageIdOf(root.id());
             if (question.isPresent()) {
                 return fromMessage(question.get());
+            }
+            if (questions.stopped(root.id())) {
+                // 사용자가 그만둔 일이다. 마무리 답과 그 답이 맡긴 일의 결과는 할 일을 끝낼 수 없다
+                return Optional.empty();
             }
             Set<Long> before = continuedRuns.idsOf(root);
             if (!before.isEmpty()) {

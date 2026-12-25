@@ -377,6 +377,23 @@ class McpDeliveredStartDoneTest {
 
 
     @Test
+    @DisplayName("로그인이나 결제 카드를 그만둔 뒤의 마무리 답과 그 답이 맡긴 일의 결과는 할 일을 끝내지 못하고, 같은 카드를 마치고 이어 간 실행은 끝낸다")
+    void refusesAfterStoppedCard() throws Exception {
+        AgentExecution loginCard = startedBy(bill);
+        AgentExecution paymentCard = runOf(delivering(delegated(startedBy(bill), ExecutionStatus.SUCCEEDED)));
+
+        for (AgentExecution card : List.of(loginCard, paymentCard)) {
+            String closing = stopping(card);
+            assertRefused(closing);
+            assertRefused(delivering(delegated(runOf(closing), ExecutionStatus.SUCCEEDED)));
+            assertRefused(continuing(runOf(closing)));
+        }
+
+        assertThat(text(done(continuing(paymentCard), BILL))).contains("\"status\":\"done\"");
+    }
+
+
+    @Test
     @DisplayName("실패한 전달을 다시 전달해도 같은 구역을 받고 끝낼 수 있으며, 실패한 첫 시도가 맡긴 일의 결과도 시작한 할 일로 이어진다")
     void followsRetriedDelivery() throws Exception {
         AgentExecution result = delegated(startedBy(bill), ExecutionStatus.SUCCEEDED);
@@ -450,6 +467,14 @@ class McpDeliveredStartDoneTest {
     private String continuing(AgentExecution origin) {
         String root = McpCallSigner.newRoot();
         questions.continueFrom(McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root).id(), origin.id());
+        return root;
+    }
+
+
+    /** 그 실행이 띄운 카드에서 일을 그만둔 뒤 마무리 답을 쓰는 실행의 root session 이다. */
+    private String stopping(AgentExecution origin) {
+        String root = McpCallSigner.newRoot();
+        questions.stopFrom(McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root).id(), origin.id());
         return root;
     }
 
