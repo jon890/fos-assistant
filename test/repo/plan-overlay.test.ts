@@ -43,7 +43,7 @@ test("패키지 클래스 상한은 구조 테스트의 application 직하 클�
   assert.deepEqual(row("패키지 클래스 상한"), [limit]);
   assert.deepEqual(
     row("패키지 클래스 대상"),
-    ["core", "admin", "app"].map(
+    ["shared", "crypto", "core", "admin", "app"].map(
       (module) => `backend/${module}/src/main/java/**/application/*.java`,
     ),
   );

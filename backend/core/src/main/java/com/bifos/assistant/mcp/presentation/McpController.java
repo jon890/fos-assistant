@@ -85,7 +85,8 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
-    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
+    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
+        "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
@@ -486,14 +487,19 @@ public class McpController {
             || !text(arguments, "title")
             || !nullOr(arguments, "due_at", JsonNode::isString)
             || !nullOr(arguments, "waiting", JsonNode::isBoolean)
-            || !nullOr(arguments, "requested", JsonNode::isBoolean)) {
+            || !nullOr(arguments, "requested", JsonNode::isBoolean)
+            || !nullOr(arguments, "reason", JsonNode::isString)
+            || !nullOr(arguments, "source", JsonNode::isString)
+            || !nullOr(arguments, "offer", JsonNode::isString)
+            || !nullOr(arguments, "start_text", JsonNode::isString)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         FollowUpProposeArguments value = FollowUpProposeArguments.from(arguments);
         return response(
             id,
             tools.proposeFollowUp(
-                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested())));
+                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested()),
+                value.text()));
     }
 
 

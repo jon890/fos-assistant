@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -330,7 +331,7 @@ class ToolDetailEventStreamTest {
     private static List<HermesRunEvent> read(HttpServer server, ToolDetailScope scope) {
         HermesProfileKeyStore keys = mock(HermesProfileKeyStore.class);
         when(keys.resolve("test-profile")).thenReturn("test-key");
-        HermesProperties properties = new HermesProperties(null, null, null, null, null, null, null, null);
+        HermesProperties properties = ApplicationSettings.of(HermesProperties.class);
         HermesRunEventStream stream = new HermesRunEventStream(keys, properties, JsonMapper.builder().build());
         List<HermesRunEvent> events = new ArrayList<>();
         stream.open(

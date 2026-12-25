@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -90,7 +91,7 @@ class HermesDashboardRequestTest {
 
 
     private HttpHermesDashboardClient clientFor(String baseUrl) {
-        return new HttpHermesDashboardClient(new HermesProperties(
+        return new HttpHermesDashboardClient(TestHermesProperties.of(
             "keys",
             baseUrl,
             TOKEN,
@@ -316,7 +317,7 @@ class HermesDashboardRequestTest {
             Duration.ofSeconds(1),
             Duration.ofSeconds(1),
             readTimeout,
-            null,
+            Duration.ofMinutes(30),
             profileCreateTimeout));
     }
 
