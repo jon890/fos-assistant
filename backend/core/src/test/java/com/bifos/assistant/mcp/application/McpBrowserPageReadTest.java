@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -590,14 +591,14 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고, 마지막 선택 흐름이 아니면 구매를 요청받았을 때만 넘기라고 알린다")
-    void readOnDueScreenHandsOffOnlyWhenAsked() {
+    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고 이동 주소를 주지 않으며, 다른 결제 표시가 함께 있으면 넘기는 방법을 알린다")
+    void readOnDueScreenKeepsLock() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
         List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
             PageRead.DESTINATION, "https://tickets.example.com/next"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due", ""));
-        assertThat(message(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "browser_handoff", "조회만 맡았으면");
+        assertThat(message(tools.read(caller))).contains("화면을 넘겨 달라고 했으면 notice", "조회만 맡았으면").doesNotContain("browser_handoff");
         assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
 
@@ -614,6 +615,21 @@ class McpBrowserPageReadTest {
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
 
         assertThat(message(tools.read(caller))).contains("누르지 않는다", "실패가 아니다", "지금 단계에서 할 일").doesNotContain("browser_handoff");
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 주문서가 다시 보이면 읽기와 누르기 모두 넘기는 방법 대신 주문 내역 확인을 안내한다")
+    void paymentScreenWhileCheckingAsksForOrders() {
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/checkout")));
+        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기")), false, "S1", "", true, false, "payment_submit:dialog", ""));
+
+        for (String told : List.of(text(tools.read(caller)), text(tools.click(caller, "e1")))) {
+            assertThat(told).contains("주문 내역을 열어 결과를 확인한다").doesNotContain("payment_handoff_required", "그 단추 ref 의 click 하나만");
+        }
     }
 
 

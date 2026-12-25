@@ -356,6 +356,20 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("보낼 조작 없이 결제 단추만 사람에게 넘기는 사이 사람이 가져갔으면 아무것도 하지 않은 것으로 끝낸다")
+    void handOffOnlyTakenOverIsNotUnsure() {
+        // 화면을 읽은 뒤 넘기기 전에 사람이 가져간다
+        when(checkoutPages.blocked()).thenAnswer(call -> {
+            when(owners.human(OWNER)).thenReturn(true);
+            return (Predicate<String>)url -> false;
+        });
+
+        assertThat(act(ELEMENTS, List.of(), true)).isEqualTo(new PageActResult(PageActStatus.TAKEN_BEFORE, 0, "T1"));
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("사람 몫 단계가 뒤에 섞인 계획은 그 앞까지만 보내고 한 것까지 알린 뒤 멈춘다")
     void sendsOnlyStepsBeforeHumanOnly() {
         PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e3"), PageStep.click("e2")), false);

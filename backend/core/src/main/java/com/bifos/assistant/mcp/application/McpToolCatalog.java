@@ -126,7 +126,7 @@ public class McpToolCatalog {
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, joined(
                 List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
-                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
+                keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
                 List.of(McpFollowUpTools.proposeDeclaration(),
                     mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
                     contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),

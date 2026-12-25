@@ -79,6 +79,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_WAITING_RETURN = "purchase_waiting_return";
     /** 구매를 맡긴 뒤 넘긴 화면을 돌려받고 주문 내역을 확인하지 않아 누르지 않았다. */
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
+    private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
@@ -225,14 +226,28 @@ public class McpBrowserActPlan {
     }
 
 
-    /** @param choiceNext 마지막 선택 방식이면 지금 단계에서 할 일. 비어 있으면 이전 방식이라 주문서를 사람에게 넘긴다 */
-    public static Map<String, Object> paymentRequired(Optional<String> choiceNext) {
-        if (choiceNext.isPresent()) {
-            return McpToolService.jsonFailure(Map.of("status", PAYMENT_SCREEN, "message", "결제 화면이라 누르지 않았다."),
-                ToolFailureText.alternative(PAYMENT_SCREEN, choiceNext.get()));
-        }
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
-            ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
+    /** 결제 화면을 만났을 때의 다음 행동이다. 보낸 결제의 결과를 기다리는 중이면 같은 주문을 다시 넘기지 않게 주문 내역부터 보게 한다. 단계를 모르는 실행이 쓴다. */
+    static String paymentNext(McpBrowserTabDefinitions resources, boolean checkingOrders) {
+        return checkingOrders ? resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + "."
+            : resources.text(BrowserToolText.PAYMENT_SCREEN_NEXT) + " " + resources.text(BrowserToolText.PAYMENT_SCREEN_HAND) + ".";
+    }
+
+
+    /** 결제 화면을 읽은 결과에 붙이는 글이다. 모의 판매처의 읽기도 같은 글을 쓴다. */
+    public static String paymentScreen(McpBrowserTabDefinitions resources, boolean checkingOrders) {
+        return "결제 화면이다. " + paymentNext(resources, checkingOrders);
+    }
+
+
+    /**
+     * 결제 화면이라 누르거나 조작하지 않은 결과다.
+     *
+     * @param choiceNext 마지막 선택 방식이면 지금 단계에서 할 일. 비어 있으면 단계를 모르는 실행이다
+     */
+    public static Map<String, Object> paymentRequired(McpBrowserTabDefinitions resources, Optional<String> choiceNext, boolean checkingOrders) {
+        String status = checkingOrders ? CHECKING_ORDERS : choiceNext.isPresent() ? PAYMENT_SCREEN : "payment_handoff_required";
+        return McpToolService.jsonFailure(Map.of("status", status, "message", "결제 화면은 직접 조작하지 않는다."),
+            ToolFailureText.alternative(status, choiceNext.orElseGet(() -> paymentNext(resources, checkingOrders))));
     }
 
 
@@ -602,6 +617,13 @@ public class McpBrowserActPlan {
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
         PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown) {
         boolean stop = request.stopLabel() != null;
+        if (stop) {
+            // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
+            Optional<String> refusal = handOffRefusal(caller, request.tabId(), request.stopPayment(), request.sheet());
+            if (refusal.isPresent()) {
+                return paymentRefused(refusal.get(), 0, Map.of());
+            }
+        }
         PageActResult result = acts.act(caller.browserKey(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
@@ -696,18 +718,28 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            return paymentRefused(opened.message(), outcome.body());
+            return paymentRefused(opened.message(), outcome.body().get("done"), outcome.body());
         }
         return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
     }
 
 
-    /** 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다. */
-    private static Map<String, Object> paymentRefused(String message, Map<String, Object> met) {
-        String next = message.contains("사용자가 결제를 그만뒀다") ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
+    /**
+     * 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다.
+     *
+     * @param done 거절하기 전에 끝낸 단계 수. 있으면 그 단계를 다시 하지 않게 안내한다. 그만둔 구매는 다시 넘기지 않으므로 안내하지 않는다
+     */
+    private Map<String, Object> paymentRefused(String message, Object done, Map<String, Object> met) {
+        boolean stopped = message.contains("사용자가 결제를 그만뒀다");
+        String next = stopped ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
+        int finished = done instanceof Number count ? count.intValue() : 0;
+        if (finished > 0 && !stopped) {
+            next += " " + resources.text(BrowserToolText.ACT_REFUSED_AFTER_STEPS_NEXT, finished);
+        }
         Map<String, Object> refused = new LinkedHashMap<>(dialogFields(met));
         refused.put("status", "payment_handoff_refused");
         refused.put("message", message);
+        refused.put("done", finished);
         return McpToolService.jsonFailure(refused, ToolFailureText.alternative("payment_handoff_refused", next));
     }
 
@@ -734,26 +766,45 @@ public class McpBrowserActPlan {
      */
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
         PaymentHandoffs.Order sheet, Map<String, Object> met) {
-        if (payment && payments != null) {
-            // 거절할 구매면 카드를 띄우지 않는다. 같은 실행과 화면의 카드는 하나라, 띄웠다 닫으면 다른 주문이라고 밝혀 다시 넘겨도 열리지 않는다
-            Optional<String> refusal = payments.getObject().refusal(caller.user().id(), caller.originExecution().id(), sheet);
-            if (refusal.isPresent()) {
-                return paymentRefused(refusal.get(), met);
-            }
+        // 거절할 구매면 카드를 띄우지 않는다. 띄웠다 닫으면 사용자에게 누를 수 없는 카드의 알림이 간다
+        Optional<String> refusal = handOffRefusal(caller, tabId, payment, sheet);
+        if (refusal.isPresent()) {
+            return paymentRefused(refusal.get(), done, met);
         }
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
-        String message = resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE);
+        String message = resources.text(BrowserToolText.ACT_HANDED_OFF_MESSAGE);
         if (payment && payments != null) {
-            // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
+            // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다
             PaymentHandoffs.HumanStep handed = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
             if (handed.refusal() != null) {
-                return paymentRefused(handed.refusal(), met);
+                return paymentRefused(handed.refusal(), done, met);
             }
             if (handed.differences() != null) {
                 message += " " + handed.differences();
             }
         }
-        return handedOff(done, message, met);
+        return requested ? handedOff(done, message, met) : noCard(done, met);
+    }
+
+
+    /** 카드를 띄우지 않고 거절할 넘기기의 까닭이다. */
+    private Optional<String> handOffRefusal(McpCaller caller, String tabId, boolean payment, PaymentHandoffs.Order sheet) {
+        if (payments == null) {
+            return Optional.empty();
+        }
+        Long execution = caller.originExecution().id();
+        return payment ? payments.getObject().refusal(caller.user().id(), execution, tabId, sheet)
+            : payments.getObject().undeclaredRefusal(caller.user().id(), execution, tabId);
+    }
+
+
+    /** 사람이 누를 카드가 없다. 넘겼다고 답하면 비서가 없는 카드를 누르라고 안내한다. */
+    private Map<String, Object> noCard(Object done, Map<String, Object> met) {
+        Map<String, Object> body = new LinkedHashMap<>(dialogFields(met));
+        body.put("status", NO_CARD);
+        body.put("message", resources.text(BrowserToolText.ACT_NO_CARD_MESSAGE));
+        body.put("done", done);
+        return McpToolService.jsonFailure(body, ToolFailureText.alternative(NO_CARD, resources.text(BrowserToolText.ACT_NO_CARD_NEXT)));
     }
 
 
