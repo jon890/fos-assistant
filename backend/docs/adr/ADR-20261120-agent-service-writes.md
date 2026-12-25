@@ -22,6 +22,8 @@
 
 2026-12-21 개정(코디네이터 결정): 예약 작업 지우기, 연결 붙이기, 원고 임시저장은 도구를 호출한 실행이나 트리 루트가 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다.
 
+2026-12-24 개정: 연결 붙이기 도구를 없앴다. 연결하면 저절로 붙는다([ADR-20261224 / primary-uses-connections](../../../docs/adr/ADR-20261224-primary-uses-connections.md)).
+
 **승인 카드는 새 표 없이 플러그인 승인 줄(`connector_action`)에 둔다.** `connector_id` 가 `fos-assistant` 이고 도구 이름과 등록 이름이 맞는 줄이다(`ControlPlaneActions`). 상시 허락과 대화 허락이 없다.
 
 ### 맥락

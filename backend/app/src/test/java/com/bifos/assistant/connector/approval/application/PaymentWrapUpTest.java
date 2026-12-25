@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.connector.payment.application.dto.ConfirmPress;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
@@ -69,6 +71,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @Autowired
     PaymentFlows flows;
     @Autowired
+    PurchaseSubmissionRetries retries;
+    @Autowired
     PaymentWaitLimits limits;
     @Autowired
     PaymentFlowCodec codec;
@@ -123,6 +127,89 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("인증 뒤 확정 단추를 누르려는데 다른 구매가 제출 중이면 스레드를 쥐지 않고 미뤘다가, 그 제출이 끝난 뒤 한 번만 누르고 누르자마자 다음 구매를 풀어 준다")
+    void confirmWaitsForOtherPurchase() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        lookForSubmissionTurn();
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
+        assertThat(retries.free(user.id(), null)).as("2분을 채우지 않고 바로 풀린다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("확정 단추의 차례를 기다리는 동안 같은 대화의 다른 답이 끝나도 정리가 끝난 것으로 보지 않고, 앞 제출이 끝난 뒤 확정 단추를 한 번 누른다")
+    void confirmWaitSurvivesOtherTurnEnd() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        endWrapTurn();
+        assertThat(flowOf(waiting).phase()).as("기다리는 묶음을 내역 읽기로 넘기지 않는다").isEqualTo(PaymentPhase.WRAPPING);
+
+        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    @Test
+    @DisplayName("확정 단추를 기다리는 동안 화면의 최종 금액이 바뀌면, 차례가 나도 누르지 않고 확정 권한도 쓰지 않는다")
+    void confirmChecksAmountAfterWaiting() throws Exception {
+        var waiting = authenticationHanded();
+        PageRead page = confirmPage(waiting);
+        confirmTargetAs(page, new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        confirmTargetAs(page, new Values(true, true, 2, 25900L));
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("인증 뒤 확정 단추를 누르려는데 다른 구매가 2분 안에 끝나지 않으면, 누르지 않고 확정 권한도 쓰지 않은 채 정리로 간다")
+    void confirmGivesUpAfterTwoMinutes() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        otherPurchaseSubmitting();
+        scheduler.capture();
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        clock.advance(Duration.ofMinutes(2));
+        lookForSubmissionTurn();
+
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
+        verify(continuations).wrapUp(waiting.paymentRootId());
+        assertThat(scheduler.drain()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("확정 단추를 한 번 누른 뒤에는 같은 승인으로 두 번째 확정 누르기를 받지 않는다")
     void refusesSecondConfirm() throws Exception {
         var waiting = authenticationHanded();
@@ -134,9 +221,9 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).as("누른 뒤에도 결제 중이면 팝업 정리로 간다").isEqualTo(PaymentPhase.WRAPPING);
         verify(continuations).wrapUp(waiting.paymentRootId());
 
-        boolean again = submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")));
+        var again = submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")));
 
-        assertThat(again).isFalse();
+        assertThat(again).isEqualTo(ConfirmPress.NOT_PRESSED);
         verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
     }
 
@@ -178,7 +265,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         verify(browserTabs, never()).read(any(), any(), any());
 
         confirmPage(waiting);
-        assertThat(submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")))).isTrue();
+        assertThat(submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")))).isEqualTo(ConfirmPress.PRESSED);
         verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
     }
 

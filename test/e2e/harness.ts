@@ -5,6 +5,7 @@
  * 시나리오는 그 문맥으로만 바깥과 이야기하고 포트나 비밀값을 직접 알지 않는다.
  */
 import { createHmac } from "node:crypto";
+import { parseArgs } from "node:util";
 import type { FakeHermes } from "./fake-hermes.ts";
 
 export type Context = {
@@ -40,8 +41,61 @@ export type Context = {
 
 export type Scenario = {
   readonly name: string;
+  /** 이 시나리오가 기대는 상태를 만드는 앞 시나리오다. `--scenario` 로 이것만 골라도 함께 돈다. 러너가 늘 먼저 돌리는 바탕은 적지 않는다. */
+  readonly needs?: readonly Scenario[];
   run(context: Context): Promise<void>;
 };
+
+/** 명령 인자가 틀렸다. 러너는 아무것도 띄우지 않고 멈춘다. */
+export class UsageError extends Error {}
+
+/** `--scenario <이름>` 을 준 순서대로 모은다. 주지 않으면 빈 목록이다. */
+export function requestedScenarios(argv: readonly string[]): string[] {
+  try {
+    const { values } = parseArgs({
+      args: [...argv],
+      options: { scenario: { type: "string", multiple: true } },
+    });
+    return values.scenario ?? [];
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+}
+
+/**
+ * 고른 시나리오와 그것이 기대는 앞 시나리오를 등록 순서대로 돌려준다. 고르지 않으면 전체다.
+ *
+ * <p>`base` 는 거의 모든 시나리오가 기대는 사용자와 에이전트를 만든다. 고른 것보다 앞에 등록된 것만 함께 돈다.
+ */
+export function pickScenarios(
+  all: readonly Scenario[],
+  base: readonly Scenario[],
+  names: readonly string[],
+): readonly Scenario[] {
+  if (names.length === 0) return all;
+  const unknown = names.filter(
+    (name) => !all.some((scenario) => scenario.name === name),
+  );
+  if (unknown.length > 0)
+    throw new UsageError(
+      `모르는 시나리오다: ${unknown.join(", ")}\n있는 시나리오:\n${all.map((scenario) => `  ${scenario.name}`).join("\n")}`,
+    );
+  const picked = new Set<Scenario>();
+  const add = (scenario: Scenario): void => {
+    if (picked.has(scenario)) return;
+    picked.add(scenario);
+    const index = all.indexOf(scenario);
+    for (const before of base) if (all.indexOf(before) < index) add(before);
+    for (const needed of scenario.needs ?? []) add(needed);
+  };
+  for (const scenario of all) if (names.includes(scenario.name)) add(scenario);
+  return all.filter((scenario) => picked.has(scenario));
+}
+
+/** 그 시나리오만 다시 돌리는 명령이다. 이름에 빈칸이 있어 따옴표로 감싼다. */
+export function rerunCommand(name: string): string {
+  return `node test/e2e/run.ts --scenario '${name.replaceAll("'", "'\\''")}'`;
+}
 
 export class ScenarioFailure extends Error {}
 

@@ -23,7 +23,7 @@ import { OfferImage, offerStatusText, Quantity } from "./product-offer-parts";
 import { PurchaseApprovalSection } from "./purchase-approval-section";
 import { useOfferNow } from "./use-offer-now";
 import {
-  purchaseApprovalOpen,
+  purchaseApprovalStatus,
   type PurchasePick,
 } from "@/lib/purchase-approval";
 
@@ -111,8 +111,7 @@ export function ProductOfferCard({
   const approvalExpired =
     !!approval &&
     offer.status === "CHOSEN" &&
-    !purchaseApprovalOpen(approval, now) &&
-    (approval.status === "READY" || approval.status === "EXPIRED");
+    purchaseApprovalStatus(approval, now) === "EXPIRED";
   const canRetry =
     inLine &&
     (expired ||

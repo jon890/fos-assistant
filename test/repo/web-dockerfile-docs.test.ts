@@ -43,6 +43,7 @@ test("web Dockerfile 의 실행 단계는 repo 문맥에서 공개 문서만 같
       "hermes/docs",
       "connectors/career/docs",
       "connectors/gmail/docs",
+      "connectors/google-calendar/docs",
       "connectors/tossinvest/docs",
     ].map(
       (source) =>

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -20,18 +21,22 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.function.Function;
 import java.util.concurrent.ConcurrentHashMap;
@@ -94,7 +99,8 @@ class SimpleAuthsTest {
             return now;
         }
     };
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, clock);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, clock, events);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -108,7 +114,7 @@ class SimpleAuthsTest {
     void setUp() {
         when(driver.open(browser(OWNER), STUCK)).thenAnswer(call -> Optional.of(new LoginTab(AUTH, HOST, released::incrementAndGet, "https://" + HOST + "/simple", STUCK)));
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
-            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1")));
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
         when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
@@ -216,6 +222,264 @@ class SimpleAuthsTest {
         verify(screens).clearAndClose(eq(browser(OWNER)), any());
         verify(identities, never()).save(any(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    /** 요청의 응답을 잃어 갔는지 모르는 카드를 만든다. */
+    private void submitUnsure() {
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
+        assertThat(submit(full()).step()).isEqualTo(Step.APPROVAL);
+    }
+
+
+    @Test
+    @DisplayName("응답을 잃은 요청 뒤 화면이 넘어가면 다시 누르지 않고, 마쳤다고 하거나 본인 정보를 저장하지 않은 채 탭을 남겨 비서가 읽게 한다")
+    void leavesUnsureScreenToTheAssistant() {
+        submitUnsure();
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD, SimpleAuthWatch.WAITING, SimpleAuthWatch.DONE);
+
+        assertThat(view().step()).as("서비스가 아직 답하지 않음").isEqualTo(Step.APPROVAL);
+        assertThat(submit(full()).step()).as("카드를 다시 눌러도 기다린다").isEqualTo(Step.APPROVAL);
+        assertThat(view().notice()).as("요청했다고 하지 않는다").isEqualTo("unsure");
+        SimpleAuthCardState moved = view();
+        assertThat(moved.step()).isEqualTo(Step.DONE);
+        assertThat(moved.notice()).isEqualTo("unsure");
+
+        verify(identities, never()).save(any(), any(), any(), any());
+        verify(screens, never()).clearAndClose(any(), any());
+        assertThat(released.get()).as("비서가 읽게 잠금을 놓는다").isEqualTo(1);
+        verify(screens).request(any(), any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+
+    @Test
+    @DisplayName("응답을 잃은 요청이 갔는지 5분이 지나도 모르면 다시 누르지 않고 인증 탭을 닫은 뒤 한 번만 알린다")
+    void tellsWhenUnsureToTheEnd() {
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+        auths.expire();
+        assertThat(view().notice()).as("승인을 받지 못했다고 하지 않는다").isEqualTo("unsure");
+
+        verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
+        verify(screens).request(any(), any(), any(), any(), any());
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("갔는지 모른 채 끝난 카드는 10분이 지나도 빈 입력으로 돌아가지 않고 휴대폰 안내를 닫힐 때까지 보인다")
+    void keepsUnsureCardUntilClosed() {
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        now = now.plus(Duration.ofHours(1));
+        auths.expire();
+
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+        assertThat(view().notice()).isEqualTo("unsure");
+        assertThat(submit(full()).step()).as("다시 요청하지 않는다").isEqualTo(Step.EXPIRED);
+        verify(screens).request(any(), any(), any(), any(), any());
+
+        auths.end(key, false);
+        assertThat(auths.known(OWNER, key)).as("닫히면 뺀다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인을 받지 못한 것이 확실한 카드의 기록은 지금처럼 10분 뒤에 뺀다")
+    void removesKnownResultAfterLifetime() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        assertThat(auths.known(OWNER, key).orElseThrow().step()).isEqualTo(Step.EXPIRED);
+        assertThat(auths.known(8L, key)).as("다른 사용자").isEmpty();
+        now = now.plus(Duration.ofMinutes(5));
+        auths.expire();
+
+        assertThat(auths.known(OWNER, key)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보내지 못한 요청과 보낸 것이 확실한 요청이 끝날 때는 휴대폰을 확인하라고 알리지 않는다")
+    void doesNotTellWhenResultIsKnown() {
+        submit(full());
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD);
+        assertThat(view().step()).as("보낸 뒤 탭을 읽지 못함").isEqualTo(Step.EXPIRED);
+
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
+
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+
+    @Test
+    @DisplayName("갔는지 모르는 카드를 사람이 스스로 닫으면 인증 탭만 정리하고 따로 알리지 않는다")
+    void doesNotTellWhenPersonClosesUnsureCard() {
+        submitUnsure();
+
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+
+    @Test
+    @DisplayName("갔는지 모르는 요청은 카드를 닫아도 보낸 때부터 30분 동안 그 사용자와 그 사이트에서만 기억한다")
+    void remembersUnsureRequestPerUserAndSite() {
+        Instant sentAt = now;
+        submitUnsure();
+        auths.end(key, false);
+
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("카드를 닫은 뒤").contains(sentAt);
+        assertThat(auths.unconfirmedAt(OWNER, "other.example")).as("다른 사이트").isEmpty();
+        assertThat(auths.unconfirmedAt(8L, SITE)).as("다른 사용자").isEmpty();
+
+        now = sentAt.plus(Duration.ofMinutes(30)).minusSeconds(1);
+        auths.expire();
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("30분 직전").contains(sentAt);
+        now = sentAt.plus(Duration.ofMinutes(30));
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("30분").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다시 보낸 요청이 간 것이 확실하면 앞 요청의 기억을 지우고, 보내지 못했으면 남긴다")
+    void forgetsUnsureRequestOnceSentAgain() {
+        submitUnsure();
+        auths.end(key, false);
+
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).isEqualTo(Step.SCREEN);
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보내지 못함").isPresent();
+
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1002, "https://" + HOST + "/simple", "F1", false)));
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).isEqualTo(Step.APPROVAL);
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보냄").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인을 기다리는 카드는 다른 실행에서도 그 사용자와 사이트로 찾고, 5분이 지나거나 끝나면 찾지 않는다")
+    void findsCardAwaitingApproval() {
+        assertThat(auths.awaiting(OWNER, SITE)).as("요청 전").isEmpty();
+        submitUnsure();
+
+        assertThat(auths.awaiting(OWNER, SITE).orElseThrow().notice()).isEqualTo("unsure");
+        assertThat(auths.awaiting(OWNER, "other.example")).as("다른 사이트").isEmpty();
+        assertThat(auths.awaiting(8L, SITE)).as("다른 사용자").isEmpty();
+
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        assertThat(auths.awaiting(OWNER, SITE)).as("점검이 아직 끝내지 않은 카드").isEmpty();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("아직 끝나지 않음").isFalse();
+        auths.expire();
+        assertThat(auths.awaiting(OWNER, SITE)).as("끝난 카드").isEmpty();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).isTrue();
+        assertThat(auths.endedUnconfirmed(8L, key)).as("다른 사용자").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("갔는지 모르는 요청 뒤 화면이 넘어가면 오류 화면일 수 있어 기억을 남기고, 끝났는지는 비서가 화면을 보고 정하게 한다")
+    void keepsUnsureMemoryWhenScreenMoves() {
+        submitUnsure();
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+
+        assertThat(view().step()).isEqualTo(Step.DONE);
+
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
+        assertThat(auths.awaiting(OWNER, SITE)).as("다음 인증을 막지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("모른 채 끝난 카드의 인증 탭을 닫지 못했으면 차례를 놓지 않고, 다음 점검에서 닫은 뒤에 놓고 알린다")
+    void keepsTurnUntilAuthTabCloses() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false, false, true);
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+
+        auths.expire();
+        assertThat(view().step()).as("카드는 끝난 안내를 보인다").isEqualTo(Step.EXPIRED);
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("첫 닫기 실패").isFalse();
+        auths.expire();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("다시 닫기 실패").isFalse();
+        verify(events, never()).publishEvent(new BrowserOwnerChanged(OWNER));
+
+        auths.expire();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("닫힘").isTrue();
+        verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
+        auths.expire();
+        verify(screens, times(3)).clearAndClose(eq(browser(OWNER)), any());
+        verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
+    }
+
+
+    @Test
+    @DisplayName("닫지 못한 인증 탭은 10분 안에 카드를 닫으면 칸을 비우고 닫기를 한 번 더 한다")
+    void closesAuthTabAgainWhenCardClosesWithinLifetime() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false);
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        auths.expire();
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+
+        auths.end(key, false);
+
+        verify(screens, times(2)).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("인증 탭을 닫지 못한 채 카드가 차례를 쥘 수 있는 10분이 지나면, 다음 일이 그 탭을 쓸 수 있어 점검 때도 카드를 닫을 때도 칸을 비우거나 닫지 않는다")
+    void stopsClosingAuthTabAfterLifetime() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false);
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        auths.expire();
+        now = now.plus(Duration.ofMinutes(5));
+        auths.expire();
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("승인을 받지 못한 것이 확실한 카드는 모른 채 끝난 카드로 보지 않는다")
+    void knownExpiryIsNotUnconfirmed() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+
+        assertThat(auths.endedUnconfirmed(OWNER, key)).isFalse();
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃으면 모른다고 돌려주고, 화면이 넘어가도 작업 기록을 성공으로 적지 않는다")
+    void autoReturnsUnsure() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
+            values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
+
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.UNSURE);
+
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        view();
+        verify(workLogs).finished(55L, WorkLogResult.UNKNOWN);
+        verify(identities, never()).record(OWNER, SITE, SavedLoginEvent.USED, null);
     }
 
 
@@ -327,7 +591,7 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신", "phone", "01000001234"), 55L)));
 
-        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isTrue();
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
 
         ArgumentCaptor<SimpleAuthValues> filled = ArgumentCaptor.forClass(SimpleAuthValues.class);
         verify(screens).request(eq(browser(OWNER)), any(), eq(plan), eq("가짜톡"), filled.capture());
@@ -349,7 +613,7 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
         doThrow(new IllegalStateException("db")).when(identities).record(any(), any(), any(), any());
-        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isTrue();
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
 
         when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.GONE);
 
@@ -366,7 +630,7 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
 
-        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isTrue();
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
 
         assertThat(auths.humanActivityAt(browser(OWNER), key)).isEmpty();
@@ -378,7 +642,7 @@ class SimpleAuthsTest {
     void doesNotUseIdentityOfOtherHost() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget("login.example.com", 0)));
 
-        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isFalse();
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
         SimpleAuthCardState state = submit(values());
 
         assertThat(state.step()).isEqualTo(Step.FORM);
@@ -390,7 +654,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("저장한 줄이 없는 사이트는 저장값 없이 빈 카드다")
     void showsEmptyCardForSiteWithoutIdentity() {
-        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isFalse();
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
 
         assertThat(view().saved()).isFalse();
         verify(identities, never()).open(any(), any(), any());

@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 쓸 수 없음의 대화 안내는 관리자에게 실제로 알렸는지, 고쳐 썼는지에 따라 문장을 고른다(Claude 구독 스펙 REQ7).
  *
  * <p>실패 글은 고정 Hermes 와 provider 플러그인에서 잰 글(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)이고,
- * 패턴과 안내는 저장소의 선언 파일 그대로다(rule-64).
+ * 패턴과 안내는 저장소의 선언 파일 그대로다(rule-63).
  */
 class PersonalRunFailuresTest {
 

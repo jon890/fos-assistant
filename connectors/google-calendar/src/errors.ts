@@ -9,8 +9,14 @@ export type Diagnostic = Record<string, string | undefined>;
 export type GoogleCalendarErrorCode =
   | "GOOGLE_CALENDAR_UNAUTHORIZED"
   | "GOOGLE_CALENDAR_FORBIDDEN"
+  | "GOOGLE_CALENDAR_READ_ONLY"
   | "GOOGLE_CALENDAR_NOT_FOUND"
+  | "GOOGLE_CALENDAR_TARGET_CHANGED"
+  | "GOOGLE_CALENDAR_SERIES_NOT_ALLOWED"
+  | "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE"
+  | "GOOGLE_CALENDAR_RESTORE_UNAVAILABLE"
   | "GOOGLE_CALENDAR_INVALID_INPUT"
+  | "GOOGLE_CALENDAR_WRITE_UNKNOWN"
   | "GOOGLE_CALENDAR_UNAVAILABLE";
 
 export class GoogleCalendarError extends Error {
@@ -18,9 +24,15 @@ export class GoogleCalendarError extends Error {
     readonly code: GoogleCalendarErrorCode,
     readonly diagnostic?: Diagnostic,
     readonly retry?: ReadFailure,
+    /** 모델이 다음 판단에 쓸 값이다. 달라진 일정이나 일정 링크처럼 도구 결과로 줄 수 있는 것만 넣는다. */
+    readonly detail?: Record<string, unknown>,
   ) {
     super(code);
   }
+}
+
+export function invalid(): never {
+  throw new GoogleCalendarError("GOOGLE_CALENDAR_INVALID_INPUT");
 }
 
 /** 진단 줄의 칸 이름과 값. 대시보드 plugin 의 `connector_child_log` 가 받는 낱말 모양과 같다. */

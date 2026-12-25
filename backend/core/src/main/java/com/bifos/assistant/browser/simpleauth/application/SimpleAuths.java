@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
@@ -15,8 +16,10 @@ import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -29,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,6 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +53,8 @@ import org.springframework.stereotype.Service;
  * <p>카드가 받은 값과 저장한 본인 정보로 로그인 잠금 아래 새로 연 인증 탭에 넣고 요청한 뒤, 휴대폰 승인을 기다리는 동안 그 탭과 잠금을 쥔다. 끝 판정이면
  * 본인 정보를 저장하고 인증 탭을 남긴 채 잠금만 놓는다. 그 밖의 끝(카드 닫힘, 승인 기다림 5분, 사람의 가져오기, 넣지 못함)에서는 칸을 비우고 인증 탭을 닫는다. 기록은
  * 메모리에만 있고, 값은 바이트로만 쥐며 로그와 응답에 넣지 않는다.
+ *
+ * <p>요청의 응답을 잃으면 갔는지 모르므로 다시 누르지 않고 승인 기다림으로 두어 화면을 다시 읽는다. 끝까지 모르면 {@link SimpleAuthUnconfirmed} 를 낸다.
  */
 @Slf4j
 @Service
@@ -56,18 +63,33 @@ public class SimpleAuths {
 
     /** 휴대폰 승인을 기다리는 시간이다. 넘으면 칸을 비우고 인증 탭을 닫는다. */
     static final Duration APPROVAL_LIMIT = Duration.ofMinutes(5);
-    /** 끝난 기록과 닫힌 표시를 두는 시간이다. */
+    /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
+
+    /**
+     * 요청이 갔는지 모른다는 사실을 기억하는 시간이다. 승인 기다림 5분이 끝난 뒤 사람이 알림을 보고 돌아와 다시 부탁할 때까지를 넉넉히 담는다. 그보다 오래된
+     * 요청은 휴대폰에서 이미 끝났다고 보고 묻지 않는다.
+     */
+    static final Duration UNCONFIRMED_LIMIT = Duration.ofMinutes(30);
+
+    /** 요청이 갔는지 모른다는 카드 안내다. 승인 기다림부터 끝까지 남는다. */
+    public static final String UNSURE = "unsure";
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
+    /** 사용자와 사이트마다 마지막 요청이 갔는지 모르면 그 요청을 보낸 때다. 카드가 닫혀도 남아, 새 실행이 묻지 않고 다시 보내지 못하게 한다. */
+    private final Map<Target, Instant> unconfirmed = new ConcurrentHashMap<>();
 
+
+    private record Target(Long userId, String site) {
+    }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
     private static final class Entry {
@@ -88,7 +110,9 @@ public class SimpleAuths {
         private boolean savedSeen;
         private LoginTab tab;
         private String stuckTab;
-        private SimpleAuthRequested requested;
+        /** 승인을 받지 못한 채 끝냈지만 닫힌 것을 확인하지 못한 인증 탭이다. 넣은 값이 남았을 수 있어 점검이 다시 닫는다. */
+        private volatile LoginTab unclosed;
+        private volatile SimpleAuthRequested requested;
         private Instant requestedAt;
         private String app;
         /** 끝 판정 뒤 저장할 값이다. 카드에서 받은 값이 있을 때만 둔다. */
@@ -194,17 +218,21 @@ public class SimpleAuths {
     /**
      * 사람이 연 대화에서 저장한 본인 정보만으로 요청까지 한다(스펙 DECISION89). 저장한 줄이 없거나 이 화면의 호스트가 아니면 아무것도 하지 않는다.
      *
-     * @return 요청했으면 참. 카드는 승인 기다림으로 뜬다
+     * @return 요청했는가. 요청했거나 갔는지 모르면 카드는 승인 기다림으로 뜬다
      */
-    public boolean auto(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
+    public SimpleAuthAuto auto(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
         if (identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isEmpty()) {
-            return false;
+            return SimpleAuthAuto.NOT_SENT;
         }
         try {
-            return submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId).step() == Step.APPROVAL;
+            if (submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId).step() != Step.APPROVAL) {
+                return SimpleAuthAuto.NOT_SENT;
+            }
+            Entry entry = entries.get(key);
+            return entry != null && entry.requested.unsure() ? SimpleAuthAuto.UNSURE : SimpleAuthAuto.REQUESTED;
         } catch (RuntimeException ex) {
             log.warn("saved identity auto request failed kind={}", ex.getClass().getSimpleName());
-            return false;
+            return SimpleAuthAuto.NOT_SENT;
         }
     }
 
@@ -270,7 +298,10 @@ public class SimpleAuths {
             entry.usedSaved = usedSaved;
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
+            entry.notice = requested.get().unsure() ? UNSURE : null;
+            // 단계를 마지막에 바꾼다. 잠금 없이 단계를 읽는 쪽이 보낸 때와 안내를 함께 본다
             entry.step = Step.APPROVAL;
+            remember(entry);
             settled = true;
             return state(entry);
         } finally {
@@ -280,6 +311,36 @@ public class SimpleAuths {
             merged.wipe();
             saved.wipe();
         }
+    }
+
+
+    /** 방금 보낸 요청이 갔는지 모르면 보낸 때를 기억하고, 갔으면 앞 요청의 기억을 지운다. */
+    private void remember(Entry entry) {
+        Target target = new Target(entry.userId, entry.site);
+        if (entry.requested.unsure()) {
+            unconfirmed.put(target, entry.requestedAt);
+        } else {
+            unconfirmed.remove(target);
+        }
+    }
+
+
+    /** 그 사이트에 마지막으로 보낸 요청이 갔는지 모르면 보낸 때다. 다시 보냈거나 {@link #UNCONFIRMED_LIMIT} 이 지났으면 빈 값이다. */
+    public Optional<Instant> unconfirmedAt(Long userId, String site) {
+        return Optional.ofNullable(unconfirmed.get(new Target(userId, site))).filter(at -> at.plus(UNCONFIRMED_LIMIT).isAfter(clock.instant()));
+    }
+
+
+    /**
+     * 그 사이트에 이미 요청을 보내고 승인을 기다리는 그 사용자의 카드 상태다. 다른 실행이 띄운 카드도 찾는다. 기다릴 시간이 지났으면 빈 값이다. 앞 요청의 결과가
+     * 방금 정해졌어도 놓치지 않게 {@link #unconfirmedAt} 보다 나중에 부른다.
+     */
+    public Optional<SimpleAuthCardState> awaiting(Long userId, String site) {
+        Instant now = clock.instant();
+        return entries.values().stream()
+            .filter(entry -> Objects.equals(entry.userId, userId) && entry.site.equals(site))
+            .filter(entry -> entry.step == Step.APPROVAL && !entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now))
+            .findFirst().map(this::state);
     }
 
 
@@ -318,7 +379,10 @@ public class SimpleAuths {
     }
 
 
-    /** 승인을 기다리는 인증 탭을 본다. 끝났으면 저장하고, 5분이 지났거나 탭이 사라졌으면 비우고 닫는다. 잠금을 쥔 쪽이 부른다. */
+    /**
+     * 승인을 기다리는 인증 탭을 본다. 끝났으면 저장하고, 5분이 지났거나 탭이 사라졌으면 비우고 닫는다. 응답을 잃은 요청은 서비스가 잠시 답하지 않는 때와 겹치므로,
+     * 읽지 못한 것만으로 끝내지 않고 5분 안에서 다시 읽는다. 잠금을 쥔 쪽이 부른다.
+     */
     private void check(UUID key, Entry entry) {
         SimpleAuthWatch watch;
         try {
@@ -329,16 +393,27 @@ public class SimpleAuths {
         }
         if (watch == SimpleAuthWatch.DONE) {
             finish(entry);
-        } else if (watch == SimpleAuthWatch.GONE || lapsed(entry, clock.instant())) {
-            expire(entry);
+        } else if (watch == SimpleAuthWatch.GONE || (watch == SimpleAuthWatch.UNREAD && !entry.requested.unsure()) || lapsed(entry, clock.instant())) {
+            expire(key, entry);
         }
         log.debug("simple auth checked handoff={} step={}", key, entry.step);
     }
 
 
-    /** 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 남긴 채 잠금만 놓는다. */
+    /**
+     * 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 남긴 채 잠금만 놓는다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만으로 마쳤다고 보지
+     * 않는다. 값을 저장하지 않고 탭을 남겨 이어 가는 비서가 화면을 읽고 판단한다.
+     */
     private void finish(Entry entry) {
         entry.step = Step.DONE;
+        if (entry.requested.unsure()) {
+            entry.wipe();
+            recordEnd(entry, WorkLogResult.UNKNOWN);
+            release(entry.browserKey, entry.tab, false);
+            entry.tab = null;
+            log.info("simple auth moved without confirmation site={}", entry.site);
+            return;
+        }
         SaveOutcome outcome = null;
         try {
             if (entry.pending != null) {
@@ -351,7 +426,7 @@ public class SimpleAuths {
         } finally {
             entry.wipe();
             entry.notice = outcome == null ? null : outcome.notice().orElse(null);
-            recordEnd(entry, true);
+            recordEnd(entry, WorkLogResult.DONE);
             release(entry.browserKey, entry.tab, false);
             entry.tab = null;
         }
@@ -359,25 +434,66 @@ public class SimpleAuths {
     }
 
 
+    /** 승인을 받지 못한 채 끝낸다. 요청이 갔는지 끝까지 몰랐으면 알린다. 알리기가 실패해도 정리는 이미 끝났으므로 던지지 않는다. */
+    private void expire(UUID key, Entry entry) {
+        expire(entry);
+        if (!entry.requested.unsure()) {
+            return;
+        }
+        try {
+            events.publishEvent(new SimpleAuthUnconfirmed(key));
+        } catch (RuntimeException ex) {
+            log.warn("simple auth unconfirmed notice failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
     /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. */
     private void expire(Entry entry) {
+        // 단계보다 먼저 적는다. 닫는 동안 끝난 카드로 읽혀 브라우저 차례를 놓지 않게 한다
+        entry.unclosed = entry.tab;
         entry.step = Step.EXPIRED;
-        entry.notice = "expired";
+        entry.notice = entry.requested.unsure() ? UNSURE : "expired";
         entry.wipe();
-        recordEnd(entry, false);
-        release(entry.browserKey, entry.tab, true);
+        recordEnd(entry, entry.requested.unsure() ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
+        if (release(entry.browserKey, entry.tab, true)) {
+            entry.unclosed = null;
+        }
         entry.tab = null;
     }
 
 
+    /**
+     * 닫힌 것을 확인하지 못한 인증 탭의 칸을 비우고 다시 닫는다. 카드가 차례를 쥘 수 있는 {@link #LIFETIME} 이 지나면 다음 일이 그 탭을 쓰고 있을 수 있어
+     * 건드리지 않는다. 잠금을 쥔 쪽이 부른다. 던지지 않는다.
+     *
+     * @return 이번에 닫았는가
+     */
+    private boolean closeAgain(Entry entry) {
+        if (entry.unclosed == null || !entry.retainedAt.plus(LIFETIME).isAfter(clock.instant())) {
+            return false;
+        }
+        try {
+            if (screens.clearAndClose(entry.browserKey, entry.unclosed)) {
+                entry.unclosed = null;
+                return true;
+            }
+        } catch (RuntimeException ex) {
+            log.warn("simple auth tab close retry failed kind={}", ex.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+
     /** 저장값을 쓴 요청의 끝을 기록한다. 기록이 실패해도 인증 탭 정리와 잠금 놓기가 이어지게 던지지 않는다. */
-    private void recordEnd(Entry entry, boolean done) {
+    private void recordEnd(Entry entry, WorkLogResult result) {
         if (!entry.usedSaved) {
             return;
         }
+        boolean done = result == WorkLogResult.DONE;
         try {
             identities.record(entry.userId, entry.site, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.TIMEOUT);
-            Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, done ? WorkLogResult.DONE : WorkLogResult.FAILED));
+            Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, result));
         } catch (RuntimeException ex) {
             log.warn("saved identity end record failed kind={}", ex.getClass().getSimpleName());
         }
@@ -392,10 +508,16 @@ public class SimpleAuths {
     }
 
 
-    /** 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫는다. 던지지 않는다. */
-    private void release(BrowserKey browserKey, LoginTab tab, boolean close) {
+    /**
+     * 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫는다. 던지지 않는다.
+     *
+     * @return 탭이 닫힌 것을 확인했는가. {@code close} 가 아니면 거짓이다
+     */
+    private boolean release(BrowserKey browserKey, LoginTab tab, boolean close) {
+        boolean closed = false;
         try {
-            if (close && !screens.clearAndClose(browserKey, tab)) {
+            closed = close && screens.clearAndClose(browserKey, tab);
+            if (close && !closed) {
                 log.warn("simple auth tab close not confirmed");
             }
         } catch (RuntimeException ex) {
@@ -403,6 +525,7 @@ public class SimpleAuths {
         } finally {
             tab.release().close();
         }
+        return closed;
     }
 
 
@@ -424,8 +547,10 @@ public class SimpleAuths {
                 check(key, entry);
             }
             if (entry.step == Step.APPROVAL) {
+                // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
                 expire(entry);
             }
+            closeAgain(entry);
         } finally {
             entry.wipe();
             entry.lock.unlock();
@@ -433,10 +558,14 @@ public class SimpleAuths {
     }
 
 
-    /** 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 브라우저 점검 간격으로 돈다. */
+    /**
+     * 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 카드가 차례를 쥘 수 있는
+     * {@link #LIFETIME} 까지 다시 닫고, 닫았으면 브라우저 주인을 다시 읽게 한다. 브라우저 점검 간격으로 돈다.
+     */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant now = clock.instant();
+        Set<Long> freed = new HashSet<>();
         entries.forEach((key, entry) -> {
             // 요청이 잠금을 쥔 동안에는 다음 점검에서 본다(rule-68)
             if (!entry.lock.tryLock()) {
@@ -444,21 +573,57 @@ public class SimpleAuths {
             }
             try {
                 if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
-                    expire(entry);
-                } else if (entry.step != Step.APPROVAL && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                    expire(key, entry);
+                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                    // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
                     entries.remove(key, entry);
+                } else if (closeAgain(entry)) {
+                    freed.add(entry.userId);
                 }
             } finally {
                 entry.lock.unlock();
             }
         });
+        // 차례 줄이 브라우저를 부를 수 있어 기록의 잠금을 모두 놓은 뒤에 알린다
+        freed.forEach(this::ownerFreed);
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+        unconfirmed.values().removeIf(at -> !at.plus(UNCONFIRMED_LIMIT).isAfter(now));
+    }
+
+
+    private void ownerFreed(Long userId) {
+        try {
+            events.publishEvent(new BrowserOwnerChanged(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner change after auth tab close failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private static boolean unsure(Entry entry) {
+        return entry.requested != null && entry.requested.unsure();
     }
 
 
     /** 승인을 더 기다리지 않을 기록인가. 5분이 지났다. */
     private boolean lapsed(Entry entry, Instant now) {
         return entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now);
+    }
+
+
+    /**
+     * 요청이 갔는지 모른 채 끝났고 인증 탭이 닫힌 것도 확인한 카드인가. 사람은 휴대폰만 확인하면 되므로 브라우저를 쓰지 않는다. 닫힌 것을 확인하지 못했으면 거짓이라
+     * 카드가 보통 규칙대로 차례를 쥔다.
+     */
+    public boolean endedUnconfirmed(Long userId, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId))
+            .filter(entry -> entry.step == Step.EXPIRED && unsure(entry) && entry.unclosed == null).isPresent();
+    }
+
+
+    /** 화면을 다시 읽지 않고 마지막으로 알던 카드 상태다. 요청한 적이 없거나 주인이 다르면 빈 값이다. */
+    public Optional<SimpleAuthCardState> known(Long userId, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).map(this::state);
     }
 
 

@@ -212,6 +212,10 @@ public class ConnectorBindingInstalls {
             boolean failing = attempt.automatic() || attempt.resumedFailure();
             if (failing && FAILED.contains(result.outcome()) && attempt.cycleStep() != CycleStep.ON) {
                 binding.markApplyFailed(now);
+            } else if (attempt.automatic() && result.installed() != null && binding.applyFailedAt() != null
+                && !FAILED.contains(result.outcome())) {
+                // 앞선 자동 시도의 실패 표시가 남으면 재시작 감지와 껐다 켜기가 이 바인딩을 집지 않아, 설치는 됐는데 반영되지 않는다.
+                binding.resumeAfterFailure(now);
             }
             binding.trackWaiting(now);
         }

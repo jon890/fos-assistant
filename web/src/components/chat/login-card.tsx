@@ -24,6 +24,7 @@ import {
 import {
   hintText,
   loginCardText,
+  refusedText,
   rejectedText,
   unpressedText,
   type LoginCardState,
@@ -388,9 +389,11 @@ function bandText(
   };
 }
 
-/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+/** 칸 위에 둘 안내다. 다른 사이트라 넣지 않은 값, 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
+  const refused = refusedText(state);
+  if (refused) return { text: refused, tone: "error" };
   const unpressed = unpressedText(state);
   if (unpressed) return { text: unpressed, tone: "error" };
   // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
@@ -538,7 +541,7 @@ function doneTitle(siteName: string, failed: boolean): string {
   return siteName ? `${siteName}에 로그인했어요` : "로그인했어요";
 }
 
-/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. 틀린 값과 사이트 거부 문구만 둔다. */
+/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. `formText` 의 오류만 둔다. */
 function sheetNotice(
   state: LoginCardState | null,
   reenter: boolean,

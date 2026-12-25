@@ -38,7 +38,7 @@
 | [rule-42](rule-42.md) | 긴 함수는 분리 후보로 표시한다. | [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../oxlint.config.ts) |
 | [rule-43](rule-43.md) | 고정된 formatter로 Java는 바뀐 파일을, JavaScript와 TypeScript는 저장소 전체를 검사한다. | [spotlessCheck](../../backend/build.gradle.kts), [format:check](../../web/package.json), [포맷 회귀](../../test/spotless-jdt.test.ts) |
 | [rule-45](rule-45.md) | 기준 파일은 기존 위반을 줄이는 목록으로만 쓰고, 대조가 기대는 운영 클래스의 단순 이름은 겹치지 않는다. | [기준 파일 관리](../../scripts/checks/quality.ts), [SIMPLE_CLASS_NAMES_ARE_UNIQUE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [리뷰](../../docs/code-review.md) |
-| [rule-46](rule-46.md) | 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../docs/code-review.md) |
+| [rule-46](rule-46.md) | 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않고, 운영값은 설치 묶음과 환경에서 받아 코드에 고정하지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../docs/code-review.md) |
 | [rule-47](rule-47.md) | 실행 대상은 요청자의 바인딩에서, Memory와 자료의 접근 권한은 Control Plane에서 정하고, 비밀 원문 저장과 테스트용 우회를 두지 않으며 실패 실행도 남긴다. | [요청자 바인딩](../../test/e2e/scenarios/binding.ts), [대화의 profile 유지](../../test/e2e/scenarios/chat.ts), [기억 비밀값 회귀](../../web/test/unit/memory-secrecy.test.ts), [남의 대화 접근 거절](../../test/e2e/scenarios/chat.ts), [테스트 환경 분기](../../test/repo/test-only-branches.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-50](rule-50.md) | 엔티티와 Flyway를 같이 바꾸고 적용된 마이그레이션은 고치지 않으며, 이름은 lower_snake_case로 쓰고 쿼리는 실제 MySQL에서도 실행한다. | [MySQL 마이그레이션](../../backend/app/src/test/java/com/bifos/assistant/MysqlMigrationTest.java), [적용 파일 불변](../../test/repo/migration-immutable.test.ts), [마이그레이션 버전](../../scripts/checks/check-migration-versions.mjs), [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [스키마 이름 검사](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java), [리뷰](../../docs/code-review.md) |
 | [rule-52](rule-52.md) | 문서와 주석은 저장소 언어 규칙을 따르고, 지정한 자리에 두며, 버전은 적지 않고 빌드 파일을 가리킨다. | [문서 참조](../../test/repo/doc-code-references.test.ts), [문서 배치](../../test/repo/doc-files.test.ts), [ADR 목록](../../test/repo/adr-index.test.ts), [문서 버전 표기](../../test/repo/doc-versions.test.ts), [리뷰](../../docs/code-review.md) |
@@ -47,11 +47,9 @@
 | [rule-56](rule-56.md) | 색·간격·움직임은 테마 토큰을 쓰고 예외 inline에는 이유를 단다. | [fos/theme-colors](../../oxlint.config.ts), [테마 토큰](../../web/test/unit/design-tokens.test.ts), [테마 팩](../../web/test/unit/theme-packs.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-59](rule-59.md) | web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓰고, 브라우저 테스트는 빌드·실행 환경을 분리하며 타이밍 가정을 두지 않는다. | [no-restricted-imports](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../docs/code-review.md) |
 | [rule-61](rule-61.md) | 화면 갱신은 자동 prefetch로 불필요한 요청을 만들거나 입력 상태와 레이아웃을 다시 만들지 않는다. | [사용량 탭](../../web/test/browser/usage.spec.ts), [입력 상태 회귀](../../web/test/browser/composer-send-flow.spec.ts), [리뷰](../../docs/code-review.md) |
-| [rule-63](rule-63.md) | Hermes core를 고치기 전에 plugin·profile·API 경계를 쓴다. | [리뷰](../../docs/code-review.md) |
-| [rule-64](rule-64.md) | 새 Hermes 내부 의존은 같은 변경에 계약 테스트로 선언한다. | [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../docs/code-review.md) |
+| [rule-63](rule-63.md) | Hermes core를 고치기 전에 plugin·profile·API 경계를 쓰고, 새 Hermes 내부 의존은 같은 변경에 계약 테스트로 선언한다. | [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../docs/code-review.md) |
 | [rule-65](rule-65.md) | plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖는다. | [서비스 중립](../../test/repo/connector-neutral.test.ts) |
 | [rule-66](rule-66.md) | plugin과 Control Plane은 짝을 맞춰 배포하고 이전 호출을 위한 길을 남기지 않는다. | [리뷰](../../docs/code-review.md) |
-| [rule-67](rule-67.md) | 운영값은 설치 묶음과 환경에서 받고 코드에 고정하지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../docs/code-review.md) |
 | [rule-68](rule-68.md) | 동시 변경은 조건부 갱신으로 보호하고 오래된 엔티티를 통째로 덮어쓰지 않는다. | [위임 경합 회귀](../../backend/core/src/test/java/com/bifos/assistant/orchestration/AgentDelegationServiceRaceTest.java), [리뷰](../../docs/code-review.md) |
 | [rule-70](rule-70.md) | application 직하에는 상한 안의 Spring 빈만 두고, 하위 패키지는 인터페이스를 두는 port와 값을 두는 dto뿐이다. | [APPLICATION_ROOT_HOLDS_ONLY_BEANS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [PORT_PACKAGE_HOLDS_ONLY_INTERFACES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [DTO_PACKAGE_HOLDS_ONLY_VALUES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [APPLICATION_PACKAGE_SIZE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-76](rule-76.md) | 하위 기능은 같은 기능의 아래 하위 기능만 쓰고, 나눈 기능은 루트에 역할 패키지를 두지 않는다. | [SUB_FEATURES_FOLLOW_ORDER](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java), [SPLIT_FEATURES_HAVE_NO_ROOT_ROLES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -103,6 +101,8 @@
 | [rule-58](rule-58.md) | 폐지했다. 화면 문구 지침이라 web/docs/code-architecture.md 의 "화면 문구와 제품 용어" 절로 옮겼다. |
 | [rule-60](rule-60.md) | [rule-59](rule-59.md)로 합쳤다. |
 | [rule-62](rule-62.md) | [rule-47](rule-47.md)로 합쳤다. |
+| [rule-64](rule-64.md) | [rule-63](rule-63.md)로 합쳤다. |
+| [rule-67](rule-67.md) | [rule-46](rule-46.md)로 합쳤다. |
 | [rule-69](rule-69.md) | [rule-61](rule-61.md)로 합쳤다. |
 | [rule-71](rule-71.md) | [rule-70](rule-70.md)로 합쳤다. |
 | [rule-72](rule-72.md) | [rule-70](rule-70.md)로 합쳤다. |
@@ -126,11 +126,11 @@
 
 ## 정리 계획
 
-사용자 결정(2026-12-10, 2026-12-11)에 따라 91개 규칙을 관심사로 묶어 30개로 줄인다. 지금은 33개다.
+사용자 결정(2026-12-10, 2026-12-11)에 따라 91개 규칙을 관심사로 묶어 30개로 줄이려 했고, 지금은 31개다.
+rule-66 은 합치지 않는다. 배포의 짝과 옛 호출의 길을 다뤄, Hermes core 의 경계와 내부 의존을 다루는 rule-63 과 막는 결함이 다르다.
 묶음은 가장 낮은 번호를 남긴다. 남은 일은 아래와 같고, 모두 끝나면 이 절을 지운다.
 
-1. rule-46 에 rule-67 을, rule-63 에 rule-64 와 rule-66 을 합친다. `hermes/AGENTS.md` 와 `connectors/AGENTS.md` 의 번호, 검사 소스의 주석을 같은 PR 에서 고친다. `test/repo/rule-index.test.ts` 의 `RULE_LIMIT` 도 30 으로 줄인다.
-2. 코드 주석과 검사 소스에 남은 합친 번호를 지금 번호로 바꾼다. ArchRule 의 `/** rule-N: */` 주석, `checkstyle.xml`, `SourceCodeRules` 의 실패 메시지가 든다.
-3. 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 rule-26 의 검사 범위를 모든 기능으로 넓힌다.
+1. 코드 주석과 검사 소스에 남은 합친 번호를 지금 번호로 바꾼다. ArchRule 의 `/** rule-N: */` 주석, `checkstyle.xml`, `SourceCodeRules` 의 실패 메시지가 든다.
+2. 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 rule-26 의 검사 범위를 모든 기능으로 넓힌다.
 
 합치는 PR 은 묶음의 검사 링크를 남길 번호의 행으로 모은다. `AGENTS.md` 와 `docs/code-review.md` 의 규칙 표도 그 PR 에서 맞춘다.

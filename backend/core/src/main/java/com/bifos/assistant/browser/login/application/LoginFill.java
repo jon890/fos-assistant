@@ -162,7 +162,7 @@ public class LoginFill {
                 blocked = new Blocked(LoginCardState.RefusedReason.SITE_CHANGED, null, null, false);
                 if (entry.submitting) {
                     // 저장한 값을 서버가 넣던 때가 아니라 사람이 낸 값일 때만 카드에 까닭을 알린다
-                    entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+                    entry.refuse(entry.workingSite());
                 }
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);

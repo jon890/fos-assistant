@@ -89,6 +89,8 @@ export type LoginCardState = {
   hint: LoginHint | null;
   /** 사람이 낸 값을 서버가 사이트에 넣지 않은 까닭이다. 사람의 다음 제출이나 누르기, 화면 열기, "다 했어요" 까지 카드를 읽을 때마다 온다. 없거나 모르는 까닭이면 `null` 이다. */
   refusedReason: "site_changed" | null;
+  /** 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인이다. 까닭이 없으면 `null` 이다. */
+  refusedSite: string | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
@@ -403,6 +405,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     hint: HINTS.find((known) => known === row.hint) ?? null,
     refusedReason:
       row.refusedReason === "site_changed" ? row.refusedReason : null,
+    refusedSite: isText(row.refusedSite, 253) ? row.refusedSite : null,
     tab: tab as string | null,
     approval,
     provider,
@@ -450,6 +453,32 @@ export function unpressedText(state: LoginCardState): string | null {
   return state.unpressed
     ? `${state.unpressed} 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.`
     : null;
+}
+
+/**
+ * 다른 사이트라 낸 값을 넣지 않았다는 안내다. 사람이 맞는 사이트인지 판단하도록 옮겨 간 사이트를 이름이 아닌 도메인으로 쓴다. 지금 카드가 그 사이트가
+ * 아니면 칸이나 기억한 간편 로그인이 있을 때만 지금 사이트를 말한다. 확인 창이 떠 화면을 읽지 못한 카드에는 그것이 없다. 원래 사이트로 돌아온
+ * 것인지 제3의 사이트로 또 옮겨 간 것인지는 응답으로 알 수 없어, 맞는 곳인지 사람에게 확인하게 한다.
+ */
+export function refusedText(state: LoginCardState): string | null {
+  if (state.refusedReason !== "site_changed") return null;
+  const moved = state.refusedSite;
+  const site = shownLoginSite(state);
+  // 다시 넣어 달라는 칸은 사이트에 넣지 않고 저장만 한다
+  const unused = state.notice === "reenter" ? "저장하지" : "넣지";
+  const why = `로그인 화면이 다른 사이트${moved ? `(${moved})` : ""}로 바뀌어 값을 ${unused} 않았어요.`;
+  // 기억한 간편 로그인이 있으면 카드가 칸을 숨기고 그 단추만 보인다
+  const act = state.method ? "아래 단추로 로그인해" : "다시 넣어";
+  const asks = state.method !== null || state.fields.length > 0;
+  const reading = state.step === "JUDGING";
+  if (moved !== null && moved === site)
+    return asks || reading
+      ? `${why} ${site} 이 맞을 때만 ${act} 주세요.`
+      : `${why} ${site} 이 맞는지 화면을 열어 확인해 주세요.`;
+  if (reading) return why;
+  return asks && moved && site
+    ? `${why} 지금은 ${site} 화면이에요. 로그인하려던 곳이 ${site} 일 때만 ${act} 주세요.`
+    : `${why} 지금 어느 사이트인지 화면을 열어 확인해 주세요.`;
 }
 
 /** 늦게 끝난 「다 했어요」 의 거절과 사이트가 까닭 없이 받지 않은 로그인의 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
