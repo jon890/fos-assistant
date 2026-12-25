@@ -200,6 +200,12 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 결제 화면을 읽은 결과에 붙이는 글이다. 모의 판매처의 읽기도 같은 글을 쓴다. */
+    public static String paymentScreen(McpBrowserTabDefinitions resources, boolean checkingOrders) {
+        return "결제 화면이다. " + paymentNext(resources, checkingOrders) + ".";
+    }
+
+
     /** 결제 화면이라 누르거나 조작하지 않은 결과다. */
     public static Map<String, Object> paymentRequired(McpBrowserTabDefinitions resources, boolean checkingOrders) {
         String status = checkingOrders ? CHECKING_ORDERS : "payment_handoff_required";

@@ -4,6 +4,8 @@ import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.UUID;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
@@ -65,7 +67,8 @@ class SyntheticOrdersTest {
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
     private final PlaybookRoutes routes = new PlaybookRoutes(books);
     private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
-    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads);
+    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads,
+        new McpBrowserTabDefinitions());
 
 
     @ParameterizedTest
@@ -245,6 +248,25 @@ class SyntheticOrdersTest {
         assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
         verify(client).call(eq(ServiceOperation.EVALUATION_TOOL), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any());
         verifyClosed();
+    }
+
+
+    @Test
+    @DisplayName("모의 판매처의 주문서를 읽으면 진짜 읽기와 같은 넘기기 안내를 화면 글 밖에 붙이고, 다른 화면에는 붙이지 않는다")
+    void sheetReadCarriesPaymentGuide() {
+        prepare(0);
+        provideBook();
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any())).thenReturn(
+            new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok", "payment_handoff_required", true))),
+            new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok"))));
+        var caller = syntheticCaller();
+        when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r4"));
+        orders.evaluate(7L, 2L, question(), END, () -> {
+            String guide = McpBrowserActPlan.paymentScreen(new McpBrowserTabDefinitions(), false);
+            assertThat(guide).contains("browser_page_act", "handoff_required", "handoff_reason", "order");
+            assertThat(orders.invoke(caller, List.of(), false).toString()).containsSubsequence(guide, "<external-data>");
+            assertThat(orders.invoke(caller, List.of(), false).toString()).doesNotContain("결제 화면이다");
+        });
     }
 
 

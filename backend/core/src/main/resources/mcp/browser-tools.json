@@ -304,7 +304,7 @@
     "act.unread.message": "조작은 done 에 적힌 단계까지 했고 뒤 화면만 읽지 못했다. 그 단계를 다시 하지 않는다.",
     "act_unavailable.message": "조작을 어디까지 했는지 화면에서 확인한다.",
     "act_unavailable.next": "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다",
-    "payment_screen.next": "마지막 선택 카드에서 구매를 승인받은 주문이면 제출 계약대로 제출한다. 주문서 준비만 맡았으면 넘기지 않고 주문서 상태를 알린다. 그 밖에 사용자에게 넘길 결제 화면이면 결제 단추를 누르지 말고 browser_page_act 에 purchase 없이 steps 를 그 단추 ref 의 click 하나만 두고 handoff_required 를 true, handoff_reason 을 payment 로, order 에 화면의 주문 요약을 넣어 보내 넘긴다. order 에는 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다. 그러면 단추를 누르지 않고 그 앞에서 멈춰 넘기기 카드를 띄운다. browser_handoff 로는 이 화면을 넘기지 못한다",
+    "payment_screen.next": "마지막 선택 카드에서 구매를 승인받은 주문이면 제출 계약대로 제출한다. 그 카드에서 주문서 준비만 맡은 주문이면 넘기지 않고 주문서 상태를 알린다. 사용자가 결제 화면을 넘겨 달라고 했으면 넘긴다. 그 밖에 사용자에게 넘길 결제 화면이면 결제 단추를 누르지 말고 browser_page_act 에 purchase 없이 steps 를 그 단추 ref 의 click 하나만 두고 handoff_required 를 true, handoff_reason 을 payment 로, order 에 화면의 주문 요약을 넣어 보내 넘긴다. order 에는 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다. 그러면 단추를 누르지 않고 그 앞에서 멈춰 넘기기 카드를 띄운다. browser_handoff 로는 이 화면을 넘기지 못한다",
     "purchase.not_granted.message": "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
     "purchase.not_granted.next": "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
     "purchase.verify.message": "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",

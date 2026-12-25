@@ -365,10 +365,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (DUE_ONLY.equals(read.paymentRule())) {
             body.put("message", dueScreenMessage(caller));
         } else if (read.paymentScreen()) {
-            if (purchase.checkingOrders(caller).isEmpty()) {
+            boolean checkingOrders = purchase.checkingOrders(caller).isPresent();
+            if (!checkingOrders) {
                 body.put("payment_handoff_required", true);
             }
-            body.put("message", "결제 화면이다. " + paymentNext(caller) + ".");
+            body.put("message", McpBrowserActPlan.paymentScreen(resources, checkingOrders));
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
