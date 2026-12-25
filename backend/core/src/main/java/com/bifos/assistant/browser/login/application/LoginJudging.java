@@ -417,7 +417,7 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest);
         logScreen(entry, ask, print);
         try {
-            judged = judge.judge(ask, digest);
+            judged = judge(entry, ask, digest);
         } finally {
             noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
@@ -459,12 +459,22 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest).withHeld(held).withBlocked(blocked);
         Optional<LoginJudgment> judged = Optional.empty();
         try {
-            judged = judge.judge(ask, digest);
+            judged = judge(entry, ask, digest);
         } finally {
             noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print).filter(result -> result.judgment() != null);
+    }
+
+
+    /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
+    private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
+        Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
+            cards.siteBlocked(entry);
+        }
+        return judged;
     }
 
 
@@ -520,7 +530,7 @@ public class LoginJudging {
             tasks.start("login-judge", () -> {
                 Optional<LoginJudgment> judged = Optional.empty();
                 try {
-                    judged = judge.judge(ask, digest);
+                    judged = judge(entry, ask, digest);
                 } finally {
                     noteSaving(entry, digest, judged);
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));

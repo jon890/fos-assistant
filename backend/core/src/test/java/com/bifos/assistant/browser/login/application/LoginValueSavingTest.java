@@ -49,6 +49,7 @@ import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginValueRules;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -114,7 +115,7 @@ class LoginValueSavingTest {
 
     @BeforeEach
     void setUp() {
-        cards = new LoginCards(driver, saved, saving, clock);
+        cards = new LoginCards(driver, saved, saving, clock, mock(LoginCardBlocks.class));
         // 판단의 답을 고치지 않는 판단기다. 저장해도 되는지의 칸은 테스트가 정한 그대로다
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);

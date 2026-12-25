@@ -186,6 +186,10 @@ export const LABELS: Record<string, Label> = {
     done: "예약 실행을 다뤘어요",
   },
   task_list: { running: "예약 작업을 보고 있어요", done: "예약 작업을 봤어요" },
+  task_read: {
+    running: "예약 작업의 내용을 읽고 있어요",
+    done: "예약 작업의 내용을 읽었어요",
+  },
   task_create: {
     running: "예약 작업을 만들고 있어요",
     done: "예약 작업을 만들었어요",
