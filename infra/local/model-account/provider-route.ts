@@ -291,7 +291,12 @@ type Tier = {
   model?: string | null;
   reasoningEffort?: string | null;
 };
-type TierTable = { tiers: Tier[]; defaultTier: string | null };
+/** 그룹 기본 범주와 단계는 한 쌍으로 저장된다. 범주를 빼고 보내면 관리자가 고른 범주가 공용으로 바뀐다. */
+type GroupDefault = {
+  defaultTier: string | null;
+  defaultCategory?: string | null;
+};
+type TierTable = { tiers: Tier[] } & GroupDefault;
 
 export type RouteState = {
   tiers: Record<string, Replaced>;
@@ -671,6 +676,7 @@ export async function syncRoute(
     return (await read.json()) as {
       tiers: Tier[];
       groupDefaultTier: string | null;
+      groupDefaultCategory?: string | null;
       personal?: PersonalCategory[];
     };
   };
@@ -681,7 +687,11 @@ export async function syncRoute(
   save();
   const states = readStates(paths);
   const tableOf = (it: typeof view) =>
-    JSON.stringify([it.tiers, it.groupDefaultTier]);
+    JSON.stringify([
+      it.tiers,
+      it.groupDefaultTier,
+      it.groupDefaultCategory ?? null,
+    ]);
   /**
    * 저장했으면 참, 모델이 목록에 없어 거절됐으면(400) 거짓이다.
    * 저장은 표 전체를 바꾸므로 바로 앞에서 다시 읽는다. 그 사이 관리자가 바꿨으면 저장하지 않고 다음 주기에 새 표로 다시 정한다.
@@ -702,6 +712,10 @@ export async function syncRoute(
       );
     return saved.ok;
   };
+  const storedDefault: GroupDefault = {
+    defaultTier: view.groupDefaultTier,
+    defaultCategory: view.groupDefaultCategory ?? null,
+  };
   const category = categoryToEnable(view.personal);
   let problem =
     category && "problem" in category ? category.problem : undefined;
@@ -715,7 +729,7 @@ export async function syncRoute(
       }),
     );
     const { enable } = category;
-    if (await saveTiers({ tiers, defaultTier: view.groupDefaultTier }, enable))
+    if (await saveTiers({ tiers, ...storedDefault }, enable))
       log("Claude 범주를 켰다");
     else
       problem =
@@ -785,9 +799,8 @@ export async function syncRoute(
   const table: TierTable =
     empty && defaults && usable
       ? defaults
-      : { tiers: view.tiers, defaultTier: view.groupDefaultTier };
+      : { tiers: view.tiers, ...storedDefault };
   let routed = routeTiers(table.tiers, state.tiers, states);
-  const { defaultTier } = table;
   // 단계표보다 먼저 맞춘다. 단계를 비운 뒤에 맞추면 그 사이 만든 에이전트의 실행이 보낼 모델이 없어 거절된다
   matchConfigs(view.tiers, routed.tiers);
   if (routed.changed || table === defaults) {
@@ -795,7 +808,7 @@ export async function syncRoute(
     const held = state.held?.table === wanted && Date.now() < state.held.until;
     state.tiers = pending(state.tiers, routed.replaced);
     save();
-    if (held || !(await saveTiers({ tiers: routed.tiers, defaultTier }))) {
+    if (held || !(await saveTiers({ ...table, tiers: routed.tiers }))) {
       if (!held) {
         state.held = { table: wanted, until: Date.now() + REFUSED_RETRY_MS };
         log(
@@ -808,7 +821,7 @@ export async function syncRoute(
       matchConfigs(routed.tiers);
       if (
         routed.changed &&
-        !(await saveTiers({ tiers: routed.tiers, defaultTier }))
+        !(await saveTiers({ ...storedDefault, tiers: routed.tiers }))
       )
         throw new LocalApiError("그룹 모델 단계표를 비우지 못했다 (HTTP 400)");
     } else state.held = undefined;

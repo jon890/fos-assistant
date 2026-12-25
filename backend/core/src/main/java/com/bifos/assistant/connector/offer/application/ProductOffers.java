@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatTurnRunner;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
@@ -217,7 +218,8 @@ public class ProductOffers {
         String options = priced.labels().isEmpty() ? "" : ", " + String.join(", ", priced.labels());
         String total = NumberFormat.getIntegerInstance(Locale.KOREA).format(priced.totalKrw());
         String text = store + options + ", " + choice.quantity() + "개, " + total + "원으로 주문 진행해 주세요.";
-        var message = messages.save(ChatMessage.fromUser(offer.conversationId(), user.id(), text, now));
+        var message = messages.save(ChatMessage.fromUser(offer.conversationId(), user.id(), text, now)
+            .withSentParts(SentParts.ofServer(text, now)));
         if (purchaseApproval) {
             written.put("chosen_message_id", message.id());
         }

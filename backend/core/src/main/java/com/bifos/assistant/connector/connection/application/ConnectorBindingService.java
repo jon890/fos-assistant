@@ -8,6 +8,8 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayConnections;
+import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
@@ -78,6 +80,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final ConnectorGatewayRestarts restarts;
     private final HomeAgents homeAgents;
     private final Clock clock;
+    private final ConnectorBindingProperties properties;
+    private final ConnectorRelayConnections relayConnections;
 
 
     /**
@@ -89,7 +93,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private record Confirmed(ConnectorBindingAttempt attempt, ConnectorManifest manifest) {
     }
 
-    /** 이미 붙은 바인딩이면 view만 있고, 새 붙이기면 커밋한 설치 입력이 있다. */
+    /** 이미 붙은 바인딩이면 view만 있고, 새 붙이기면 커밋한 설치 입력만 있다. */
     private record Bound(AgentConnectionView view, ConnectorBindingAttempt attempt) {
     }
 
@@ -108,7 +112,9 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         ConnectorInstallAttempts attempts,
         ConnectorGatewayRestarts restarts,
         HomeAgents homeAgents,
-        Clock clock) {
+        Clock clock,
+        ConnectorBindingProperties properties,
+        ConnectorRelayConnections relayConnections) {
         this.bindings = bindings;
         this.connections = connections;
         this.agents = agents;
@@ -121,6 +127,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         this.restarts = restarts;
         this.homeAgents = homeAgents;
         this.clock = clock;
+        this.properties = properties;
+        this.relayConnections = relayConnections;
     }
 
 
@@ -202,6 +210,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     /**
      * 첫 설치 호출이 실패해 남은 바인딩에 설치를 다시 보낸다({@link ConnectorBinding#installStalled}). 자동 시도라 실패하면 실패 표시를 남긴다.
+     * 앞선 시도의 실패 표시는 보내기 전에 비우고 시도에만 남긴다. 바인딩에 남겨 두면 설치를 보내는 동안 화면과 비서가 멈춘 연결로 본다.
      *
      * @return 적용한 결과. 그사이 떼어졌거나 다른 길이 이어 보냈으면 빈 값
      */
@@ -213,7 +222,12 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
                 .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .flatMap(found -> bindings.findByAgentIdAndConnectionId(agent.id(), found.id()))
                 .filter(binding -> binding.installStalled(now()))
-                .map(binding -> attempts.begin(binding, Optional.of(manifest), true, false, false, now(), true, CycleStep.NONE))
+                .map(binding -> {
+                    ConnectorBindingAttempt resumed = attempts.begin(
+                        binding, Optional.of(manifest), true, false, false, now(), true, CycleStep.NONE);
+                    binding.clearApplyFailed();
+                    return resumed;
+                })
                 .orElse(null);
         });
         return attempt == null ? Optional.empty() : attempts.execute(attempt);
@@ -250,7 +264,6 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         }
         Instant now = now();
         ConnectorBinding binding = bindings.save(ConnectorBinding.pending(agent, connection, declared.mcpServer(), now));
-        connection.attached();
         return new Bound(null, attempts.begin(binding, manifest, false, false, false, now));
     }
 
@@ -402,7 +415,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     List<BoundAgentSummary> boundAgents(ConnectorConnection connection) {
         return bindings.findByConnectionId(connection.id()).stream()
-            .map(binding -> BoundAgentSummary.from(binding, now()))
+            .map(binding -> BoundAgentSummary.from(binding, now(), properties.applyDelay(), properties.cycleIdleMax()))
             .toList();
     }
 
@@ -425,6 +438,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         String connectorId = binding.connection().connectorId();
         connector.unbindConnector(profile, connectorId, agent.sandboxOwner());
         bindings.delete(binding);
+        relayConnections.forget(binding.id());
     }
 
 
@@ -534,7 +548,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             manifest == null ? 0 : manifest.tools().size(),
             manifest == null ? List.of() : manifest.skills(),
             binding == null ? List.of() : binding.skippedSkills(),
-            binding != null && binding.installStalled(now()));
+            binding != null && binding.installStalled(now()),
+            binding != null && binding.preparing(now()));
     }
 
 

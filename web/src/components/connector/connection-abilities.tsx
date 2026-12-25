@@ -11,7 +11,7 @@ import {
   UndeclaredToolsNotice,
 } from "@/components/connector/connector-tools";
 import type {
-  AutoSpecialist,
+  ConnectionAttachment,
   ConnectionStatus,
   ConnectorConnection,
   ConnectorSummary,
@@ -36,12 +36,12 @@ const EXAMPLE_STATUS: Record<Abilities["state"], ConnectionStatus> = {
 export function ConnectionAbilities({
   connector,
   connection,
-  autoSpecialist,
+  attachment,
   reconnectRequired,
 }: {
   connector: ConnectorSummary | null;
   connection: ConnectorConnection;
-  autoSpecialist: AutoSpecialist | null;
+  attachment: ConnectionAttachment | null;
   reconnectRequired: boolean;
 }) {
   if (connector === null) return null;
@@ -50,7 +50,7 @@ export function ConnectionAbilities({
     status: connection.status,
     reconnectRequired,
     bindings: connection.bindings,
-    autoSpecialist,
+    attachment,
     needsShell: connector.needsShell,
   });
   if (view === null) return null;

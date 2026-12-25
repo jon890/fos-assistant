@@ -22,12 +22,19 @@ public interface TaskRequests {
     TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input);
 
 
-    /** @param task 작업 번호나 이름 */
-    TaskToolResult update(CurrentUser user, String task, TaskToolInput changes);
+    /**
+     * @param originExecutionId 호출자가 검증한 현재 실행 번호. 지켜보기의 처음 부탁을 그 대화에서 찾는다
+     * @param task 작업 번호나 이름
+     * @param unattended 사용자가 없는 실행이 불렀는가. 그 실행은 지켜보기를 고치지 못한다
+     */
+    TaskToolResult update(CurrentUser user, Long originExecutionId, String task, TaskToolInput changes, boolean unattended);
 
 
-    /** @param paused 참이면 멈추고 거짓이면 다시 켠다 */
-    TaskToolResult setPaused(CurrentUser user, String task, boolean paused);
+    /**
+     * @param paused 참이면 멈추고 거짓이면 다시 켠다
+     * @param unattended 사용자가 없는 실행이 불렀는가. 사이트가 막아 멈춘 지켜보기는 그 실행이 켜지 못한다
+     */
+    TaskToolResult setPaused(CurrentUser user, String task, boolean paused, boolean unattended);
 
 
     /** 승인 카드 없이 바로 지운다. */
