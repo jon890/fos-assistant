@@ -53,11 +53,24 @@ const READING: ReadonlySet<Operation> = new Set([
   "screen.read",
   "screen.screenshot",
 ]);
+/** 탭에 새 화면을 여는 동작이다. 주소로 연 앞 이동을 기다리지 않고 바꾼다. */
+const REPLACING: ReadonlySet<Operation> = new Set([
+  "screen.navigate",
+  "screen.blank",
+]);
+/** 비서가 지금 화면을 쓰는 동작이다. 사람이 주소로 연 이동의 응답을 기다리다가 오지 않으면 끊고 앞 화면을 쓴다. */
+const USING: ReadonlySet<Operation> = new Set([
+  "screen.read",
+  "screen.screenshot",
+  "screen.act",
+  "screen.entry",
+]);
 /** 마감 이만큼 전에 다른 탭의 창에 막혔는지 본다. 창 때문이면 시간 초과 대신 창을 알릴 시간이다. */
 const JUDGE_MARGIN_MS = 500;
 const NO_DIALOGS: OpenDialogs = {
   current: () => undefined,
   moving: () => false,
+  waiting: () => undefined,
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
   reply: () => Promise.resolve(false),
@@ -187,8 +200,18 @@ export class ScreenService {
       const abort = () => expired.reject(new DeadlineExceeded());
       if (RENDERER.has(op))
         signal.addEventListener("abort", abort, { once: true });
+      // 동작을 시작할 때 탭이 이미 응답을 기다리던 이동이다. 그 이동이 그대로면 렌더러가 답하지 않아 아무것도 하지 못한 것이다
+      let before: { tabId: string; id: number } | undefined;
+      const waiting = () =>
+        before && this.dialogs.waiting(before.tabId) === before.id
+          ? new ScreenFailure("page_waiting", { tabId: before.tabId })
+          : undefined;
       const judging = setTimeout(
-        () => dialogs.judge(),
+        () => {
+          dialogs.judge();
+          const failure = waiting();
+          if (failure) expired.reject(failure);
+        },
         until - this.clock() - JUDGE_MARGIN_MS,
       );
       try {
@@ -200,6 +223,10 @@ export class ScreenService {
           inspected,
           () => until - this.clock(),
           dialogs,
+          (tabId) => {
+            const id = this.dialogs.waiting(tabId);
+            if (id) before = { tabId, id };
+          },
         );
         void work.catch(() => {});
         const result = await Promise.race([work, expired.promise]);
@@ -208,7 +235,10 @@ export class ScreenService {
         await dialogs.settle();
         return { ...result, ...dialogs.report() };
       } catch (error) {
-        throw await dialogs.explain(error);
+        const silent =
+          error instanceof DeadlineExceeded ||
+          (error instanceof ScreenFailure && error.code === "page_changed");
+        throw await dialogs.explain((silent && waiting()) || error);
       } finally {
         clearTimeout(judging);
         signal.removeEventListener("abort", abort);
@@ -236,6 +266,7 @@ export class ScreenService {
     inspected: ((url: string) => void) | undefined,
     remaining: () => number,
     dialogs: DialogGuard,
+    using: (tabId: string) => void,
   ): Promise<Record<string, unknown>> {
     const windows = this.windows;
     if (op === "screen.act" || op === "screen.entry") {
@@ -249,8 +280,29 @@ export class ScreenService {
       if (this.taken(body.actId) && op === "screen.act")
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
-    const snapshot = await windows.snapshot(signal, caller !== "screen");
+    let snapshot = await windows.snapshot(signal, caller !== "screen");
     const id = snapshot.currentTabId;
+    const uses = USING.has(op) && caller !== "screen";
+    if (id && (REPLACING.has(op) || uses)) {
+      const waited = await windows.openings.clear(
+        id,
+        signal,
+        (elapsed) =>
+          uses
+            ? // 남은 마감의 반은 앞 화면을 쓰는 데 남긴다
+              Math.min(STEP_TIMEOUT_MS - elapsed, remaining() / 2)
+            : 0,
+        () => isString(body.actId) && this.taken(body.actId),
+      );
+      // 기다리는 동안 목록의 주소는 아직 열리지 않은 주소다
+      if (waited) {
+        snapshot = await windows.snapshot(signal, true);
+        if (snapshot.currentTabId !== id)
+          throw new ScreenFailure("page_changed");
+      }
+      if (caller !== "screen" && (!isString(body.tabId) || body.tabId === id))
+        using(id);
+    }
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
     // 서로 연 창들은 렌더러를 함께 쓸 수 있어 다른 창의 확인 창도 이 탭의 답을 막는다

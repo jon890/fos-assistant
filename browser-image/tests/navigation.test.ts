@@ -10,6 +10,7 @@ import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { type BrowserWindows, WindowOrder } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const URL = "https://example.com/";
 
@@ -164,6 +165,7 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
     const windows = {
       order,
       blocked: { enter: () => {} },
+      openings: idleOpenings,
       exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
       snapshot: async () => ({
         currentTabId: "tab",
@@ -183,6 +185,7 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
       {
         current: (tab) => (tab === "parent" ? dialog : undefined),
         moving: () => false,
+        waiting: () => undefined,
         watch: () => () => {},
         dismiss: async () => false,
         reply: async () => false,

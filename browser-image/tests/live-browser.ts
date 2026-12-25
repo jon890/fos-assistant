@@ -112,6 +112,8 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 저장하지 말라고 답할 경로다. */
+  readonly unstored = new Set<string>();
   /** 경로마다 다른 주소로 넘길 응답이다. */
   readonly redirects = new Map<string, { status: number; location: string }>();
   /** 경로마다 응답을 붙잡아 두는 약속이다. */
@@ -139,12 +141,16 @@ export class LiveBrowser {
           response.end();
           return;
         }
-        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          ...(this.unstored.has(path) ? { "cache-control": "no-store" } : {}),
+        });
         response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
       },
       this.delays.get(path) ?? 0,
     );
   });
+  private disabled: string[] = [];
   private chromium!: ChildProcess;
   private service!: ChildProcess;
   /** 사람의 답을 시작 프로세스가 전했다고 알려 오면 부른다. */
@@ -153,8 +159,10 @@ export class LiveBrowser {
   cdpPort = 0;
   private port = 0;
 
-  static async start(): Promise<LiveBrowser> {
+  /** @param disabled 더 끌 Chromium 기능의 이름이다 */
+  static async start(disabled: string[] = []): Promise<LiveBrowser> {
     const live = new LiveBrowser();
+    live.disabled = disabled;
     try {
       await live.open();
       return live;
@@ -181,7 +189,7 @@ export class LiveBrowser {
         // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다.
         // macOS 의 Chromium 은 뒤에 있는 탭의 렌더러를 가장 낮은 우선순위로 내린다. CPU 가 바쁘면 그 탭의 닫기와 스크립트가
         // 10초 넘게 멈추므로 끈다. 이미지의 Linux 에는 없는 동작이다
-        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable,MacAllowBackgroundingRenderProcesses",
+        `--disable-features=${["HttpsUpgrades", "HttpsFirstBalancedMode", "HttpsFirstBalancedModeAutoEnable", "MacAllowBackgroundingRenderProcesses", ...this.disabled].join(",")}`,
         "--remote-debugging-address=127.0.0.1",
         `--remote-debugging-port=${this.cdpPort}`,
         `--user-data-dir=${join(this.directory, "profile")}`,
@@ -393,8 +401,11 @@ export class LiveBrowser {
       generation: 0,
       dialog: undefined as { kind?: string; message?: string } | undefined,
     };
+    /** 입력의 순번마다 서비스가 준 결과다. */
+    const results = new Map<number, string>();
     ws.on("message", (bytes: Buffer) => {
       const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type === "ack") results.set(event.seq, event.result);
       if (event.type === "attached") {
         seen.tabId = event.tabId;
         seen.generation = event.generation;
@@ -426,15 +437,24 @@ export class LiveBrowser {
           10_000,
           () => `원격 화면의 창(${message ?? "아무 글"}, ${state()})`,
         ),
-      send: (input: ScreenInput) =>
+      /** 입력을 보낸다. 돌려준 함수는 서비스가 그 입력을 마쳤다고 알릴 때까지 기다려 결과를 준다. */
+      send: (input: ScreenInput) => {
+        const sent = seq++;
         ws.send(
           sending.seal({
             type: "input",
             generation: seen.generation,
-            seq: seq++,
+            seq: sent,
             input,
           }),
-        ),
+        );
+        return (ms: number) =>
+          until(
+            async () => results.get(sent),
+            ms,
+            () => `${input.type} 입력의 결과(${state()})`,
+          );
+      },
       close: async () => {
         if (ws.readyState === WebSocketClient.CLOSED) return;
         const closed = once(ws, "close");

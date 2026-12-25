@@ -11,6 +11,7 @@ import {
 } from "./operations.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
+import { Openings } from "./openings.ts";
 
 export class WindowOrder {
   order: string[] = [];
@@ -76,6 +77,7 @@ export class BrowserWindows {
   private targets?: CDPSession;
   readonly crashed = new Set<string>();
   readonly blocked = new BlockedTab();
+  readonly openings = new Openings((id) => this.connection.page(id));
 
   constructor(
     cdp: CdpHttp,

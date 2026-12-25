@@ -38,6 +38,7 @@ type Notice = Selection &
 type ToolNotice =
   | { type: "open"; tabId: string; dialog?: TabDialog }
   | { type: "moving"; tabId: string; moving: boolean }
+  | { type: "waiting"; tabId: string; id?: number }
   | { type: "dismissed" | "replied"; id: number; ok: boolean };
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
@@ -72,6 +73,8 @@ export class Dialogs {
   private pages = new Map<string, ScreenCdp>();
   private open = new Map<string, OpenDialog>();
   private moving = new Map<string, number>();
+  /** 탭마다 응답을 기다리는 이동의 번호다. moving 과 달리 오래 걸려도 이동이 끝날 때까지 남는다. */
+  private waiting = new Map<string, number>();
   private selected?: Selection;
   private synced = false;
   private child?: ChildProcess;
@@ -88,6 +91,7 @@ export class Dialogs {
     this.pages.clear();
     this.open.clear();
     this.moving.clear();
+    this.waiting.clear();
     this.selected = undefined;
     this.child = undefined;
   }
@@ -129,7 +133,8 @@ export class Dialogs {
             // 응답은 왔는데 다른 창에 막힌 렌더러가 문서를 넘겨받지 못하면 주소가 빈다. 서버를 기다리는 이동이 아니다.
             // 앞 문서와 같은 렌더러면 주소도 그대로라, 오래 끝나지 않는 이동도 더는 기다리는 것으로 보지 않는다
             const since = this.moving.get(tab.targetId) ?? Infinity;
-            if (!tab.url || performance.now() - since > MOVING_MS)
+            if (!tab.url) this.arrived(tab.targetId);
+            else if (performance.now() - since > MOVING_MS)
               this.move(tab.targetId, false);
           }
         }
@@ -151,7 +156,7 @@ export class Dialogs {
     let top: string | undefined;
     page.lost = () => {
       this.pages.delete(tabId);
-      this.move(tabId, false);
+      this.arrived(tabId);
       if (this.open.delete(tabId)) this.publish(tabId);
     };
     page.event = (method, params) => {
@@ -160,7 +165,7 @@ export class Dialogs {
         if (!frame.parentId) {
           frames.clear();
           top = frame.url;
-          this.move(tabId, false);
+          this.arrived(tabId);
         }
         frames.set(frame.id, frame);
         return;
@@ -170,13 +175,15 @@ export class Dialogs {
         if (
           params.frameId === tabId &&
           !/sameDocument/i.test(String(params.navigationType))
-        )
+        ) {
           this.move(tabId, true);
+          this.wait(tabId, ++this.serial);
+        }
         return;
       }
       if (method === "Page.frameStoppedLoading") {
         // 내려받기나 끊긴 요청은 문서를 바꾸지 않고 끝난다
-        if (params.frameId === tabId) this.move(tabId, false);
+        if (params.frameId === tabId) this.arrived(tabId);
         return;
       }
       if (method === "Page.frameDetached") {
@@ -231,6 +238,17 @@ export class Dialogs {
     else this.moving.delete(tabId);
     if (this.synced) this.send({ type: "moving", tabId, moving });
   }
+  private wait(tabId: string, id?: number) {
+    if (this.waiting.get(tabId) === id) return;
+    if (id) this.waiting.set(tabId, id);
+    else this.waiting.delete(tabId);
+    if (this.synced) this.send({ type: "waiting", tabId, id });
+  }
+  /** 이동이 끝났다. */
+  private arrived(tabId: string) {
+    this.move(tabId, false);
+    this.wait(tabId);
+  }
   private publish(tabId: string) {
     const open = this.open.get(tabId);
     if (this.synced)
@@ -264,6 +282,8 @@ export class Dialogs {
         for (const tabId of this.open.keys()) this.publish(tabId);
         for (const tabId of this.moving.keys())
           this.send({ type: "moving", tabId, moving: true });
+        for (const [tabId, id] of this.waiting)
+          this.send({ type: "waiting", tabId, id });
         return;
       }
       if (m.type === "dismiss")
@@ -338,6 +358,8 @@ export interface OpenDialogs {
   current(tabId: string): TabDialog | undefined;
   /** 탭이 새 문서를 요청하고 서버의 응답을 기다리는가. 그동안은 창이 없어도 렌더러가 답하지 않는다. */
   moving(tabId: string): boolean;
+  /** 탭이 응답을 기다리는 이동의 번호다. 아무리 오래 기다려도 이동이 끝날 때까지 같은 번호다. */
+  waiting(tabId: string): number | undefined;
   /** 창이 열리거나 닫힐 때마다, 이동을 시작하거나 끝낼 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
@@ -375,6 +397,7 @@ export function safeClose(cdp: CdpHttp, dialogs: OpenDialogs): CdpHttp {
 export function openDialogs(): OpenDialogs {
   const open = new Map<string, TabDialog>();
   const moving = new Set<string>();
+  const waits = new Map<string, number>();
   const listeners = new Set<() => void>();
   const waiting = new Map<number, (ok: boolean) => void>();
   const send = (m: ToolRequest) => {
@@ -385,6 +408,9 @@ export function openDialogs(): OpenDialogs {
       if (m.type === "dismissed" || m.type === "replied") {
         waiting.get(m.id)?.(m.ok);
         waiting.delete(m.id);
+      } else if (m.type === "waiting") {
+        if (m.id) waits.set(m.tabId, m.id);
+        else waits.delete(m.tabId);
       } else if (m.type === "open" || m.type === "moving") {
         if (m.type === "moving") {
           if (m.moving) moving.add(m.tabId);
@@ -405,6 +431,7 @@ export function openDialogs(): OpenDialogs {
   return {
     current: (tabId) => open.get(tabId),
     moving: (tabId) => moving.has(tabId),
+    waiting: (tabId) => waits.get(tabId),
     watch(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);

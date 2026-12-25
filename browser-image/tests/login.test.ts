@@ -31,6 +31,8 @@ import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { readScreen } from "../service/screenshot.ts";
+import { Openings } from "../service/openings.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const key = randomBytes(32);
 const secret = "synthetic-pw-8xY";
@@ -221,6 +223,7 @@ test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 
       },
     };
     const windows = {
+      openings: idleOpenings,
       exclusive: (_, run) => run(),
       snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
       isLogin: () => true,
@@ -265,6 +268,7 @@ test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다
     },
   };
   const login = new LoginService({
+    openings: idleOpenings,
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
     isLogin: () => false,
@@ -390,6 +394,7 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
     },
   };
   const windows = {
+    openings: idleOpenings,
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [tab] }),
     isLogin: () => false,
@@ -531,6 +536,7 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
               ? { id: 1, kind: "confirm", message: "", urls: [], framed: true }
               : undefined,
           moving: () => false,
+          waiting: () => undefined,
           watch: () => () => {},
           reply: async () => false,
           dismiss: async () => false,
@@ -590,6 +596,7 @@ test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티�
     },
   };
   const service = new LoginService({
+    openings: idleOpenings,
     exclusive: (_, work) => work(),
     temporary: async () => ({ id: "temp" }),
     session: async () => ({ session }),
@@ -713,6 +720,7 @@ test(
     const start = baseUrl + "/start";
     const done = baseUrl + "/done";
     const windows = {
+      openings: idleOpenings,
       exclusive: (_, work) => work(),
       isLogin: (id) => id === tabId,
       snapshot: async () => ({ tabs: [{ id: tabId, url: tab.url }] }),
@@ -821,6 +829,7 @@ async function watchSubmits(t, html: (path: string) => string) {
   const tabId = (await session.send("Target.getTargetInfo")).targetInfo
     .targetId;
   const windows = {
+    openings: idleOpenings,
     exclusive: (_, work) => work(),
     isLogin: (id) => id === tabId,
     snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
@@ -1013,6 +1022,7 @@ test(
     let dedicated = true;
     let connection = session;
     const windows = {
+      openings: idleOpenings,
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
@@ -2601,5 +2611,123 @@ test(
           assert.equal(labels[ref], omitted.has(label) ? null : label, label);
       },
     );
+  },
+);
+
+test(
+  "실제 Chromium 에서 로그인의 다시 열기와 이어 가기는 응답 없는 앞 이동과 스스로 연 이동을 끊고, 화면이 스스로 한 제출은 끊지 않는다",
+  { skip: !executablePath, timeout: 60_000 },
+  async (t) => {
+    const probe = createServer().listen(0, "127.0.0.1");
+    await once(probe, "listening");
+    const { port } = probe.address();
+    probe.close();
+    await once(probe, "close");
+    const browser = await chromium.launch({
+      executablePath,
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--no-proxy-server",
+        `--remote-debugging-port=${port}`,
+      ],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const at = (path: string) => "https://id.example.test" + path;
+    const form =
+      '<form method="post" action="/saved"></form><script>document.forms[0].submit()</script>';
+    const dead = new Set<string>();
+    const requests: string[] = [];
+    let respond = () => {};
+    await page.route("**/*", async (route) => {
+      const { pathname } = new URL(route.request().url());
+      requests.push(`${route.request().method()} ${pathname}`);
+      if (dead.has(pathname))
+        await new Promise<void>((resolve) => (respond = resolve));
+      await route
+        .fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: pathname === "/submits" ? form : `<p>${pathname}</p>`,
+        })
+        .catch(() => {});
+    });
+    const probing = await page.context().newCDPSession(page);
+    const tabId = (await probing.send("Target.getTargetInfo")).targetInfo
+      .targetId;
+    /** 탭이 렌더러의 명령에 답하는가. */
+    const answers = async () => {
+      const cdp = await ScreenCdp.connect(
+        `ws://127.0.0.1:${port}/devtools/page/${tabId}`,
+        t.signal,
+      );
+      const result = await Promise.race([
+        cdp.send("Page.getFrameTree").then(() => true),
+        new Promise((resolve) => setTimeout(resolve, 1500, false)),
+      ]);
+      cdp.close();
+      return result;
+    };
+    const openings = new Openings((id) =>
+      ScreenCdp.connect(`ws://127.0.0.1:${port}/devtools/page/${id}`, t.signal),
+    );
+    let dedicated = true;
+    const service = new LoginService({
+      openings,
+      exclusive: (_, work) => work(),
+      isLogin: () => dedicated,
+      snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
+      session: async () => {
+        const session = await page.context().newCDPSession(page);
+        return { page, session, drop: () => session.detach().catch(() => {}) };
+      },
+    });
+    const run = (op: "login.reopen" | "login.resume", url: string, ms = 7000) =>
+      service.run(
+        op,
+        key,
+        sealedRequest(op, {
+          ...base,
+          tabId,
+          purpose: op === "login.resume" ? "work" : "login",
+          url: op === "login.resume" ? page.url() : url,
+          ...(op === "login.resume" ? { originalUrl: url } : {}),
+        }),
+        AbortSignal.timeout(ms),
+      );
+    dead.add("/dead");
+    for (const op of ["login.reopen", "login.resume"] as const) {
+      dedicated = op === "login.reopen";
+      await page.goto(at("/start"));
+      // 사람이 연 주소가 응답하지 않는다
+      const params = { url: at("/dead") };
+      await openings.open(
+        tabId,
+        "Page.navigate",
+        params,
+        undefined,
+        () => true,
+      );
+      assert.equal(await answers(), false, "고치기 전의 막힌 탭이어야 한다");
+      await run(op, at("/work"));
+      assert.equal(page.url(), at("/work"), op);
+      // 로그인이 스스로 연 주소가 응답하지 않는다
+      await assert.rejects(
+        run(op, at("/dead"), 1000),
+        { message: "timeout" },
+        op,
+      );
+      assert.equal(await answers(), true, op);
+      assert.equal(page.url(), at("/work"), op);
+      // 연 화면이 스스로 양식을 보냈고 그 응답을 기다린다
+      dead.add("/saved");
+      requests.length = 0;
+      await run(op, at("/submits"), 1500).catch(() => {});
+      assert.ok(requests.includes("POST /saved"), op);
+      assert.equal(await answers(), false, op);
+      respond();
+      await page.waitForURL(at("/saved"));
+      dead.delete("/saved");
+    }
   },
 );

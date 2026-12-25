@@ -32,6 +32,7 @@ import {
   unchanged,
 } from "../service/targets.ts";
 import { BrowserWindows } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -937,6 +938,7 @@ function fakeWindows(
     order: { order: ["A"], ancestors: () => [] },
     crashed: new Set<string>(),
     connection: { isCrashed: async () => false, known: () => true },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: "A",

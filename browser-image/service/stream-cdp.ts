@@ -14,7 +14,7 @@ type Target = {
 };
 type Reply = {
   targetInfos: Target[];
-  entries: { id: number }[];
+  entries: { id: number; url: string }[];
   currentIndex: number;
 };
 export type Command = (method: string, params?: Params) => Promise<Reply>;
