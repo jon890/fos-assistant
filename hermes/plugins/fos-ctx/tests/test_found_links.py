@@ -283,6 +283,21 @@ class ReportTest(FoundLinksFixture):
             {"kind": "body", "url": "https://shop.example.com/p/c.jpg", "size": 360_000},
         ])
 
+        # 페이지가 기준 주소를 따로 정하면 그 주소로 푼다. 그림 뒤에 있어도 같고, 첫 기준 주소만 쓴다.
+        page = "https://shop.example.com/goods/1"
+        image = '<img width="800" height="800" src="p/a.jpg">'
+        for base, expected in (
+            ('<base href="https://cdn.example.com/">', "https://cdn.example.com/p/a.jpg"),
+            ('<base href="http://cdn.example.com/">', "https://cdn.example.com/p/a.jpg"),
+            ('<base href="/static/">', "https://shop.example.com/static/p/a.jpg"),
+            ('<base target="_blank"><base href="/one/"><base href="/two/">', "https://shop.example.com/one/p/a.jpg"),
+            ('<base href="http://[broken/">', "https://shop.example.com/goods/p/a.jpg"),
+            ('<base href="data:text/plain,x">', "https://shop.example.com/goods/p/a.jpg"),
+        ):
+            for html in (base + image, image + base):
+                with self.subTest(html=html):
+                    self.assertEqual([found["url"] for found in product_page.photos(html, page)], [expected])
+
     def test_product_reader_does_not_report_failed_page(self):
         """읽기 서비스가 상품 페이지를 읽지 못하면 후보를 남기지 않는다."""
         product_page = sys.modules[self.plugin.__name__ + ".product_page"]
