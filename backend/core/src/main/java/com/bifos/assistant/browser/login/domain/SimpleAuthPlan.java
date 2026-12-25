@@ -18,15 +18,26 @@ import tools.jackson.databind.json.JsonMapper;
  * @param fields 본인 정보 칸
  * @param submit 인증 요청 단추
  * @param entry 간편인증 화면을 여는 단추나 탭. 없으면 null 이다
+ * @param phonePrefix 휴대폰 번호의 앞 세 자리를 따로 고르는 칸. 없으면 null 이다. 번호 하나를 브라우저가 나눠 넣으므로 카드가 묻거나 저장하는 {@code fields} 에 두지 않는다
  */
-public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry) {
+public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry, Field phonePrefix) {
 
+
+    /** 도구 인자와 브라우저 요청에서 휴대폰 앞자리를 고르는 칸의 종류다. */
+    public static final String PHONE_PREFIX = "phone_prefix";
+    public static final String PHONE = "phone";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public SimpleAuthPlan {
         apps = List.copyOf(apps);
         fields = List.copyOf(fields);
+    }
+
+
+    /** 휴대폰 앞자리를 따로 고르지 않는 화면이다. */
+    public SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry) {
+        this(host, apps, fields, submit, entry, null);
     }
 
 

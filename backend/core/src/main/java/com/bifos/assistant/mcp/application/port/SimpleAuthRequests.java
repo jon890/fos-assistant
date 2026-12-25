@@ -28,6 +28,8 @@ public interface SimpleAuthRequests {
     String REMOTE = "remote_screen";
     /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. */
     String INVALID = "invalid_elements";
+    /** 화면에 있는 고를 칸을 비서가 적지 않아 카드를 띄우지 않았다. 까닭에 그 칸의 이름표(사이트가 쓴 글)를 담는다. */
+    String MISSING_SELECT = "missing_select";
     /** {@code https} 최상위 공개 웹 화면이 아니다. */
     String BLOCKED = "blocked";
     /** 화면을 읽지 못했다. */

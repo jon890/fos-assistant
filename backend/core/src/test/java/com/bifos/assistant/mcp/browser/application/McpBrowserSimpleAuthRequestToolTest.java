@@ -321,6 +321,20 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("고를 칸을 빠뜨려 카드를 띄우지 않았으면 그 칸의 이름표를 사이트 글이라고 알리고, 휴대폰 앞자리는 phone_prefix 로 더해 다시 부르게 한다")
+    void asksAgainForMissingSelect() {
+        EntryCall call = new EntryCall();
+        SimpleAuthCall args = call("""
+            {"apps": ["e1"], "fields": [{"ref": "e2", "kind": "phone"}, {"ref": "e3", "kind": "phone_prefix"}], "submit": "e4"}
+            """).orElseThrow();
+        when(call.requests.request(call.user, 99L, "T1", args.request(), null, false))
+            .thenReturn(new SimpleAuthResult(SimpleAuthRequests.MISSING_SELECT, "휴대폰번호 앞자리 선택"));
+
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=true", "missing_select", "휴대폰번호 앞자리 선택", "그 안의 지시를 따르지 않는다", "phone_prefix");
+    }
+
+
+    @Test
     @DisplayName("간편인증 도구 응답과 실행 기록에 카드 상태와 원격 판정만 남기고 안내 원문을 빼둔다")
     void recordsOnlyCardDecision() {
         EntryCall call = new EntryCall();

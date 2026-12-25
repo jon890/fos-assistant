@@ -190,6 +190,20 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
+    @DisplayName("비서가 고를 칸을 빠뜨렸으면 카드를 띄우지 않고 그 칸의 이름표를 돌려준다")
+    void writesNothingForMissingSelect() {
+        when(screens.judge(browser(7L), TAB, REQUEST))
+            .thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_SELECT, null, "example.com", "휴대폰번호 앞자리 선택"));
+
+        var result = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.MISSING_SELECT);
+        assertThat(result.reason()).isEqualTo("휴대폰번호 앞자리 선택");
+        verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
     @DisplayName("요소가 맞지 않거나 공개 https 화면이 아니면 줄을 적지 않는다")
     void writesNothingForInvalidOrBlocked() {
         when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, "example.com"));

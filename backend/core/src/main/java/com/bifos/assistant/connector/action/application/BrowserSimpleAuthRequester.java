@@ -74,6 +74,8 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         switch (verdict.kind()) {
             case INVALID :
                 return new SimpleAuthResult(INVALID);
+            case MISSING_SELECT :
+                return new SimpleAuthResult(MISSING_SELECT, verdict.reason());
             case BLOCKED :
                 return new SimpleAuthResult(BLOCKED);
             case UNREADABLE :
