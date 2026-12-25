@@ -2,18 +2,12 @@ package com.bifos.assistant.mcp.tool.memory.domain;
 
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.type.MemoryKind;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 저장 도구의 칸 설명과, 아직 등록부로 옮기지 않은 찾기 도구가 쓰는 {@code kinds} 인자의 정의와 검사다. 계약은 {@code docs/features/memory/career-doc-types/design.md} 의
+ * 저장과 찾기 도구가 함께 쓰는 {@code kinds} 인자의 이름과 설명이다. 계약은 {@code docs/features/memory/career-doc-types/design.md} 의
  * 「종류를 붙이는 도구」 가 갖는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -29,22 +23,6 @@ public final class MemoryKindArguments {
 
 
     /**
-     * {@code kinds} 인자의 정의다.
-     *
-     * @param min 가장 적게 줄 수 있는 수. 종류를 떼는 길은 {@code memory_set_kinds} 뿐이라 여기서 받는 도구는 1 이다
-     */
-    public static Map<String, Object> schema(int min) {
-        return Map.of(
-            "type", "array",
-            "items", Map.of("type", "string", "enum", Arrays.stream(MemoryKind.values()).map(MemoryKind::key).toList()),
-            "minItems", min,
-            "maxItems", MemoryKind.values().length,
-            "uniqueItems", true,
-            "description", DESCRIPTION);
-    }
-
-
-    /**
      * {@code memory_read} 의 본문 뒤에 붙일 지금 종류 줄이다. 내용만 고칠 때 비서가 종류를 새로 짐작하지 않게 한다. 종류가 없으면 빈 글이라 커리어가 아닌 글의 결과는 그대로다.
      */
     public static String lineOf(MemoryKinds kinds) {
@@ -55,35 +33,5 @@ public final class MemoryKindArguments {
     /** {@code kinds} 를 줬는가. {@code null} 은 주지 않은 것이다. */
     public static boolean given(JsonNode arguments) {
         return arguments.hasNonNull(FIELD);
-    }
-
-
-    /** 주지 않았거나, 여섯 가운데의 key 를 {@code min} 개부터 겹치지 않게 적은 배열인가. 하나라도 틀리면 거짓이라 나머지만 저장하지 않는다. */
-    public static boolean valid(JsonNode arguments, int min) {
-        if (!given(arguments)) {
-            return true;
-        }
-        JsonNode value = arguments.get(FIELD);
-        if (!value.isArray() || value.size() < min) {
-            return false;
-        }
-        Set<String> seen = new HashSet<>();
-        for (JsonNode node : value) {
-            if (!node.isString() || MemoryKind.ofKey(node.stringValue()).isEmpty() || !seen.add(node.stringValue())) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-
-    /** 모양 검사를 마친 인자의 종류다. 주지 않았으면 null 이다. */
-    public static MemoryKinds kindsOf(JsonNode arguments) {
-        if (!given(arguments)) {
-            return null;
-        }
-        List<String> keys = new ArrayList<>();
-        arguments.get(FIELD).forEach(node -> keys.add(node.stringValue()));
-        return MemoryKinds.ofKnownKeys(keys);
     }
 }

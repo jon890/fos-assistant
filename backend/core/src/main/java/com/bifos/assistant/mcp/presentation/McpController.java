@@ -7,8 +7,6 @@ import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
-import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
@@ -35,8 +33,6 @@ import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MemoryReadArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MemorySearchArguments;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -78,8 +74,6 @@ public class McpController {
     private static final MediaType EVENT_STREAM = new MediaType(MediaType.TEXT_EVENT_STREAM, StandardCharsets.UTF_8);
     private static final Map<String, Object> LIST_CHANGED = Map.of("jsonrpc", "2.0", "method", "notifications/tools/list_changed");
     private final RunRetryBudget retries = new RunRetryBudget();
-    private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
-        "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
         "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
@@ -112,8 +106,6 @@ public class McpController {
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpToolService.MEMORY_READ, this::readMemory),
-            Map.entry(McpToolService.MEMORY_SEARCH, this::searchMemory),
             Map.entry(McpTaskKnowledgeWrites.WRITE, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsWrite(args)
                 ? response(id, taskKnowledgeWrites.write(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
@@ -402,55 +394,6 @@ public class McpController {
     }
 
 
-    private Map<String, Object> readMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode memoryId = arguments.get("id");
-        if (memoryId == null || !memoryId.isIntegralNumber() || !memoryId.canConvertToLong()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.readMemory(caller, new MemoryReadArguments(memoryId.longValue()).id()));
-    }
-
-
-    /** 검색 범위는 origin 실행에서만 정한다. {@code query} 와 {@code kinds} 는 정확히 하나만 받고 그 둘의 null 은 주지 않은 것으로 본다. 모르는 키는 인자 오류다. */
-    private Map<String, Object> searchMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode limit = arguments.get("limit");
-        JsonNode cursor = arguments.get("cursor");
-        boolean byKinds = MemoryKindArguments.given(arguments);
-        if (!Set.of("query", MemoryKindArguments.FIELD, "limit", "cursor").containsAll(arguments.propertyNames())
-            || byKinds == arguments.hasNonNull("query")
-            || !(byKinds ? MemoryKindArguments.valid(arguments, 1) : text(arguments, "query"))
-            || (limit != null
-                && (!limit.isIntegralNumber()
-                    || !limit.canConvertToInt()
-                    || limit.intValue() < 1
-                    || limit.intValue() > 50))
-            || (cursor != null && !cursor.isString())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        if (byKinds) {
-            MemoryKinds kinds = MemoryKindArguments.kindsOf(arguments);
-            Optional<MemoryKindsCursor> position = cursor == null
-                ? Optional.of(MemoryKindsCursor.first(kinds)) : MemoryKindsCursor.parse(cursor.asString(), kinds);
-            return position
-                .map(value -> response(id, tools.findMemoryByKinds(caller, kinds, limit == null ? 10 : limit.intValue(), value)))
-                .orElseGet(() -> invalidParams(id, SEARCH_RESTART, "search_restart"));
-        }
-        Optional<MemorySearchArguments> parsed = MemorySearchArguments.from(arguments);
-        if (parsed.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        MemorySearchArguments value = parsed.get();
-        try {
-            return response(id, tools.searchMemory(caller, value.query(), value.limit(), value.cursor()));
-        } catch (ApiException ex) {
-            if (ex.code() != ErrorCode.VALIDATION_FAILED) {
-                throw ex;
-            }
-            return invalidParams(id, SEARCH_RESTART, "search_restart");
-        }
-    }
-
-
     /** 인자가 없는 도구다. {@code _fos_ctx} 를 뗀 뒤 키가 하나라도 남으면 인자 오류다. */
     private Map<String, Object> listAgents(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (!arguments.isEmpty()) {
@@ -511,9 +454,4 @@ public class McpController {
         return value == null || value.isNull() || type.test(value);
     }
 
-
-    private static String textOrNull(JsonNode arguments, String name) {
-        JsonNode value = arguments.get(name);
-        return value == null || value.isNull() ? null : value.asString();
-    }
 }
