@@ -63,6 +63,13 @@ class VerifyBeforeAnswerInstructionsTest {
 
 
     @Test
+    @DisplayName("물은 가게의 매출을 못 찾았을 때 다른 업체의 매출처럼 물은 대상이 아닌 것의 값을 답으로 주지 않는다")
+    void doesNotAnswerWithAnotherSubjectsValue() {
+        assertThat(instructions(InstructionScope.CONVERSATION)).contains("물은 대상이 아닌 것의 값은 답으로 주지 않는다");
+    }
+
+
+    @Test
     @DisplayName("다른 에이전트가 맡긴 일을 보고할 때는 표의 항목을 빼지 않고 못 찾은 조건을 적어, 맡긴 쪽이 이어서 찾을 수 있게 한다")
     void reportsUnknownsToTheDelegatingAgent() {
         assertThat(instructions(InstructionScope.CONVERSATION))
