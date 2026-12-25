@@ -291,7 +291,7 @@ class ChatTurnRouting {
                 ChatMessage line = messages.save(ChatMessage.fromSystem(conversation.id(), scheduled.notice(), savedAt));
                 fillBlankTitle(conversation, text);
                 ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, savedAt)
-                    .withSentParts(SentParts.ofServer(text, savedAt)));
+                    .withSentParts(SentParts.ofSchedule(text, savedAt)));
                 conversationWriter.resetAutoTurns(conversation.id());
                 return List.of(line, question);
             });

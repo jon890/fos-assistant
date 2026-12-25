@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -723,7 +724,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var listing = (ObjectNode)cupListing();
         listing.put("budgetKrw", "");
         var cup = (ObjectNode)listing.path("candidates").get(0);
-        List.of("imageUrl", "compareUrl", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt").forEach(key -> cup.put(key, ""));
+        List.of("imageUrl", "compareUrl", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt").forEach(key -> cup.put(key, ""));
         var row = listing.putArray("comparisons").addObject().put("title", "머그");
         List.of("store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw", "conditionalRewardKrw", "rewardConditions",
             "excludedReason").forEach(key -> row.put(key, ""));
@@ -743,6 +744,46 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         preview(openChoice(withChoice("BUY")), 1);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
             .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추는 누르지 않는다.");
+    }
+
+
+    @Test
+    @DisplayName("배송 없음, 배송비 0원, 배송비 모름을 따로 받아 카드에 보내고, 배송이 없다면서 배송비가 있는 후보는 받지 않는다")
+    void separatesNoShippingFromFreeAndUnknown() {
+        var caller = withChoice("BUY");
+        var listing = JSON.readTree("""
+            {"candidates":[
+            {"id":"movie","title":"합성 영화 19:30","store":"합성극장","url":"https://example.com/movie","priceKrw":15000,"noShipping":true,"available":true,"options":[]},
+            {"id":"free","title":"컵","store":"가게","url":"https://example.com/free","priceKrw":9000,"shippingKrw":0,"noShipping":false,"available":true,"options":[]},
+            {"id":"unknown","title":"접시","store":"가게","url":"https://example.com/unknown","priceKrw":8000,"available":true,"options":[]}]}
+            """);
+        var movie = (ObjectNode)listing.path("candidates").get(0);
+        movie.put("shippingKrw", 3000);
+        assertThat(candidates.receive(caller, listing)).contains("틀린 칸: candidates[0].shippingKrw.");
+        movie.remove("shippingKrw");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().candidates()).extracting(row -> row.noShipping(), row -> row.shippingKrw())
+            .containsExactly(tuple(true, null), tuple(null, 0L), tuple(null, null));
+    }
+
+
+    @Test
+    @DisplayName("배송 없는 상품을 고르면 조건을 읽는 지시에 배송이 없다고 알린다")
+    void tellsLookupThatNothingShips() {
+        var caller = withChoice("BUY");
+        var listing = cupListing();
+        ((ObjectNode)listing.path("candidates").get(0)).put("noShipping", true);
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        preview(onlyCard().offerId(), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("\"noShipping\":true");
+    }
+
+
+    @Test
+    @DisplayName("배송이 없다고 알리지 않은 상품을 고르면 조건을 읽는 지시에 배송 없음 칸을 넣지 않는다")
+    void leavesLookupSilentWhenShippingIsPossible() {
+        preview(openChoice(withChoice("BUY")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("lookupId").doesNotContain("noShipping");
     }
 
 
