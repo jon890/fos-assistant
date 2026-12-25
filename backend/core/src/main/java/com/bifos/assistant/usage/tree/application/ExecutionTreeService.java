@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.tree.application;
 
+import com.bifos.assistant.usage.tree.application.dto.SubagentUsageMark;
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
@@ -259,7 +261,7 @@ public class ExecutionTreeService {
     private ExecutionNode node(
         Branch branch,
         Map<Long, List<ExecutionEvent>> byExecution,
-        Map<Long, Map<String, String>> usageStatuses,
+        Map<Long, Map<String, SubagentUsageMark>> usageStatuses,
         Map<Long, List<ContextSourceRef>> sources,
         Map<String, ConnectorToolName> toolNames,
         CurrentUser viewer) {
@@ -370,11 +372,11 @@ public class ExecutionTreeService {
     }
 
 
-    private Map<Long, Map<String, String>> usageStatuses(
+    private Map<Long, Map<String, SubagentUsageMark>> usageStatuses(
         Set<Long> executionIds, Map<Long, List<ExecutionEvent>> byExecution) {
-        Map<Long, Map<String, String>> statuses = new LinkedHashMap<>();
+        Map<Long, Map<String, SubagentUsageMark>> statuses = new LinkedHashMap<>();
         for (SubagentUsageJob job : jobs.findByExecutionIdIn(executionIds)) {
-            String status = "EXPIRED".equals(job.status()) ? "UNCONFIRMED" : "WAITING";
+            SubagentUsageMark status = job.status() == SubagentUsageStatus.EXPIRED ? SubagentUsageMark.UNCONFIRMED : SubagentUsageMark.WAITING;
             statuses.computeIfAbsent(job.executionId(), ignored -> new LinkedHashMap<>())
                 .put(job.childSessionId(), status);
         }
@@ -382,7 +384,7 @@ public class ExecutionTreeService {
             for (ExecutionEvent event : executionEvents) {
                 if (event.eventType() == ExecutionEventType.SUBAGENT_COMPLETED && event.hermesSessionId() != null) {
                     statuses.computeIfAbsent(event.executionId(), ignored -> new LinkedHashMap<>())
-                        .put(event.hermesSessionId(), "RECORDED");
+                        .put(event.hermesSessionId(), SubagentUsageMark.RECORDED);
                 }
             }
         }
