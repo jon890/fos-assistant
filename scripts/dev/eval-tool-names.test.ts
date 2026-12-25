@@ -45,16 +45,18 @@ function constant(relative: string, name: string): string {
   return value[1]!;
 }
 
-/** 도구 곁의 선언(`McpToolDeclaration`)이 갖는 이름이다. 상수는 같은 파일에서 푼다. */
+/** 도구 곁의 선언(`@McpTool`, 아직 옮기지 않은 도구는 `McpToolDeclaration`)이 갖는 이름이다. 상수는 같은 파일에서 푼다. */
 function declaredTools(): string[] {
   return readdirSync(join(ROOT, JAVA), { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".java"))
     .flatMap((file) =>
       [
         ...read(`${JAVA}/${file}`).matchAll(
-          /\b(?:new McpToolDeclaration|declaration)\(\s*([A-Z][A-Z0-9_]*)\b/g,
+          /(?:\b(?:new McpToolDeclaration|declaration)\(\s*|@McpTool\(\s*name = )(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
         ),
-      ].map(([, name]) => constant(`${JAVA}/${file}`, name!)),
+      ].map(([, literal, name]) =>
+        literal ? literal : constant(`${JAVA}/${file}`, name!),
+      ),
     );
 }
 

@@ -6,6 +6,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindVal
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class HermesConnectorBodiesTest {
 
@@ -21,10 +22,26 @@ class HermesConnectorBodiesTest {
     @Test
     @DisplayName("설치 본문은 값의 자리 셋 가운데 하나만 싣고, 중계 주소면 relay_url 이다")
     void bindCarriesOneValuePlace() {
-        assertThat(HermesConnectorBodies.bind("c1", null, false, BindValues.relay("https://cp.example.test/r")))
-            .containsExactly(Map.entry("vault", "c1"), Map.entry("relay_url", "https://cp.example.test/r"));
-        assertThat(HermesConnectorBodies.bind("c1", null, false, new BindValues("https://cp.example.test/v", null)))
-            .containsOnlyKeys("vault", "values_url");
-        assertThat(HermesConnectorBodies.bind("c1", null, true, null)).containsOnlyKeys("vault", "cycle");
+        assertThat(json(ConnectorBindBody.of("c1", null, false, BindValues.relay("https://cp.example.test/r"))))
+            .isEqualTo("{\"vault\":\"c1\",\"relay_url\":\"https://cp.example.test/r\"}");
+        assertThat(json(ConnectorBindBody.of("c1", null, false, new BindValues("https://cp.example.test/v", null))))
+            .isEqualTo("{\"vault\":\"c1\",\"values_url\":\"https://cp.example.test/v\"}");
+        assertThat(json(ConnectorBindBody.of("c1", null, true, null))).isEqualTo("{\"vault\":\"c1\",\"cycle\":\"off\"}");
+    }
+
+
+    @Test
+    @DisplayName("연결 값과 토큰이 실리는 본문은 문자열 표현에 값을 넣지 않는다")
+    void bodiesHideValuesFromToString() {
+        Map<String, String> values = Map.of("KEY", "value-example");
+
+        assertThat(ConnectorBindBody.of("c1", null, false, new BindValues(null, values)).toString()).doesNotContain("value-example");
+        assertThat(ConnectorCallBody.call("check", values, null).toString()).doesNotContain("value-example");
+        assertThat(new ProfileEnvBody("kid", "KEY", "value-example").toString()).doesNotContain("value-example");
+    }
+
+
+    private static String json(ConnectorBindBody body) {
+        return JsonMapper.builder().build().writeValueAsString(body);
     }
 }

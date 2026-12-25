@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static org.mockito.Mockito.times;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
@@ -681,7 +682,7 @@ class ProductOffersTest extends ProductOfferTestBase {
             .filteredOn(task -> task.conversationId().equals(conversationId()))
             .singleElement().satisfies(task -> {
                 assertThat(task.actionId()).isEqualTo(confirmed.id());
-                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+                assertThat(task.status()).isEqualTo(PurchaseTaskStatus.PURCHASE_CONFIRMED);
             });
     }
 

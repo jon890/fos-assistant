@@ -3,11 +3,12 @@ package com.bifos.assistant.orchestration.config;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
  * MCP {@code agent_delegate} 로 다른 에이전트에게 맡길 때의 한도다(ADR-20261204 / agent-delegate-tools).
+ *
+ * <p>기본값은 {@code application.yml} 한 곳에만 둔다.
  *
  * @param maxDepth 새 자식이 가질 수 있는 가장 깊은 깊이. 사용자가 부른 실행이 0 이다
  * @param maxConcurrentChildren 한 루트 실행 아래에서 동시에 도는 위임 자식 수
@@ -36,14 +37,14 @@ public record DelegationProperties(
     int maxActive,
     Duration submitTimeout,
     int outputMaxChars,
-    @DefaultValue("20s") Duration statusWaitMax,
-    @DefaultValue("2m") Duration delegateWaitMax,
-    @DefaultValue("30s") Duration cardAfter,
-    @DefaultValue("4") int maxRunningSubtasks,
-    @DefaultValue("20000") int stepInputMaxChars,
-    @DefaultValue("false") boolean planPreview,
-    @DefaultValue("1") int subtaskMaxRetries,
-    @DefaultValue("1") int maxRedelegations) {
+    Duration statusWaitMax,
+    Duration delegateWaitMax,
+    Duration cardAfter,
+    int maxRunningSubtasks,
+    int stepInputMaxChars,
+    boolean planPreview,
+    int subtaskMaxRetries,
+    int maxRedelegations) {
 
     /** 값이 비었거나 0 이하이면 기동을 멈춘다. 0 이면 모든 위임이 거절되거나 답이 통째로 잘리는데 기동은 성공해 알아채지 못한다. */
     @ConstructorBinding
@@ -63,7 +64,7 @@ public record DelegationProperties(
     }
 
 
-    /** 다시 하기와 다시 맡기기의 상한을 기본값(1번)으로 둔다. */
+    /** 다시 하기와 다시 맡기기의 상한이 1번인 값이다. 그 상한을 보지 않는 테스트가 쓴다. */
     public DelegationProperties(
         int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars, Duration statusWaitMax,
         Duration delegateWaitMax, Duration cardAfter, int maxRunningSubtasks, int stepInputMaxChars, boolean planPreview) {
@@ -72,30 +73,12 @@ public record DelegationProperties(
     }
 
 
-    /** 계획 카드를 끈다. 계획 카드를 보지 않는 곳과 테스트가 쓴다. */
-    public DelegationProperties(
-        int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars, Duration statusWaitMax,
-        Duration delegateWaitMax, Duration cardAfter, int maxRunningSubtasks, int stepInputMaxChars) {
-        this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax, cardAfter,
-            maxRunningSubtasks, stepInputMaxChars, false);
-    }
-
-
-    /** 하위 작업 값을 기본값(4자리, 2만 자)으로 둔다. 하위 작업을 보지 않는 테스트가 쓴다. */
-    public DelegationProperties(
-        int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars,
-        Duration statusWaitMax, Duration delegateWaitMax, Duration cardAfter) {
-        this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax, cardAfter,
-            4, 20_000);
-    }
-
-
-    /** 맡긴 일 카드의 기준을 기본값(30초)으로 둔다. 카드를 보지 않는 테스트가 쓴다. */
+    /** 카드 기준 30초, 하위 작업 4자리와 2만 자, 계획 카드 꺼짐인 값이다. 그 값들을 보지 않는 테스트가 쓴다. */
     public DelegationProperties(
         int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars,
         Duration statusWaitMax, Duration delegateWaitMax) {
         this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax,
-            Duration.ofSeconds(30));
+            Duration.ofSeconds(30), 4, 20_000, false);
     }
 
 

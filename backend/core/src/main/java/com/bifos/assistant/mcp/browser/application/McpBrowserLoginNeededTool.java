@@ -303,7 +303,7 @@ public class McpBrowserLoginNeededTool {
 
     /**
      * 브리핑 루트가 웹 서비스의 로그인 화면을 알렸다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 받을 사람이
-     * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로만 다시 해 보고, 안 되면 그 서비스의 결과를 「로그인 필요」 로 둔다. 로그인 줄은 답 고치기가 넣는다.
+     * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로 다시 해 보고, 안 되면 결과를 「로그인 필요」 로 두고 모델에게 답에 안내하도록 알린다.
      */
     private Map<String, Object> unattended(McpCaller caller, BrowserScopeRoot root, String tabId) {
         LoginScreenCheck screen = pages.screenForLoginRequest(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
@@ -323,7 +323,7 @@ public class McpBrowserLoginNeededTool {
         body.put("status", LOGIN_REQUIRED);
         body.put("card", false);
         body.put("message", "로그인이 필요해 이 웹 서비스는 더 읽지 않는다. 이 서비스의 화면을 다시 열거나 이 도구를 다시 부르지 않는다. "
-            + "이 서비스의 로그인 줄은 Control Plane 이 답에 넣으므로 답에 쓰지 않는다. 다음 웹 서비스로 가거나 답을 쓴다.");
+            + "브리핑 결과 목록에 login 속성으로 이 서비스의 입력 번호를 적고 로그인 안내를 다른 소식과 함께 배치한다. 다음 웹 서비스로 가거나 답을 쓴다.");
         if (!screen.site().isEmpty()) {
             body.put("site", screen.site());
         }

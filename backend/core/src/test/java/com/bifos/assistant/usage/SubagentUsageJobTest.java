@@ -2,6 +2,8 @@ package com.bifos.assistant.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUnconfirmedReason;
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -52,7 +54,7 @@ class SubagentUsageJobTest {
         assertThat(job.expired(finishedAt.plus(Duration.ofHours(24)))).isTrue();
 
         job.expire();
-        assertThat(job.status()).isEqualTo("EXPIRED");
+        assertThat(job.status()).isEqualTo(SubagentUsageStatus.EXPIRED);
     }
 
 
@@ -80,7 +82,7 @@ class SubagentUsageJobTest {
             null,
             recordedAt);
 
-        assertThat(job.status()).isEqualTo("DONE");
+        assertThat(job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(job.provider()).isEqualTo("example-provider");
         assertThat(job.model()).isEqualTo("example-fast");
         assertThat(job.inputTokens()).isEqualTo(10L);
@@ -106,16 +108,16 @@ class SubagentUsageJobTest {
             new SubagentSessionUsage(
                 "child-session", "subagent", "parent-session", "example-fast", " ", 1.0, 2.0, 10L, 4L, 2L, 3L),
             ExecutionCost.unknown(),
-            "PROVIDER_UNKNOWN",
+            SubagentUnconfirmedReason.PROVIDER_UNKNOWN,
             finishedAt);
 
-        assertThat(job.status()).isEqualTo("DONE");
+        assertThat(job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(job.provider()).isNull();
         assertThat(job.estimatedCostMicros()).isNull();
         assertThat(job.actualCostMicros()).isNull();
         assertThat(job.costCurrency()).isNull();
         assertThat(job.pricingVersion()).isNull();
-        assertThat(job.unconfirmedReason()).isEqualTo("PROVIDER_UNKNOWN");
+        assertThat(job.unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PROVIDER_UNKNOWN);
     }
 
 
