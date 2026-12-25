@@ -62,7 +62,7 @@
 
 사용자가 위처럼 답했을 때만 올린다. 그 말이 확인이므로 다시 묻지 않는다.
 
-1. `list_my_proposals`(`status` 는 `PENDING`)를 마지막 쪽까지 읽어 같은 결정을 고치는 `UPDATE_NODE` 가 있는지 본다. 있으면 그 제안의 글을 바탕으로 이번 줄을 더해 한 건으로 올리고, 앞 제안은 워크벤치에서 거절해 달라고 알린다.
+1. 앞 차례에 읽었어도 `list_my_proposals`(`status` 는 `PENDING`)를 다시 마지막 쪽까지 읽어, 그사이 승인하거나 거절한 것이 있는지와 같은 결정을 고치는 `UPDATE_NODE` 가 있는지 본다. 있으면 그 제안의 글을 바탕으로 이번 줄을 더해 한 건으로 올리고, 앞 제안은 워크벤치에서 거절해 달라고 알린다.
 2. 올리기 직전에 `get_node` 로 글 전체와 `revision` 을 다시 읽는다.
 3. `submit_proposals` 로 한 건을 올린다. `payload` 는 `{nodeId: 결정 id, expectedRevision: 읽은 revision, properties: {reason: 글 전체}}` 이고 `evidence.urls` 에 공시 링크를 넣는다. `REVISION_CONFLICT` 면 2부터 다시 한다.
 4. 답이 `existing` 이면 돌아온 제안의 내용을 본다. 내용이 다르면 마지막 말 뒤에 `-2` 를 붙인 새 키로 다시 올린다.

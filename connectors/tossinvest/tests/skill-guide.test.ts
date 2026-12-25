@@ -314,6 +314,9 @@ test("투자 가설 스킬은 기록에도 체결, 금액, 수량, 보유 여부
   );
   expect(recordSection("기록하기")).toContain('닫을 때는 "없음" 을 적는다');
   expect(recordSection("기록하기")).toContain("뺐다는 말은 제안에 적지 않는다");
+  expect(recordSection("기록하기")).toContain(
+    "앞 차례에 읽었어도 `list_my_proposals`",
+  );
 });
 
 test("투자 가설 스킬은 예약 실행에서 제안과 할 일을 만들지 않게 한다", () => {
