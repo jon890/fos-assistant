@@ -796,6 +796,7 @@ class ConnectorPolicyEndpointTest {
             Arguments.of("아침 브리핑", CheckTrigger.BRIEFING),
             Arguments.of("매일 깨우기", CheckTrigger.SCHEDULED),
             Arguments.of("사건 살펴보기", CheckTrigger.EVENT),
+            Arguments.of("조건 지켜보기", CheckTrigger.WATCH),
             Arguments.of("비서 제안", CheckTrigger.TASK_SUGGEST),
             Arguments.of("개인 지식 첫 채우기", CheckTrigger.KNOWLEDGE_SEED),
             Arguments.of("하루 정리", CheckTrigger.MEMORY_ORGANIZE));
