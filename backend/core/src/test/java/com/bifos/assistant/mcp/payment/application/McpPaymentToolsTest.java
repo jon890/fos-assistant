@@ -60,7 +60,7 @@ class McpPaymentToolsTest {
     void reportDescribesTimeFields() {
         for (boolean choice : List.of(false, true)) {
             String schema = McpPaymentTools.reportDefinition(choice).toString();
-            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "+09:00", "날짜만 보이고 시각이 없을 때만");
+            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "같은 오프셋을 쓴다", "날짜만 보이고 시각이 없을 때만");
         }
     }
 
