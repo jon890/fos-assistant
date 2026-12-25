@@ -185,7 +185,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 결정은 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 과 [ADR-081](../../../../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) 에, 저장 모델은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 에 있다.
 한 번의 실행이 `proactive_check` 이고, 그 실행이 도는 점검 자리는 `conversation.purpose = CHECK_RUN` 이다. 옛 점검 대화(`CHECK`)는 새로 만들지 않는다([ADR-20261203 / check-run-spot](../../../adr/ADR-20261203-check-run-spot.md)).
 분야 지침 스킬은 쓰지 않는다. 무엇을 살펴볼지는 모델이 입력의 맥락과 Control Plane 지시로 고른다. 옛 `proactive-check` 스킬은 2026-11-05 에 요구하지 않기로 했다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 분야 지침 개정).
-발견과 문제 후보는 따로 저장하지 않는다. 다음 살펴보기가 쓸 것은 보고(`report_json`)에 담는다. 살펴보기 트리는 루트가 살펴보기 turn 인 실행 트리다.
+발견과 문제 후보는 따로 저장하지 않는다. 다음 살펴보기가 쓸 것은 보고(`report_json`)에 담고 사용자 데이터 key 로 봉인한다. 사용자가 대화를 지우면 그 대화의 보고를 지우고, 서버가 다 쓴 점검 자리를 정리할 때는 다음 살펴보기가 읽도록 남긴다. 살펴보기 트리는 루트가 살펴보기 turn 인 실행 트리다.
 
 ### 진입점
 
@@ -288,7 +288,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 - 최근 제안은 같은 사용자와 에이전트의 살펴보기 실행이 낸 할 일 줄(결과 블록의 제안과 `follow_up_propose` 로 낸 줄)의 제목, 상태, 마지막 사용자 반응이다. 거절한 줄은 넣고 받아들이지 않은 채 만료한 줄은 넣지 않는다
 - 최근 보고에서 알린 것은 같은 사용자와 에이전트의 단추, 매일 깨우기, 사건 감지 보고가 알린 발견(주제 키, 제목, 원문, 알린 날, 그 뒤 사용자 메시지 수)과 받아들인 문제 키다
-- 최근 보고에서 알린 것은 `digest-window` 안의 것을 모두 싣는다. 주제 키와 원문 주소가 같은 발견, 같은 문제 키는 마지막에 알린 한 줄로 합친다. 발견마다 알린 첫 사실을 함께 실어 마감이 바뀌었는지 모델이 견주게 한다. 입력이 끝없이 길어지지 않게 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한(`ProactiveCheckInput.REPORTED_FINDINGS_MAX`, `REPORTED_EVENT_FINDINGS_MAX`, `REPORTED_PROBLEMS_MAX`)을 따로 두고 넘친 수를 적는다
+- 최근 보고에서 알린 것은 `digest-window` 안의 것을 모두 싣는다. 주제 키와 원문 주소가 같은 발견, 같은 문제 키는 마지막에 알린 한 줄로 합친다. 같은 소식을 다른 주소로 다시 알리면 두 줄이 남는다. 서버는 같은 소식인지 가리지 않고 최근에 알린 줄부터 적으며, 모델이 가장 최근에 알린 줄의 사실과만 견준다. 발견마다 알린 사실을 모두 번호를 붙여 함께 실어, 마감이나 자격 가운데 어느 하나라도 바뀌었는지 모델이 견주게 한다. 사실의 칸 수와 글자 수는 「결과 계약」 의 상한을 따르고, 결과 블록이 그 상한을 넘었던 발견에는 일부가 잘렸다고 적는다. 입력이 끝없이 길어지지 않게 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한(`ProactiveCheckInput.REPORTED_FINDINGS_MAX`, `REPORTED_EVENT_FINDINGS_MAX`, `REPORTED_PROBLEMS_MAX`)을 따로 두고 넘친 수를 적는다
 - 열린 할 일은 그 사용자의 끝나지 않은 할 일과 만료되지 않은 제안의 제목과 상태다. 누가 만들었는지 가리지 않고 최근 것부터 `ProactiveCheckInput.OPEN_FOLLOW_UPS_MAX` 줄까지 싣고, 넘으면 싣지 못한 수를 적는다
 - 최근 제안은 `digest-window` 안의 것을 `digest-max-items` 줄까지 최근 것부터 싣는다. 상태와 반응의 낱말은 `ProactiveCheckInput` 이 갖는다
 

@@ -21,11 +21,12 @@
 | [GitHub 플러그인](github/README.md) | 구현됨 | [스펙](github/spec.md), [설계](github/design.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
 | [투자 가설을 가상으로 실험하고 주문 제안으로 넘기기](invest-hypothesis/README.md) | 설계까지 | [스펙](invest-hypothesis/spec.md), [설계](invest-hypothesis/design.md) |
+| [송금은 승인받고 비서가 보내고, 결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 스펙만 | [스펙](money-screen-judgment/spec.md) |
 | [네이버 블로그 플러그인](naver-blog-connector/README.md) | 종료 | [스펙](naver-blog-connector/spec.md), [설계](naver-blog-connector/design.md) |
 | [네이버 쇼핑 플러그인](naver-shopping/README.md) | 종료 | [스펙](naver-shopping/spec.md), [설계](naver-shopping/design.md) |
 | [결제 넘기기: 사람이 결제 확인을 마칠 때까지 놓치지 않고, 만료되면 다시 띄운다](payment-handoff/README.md) | 구현됨 | [스펙](payment-handoff/spec.md), [설계](payment-handoff/design.md) |
 | [플러그인 버전과 바뀐 점](plugin-version/README.md) | 구현됨 | [스펙](plugin-version/spec.md), [설계](plugin-version/design.md) |
-| [연결한 서비스를 기본 비서가 직접 쓰기](primary-connections/README.md) | 일부 구현 | [스펙](primary-connections/spec.md), [설계](primary-connections/design.md) |
+| [연결한 서비스를 기본 비서가 직접 쓰기](primary-connections/README.md) | 구현됨 | [스펙](primary-connections/spec.md), [설계](primary-connections/design.md) |
 | [살 때 가계부 예산을 함께 알려 주기](purchase-budget/README.md) | 스펙만 | [스펙](purchase-budget/spec.md) |
 | [대화로 하는 쇼핑 구매 흐름](purchase-flow/README.md) | 일부 구현 | [스펙](purchase-flow/spec.md), [설계](purchase-flow/design.md) |
 | [사이트마다 어디까지 해냈는지 기록하고 미리 알리기](purchase-site-reach/README.md) | 일부 구현 | [스펙](purchase-site-reach/spec.md), [설계](purchase-site-reach/design.md) |
