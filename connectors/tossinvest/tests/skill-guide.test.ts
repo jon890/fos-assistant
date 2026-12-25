@@ -391,6 +391,7 @@ test("투자 가설 스킬은 내 가설로만 제안하고, 내 것을 찾지 �
   const section = orderSection("제안할 수 있는지 보기");
   expect(section).toContain("다른 사람 것이 함께 있으면 내 것을 쓴다");
   expect(section).toContain("내 것을 찾지 못하면 제안하지 않는다");
+  expect(section).toContain("사용자가 올린 제안에서 찾지 못해");
   expect(section).toContain("내 것이 맞는지 묻는다");
   expect(section).toContain("다른 사람이 올렸다고 단정할 수 없다");
   expect(section).toContain("사용자가 내 것이라고 하면 그 가설로 2부터");
@@ -404,6 +405,9 @@ test("투자 가설 스킬은 보류를 처음 알리는 차례에는 수량을 
     "보류를 처음 알리는 차례에는 수량과 주문 방식을 이미 말했어도 `prepare_trade` 를 부르지 않는다";
   expect(section).toContain(first);
   expect(section).toContain("맞을 때만 사 달라는 말이라");
+  expect(section).toContain(
+    "처음부터 판정과 상관없이 부탁한 것만 예외다(아래)",
+  );
   expect(section.indexOf(first)).toBeLessThan(
     section.indexOf("보통 주문으로 진행한다"),
   );
