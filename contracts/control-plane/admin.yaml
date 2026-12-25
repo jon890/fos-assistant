@@ -2456,7 +2456,7 @@ paths:
         '204':
           description: 마지막 원문을 이력에 남기고 사이트의 모든 파일을 지웠다
         '400':
-          description: 요청 값이 잘못됐거나 지울 수 없는 항목이다. 브라우저 공통 요령과 로그인 값을 저장하지 않기로 정한 사이트는 지우지 않는다
+          description: 요청 값이 잘못됐거나 지울 수 없는 항목이다. 브라우저 공통 요령은 지우지 않는다
           content:
             application/json:
               schema: { $ref: common.yaml#/components/schemas/ErrorResponse }

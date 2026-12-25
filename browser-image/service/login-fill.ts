@@ -1,5 +1,6 @@
 import { setTimeout as pause } from "node:timers/promises";
 import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
+import { loginForm, passwordFieldHash } from "./login-form.ts";
 import { loginScreenSource } from "./login-screen.ts";
 import { LoginBytes, type Picked } from "./login-request.ts";
 import { ScreenFailure } from "./sites.ts";
@@ -331,6 +332,15 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         kept.after = false;
       }
     }
+    // 뒤에 원격 화면에서 낸 비밀번호가 같은 칸의 것인지 받는 쪽이 비교하게, 넣은 비밀번호 칸의 해시를 제출하기 전에 읽는다
+    const passwordField =
+      r.purpose === "login" && r.fields.some((f) => f.kind === "password")
+        ? passwordFieldHash(
+            await invoke(page.session, context, loginForm, {
+              op: "passwordField",
+            }),
+          )
+        : undefined;
     if (r.submit)
       await page.click(page.find(r.submit), undefined, () => {
         pressed = auth;
@@ -357,6 +367,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
       timeOrigin: document.timeOrigin,
       ...(auth ? { url: document.url } : {}),
       kept,
+      ...(passwordField ? { passwordField } : {}),
     };
   } catch (error) {
     // 누르는 순간 창이 닫히면 응답을 잃는다. 누르기 전의 거절인 page_changed 와 나누어 결과를 모른다고 답한다

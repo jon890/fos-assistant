@@ -420,7 +420,6 @@ public class LoginJudging {
         try {
             judged = judge(entry, ask, digest);
         } finally {
-            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print);
@@ -462,7 +461,6 @@ public class LoginJudging {
         try {
             judged = judge(entry, ask, digest);
         } finally {
-            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print).filter(result -> result.judgment() != null);
@@ -471,20 +469,13 @@ public class LoginJudging {
 
     /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
     private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
+        Instant asked = clock.instant();
         Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        judged.ifPresent(judgment -> entry.judgedPassword(judgment, asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
         }
         return judged;
-    }
-
-
-    /** 이 화면의 값을 저장해도 되는지의 답을 적는다. 판단을 끝냈다고 알리기 전에 적어, 그 판단으로 이어 가는 쪽이 앞 답을 보지 않게 한다. */
-    private void noteSaving(LoginEntry entry, LoginScreenDigest digest, Optional<LoginJudgment> judged) {
-        judged.ifPresent(found -> {
-            entry.noteValueSaving(digest.host(), found);
-            cards.markSaving(entry, digest.host());
-        });
     }
 
 
@@ -533,7 +524,6 @@ public class LoginJudging {
                 try {
                     judged = judge(entry, ask, digest);
                 } finally {
-                    noteSaving(entry, digest, judged);
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
                     judged.ifPresent(found -> note(entry, tab, digest, found));
                 }
@@ -708,6 +698,8 @@ public class LoginJudging {
         if (judgment == null) {
             return onScreen(entry, failed(entry, formState));
         }
+        // 전에 판단해 둔 답을 다시 쓰는 화면도 지금 보이는 화면이다. 그 뒤에 받은 값은 다른 화면의 것일 수 있어 지우지 않는다
+        entry.judgedPassword(judgment, Instant.MAX);
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
@@ -782,6 +774,9 @@ public class LoginJudging {
             keep(entry, tab, result);
             approval = entry.approval(tab, result, clock.instant());
         }
+        // 로그인 비밀번호를 낸 뒤 다른 비밀번호를 묻는 화면이면 사이트가 낸 값을 받아들였다
+        entry.secondPasswordSeen |= judgment.flow() != null && judgment.flow().secondPassword()
+            && (entry.hasPassword() || entry.savedValuesSite != null);
         String message = siteMessage(entry, result, judgment.message());
         // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)
