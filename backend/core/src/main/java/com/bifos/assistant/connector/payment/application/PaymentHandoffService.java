@@ -200,11 +200,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
-    /** 다시 여는 주문서는 사용자가 직접 결제한다. 남은 승인으로 비서가 나중에 또 결제하지 못하게 넘기는 잠금 안에서 거둔다. */
+    /** 넘긴 주문서는 사용자가 직접 결제한다. 남은 승인으로 비서가 나중에 또 결제하지 못하게 넘기는 잠금 안에서 거둔다. 더 사려면 새 카드로 승인받는다. */
     private void withdrawApproval(AgentExecution origin) {
-        if (flows.reopeningSheet(origin)) {
-            offers.approved(origin).ifPresent(offers::withdraw);
-        }
+        offers.approved(origin).ifPresent(offers::withdraw);
     }
 
 

@@ -763,6 +763,79 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("승인한 구매의 주문서를 사용자에게 넘기면 남은 승인을 거두고, 그 승인으로는 화면을 맡지도 결제하지도 못한다")
+    void withdrawsApprovalWhenSheetHanded() {
+        approvedOnTab();
+
+        handStep("tab");
+
+        assertThat(cardStatus()).isEqualTo("RETRIED");
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매의 주문서를 넘긴 뒤 사용자가 결제를 그만두고 다시 부탁하면, 앞 결제를 알린 새 결제 카드를 받아 새로 승인한 결제를 한 번 한다")
+    void takesNewCardAfterHandedSheetStopped() {
+        approvedOnTab();
+        handStep("tab");
+        flows.finished(handoff(), false);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
+        askedAgain();
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        assertThat(onlyCard().lastChoice().closedNote()).contains("그만두셨어요");
+        clock.advance(Duration.ofMinutes(1));
+        approvedOnTab();
+
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매의 주문서를 넘긴 뒤 사용자가 결제했다고 하면, 내역을 확인하는 동안과 결과를 모르는 채 닫힌 뒤 모두 다른 주문이라고 밝혀도 새 결제 카드를 받지 않는다")
+    void refusesNewCardAfterHandedSheetPaid() {
+        approvedOnTab();
+        handSheet(PaymentJudgement.Screen.UNREADABLE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        cardMadeByEarlierRun();
+        assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).as("내역 확인 중").contains("이미 사람에게 넘겼다")
+            .doesNotContain("사람이 고를 카드");
+
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).as("결과 모름").contains("이미 사람에게 넘겼다")
+            .doesNotContain("사람이 고를 카드");
+        assertThat(cardStatus()).isEqualTo("RETRIED");
+    }
+
+
+    private String cardStatus() {
+        return jdbc.queryForObject("select status from product_offer where user_id = ?", String.class, user.id());
+    }
+
+
+    /** 그만두면 하위 작업도 멈춘다. 다시 부탁한 구매는 새 하위 작업의 새 실행이 맡고, 앞 카드는 앞 실행에 남는다. */
+    private void askedAgain() {
+        cardMadeByEarlierRun();
+        jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where hermes_session_id = ?", session);
+        subtaskId = inSubtask("RUNNING");
+        caller = withChoice("BUY");
+    }
+
+
+    /** 카드를 만든 실행은 끝났고, 승인을 받아 이어 간 실행이 지금 돈다. */
+    private void cardMadeByEarlierRun() {
+        jdbc.update("update product_offer set origin_execution_id = ? where user_id = ?", conversationRun().id(), user.id());
+    }
+
+
+    @Test
     @DisplayName("승인 뒤 넘긴 주문서의 내역을 확인하는 동안과 결제 결과를 모르는 채 닫힌 뒤에는 같은 승인으로 결제를 보내지 않는다")
     void doesNotPayWhileResultUnknown() {
         approvedOnTab();
@@ -1092,7 +1165,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("내역에 없다고 확인했어도 그 사이 결제 카드로 넘긴 주문서가 있으면 앞선 승인으로 결제하지 않는다")
+    @DisplayName("내역을 확인하는 사이 결제 카드로 주문서를 넘겼으면 남은 승인을 거뒀으므로, 내역에 없다는 보고가 와도 앞선 승인으로 결제하라고 하지 않는다")
     void checkDoesNotClearHandedSheet() {
         approvedOnTab();
         plainReturned(HandoffNeed.LOGIN);
@@ -1100,7 +1173,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         String lookup = checkId();
         wrapped();
         clock.advance(Duration.ofMinutes(1));
-        assertThat(report(lookup, true, List.of())).contains("이 주문이 없다");
+        assertThat(report(lookup, true, List.of())).doesNotContain("이 주문이 없다");
 
         assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(0);
@@ -1168,7 +1241,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         wrapped();
 
         assertThat(pressWithoutSubmission()).isFalse();
-        assertThat(refusal).contains("이미 결제했을 수 있어");
+        assertThat(refusal).as("거둔 승인으로는 누를 화면이 없어 다시 읽게 한다").contains("다시 읽");
         assertThat(clicks).hasValue(0);
     }
 
@@ -1386,14 +1459,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("금액 확인을 기다리는 사이 주문서를 돌려받았으면 오른 금액을 수락해도 그 주문서가 정리되기 전에는 결제하지 않는다")
+    @DisplayName("금액 확인을 기다리는 사이 주문서를 넘겼으면 남은 승인을 거뒀으므로 오른 금액을 수락하지 못하고 결제하지 않는다")
     void acceptingPriceDoesNotPayUnsettledSheet() {
         approvedOnTab();
         assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        long revision = onlyCard().lastChoice().revision();
         wrapped();
         clock.advance(Duration.ofMinutes(1));
-        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
-        clock.advance(Duration.ofMinutes(1));
+        assertThatThrownBy(() -> offers.confirmPrice(user, id, revision, true)).isInstanceOf(ApiException.class);
 
         assertThat(click(order("컵", 0, 19400, false), false)).as("제출").isFalse();
         assertThat(pressWithoutSubmission()).as("제출 표시 없는 조작").isFalse();
@@ -1585,7 +1658,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(dated()), false, true)))
             .contains("아직 닫지 않았다", "orderedAt", "같은 lookupId", "지어내지 말고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(flow().lookup()).isEqualTo(lookup.askedTime());
+        assertThat(flow().lookup()).isEqualTo(lookup);
+        assertThat(flow().timeAsked()).isTrue();
 
         var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
