@@ -19,10 +19,12 @@ import {
   currentHealth,
   fakePluginDeclarations,
   KEPT_IMAGES,
+  lastRequestText,
   parseUpArgs,
   pruneImages,
   pyYamlProblem,
   readSlotOwner,
+  reattachEnv,
   recentStackImages,
   runningContainers,
   slotMemoryProblem,
@@ -416,6 +418,64 @@ test("막 띄운 슬롯은 아직 적게 써도 한 벌 몫으로 세어, 남은
   assert.ok(problem);
   assert.match(problem, /3\.0GiB.*8\.9GiB.*2\.9GiB/);
   assert.match(problem, /default\(0\.5GiB\), a\(0\.1GiB\)/);
+});
+
+test("메모리가 모자라면 켜진 슬롯마다 비서가 마지막으로 요청받은 때를 알린다", () => {
+  const running = [
+    { name: "fos-local-mysql", project: "fos-local", bytes: 0.5 * GIB },
+    { name: "fos-local-a-mysql", project: "fos-local-a", bytes: 0.1 * GIB },
+    { name: "browser-1", bytes: 1 * GIB },
+  ];
+  const problem = slotMemoryProblem(
+    "fos-local-b",
+    memory(4),
+    running,
+    (project) => (project === "fos-local-a" ? "어제" : "방금"),
+  );
+  assert.match(
+    problem ?? "",
+    /default: .* 방금\n {2}a: .* 어제\n그 밖의 컨테이너/,
+  );
+  // 띄울 수 있으면 다른 슬롯의 DB 에 묻지 않는다
+  slotMemoryProblem("fos-local-b", memory(20), running, () =>
+    assert.fail("묻지 않는다"),
+  );
+});
+
+test("마지막으로 요청받은 때는 시각과 지난 시간으로 적고, 읽지 못하면 모른다고 적는다", () => {
+  const now = new Date("2026-12-25T03:00:00Z");
+  const text = (answer: string) => lastRequestText(answer, now);
+  assert.equal(text("300\n"), "2026-12-25 11:55 KST(5분 전)");
+  assert.match(text("7200"), /10:00 KST\(2시간 전\)/);
+  assert.match(text("259200"), /\(3일 전\)/);
+  assert.match(text("NULL\n"), /대화한 적이 없다/);
+  assert.equal(text(""), "모름");
+});
+
+test("--no-reattach 는 backend 를 띄울 때만 받고, 주지 않으면 칸을 두지 않는다", () => {
+  assert.deepEqual(parseUpArgs(["--no-reattach"]), {
+    services: [],
+    noDeps: false,
+    noReattach: true,
+  });
+  assert.equal(parseUpArgs(["backend", "--no-reattach"]).noReattach, true);
+  assert.throws(() => parseUpArgs(["web", "--no-reattach"]), /backend/);
+  assert.deepEqual(reattachEnv(true), {});
+  const [[key, value]] = Object.entries(reattachEnv(false));
+  assert.equal(value, "-");
+  // 이름이 application.yml 의 칸과 어긋나면 아무 말 없이 켜진 채 돈다
+  const yml = readFileSync(
+    new URL(
+      "../../backend/core/src/main/resources/application.yml",
+      import.meta.url,
+    ),
+    "utf-8",
+  );
+  assert.equal(key, "ASSISTANT_CONNECTOR_BINDING_DRIFTCRON");
+  assert.match(
+    yml,
+    /\n {2}connector:\n(?: {4}.*\n|\n)*? {4}binding:\n(?: {6}.*\n)*? {6}drift-cron: "0 /,
+  );
 });
 
 test("한 벌 몫보다 많이 쓰는 슬롯과 슬롯 밖의 컨테이너는 실제로 쓰는 만큼 뺀다", () => {

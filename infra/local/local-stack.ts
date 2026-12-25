@@ -3,9 +3,11 @@
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
 // 띄우는 법과 필요한 칸은 infra/local/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node infra/local/local-stack.ts up [서비스...] [--no-deps] [--take-over]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다. --take-over 는 다른 워크트리가 띄운 슬롯을 이어받는다
+//   node infra/local/local-stack.ts up [서비스...] [--no-deps] [--take-over] [--no-reattach]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다. --take-over 는 다른 워크트리가 띄운 슬롯을 이어받는다. --no-reattach 는 연결을 기본 비서에 다시 붙이는 예약을 끈다
 //   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
+//   node infra/local/local-stack.ts reset-user <admin|evaluation|메일 주소> [--keep-connections] # 사용자 한 명의 대화, 기억, 할 일, 연결만 처음 상태로 되돌린다
+//   node infra/local/local-stack.ts wait-connections [--minutes <분>] # 슬롯의 연결이 모두 준비될 때까지 기다리고 연결마다 상태를 낸다
 //   node infra/local/local-stack.ts open [경로] [--file-only] # 첫 관리자 세션으로 이 슬롯의 화면을 연다
 //   node infra/local/local-stack.ts status
 //   node infra/local/local-stack.ts logs <서비스> [--follow]
@@ -137,6 +139,13 @@ import {
   sessionTarget,
   writeSessionState,
 } from "./shared/web-session.ts";
+import { parseWaitMinutes, waitConnections } from "./verify/connections.ts";
+import {
+  type Inspected,
+  parseResetArgs,
+  resetUser,
+  targetProblem,
+} from "./verify/reset-user.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -323,10 +332,19 @@ function localSecrets(): Record<string, string> {
   return values;
 }
 
-/** 서비스마다 비밀값만 담은 env 파일이다. compose.yml 의 env_file 이 읽는다. */
+/**
+ * `up --no-reattach` 일 때만 다시 붙이기 예약(application.yml 의 `assistant.connector.binding.drift-cron`)을 끄는 칸을 낸다.
+ * 켤 때는 칸을 두지 않아 application.yml 의 값을 그대로 쓴다.
+ */
+export function reattachEnv(on: boolean): Record<string, string> {
+  return on ? {} : { ASSISTANT_CONNECTOR_BINDING_DRIFTCRON: "-" };
+}
+
+/** 서비스마다 비밀값과 켤 때만 넣는 칸을 담은 env 파일이다. compose.yml 의 env_file 이 읽는다. */
 function writeSecretEnvFiles(
   user: Map<string, string>,
   secrets: Record<string, string>,
+  reattach: boolean,
 ): void {
   const files: Record<string, Record<string, string>> = {
     mysql: {
@@ -350,6 +368,7 @@ function writeSecretEnvFiles(
         process.env.FOS_LOCAL_FINANCIAL_ACCOUNT,
         user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
       ),
+      ...reattachEnv(reattach),
     },
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
@@ -1356,14 +1375,17 @@ export async function acquireLockInTurn(
 // ---------- 띄우기 ----------
 
 /** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
-function prepare(services: string[] = []): Record<string, string> {
+function prepare(
+  services: string[] = [],
+  reattach = true,
+): Record<string, string> {
   // 띄울 수 없는 Docker 면 파일을 만들기 전에 멈춘다
   const host = currentDockerHost();
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
   mkdirSync(join(PATHS.hermesHome, "profiles"), { recursive: true });
-  writeSecretEnvFiles(user, secrets);
+  writeSecretEnvFiles(user, secrets, reattach);
 
   const pins = hermesPins();
   checkout("providers", pins.providerRepo, pins.providerCommit);
@@ -1707,6 +1729,7 @@ export function slotMemoryProblem(
   project: string,
   memory: MemoryLimit,
   containers: RunningContainer[],
+  lastRequest: (project: string) => string = () => "모름",
 ): string | undefined {
   const slots = new Map<string, number>();
   const others: RunningContainer[] = [];
@@ -1733,6 +1756,12 @@ export function slotMemoryProblem(
     `슬롯 한 벌에 ${gib(SLOT_MEMORY_BYTES)} 가 필요한데 ${memory.source} ${gib(memory.bytes)} 가운데 ${gib(Math.max(0, left))} 만 남아 띄우지 않는다. ` +
     `켜진 슬롯은 적어도 ${gib(SLOT_MEMORY_BYTES)} 씩 쓴다고 센다.\n` +
     `켜져 있는 슬롯: ${list([...slots].map(([it, bytes]) => [slotName(it), bytes]))}\n` +
+    [...slots.keys()]
+      .map(
+        (it) =>
+          `  ${slotName(it)}: 비서가 마지막으로 요청을 받은 때 ${lastRequest(it)}\n`,
+      )
+      .join("") +
     `그 밖의 컨테이너: ${list(others.map((it) => [it.name, it.bytes]))}\n` +
     "쓰지 않는 슬롯을 내리거나(--slot <이름> down) Docker 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다"
   );
@@ -1844,6 +1873,44 @@ export function pyYamlProblem(
         "`sudo apt install python3-yaml`(Debian, Ubuntu)을 쓴다";
 }
 
+/**
+ * 비서가 사람이나 평가의 요청을 마지막으로 받은 시각이다. 예약 작업과 살펴보기처럼 스스로 시작한 실행은 세지 않는다.
+ * 화면만 열어 본 것은 기록이 없어 세지 못한다.
+ */
+export const LAST_REQUEST_SQL =
+  "SELECT TIMESTAMPDIFF(SECOND, MAX(COALESCE(request_received_at, started_at)), UTC_TIMESTAMP()) FROM agent_execution WHERE unattended = 0 AND COALESCE(from_unattended_work, 0) = 0;";
+
+/** {@link LAST_REQUEST_SQL} 의 답을 시각과 지난 시간으로 바꾼다. */
+export function lastRequestText(answer: string, now: Date): string {
+  const text = answer.trim();
+  if (text === "NULL") return "없음(대화한 적이 없다)";
+  if (!/^-?\d+$/.test(text)) return "모름";
+  const seconds = Math.max(0, Number(text));
+  const at = new Date(now.getTime() - seconds * 1000)
+    .toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })
+    .slice(0, 16);
+  const minutes = Math.floor(seconds / 60);
+  const ago =
+    minutes < 60
+      ? `${minutes}분`
+      : minutes < 48 * 60
+        ? `${Math.floor(minutes / 60)}시간`
+        : `${Math.floor(minutes / 60 / 24)}일`;
+  return `${at} KST(${ago} 전)`;
+}
+
+/** 메모리가 모자랄 때만 켜진 슬롯마다 묻는다. DB 가 내려갔거나 늦으면 모른다고 적고 안내는 그대로 낸다. */
+function slotLastRequest(project: string): string {
+  try {
+    return lastRequestText(
+      slotQuery(`${project}-mysql`, LAST_REQUEST_SQL, 10_000),
+      new Date(),
+    );
+  } catch {
+    return "모름";
+  }
+}
+
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const stats = sh("docker", [
@@ -1856,6 +1923,7 @@ function checkSlotMemory(): void {
     SLOT.project,
     currentSlotMemory(),
     runningContainers(dockerPs(), stats),
+    slotLastRequest,
   );
   if (problem) throw new StackError(problem);
 }
@@ -1879,11 +1947,13 @@ export function parseUpArgs(args: string[]): {
   services: string[];
   noDeps: boolean;
   takeOver?: true;
+  noReattach?: true;
 } {
   const takeOver = args.includes("--take-over") || undefined;
+  const noReattach = args.includes("--no-reattach") || undefined;
   const noDeps = args.includes("--no-deps");
   const services = args.filter(
-    (arg) => arg !== "--no-deps" && arg !== "--take-over",
+    (arg) => !["--no-deps", "--take-over", "--no-reattach"].includes(arg),
   );
   if (noDeps && services.length === 0)
     throw new StackError("--no-deps 를 쓸 때는 띄울 서비스를 지정한다");
@@ -1892,12 +1962,21 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  return { services, noDeps, ...(takeOver && { takeOver }) };
+  if (noReattach && services.length > 0 && !services.includes("backend"))
+    throw new StackError(
+      "--no-reattach 는 backend 를 함께 띄울 때만 쓴다(up --no-reattach, up backend --no-reattach)",
+    );
+  return {
+    services,
+    noDeps,
+    ...(takeOver && { takeOver }),
+    ...(noReattach && { noReattach }),
+  };
 }
 
 /** `beforePrepare` 는 소유 검사를 통과한 뒤, 준비를 시작하기 전에 슬롯 상태를 바꾸는 자리다. */
 async function up(args: string[], beforePrepare?: () => void): Promise<void> {
-  const { services, noDeps, takeOver } = parseUpArgs(args);
+  const { services, noDeps, takeOver, noReattach } = parseUpArgs(args);
   const yaml = pyYamlProblem();
   if (yaml) throw new StackError(yaml);
   const backendName = `${CONTAINER_PREFIX}backend`;
@@ -1907,7 +1986,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   let pluginSynced: string[] = [];
   const start = () => {
     beforePrepare?.();
-    const values = prepare(services);
+    const values = prepare(services, !noReattach);
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
         "network",
@@ -1964,6 +2043,10 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   log(
     `슬롯 ${SLOT.name} 이 떴다. web: http://localhost:${WEB_PORT}, Control Plane: http://127.0.0.1:${BACKEND_PORT}`,
   );
+  if (noReattach)
+    log(
+      "연결을 기본 비서에 다시 붙이는 예약을 껐다. 다음 up 에 --no-reattach 를 주지 않으면 다시 켜진다",
+    );
   if (langfuseEnabled(PATHS.langfuse))
     log(
       `Langfuse: http://localhost:${LANGFUSE_PORT} (로그인 정보: ${LANGFUSE.login})`,
@@ -2472,8 +2555,8 @@ function emptyDb(): void {
  * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
  */
 async function resetDb(args: string[]): Promise<void> {
-  if (args.some((arg) => arg !== "--take-over"))
-    throw new StackError("사용법: reset-db [--take-over]");
+  if (args.some((arg) => arg !== "--take-over" && arg !== "--no-reattach"))
+    throw new StackError("사용법: reset-db [--take-over] [--no-reattach]");
   if (!existsSync(COMPOSE_ENV))
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
   const yaml = pyYamlProblem();
@@ -2486,7 +2569,66 @@ async function resetDb(args: string[]): Promise<void> {
     claim: () => claimSlot(args.includes("--take-over")),
     work: emptyDb,
   });
-  await up([]);
+  await up(args.filter((arg) => arg === "--no-reattach"));
+}
+
+/** 그 컨테이너의 상태다. 없으면 undefined 다. 환경 변수에 비밀값이 있어 출력하지 않는다. */
+function inspectContainer(name: string): Inspected | undefined {
+  const result = spawnSync(
+    "docker",
+    ["container", "inspect", "-f", "{{json .}}", name],
+    { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  return result.status === 0
+    ? (JSON.parse(result.stdout) as Inspected)
+    : undefined;
+}
+
+/** 슬롯의 MySQL 컨테이너 안에서 SQL 을 돌린다. 비밀번호는 컨테이너 안의 환경 변수로만 넘긴다. */
+function slotQuery(container: string, sql: string, timeout?: number): string {
+  const result = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      container,
+      "sh",
+      "-c",
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 --batch --skip-column-names assistant',
+    ],
+    { encoding: "utf-8", input: sql, timeout },
+  );
+  if (result.status !== 0)
+    throw new StackError(
+      `로컬 DB 에 물어보지 못했다\n${(result.stderr ?? "").trim()}`,
+    );
+  return result.stdout;
+}
+
+/** 사용자 한 명만 처음 상태로 되돌린다. 이 슬롯의 DB 인지, 다른 워크트리가 쓰는 슬롯이 아닌지 먼저 본다. */
+async function resetSlotUser(args: string[]): Promise<void> {
+  const parsed = parseResetArgs(args);
+  const mysql = `${CONTAINER_PREFIX}mysql`;
+  const problem =
+    targetProblem(
+      SLOT,
+      process.env.DOCKER_HOST ||
+        sh("docker", [
+          "context",
+          "inspect",
+          "--format",
+          "{{.Endpoints.docker.Host}}",
+        ]),
+      inspectContainer(mysql),
+      inspectContainer(`${CONTAINER_PREFIX}backend`),
+    ) ??
+    slotOwnerProblem(readSlotOwner(OWNER_FILE), {
+      worktree: ROOT,
+      running: true,
+      slot: SLOT.name,
+    });
+  if (problem) throw new StackError(problem);
+  await resetUser(parsed, (sql) => slotQuery(mysql, sql), log);
 }
 
 /** 관리 표식(dashboard-profile-api 의 MANAGED_MARKER)이 있는 profile 만 지운다. 사람이 만든 profile 은 남긴다. */
@@ -2807,7 +2949,7 @@ async function langfuse(args: string[]): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over] [--no-reattach]|down|open [경로] [--file-only]|reset-db [--take-over] [--no-reattach]|reset-user <admin|evaluation|메일 주소> [--keep-connections]|wait-connections [--minutes <분>]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -2858,6 +3000,13 @@ async function main(argv: string[]): Promise<number> {
     case "reset-db":
       await resetDb(rest);
       return 0;
+    case "reset-user":
+      await resetSlotUser(rest);
+      return 0;
+    case "wait-connections":
+      return (await waitConnections(parseWaitMinutes(rest), console.log))
+        ? 0
+        : 1;
     case "status":
       return status();
     case "logs":
@@ -2897,7 +3046,9 @@ export function runLocalStack(): void {
     (code) => process.exit(code),
     (error: unknown) => {
       console.error(
-        error instanceof StackError || error instanceof DockerHostError
+        error instanceof StackError ||
+          error instanceof DockerHostError ||
+          error instanceof LocalApiError
           ? error.message
           : error,
       );
