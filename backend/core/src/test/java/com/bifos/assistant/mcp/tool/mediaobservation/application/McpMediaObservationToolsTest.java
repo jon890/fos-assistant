@@ -1,9 +1,10 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.mediaobservation.application;
 
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;

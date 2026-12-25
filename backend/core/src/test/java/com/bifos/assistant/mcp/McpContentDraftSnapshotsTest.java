@@ -44,7 +44,7 @@ import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;

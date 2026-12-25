@@ -31,7 +31,7 @@ import com.bifos.assistant.chat.attachment.infra.MediaObservationRepository;
 import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;

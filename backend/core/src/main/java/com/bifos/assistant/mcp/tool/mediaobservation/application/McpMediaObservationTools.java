@@ -1,5 +1,7 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.mediaobservation.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import java.util.ArrayList;
 import java.util.List;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
