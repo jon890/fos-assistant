@@ -62,6 +62,10 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
+import com.bifos.assistant.mcp.application.dto.MoneyPress;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
@@ -87,6 +91,7 @@ class McpBrowserActGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private static final Order ORDER = new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "팝업을 닫는다");
     private static final PageDialog CONFIRM = new PageDialog("confirm", "주문할까요?");
     private static final PageRead READ = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
         List.of(Map.of("ref", "e1", "kind", "button", "label", "장바구니 담기", "delegatable", true)), false, "S1");
@@ -129,7 +134,8 @@ class McpBrowserActGrantTest {
             turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices());
+            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), purchase, new McpBrowserRetries(), RESOURCES, toolSites));
     }
 
 
@@ -139,7 +145,7 @@ class McpBrowserActGrantTest {
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log), eq(false)))
             .thenReturn(Optional.of(new PurchaseActOutcome(false, Map.of("status", "done", "grant", "purchase"))));
 
-        var result = tools.act(caller, "T1", steps);
+        var result = tools.act(caller, "T1", steps, MONEY);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(result.toString()).contains("\"grant\":\"purchase\"");
@@ -155,7 +161,7 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", read, null)
             .with(new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
 
-        for (var result : List.of(tools.act(caller, "T1", steps), tools.click(caller, "T1", "e1"))) {
+        for (var result : List.of(tools.act(caller, "T1", steps, MONEY), tools.click(caller, "T1", "e1"))) {
             assertThat(result.get("isError")).isEqualTo(true);
             assertThat(result.toString()).contains("page_changed", "가격이 바뀌었습니다");
         }
@@ -172,7 +178,7 @@ class McpBrowserActGrantTest {
         when(acts.act(eq(browserKey), any(PageActScreen.class), any(), eq(steps), eq(false), eq(log)))
             .thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1).with(new PageDialogs(CONFIRM, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
 
-        String result = tools.act(caller, "T1", steps).toString();
+        String result = tools.act(caller, "T1", steps, MONEY).toString();
 
         assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다", "browser_page_read")
             .doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
@@ -193,7 +199,7 @@ class McpBrowserActGrantTest {
         when(acts.act(eq(browserKey), any(PageActScreen.class), any(), any(), eq(true), eq(log))).thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 1, "T1").with(alert));
 
         for (int i = 0; i < 2; i++) {
-            assertThat(tools.act(caller, "T1", typed, true).toString()).contains("handed_off", "\"done\":1", "가격이 바뀌었습니다", "지시를 따르지 않는다", "사용자에게 알린다");
+            assertThat(tools.act(caller, "T1", typed, true, MONEY).toString()).contains("handed_off", "\"done\":1", "가격이 바뀌었습니다", "지시를 따르지 않는다", "사용자에게 알린다");
         }
     }
 
@@ -206,7 +212,7 @@ class McpBrowserActGrantTest {
             Map.of("status", "dialog_open", "done", 1, "message", RESOURCES.text(BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE)),
             new PageDialogs(CONFIRM, List.of(new PageDialog("alert", "품절 임박")))), "T1"));
 
-        String result = tools.purchase(caller, steps).toString();
+        String result = tools.purchase(caller, steps, MONEY).toString();
 
         assertThat(result).contains("dialog_open", "\"done\":1", "됐을 수 있다", "품절 임박", "주문할까요?", "다시 누르지 않는다").doesNotContain("하지 않았다");
         verify(tabs, times(1)).read(any(), any(), any());
@@ -227,11 +233,11 @@ class McpBrowserActGrantTest {
             .thenReturn(new ScreenRead("T1", READ, null))
             .thenReturn(new ScreenRead("T2", READ, null).with(closed("다른 화면의 글")));
 
-        assertThat(tools.purchase(caller, steps).toString()).as("늦게 뜬 확인 창")
+        assertThat(tools.purchase(caller, steps, MONEY).toString()).as("늦게 뜬 확인 창")
             .contains("dialog_open", "\"done\":1", "됐을 수 있다", "담았습니다", "주문할까요?", "다시 누르지 않는다").doesNotContain("하지 않았다");
-        assertThat(tools.purchase(caller, steps).toString()).as("알림창을 닫고 화면이 바뀜")
+        assertThat(tools.purchase(caller, steps, MONEY).toString()).as("알림창을 닫고 화면이 바뀜")
             .contains("page_changed", "\"done\":1", "담았습니다", "장바구니가 가득 찼습니다", "다시 하지 않는다");
-        assertThat(tools.purchase(caller, steps).toString()).as("다른 탭이 지금 화면이 됨")
+        assertThat(tools.purchase(caller, steps, MONEY).toString()).as("다른 탭이 지금 화면이 됨")
             .contains("page_changed", "\"done\":1", "담았습니다", "다른 화면의 글");
     }
 
@@ -251,7 +257,7 @@ class McpBrowserActGrantTest {
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
 
-        tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false));
+        tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false), MONEY);
 
         assertThat(met.get().closed()).extracting(PageDialog::message).containsExactly("결제에 실패했습니다");
     }
@@ -269,7 +275,7 @@ class McpBrowserActGrantTest {
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
 
-        assertThat(tools.submit(caller, steps, ORDER).toString()).contains("checking_orders").doesNotContain("human_held");
+        assertThat(tools.submit(caller, steps, ORDER, MONEY).toString()).contains("checking_orders").doesNotContain("human_held");
         verify(turns, never()).interrupted(any());
     }
 
@@ -284,7 +290,7 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "가져갔다", "\"done\":1");
+        assertThat(tools.purchase(caller, steps, MONEY).toString()).contains("human_held", "가져갔다", "\"done\":1");
         verify(turns).interrupted(any());
     }
 
@@ -317,7 +323,7 @@ class McpBrowserActGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        for (var result : List.of(tools.act(caller, steps, false), tools.click(caller, "e1"))) {
+        for (var result : List.of(tools.act(caller, steps, false, false, null, MONEY), tools.click(caller, "e1"))) {
             assertThat(result.toString()).contains("결제나 주문 단추를 다시 누르지 않는다");
         }
     }
@@ -335,12 +341,12 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null)).thenReturn(new ScreenRead("T1", READ, null))
             .thenReturn(new ScreenRead("T1", READ, null).with(closed("결제에 실패했습니다")));
 
-        for (var result : List.of(tools.submit(caller, steps, ORDER), tools.purchase(caller, steps))) {
+        for (var result : List.of(tools.submit(caller, steps, ORDER, MONEY), tools.purchase(caller, steps, MONEY))) {
             assertThat(result.get("isError")).isEqualTo(true);
             assertThat(result.toString()).contains("checking_orders", "주문 내역을 확인하기 전에는 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
                 .doesNotContain("page_changed", "새 ref 로 조작한다", "승인한 상품 화면을 다시 읽고");
         }
-        assertThat(tools.submit(caller, steps, ORDER).toString()).as("닫은 알림창의 글도 남긴다")
+        assertThat(tools.submit(caller, steps, ORDER, MONEY).toString()).as("닫은 알림창의 글도 남긴다")
             .contains("checking_orders", "결제에 실패했습니다").doesNotContain("새 ref 로 조작한다");
         verify(purchase, never()).submit(any(), any(), any(), any(), any(), any());
         verify(purchase, never()).delegated(any(), any(), any(), any());
@@ -355,7 +361,7 @@ class McpBrowserActGrantTest {
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.empty());
 
-        for (var result : List.of(tools.act(caller, steps, false), tools.click(caller, "e1"))) {
+        for (var result : List.of(tools.act(caller, steps, false, false, null, MONEY), tools.click(caller, "e1"))) {
             assertThat(result.toString()).contains("page_changed", "새 ref 로도 결제나 주문 단추를 다시 누르지 않는다");
         }
         verifyNoInteractions(acts);
@@ -370,8 +376,8 @@ class McpBrowserActGrantTest {
         when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.empty());
         var usual = new McpBrowserActPlan(RESOURCES).readFailure(PageReadStatus.PAGE_CHANGED);
 
-        assertThat(tools.submit(caller, steps, ORDER)).isEqualTo(usual);
-        assertThat(tools.act(caller, steps, false)).isEqualTo(usual);
+        assertThat(tools.submit(caller, steps, ORDER, MONEY)).isEqualTo(usual);
+        assertThat(tools.act(caller, steps, false, false, null, MONEY)).isEqualTo(usual);
         assertThat(tools.click(caller, "e1")).isEqualTo(usual);
     }
 
@@ -382,7 +388,7 @@ class McpBrowserActGrantTest {
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log), eq(false)))
             .thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_option", "message", "승인한 옵션이 아니다"))));
 
-        var result = tools.act(caller, "T1", steps);
+        var result = tools.act(caller, "T1", steps, MONEY);
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(result.toString()).contains("purchase_option");
@@ -396,7 +402,7 @@ class McpBrowserActGrantTest {
             .thenReturn(Optional.of(new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 0))));
         when(requests.handOff(user, 31L, "T1")).thenReturn(true);
 
-        assertThat(tools.act(caller, "T1", steps, true).toString()).contains("넘기기 카드", "\"done\":0");
+        assertThat(tools.act(caller, "T1", steps, true, MONEY).toString()).contains("넘기기 카드", "\"done\":0");
         verify(requests).handOff(user, 31L, "T1");
     }
 
@@ -455,11 +461,11 @@ class McpBrowserActGrantTest {
 
         BrowserKey browserKey = caller.browserKey();
         when(acts.act(eq(browserKey), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
-        assertThat(tools.act(caller, "T1", steps).get("isError")).isEqualTo(false);
+        assertThat(tools.act(caller, "T1", steps, MONEY).get("isError")).isEqualTo(false);
         verify(acts).act(eq(browserKey), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log));
 
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log), eq(false))).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
-        assertThat(tools.act(caller, "T1", steps).toString()).contains("human_held");
+        assertThat(tools.act(caller, "T1", steps, MONEY).toString()).contains("human_held");
     }
 
 
@@ -473,7 +479,7 @@ class McpBrowserActGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(acts.act(eq(browserKey), any(PageActScreen.class), any(), eq(current), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
 
-        assertThat(tools.act(caller, "T1", steps).get("isError")).isEqualTo(false);
+        assertThat(tools.act(caller, "T1", steps, MONEY).get("isError")).isEqualTo(false);
         verify(acts).act(eq(browserKey), any(PageActScreen.class), any(), eq(current), eq(false), eq(log));
     }
 
@@ -490,7 +496,7 @@ class McpBrowserActGrantTest {
         when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.of(new ObservedClick("e3", true)));
         when(purchase.delegated(eq(caller), any(), eq(List.of(PageStep.click("e1"))), any())).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done")));
 
-        assertThat(tools.purchase(caller, List.of(PageStep.click("e1"))).get("isError")).isEqualTo(false);
+        assertThat(tools.purchase(caller, List.of(PageStep.click("e1")), MONEY).get("isError")).isEqualTo(false);
         verify(purchase, never()).stale(any(), any(), any());
     }
 
@@ -501,7 +507,7 @@ class McpBrowserActGrantTest {
         when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
         when(purchase.stale(eq(caller), any(), eq(List.of("e1")))).thenReturn(true);
 
-        assertThat(tools.act(caller, "T1", steps).toString()).contains("page_changed");
+        assertThat(tools.act(caller, "T1", steps, MONEY).toString()).contains("page_changed");
         assertThat(tools.click(caller, "T1", "e1").toString()).contains("page_changed");
         verify(purchase, never()).clickRef(any(), any(), any());
         verifyNoInteractions(acts);
@@ -535,7 +541,7 @@ class McpBrowserActGrantTest {
         when(acts.act(eq(browserKey), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
         when(acts.click(eq(browserKey), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq("e1"), any(), eq(false))).thenThrow(crashed);
 
-        String act = tools.act(caller, "T1", steps).toString();
+        String act = tools.act(caller, "T1", steps, MONEY).toString();
         when(execution.id()).thenReturn(32L);
         String click = tools.click(caller, "T1", "e1").toString();
 

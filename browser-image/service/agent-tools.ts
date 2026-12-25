@@ -22,6 +22,8 @@ export const limits = {
   purpose: 200,
   /** 읽을 때 찾을 요소 이름의 글자 수. 읽기 결과의 요소 이름 상한과 같다 */
   find: 80,
+  /** 누르면 생길 일(money.effect)의 글자 수 */
+  effect: 200,
 } as const;
 
 /** 읽기 결과의 요소 번호(ref) 모양이다. */
@@ -80,6 +82,11 @@ const HUMAN_STEP =
   "사용자가 주문 준비가 아닌 목적으로 주문서 밖의 human_only 단추를 눌러 달라고 하면 직접 눌러 달라는 글로만 " +
   "답하지 않는다. 그 ref 를 마지막 단계로(그 단추 하나만이어도 된다) browser_page_act 를 불러, 누르지 않고 그 단추 앞에서 사용자에게 넘기는 " +
   "카드를 띄운다.";
+
+/** 누르기의 결과를 적는 money 칸을 언제 채우는지다. 값의 뜻은 인자 스키마가 갖는다. */
+const MONEY_FIELD =
+  "누르기나 고르기가 있으면 money 를 함께 보낸다. 없으면 실행하지 않는다. " +
+  "purchase_button 이 참인 누르기는 다른 단계와 묶지 않고 하나만 보낸다. 승인한 구매가 없으면 서버가 그 단추를 한 번 더 확인한다. ";
 
 /** 읽은 주소를 답의 링크로 쓰는 방법이다. 읽기 도구의 설명에만 둔다. */
 const LINK_ADDRESS =
@@ -236,6 +243,7 @@ export const tools: readonly AgentTool[] = [
       "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. " +
       "text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, " +
       "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " +
+      MONEY_FIELD +
       PURCHASE_ACTION +
       HANDOFF_CARD.trimEnd(),
     inputSchema: {
@@ -274,6 +282,35 @@ export const tools: readonly AgentTool[] = [
               type: "boolean",
               description:
                 "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.",
+            },
+          },
+        },
+        money: {
+          type: "object",
+          additionalProperties: false,
+          description:
+            "이 호출이 실제로 누르거나 고르는 단계의 결과다. 글자 넣기만 하거나, handoff_required 로 마지막 단추 하나만 넘기거나, " +
+            "마지막 선택에서 승인한 구매를 purchase 로 이어 갈 때는 보내지 않아도 된다. handoff_required 로 넘기는 마지막 단추는 누르지 않으므로 빼고 적는다.",
+          required: ["kind", "purchase_button", "effect"],
+          properties: {
+            kind: {
+              type: "string",
+              enum: ["none", "payment", "transfer"],
+              description:
+                "누르면 결제되거나 주문이 확정되면 payment, 돈을 보내면 transfer, 둘 다 아니면 none.",
+            },
+            purchase_button: {
+              type: "boolean",
+              description:
+                "구매, 주문, 예매를 시작하거나 확정하는 단추인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. " +
+                "장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true.",
+            },
+            effect: {
+              type: "string",
+              minLength: 1,
+              maxLength: limits.effect,
+              description:
+                "누르면 생길 일 한 문장. 비밀값과 개인 정보는 넣지 않는다.",
             },
           },
         },
@@ -487,6 +524,42 @@ export const texts: Readonly<Record<string, string>> = {
   "act.result.message":
     "browser_page_read 로 화면을 다시 읽어 작업 결과를 확인한다. 끝나지 않았으면 현재 화면을 보고 이어서 한다.",
   "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
+  // 누르기의 결과(money)와 승인한 구매가 없는 구매 단추의 확인
+  "money.required.message":
+    "누르기나 고르기의 결과를 적은 money 가 없어 화면을 읽지도 누르지도 않았다.",
+  "money.required.next":
+    "money 에 kind, purchase_button, effect 를 채워 같은 단계를 다시 보낸다",
+  "money.alone.message":
+    "구매 단추를 다른 단계와 묶어 보내 아무 단계도 하지 않았다.",
+  "money.alone.next":
+    "옵션 고르기 같은 앞 단계를 purchase_button 을 false 로 먼저 보내고, 화면을 다시 읽은 뒤 구매 단추 누르기 하나만 보낸다",
+  "money.person.message":
+    "누르면 돈이 나가는 단추라 누르지 않았다. 사용자가 직접 누른다.",
+  "money.person.next":
+    "browser_page_act 에 그 단추 누르기 하나만 담고 handoff_required 를 true, handoff_reason 을 payment 로 보내 사용자에게 넘긴다. money 는 보내지 않는다",
+  "money.submission.message":
+    "승인한 구매의 결제 단추는 제출 내용을 함께 보내야 누른다. 누르지 않았다.",
+  "money.submission.next":
+    "구매를 맡았으면 주문서를 다시 읽고 purchase 와 submission 으로 제출한다. 주문서 준비만 맡았으면 제출하지 않고 끝낸다. 주문서만 여는 단추면 kind 를 none 으로 고쳐 보낸다",
+  "money.card.message":
+    "승인한 구매가 없고, 이 단추를 누르면 바로 주문되거나 결제될 수 있어 누르지 않았다. 이 단추를 다시 누르거나 사용자에게 대신 눌러 달라고 하지 않는다.",
+  "money.card.next":
+    "지금 단계에 맞는 것 하나를 한다. 조회나 비교만 부탁받았으면 카드를 띄우지 않고 읽은 값으로 답한다. " +
+    "구매를 부탁받았지만 맡은 일이 아니면 agent_delegate_steps 로 구매를 맡긴다. " +
+    "구매를 맡았고 후보 카드가 없으면 purchase_candidates 로 띄운다. " +
+    "사용자가 후보를 골라 조건을 읽는 중이면 상품 화면과 결제수단 화면에서 읽은 조건을 보고해 마지막 선택 카드를 채운다. " +
+    "주문서까지만 맡았으면 바로 주문되는 단추라 주문서만 열 수 없다고 알리고 끝낸다",
+  "money.unattended.message":
+    "승인한 구매가 없고, 이 단추를 누르면 바로 주문되거나 결제될 수 있어 누르지 않았다. 사람이 시작하지 않은 실행이라 구매 카드도 띄우지 않는다.",
+  "money.unattended.next": "누르지 않았다는 것만 결과에 적는다",
+  "money.unsure.message":
+    "이 단추를 누르는 것만으로 주문이나 결제가 끝나는지 확인하지 못해 누르지 않았다.",
+  "money.unsure.next":
+    "browser_page_read 로 화면을 다시 읽고, 주문서로 넘어가는 단추인지 화면에서 확인한 뒤 한 번만 다시 보낸다",
+  "money.changed.message": "단추를 확인하는 동안 화면이 바뀌어 누르지 않았다.",
+  "money.changed.next": "browser_page_read 로 화면을 다시 읽고 판단한다",
+  "money.changed_person.message":
+    "단추를 확인할 때마다 화면이 바뀌어 누르지 않았다. 더 확인하지 않는다.",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다.",
   "act.handed_off.no_card.message": "마지막 단추는 사용자가 직접 누른다.",

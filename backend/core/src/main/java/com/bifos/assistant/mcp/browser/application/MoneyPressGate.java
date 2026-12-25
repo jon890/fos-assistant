@@ -1,0 +1,227 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.MoneyPress;
+import com.bifos.assistant.mcp.application.dto.MoneyPress.Kind;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyActionInput;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPressAsk;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPressChecked;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 비서가 낸 누르기의 결과({@link MoneyPress})로 누를지, 막을지, 한 번 더 판단할지 정한다(docs/features/connectors/money-screen-judgment/spec.md 의
+ * REQ5, REQ11, REQ18).
+ *
+ * <p>단추가 무엇인지는 화면을 읽은 비서와 판단 모델이 정한다. 서버는 단추 이름으로 판정하지 않고, 승인한 구매의 탭인지와 답의 값으로 길만 고른다. 모르면 누르지 않는다.
+ */
+@Component
+@RequiredArgsConstructor
+public class MoneyPressGate {
+    /** 같은 단추의 판단이 이만큼 모름이면 승인 카드로 안내한다. */
+    private static final int UNSURE_LIMIT = 2;
+    /** 같은 단추를 판단하는 동안 화면이 이만큼 바뀌면 사람에게 넘기게 한다. */
+    private static final int CHANGED_LIMIT = 3;
+    /** 저절로 흐르는 시계와 남은 시간이다. 화면이 그대로인지 볼 때 뺀다. */
+    private static final Pattern CLOCK = Pattern.compile("\\d{1,2}(?::\\d{2}){1,2}");
+    private final MoneyActionJudge judge;
+    private final BrowserPurchaseGrant purchase;
+    private final McpBrowserRetries retries;
+    private final McpBrowserTabDefinitions resources;
+    private final BrowserToolSites toolSites;
+
+
+    /** 실제로 누르거나 고를 단계다. 사람에게 넘기는 마지막 단추는 누르지 않으므로 뺀다. */
+    public static List<PageStep> pressed(List<PageStep> steps, boolean handoff) {
+        return steps.subList(0, handoff ? steps.size() - 1 : steps.size()).stream().filter(step -> !step.typing()).toList();
+    }
+
+
+    /**
+     * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 승인한 구매를 이어 가는 호출은 결과가 없어도 받는다.
+     *
+     * @param approved {@code purchase} 를 참으로 보낸 호출인가. 예전 방식의 구매 맡김은 승인으로 세지 않는다
+     */
+    public Optional<Map<String, Object>> refusal(McpCaller caller, List<PageStep> steps, boolean handoff, boolean approved, MoneyPress money) {
+        if (pressed(steps, handoff).isEmpty() || approved && purchase.usesChoice(caller)) {
+            return Optional.empty();
+        }
+        if (money == null) {
+            return Optional.of(refused("money_required", BrowserToolText.MONEY_REQUIRED_MESSAGE, BrowserToolText.MONEY_REQUIRED_NEXT));
+        }
+        return money.purchaseButton() && steps.size() > 1
+            ? Optional.of(refused("purchase_button_alone", BrowserToolText.MONEY_ALONE_MESSAGE, BrowserToolText.MONEY_ALONE_NEXT)) : Optional.empty();
+    }
+
+
+    /**
+     * 조작 직전에 누를 수 있는지 본다. 부르는 쪽이 {@link #refusal} 과 번호, 로그인 화면 검사를 먼저 지난다. 결제 화면의 누르기는 부르는 쪽이 모두 거절하므로
+     * 여기서 판단하지 않는다.
+     *
+     * @param reread 지금 화면을 다시 읽는다. 읽지 못하면 받은 표에 도구 결과를 채우고 null 이다
+     */
+    public MoneyPressChecked check(MoneyPressAsk ask, Function<Map<String, Object>, ScreenRead> reread) {
+        MoneyPress money = ask.money();
+        if (ask.pressed().isEmpty() || money == null) {
+            return MoneyPressChecked.press(ask.screen());
+        }
+        if (money.kind() == Kind.TRANSFER) {
+            return blocked(ask, "money_press:transfer", person("transfer_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
+        }
+        if (ask.submits() || ask.screen().read().paymentScreen()) {
+            return MoneyPressChecked.press(ask.screen());
+        }
+        if (purchase.usesChoice(ask.caller()) && purchase.available(ask.caller(), ask.screen())) {
+            return money.kind() != Kind.PAYMENT ? MoneyPressChecked.press(ask.screen()) : blocked(ask, "money_press:submission",
+                refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
+        }
+        if (money.kind() == Kind.PAYMENT) {
+            return blocked(ask, "money_press:payment",
+                money.purchaseButton() ? card(ask.caller(), "") : person("payment_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
+        }
+        return money.purchaseButton() && !personOnly(ask) ? recheck(ask, reread) : MoneyPressChecked.press(ask.screen());
+    }
+
+
+    /** 서버가 누르지 않고 사람에게 넘기는 단추인가. 누르지 않으므로 판단하지 않는다. */
+    private static boolean personOnly(MoneyPressAsk ask) {
+        return ask.screen().read().element(ask.pressed().getFirst().ref())
+            .filter(element -> Boolean.TRUE.equals(element.get("human_only")) && !PageRead.delegatable(element)).isPresent();
+    }
+
+
+    private MoneyPressChecked recheck(MoneyPressAsk ask, Function<Map<String, Object>, ScreenRead> reread) {
+        McpCaller caller = ask.caller();
+        ScreenRead before = ask.screen();
+        String ref = ask.pressed().getFirst().ref();
+        String button = button(before, ref);
+        // 이미 막은 단추는 이 실행에서 다시 판단하지 않고 같은 안내를 준다
+        if (retries.purchaseChecks(caller, "card:" + button) > 0) {
+            return blocked(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
+        }
+        if (retries.purchaseChecks(caller, "changed:" + button) >= CHANGED_LIMIT) {
+            return blocked(ask, "money_recheck:purchase_button:repeated", changed(caller, true, PageDialogs.NONE));
+        }
+        var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
+        MoneyActionVerdict verdict = judge.judge(caller, input);
+        if (verdict.result() != MoneyActionVerdict.Result.NONE) {
+            boolean charge = verdict.result() == MoneyActionVerdict.Result.MAY_CHARGE;
+            boolean stop = charge || retries.countPurchaseCheck(caller, "unsure:" + button) >= UNSURE_LIMIT;
+            if (stop) {
+                retries.countPurchaseCheck(caller, "card:" + button);
+            }
+            return blocked(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT),
+                stop ? card(caller, verdict.reason())
+                    : refused("purchase_recheck_unsure", BrowserToolText.MONEY_UNSURE_MESSAGE, BrowserToolText.MONEY_UNSURE_NEXT, verdict.reason()));
+        }
+        Map<String, Object> failure = new LinkedHashMap<>();
+        ScreenRead after = reread.apply(failure);
+        if (after == null) {
+            return MoneyPressChecked.refused(failure);
+        }
+        if (same(before, after, ref, input, ask.money().effect())) {
+            return MoneyPressChecked.press(after);
+        }
+        boolean stop = retries.countPurchaseCheck(caller, "changed:" + button) >= CHANGED_LIMIT;
+        return blocked(ask, "money_recheck:purchase_button:page_changed", changed(caller, stop, after.dialogs()));
+    }
+
+
+    /** 판단한 화면이 그대로인가. 문서와 주소, 누를 요소, 판단에 준 글이 모두 같아야 한다. */
+    private static boolean same(ScreenRead before, ScreenRead after, String ref, MoneyActionInput input, String effect) {
+        PageRead was = before.read();
+        PageRead now = after.read();
+        return after.dialogs().closed().isEmpty() && Objects.equals(before.tabId(), after.tabId()) && was.document().equals(now.document())
+            && Objects.equals(before.documentUrl(), after.documentUrl()) && was.identity(ref).equals(now.identity(ref))
+            && target(was, ref).equals(target(now, ref))
+            && was.paymentScreen() == now.paymentScreen() && was.authenticationRequired() == now.authenticationRequired()
+            && withoutClock(input.text()).equals(withoutClock(MoneyActionJudge.input(now, ref, effect).text()));
+    }
+
+
+    /** 누를 요소의 목적지와 상태다. 칸의 값과 주변 글처럼 단추가 그대로여도 달라지는 칸은 뺀다. */
+    private static Map<String, Object> target(PageRead read, String ref) {
+        Map<String, Object> target = new LinkedHashMap<>(read.element(ref).orElseGet(Map::of));
+        target.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
+        target.remove(PageRead.CLICK_KEY);
+        return target;
+    }
+
+
+    private static String withoutClock(String text) {
+        return CLOCK.matcher(text).replaceAll("");
+    }
+
+
+    /** 실행 안에서 같은 단추를 가리키는 값이다. 탭, 물음표 앞까지의 주소, 단추의 종류와 이름으로 만들고 원문은 남기지 않는다. */
+    private static String button(ScreenRead screen, String ref) {
+        Map<String, Object> element = screen.read().element(ref).orElseGet(Map::of);
+        return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("[?#]", 2)[0] + "\n" + element.get("kind") + "\n"
+            + element.get("label"));
+    }
+
+
+    private MoneyPressChecked blocked(MoneyPressAsk ask, String rule, Map<String, Object> refusal) {
+        toolSites.recordRule(ask.caller().executionId(), ask.caller().context().toolCallId(), rule);
+        return MoneyPressChecked.refused(refusal);
+    }
+
+
+    private Map<String, Object> card(McpCaller caller, String reason) {
+        return purchase.attended(caller)
+            ? refused("purchase_approval_required", BrowserToolText.MONEY_CARD_MESSAGE, BrowserToolText.MONEY_CARD_NEXT, reason)
+            : refused("purchase_unattended", BrowserToolText.MONEY_UNATTENDED_MESSAGE, BrowserToolText.MONEY_UNATTENDED_NEXT, reason);
+    }
+
+
+    private Map<String, Object> changed(McpCaller caller, boolean stop, PageDialogs dialogs) {
+        if (stop) {
+            return purchase.attended(caller) ? person("purchase_recheck_handoff", BrowserToolText.MONEY_CHANGED_PERSON_MESSAGE)
+                : refused("purchase_unattended", BrowserToolText.MONEY_UNATTENDED_MESSAGE, BrowserToolText.MONEY_UNATTENDED_NEXT);
+        }
+        return McpToolService.jsonFailure(McpBrowserActPlan.withDialogs(resources,
+            Map.of("status", "page_changed", "message", resources.text(BrowserToolText.MONEY_CHANGED_MESSAGE)), dialogs),
+            ToolFailureText.alternative("page_changed", resources.text(BrowserToolText.MONEY_CHANGED_NEXT)));
+    }
+
+
+    private Map<String, Object> person(String status, BrowserToolText message) {
+        return refused(status, message, BrowserToolText.MONEY_PERSON_NEXT);
+    }
+
+
+    private Map<String, Object> refused(String status, BrowserToolText message, BrowserToolText next) {
+        return refused(status, message, next, "");
+    }
+
+
+    private Map<String, Object> refused(String status, BrowserToolText message, BrowserToolText next, String reason) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status);
+        body.put("message", resources.text(message));
+        if (!reason.isBlank()) {
+            body.put("recheck_reason", reason);
+        }
+        return McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(next)));
+    }
+}

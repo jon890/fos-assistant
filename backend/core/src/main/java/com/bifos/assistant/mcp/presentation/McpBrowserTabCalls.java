@@ -18,6 +18,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.MoneyPress;
 import com.bifos.assistant.usage.execution.application.ToolPurposes;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -69,6 +70,10 @@ public class McpBrowserTabCalls {
     /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
     static final String HANDOFF_REASON = "handoff_reason";
     private static final Set<String> HANDOFF_REASONS = Set.of("payment", "other");
+    /** 누르기의 결과를 담은 인자다. 모양만 여기서 보고, 있어야 하는지는 {@link McpBrowserTabTools} 가 본다. */
+    static final String MONEY = "money";
+    private static final Map<String, MoneyPress.Kind> MONEY_KINDS = Map.of("none", MoneyPress.Kind.NONE, "payment", MoneyPress.Kind.PAYMENT,
+        "transfer", MoneyPress.Kind.TRANSFER);
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
@@ -210,10 +215,12 @@ public class McpBrowserTabCalls {
         JsonNode sheet = arguments.get("order");
         Optional<Optional<PaymentHandoffs.Order>> order = McpPaymentCalls.orderOf(sheet);
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
-        if (steps.isEmpty() || order.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
+        JsonNode money = arguments.get(MONEY);
+        MoneyPress press = money == null ? null : press(money).orElse(null);
+        if (steps.isEmpty() || money != null && press == null || order.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
             || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
-                + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1)) {
+                + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1) + (money == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         boolean stop = handoff != null && handoff.asBoolean();
@@ -230,13 +237,27 @@ public class McpBrowserTabCalls {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }
             return order(submission, steps.get()).map(observed -> response(id, isolated(caller)
-                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed)))
+                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed, press)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
         }
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
-            return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
+            return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get(), press));
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null)));
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop)
+            : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null), press));
+    }
+
+
+    /** 누르기의 결과다. 세 칸이 모두 정한 모양이 아니면 빈 값이고 인자 오류다. */
+    static Optional<MoneyPress> press(JsonNode raw) {
+        JsonNode effect = raw.path("effect");
+        MoneyPress.Kind kind = MONEY_KINDS.get(raw.path("kind").asString(""));
+        if (!raw.isObject() || raw.size() != 3 || kind == null || !raw.path("kind").isString() || !raw.path("purchase_button").isBoolean()
+            || !effect.isString() || effect.asString().isBlank()
+            || effect.asString().codePointCount(0, effect.asString().length()) > McpBrowserTabTools.MAX_EFFECT) {
+            return Optional.empty();
+        }
+        return Optional.of(new MoneyPress(kind, raw.path("purchase_button").booleanValue(), effect.asString()));
     }
 
 

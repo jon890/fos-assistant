@@ -27,12 +27,36 @@ public final class McpBrowserRetries {
         private final Map<RetryKey, Integer> offered = new LinkedHashMap<>();
         private final Map<String, Map<String, Object>> stoppedServices = new LinkedHashMap<>();
         private final Map<String, Map<String, Object>> refusedAddresses = new LinkedHashMap<>();
+        private final Map<String, Integer> purchaseChecks = new LinkedHashMap<>();
         private String failedNavigation;
         private Map<String, Object> browserStopped;
         private long retryAt;
     }
 
     private record RetryKey(String reason, String serviceId) {
+    }
+
+
+    /** 구매 단추를 확인하다 그 까닭으로 막은 횟수다. 실행 번호가 없으면 세지 못하므로 상한을 넘은 것으로 본다. */
+    int purchaseChecks(McpCaller caller, String key) {
+        if (caller.executionId() == null) {
+            return Integer.MAX_VALUE;
+        }
+        synchronized (budgets) {
+            RetryBudget budget = budgets.get(caller.executionId());
+            return budget == null ? 0 : budget.purchaseChecks.getOrDefault(key, 0);
+        }
+    }
+
+
+    /** 구매 단추를 막은 횟수를 하나 올리고 그 값을 준다. */
+    int countPurchaseCheck(McpCaller caller, String key) {
+        if (caller.executionId() == null) {
+            return Integer.MAX_VALUE;
+        }
+        synchronized (budgets) {
+            return budgets.computeIfAbsent(caller.executionId(), ignored -> new RetryBudget()).purchaseChecks.merge(key, 1, Integer::sum);
+        }
     }
 
 
