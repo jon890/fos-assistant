@@ -64,6 +64,13 @@ public @interface ToolField {
     boolean uniqueItems() default false;
 
 
+    /**
+     * 주지 않았을 때 쓸 값이다. JSON 으로 적고 스키마의 {@code default} 에도 나온다. {@code @Nullable} 이 아닌 칸을 필수가 아니게 만든다. {@code null} 을 주면 인자
+     * 오류다. 비우면 기본값이 없다.
+     */
+    String defaults() default "";
+
+
     /** 스키마에 알리지 않고 받기만 할까. 옛 도구 정의를 기억하는 모델이 보내도 인자 오류로 보지 않을 옛 칸에 쓴다. 필수가 아닌 칸에만 쓴다. */
     boolean hidden() default false;
 

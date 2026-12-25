@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class KnowledgeSeedCheck implements CheckKind {
 
-    static final String OPENING = "개인 지식 처음 채우기를 시작한다. Control Plane 지시대로 지식 문서 초안을 제안한다.";
+    static final String OPENING = "개인 지식 처음 채우기를 시작한다. Control Plane 지시대로 지식 문서를 남긴다.";
     /** 입력에 넣는 열린 할 일 제목의 최대 수다. 만든 순서로 앞에서부터 넣는다. */
     static final int FOLLOW_UPS_MAX = 30;
 
