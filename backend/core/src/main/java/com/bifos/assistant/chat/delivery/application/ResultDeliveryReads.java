@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.delivery.application;
 
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.delivery.application.dto.UnattachedDelivery;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
@@ -68,6 +69,19 @@ public class ResultDeliveryReads {
             .filter(delivery -> delivery.lastAttemptExecutionId() == null || !answered.contains(delivery.lastAttemptExecutionId()))
             .forEach(delivery -> unattached.add(new UnattachedDelivery(delivery.id(), delivery.status(), delivery.updatedAt())));
         return unattached;
+    }
+
+
+    /** 그 실행이 전한 묶음에 든 결과들이다. 다시 전달하기 전의 실패한 시도도 본다. 결과를 전하는 실행이 아니면 비어 있다. */
+    @Transactional(readOnly = true)
+    public List<DeliveryItemRef> itemsDeliveredBy(Long conversationId, Long executionId) {
+        List<ResultDelivery> last = deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, List.of(executionId));
+        List<ResultDelivery> found = !last.isEmpty() ? last
+            : deliveries.findByConversationIdAndAttemptCountGreaterThan(conversationId, 1).stream()
+                .filter(delivery -> ResultDeliveryRecorder.attemptedBy(delivery, executionId)).toList();
+        return found.stream()
+            .flatMap(delivery -> ResultDeliveryRecorder.itemsOf(delivery).stream())
+            .toList();
     }
 
 

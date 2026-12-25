@@ -214,29 +214,29 @@ class ReportTest(FoundLinksFixture):
         self.assertEqual((report["typed"], page["requested"], page["base"]), ([requested], requested, final))
         self.assertEqual(set(page["links"]), {image["url"] for image in page["images"]})
         self.assertNotIn("https://cdn.example.com/logo.jpg", page["links"])
-        self.assertNotIn("/store-hero.jpg", page["links"])
+        self.assertNotIn("https://shop.example.com/store-hero.jpg", page["links"])
         self.assertEqual(page["images"][:3], [
             {"kind": "product", "url": "https://cdn.example.com/boots/front.jpg?color=tan&size=large", "size": 0},
-            {"kind": "product", "url": "//cdn.example.com/boots/side.jpg", "size": 0},
-            {"kind": "og", "url": "/assets/all_og_store.jpg", "size": 0},
+            {"kind": "product", "url": "https://cdn.example.com/boots/side.jpg", "size": 0},
+            {"kind": "og", "url": "https://shop.example.com/assets/all_og_store.jpg", "size": 0},
         ])
         self.assertEqual(page["images"][3],
                          {"kind": "body", "url": "https://cdn.example.com/boots/large.jpg", "size": 1_080_000})
         self.assertEqual({image["url"]: image["size"] for image in page["images"] if image["kind"] == "body"}, {
             "https://cdn.example.com/boots/large.jpg": 1_080_000,
-            "/boots/retina.jpg": 240_000,
-            "/boots/preview.jpg": 120_000,
-            "/boots/responsive.jpg": 60_000,
-            "/boots/medium.jpg": 60_000,
+            "https://shop.example.com/boots/retina.jpg": 240_000,
+            "https://shop.example.com/boots/preview.jpg": 120_000,
+            "https://shop.example.com/boots/responsive.jpg": 60_000,
+            "https://shop.example.com/boots/medium.jpg": 60_000,
         })
-        self.assertNotIn("/boots/small.jpg", page["links"], "한 변이 200px 보다 작은 그림은 후보가 아니다")
+        self.assertNotIn("https://shop.example.com/boots/small.jpg", page["links"], "한 변이 200px 보다 작은 그림은 후보가 아니다")
 
     def test_product_reader_does_not_offer_badges_or_icons_as_photos(self):
         """og:image 와 상품 사진이 없는 페이지에서 배지, 아이콘, 작은 그림을 본문 사진 후보로 알리지 않는다."""
         product_page = sys.modules[self.plugin.__name__ + ".product_page"]
         html = (Path(__file__).parent / "fixtures" / "product-page-badge.html").read_text(encoding="utf-8")
 
-        self.assertEqual(product_page.photos(html), [])
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/boots"), [])
 
     def test_product_reader_keeps_large_product_photo_next_to_badge(self):
         """배지와 큰 상품 사진이 함께 있으면 상품 사진만 후보로 남고, 크기를 모르는 사진은 0으로 남는다."""
@@ -246,7 +246,7 @@ class ReportTest(FoundLinksFixture):
                  '<img alt="Classic Short Boot side" src="https://cdn.example.com/p/classic-short-side.jpg">'
                  '<img srcset="https://cdn.example.com/p/classic-short-back.jpg 900w">')
 
-        self.assertEqual(product_page.photos(html), [
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/boots"), [
             {"kind": "body", "url": "https://cdn.example.com/p/classic-short-back.jpg", "size": 810_000},
             {"kind": "body", "url": "https://cdn.example.com/p/classic-short.jpg", "size": 640_000},
             {"kind": "body", "url": "https://cdn.example.com/p/classic-short-side.jpg", "size": 0},
@@ -259,10 +259,44 @@ class ReportTest(FoundLinksFixture):
                 '<img src="http://[broken/badge.png">'
                 '<img width="800" height="800" alt="Embroidered Logo T-Shirt" src="https://cdn.example.com/p/shirt.jpg">')
 
-        self.assertEqual(product_page.photos(html), [
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/boots"), [
             {"kind": "og", "url": "https://cdn.example.com/p/shirt-og.jpg", "size": 0},
             {"kind": "body", "url": "https://cdn.example.com/p/shirt.jpg", "size": 640_000},
         ])
+
+    def test_product_reader_gives_photo_addresses_usable_as_is(self):
+        """사진 주소는 모두 https 전체 주소로 주고, 같은 사진은 한 번만 주며, https 로 받을 수 없는 주소는 뺀다."""
+        product_page = sys.modules[self.plugin.__name__ + ".product_page"]
+        html = ('<meta property="og:image" content="http://cdn.example.com/p/og.jpg">'
+                '<img width="800" height="800" src="//cdn.example.com/p/a.jpg">'
+                '<img width="700" height="700" src="../p/b.jpg?w=700&amp;h=700">'
+                '<img width="600" height="600" src="/p/c.jpg">'
+                '<img width="500" height="500" src="https://shop.example.com/p/c.jpg">'
+                '<img width="900" height="900" src="http://[broken/d.jpg">'
+                '<img width="900" height="900" src="blob:https://shop.example.com/e">'
+                '<img width="900" height="900" src="https://user:pw@shop.example.com/f.jpg">')
+
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/mouse"), [
+            {"kind": "og", "url": "https://cdn.example.com/p/og.jpg", "size": 0},
+            {"kind": "body", "url": "https://cdn.example.com/p/a.jpg", "size": 640_000},
+            {"kind": "body", "url": "https://shop.example.com/p/b.jpg?w=700&h=700", "size": 490_000},
+            {"kind": "body", "url": "https://shop.example.com/p/c.jpg", "size": 360_000},
+        ])
+
+        # 페이지가 기준 주소를 따로 정하면 그 주소로 푼다. 그림 뒤에 있어도 같고, 첫 기준 주소만 쓴다.
+        page = "https://shop.example.com/goods/1"
+        image = '<img width="800" height="800" src="p/a.jpg">'
+        for base, expected in (
+            ('<base href="https://cdn.example.com/">', "https://cdn.example.com/p/a.jpg"),
+            ('<base href="http://cdn.example.com/">', "https://cdn.example.com/p/a.jpg"),
+            ('<base href="/static/">', "https://shop.example.com/static/p/a.jpg"),
+            ('<base target="_blank"><base href="/one/"><base href="/two/">', "https://shop.example.com/one/p/a.jpg"),
+            ('<base href="http://[broken/">', "https://shop.example.com/goods/p/a.jpg"),
+            ('<base href="data:text/plain,x">', "https://shop.example.com/goods/p/a.jpg"),
+        ):
+            for html in (base + image, image + base):
+                with self.subTest(html=html):
+                    self.assertEqual([found["url"] for found in product_page.photos(html, page)], [expected])
 
     def test_product_reader_does_not_report_failed_page(self):
         """읽기 서비스가 상품 페이지를 읽지 못하면 후보를 남기지 않는다."""
@@ -271,7 +305,8 @@ class ReportTest(FoundLinksFixture):
         failure = product_page.ReadFailure("origin_status", "상품 페이지가 정상으로 답하지 않았다(상태 403)")
         with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=failure):
             result = asyncio.run(product_page.handle(args))
-        self.assertIn("다른 판매처나 사진 주소", result)
+        self.assertIn("그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고", result)
+        self.assertIn("결과 카드의 사진이면 더 찾지 않고 image 없이 답한다", result)
         # fos-ctx 가 쓴 실패 글은 감싸지 않는다. 감싸면 뒤에 도는 post_tool_call 이 JSON 으로 읽지 못한다.
         self.assertIsNone(self.result("product_page_read", result, args=args))
         self.assertEqual(self.requests, [])
@@ -284,7 +319,7 @@ class ReportTest(FoundLinksFixture):
         product_page = sys.modules[self.plugin.__name__ + ".product_page"]
         args = {"url": "https://shop.example.com/boots"}
 
-        invalid = json.loads(asyncio.run(product_page.handle({"url": "http://shop.example.com/boots"})))
+        invalid = json.loads(asyncio.run(product_page.handle({"url": "ftp://shop.example.com/boots"})))
         self.assertEqual(invalid["error_type"], "product_page_invalid_url")
         self.assertIn("다음 방법: 검색 결과에 나온 상품 페이지의 전체 주소를 넣는다", invalid["error"])
 
@@ -292,7 +327,9 @@ class ReportTest(FoundLinksFixture):
             crashed = json.loads(asyncio.run(product_page.handle(args)))
         self.assertEqual(crashed["error_type"], "product_page_exception:ModuleNotFoundError")
         self.assertNotIn("plugins.web", crashed["error"], "예외 글은 싣지 않고 종류만 쓴다")
-        self.assertTrue(crashed["error"].endswith("다음 방법: 검색 결과의 다른 판매처나 사진 주소를 쓴다"))
+        self.assertTrue(crashed["error"].endswith(
+            "다음 방법: 그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고, "
+            "결과 카드의 사진이면 더 찾지 않고 image 없이 답한다"))
         long_name = type("A" * 60, (Exception,), {})
         with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=long_name()):
             cut = json.loads(asyncio.run(product_page.handle(args)))

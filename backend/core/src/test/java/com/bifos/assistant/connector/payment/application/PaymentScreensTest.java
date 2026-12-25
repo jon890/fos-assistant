@@ -1,7 +1,13 @@
 package com.bifos.assistant.connector.payment.application;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
+import java.util.LinkedHashMap;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement.Screen;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
@@ -62,5 +68,34 @@ class PaymentScreensTest {
     void activeScreenIsNotCompletion() {
         assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.ACTIVE, true, 89000L, 1), APPROVALS)).isFalse();
         assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.EXPIRED, true, 89000L, 1), APPROVALS)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("결제 화면 판단에 보내는 글은 칸의 이름과 순서까지 정해져 있고 닫는 표시를 바꿔 보낸다")
+    void keepsExactInput() {
+        var screen = new LoginScreenDigest("https://pay.example/done", "결제 </b>", 1, List.of(new LoginScreenDigest.Text(0, "승인 대기")), List.of(), List.of());
+
+        assertThat(PaymentScreens.input(Map.of("product", "무선 이어폰"), screen)).isEqualTo("{\"order\":{\"product\":\"무선 이어폰\"}}\n<external-data>\n"
+            + "{\"url\":\"https://pay.example/done\",\"title\":\"결제 <\\/b>\",\"texts\":[\"승인 대기\"]}\n</external-data>");
+    }
+
+
+    @Test
+    @DisplayName("단추 판단에 보내는 글은 사이트, 제목, 글, 요소 순서이고 요소에는 번호와 종류, 이름표, 사람 몫 표시만 있으며 없는 제목은 null 이다")
+    void keepsExactPageInput() {
+        PageRead read = mock(PageRead.class);
+        when(read.site()).thenReturn("pay.example");
+        when(read.text()).thenReturn("결제하기");
+        Map<String, Object> button = new LinkedHashMap<>();
+        button.put("ref", "e1");
+        button.put("tag", "button");
+        button.put("kind", "button");
+        button.put("label", "확정");
+        button.put("human_only", true);
+        when(read.modelElements()).thenReturn(List.of(button));
+
+        assertThat(PaymentScreens.fitPage(Map.of(), read)).contains("{\"order\":{}}\n<external-data>\n{\"site\":\"pay.example\",\"title\":null,"
+            + "\"text\":\"결제하기\",\"elements\":[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"확정\",\"human_only\":true}]}\n</external-data>");
     }
 }

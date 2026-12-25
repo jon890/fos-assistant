@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
@@ -132,7 +133,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         origin = executions.save(AgentExecution.builder().userId(owner.id()).conversationId(conversation.id()).agentId(agent.id())
             .profileName(profile).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW).build());
         var declaration = new ConnectorSnapshotDeclaration("content-snapshot-v1", "compile_snapshot", "start_snapshot", "status_snapshot",
-            Map.of("compile", true, "start", false, "status", false));
+            new ConnectorSnapshotCapabilities(true, false, false));
         when(catalog.readCatalog()).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return List.of(new ConnectorManifest("snapshot-test", "검사", "", List.of(), "verify", "snapshot-test",
@@ -399,7 +400,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         when(catalog.readCatalog()).thenReturn(List.of(new ConnectorManifest("snapshot-test", "검사", "", List.of(), "verify", "snapshot-test",
             1, List.of(), List.of(), null, false, false, null, null, null,
             new ConnectorSnapshotDeclaration("content-snapshot-v1", "compile_changed", "start_snapshot", "status_snapshot",
-                Map.of("compile", true, "start", false, "status", false)))));
+                new ConnectorSnapshotCapabilities(true, false, false)))));
         var field = cache.getClass().getDeclaredField("readAt");
         field.setAccessible(true);
         field.set(cache, null);

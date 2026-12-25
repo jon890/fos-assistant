@@ -206,4 +206,13 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
             order by e.id
             """, nativeQuery = true)
     List<Long> findReceivedWorkRunIds(@Param("receiverId") Long receiverId);
+
+
+    /** 그 시각에 돌던 하위 작업 자신의 실행이 성공으로 끝났는가. 그 시각 앞에 마지막으로 시작한 그 session 의 실행을 본다. */
+    @Query(value = """
+            select count(*) from agent_execution e
+            where e.status = 'SUCCEEDED' and e.id = (select max(o.id) from agent_execution o
+                where o.subtask_id = :subtaskId and o.hermes_session_id = :sessionId and o.started_at <= :at)
+            """, nativeQuery = true)
+    long countSucceededOwnAt(@Param("subtaskId") Long subtaskId, @Param("sessionId") String sessionId, @Param("at") Instant at);
 }

@@ -67,4 +67,19 @@ class MemoryProfileHoldTest {
             .isEqualTo(MemoryProfileHold.unsplitAt(2));
         assertThatThrownBy(() -> MemoryProfileHoldCodec.decode("{\"version\":9,\"revision\":1}")).isInstanceOf(IllegalStateException.class);
     }
+
+
+    @Test
+    @DisplayName("가림의 저장 글은 나눈 가림과 나누지 못한 가림의 칸이 다르고 빈 칸을 더하지 않는다")
+    void keepsStoredHoldText() {
+        List<MemoryProfileHold.Segment> segments = List.of(new MemoryProfileHold.Segment("name", "지수"), new MemoryProfileHold.Segment(null, "나머지"));
+
+        assertThat(MemoryProfileHoldCodec.encode(new MemoryProfileHold(3, segments, "제목", null, List.of(), false))).isEqualTo(
+            "{\"version\":1,\"revision\":3,\"segments\":[{\"field\":\"name\",\"text\":\"지수\"},{\"field\":null,\"text\":\"나머지\"}],\"title\":\"제목\"}");
+        assertThat(MemoryProfileHoldCodec.encode(new MemoryProfileHold(3, segments.subList(0, 1), null, "요약", List.of("work"), false))).isEqualTo(
+            "{\"version\":1,\"revision\":3,\"segments\":[{\"field\":\"name\",\"text\":\"지수\"}],\"title\":null,\"summary\":\"요약\",\"resolved\":[\"work\"]}");
+        assertThat(MemoryProfileHoldCodec.encode(MemoryProfileHold.unsplitAt(2))).isEqualTo("{\"version\":1,\"revision\":2,\"unsplit\":true}");
+        assertThat(MemoryProfileHoldCodec.encode(new MemoryProfileHold(2, List.of(), null, null, List.of("work"), true)))
+            .isEqualTo("{\"version\":1,\"revision\":2,\"unsplit\":true,\"resolved\":[\"work\"]}");
+    }
 }
