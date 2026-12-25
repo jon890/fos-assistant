@@ -190,6 +190,20 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("목록의 최소 개수와 중복 금지가 스키마와 검사에 함께 걸리고, 숨긴 옛 칸은 스키마에 없지만 받는다")
+    void limitsListAndAcceptsHiddenField() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(ListArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["ids"],
+             "properties": {"ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 2, "uniqueItems": true}}}"""));
+
+        assertThat(ToolArguments.read(ListArguments.class, JSON.readTree("{\"ids\": [1, 2], \"old\": true}"))).isEqualTo(new ListArguments(List.of(1L, 2L), true));
+        for (String rejected : List.of("{\"ids\": []}", "{\"ids\": [1, 1]}", "{\"ids\": [1, 2, 3]}", "{\"ids\": [1], \"old\": 3}")) {
+            assertThatThrownBy(() -> ToolArguments.read(ListArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
     @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
     void refusesValuesWithoutAsGiven() {
         record Arguments(@ToolField(values = "on") String state) {
@@ -246,6 +260,9 @@ class McpToolRegistryTest {
     private record StrictArguments(@ToolField(pattern = "^[1-9]+$") String asset, UUID id,
         @ToolField(min = 1, max = 30, nulls = ToolField.Nulls.SHOWN) @Nullable Integer limit,
         @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Long page, @ToolField(schema = "sample_note") JsonNode note) {
+    }
+
+    private record ListArguments(@ToolField(minItems = 1, maxItems = 2, uniqueItems = true) List<Long> ids, @ToolField(hidden = true) @Nullable Boolean old) {
     }
 
     @ToolBody("sample_note")
