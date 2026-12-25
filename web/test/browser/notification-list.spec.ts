@@ -126,6 +126,10 @@ test("알림 화면은 최근 것부터 보이고 밤마다 밤사이로 묶으�
   await expect(nights.nth(0).getByTestId("notification-item")).toHaveCount(2);
   await expect(nights.nth(1).getByTestId("notification-item")).toHaveCount(1);
   await expect(rows.filter({ hasText: "읽지 않음" })).toHaveCount(3);
+  // 제목 뒤에 본문이 같은 줄로 이어진다.
+  await expect(rows.nth(0)).toContainText(
+    "승인을 기다리는 요청이 있어요 「메모 쓰기」",
+  );
 
   await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
   await expect(rows.nth(0).getByRole("link")).toHaveAttribute(
@@ -217,7 +221,7 @@ test("더 보기는 다음 쪽을 뒤에 잇고 같은 밤이면 한 묶음에 �
   await expect(page.getByTestId("notification-item")).toHaveCount(3);
   await page.getByRole("button", { name: "더 보기" }).click();
   await expect(page.getByTestId("notification-item")).toHaveCount(6);
-  await expect(page.getByTestId("notification-night")).toHaveCount(2);
+  await expect(page.getByTestId("notification-quiet")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "더 보기" })).toHaveCount(0);
 });
 
@@ -291,4 +295,70 @@ test("이름 옆 종 단추는 읽지 않은 수를 보이고 알림 화면을 �
   await bell.click();
   await expect(page).toHaveURL(/\/notifications$/);
   await expect(page.getByTestId("notification-item")).toHaveCount(6);
+});
+
+test("낮에 정한 조용한 시간에 온 묶음은 조용한 시간이라고 적고 밤사이 묶음과 섞지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrow(page, testInfo);
+  await serve(page, [
+    item(1, "2026-12-24T05:30:00Z", QUIET),
+    item(2, "2026-12-24T04:10:00Z", QUIET),
+    // 같은 날 새벽이다.
+    item(3, "2026-12-23T18:00:00Z", QUIET),
+  ]);
+  await openScreen(page, "/notifications");
+  const day = page.getByRole("region", { name: "조용한 시간" });
+  const night = page.getByRole("region", { name: "밤사이" });
+  await expect(day.getByTestId("notification-item")).toHaveCount(2);
+  await expect(night.getByTestId("notification-item")).toHaveCount(1);
+  await expect(day).not.toContainText("밤사이");
+  await shoot(page, testInfo, "quiet-day");
+});
+
+test("100줄을 넘게 편 뒤 새 알림이 와 다시 읽어도 편 줄과 보던 자리가 그대로다", async ({
+  page,
+}) => {
+  let rows = Array.from({ length: 150 }, (_, index) =>
+    item(
+      index + 1,
+      new Date(Date.UTC(2026, 11, 24) - index * 60_000).toISOString(),
+    ),
+  );
+  // 서버처럼 한 번에 100줄까지만 주고, 커서 줄의 다음부터 잇는다.
+  await page.route("**/api/notifications?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const cursor = query.get("cursor");
+    const from = cursor ? rows.findIndex((row) => row.id === cursor) + 1 : 0;
+    const to = from + Math.min(100, Number(query.get("limit")));
+    return route.fulfill({
+      json: {
+        items: rows.slice(from, to),
+        nextCursor: to < rows.length ? rows[to - 1].id : null,
+        unreadCount: 0,
+      },
+    });
+  });
+  await openScreen(page, "/notifications");
+  const shown = page.getByTestId("notification-item");
+  for (const count of [30, 60, 90, 120]) {
+    await expect(shown).toHaveCount(count);
+    if (count < 120)
+      await page.getByRole("button", { name: "더 보기" }).click();
+  }
+  const last = shown.filter({ hasText: /알림 119(?!\d)/ });
+  await last.scrollIntoViewIfNeeded();
+
+  rows = [
+    item(999, "2026-12-24T01:00:00Z", { title: "새로 온 알림" }),
+    ...rows,
+  ];
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("notifications-changed")),
+  );
+  await expect(shown.first()).toContainText("새로 온 알림");
+  await expect(shown).toHaveCount(120);
+  await expect(last).toBeInViewport();
+  await page.getByRole("button", { name: "더 보기" }).click();
+  await expect(shown).toHaveCount(150);
 });

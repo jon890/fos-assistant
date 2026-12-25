@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { groupNotifications } from "./notification-groups";
+import { groupNotifications } from "@/lib/notification-groups";
 import {
   NOTIFICATIONS_CHANGED_EVENT,
   useUnreadNotifications,
@@ -40,7 +40,35 @@ async function readPage(
   }
 }
 
-/** 지난 알림을 최근 것부터 보인다. 조용한 시간에 온 것은 「밤사이」 로 묶는다. */
+/**
+ * 처음부터 `count` 줄을 읽는다. 서버의 상한을 넘으면 다음 쪽을 이어 읽는다. `current` 가 거짓이 되면 더 읽지 않는다. 한 쪽이라도 읽지 못하면
+ * 화면에 보일 문장을 돌려준다.
+ */
+async function readFirst(
+  count: number,
+  current: () => boolean,
+): Promise<NotificationPage | string> {
+  let read = await readPage(null, Math.min(MAX_PAGE_SIZE, count));
+  while (
+    typeof read !== "string" &&
+    read.nextCursor !== null &&
+    read.items.length < count &&
+    current()
+  ) {
+    const items = read.items;
+    const next = await readPage(
+      read.nextCursor,
+      Math.min(MAX_PAGE_SIZE, count - items.length),
+    );
+    read =
+      typeof next === "string"
+        ? next
+        : { ...next, items: [...items, ...next.items] };
+  }
+  return read;
+}
+
+/** 지난 알림을 최근 것부터 보인다. 조용한 시간에 온 것은 「밤사이」 나 「조용한 시간」 으로 묶는다. */
 export function NotificationList({
   markAllRead,
 }: {
@@ -73,9 +101,9 @@ export function NotificationList({
     const mine = ++ticket.current;
     setReloading(true);
     setLoadingMore(false);
-    const result = await readPage(
-      null,
-      Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown.current)),
+    const result = await readFirst(
+      Math.max(PAGE_SIZE, shown.current),
+      () => mine === ticket.current,
     );
     if (mine !== ticket.current) return;
     setReloading(false);
@@ -157,15 +185,15 @@ export function NotificationList({
       ) : (
         <div className="flex flex-col gap-4">
           {groupNotifications(page.items).map((group) =>
-            group.night ? (
+            group.name ? (
               <section
                 key={group.items[0].id}
-                aria-label="밤사이"
-                data-testid="notification-night"
+                aria-label={group.name}
+                data-testid="notification-quiet"
                 className="rounded-md bg-muted pt-3 pb-1"
               >
                 <h2 className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
-                  밤사이
+                  {group.name}
                 </h2>
                 <Rows items={group.items} />
               </section>
