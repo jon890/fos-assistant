@@ -11,6 +11,7 @@ import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 규칙이 고른 문서 하나를 보관하고 보관 사건을 남긴다. 문서마다 트랜잭션을 나눠 한 문서의 실패가 그날의 다른 보관을 되돌리지 않게 한다.
@@ -21,6 +22,8 @@ class MemoryMaintenanceApplier {
 
     /** 규칙 보관 버전의 바뀐 까닭의 앞부분이다. 하루 정리의 {@code organize:} 와 겹치지 않아 그 알림의 "정리" 로 세지 않는다. */
     static final String REASON_PREFIX = "maintenance:";
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final MemoryRepository memories;
     private final MemoryArchiving archiving;
@@ -48,7 +51,7 @@ class MemoryMaintenanceApplier {
             locked.id(),
             proposal.action(),
             before,
-            MaintenanceDetail.applied(MemoryMaintenanceRules.RULE_VERSION, proposal.evidence()),
+            MaintenanceDetail.applied(MemoryMaintenanceRules.RULE_VERSION, JSON.valueToTree(proposal.evidence())),
             now);
         return true;
     }

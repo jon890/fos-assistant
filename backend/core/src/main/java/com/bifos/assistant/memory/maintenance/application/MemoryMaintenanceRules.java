@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.maintenance.application;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.maintenance.application.dto.MaintenanceEvidence;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +37,7 @@ final class MemoryMaintenanceRules {
 
 
     /** 규칙이 고른 후보 하나다. 근거는 그때의 신호 값이다. */
-    record Proposal(Memory memory, String action, Map<String, Object> evidence) {
+    record Proposal(Memory memory, String action, MaintenanceEvidence evidence) {
     }
 
 
@@ -59,10 +60,7 @@ final class MemoryMaintenanceRules {
                 || !memory.createdAt().isBefore(createdBefore)) {
                 continue;
             }
-            Map<String, Object> evidence = new LinkedHashMap<>();
-            evidence.put("idleDays", idleDays);
-            evidence.put("unwantedMarks", marks);
-            evidence.put("retrieval", memory.retrieval().name());
+            MaintenanceEvidence evidence = new MaintenanceEvidence.Unused(idleDays, marks, memory.retrieval());
             proposals.add(new Proposal(memory, ARCHIVE, evidence));
         }
         return proposals;
@@ -94,9 +92,7 @@ final class MemoryMaintenanceRules {
                 .toList();
             Memory keep = ordered.get(0);
             for (Memory duplicate : ordered.subList(1, ordered.size())) {
-                Map<String, Object> evidence = new LinkedHashMap<>();
-                evidence.put("keepMemoryId", keep.id());
-                evidence.put("sameCount", ordered.size());
+                MaintenanceEvidence evidence = new MaintenanceEvidence.SameText(keep.id(), ordered.size());
                 proposals.add(new Proposal(duplicate, DEDUP, evidence));
             }
         }

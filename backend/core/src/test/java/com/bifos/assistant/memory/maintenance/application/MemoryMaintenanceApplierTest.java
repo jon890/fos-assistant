@@ -11,6 +11,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
+import com.bifos.assistant.feedback.domain.MaintenanceDetail;
+import com.bifos.assistant.feedback.domain.MaintenanceDetailConverter;
+import com.bifos.assistant.memory.maintenance.application.dto.MaintenanceEvidence;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -19,16 +22,18 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 규칙 보관 하나를 잠가 다시 보는 판정을 대역으로 확인한다(rule-68). */
 class MemoryMaintenanceApplierTest {
 
     private static final Instant NOW = Instant.parse("2026-12-08T00:05:00Z");
+
+    private static final MaintenanceEvidence EVIDENCE = new MaintenanceEvidence.Unused(90, 1, MemoryRetrieval.SEARCH);
 
     private final MemoryRepository memories = mock(MemoryRepository.class);
     private final MemoryArchiving archiving = mock(MemoryArchiving.class);
@@ -43,7 +48,7 @@ class MemoryMaintenanceApplierTest {
         Memory locked = memory(2);
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(locked));
 
-        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, Map.of()), NOW);
+        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, EVIDENCE), NOW);
 
         assertThat(applied).isFalse();
         verify(archiving, never()).archiveByRule(any(), anyString());
@@ -59,10 +64,29 @@ class MemoryMaintenanceApplierTest {
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(locked));
         when(archiving.archiveByRule(locked, "maintenance:archive")).thenReturn(true);
 
-        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, Map.of()), NOW);
+        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, EVIDENCE), NOW);
 
         assertThat(applied).isTrue();
-        verify(events).applied(any(), any(), anyString(), eq(1), any(), any());
+        ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
+        verify(events).applied(any(), any(), anyString(), eq(1), detail.capture(), any());
+        assertThat(new MaintenanceDetailConverter().convertToDatabaseColumn(detail.getValue())).as("저장하는 근거의 칸과 순서").isEqualTo(
+            "{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"idleDays\":90,\"unwantedMarks\":1,\"retrieval\":\"SEARCH\"}}");
+    }
+
+
+    @Test
+    @DisplayName("같은 글의 근거는 남긴 문서 번호와 같은 글의 수를 이 순서로 저장한다")
+    void savesSameTextEvidence() {
+        Memory seen = memory(1);
+        when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(memory(1)));
+        when(archiving.archiveByRule(any(), anyString())).thenReturn(true);
+
+        applier.apply(new Proposal(seen, MemoryMaintenanceRules.DEDUP, new MaintenanceEvidence.SameText(3L, 2)), NOW);
+
+        ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
+        verify(events).applied(any(), any(), anyString(), eq(1), detail.capture(), any());
+        assertThat(new MaintenanceDetailConverter().convertToDatabaseColumn(detail.getValue()))
+            .isEqualTo("{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"keepMemoryId\":3,\"sameCount\":2}}");
     }
 
 
