@@ -358,6 +358,15 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 연결 확인과 관리자 반영 완료는 MCP probe 가 낸 도구 가운데 `schema: 2` manifest 의 `tools` 에 없는 것을 세어 연결에 적고 연결 상태와 관리자 목록에 낸다.
 선언하지 않은 도구가 있어도 바인딩은 `READY` 가 된다. 그 도구의 호출만 거절된다. `schema: 1` 과 `schema: 3` 은 세지 않는다. 두 schema 의 선언 없는 도구는 거절되지 않고 승인 줄이 된다. `default_tool_policy: ask` 인 `schema: 2` 도 세지 않는다.
 
+#### 거절한 이유 모아 보기
+
+관리자 품질 화면 맨 아래 "서버가 막은 플러그인 도구" 칸이 `GET /api/v1/admin/quality/tool-denials` 로 최근 30일의 거절을 이유로 묶어 많은 것부터 보인다. 이유마다 플러그인, 도구 이름, 막은 횟수가 있다.
+
+- 이미 남긴 `connector_action` 의 `deny_reason` 을 읽을 때마다 센다(`ConnectorDenials`). 새로 저장하는 것은 없다. 줄을 남기지 않고 막은 호출은 들지 않는다
+- 모든 그룹을 합치고 평가 전용 사용자의 호출은 뺀다. 사용자, 그룹, 대화, 도구 인자, 메시지는 응답에 없다
+- 원래 도구 이름을 확인하지 못한 호출은 Hermes 등록 이름으로 센다
+- 이유의 쉬운 말은 `web/packages/admin/src/lib/quality-api.ts` 가 갖는다. 화면이 모르는 이유는 코드를 함께 적어 보인다. `ActionDenyReason` 에 값을 더하면 계약의 `ToolDenialReason` 과 이 글도 더한다
+
 ### 사용자별 호출 제한
 
 선택지 조회, 등록, 연결 확인은 MCP 서버를 자식 프로세스로 띄운다.
