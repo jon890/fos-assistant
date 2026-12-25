@@ -626,7 +626,7 @@ class LoginJudgingTest {
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/link", "연결", 5, List.of(),
             List.of(new LoginScreenDigest.Element(2, "button", "", "", "me@example.com 계정으로 로그인")), List.of())));
         LoginEntry entry = entry(true);
-        entry.username = "me@example.com".getBytes(StandardCharsets.UTF_8);
+        entry.current = JudgeDoubles.sent("example.com", "login.example.com", "me@example.com", null, Instant.EPOCH);
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}]}").card(entry, "T1",
             form(), true);
@@ -891,7 +891,7 @@ class LoginJudgingTest {
     /** 제출한 뒤 아이디를 쥔 진행 기록이다. */
     private static LoginEntry heldEntry() {
         LoginEntry entry = entry(true);
-        entry.hold(new LoginValues(Map.of("username", "fos-held-user".getBytes(StandardCharsets.UTF_8))), entry.site);
+        entry.hold(new LoginValues(Map.of("username", "fos-held-user".getBytes(StandardCharsets.UTF_8))), entry.site, Instant.EPOCH);
         return entry;
     }
 

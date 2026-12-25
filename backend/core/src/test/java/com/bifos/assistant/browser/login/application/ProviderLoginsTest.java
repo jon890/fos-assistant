@@ -13,7 +13,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
@@ -81,7 +80,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.JsonNode;
@@ -1186,6 +1184,63 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("간편 로그인을 고른 뒤 원래 사이트의 아이디와 비밀번호로 마치면, 그 사이트 줄에는 확인된 값과 사이트 자체 아이디 방식이 남고 간편 로그인 방식을 기록하지 않는다")
+    void siteCredentialsAfterProviderRecordSiteMethod() {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
+        onFormSubmit = this::loginTabReturns;
+        Instant before = Instant.now();
+
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "site-user", "password", "site-secret"))).step()).isEqualTo(LoginStep.DONE);
+
+        assertThat(stored.password("example.com")).isEqualTo("site-secret");
+        assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.READY);
+        assertThat(stored.row("example.com").savedAt()).isAfterOrEqualTo(before);
+        assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.SITE);
+        assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
+        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("거부된 사이트 값을 쥔 채 간편 로그인으로 끝나면, 사람이 골랐든 웹이 기억한 방식을 저절로 눌렀든 값은 확인 안 됨으로 남고 방식은 간편 로그인이다")
+    void unfinishedValuesKeepProviderMethod(boolean pressedByWeb) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        LoginMethod.Option momo = new LoginMethod.Option("모모", LABEL, "momo-id.net");
+        stored.real.rememberProvider(OWNER, "example.com", "www.shop.example.com",
+            LoginMethod.provider(momo.label(), momo.name(), momo.site(), List.of(momo)).confirmedByUser());
+        popupReturnedToSite();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        if (pressedByWeb) {
+            ProviderStage chosen = entry.provider;
+            entry.provider = new ProviderStage(momo, chosen.options, chosen.pressOrigin, false);
+            entry.provider.account = chosen.account;
+            entry.provider.accountSite = chosen.accountSite;
+            entry.provider.returned = chosen.returned;
+            entry.provider.current = chosen.current;
+        }
+        entry.noteValueSaving("www.shop.example.com", LoginJudgment.notLogin().withValueSaving(ValueSaving.ALLOWED));
+        entry.keepUnfinished(JudgeDoubles.sent("example.com", "www.shop.example.com", USER, SECRET, Instant.now()));
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+
+        assertThat(stored.password("example.com")).isEqualTo(SECRET);
+        assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+        assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.PROVIDER);
+    }
+
+
+    @Test
     @DisplayName("사이트에서 비밀번호만 남으면 제공자 아이디를 원래 사이트 값에 섞지 않는다")
     void sitePasswordOnlyDoesNotReuseProviderUsername() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
@@ -2281,7 +2336,7 @@ class ProviderLoginsTest {
         logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
         assertThat(typed).isEmpty();
         assertThat(savedSites).isEmpty();
-        assertThat(entry.password).isNull();
+        assertThat(entry.current).isNull();
     }
 
 
@@ -2344,36 +2399,15 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("사이트 자체 로그인이 거부된 뒤 간편 로그인으로 끝나면 거부된 값을 먼저 확인 안 됨으로 저장하고 방식을 나중에 기록해, 간편 로그인 방식이 남는다")
-    void recordsMethodAfterUnfinishedValues() {
-        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(true);
-        popupReturnedToSite();
-        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
-        entry.noteValueSaving("www.shop.example.com", LoginJudgment.notLogin().withValueSaving(ValueSaving.ALLOWED));
-        entry.keepUnfinished("example.com", "www.shop.example.com", USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8),
-            judgeClock.instant());
-
-        closePopup(POPUP);
-        loginTabReturns();
-        assertThat(card().step()).isEqualTo(LoginStep.DONE);
-
-        InOrder order = inOrder(saved);
-        order.verify(saved).saveUnfinished(eq(OWNER), eq("example.com"), eq("www.shop.example.com"), any(), any());
-        order.verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
-    }
-
-
-    @Test
     @DisplayName("기존 계정의 비밀번호만 거부돼도 먼저 제출한 제공자 후보는 원래 만료 시각까지 남는다")
     void rejectionKeepsProviderCandidate() {
         popupReturnedToSite();
         LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
-        Instant received = entry.valuesAt;
-        cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
-        entry.usePassword("wrong".getBytes(StandardCharsets.UTF_8));
+        Instant received = entry.provider.row("momo-id.net").login.at();
+        entry.submitted(JudgeDoubles.sent(entry.workingSite(), entry.working().loginHost(), null, "wrong", received.plusSeconds(60)));
         cards.keepRejected(entry);
-        assertThat(entry.password).isNull();
-        assertThat(entry.valuesAt).isEqualTo(received).isNotNull();
+        assertThat(entry.current).isNull();
+        assertThat(entry.provider.row("momo-id.net").login.at()).isEqualTo(received);
         assertThat(savedSites).isEmpty();
         cards.save(entry);
         assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
@@ -2394,7 +2428,7 @@ class ProviderLoginsTest {
         assertThat(ProviderSteps.seen(entry, LOGIN_TAB, result)).isTrue();
         verify(watcher).watch(eq(browser(OWNER)), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
         captured.accept(values("username", USER, "password", SECRET));
-        assertThat(entry.captured.get().site()).isEqualTo("example.com");
+        assertThat(entry.captured.get().login().site()).isEqualTo("example.com");
         entry.wipe();
     }
 

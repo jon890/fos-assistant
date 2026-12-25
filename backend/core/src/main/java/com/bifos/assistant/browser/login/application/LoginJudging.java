@@ -651,16 +651,8 @@ public class LoginJudging {
     static List<String> held(LoginEntry entry) {
         List<String> held = new ArrayList<>();
         List<byte[]> values = new ArrayList<>(entry.oneTime);
-        values.add(entry.username);
-        values.add(entry.password);
-        if (entry.provider != null) {
-            entry.provider.rows().stream().filter(row -> row.values != null).forEach(row -> {
-                values.add(row.values.username());
-                values.add(row.values.password());
-            });
-        }
         values.add(entry.savedUsername);
-        values.addAll(entry.heldToMask());
+        values.addAll(entry.receivedToMask());
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
                 held.add(new String(value, StandardCharsets.UTF_8));
@@ -1153,8 +1145,13 @@ public class LoginJudging {
 
     /** 마지막으로 넣고 제출한 사이트가 그 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
     private static boolean cameBack(LoginEntry entry, List<String> fields) {
-        List<String> asked = fields.stream().filter(field -> !"captcha".equals(field)).toList();
+        List<String> asked = credentialFields(fields);
         return entry.progress.submitted().isPresent() && entry.submittedHere() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
+    }
+
+
+    private static List<String> credentialFields(List<String> fields) {
+        return fields.stream().filter(field -> !"captcha".equals(field)).toList();
     }
 
 
@@ -1182,8 +1179,8 @@ public class LoginJudging {
             fields.add("captcha");
         }
         // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어, 나중에 저장할 값을 버리지 않는다
-        if (!entry.screenUsed && entry.progress.submitted().isPresent() && (wrong || cameBack(entry, fields))) {
-            entry.rejectUnfinished();
+        if (!entry.screenUsed && entry.progress.submitted().isPresent() && (wrong || entry.returned(credentialFields(fields)))) {
+            entry.wrong();
         }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {

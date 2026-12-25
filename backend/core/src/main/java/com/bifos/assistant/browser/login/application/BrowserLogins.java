@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
@@ -23,7 +24,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
-import java.util.Arrays;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -394,7 +394,7 @@ public class BrowserLogins {
     private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
         if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.savedValuesSite == null && entry.captured.get() == null) {
             entry.dropDoubted();
-            if (entry.password == null) {
+            if (!entry.hasPassword()) {
                 return cards.screenDone(entry, new Judged(LoginStep.DONE, null, entry.progress, false), this::finish);
             }
         }
@@ -436,15 +436,11 @@ public class BrowserLogins {
                 entry.submitting = true;
                 entry.refusedReason = null;
                 entry.recordHumanActivity(clock.instant());
-                if (LoginCardMarks.CREDENTIALS.equals(pressedKind(values))) {
-                    entry.receivedAt = clock.instant();
-                }
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
                 Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, browserKey) : Optional.empty();
                 if (shown.isPresent()) {
                     entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
-                    entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
                     int before = entry.presses;
                     return refusal(entry, collapse(entry, before, pressedKind(values),
                         answered(entry, cards.firstSubmit(this, judging, entry, browserKey, stuckTab, values, shown.get()))));
@@ -490,13 +486,18 @@ public class BrowserLogins {
                 return LoginCards.reenter(entry);
             }
             // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고, 앞서 다른 화면에 낸 값의 줄과 호스트가 아니라 마친 화면의 것으로 저장한다
-            cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
-            values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
-            values.get("password").ifPresent(entry::usePassword);
+            entry.submitted(received(entry.workingSite(), entry.working().loginHost(), values, clock.instant()));
             finish(entry);
             return LoginCards.state(entry, null);
         }
-        return fillAndApply(entry, browserKey, values);
+        return fillAndApply(entry, browserKey, values, clock.instant());
+    }
+
+
+    /** 카드로 받아 그 화면에 낸 값이다. */
+    private static ReceivedLogin received(String site, String host, LoginValues values, Instant at) {
+        return ReceivedLogin.of(site, host, values.get(ReceivedLogin.USERNAME).orElse(null), values.get(ReceivedLogin.PASSWORD).orElse(null), at,
+            ReceivedLogin.State.SUBMITTED);
     }
 
 
@@ -513,27 +514,25 @@ public class BrowserLogins {
     }
 
 
-    /** 받은 값을 넣고 제출한 뒤의 판정으로 단계를 정한다. 실제로 넣고 제출한 아이디와 비밀번호만 저장 후보로 둔다. */
-    LoginCardState fillAndApply(LoginEntry entry, BrowserKey browserKey, LoginValues values) {
-        return fillAndApply(entry, browserKey, values, true);
-    }
-
-
-    /** {@link #fillAndApply(LoginEntry, BrowserKey, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
-    private LoginCardState fillAndApply(LoginEntry entry, BrowserKey browserKey, LoginValues given, boolean holdGiven) {
+    /**
+     * 사람이 낸 값을 넣고 제출한 뒤의 판정으로 단계를 정한다. 실제로 넣고 제출한 아이디와 비밀번호만 마지막에 낸 값으로 둔다.
+     *
+     * @param at 사람이 그 아이디나 비밀번호를 낸 때. 쥔 값을 다시 넣으면 처음 받은 때다
+     */
+    LoginCardState fillAndApply(LoginEntry entry, BrowserKey browserKey, LoginValues given, Instant at) {
         Optional<Joined> joined = joinCredentials(entry, given);
         LoginValues values = joined.map(found -> given.plus(found.values())).orElse(given);
-        boolean hold = holdGiven && joined.map(found -> !found.saved()).orElse(true);
         try {
-            return fillAndApplyJoined(entry, browserKey, values, hold);
+            // 저장소에서 꺼내 넣은 값은 받은 때가 없고, 저장할 값으로 쥐지 않는다
+            return fillAndApplyJoined(entry, browserKey, values, joined.isPresent() ? joined.get().at() : at);
         } finally {
             joined.ifPresent(found -> found.values().wipe());
         }
     }
 
 
-    /** 그림 글자나 답과 함께 넣을 아이디, 비밀번호다. {@code saved} 면 저장소에서 꺼낸 값이라 저장 후보로 쥐지 않는다. */
-    private record Joined(LoginValues values, boolean saved) {
+    /** 그림 글자나 답과 함께 넣을 아이디, 비밀번호다. {@code at} 은 사람이 그 값을 낸 때이고, 저장소에서 꺼낸 값이면 null 이다. */
+    private record Joined(LoginValues values, Instant at) {
     }
 
 
@@ -560,21 +559,22 @@ public class BrowserLogins {
         if (fields.isEmpty()) {
             return Optional.empty();
         }
-        Optional<LoginValues> held = entry.heldValues(fields);
+        Optional<LoginValues> held = entry.currentValues(fields);
         if (held.isPresent()) {
             log.info("login joined held values with answer site={}", entry.site);
-            return Optional.of(new Joined(held.get(), false));
+            return Optional.of(new Joined(held.get(), entry.current.at()));
         }
         if (!entry.savedFilled) {
             return Optional.empty();
         }
         Optional<LoginValues> saved = cards.savedRefill(entry, fields);
         saved.ifPresent(found -> log.info("login joined saved values with answer site={}", entry.site));
-        return saved.map(found -> new Joined(found, true));
+        return saved.map(found -> new Joined(found, null));
     }
 
 
-    private LoginCardState fillAndApplyJoined(LoginEntry entry, BrowserKey browserKey, LoginValues values, boolean hold) {
+    private LoginCardState fillAndApplyJoined(LoginEntry entry, BrowserKey browserKey, LoginValues values, Instant at) {
+        boolean hold = at != null;
         boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
         String submittedSite = entry.workingSite();
         Set<String> filledBefore = entry.lastFilled;
@@ -621,14 +621,10 @@ public class BrowserLogins {
                 });
                 entry.valuesRenewed();
             }
-            // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
+            // 실제로 칸에 넣고 제출한 값만 둔다. 앞서 낸 값이 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
             if (hold && credentials) {
-                // 앞서 쥔 후보가 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
-                cards.holdFor(entry, filledSite, filledHost);
-                values.get("username").ifPresent(value -> entry.useUsername(value, filledSite, values.get("password").isEmpty()));
-                values.get("password").ifPresent(entry::usePassword);
+                entry.submitted(received(filledSite, filledHost, values, at));
             }
-            entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
                 entry.submits++;
@@ -637,17 +633,8 @@ public class BrowserLogins {
                     ProviderStage.AccountRow row = entry.provider.row(submittedSite);
                     row.typed = true;
                     entry.provider.accountSubmits = entry.submits;
-                    if (entry.provider.account != null && (entry.username != null || entry.password != null)) {
-                        row.receive(filledHost, entry.username, entry.password, entry.newPassword);
-                        if (entry.username != null) {
-                            Arrays.fill(entry.username, (byte)0);
-                        }
-                        if (entry.password != null) {
-                            Arrays.fill(entry.password, (byte)0);
-                        }
-                        entry.username = null;
-                        entry.password = null;
-                        entry.passwordFromHeld = false;
+                    if (entry.provider.account != null) {
+                        entry.moveToAccountRow();
                     }
                 }
                 // 글 없이 돌아옴을 알아보는 데 쓴다
@@ -1091,9 +1078,9 @@ public class BrowserLogins {
                     } else if (entry.retainedAt.isBefore(cutoff)) {
                         end(key, false);
                     } else if (entry.valuesOutlived(cutoff)) {
-                        // 카드를 다시 만져 기록은 남았다. 로그인하지 못한 값은 그때까지의 답으로 저장한 뒤 지운다
-                        cards.saveClosed(entry);
-                        entry.wipe();
+                        // 카드를 다시 만져 기록은 남았다. 오래된 값만 지우고, 로그인하지 못한 값은 그때까지의 답으로 저장한 뒤 지운다
+                        cards.saveOutlived(entry, cutoff);
+                        entry.wipeOutlived(cutoff);
                     }
                 } finally {
                     entry.lock.unlock();

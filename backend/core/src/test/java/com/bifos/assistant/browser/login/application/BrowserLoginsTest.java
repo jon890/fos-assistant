@@ -1213,8 +1213,7 @@ class BrowserLoginsTest {
         entry.tab = tab;
         entry.site = "naver.com";
         entry.savedValuesSite = "naver.com";
-        entry.username = USER.getBytes(StandardCharsets.UTF_8);
-        entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
+        entry.submitted(JudgeDoubles.sent("naver.com", tab.loginHost(), USER, "fixed-pw", Instant.EPOCH));
 
         JudgeDoubles.allow(entry, "naver.com");
         cards(driver, saved).save(entry);
@@ -1231,8 +1230,7 @@ class BrowserLoginsTest {
         entry.tab = tab;
         entry.site = "naver.com";
         entry.savedValuesSite = "naver.com";
-        entry.username = USER.getBytes(StandardCharsets.UTF_8);
-        entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
+        entry.submitted(JudgeDoubles.sent("naver.com", tab.loginHost(), USER, "fixed-pw", Instant.EPOCH));
         entry.wipe();
 
         SaveOutcome outcome = cards(driver, saved).save(entry);

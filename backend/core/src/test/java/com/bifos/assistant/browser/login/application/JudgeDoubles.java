@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
@@ -16,6 +17,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -83,6 +85,17 @@ final class JudgeDoubles {
     static LoginValueSaving saving(SavedLogins saved) {
         lateSaves(saved);
         return new LoginValueSaving(saved, site -> false);
+    }
+
+
+    /** 사람이 그 화면에 낸 아이디와 비밀번호다. 비밀번호가 null 이면 아이디만 냈다. */
+    static ReceivedLogin sent(String site, String host, String username, String password, Instant at) {
+        return ReceivedLogin.of(site, host, bytes(username), bytes(password), at, ReceivedLogin.State.SUBMITTED);
+    }
+
+
+    private static byte[] bytes(String text) {
+        return text == null ? null : text.getBytes(StandardCharsets.UTF_8);
     }
 
 

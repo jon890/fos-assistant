@@ -516,8 +516,6 @@ public class SavedLogins implements BrowserStartupCookies {
         if (receivedAt != null && found.filter(row -> valuesChanged(row, receivedAt)).isPresent()) {
             return SaveOutcome.CHANGED;
         }
-        // 값을 받은 뒤 사용자가 고르거나 다른 로그인이 기록한 방식은 늦은 저장이 바꾸지 않는다
-        boolean keepsMethod = receivedAt != null && found.filter(row -> changes(row, receivedAt).anyMatch(day -> day.result() == SavedLoginReason.METHOD)).isPresent();
         boolean replaced = found.map(BrowserSavedLogin::hasValues).orElse(false);
         BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.empty(userId, site, host, now)));
         SealedText username = seal(row, USERNAME, credentials.username());
@@ -526,8 +524,8 @@ public class SavedLogins implements BrowserStartupCookies {
             throw new IllegalStateException("saved login columns were sealed with different data keys");
         }
         row.storeValues(host, username.content(), password.content(), username.keyId(), status, now);
-        // 자기 아이디로 로그인했으니 그 사이트의 방식은 사이트 자체 아이디다(설계 「PR7 로그인 방식 저장」)
-        if (!keepsMethod) {
+        // 자기 아이디로 로그인했으니 그 사이트의 방식은 사이트 자체 아이디다(설계 「PR7 로그인 방식 저장」). 그 값으로 로그인한 적이 없으면 방식을 바꾸지 않는다
+        if (status != SavedLoginStatus.UNVERIFIED) {
             row.rememberMethod(LoginMethod.site().toJson(), host);
         }
         SavedLoginEvent kind = replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED;

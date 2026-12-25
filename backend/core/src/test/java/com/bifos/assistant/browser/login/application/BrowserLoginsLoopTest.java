@@ -34,7 +34,6 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -324,7 +323,7 @@ class BrowserLoginsLoopTest {
     void humanMessageWithHeldValueIsDropped() {
         answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"퍼즐\", \"message\": \"kimuser 계정의 퍼즐을 풀어 주세요\"}");
         LoginEntry entry = submittedEntry();
-        entry.username = "kimuser".getBytes(StandardCharsets.UTF_8);
+        entry.current = JudgeDoubles.sent(entry.site, entry.tab.loginHost(), "kimuser", null, Instant.EPOCH);
 
         LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
 

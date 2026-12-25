@@ -381,7 +381,7 @@ class BrowserLoginsUnjudgedTest {
         UUID key = UUID.randomUUID();
         firstSubmitMoving(key);
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        byte[] held = entry.heldToMask().getLast();
+        byte[] held = entry.receivedToMask().getLast();
 
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.org/", "", 2, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
@@ -625,7 +625,7 @@ class BrowserLoginsUnjudgedTest {
     void heldValuesAreWipedAfterLifetimeWithoutTab() {
         UUID key = firstSubmitWithoutTab("coupang.com");
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        List<byte[]> held = entry.heldToMask();
+        List<byte[]> held = entry.receivedToMask();
         assertThat(held.size()).isEqualTo(2);
 
         now = now.plusSeconds(10 * 60);
@@ -636,7 +636,7 @@ class BrowserLoginsUnjudgedTest {
         now = now.plusSeconds(1);
         logins.expire();
         assertThat(wiped(held)).as("기한이 지나면 지운다").isTrue();
-        assertThat(entry.heldToMask().isEmpty()).isTrue();
+        assertThat(entry.receivedToMask().isEmpty()).isTrue();
         assertThat(logins.entry(browser(OWNER), key).isPresent()).isFalse();
     }
 
@@ -646,7 +646,7 @@ class BrowserLoginsUnjudgedTest {
     void heldValuesAreWipedWhileEntryStays() {
         UUID key = firstSubmitWithoutTab("coupang.com");
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.empty());
-        List<byte[]> held = logins.entry(browser(OWNER), key).orElseThrow().heldToMask();
+        List<byte[]> held = logins.entry(browser(OWNER), key).orElseThrow().receivedToMask();
         now = now.plusSeconds(9 * 60);
         logins.screen(browser(OWNER), key, STUCK, ORIGIN);
 
@@ -662,7 +662,7 @@ class BrowserLoginsUnjudgedTest {
     @DisplayName("로그인 탭을 열지 못한 기록을 다시 로그인이 남긴 탭의 기록으로 바꾸면 앞 기록이 받아 둔 값을 지운다")
     void heldValuesAreWipedWhenReloginReplacesEntry() {
         UUID key = firstSubmitWithoutTab("coupang.com");
-        List<byte[]> held = logins.entry(browser(OWNER), key).orElseThrow().heldToMask();
+        List<byte[]> held = logins.entry(browser(OWNER), key).orElseThrow().receivedToMask();
 
         logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "coupang.com", LoginStep.HUMAN,
             LoginForm.Progress.FRESH, tab));
@@ -729,9 +729,9 @@ class BrowserLoginsUnjudgedTest {
         }
         assertThat(submitting.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.UNKNOWN);
 
-        assertThat(expired.heldToMask().isEmpty()).as("빠진 기록에는 값이 없다").isTrue();
+        assertThat(expired.receivedToMask().isEmpty()).as("빠진 기록에는 값이 없다").isTrue();
         LoginEntry current = logins.entry(browser(OWNER), key).orElseThrow();
-        List<byte[]> held = current.heldToMask();
+        List<byte[]> held = current.receivedToMask();
         assertThat(held.size()).isEqualTo(2);
         now = now.plusSeconds(10 * 60 + 1);
         logins.expire();
@@ -769,7 +769,7 @@ class BrowserLoginsUnjudgedTest {
 
         verify(driver).close(eq(browser(OWNER)), eq("LOGIN1"), anySet());
         assertThat(released.get()).as("앞 제출의 로그인 잠금").isEqualTo(1);
-        assertThat(before.heldToMask().isEmpty()).isTrue();
+        assertThat(before.receivedToMask().isEmpty()).isTrue();
         assertThat(logins.entry(browser(OWNER), key).orElseThrow().tab).isEqualTo(left);
         verify(driver, never()).close(eq(browser(OWNER)), eq("RELOGIN1"), anySet());
     }
@@ -1130,7 +1130,7 @@ class BrowserLoginsUnjudgedTest {
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN));
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        byte[] held = entry.heldToMask().getLast();
+        byte[] held = entry.receivedToMask().getLast();
 
         assertThat(judge.runs.getFirst().input()).doesNotContain(USER).doesNotContain(SECRET).contains(LoginScreenDigest.MASK);
         assertThat(state.toString()).doesNotContain(SECRET).doesNotContain(USER);
@@ -1139,7 +1139,7 @@ class BrowserLoginsUnjudgedTest {
         logins.end(key, false);
 
         assertThat(held).containsOnly((byte)0);
-        assertThat(entry.heldToMask()).isEmpty();
+        assertThat(entry.receivedToMask()).isEmpty();
         assertThat(savedValues).as("DECISION121 의 확인 안 됨 저장 한 번뿐이고 카드를 닫을 때 다시 저장하지 않는다").hasSize(1);
         assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
     }

@@ -1,17 +1,19 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import java.util.Arrays;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * 카드에서 고른 간편 로그인의 진행이다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」). 진행 기록
@@ -80,12 +82,11 @@ final class ProviderStage {
     List<String> chosenAccount = List.of();
 
 
-    /** 계정 사이트 하나에서 받은 값이다. 받은 사이트와 호스트를 함께 들고, 같은 사이트의 값끼리만 합친다. */
+    /** 계정 사이트 하나의 자리다. 같은 사이트에서 받은 값끼리만 합친다. */
     static final class AccountRow {
         /** 값을 받은 화면의 등록 도메인이고 저장할 줄이다. */
         final String site;
-        String host;
-        LoginCredentials values;
+        ReceivedLogin login;
         /** 이 계정 사이트에 아이디나 비밀번호를 넣었다. */
         boolean typed;
         boolean saveable;
@@ -98,32 +99,25 @@ final class ProviderStage {
         }
 
 
-        /**
-         * 이 사이트의 화면에서 받은 값의 사본을 둔다. 받지 않은 칸은 같은 사이트에서 앞서 받은 값을 쓴다. 다른 아이디만 받았으면 앞 비밀번호는 그 아이디의 것이
-         * 아니므로 지운다. 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다.
-         */
-        void receive(String receivedHost, byte[] username, byte[] password, boolean newPassword) {
-            LoginCredentials previous = values;
-            byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
-            boolean otherName = previous == null || !Arrays.equals(previous.username(), name);
-            byte[] secret = password != null ? password.clone() : otherName ? new byte[0] : previous.password().clone();
+        /** 이 사이트의 화면에서 받은 값을 앞서 받은 값에 이어 둔다({@link ReceivedLogin#after}). 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다. */
+        void receive(ReceivedLogin received, boolean newPassword) {
+            ReceivedLogin joined = received.after(login);
             wipe();
             savedUsed = false;
-            host = receivedHost;
-            values = new LoginCredentials(name, secret);
-            saveable = !newPassword && name.length > 0 && secret.length > 0;
+            login = joined;
+            saveable = !newPassword && joined.whole();
         }
 
 
         /** 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
         boolean storable() {
-            return values != null && saveable && LoginSites.belongs(host, site);
+            return login != null && saveable && LoginSites.belongs(login.host(), site);
         }
 
 
         void wipe() {
-            Optional.ofNullable(values).ifPresent(LoginCredentials::wipe);
-            values = null;
+            Optional.ofNullable(login).ifPresent(ReceivedLogin::wipe);
+            login = null;
         }
     }
 
@@ -131,6 +125,26 @@ final class ProviderStage {
     /** 그 계정 사이트에서 받은 값을 두는 자리다. 없으면 만든다. */
     AccountRow row(String accountRowSite) {
         return accounts.computeIfAbsent(accountRowSite, AccountRow::new);
+    }
+
+
+    /** 계정 사이트에서 받은 값을 받은 사이트의 자리에 둔다. */
+    void receive(ReceivedLogin received, boolean newPassword) {
+        AccountRow row = row(received.site());
+        row.receive(received, newPassword);
+        row.typed = true;
+    }
+
+
+    /** 계정 사이트에서 받아 둔 값들이다. */
+    Stream<ReceivedLogin> received() {
+        return rows().stream().map(row -> row.login).filter(Objects::nonNull);
+    }
+
+
+    /** 그 때보다 먼저 받은 값만 지운다. */
+    void wipeOutlived(Instant cutoff) {
+        accounts.values().stream().filter(row -> row.login != null && row.login.before(cutoff)).forEach(AccountRow::wipe);
     }
 
 
@@ -148,7 +162,7 @@ final class ProviderStage {
 
     /** 계정 사이트에서 받아 둔 값이 있는가. */
     boolean holdsValues() {
-        return accounts.values().stream().anyMatch(row -> row.values != null);
+        return accounts.values().stream().anyMatch(row -> row.login != null);
     }
 
 
