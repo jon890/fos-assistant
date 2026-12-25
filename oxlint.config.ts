@@ -1,7 +1,7 @@
 // 코드 규칙: rule-42, rule-55, rule-56, rule-59, rule-60. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // 저장소의 JavaScript 와 TypeScript lint 규칙이다. 까닭과 예외는 docs/code-rules가 갖고 실행 조건과 구현 설명은 이 파일이 갖는다.
-// oxlint 는 web/ 에 설치하고 저장소 root 에서 돈다(`pnpm --dir web lint`). root 에서 돌아야 이 파일과
-// 기존 위반 기준 파일 oxlint-suppressions.json 을 읽는다. 기준 파일은 docs/code-rules/rule-45.md 를 따른다.
+// oxlint 는 web/ 에 설치하고 저장소 root 에서 돈다(`pnpm --dir web lint`). root 에서 돌아야 이 파일을 읽는다.
+// 기존 위반 목록은 두지 않는다. 위반과 예외를 다루는 방법은 docs/code-rules/rule-45.md 를 따른다.
 // 저장소 root 에는 node_modules 가 없으므로 이 파일은 패키지를 import 하지 않는다.
 
 // rule-59: Node 테스트의 런타임 의존이 늘면 아래 목록도 함께 늘린다. 경로는 web/ 기준이다.
