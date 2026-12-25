@@ -129,7 +129,7 @@ class McpServiceConnectToolTest {
 
 
     @Test
-    @DisplayName("연결하는 도중 사람이 가져가면 화면을 이미 열었어도 맞는 글로 한 번만 멈춘 일을 적게 한다")
+    @DisplayName("연결하는 도중 사람이 카드로 화면을 쓰면 화면을 이미 열었어도 맞는 글로 한 번만 답한다")
     void takenWhileConnecting() {
         Map<String, Object> held = McpToolService.jsonFailure(Map.of("status", "human_held"), ToolFailureText.alternative("human_held", "멈춘다"));
         when(requests.connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));

@@ -67,7 +67,7 @@ public class McpBrowserActPlan {
     static final String PAGE_WAITING = "page_waiting";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
-    /** 조작하는 도중 사람이 브라우저를 가져가 멈춘 상태 값이다. */
+    /** 조작하는 도중 사람이 카드로 브라우저를 넘겨받아 멈춘 상태 값이다. */
     private static final String TAKEN_OVER = "taken_over";
     /** 첫 단계를 시작하기 전에 사람이 가져간 상태 값이다. {@link #takenOver} 가 글만 나누고 {@link #TAKEN_OVER} 로 답한다. */
     private static final String TAKEN_BEFORE = "taken_before";
@@ -446,8 +446,8 @@ public class McpBrowserActPlan {
 
 
     /**
-     * 조작하는 도중 사람이 가져가 멈춘 결과면 안내와 다음 방법을 {@code held} 의 것으로 바꾼다. 끝낸 단계 수와 만난 창의 글은 그대로 둔다. 일반 조작, 맡긴 구매,
-     * 결제 뒤 팝업이 모두 같은 상태 값으로 끝나므로 여기 한 곳에서 본다. 시작하기 전에 가져갔으면 하지 않았다고, 도중이었으면 됐는지 확실하지 않다고 알린다.
+     * 조작하는 도중 사람이 넘겨받아 멈춘 결과면 안내와 다음 방법을 {@code held} 의 것으로 바꾼다. 끝낸 단계 수와 만난 창의 글은 그대로 둔다. 일반 조작, 맡긴 구매,
+     * 결제 뒤 팝업이 모두 같은 상태 값으로 끝나므로 여기 한 곳에서 본다. 시작하기 전에 넘겨받았으면 하지 않았다고, 도중이었으면 됐는지 확실하지 않다고 알린다.
      */
     Map<String, Object> takenOver(Map<String, Object> result, Function<String, Map<String, Object>> held) {
         String status = failedStatus(result);

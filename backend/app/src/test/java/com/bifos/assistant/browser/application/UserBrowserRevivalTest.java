@@ -6,9 +6,13 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.BrowserUse;
@@ -28,7 +32,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import com.bifos.assistant.testsupport.FakeBrowserService;
-import java.sql.Timestamp;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -85,6 +88,8 @@ class UserBrowserRevivalTest {
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-08T00:00:00Z"));
     private Clock clock;
 
+    private BrowserHumanCharge charge;
+
 
     @BeforeEach
     void setUp() {
@@ -113,13 +118,14 @@ class UserBrowserRevivalTest {
                 return now.get();
             }
         };
+        charge = TestBrowserOwners.noCharge();
         service = service();
         link = FakeBrowserService.chromium(address -> {
             probes.incrementAndGet();
             return probe.test(address);
         });
         revival = new UserBrowserRevival(
-            service, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), clock, mock(BrowserHumanHold.class), (userId, since) -> false,
+            service, repository, runtime, link, loginHold, charge, clock, (userId, since) -> false,
             UserBrowserServiceTestFactory.noVersionCheck(runtime, link));
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
@@ -312,15 +318,15 @@ class UserBrowserRevivalTest {
 
 
     @Test
-    @DisplayName("CDP 를 확인하는 사이 사람이 넘겨받으면 버전이 그대로여도 끄지 않고 사람 잠금을 그대로 둔다")
+    @DisplayName("CDP 를 확인하는 사이 넘기기 카드가 열리면 버전이 그대로여도 끄지 않는다")
     void leavesBrowserTakenOverDuringProbe() {
         service.create(USER);
         service.start(USER);
         AtomicInteger calls = new AtomicInteger();
-        // 다시 확인하는 동안 사람이 넘겨받는다. 사람 잠금은 줄의 버전을 올리지 않는다
+        // 다시 확인하는 동안 넘기기 카드가 열린다. 카드는 브라우저 줄의 버전을 올리지 않는다
         probe = address -> {
             if (calls.incrementAndGet() == 2) {
-                jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().plusSeconds(1)), USER);
+                when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
             }
             return false;
         };
@@ -329,8 +335,7 @@ class UserBrowserRevivalTest {
         assertThat(runtime.containers()).containsOnlyKeys("c1");
         assertThat(runtime.removed()).isEmpty();
         assertThat(repository.findByUserId(USER).orElseThrow())
-            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
-            .satisfies(browser -> assertThat(browser.heldByHuman()).isTrue());
+            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING));
     }
 
 
@@ -383,19 +388,17 @@ class UserBrowserRevivalTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 브라우저는 CDP 가 답하지 않아도 끄지 않고 사람 잠금을 그대로 둔다")
+    @DisplayName("사람이 쥔 브라우저는 CDP 가 답하지 않아도 끄지 않는다")
     void leavesHumanHeldBrowser() {
         service.create(USER);
         service.start(USER);
-        Instant later = Instant.now().plusSeconds(1);
-        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE user_id = ?", Timestamp.from(later), USER);
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         refusing.add("c1");
 
         ReachableBrowser reached = revival.ensureReachable(USER);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
-        assertThat(repository.findByUserId(USER).orElseThrow().heldByHuman()).isTrue();
     }
 
 
@@ -478,11 +481,11 @@ class UserBrowserRevivalTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 브라우저도 종료 코드 76 으로 끝났으면 도구 호출이 줄을 고치고 다시 켜며 사람 잠금은 남지 않는다")
+    @DisplayName("사람이 쥔 브라우저도 종료 코드 76 으로 끝났으면 도구 호출이 줄을 고치고 다시 켠다")
     void restartsHumanHeldBrowserWhoseServiceFailed() {
         service.create(USER);
         service.start(USER);
-        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().plusSeconds(1)), USER);
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         runtime.exit("c1", 76);
 
         ReachableBrowser reached = revival.ensureReachable(USER);
@@ -583,7 +586,6 @@ class UserBrowserRevivalTest {
             LiveProperties.fixed(BrowserProperties.class, properties),
             Clock.systemUTC(),
             screens,
-            mock(BrowserHumanHold.class),
             loginHold,
             (userId, endpoint) -> {
             });

@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -38,7 +39,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -249,7 +250,7 @@ class McpBrowserTabToolsTest {
     BrowserLoginHold loginHold;
 
     @Autowired
-    BrowserHandovers handovers;
+    BrowserOwnership browserOwners;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -920,13 +921,13 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("묶음 조작의 첫 입력 뒤 사람이 가져오면 두 번째 입력을 보내지 않는다")
-    void humanTakesOverBetweenInputs() throws Exception {
+    @DisplayName("묶음 조작의 첫 입력 뒤 넘기기 카드가 열리면 두 번째 입력을 보내지 않는다")
+    void handoffOpensBetweenInputs() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\",\"effect\":\"blocked\"}");
-        // 첫 입력을 한 뒤 사람이 가져온다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
+        // 첫 입력을 한 뒤 넘기기 카드가 열린다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
         service.acting = act -> {
-            CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(5, TimeUnit.SECONDS).join();
+            CompletableFuture.runAsync(this::openHandoff).orTimeout(5, TimeUnit.SECONDS).join();
             return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.TAKEN));
         };
         var steps = act("e1", "type", "첫 입력");
@@ -944,63 +945,71 @@ class McpBrowserTabToolsTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act", "browser_simple_auth_request", "browser_login_needed",
         "service_connect"})
-    @DisplayName("도구가 도는 도중 사람이 가져가면 멈춘 일이 하나 적히고, 다음 호출이 있어도 늘지 않으며, 돌려주면 이어 간다")
-    void takenDuringToolContinuesAfterGiveBack(String tool) throws Exception {
+    @DisplayName("도구가 도는 도중 사람이 카드로 화면을 쓰면 멈추고, 카드를 마치면 화면부터 읽어 이어 간다")
+    void humanDuringToolContinuesAfterCard(String tool) throws Exception {
         turnOn(dad);
 
-        String stopped = text(callWhile(tool, () -> handovers.takeOver(dad.id(), null)));
+        String stopped = text(callWhile(tool, this::openHandoff));
 
-        assertThat(stopped).contains("가져갔다", "browser_page_read").doesNotContain("이미 돌려줬다");
-        assertThat(takenCards()).containsExactly("OPEN");
+        assertThat(stopped).contains("카드", "browser_page_read").doesNotContain("이미 마쳤다", "\"status\":\"ok\"");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
-        assertThat(takenCards()).containsExactly("OPEN");
+        closeHandoffs();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
+    }
 
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
-        handovers.giveBack(dad.id(), null);
-        assertThat(takenCards()).containsExactly("DONE");
-        Instant until = Instant.now().plusSeconds(5);
-        while (!continued() && Instant.now().isBefore(until)) {
-            Thread.sleep(20);
-        }
-        assertThat(continued()).as("이어 가는 답이 그 대화에 열린다").isTrue();
-        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act"})
+    @DisplayName("브라우저를 쓰던 답이 다른 대화의 카드에 밀리면 끝내지 않고 browser_turn_wait 로 기다리게 하고, 그 카드가 끝나면 차례를 돌려받아 이어 간다")
+    void otherWorkCardMakesTurnWait(String tool) throws Exception {
+        turnOn(dad);
+        Conversation elsewhere = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, conversation.agentId(), Instant.now()));
+        AgentExecution other = McpCallSigner.running(executions, agents, dad.id(), elsewhere.id(), PROFILE, McpCallSigner.newRoot());
+
+        String stopped = text(callWhile(tool, () -> openHandoff(other)));
+
+        assertThat(stopped).as("카드를 띄운 적이 없는 일이다").contains("browser_turn_wait").doesNotContain("넘긴 카드가 열려 있다", "\"status\":\"ok\"");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains(BrowserTurnRequests.TURN_HUMAN);
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", other.id());
+        closeHandoffs();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
     }
 
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"browser_page_click", "browser_page_act"})
-    @DisplayName("누르는 도중 가져갔다가 답이 나가기 전에 돌려줬으면 멈춘 일을 적지 않고, 다시 누르지 않고 화면을 먼저 읽게 한다")
-    void givenBackBeforeAnswerReadsFirst(String tool) throws Exception {
+    @DisplayName("누르는 도중 사람이 카드로 화면을 쓰고 답이 나가기 전에 마쳤으면 다시 누르지 않고 화면을 먼저 읽게 한다")
+    void finishedBeforeAnswerReadsFirst(String tool) throws Exception {
         turnOn(dad);
 
         String answer = text(callWhile(tool, () -> {
-            handovers.takeOver(dad.id(), null);
-            handovers.giveBack(dad.id(), null);
+            openHandoff();
+            closeHandoffs();
         }));
 
-        assertThat(answer).contains("given_back", "이미 돌려줬다", "browser_page_read").doesNotContain("쓰는 중");
-        assertThat(takenCards()).isEmpty();
+        assertThat(answer).contains("given_back", "이미 마쳤다", "browser_page_read").doesNotContain("쓰는 중");
         assertThat(service.acts).as("서버가 다시 누르지 않는다").hasSize(1);
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
     }
 
 
-    @ParameterizedTest(name = "{0}, 시작함={1}, 돌려줌={2}")
+    @ParameterizedTest(name = "{0}, 시작함={1}, 마침={2}")
     @CsvSource({"browser_page_click, true, false", "browser_page_click, true, true", "browser_page_click, false, false", "browser_page_click, false, true",
         "browser_page_act, true, false", "browser_page_act, true, true", "browser_page_act, false, false", "browser_page_act, false, true"})
-    @DisplayName("누르는 도중 가져갔으면 됐는지 확실하지 않으니 화면을 확인하기 전에 말하지 말라고 답하고, 시작하기 전에 막혔으면 하지 않았다고만 답한다")
-    void tellsUnsureOnlyWhenStarted(String tool, boolean started, boolean givenBack) throws Exception {
+    @DisplayName("누르는 도중 사람이 카드로 화면을 쓰면 됐는지 확실하지 않으니 화면을 확인하기 전에 말하지 말라고 답하고, 시작하기 전에 막혔으면 하지 않았다고만 답한다")
+    void tellsUnsureOnlyWhenStarted(String tool, boolean started, boolean finished) throws Exception {
         turnOn(dad);
 
         String answer = text(callWhile(tool, () -> {
-            handovers.takeOver(dad.id(), null);
-            if (givenBack) {
-                handovers.giveBack(dad.id(), null);
+            openHandoff();
+            if (finished) {
+                closeHandoffs();
             }
         }, started ? FakeBrowserScreens::allDone : act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN))));
 
         String notDone = "browser_page_click".equals(tool) ? "누르지 않았다" : "하지 않았다";
-        assertThat(answer).contains(givenBack ? "이미 돌려줬다" : "가져갔다").doesNotContain("taken_before");
+        assertThat(answer).contains(finished ? "이미 마쳤다" : "넘긴 카드").doesNotContain("taken_before");
         if (started) {
             assertThat(answer).contains("확실하지 않다", "됐다거나 안 됐다고 말하지 않는다").doesNotContain(notDone);
         } else {
@@ -1010,8 +1019,8 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("결제로 넘기는 조작 도중 가져가면 결제 카드를 만들지 않고, 돌려준 뒤 다시 부르면 주문 요약이 그 카드에 남는다")
-    void paymentHandoffKeepsOrderAfterGiveBack() throws Exception {
+    @DisplayName("결제로 넘기는 조작 도중 사람이 다른 카드로 화면을 쓰면 결제 카드를 만들지 않고, 마친 뒤 다시 부르면 주문 요약이 그 카드에 남는다")
+    void paymentHandoffKeepsOrderAfterInterruption() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://shop.example.com/product", """
             {"ref":"e1","kind":"input","label":"수량","input_type":"text","effect":"blocked"},
@@ -1019,8 +1028,8 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
         service.acting = act -> {
             CompletableFuture.runAsync(() -> {
-                handovers.takeOver(dad.id(), null);
-                handovers.giveBack(dad.id(), null);
+                openHandoff();
+                closeHandoffs();
             }).orTimeout(10, TimeUnit.SECONDS).join();
             return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN));
         };
@@ -1029,29 +1038,13 @@ class McpBrowserTabToolsTest {
         arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000);
 
         assertThat(text(call("browser_page_act", arguments))).contains("given_back", "browser_page_read").doesNotContain("handed_off");
-        assertThat(actions.findAll()).as("멈춘 조작은 결제 카드를 만들지 않는다").isEmpty();
+        assertThat(actions.findAll()).as("멈춘 조작은 결제 카드를 만들지 않는다").noneMatch(each -> each.paymentRootId() != null);
 
         service.acting = FakeBrowserScreens::allDone;
         readBeforeAction();
         assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
-        ConnectorAction card = actions.findAll().getFirst();
+        ConnectorAction card = actions.findAll().stream().filter(each -> each.paymentRootId() != null).findFirst().orElseThrow();
         assertThat(paymentCodec.open(actions.findById(card.paymentRootId()).orElseThrow()).orElseThrow().productName()).hasValue("컵");
-    }
-
-
-    @Test
-    @DisplayName("먼저 살펴보기가 화면을 여는 도중 사람이 가져가면 멈춘 일을 적지 않고 도구의 답만 준다")
-    void takenDuringCheckLeavesNoCard() throws Exception {
-        turnOn(dad);
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
-        check.attachRoot(run.id(), root);
-        ProactiveCheck saved = checks.save(check);
-        try {
-            assertThat(text(callWhile("browser_page_open", () -> handovers.takeOver(dad.id(), null)))).contains("human_held", "가져갔다");
-            assertThat(takenCards()).isEmpty();
-        } finally {
-            checks.delete(saved);
-        }
     }
 
 
@@ -1064,7 +1057,7 @@ class McpBrowserTabToolsTest {
     }
 
 
-    /** @param acted 가져간 뒤 서비스가 준 조작의 답 */
+    /** @param acted 사람이 넘겨받은 뒤 서비스가 준 조작의 답 */
     private JsonNode callWhile(String tool, Runnable during, Function<BrowserScreenLink.Act, BrowserScreenLink.Reply<BrowserScreenLink.Acted>> acted)
         throws Exception {
         Runnable human = () -> CompletableFuture.runAsync(during).orTimeout(10, TimeUnit.SECONDS).join();
@@ -1102,30 +1095,10 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("하위 작업의 도구가 도는 도중 사람이 가져가면 그 하위 작업의 멈춘 일이 하나 적히고, 다음 호출이 있어도 늘지 않으며, 돌려주면 닫힌다")
-    void takenDuringSubtaskTool() throws Exception {
-        startPurchasePlan();
-        Long child = owners.resolve(PROFILE, root, root).id();
-
-        assertThat(text(callWhile("browser_page_open", () -> handovers.takeOver(dad.id(), null)))).contains("human_held", "가져갔다");
-
-        assertThat(takenCards(child)).containsExactly("OPEN");
-        assertThat(takenCards()).isEmpty();
-        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
-        assertThat(takenCards(child)).containsExactly("OPEN");
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child);
-        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE current_execution_id = ?", child);
-        handovers.giveBack(dad.id(), null);
-        assertThat(takenCards(child)).containsExactly("DONE");
-        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
-    }
-
-
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"human_check", "ORDER_SHEET", "VERIFY"})
-    @DisplayName("사람이 가져간 뒤 넘기기 도구를 부르면 다시 부르라고 하지 않고 가져갔다고 답하며, 멈춘 일은 하나만 적히고 돌려주면 닫힌다")
-    void takenBeforeHandoffTool(String kind) throws Exception {
+    @ValueSource(strings = {"ORDER_SHEET", "VERIFY"})
+    @DisplayName("사람이 다른 카드로 화면을 쓰는 동안 결제 넘기기 도구를 부르면 화면을 다시 읽고 부르라고 하지 않고 차례가 아니라고 답한다")
+    void humanBeforeHandoffTool(String kind) throws Exception {
         startPurchasePlan();
         var caller = owners.resolve(PROFILE, root, root);
         if ("VERIFY".equals(kind)) {
@@ -1134,32 +1107,19 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"주문하기","human_only":true,"reason":"payment","effect":"locked"}""");
         readBeforeAction();
-        handovers.takeOver(dad.id(), null);
+        openHandoff();
 
-        ObjectNode handoff = json.createObjectNode().put("tab", "current");
-        if ("human_check".equals(kind)) {
-            handoff.put("type", kind).put("message", "사람 확인을 풀어 주세요");
-        } else {
-            handoff.put("type", "payment").put("stage", kind);
-        }
+        ObjectNode handoff = json.createObjectNode().put("tab", "current").put("type", "payment").put("stage", kind);
         if ("ORDER_SHEET".equals(kind)) {
             handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
         }
-        assertThat(text(call("browser_handoff", handoff))).contains("not_your_turn", "가져갔다").doesNotContain("다시 읽고");
-
-        assertThat(takenCards(caller.id())).containsExactly("OPEN");
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", caller.id());
-        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE current_execution_id = ?", caller.id());
-        handovers.giveBack(dad.id(), null);
-        assertThat(takenCards(caller.id())).containsExactly("DONE");
-        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+        assertThat(text(call("browser_handoff", handoff))).contains("not_your_turn").doesNotContain("다시 읽고");
     }
 
 
-    @ParameterizedTest(name = "다음 도구 전에 돌려줌={0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("결제를 보낸 직후 사람이 가져가면 멈춘 일을 적지 않는다. 다음 도구 전에 돌려주면 이어 가는 답이 더 열리지 않고, 돌려주지 않았으면 다음 도구가 적는다")
-    void takenRightAfterSubmit(boolean givenBack) throws Exception {
+    @Test
+    @DisplayName("결제를 보낸 직후 사람이 카드로 화면을 써도 결제 단추를 다시 누르지 않고, 카드를 마치면 돌던 답이 이어 간다")
+    void humanRightAfterSubmit() throws Exception {
         startPurchasePlan();
         var caller = owners.resolve(PROFILE, root, root);
         choosePurchaseInCurrentTask(caller);
@@ -1168,11 +1128,11 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
         var offer = offers.list(current(dad), conversation.id()).getFirst();
         service.acting = act -> {
-            // 누르기가 끝난 뒤의 읽기 도중에 가져간다
+            // 누르기가 끝난 뒤의 읽기 도중에 카드를 연다
             service.onRead = () -> {
                 service.onRead = () -> {
                 };
-                CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(10, TimeUnit.SECONDS).join();
+                CompletableFuture.runAsync(this::openHandoff).orTimeout(10, TimeUnit.SECONDS).join();
             };
             return FakeBrowserScreens.allDone(act);
         };
@@ -1187,38 +1147,10 @@ class McpBrowserTabToolsTest {
 
         assertThat(answer).contains("checking_orders", "다시 누르지 않는다");
         assertThat(service.acts).hasSize(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_browser WHERE user_id = ? AND human_held_at IS NOT NULL", Integer.class, dad.id()))
-            .as("읽는 도중 가져갔다").isOne();
-        assertThat(takenCards(caller.id())).isEmpty();
-        if (givenBack) {
-            int before = executions.findAll().size();
-            handovers.giveBack(dad.id(), null);
-            backgroundTasks.awaitIdle(Duration.ofSeconds(30));
-            assertThat(executions.findAll()).as("돌던 답만 이어 간다").hasSize(before);
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
-            assertThat(takenCards(caller.id())).isEmpty();
-        } else {
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
-            assertThat(takenCards(caller.id())).containsExactly("OPEN");
-        }
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
+        closeHandoffs();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
         assertThat(service.acts).as("결제 단추를 다시 누르지 않는다").hasSize(1);
-    }
-
-
-    private List<String> takenCards() {
-        return takenCards(run.id());
-    }
-
-
-    /** 그 실행에 적힌 「사람이 브라우저를 쓰는 중」 넘기기의 결과다. 아직 열려 있으면 {@code OPEN} 이다. */
-    private List<String> takenCards(Long execution) {
-        return jdbc.queryForList("SELECT COALESCE(CAST(handoff_outcome AS VARCHAR), 'OPEN') FROM connector_action WHERE origin_execution_id = ?"
-            + " AND handoff_need = 'HUMAN_BROWSER'", String.class, execution);
-    }
-
-
-    private boolean continued() {
-        return executions.findAll().stream().anyMatch(each -> conversation.id().equals(each.conversationId()) && !each.id().equals(run.id()));
     }
 
 
@@ -1257,7 +1189,7 @@ class McpBrowserTabToolsTest {
 
         cdp.pages.removeIf(page -> page.id().equals("TAB1"));
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
-            .isEqualTo(HandoffCloseResult.CONTINUE);
+            .as("기본 대화가 아니라 서버가 이어 간다").isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isZero();
     }
 
@@ -3116,5 +3048,49 @@ class McpBrowserTabToolsTest {
 
     private static String text(JsonNode result) {
         return result.path("result").path("content").get(0).path("text").asString();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act"})
+    @DisplayName("제가 띄운 카드로 막힌 답은 카드를 마치면 이어 한다고 알리고, 같은 대화의 앞 답이 띄운 카드로 막힌 답은 약속 없이 다시 말해 달라고 알린다")
+    void ownAndEarlierCardsTellDifferently(String tool) throws Exception {
+        turnOn(dad);
+        AgentExecution earlier = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+
+        String pushed = text(callWhile(tool, () -> openHandoff(earlier)));
+        String again = text(call("browser_page_read", json.createObjectNode()));
+
+        assertThat(List.of(pushed, again)).allSatisfy(answer -> assertThat(answer).contains("다시 말해 달라").doesNotContain("이어 한다", "이어 간다", "이어 할 때", "browser_turn_wait"));
+
+        closeHandoffs();
+        openHandoff();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("카드를 마치면 이어 한다").doesNotContain("다시 말해 달라", "browser_turn_wait");
+    }
+
+
+    /** 이 답이 띄운 넘기기 카드 하나를 연다. */
+    private void openHandoff() {
+        openHandoff(run);
+    }
+
+
+    /** 그 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
+    private void openHandoff(AgentExecution owner) {
+        Instant now = Instant.now();
+        var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
+        var action = ConnectorAction.decided(dad.id(), "test-shop", owner.agentId(), owner, "mcp__test-shop__open", "open", decision, true,
+            UUID.randomUUID().toString(), "a".repeat(64), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
+        actions.saveAndFlush(action);
+        browserOwners.refreshed(dad.id());
+    }
+
+
+    /** 연 넘기기 카드를 모두 마친다. */
+    private void closeHandoffs() {
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE handoff_need = 'HUMAN_STEP' AND handoff_closed_at IS NULL",
+            Timestamp.from(Instant.now()));
+        browserOwners.refreshed(dad.id());
     }
 }

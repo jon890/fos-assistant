@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -346,9 +348,9 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥔 동안에도 승인은 줄에 남고 시계는 가며, 돌려주면 차례가 온다")
+    @DisplayName("사람이 브라우저를 쥔 동안에도 승인은 줄에 남고 시계는 가며, 카드를 마치면 차례가 온다")
     void staysQueuedWhileHuman() {
-        human.set(new HumanCharge(true, false, clock.instant(), clock.instant(), null));
+        human.set(new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 99L))));
         approvals.enter(USER, ACTION, () -> true, () -> {
         });
         assertThat(approvals.state(USER, ACTION)).isPresent();

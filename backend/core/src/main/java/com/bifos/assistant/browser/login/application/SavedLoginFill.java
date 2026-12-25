@@ -211,8 +211,7 @@ public class SavedLoginFill {
         try {
             Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
             // 끝은 판단이 정했다. 기억한 작업 주소로 돌아가고 다시 판정하지 않는다. 돌아간 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다.
-            // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
-            if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
+            if (last.step() == LoginStep.DONE && !driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("saved login could not return to the work page site={}", entry.site);
             }
             outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
@@ -242,8 +241,7 @@ public class SavedLoginFill {
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
-            // 비서의 다시 로그인이면 넣기마다 사람이 가져갔는지 다시 본다. 가져갔으면 사람 차지가 된 브라우저에 더 넣지 않는다
-            if (!fillable || entry.taken.getAsBoolean()) {
+            if (!fillable) {
                 break;
             }
             if (!saving.allowed(entry, site)) {
@@ -326,7 +324,7 @@ public class SavedLoginFill {
         int presses = 0;
         for (int attempt = 0; attempt < MAX_AUTO && shown.isPresent(); attempt++) {
             LoginJudgment judgment = shown.get().judgment();
-            if (!needsSiteButton(entry, judgment) || entry.taken.getAsBoolean() || entry.screenHeld) {
+            if (!needsSiteButton(entry, judgment) || entry.screenHeld) {
                 break;
             }
             boolean chosen = opensSiteLogin(entry, judgment);
@@ -346,7 +344,7 @@ public class SavedLoginFill {
             Map<String, Object> blocked = chosen ? Map.of("reason", "site_login_press_failed", "picked", judgment.flow().auto())
                 : Map.of("reason", "site_login_not_chosen");
             log.info("site login fields unavailable site={} reason={} attempt={}", entry.site, blocked.get("reason"), attempt + 1);
-            if (attempt + 1 == MAX_AUTO || entry.taken.getAsBoolean()) {
+            if (attempt + 1 == MAX_AUTO) {
                 break;
             }
             Optional<JudgeSlot.Result> retried = retrySiteLogin(entry, tab.tab(), blocked);

@@ -73,6 +73,7 @@ class SimpleAuthScreensTest {
     private List<Integer> authFields;
     private String url = PAGE;
     private double origin = 1001;
+    private boolean valuesLeft;
     /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
     private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
@@ -137,6 +138,12 @@ class SimpleAuthScreensTest {
             case READ -> screen(request);
             case AUTH -> authenticate(request);
             case CLEAR -> Map.of("cleared", true);
+            case RELEASE -> {
+                if (valuesLeft) {
+                    throw new BrowserLoginLink.Refused("page_changed");
+                }
+                yield Map.of("released", true);
+            }
             case CLOSE -> {
                 if (cdp.pages.removeIf(page -> page.id().equals(TAB))) {
                     cdp.closed.add(TAB);
@@ -616,6 +623,19 @@ class SimpleAuthScreensTest {
 
         assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
+    }
+
+
+    @Test
+    @DisplayName("인증이 끝난 창은 닫지 않고 서비스에 그 창만 작업 창으로 돌리게 하고, 값이 남아 거절하면 던지지 않고 돌리지 못했다고 답한다")
+    void handsOverOnlyThatTab() {
+        assertThat(screens.handOver(browser(OWNER), tab())).isTrue();
+        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).singleElement()
+            .satisfies(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "auth")));
+
+        valuesLeft = true;
+        assertThat(screens.handOver(browser(OWNER), tab())).isFalse();
+        assertThat(cdp.closed).isEmpty();
     }
 
 

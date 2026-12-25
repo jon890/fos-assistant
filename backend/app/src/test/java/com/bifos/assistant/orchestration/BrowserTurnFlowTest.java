@@ -1,10 +1,13 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.any;
 
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
@@ -21,13 +24,12 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,7 +75,10 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
     TransactionTemplate transactions;
 
     @Autowired
-    BrowserHandovers handovers;
+    HandoffButtons buttons;
+
+    @Autowired
+    SimpleAuths auths;
 
 
     @AfterEach
@@ -119,98 +124,89 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("사람이 가져가면 하위 작업의 다음 호출은 TAKEN 으로 막혀 사람이 쓰는 중 카드 하나를 적고 멈추며, 돌려주면 새 글이 왔어도 메시지 없이 그 하위 작업이 먼저 차례를 받아 이어 간다")
-    void takenSubtaskPausesAndResumesOnGiveBack() {
+    @DisplayName("화면을 넘긴 하위 작업의 다음 호출은 HANDED 로 막혀 멈추고, 그 카드를 마치면 새 글이 왔어도 메시지 없이 그 하위 작업이 차례를 받아 이어 간다")
+    void handedSubtaskPausesAndResumesOnFinish() {
         runningBrowser();
         AgentExecution origin = originTurn();
-        String mark = held("가져간일");
+        String mark = held("넘긴일");
         Long workId = create(origin, step(mark));
         DelegatedSubtask subtask = running(workId, 0);
         AgentExecution run = execution(subtask);
         assertThat(requests.refusal(run)).isEmpty();
 
-        handovers.takeOver(dad.id(), null);
-        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.TAKEN);
-        assertThat(requests.refusal(run)).isPresent();
-        String openTaken = "SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
-            + " AND handoff_closed_at IS NULL";
-        assertThat(jdbc.queryForObject(openTaken, Integer.class, run.id())).as("하위 작업마다 카드는 하나다").isEqualTo(1);
+        UUID card = insertAction(run.id(), origin.conversationId(), null, "HUMAN_STEP", null, null);
+        turns.refresh(dad.id());
+        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.HANDED);
         release(mark);
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "가져간 하위 작업이 멈춘다");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "화면을 넘긴 하위 작업이 멈춘다");
 
         messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "다른 것도 물어볼게요", Instant.now()));
-        handovers.giveBack(dad.id(), null);
+        buttons.view(new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role()), origin.conversationId(), card,
+            HandoffCloseOutcome.DONE);
 
-        assertThat(jdbc.queryForObject(openTaken, Integer.class, run.id())).as("하위 작업 카드는 새 글이 와도 넘어간 것으로 닫지 않고 이어 간다").isZero();
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "돌려받은 하위 작업이 이어 가 끝난다");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "카드를 마친 하위 작업이 이어 가 끝난다");
         assertThat(subtaskRuns(subtask).getLast().input()).as("메시지 없이 같은 하위 작업으로 이어 간다").doesNotContain("다른 것도 물어볼게요");
-        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'",
-            String.class, run.id())).isEqualTo("DONE");
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card))).isEqualTo("DONE");
     }
 
 
     @Test
-    @DisplayName("오래된 로그인 카드가 열린 채 화면을 만지고 로그인하지 않은 채 돌려주면, 카드는 열어 두고 가져가 멈춘 하위 작업이 바로 차례를 받아 이어 간다")
-    void openLoginCardDoesNotBlockGivenBackSubtask() {
+    @DisplayName("하위 작업이 쓰던 브라우저를 사람이 다른 일의 카드로 쓰면 그 하위 작업은 끝나지 않고 브라우저 대기로 멈췄다가, 그 카드를 마치면 이어 가 끝난다")
+    void otherCardParksRunningSubtask() {
         runningBrowser();
         AgentExecution origin = originTurn();
-        String mark = held("오래된로그인");
+        String mark = held("밀린일");
         Long workId = create(origin, step(mark));
         DelegatedSubtask subtask = running(workId, 0);
         AgentExecution run = execution(subtask);
         assertThat(requests.refusal(run)).isEmpty();
-        // 카드를 띄운 일의 차례를 이어받으면 화면의 기준 시각이 카드보다 앞이라 그 카드를 계속 센다
-        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().minusSeconds(1800)), dad.id());
-        UUID login = insertAction(origin.id(), origin.conversationId(), null, "LOGIN", null, null);
-        // 카드 뒤에 사람이 글을 보냈으면 넘어간 카드로 닫히므로 부탁한 글을 카드보다 앞에 둔다
-        jdbc.update("UPDATE chat_message SET created_at = ? WHERE conversation_id = ?", Timestamp.from(Instant.now().minusSeconds(1800)), origin.conversationId());
-        jdbc.update("UPDATE connector_action SET handoff_tab = 'TAB1', handoff_at = ? WHERE public_id = ?",
-            Timestamp.from(Instant.now().minusSeconds(720)), bytes(login));
-        doReturn(false).when(leftTabs).gone(any(), anyString(), any());
-        doReturn(Optional.empty()).when(loginScreens).digest(any(), anyString());
-        assertThat(requests.refusal(run)).as("오래된 카드는 사람 차지가 아니다").isEmpty();
 
-        handovers.takeOver(dad.id(), null);
-        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.TAKEN);
-        charge.humanInput(dad.id());
-        release(mark);
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "가져간 하위 작업이 멈춘다");
-        handovers.giveBack(dad.id(), null);
-
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE public_id = ? AND handoff_closed_at IS NULL", Integer.class, (Object)bytes(login)))
-            .as("로그인 카드는 열어 둔다").isOne();
-        assertThat(charge.read(dad.id()).human()).isFalse();
-        assertThat(requests.refusal(run)).as("이어 가는 실행의 첫 호출이 바로 통과한다").isEmpty();
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "돌려받은 하위 작업이 이어 가 끝난다");
-    }
-
-
-    @Test
-    @DisplayName("돌려줬지만 방금 띄운 로그인 카드가 아직 사람 차지면 하위 작업은 끝나지 않고 브라우저 대기로 남고, 그 카드가 닫히면 이어 간다")
-    void givenBackSubtaskWaitsForFreshLoginCard() {
-        runningBrowser();
-        AgentExecution origin = originTurn();
-        String mark = held("방금로그인");
-        Long workId = create(origin, step(mark));
-        DelegatedSubtask subtask = running(workId, 0);
-        AgentExecution run = execution(subtask);
-        assertThat(requests.refusal(run)).isEmpty();
-        UUID login = insertAction(origin.id(), origin.conversationId(), null, "LOGIN", null, null);
-        jdbc.update("UPDATE connector_action SET handoff_tab = 'TAB1' WHERE public_id = ?", (Object)bytes(login));
-        doReturn(false).when(leftTabs).gone(any(), anyString(), any());
-        doReturn(Optional.empty()).when(loginScreens).digest(any(), anyString());
-
-        handovers.takeOver(dad.id(), null);
-        handovers.giveBack(dad.id(), null);
-        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.SUBTASK_HUMAN);
-        release(mark);
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "하위 작업이 브라우저 대기로 멈춘다");
-
-        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?",
-            Timestamp.from(Instant.now()), bytes(login));
+        UUID card = insertAction(origin.id(), origin.conversationId(), null, "HUMAN_STEP", null, null);
         turns.refresh(dad.id());
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "차례를 받은 하위 작업이 이어 가 끝난다");
+        assertThat(requests.refusal(run)).as("넘긴 적이 없는 일이라 기다리라고 한다").contains(BrowserTurnRequests.SUBTASK_HUMAN);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "막힌 하위 작업이 성공으로 끝나지 않고 브라우저 대기로 멈춘다");
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(card));
+        turns.refresh(dad.id());
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "카드가 끝나면 밀린 하위 작업이 이어 가 끝난다");
         assertThat(subtaskRuns(subtask).getLast().input()).startsWith(TURN_RESUME);
+    }
+
+
+    @Test
+    @DisplayName("같은 대화의 오래된 간편인증 카드에 사람이 값을 내면 브라우저를 쓰던 새 답은 못 한 일을 알리며 끝나고, 카드를 마치면 그 대화의 앞 일이 이어 간다")
+    void valueInOldCardOfSameConversationEndsNewAnswer() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        assertThat(requests.refusal(origin)).as("카드를 띄울 답이 브라우저를 쓴다").isEmpty();
+        UUID card = insertAction(origin.id(), origin.conversationId(), null, "SIMPLE_AUTH", null, null);
+        turns.refresh(dad.id());
+        assertThat(turns.ahead(dad.id(), BrowserTurnKeys.of(origin))).as("카드를 띄운 답이 자리를 맡는다").contains(0);
+        // 10분이 지나 사람 차지가 풀렸고 주기 점검은 아직 돌지 않았다. 같은 대화의 새 답이 그 자리를 물려받아, 화면이 넘어간 것으로 적히지 않고 옛 카드가 살아 있다
+        jdbc.update("UPDATE connector_action SET handoff_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().minus(Duration.ofMinutes(11))), bytes(card));
+        jdbc.update("UPDATE user_browser SET screen_passed_at = NULL WHERE user_id = ?", dad.id());
+        charge.refresh(dad.id());
+        String mark = held("새부탁");
+        CompletableFuture<Void> answer = CompletableFuture.runAsync(() -> chat.send(dad, origin.conversationId(), mark + " 를 한다", CHIEF));
+        AgentExecution turn = runningTurn();
+        assertThat(requests.refusal(turn)).as("10분이 지난 카드는 차례를 막지 않는다").isEmpty();
+
+        SimpleAuthPlan plan = new SimpleAuthPlan("example.com", List.of(new SimpleAuthPlan.Target("app", "인증 앱")), List.of(),
+            new SimpleAuthPlan.Target("submit", "인증 요청"), null);
+        auths.submit(BrowserTurnKeys.browser(origin), card, "example.com", plan, null, new SimpleAuthValues(Map.of()), null);
+        charge.refresh(dad.id());
+
+        assertThat(requests.refusal(turn).orElseThrow()).as("기다리면 카드를 마쳐도 이어 갈 수 없다").isEqualTo(BrowserTurnRequests.EARLIER_CARD);
+        release(mark);
+        answer.join();
+        int before = stub().received().size();
+        buttons.view(new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role()), origin.conversationId(), card,
+            HandoffCloseOutcome.DONE);
+
+        eventually(() -> stub().received().size() > before, "카드를 마치면 그 대화가 이어 간다");
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card))).startsWith("DONE");
     }
 
 

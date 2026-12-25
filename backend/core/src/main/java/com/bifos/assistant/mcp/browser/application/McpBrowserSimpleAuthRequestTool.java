@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -53,6 +52,8 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "previous_settled");
     private static final int MAX_APPS = 12;
+    /** 도구 인자의 칸 종류다. 생년월일은 화면이 묻는 자릿수로 나눈다. 결제 창의 본인 정보 도구와 같은 이름이다. */
+    private static final List<String> FIELD_KINDS = List.of("name", "birth6", "birth8", "gender_digit", "rrn_back", "phone", "carrier");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
@@ -68,6 +69,15 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SimpleAuthEntryOpener entryOpener;
     private final BrowserToolSites details;
     private final ServiceTimeProperties serviceTime;
+
+
+    private static SimpleAuthRequest.Field fieldOf(String ref, String kind) {
+        return switch (kind) {
+            case "birth6" -> new SimpleAuthRequest.Field(ref, "birth", 6);
+            case "birth8" -> new SimpleAuthRequest.Field(ref, "birth", 8);
+            default -> new SimpleAuthRequest.Field(ref, kind);
+        };
+    }
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -101,7 +111,7 @@ public class McpBrowserSimpleAuthRequestTool {
             return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide, previousSettled))
                 : Optional.empty();
         }
-        if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > SimpleAuthValues.KINDS.size()
+        if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > FIELD_KINDS.size()
             || !ref(arguments.path("submit")) || (entry != null && !entry.isNull() && !ref(entry))) {
             return Optional.empty();
         }
@@ -114,10 +124,10 @@ public class McpBrowserSimpleAuthRequestTool {
         }
         List<SimpleAuthRequest.Field> fieldRefs = new ArrayList<>();
         for (JsonNode field : fields) {
-            if (!field.isObject() || field.size() != 2 || !ref(field.path("ref")) || !SimpleAuthValues.KINDS.contains(field.path("kind").asString(""))) {
+            if (!field.isObject() || field.size() != 2 || !ref(field.path("ref")) || !FIELD_KINDS.contains(field.path("kind").asString(""))) {
                 return Optional.empty();
             }
-            fieldRefs.add(new SimpleAuthRequest.Field(field.path("ref").asString(), field.path("kind").asString()));
+            fieldRefs.add(fieldOf(field.path("ref").asString(), field.path("kind").asString()));
         }
         return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
             entry == null || entry.isNull() ? null : entry.asString()), guide, previousSettled));
@@ -282,11 +292,12 @@ public class McpBrowserSimpleAuthRequestTool {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("apps", Map.of("type", "array", "minItems", 1, "maxItems", MAX_APPS, "items", ref, "description",
             "인증 앱 선택지(인증에 쓸 앱을 고르는 단추나 선택 칸) 요소 번호 목록. 화면에 보이는 선택지를 모두 적는다."));
-        properties.put("fields", Map.of("type", "array", "maxItems", SimpleAuthValues.KINDS.size(), "description",
-            "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth(생년월일), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
-                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사) 가운데 하나이고 같은 kind 를 두 번 쓰지 않는다.",
+        properties.put("fields", Map.of("type", "array", "maxItems", FIELD_KINDS.size(), "description",
+            "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth6(생년월일 여섯 자리), birth8(생년월일 여덟 자리), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
+                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사) 가운데 하나이고 같은 kind 를 두 번 쓰지 않는다. "
+                + "생년월일의 자릿수는 칸의 이름과 안내 글을 보고 고른다.",
             "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("ref", "kind"),
-                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", SimpleAuthValues.KINDS)))));
+                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", FIELD_KINDS)))));
         properties.put("submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "인증 요청 단추의 요소 번호."));
         properties.put("entry", Map.of("type", "string", "pattern", REF.pattern(), "description",
             "간편인증 화면이 탭이나 단추를 눌러야 나오는 화면이면 그 탭이나 단추(로그인 방식 고르기의 간편인증 항목 포함)의 요소 번호. 본인 정보 칸이 아직 화면에 없으면 "
@@ -309,7 +320,9 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 entry 만 적어 부른다. "
                 + "서버가 그 항목을 한 번 대신 누르면(entry_opened) 화면을 다시 읽고 이 도구를 다시 부른다. "
                 + "브라우저에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
-                + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
+                + "이 도구로 알린다. 로그인이나 본인 확인을 간편인증으로 하는 화면에만 쓴다. 저장한 본인 정보가 묻지 않고 들어가므로, 이름과 휴대폰 번호를 묻더라도 "
+                + "회원 가입, 상담 신청, 이벤트 응모처럼 본인 확인이 목적이 아닌 양식, 문자로 받은 번호를 넣는 휴대폰 본인확인, 결제 화면에는 부르지 않는다. "
+                + "문자 번호를 받는 본인확인은 browser_handoff 에 type identity, 결제 화면은 type payment 로 넘긴다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
                 + "하고 approval_requested 를 준다. 요청이 갔는지 모르면 approval_unconfirmed 를 준다. 앞서 보낸 요청이 갔는지 모르면 보내지 않고 previous_unconfirmed 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
                 + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 next 를 따르고, 재시도가 끝나면 message 의 까닭을 알린다.",

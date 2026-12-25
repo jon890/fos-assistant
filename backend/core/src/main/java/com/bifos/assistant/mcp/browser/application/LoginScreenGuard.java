@@ -59,7 +59,7 @@ public class LoginScreenGuard {
     /**
      * 그 탭을 조작하기 전의 거절이다. 조작해도 되면 빈 값이다. 판단 실행이 Hermes 를 기다리므로 트랜잭션 밖에서 부른다.
      *
-     * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws com.bifos.assistant.shared.error.ApiException 사람이 카드로 브라우저를 넘겨받아 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId) {
         return refusal(caller, tabId, List.of());
@@ -70,7 +70,7 @@ public class LoginScreenGuard {
      * {@link #refusal(McpCaller, String)} 와 같고, 조작이 누르거나 글자를 넣으려는 요소({@code refs}, 읽기 결과의 요소 번호)를 판단 입력에 꼭 담는다. 링크가
      * 많은 화면의 레이어 팝업 안 간편 로그인 단추가 판단 입력에서 빠져 로그인 화면을 놓치지 않게 한다.
      *
-     * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws com.bifos.assistant.shared.error.ApiException 사람이 카드로 브라우저를 넘겨받아 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs) {
         return refusal(caller, tabId, refs, false);

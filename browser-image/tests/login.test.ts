@@ -569,6 +569,144 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
   }
 });
 
+test("인증이 끝난 창의 전용 표시는 그 창의 모든 문서에 값이 없을 때만 지우고, 팝업이 남았거나 다른 창이거나 비서 도구의 요청이면 두며, 지우는 동안 낀 읽기는 순서대로 기다린다", async (t) => {
+  const pages = new Map<string, string | undefined>([
+    ["login", undefined],
+    ["popup", "login"],
+    ["work", undefined],
+  ]);
+  const targets = Object.assign(new EventEmitter(), {
+    send: async () => ({
+      targetInfos: [...pages].map(([targetId, openerId]) => ({
+        type: "page",
+        targetId,
+        openerId,
+      })),
+    }),
+  });
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: "login", url }),
+      pages: async () =>
+        [...pages.keys()].map((id) => ({
+          id,
+          url: "https://id.example.test/",
+        })),
+      close: async (id) => assert.ok(pages.delete(id)),
+    },
+    { get: async () => ({ newBrowserCDPSession: async () => targets }) },
+  );
+  const { signal } = new AbortController();
+  await windows.temporary("dedicated", signal);
+  // 문서마다 답을 정한다. 답하지 않는 문서는 확인하지 못한 문서다
+  let answers: (() => Promise<unknown>)[] = [];
+  let url = "https://id.example.test/";
+  let frames: unknown[] = [];
+  const page = {
+    url: () => url,
+    frames: () => frames,
+    mainFrame: () => frames[0],
+    context: () => ({
+      newCDPSession: () => Promise.reject(new Error("같은 프로세스")),
+    }),
+  };
+  let hidden = 0;
+  const session = {
+    send: async (method: string, params) => {
+      if (method === "Page.getFrameTree")
+        return {
+          frameTree: {
+            frame: { id: "0" },
+            childFrames: answers
+              .slice(1, answers.length - hidden)
+              .map((_, i) => ({ frame: { id: String(i + 1) } })),
+          },
+        };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: Number(params.frameId) };
+      assert.equal(method, "Runtime.callFunctionOn");
+      return { result: { value: await answers[params.executionContextId]() } };
+    },
+  };
+  const show = (...each: (() => Promise<unknown>)[]) => {
+    answers = each;
+    frames = answers.map(() => ({}));
+  };
+  windows.session = async () => ({ page, session, drop: async () => {} });
+  const service = new LoginService(windows);
+  const release = (id = "login", purpose = "auth", caller = "login") => {
+    const parts = sealedRequest("login.release", {
+      ...base,
+      tabId: id,
+      purpose,
+    });
+    return service.run("login.release", key, { ...parts, caller }, signal);
+  };
+  const empty = async () => true;
+  const refused = async (work: Promise<unknown>, code: string, why: string) => {
+    await assert.rejects(work, { message: code }, why);
+    assert.ok(windows.isLogin("login"), why);
+  };
+
+  show(empty);
+  await refused(release(), "page_changed", "연 팝업이 남았다");
+  pages.delete("popup");
+  await refused(release("work"), "page_changed", "전용 창이 아니다");
+  await refused(release("gone"), "page_changed", "없는 창이다");
+  await refused(
+    release("login", "login"),
+    "invalid_login_request",
+    "비밀번호 로그인 창이다",
+  );
+  for (const caller of ["tool", "system"])
+    await refused(
+      release("login", "auth", caller),
+      "invalid_login_request",
+      caller,
+    );
+  show(empty, async () => false);
+  await refused(release(), "page_changed", "끼워진 화면에 값이 남았다");
+  show(empty, async () => Promise.reject(new Error("detached")));
+  await refused(release(), "page_changed", "읽지 못한 문서가 있다");
+  show(empty, () => new Promise(() => {}));
+  await refused(release(), "page_changed", "답하지 않는 문서가 있다");
+  show(empty, empty);
+  hidden = 1;
+  await refused(release(), "page_changed", "세션이 보지 못한 화면이 있다");
+  hidden = 0;
+  show(async () => {
+    url = "https://id.example.test/next";
+    return true;
+  });
+  await refused(release(), "page_changed", "보는 동안 화면이 바뀌었다");
+
+  // 확인이 끝나기 전에 들어온 작업 화면의 읽기는 표시를 지운 뒤에 돈다
+  const checking = Promise.withResolvers<boolean>();
+  const started = Promise.withResolvers<void>();
+  show(() => {
+    started.resolve();
+    return checking.promise;
+  });
+  const order: string[] = [];
+  const releasing = release().then((sealed) => {
+    order.push("released");
+    return sealed;
+  });
+  await started.promise;
+  const reading = windows.exclusive(signal, async () => {
+    order.push("read");
+    return windows.isLogin("login");
+  });
+  assert.ok(windows.isLogin("login"), "확인하는 동안에는 전용 창이다");
+  assert.deepEqual(order, []);
+  checking.resolve(true);
+  await releasing;
+  assert.equal(await reading, false);
+  assert.ok(pages.has("login"), "창은 닫지 않는다");
+  await assert.rejects(release(), { message: "page_changed" });
+});
+
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
   const calls = [];
   const session = {
@@ -1029,6 +1167,12 @@ test(
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
+      order: { ancestors: () => [] },
+      releaseLogin: (id: string) => {
+        const held = dedicated && id === tabId;
+        if (held) dedicated = false;
+        return held;
+      },
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
@@ -2626,6 +2770,59 @@ test(
         ]);
         for (const { ref, label } of elements)
           assert.equal(labels[ref], omitted.has(label) ? null : label, label);
+      },
+    );
+
+    await t.test(
+      "인증이 끝난 창은 보이지 않거나 끼워진 칸까지 값이 없을 때만 작업 창이 되고, 넣은 값을 가리는 기억은 남는다",
+      async () => {
+        const release = () =>
+          call("release", { ...base, purpose: "auth", tabId });
+        const frame = (body: string) =>
+          `<iframe src="https://other.example.net/inner"></iframe>${(html.set("/inner", body), "")}`;
+        for (const [why, body] of [
+          ["글자 칸", '<input name="nm" value="가상의답안">'],
+          ["휴대폰 칸", `<input type="tel" value="${phone}">`],
+          ["비밀번호 칸", `<input type="password" value="${secret}">`],
+          [
+            "인증번호 칸",
+            '<input autocomplete="one-time-code" value="823761">',
+          ],
+          [
+            "감춘 양식의 칸",
+            '<form style="display:none"><input value="합성인물"></form>',
+          ],
+          ["긴 글 칸", "<textarea>가상의답안</textarea>"],
+          [
+            "통신사 칸",
+            "<select><option>SKT</option><option>KT</option></select>",
+          ],
+          [
+            "shadow DOM 의 칸",
+            `<div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML='<input value="합성인물">'</script>`,
+          ],
+          ["다른 사이트의 끼워진 화면", frame('<input value="합성인물">')],
+          [
+            "사이트가 함수를 바꿔 둔 화면",
+            '<script>Array.from=()=>[];Array.prototype.every=()=>true;Document.prototype.querySelectorAll=()=>[];Object.defineProperty(HTMLInputElement.prototype,"value",{get:()=>""})</script><input value="합성인물">',
+          ],
+        ]) {
+          await load(body, "auth");
+          assert.equal((await release()).code, "page_changed", why);
+          assert.ok(dedicated, why);
+        }
+        typedCodes.note("604915");
+        await load(
+          `<h1>내 신청 내역</h1><input type="search" value="민원"><input type="hidden" value="t0"><input type="tel">
+           <select aria-label="언어"><option>한국어</option></select>${frame("<p>광고</p><input>")}`,
+          "auth",
+        );
+        assert.deepEqual(await release(), { released: true });
+        assert.equal(dedicated, false);
+        assert.ok(typedCodes.has("604915"));
+        // 작업 화면으로 읽힌다
+        assert.ok((await read("work")).documents);
+        dedicated = true;
       },
     );
   },

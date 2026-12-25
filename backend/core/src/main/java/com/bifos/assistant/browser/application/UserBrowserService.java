@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
@@ -63,7 +65,7 @@ public class UserBrowserService {
     private final BrowserScreens screens;
     private final ReentrantLock startLock = new ReentrantLock();
     private final BrowserActivityTracker activity;
-    private final BrowserHumanHold holds;
+    private final ApplicationEventPublisher events;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
     private final BrowserImageVersions images;
@@ -374,7 +376,6 @@ public class UserBrowserService {
                 return loginHold.exclusive(browser.userId(), () -> {
                     startupCookies.clearPending(browser.userId(), new Target(containerId, address.get()));
                     browser.markRunning(containerId, clock.instant());
-                    holds.restoreKept(browser.userId(), browser.startedAt()); // 저장 전에 잡는다. 까닭은 그 메서드가 갖는다
                     save(browser);
                     return Optional.empty();
                 });
@@ -421,20 +422,19 @@ public class UserBrowserService {
         }
         stopping.markStopped(clock.instant());
         UserBrowser stopped = save(stopping);
-        // 끈 브라우저에는 쥘 것이 없다. 끈 뒤에 비워 그 사이 회수가 들어와도 RUNNING 이 아니라 걸리지 않는다
-        holds.release(stopped.id(), stopped.userId());
+        ownerChanged(stopped.userId());
         return stopped;
     }
 
 
     /**
      * 서비스가 거듭 죽어 끝난 브라우저의 줄을 읽은 버전으로 {@code FAILED} 로 둔다. 저장한 쪽만 참이다. 부른 쪽이 사용자 잠금 안에서 줄이 읽은 그대로인지 본 뒤에 부른다.
-     * 화면과 사람 잠금은 저장 전에 치운다. 저장 뒤에 치우면 그사이 켠 새 브라우저의 것을 건드린다. 같은 까닭으로 열쇠 파일은 지우지 않고, 끝난 컨테이너는 부른 쪽이 그 번호로 지운다.
+     * 화면은 저장 전에 치운다. 저장 뒤에 치우면 그사이 켠 새 브라우저의 것을 건드린다. 같은 까닭으로 열쇠 파일은 지우지 않고, 끝난 컨테이너는 부른 쪽이 그 번호로 지운다.
      */
     boolean failService(UserBrowser browser) {
         screens.close(browser.id());
         activity.clear(browser.userId());
-        holds.release(browser.id(), browser.userId());
+        ownerChanged(browser.userId());
         try {
             browser.markServiceFailed(BrowserFailureCode.SERVICE_FAILED, clock.instant());
             browsers.saveAndFlush(browser);
@@ -528,6 +528,16 @@ public class UserBrowserService {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while waiting for the browser", ex);
+        }
+    }
+
+
+    /** 꺼져서 주인이 바뀌었다고 알린다. 실패해도 다음 탭 확인과 훑기가 다시 읽는다. */
+    private void ownerChanged(Long userId) {
+        try {
+            events.publishEvent(new BrowserOwnerChanged(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner changed event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
         }
     }
 }

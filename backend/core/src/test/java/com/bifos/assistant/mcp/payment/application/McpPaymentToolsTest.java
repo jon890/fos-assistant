@@ -158,7 +158,6 @@ class McpPaymentToolsTest {
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
         assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다");
-        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).as("확인 창에 답할 곳을 알린다").contains("내 브라우저", "직접 할게요");
     }
 
 
@@ -169,14 +168,12 @@ class McpPaymentToolsTest {
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         when(browser.paymentNext(caller)).thenReturn("되는 넘기기 방법.");
         assertThat(tools.screen(caller, "human_check", "current", null, null).toString()).contains("결제 화면", "되는 넘기기 방법").doesNotContain("ORDER_SHEET")
-            .as("비밀번호 화면이 결제 화면으로 읽혀 넘길 길이 없을 때").contains("비밀번호 확인", "내 브라우저", "직접 할게요");
+            .as("비밀번호 화면이 결제 화면으로 읽혀 넘길 길이 없을 때").contains("비밀번호 확인", "더 넘기지 말고").doesNotContain("직접 할게요");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("type 을 payment", "VERIFY");
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
-        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_DIALOG));
-        assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("확인 창", "내 브라우저");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
         assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("browser_turn_wait");
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
@@ -197,7 +194,7 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("넘기기 전에 사람이 가져가 멈춘 답을 받으면 다시 부르라고 하지 않고 그 답을 그대로 돌려주며 카드를 열지 않는다")
+    @DisplayName("넘기기 전에 사람이 카드로 화면을 써 멈춘 답을 받으면 다시 부르라고 하지 않고 그 답을 그대로 돌려주며 카드를 열지 않는다")
     void returnsStoppedAnswerAsIs() {
         McpCaller caller = caller(false, null);
         Map<String, Object> stopped = Map.of("isError", true);

@@ -55,9 +55,9 @@ public class McpPaymentTools {
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
     static final String UNATTENDED_SCREEN = "카드를 보일 사람이 없는 실행이라 화면을 넘기지 않았다. 그 일을 멈추고 결과에 사람이 할 화면이 남았다고 적는다.";
 
-    /** 비밀번호 확인 같은 화면이 결제 화면으로 읽혀 넘길 길이 없을 때의 방법이다. */
-    private static final String NOT_PAYMENT_SCREEN = " 지금 화면이 결제가 아니라 비밀번호 확인 같은 화면인데 위 방법으로 이어 갈 수 없으면, 사용자에게 「내 브라우저」 화면에서 "
-        + "「직접 할게요」 를 누르고 그 확인만 직접 하고 결제 단추는 누르지 말아 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";
+    /** 비밀번호 확인 같은 화면이 결제 화면으로 읽혀 넘길 길이 없을 때의 끝내기다. */
+    private static final String NOT_PAYMENT_SCREEN = " 지금 화면이 결제가 아니라 비밀번호 확인 같은 화면인데 위 방법으로 이어 갈 수 없으면, "
+        + "더 넘기지 말고 결제 단추도 누르지 않는다. 사용자에게 어느 화면에서 멈췄는지 알리고 그 일을 끝낸다.";
     private static final String HANDOFF_DESCRIPTION = "지금 브라우저 화면을 사람에게 넘긴다. 화면을 스스로 진행할 수 없으면 글로 안내하거나 다른 길을 권하지 말고 이 도구로 넘긴다. "
         + "사람이 대화의 카드에서 그 화면을 열어 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 그 화면을 누르거나 다시 읽지 않는다. tab 은 current 다. "
         + "type: payment(비서가 제출한 결제 뒤의 본인 확인. 결제 단추 앞의 화면은 이 도구가 아니라 browser_page_act 의 handoff_required 로 넘긴다), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
@@ -134,8 +134,6 @@ public class McpPaymentTools {
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
                 case PAYMENT_SCREEN -> "지금 화면은 결제 화면이라 이 도구로 넘기지 않는다. " + browser.paymentNext(caller) + NOT_PAYMENT_SCREEN;
                 case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
-                case PAYMENT_DIALOG -> "맡긴 구매와 이어진 화면에 사이트의 확인 창이 떠 있어 이 카드로 넘기지 않았다. 사용자에게 창의 글을 알리고 「내 브라우저」 화면에서 "
-                    + "「직접 할게요」 를 누르고 직접 골라 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }
@@ -150,8 +148,7 @@ public class McpPaymentTools {
                 "사람에게 화면을 넘겼다. 사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
                     + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.")));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
-            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다. 사이트의 확인 창이 떠 있어 멈췄으면 "
-                + "「내 브라우저」 화면에서 「직접 할게요」 를 누르고 창에 답해 달라고 함께 알린다.");
+            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다.");
         };
     }
 

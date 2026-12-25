@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserSeatC
 import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,81 +16,6 @@ import org.springframework.stereotype.Component;
 public class BrowserTurnSeats {
 
     private final BrowserTurns turns;
-
-
-    /** 사람이 가져왔다. 쥔 쪽이 있으면 까닭 {@code TAKEN} 으로 맡아 둔 자리에 둔다. 가져오기를 커밋한 뒤 부른다. */
-    public void takenOver(Long userId) {
-        turns.change(userId, line -> {
-            line.reserveHolder(BrowserSeatCause.TAKEN);
-            return null;
-        });
-    }
-
-
-    /**
-     * 그 대화의 일이 차례를 쥐었을 때만 사람 차지를 적고({@code humanHold}) 그 일을 까닭 {@code TAKEN} 으로 맡아 둔 자리에 둔다. 확인, 사람 차지, 옮기기를 줄의 잠금
-     * 하나 안에서 해, 그사이 그 일이 끝나 다른 대화의 일이 차례를 받지 못한다. 사람 차지가 거절되면 줄을 바꾸지 않고 거절을 그대로 올린다. 받을 열쇠를 기다리는 맡아 둔
-     * 자리는 쥔 일로 보지 않는다. {@link BrowserHandovers#takeOverWork} 가 사용자 잠금 안에서 부른다.
-     *
-     * @return 가져왔으면 참. 그 대화의 일이 쥐지 않았으면 사람 차지를 적지 않고 거짓
-     */
-    public boolean takenOverIn(Long userId, Long conversationId, Runnable humanHold) {
-        // 줄의 잠금 안에서 하고 차례를 새로 주지 않는다. 사람 차지를 적는 일이 같은 스레드에서 줄의 잠금을 다시 잡아도 된다
-        return turns.read(userId, false, line -> {
-            if (line.holder == null || line.holder.seat || !conversationId.equals(line.conversations.get(line.holder.key))) {
-                return false;
-            }
-            humanHold.run();
-            line.reserveHolder(BrowserSeatCause.TAKEN);
-            return true;
-        });
-    }
-
-
-    /**
-     * 돌려주기가 시작됐다. 맡아 둔 자리를 모두 "돌려주는 중" 으로 표시한다. 사용자 잠금 안에서 사람 차지를 비우기 전에 부른다.
-     *
-     * @return 표시한 열쇠. 이어 가지 않은 열쇠는 돌려주기 처리가 끝난 뒤 {@link #notResumed} 로 표시를 푼다
-     */
-    public Set<String> givingBack(Long userId) {
-        return turns.change(userId, line -> {
-            Instant now = turns.now();
-            line.reserved.keySet().forEach(key -> line.markGivingBack(key, now));
-            return Set.copyOf(line.reserved.keySet());
-        });
-    }
-
-
-    /**
-     * 돌려주기가 그 일의 카드를 닫아 이어 간다. 그 열쇠를 "돌려주는 중" 으로 표시하고, 줄에 없으면(서버가 다시 떴다) 맡아 둔 자리를 다시 만든다(설계의 「돌려주기와
-     * 이어 가기」 3번).
-     */
-    public void resuming(Long userId, String key, Long conversationId) {
-        turns.change(userId, line -> {
-            if (line.passing) {
-                return null;
-            }
-            line.touch(key);
-            line.remember(key, conversationId);
-            if (!line.inLine(key)) {
-                line.reserved.put(key, BrowserSeatCause.HANDED);
-            }
-            line.markGivingBack(key, turns.now());
-            return null;
-        });
-    }
-
-
-    /**
-     * 돌려주기가 그 일을 이어 가지 않았다. 돌려주기가 한 표시만 풀어 다음 {@link BrowserTurns#refresh} 가 그 일의 상태로 정하게 한다. 카드의 단추나 결제의 내역
-     * 읽기처럼 다른 길이 이어 갈 실행을 보내며 붙잡은({@link BrowserTurns#hold}) 표시는 남긴다.
-     */
-    public void notResumed(Long userId, String key) {
-        turns.read(userId, null, line -> {
-            line.clearGivingBack(key);
-            return null;
-        });
-    }
 
 
     /** 그 열쇠가 승인 카드를 띄워 브라우저를 넘겼다. 쥔 쪽이면 놓고 다음에 차례를 준다(스펙 DECISION22). */

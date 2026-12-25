@@ -580,7 +580,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 그 실행이 하던 일을 처음 부탁받은 실행이다. 카드 글이나 질문 없는 이어 가기로 연 실행은 저장해 둔 앞 실행을 끝까지 따라간다. 서로 다른 일의 카드 글이 합쳐졌으면 여럿이고,
-     * 이어 가지 않은 실행이면 자기 트리의 루트다. 카드 단추는 루트 번호를, 돌려주기는 카드를 띄운 자식 번호를 저장하므로 실행마다 루트로 맞춘다. 실행 번호는 화면이 보낸 값일 수 있어 같은
+     * 이어 가지 않은 실행이면 자기 트리의 루트다. 카드 단추는 루트 번호를, 서버가 닫는 길은 카드를 띄운 자식 번호를 저장하므로 실행마다 루트로 맞춘다. 실행 번호는 화면이 보낸 값일 수 있어 같은
      * 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
      */
     private List<AgentExecution> firstRuns(AgentExecution run) {
@@ -1630,7 +1630,12 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     private void confirmLater(Long rootId, Long userId, Long approvalId, Instant until) {
         confirmWaiting.add(rootId);
-        retries.later(userId, approvalId, until, () -> executor.submit(() -> confirmThenWrap(rootId, until)), () -> {
+        retries.later(userId, approvalId, until, () -> {
+            if (!executor.submit(() -> confirmThenWrap(rootId, until))) {
+                // 맡지 못한 확정을 버리지 않고 기한 안에서 다시 기다린다
+                confirmLater(rootId, userId, approvalId, until);
+            }
+        }, () -> {
             log.info("다른 구매의 제출이 끝나지 않아 확정 단추를 누르지 않음 rootId={}", rootId);
             confirmWaiting.remove(rootId);
             executor.submit(() -> wrapWithoutPress(rootId, userId));

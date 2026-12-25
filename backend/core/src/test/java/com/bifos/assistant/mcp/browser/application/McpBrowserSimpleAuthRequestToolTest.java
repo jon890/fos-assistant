@@ -77,6 +77,19 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("생년월일 칸은 화면이 여섯 자리를 묻는지 여덟 자리를 묻는지 함께 읽고, 자릿수를 적지 않은 옛 종류는 받지 않는다")
+    void readsAskedBirthDigits() {
+        String fields = """
+            {"apps": ["e3"], "fields": [{"ref": "e7", "kind": "%s"}], "submit": "e12"}
+            """;
+
+        assertThat(call(fields.formatted("birth6")).orElseThrow().request().fields()).containsExactly(new SimpleAuthRequest.Field("e7", "birth", 6));
+        assertThat(call(fields.formatted("birth8")).orElseThrow().request().fields()).containsExactly(new SimpleAuthRequest.Field("e7", "birth", 8));
+        assertThat(call(fields.formatted("birth"))).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
     void readsFrameRefs() {
         McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
@@ -187,7 +200,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐어 누르지 못했거나 누르는 사이 가져갔으면 원격 화면 카드를 띄우지 않고 그 까닭을 알린다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있어 누르지 못했거나 누르는 사이 넘겨받았으면 원격 화면 카드를 띄우지 않고 그 까닭을 알린다")
     void tellsWhenPersonHoldsTheBrowser() {
         for (EntryPress pressed : List.of(EntryPress.TAKEN, EntryPress.TAKEN_AFTER)) {
             EntryCall call = new EntryCall();
@@ -197,7 +210,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
             assertThat(result.get("isError")).as(pressed.name()).isEqualTo(true);
             assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held", "카드를 띄우지 않았다");
-            // 누르는 사이 가져갔으면 눌렸을 수 있다고 알린다
+            // 누르는 사이 사람이 넘겨받았으면 눌렸을 수 있다고 알린다
             assertThat(String.valueOf(result.get("content")).contains(BrowserToolAccess.UNSURE)).as(pressed.name()).isEqualTo(pressed.mayHavePressed());
             verify(call.requests, never()).openEntry(any(), any(), any(), any());
         }
@@ -388,5 +401,16 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");
+    }
+
+
+    @Test
+    @DisplayName("도구 설명은 회원 가입, 상담 신청, 이벤트 응모와 문자 번호를 받는 본인확인, 결제 화면에는 쓰지 말라고 알린다. 빠지면 본인 확인이 아닌 양식에 저장한 본인 정보가 들어간다")
+    void descriptionExcludesOtherForms() {
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+
+        String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
+
+        assertThat(description).contains("회원 가입, 상담 신청, 이벤트 응모", "문자로 받은 번호를 넣는 휴대폰 본인확인", "결제 화면에는 부르지 않는다", "type identity", "type payment");
     }
 }

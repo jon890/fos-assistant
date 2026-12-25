@@ -19,6 +19,7 @@ import {
   keep,
   press,
 } from "./login-fill.ts";
+import { released } from "./login-release.ts";
 import { typedCodes } from "./typed-codes.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
@@ -339,6 +340,26 @@ export class LoginService {
       return { closed: true };
     }
     check(tab);
+    if (op === "login.release") {
+      // 인증이 끝난 창을 비서가 이어 쓰게 전용 표시를 지운다. 확인하지 못하면 표시를 두고 거절한다.
+      // 넣은 값을 가리는 기억(typed-codes.ts)은 건드리지 않는다
+      const inside = (id: string) =>
+        id === tab.id || w.order.ancestors(id).includes(tab.id);
+      check(!tabs.some((t) => t.id !== tab.id && inside(t.id)));
+      check(tab.url.startsWith("https://"));
+      const active = await w.session(tab.id, signal);
+      check(active);
+      check(
+        await withSession(active, signal, (session) =>
+          released(active.page, session),
+        ),
+      );
+      signal.throwIfAborted();
+      check(w.releaseLogin(tab.id));
+      for (const watch of [...this.watching.values()])
+        if (watch.tab === tab.id) watch.stop();
+      return { released: true };
+    }
     if (op === "login.open") {
       check(!w.isLogin(tab.id) && tab.url === r.url && !w.loginId(r.opening));
       const opened = await w.temporary("dedicated", signal, r.opening);

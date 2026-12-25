@@ -121,6 +121,11 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     tabId(r.tabId) &&
       (payment || ["work", "login", "auth"].includes(r.purpose)),
   );
+  // 인증이 끝난 창만 작업 창으로 돌린다. 비밀번호 로그인 창은 받지 않는다
+  if (op === "login.release") {
+    requireLogin(r.purpose === "auth");
+    return;
+  }
   if (op === "login.tabs" || op === "login.close") {
     requireLogin(r.purpose !== "work");
     return;

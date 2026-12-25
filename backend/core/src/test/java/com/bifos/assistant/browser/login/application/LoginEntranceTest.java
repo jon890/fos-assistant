@@ -12,7 +12,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -68,7 +67,7 @@ class LoginEntranceTest {
         when(driver.progress(any(), anyString(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
         when(elements.digest(browser(OWNER), "LOGIN")).thenAnswer(call -> Optional.ofNullable(screens.size() > 1 ? screens.poll() : screens.peek()));
         doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
-        entrance = new LoginEntrance(driver, mock(BrowserOwnership.class), logins, judging, fill(), clock);
+        entrance = new LoginEntrance(driver, logins, judging, fill(), clock);
     }
 
 

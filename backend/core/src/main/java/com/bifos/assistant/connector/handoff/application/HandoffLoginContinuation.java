@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -44,6 +45,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private static final String REOPEN_FAILED = "로그인을 다시 열지 못했어요. 로그인 카드에서 다시 열어 주세요.";
 
     private final ConversationAccess access;
+    private final ConversationEntry entry;
     private final AgentService agents;
     private final TurnCancellation turns;
     private final ChatService chat;
@@ -66,7 +68,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
 
 
     HandoffLoginContinuation(
-        ConversationAccess access,
+        ConversationAccess access, ConversationEntry entry,
         AgentService agents,
         TurnCancellation turns,
         ChatService chat,
@@ -76,6 +78,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         DeployIntake intake,
         HandoffLoginTurns loginTurns) {
         this.access = access;
+        this.entry = entry;
         this.agents = agents;
         this.turns = turns;
         this.chat = chat;
@@ -133,12 +136,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
 
 
     /**
-     * 돌려주기로 닫은 읽기 전용 대화(예약 작업, 먼저 살펴보기, 보관함)의 카드를 이어 가는 turn 으로 이어 간다(browser-lock 설계의 「돌려주기와 이어 가기」).
-     * 카드는 이미 닫혔다. 그 대화에 도는 turn 이 있으면 닫힐 때 다시 열어 본다.
-     *
-     * @return 이어 가는 turn 을 열었거나 미뤘으면 참
-     */
-    /**
      * 카드 없이 서버가 같은 대화에서 정해 둔 글로 이어 간다. 결제 넘기기의 묶음이 내역 읽기와 다시 맞추기를 비서에게 시킬 때 쓴다
      * (docs/features/connectors/payment-handoff/design.md 의 「두 경계」). 그 대화에 도는 turn 이 있으면 닫힐 때 연다.
      *
@@ -150,9 +147,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    boolean continueAfterGiveBack(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
-        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
-        });
+    /** 사람이 글을 쓸 수 없는 대화(예약 작업, 먼저 살펴보기, 보관함)인가. 화면이 이어 가는 글을 보낼 수 없으므로 서버가 {@link #resume} 으로 이어 간다. */
+    boolean readOnly(CurrentUser user, Long conversationId) {
+        return !entry.writable(user, access.requireOwn(user, conversationId));
     }
 
 

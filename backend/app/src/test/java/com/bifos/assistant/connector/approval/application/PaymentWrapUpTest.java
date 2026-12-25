@@ -176,6 +176,29 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("차례가 났는데 판단 대기열이 가득 차 확정을 맡기지 못하면 버리지 않고 다시 기다렸다가 한 번 누른다")
+    void confirmWaitsAgainWhenQueueIsFull() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        otherPurchaseEnded(other);
+
+        doReturn(false).when(judges).submit(any());
+        lookForSubmissionTurn();
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+
+        runInline();
+        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        lookForSubmissionTurn();
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    @Test
     @DisplayName("확정 단추를 기다리는 동안 화면의 최종 금액이 바뀌면, 차례가 나도 누르지 않고 확정 권한도 쓰지 않는다")
     void confirmChecksAmountAfterWaiting() throws Exception {
         var waiting = authenticationHanded();
@@ -565,47 +588,22 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 돌려주기를 누르면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
+    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 다 했어요 를 누르면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
     void giveBackNeverConfirms(boolean newMessage) throws Exception {
         var waiting = readyToConfirm();
         if (newMessage) {
             sayAfter(waiting);
         }
 
-        assertThat(handoffButtons.closeForGiveBack(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(handoffButtons.closeByServer(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
         assertOnlyLooksUp(waiting);
-    }
-
-
-    @Test
-    @DisplayName("인증 카드 뒤에 새 글을 보냈으면 브라우저 띠의 다 했어요도 확정 단추를 누르지 않고 내역만 읽는다")
-    void bandFinishAfterNewMessageNeverConfirms() throws Exception {
-        var waiting = readyToConfirm();
-        sayAfter(waiting);
-
-        assertThat(handoffButtons.finishFromBand(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
-
-        assertOnlyLooksUp(waiting);
-    }
-
-
-    @Test
-    @DisplayName("새 글이 없으면 브라우저 띠의 다 했어요는 카드의 다 했어요처럼 확정 단추를 한 번 누른다")
-    void bandFinishConfirmsLikeCard() throws Exception {
-        var waiting = readyToConfirm();
-        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.finishFromBand(user, reload(waiting));
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
     }
 
 
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("직접 결제하던 주문서에서 돌려주기를 누르면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
+    @DisplayName("직접 결제하던 주문서에서 다 했어요 를 누르면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
     void giveBackOfOrderSheetLooksUp(boolean newMessage) {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
         paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
@@ -617,7 +615,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
             sayAfter(handoff);
         }
 
-        assertThat(handoffButtons.closeForGiveBack(user, reload(handoff)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(handoffButtons.closeByServer(user, reload(handoff)).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
         assertOnlyLooksUp(handoff);
     }

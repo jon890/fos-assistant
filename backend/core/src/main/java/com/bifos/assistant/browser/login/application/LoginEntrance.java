@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -33,7 +32,6 @@ public class LoginEntrance {
     static final int MAX_PRESSES = 4;
 
     private final BrowserLoginDriver driver;
-    private final BrowserOwnership owners;
     private final BrowserLogins logins;
     private final LoginJudging judging;
     private final SavedLoginFill fill;
@@ -60,7 +58,6 @@ public class LoginEntrance {
         entry.child = true;
         entry.loginRequested = true;
         entry.saving = before.saving();
-        entry.taken = () -> owners.taken(browserKey.userId());
         entry.tab = opened.get();
         entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         try {

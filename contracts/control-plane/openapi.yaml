@@ -264,8 +264,6 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1close'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1view'
-  /api/v1/handoffs/{handoffId}/finish:
-    $ref: './chat.yaml#/paths/~1api~1v1~1handoffs~1{handoffId}~1finish'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start:
@@ -454,8 +452,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1agent-control'
-  /api/v1/browser/give-back:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1give-back'
   /api/v1/browser/saved-logins:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1saved-logins'
   /api/v1/browser/saved-logins/{site}:
@@ -464,8 +460,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
-  /api/v1/browser/takeover:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:
     $ref: './memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses'
   /api/v1/chat/conversations/{conversationId}/memory-uses/reactions:
@@ -722,6 +716,10 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
     $ref: './platform.yaml#/paths/~1api~1v1~1me'
+  /api/v1/me/identity:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1identity'
+  /api/v1/me/identity/enabled:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1identity~1enabled'
   /api/v1/me/onboarding:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding'
   /api/v1/me/onboarding/steps/{step}:
@@ -838,5 +836,7 @@ components:
       $ref: './browser.yaml#/components/schemas/BrowserScreenView'
     BrowserScreenDialog:
       $ref: './browser.yaml#/components/schemas/BrowserScreenDialog'
+    BrowserScreenCard:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenCard'
     BrowserScreenClosed:
       $ref: './browser.yaml#/components/schemas/BrowserScreenClosed'

@@ -79,6 +79,7 @@ import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -2205,7 +2206,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     @ParameterizedTest(name = "다시 여는 중: {0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("마지막 선택으로 산 결제의 인증 카드가 열린 동안이나 만료돼 다시 여는 중에 돌려주기를 누르면, 내역만 읽고 같은 선택으로 다시 제출하지 않는다")
+    @DisplayName("마지막 선택으로 산 결제의 인증 카드가 열린 동안이나 만료돼 다시 여는 중에 다 했어요 를 누르면, 내역만 읽고 같은 선택으로 다시 제출하지 않는다")
     void giveBackOnlyLooksUp(boolean reopening) {
         choose(0);
         click(order("컵", 0, 18900, true), true);
@@ -2214,7 +2215,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         }
 
-        assertThat(handoffButtons.closeForGiveBack(user, handoff()).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(handoffButtons.closeByServer(user, handoff()).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
@@ -2305,6 +2306,44 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
         assertThat(clicks).as("앞선 승인으로 다시 누르지 않는다").hasValue(1);
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+    }
+
+
+    @ParameterizedTest(name = "결제한 뒤 다 했어요 를 누름: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("같은 승인으로 다시 준비하는 중에 사람이 앞 화면을 가져가 결제하고 닫으면, 비서가 바로 다시 제출해도 누르지 않고 내역에서 그 결제를 찾아 끝낸다")
+    void paidOnScreenWhileReopeningIsNotSubmittedAgain(boolean answers) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        ConnectorAction card = handoff();
+
+        openScreen(card.publicId());
+        clickRefused();
+        if (answers) {
+            handoffButtons.close(user, conversationId(), card.publicId(), HandoffCloseOutcome.DONE);
+        }
+        closeScreen();
+        clickRefused();
+        assertThat(flow().phase()).as("닫은 뒤에는 내역부터 읽는다").isEqualTo(PaymentPhase.LOOKUP);
+        Instant paidAt = clock.instant();
+        reportFound(flow().lookup().lookupId(), new PaymentOrderReport.Line("컵", 18900L, 1, paidAt, null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
+            "one", List.of(), "CHARGE"), 1, null);
+
+        assertThat(flow().phase().ended()).isTrue();
+        clickRefused();
+        assertThat(clicks).as("처음 제출 한 번뿐이다").hasValue(1);
+    }
+
+
+    /** 앞선 승인으로 다시 제출해도 단추를 누르지 않는다. 거절은 거짓이나 예외로 온다. */
+    private void clickRefused() {
+        try {
+            assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        } catch (IllegalStateException | ApiException refused) {
+            assertThat(clicks).hasValue(1);
+        }
     }
 
 

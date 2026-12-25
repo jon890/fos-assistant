@@ -115,7 +115,7 @@ class BrowserPageActsTest {
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
     private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
@@ -145,7 +145,7 @@ class BrowserPageActsTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
         when(runtime.cdpAddress("c-owner")).thenReturn(Optional.of(CDP));
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
             };
@@ -156,7 +156,7 @@ class BrowserPageActsTest {
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service);
-        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
+        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
         service.acting = act -> {
             heldDuring.set(agentTabs.held(11L, "T1"));
@@ -635,7 +635,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("묶음 도중 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
+    @DisplayName("묶음 도중 사람이 카드로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
     void sendsStopWhenHumanTakesOver() {
         service.acting = act -> {
             kick.get().run();
@@ -655,7 +655,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("탭을 쥔 직후 사람이 넘겨받았으면 조작 요청을 보내지 않고 사람이 가져감으로 끝내며 남긴 줄을 실패로 채운다")
     void sendsNothingWhenTakenOverBeforeSending() {
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             when(owners.human(OWNER)).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
@@ -861,7 +861,7 @@ class BrowserPageActsTest {
         assertThat(click("e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
         assertThat(acts.click(browser(OWNER), PageActScreen.unread("NOPE", List.of()), "e1", url -> false).status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
-        verify(holds, never()).watch(anyLong(), any());
+        verify(stops, never()).watch(anyLong(), any());
 
         when(owners.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> click("e1"))
@@ -901,7 +901,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("누르거나 조작하는 도중 사람이 가져갔으면, 시작하지 않은 것이 확실할 때만 하지 않았다고 끝내고 답을 받지 못했거나 시작했으면 됐을 수 있다고 끝낸다")
+    @DisplayName("누르거나 조작하는 도중 사람이 카드로 넘겨받았으면, 시작하지 않은 것이 확실할 때만 하지 않았다고 끝내고 답을 받지 못했거나 시작했으면 됐을 수 있다고 끝낸다")
     void tellsWhetherTakenActStarted() {
         Map<Function<BrowserScreenLink.Act, BrowserScreenLink.Reply<Acted>>, Boolean> replies = new LinkedHashMap<>();
         replies.put(act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN)), true);
@@ -926,10 +926,10 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 누르기 요청을 보내지 않는다")
+    @DisplayName("탭을 쥔 직후 사람이 카드로 넘겨받았으면 누르기 요청을 보내지 않는다")
     void clickStopsWhenTakenOverAfterHolding() {
         show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             when(owners.human(OWNER)).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };

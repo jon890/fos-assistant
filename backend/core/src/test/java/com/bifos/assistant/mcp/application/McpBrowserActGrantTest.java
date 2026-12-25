@@ -125,7 +125,8 @@ class McpBrowserActGrantTest {
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
-        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
+        when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
@@ -166,7 +167,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 직접 할게요를 누르라고 안내하지 않는다")
+    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 없어진 단추를 누르라고 안내하지 않는다")
     void takenOverWinsOverDialog() {
         when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty());
         BrowserKey browserKey = caller.browserKey();
@@ -279,7 +280,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("결제를 보낸 직후 화면을 읽는 도중 사람이 가져가면 멈춘 일을 적지 않고 주문 내역부터 확인하라는 답만 준다")
+    @DisplayName("결제를 보낸 직후 화면을 읽는 도중 사람이 카드로 화면을 써도 주문 내역부터 확인하라는 답만 준다")
     void takenAfterSubmitIsNotRecorded() {
         delegatable();
         BrowserKey browserKey = caller.browserKey();
@@ -296,7 +297,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("맡긴 구매의 조작 뒤 화면을 읽는 도중 사람이 가져가면 멈춘 일을 한 번 적고, 멈추라는 답에 끝낸 단계 수를 남긴다")
+    @DisplayName("맡긴 구매의 조작 뒤 화면을 읽는 도중 사람이 카드로 화면을 쓰면 차례를 한 번 다시 청하고, 멈추라는 답에 끝낸 단계 수를 남긴다")
     void takenAfterDelegatedActIsTold() {
         delegatable();
         when(purchase.delegated(eq(caller), any(), eq(steps), eq(log)))
@@ -305,13 +306,13 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "가져갔다", "\"done\":1");
+        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "넘긴 카드", "\"done\":1");
         verify(turns).interrupted(any());
     }
 
 
     @Test
-    @DisplayName("사람에게 넘기기 전에 화면을 확인하는 도중 사람이 가져가면 넘기지 않고 멈춘 일도 적지 않는다")
+    @DisplayName("사람에게 넘기기 전에 화면을 확인하는 도중 사람이 카드로 화면을 쓰면 넘기지 않는다")
     void takenDuringHandoffCheckIsNotRecorded() {
         delegatable();
         BrowserKey browserKey = caller.browserKey();
@@ -328,8 +329,8 @@ class McpBrowserActGrantTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = BrowserTurnReason.class, names = {"TAKEN", "HUMAN", "OTHER", "GRANTED"})
-    @DisplayName("결제 결과를 기다리는 동안 사람이 가져가 멈춘 답에는 돌려줬든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
+    @EnumSource(value = BrowserTurnReason.class, names = {"HANDED", "HUMAN", "OTHER", "GRANTED"})
+    @DisplayName("결제 결과를 기다리는 동안 사람이 카드로 화면을 써 멈춘 답에는 마쳤든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
     void takenWhileCheckingWarnsAboutPaying(BrowserTurnReason reason) {
         awaitingPayment();
         when(turns.interrupted(any())).thenReturn(reason == BrowserTurnReason.GRANTED ? BrowserTurnAnswer.GRANTED : BrowserTurnAnswer.refused(reason, 0));

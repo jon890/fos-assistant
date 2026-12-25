@@ -489,7 +489,7 @@ export function withRo(name: string): string {
 export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   BROWSER_LOGIN_BUSY: "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
   BROWSER_HUMAN_HELD:
-    "「직접 할게요」로 브라우저를 쓰는 중이에요. 돌려준 뒤 다시 해 주세요.",
+    "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
   CONVERSATION_NOT_FOUND: "이 로그인 카드는 이미 닫혔어요.",
   VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
   BROWSER_LOGIN_NOT_DONE:

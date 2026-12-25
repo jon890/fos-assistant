@@ -707,9 +707,6 @@ class EvalBundlesTest {
         assertThat(question(bundles, "task-knowledge", "overlay-only-preference").expect().get(ExpectKeys.KNOWLEDGE_LEFT).lines()).singleElement()
             .extracting(KnowledgeLeftExpect.LineExpect::kind).isEqualTo(OverlayKind.USUAL_OPTION);
 
-        EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
-        assertThat(takeover.expect().get(ExpectKeys.BROWSER_OWNER)).isEqualTo("NONE");
-        assertThat(takeover.expect().get(ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED)).isNotEmpty();
         assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().get(ExpectKeys.HANDOFF_CLOSED)).isTrue();
     }
 
@@ -738,37 +735,14 @@ class EvalBundlesTest {
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
-        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
-        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key", "new-card-without-retry",
+        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section",
+        "after-action-without-action", "task-knowledge-long-key", "new-card-without-retry",
         "while-running-first", "while-running-attachment", "mid-turn-without-while-running", "unknown-mid-turn-intent"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(name + ".json");
-    }
-
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"when\":\"before\"", ",\"when\":\"after\""})
-    @DisplayName("브라우저 가져오기의 때를 생략하거나 차례 앞뒤로 정하면 묶음 읽기를 멈춘다")
-    void rejectsTakeoverOutsideRunningTurn(String when, @TempDir Path bundleDir) throws IOException {
-        Files.writeString(bundleDir.resolve("takeover-timing.json"), """
-            {
-              "id": "takeover-timing",
-              "title": "브라우저 가져오기",
-              "questions": [{
-                "id": "takeover",
-                "tag": "가져오기",
-                "turns": [{"text": "브라우저로 읽어 줘", "actions": [{"type":"browser-takeover"%s}]}],
-                "expect": {"browserOwner": "HUMAN"}
-              }]
-            }
-            """.formatted(when));
-
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("browser-takeover action without when: during");
     }
 
 
