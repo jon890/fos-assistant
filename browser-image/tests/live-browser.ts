@@ -114,8 +114,11 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
-  /** 경로마다 첨부로 내려 줄 파일이다. */
-  readonly attachments = new Map<string, { name: string; body: Buffer }>();
+  /** 경로마다 첨부로 내려 줄 파일이다. until 을 주면 앞 절반만 보내고 그 약속이 끝난 뒤 나머지를 보낸다. */
+  readonly attachments = new Map<
+    string,
+    { name: string; body: Buffer; until?: Promise<void> }
+  >();
   /** 저장하지 말라고 답할 경로다. */
   readonly unstored = new Set<string>();
   /** 경로마다 다른 주소로 넘길 응답이다. */
@@ -157,6 +160,14 @@ export class LiveBrowser {
             "content-type": "application/octet-stream",
             "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
           });
+          if (attachment.until) {
+            const half = Math.floor(attachment.body.length / 2);
+            response.write(attachment.body.subarray(0, half));
+            void attachment.until.then(() =>
+              response.end(attachment.body.subarray(half)),
+            );
+            return;
+          }
           response.end(attachment.body);
           return;
         }

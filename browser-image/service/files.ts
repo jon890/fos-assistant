@@ -96,6 +96,9 @@ interface Found {
   /** 폴더 안의 실제 이름이다. */
   entry: string;
   size: number;
+  /** 받기 시작한 때다. 받는 중의 임시 이름이 바뀌어도 그대로다. */
+  started: number;
+  /** 다 받은 때다. */
   changed: number;
 }
 
@@ -112,7 +115,7 @@ export class ReceivedFiles {
     this.clock = clock;
   }
 
-  /** 비서가 화면을 조작하기 시작했다. 그 전에 받은 파일은 이번 조작이 받은 것이 아니다. */
+  /** 비서가 화면을 조작하기 시작했다. 그 전에 받기 시작한 파일은 이번 조작이 받은 것이 아니다. */
   acted(): void {
     this.actedAt = this.clock();
   }
@@ -149,6 +152,7 @@ export class ReceivedFiles {
           .slice(0, 32),
         entry,
         size: stat.size,
+        started: stat.birthtimeMs,
         changed: stat.ctimeMs,
       });
     }
@@ -177,10 +181,13 @@ export class ReceivedFiles {
       : file.entry;
   }
 
-  /** 마지막 조작보다 먼저 받았거나 받은 지 오래된 파일인가. 다른 부탁으로 받은 문서일 수 있다. */
+  /**
+   * 마지막 조작보다 먼저 받기 시작했거나 다 받은 지 오래된 파일인가. 다른 부탁으로 받은 문서일 수 있다.
+   * 큰 파일은 조작 전에 시작해 조작 뒤에 끝날 수 있어, 조작과는 받기 시작한 때를 비교한다.
+   */
   private earlier(file: Found): boolean {
     return (
-      file.changed < this.actedAt || this.clock() - file.changed > FRESH_MS
+      file.started < this.actedAt || this.clock() - file.changed > FRESH_MS
     );
   }
 
@@ -207,10 +214,15 @@ export class ReceivedFiles {
     const until = this.clock() + waitMs;
     for (;;) {
       const { files, busy } = this.list();
-      const [file] = files;
-      if ((file && !busy && !this.earlier(file)) || this.clock() >= until)
+      // 앞서 시작한 큰 파일이 나중에 끝나도 이번에 받은 파일을 먼저 고른다
+      const fresh = files.find((file) => !this.earlier(file));
+      if ((fresh && !busy) || this.clock() >= until)
         // 받는 중인 것이 있으면 앞서 받은 파일을 이번 것으로 넘기지 않는다
-        return this.answer(busy ? undefined : file, busy, files.length);
+        return this.answer(
+          busy ? undefined : (fresh ?? files[0]),
+          busy,
+          files.length,
+        );
       await pause(POLL_MS, undefined, { signal });
     }
   }

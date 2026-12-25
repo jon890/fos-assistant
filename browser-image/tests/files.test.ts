@@ -11,13 +11,16 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import {
   FRESH_MS,
   KEEP_FILES,
@@ -111,6 +114,25 @@ test("앞서 받은 파일이 남아 있으면 바로 주지 않고, 2초 뒤에
     assert.equal(file?.earlier, false);
     assert.equal(remaining, 1);
   }
+});
+
+test("조작 전에 받기 시작해 조작 뒤에 끝난 파일은 앞서 받은 파일이고, 조작 뒤에 받은 파일을 먼저 준다", async (t) => {
+  const { directory, files, latest, put } = folder(t);
+  put("큰 문서.pdf.crdownload", "%PDF-1.4 old");
+  files.acted();
+  // 조작한 때(앞세운 시계)보다 뒤에 끝나야 다 받은 때로는 이번 파일처럼 보인다
+  await pause(QUIET_MS + 300);
+  put("새 문서.pdf", "%PDF-1.4 new");
+  await pause(50);
+  const finish = join(directory, "큰 문서.pdf");
+  renameSync(`${finish}.crdownload`, finish);
+  const { file } = await latest();
+  assert.equal(file?.name, "새 문서.pdf");
+  assert.equal(file?.earlier, false);
+  rmSync(join(directory, "새 문서.pdf"));
+  const left = (await latest()).file;
+  assert.equal(left?.name, "큰 문서.pdf");
+  assert.equal(left?.earlier, true);
 });
 
 test("앞서 받은 파일뿐이면 앞서 받았다는 표시와 지난 시간을 함께 주고, 이름으로 고르면 기다리지 않고 준다", async (t) => {
@@ -233,7 +255,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
   // 내려받기 단추 없이 그림으로 그린 문서와 인쇄 단추만 있는 새 창 뷰어다
   browser.pages.set(
     "/",
-    `<button onclick="window.open('/viewer','viewer','width=800,height=600')">문서출력</button><a href="/statement">명세서 받기</a><button>아무 일 없음</button>`,
+    `<button onclick="window.open('/viewer','viewer','width=800,height=600')">문서출력</button><a href="/statement">명세서 받기</a><a href="/large">큰 문서 받기</a><button>아무 일 없음</button>`,
   );
   browser.pages.set(
     "/viewer",
@@ -340,6 +362,43 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       assert.equal(second?.earlier, false);
       for (const file of [first, second])
         await browser.call("file.remove", { id: file!.id });
+    },
+  );
+
+  await t.test(
+    "다른 단추를 누르기 전에 받기 시작한 큰 파일이 그 뒤에 끝나면 앞서 받은 파일로 표시한다",
+    async () => {
+      const body = Buffer.concat([
+        Buffer.from("%PDF-1.4 "),
+        Buffer.alloc(400_000, 65),
+      ]);
+      const finish = Promise.withResolvers<void>();
+      browser.attachments.set("/large", {
+        name: "큰 문서.pdf",
+        body,
+        until: finish.promise,
+      });
+      await press("큰 문서 받기");
+      await until(
+        async () =>
+          readdirSync(browser.files).some((name) => name.endsWith("crdownload")),
+        10_000,
+        "받는 중인 파일",
+      );
+      await press("아무 일 없음");
+      const pressed = Date.now();
+      finish.resolve();
+      const { result } = (await browser.call(
+        "file.latest",
+        {},
+        { deadline: 12_000 },
+      )) as unknown as { result: Latest };
+      const stat = statSync(join(browser.files, "큰 문서.pdf"));
+      assert.ok(stat.ctimeMs >= pressed - 50, "누른 뒤에 다 받았다");
+      assert.ok(stat.birthtimeMs < pressed, "누르기 전에 받기 시작했다");
+      assert.equal(result.file?.size, body.length);
+      assert.equal(result.file?.earlier, true);
+      await browser.call("file.remove", { id: result.file!.id });
     },
   );
 
