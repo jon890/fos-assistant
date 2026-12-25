@@ -13,7 +13,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
@@ -58,7 +58,7 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
     AgentDelegationService delegations;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     WorkDelegations works;
@@ -133,7 +133,7 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
         stub().willAnswer(command -> result(command.sessionId(),
             command.input().contains(CONNECTION_NOTE) ? "failed" : "completed", "고른 식당"));
         AgentExecution asking = delegate(origin);
-        assertThat(asks.ask(dad.id(), asking.id(), question())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), asking.id(), question())).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         assertThat(texts.task(work)).isEqualTo(TASK);
 
@@ -156,7 +156,7 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
         stub().willAnswer(command -> result(command.sessionId(),
             command.input().contains(CONNECTION_NOTE) ? "failed" : "completed", "고른 식당"));
         AgentExecution asking = delegate(origin, HANDOVER + TASK);
-        assertThat(asks.ask(dad.id(), asking.id(), question())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), asking.id(), question())).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         assertThat(texts.name(work)).endsWith(TASK).doesNotContain("원문 파일");
 

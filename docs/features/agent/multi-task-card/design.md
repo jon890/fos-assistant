@@ -229,7 +229,7 @@ stateDiagram-v2
 | 실행한 승인(`SUCCEEDED`, `FAILED`, `UNKNOWN`) | `executed_at`. 확인한 `UNKNOWN` 은 `acknowledged_at` |
 | 거절, 만료 | `decided_at` |
 | 이어 갈 수 있게 된 `WAITING` 승인 | 비서 단계면 다시 멈출 때마다 바뀌는 `executed_at`, 그 밖은 `handoff_closed_at` |
-| 답한 질문 | `ask_answered_at`. 질문은 `connector` 의 기다림이 아니라 `orchestration` 의 `DelegatedAsks` 가 합친다 |
+| 답한 질문 | `ask_answered_at`. 질문은 `connector` 의 기다림이 아니라 `orchestration` 의 `DelegatedAskResumes` 가 합친다 |
 
 이어 간 실행이 `approval_resume` 으로 `WAITING` 승인을 풀지 못하고 끝나면(사람이 브라우저를 쥐고 있는 등) 그 승인은 기준 실행 전의 것이라 다시 넘기지 않고, 하위 작업은 사람 손을 기다리는 것으로 보아 `PAUSED` 로 둔다. 같은 글로 실행을 되풀이하지 않는다. 수명이 승인을 끝내거나 사람이 다시 닫으면 이어 간다. 승인 줄에 붙은 넘기기(결제 등)를 사람이 마치면 승인 결과와 함께 그 넘기기의 끝 글도 넘긴다. 수명이 끝나 실패한 승인은 넘기기가 열린 채 남아도 사람을 기다리는 것으로 보지 않고 실패 결과로 이어 간다.
 

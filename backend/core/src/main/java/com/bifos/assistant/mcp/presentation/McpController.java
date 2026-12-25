@@ -10,7 +10,7 @@ import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
@@ -89,7 +89,7 @@ public class McpController {
         McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
     private final McpToolService tools;
-    private final DelegatedAsks delegatedAsks;
+    private final WorkMembership workMembership;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
@@ -317,7 +317,7 @@ public class McpController {
                 "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));
         }
         if (rules.contains(McpToolRule.WRITES_MEMORY)
-            && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
+            && workMembership.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
             if (!answersPersonStartedWork(caller)) {
                 return refused(id, toolName, tools.memoryWriteInPromotedWork());
             }
@@ -374,7 +374,7 @@ public class McpController {
     /** 사람이 시작한 일의 결과를 전하는 답인가(docs/features/proactive/linked-change/design.md 의 「결과 답에서 묶음 쓰기」). */
     private boolean answersPersonStartedWork(McpCaller caller) {
         return !caller.fromUnattendedWork()
-            && delegatedAsks.deliversWorkResult(caller.executionId(), caller.originExecution().treeRootId());
+            && workMembership.deliversWorkResult(caller.executionId(), caller.originExecution().treeRootId());
     }
 
 

@@ -26,7 +26,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -71,7 +71,7 @@ class McpFileSpaceReadTreeTest {
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
+        controller = new McpController(tools, mock(WorkMembership.class), mock(McpTaskKnowledgeWrites.class),
             artifacts, callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),

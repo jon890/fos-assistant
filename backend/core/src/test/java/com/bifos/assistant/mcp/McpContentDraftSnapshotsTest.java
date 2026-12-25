@@ -4,7 +4,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
@@ -96,7 +96,7 @@ class McpContentDraftSnapshotsTest {
         TestToolCatalogs.answerRules(tools);
         var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
-        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
+        controller = new McpController(tools, mock(WorkMembership.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class),

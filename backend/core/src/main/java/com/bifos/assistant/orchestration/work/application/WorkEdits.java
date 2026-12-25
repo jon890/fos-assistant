@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
@@ -41,6 +42,7 @@ class WorkEdits {
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
+    private final SubtaskCreation creation;
     private final SubtaskTexts texts;
     private final WorkPlans workPlans;
     private final SubtaskWaits waits;
@@ -65,7 +67,7 @@ class WorkEdits {
                 // 고침만 있는 요청은 새 줄이 없어 고친 줄에 남긴 키로 같은 요청을 알아본다
                 if (subtasks.findByCreateKey(createKey + ":0").isPresent()
                     || rows.stream().anyMatch(row -> row.editKeys().contains(createKey + ":0"))) {
-                    return new WorkSaved(workId, store.savedIds(createKey, workId), WorkSaved.NONE, null);
+                    return new WorkSaved(workId, creation.savedIds(createKey, workId), WorkSaved.NONE, null);
                 }
                 if (rows.isEmpty() || rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
                     return WorkSaved.refused(Refusal.WORK_FINISHED);
@@ -95,7 +97,7 @@ class WorkEdits {
                     .toList();
                 DelegatedSubtask first = rows.getFirst();
                 List<Long> added = steps.isEmpty() ? List.of()
-                    : store.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
+                    : creation.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
                         first.questionMessageId(), createKey, steps, texts.title(first), now, null).stream().map(DelegatedSubtask::id).toList();
                 touched.forEach(id -> subtasks.requeueAsNew(id, now));
                 Set<Long> edited = new LinkedHashSet<>(added);
@@ -134,7 +136,7 @@ class WorkEdits {
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 하위 작업이 먼저 더해졌다 userId={}", userId);
             return subtasks.findByCreateKey(createKey + ":0")
-                .map(row -> new WorkSaved(row.workId(), store.savedIds(createKey, row.workId()), WorkSaved.NONE, null))
+                .map(row -> new WorkSaved(row.workId(), creation.savedIds(createKey, row.workId()), WorkSaved.NONE, null))
                 .orElseThrow(() -> ex);
         }
     }

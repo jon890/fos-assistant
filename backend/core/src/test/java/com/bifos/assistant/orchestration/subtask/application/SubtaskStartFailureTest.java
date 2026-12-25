@@ -48,7 +48,7 @@ class SubtaskStartFailureTest {
     @DisplayName("원문 저장 실패와 준비 중 예외, 실행 기록 생성 실패는 같은 상한을 거치고 마지막 실패 까닭을 남긴다")
     void routesTransientStartFailuresThroughRetry(String branch, String reason) {
         DelegatedSubtaskRepository rows = mock(DelegatedSubtaskRepository.class);
-        Subtasks store = mock(Subtasks.class);
+        SubtaskAttempts attempts = mock(SubtaskAttempts.class);
         ChildExecutionRunner children = mock(ChildExecutionRunner.class);
         AgentService agents = mock(AgentService.class);
         ConversationRepository conversations = mock(ConversationRepository.class);
@@ -59,9 +59,9 @@ class SubtaskStartFailureTest {
         AttachmentService attachments = mock(AttachmentService.class);
         WorkViews views = mock(WorkViews.class);
         SubtaskTexts texts = mock(SubtaskTexts.class);
-        SubtaskRunner runner = new SubtaskRunner(rows, store, mock(DelegationRuns.class), mock(DelegationRunner.class), children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
+        SubtaskRunner runner = new SubtaskRunner(rows, attempts, mock(DelegationRuns.class), mock(DelegationRunner.class), children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), texts,
-            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class));
+            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAskResumes.class), null, mock(UnattendedOrigins.class));
         DelegatedSubtask row = mock(DelegatedSubtask.class);
         when(texts.task(row)).thenReturn("맡긴 일");
         Instant now = Instant.now();
@@ -93,7 +93,7 @@ class SubtaskStartFailureTest {
         doAnswer(call -> {
             call.<Consumer<DelegatedSubtask>>getArgument(3).accept(row);
             return null;
-        }).when(store).failBeforeRun(eq(5L), eq(1L), eq(now), any());
+        }).when(attempts).failBeforeRun(eq(5L), eq(1L), eq(now), any());
 
         runner.runSubtask(5L, 1L);
 

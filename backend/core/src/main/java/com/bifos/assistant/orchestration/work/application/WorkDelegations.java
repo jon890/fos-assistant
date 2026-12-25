@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.work.application;
 
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.domain.Agent;
@@ -59,6 +60,7 @@ public class WorkDelegations {
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
+    private final SubtaskCreation creation;
     private final SubtaskScheduler scheduler;
     private final WorkEdits edits;
     private final RedelegationLimit redelegations;
@@ -107,11 +109,11 @@ public class WorkDelegations {
             }
             var existing = subtasks.findByCreateKey(createKey + ":0");
             if (existing.isPresent()) {
-                return WorkCreated.saved(existing.get().workId(), store.savedIds(createKey, existing.get().workId()));
+                return WorkCreated.saved(existing.get().workId(), creation.savedIds(createKey, existing.get().workId()));
             }
             Long replayed = replayedEdit(user, origin, createKey, written);
             if (replayed != null) {
-                return WorkCreated.saved(replayed, store.savedIds(createKey, replayed));
+                return WorkCreated.saved(replayed, creation.savedIds(createKey, replayed));
             }
             WorkStepOrder checked = WorkStepOrder.of(written, true);
             if (checked.problem() != null) {
@@ -134,10 +136,10 @@ public class WorkDelegations {
                     redelegations.refusalOf(origin).ifPresent(refusal -> {
                         throw new StepsRefused(refusal);
                     });
-                    return store.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                    return creation.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
                 });
                 scheduler.schedule(user.id());
-                return WorkCreated.saved(created, store.savedIds(createKey, created));
+                return WorkCreated.saved(created, creation.savedIds(createKey, created));
             }
             Set<Long> resets = resetsOf(target, written);
             Set<Long> held = new LinkedHashSet<>(resets);
