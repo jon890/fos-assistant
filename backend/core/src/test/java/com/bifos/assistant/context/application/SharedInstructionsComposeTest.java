@@ -75,11 +75,11 @@ class SharedInstructionsComposeTest {
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "일정", "이어서 할 일", "작업 마무리");
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "기억", "개인 지식", "일정", "이어서 할 일", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false)))
-            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "이어서 할 일").contains(t)).toList());
+            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "이어서 할 일").contains(t)).toList());
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false))).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
     }
 
