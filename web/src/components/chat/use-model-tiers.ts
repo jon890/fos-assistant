@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { getModelTiers, type ModelTiers } from "@/lib/model-tiers";
+import { serverNow } from "@/lib/server-clock";
 
 /** 채워지는 시각이 지났는데 서버가 아직 앞의 값을 주거나 읽기에 실패했을 때 다시 읽는 간격이다 */
 const RESET_RETRY_MS = 60_000;
@@ -20,6 +21,9 @@ const RESET_RETRY_MS = 60_000;
  */
 const COST_SETTLED_MS = 75_000;
 
+/** 화면이 다시 보였을 때 앞의 읽기가 이보다 가까우면 읽지 않는다. 앱을 잇달아 오가도 요청이 몰리지 않는다 */
+const VISIBLE_GAP_MS = 10_000;
+
 type Context = {
   agentCode: string;
   conversationId: string | null;
@@ -30,17 +34,20 @@ type Context = {
 /**
  * 입력창이 고를 단계와 범주, 오늘 공용 사용량을 읽는다. 읽기 전이거나 단계를 읽지 못했으면 `data` 가 null 이다.
  *
- * <p>사용량은 `refreshQuota` 를 부를 때, 답이 끝난 직후와 금액이 확정될 때, 채워지는 시각이 지났을 때 다시 읽는다. 그때는 사용량만 바꾼다. 단계와
+ * <p>사용량은 `refreshQuota` 를 부를 때, 답이 끝난 직후와 금액이 확정될 때, 채워지는 시각이 지났을 때, 화면이 다시 보일 때 다시 읽는다. 그때는 사용량만 바꾼다. 단계와
  * 범주까지 바꾸면 읽는 사이에 저장한 선택을 옛 값으로 덮는다.
  */
 export function useModelTiers({ agentCode, conversationId, running }: Context) {
   const [data, setData] = useState<ModelTiers | null>(null);
   const refreshes = useRef(0);
+  /** 마지막으로 읽기 시작한 기기 시각 */
+  const readAt = useRef(0);
 
   // 대화가 바뀌면 그 대화의 범주 목록을 다시 읽는다. 읽는 동안 앞 목록을 그대로 두어 단추가 사라졌다 나타나지 않게 한다.
   useEffect(() => {
     let active = true;
     if (!agentCode) return;
+    readAt.current = Date.now();
     void getModelTiers(agentCode, conversationId).then((result) => {
       if (active) setData(result.ok ? result.data : null);
     });
@@ -52,6 +59,7 @@ export function useModelTiers({ agentCode, conversationId, running }: Context) {
   const refreshQuota = useCallback(async () => {
     if (!agentCode) return;
     refreshes.current += 1;
+    readAt.current = Date.now();
     const refresh = refreshes.current;
     const result = await getModelTiers(agentCode, conversationId);
     if (refresh !== refreshes.current) return;
@@ -81,13 +89,25 @@ export function useModelTiers({ agentCode, conversationId, running }: Context) {
   const quota = data?.sharedQuota ?? null;
   useEffect(() => {
     if (quota === null) return;
-    const wait = Math.max(Date.parse(quota.resetsAt) - Date.now(), 0);
+    const wait = Math.max(Date.parse(quota.resetsAt) - serverNow(), 0);
     const timer = setTimeout(
       () => void refreshQuota(),
       wait === 0 ? RESET_RETRY_MS : wait,
     );
     return () => clearTimeout(timer);
   }, [quota, refreshQuota]);
+
+  // 화면을 끄거나 앱을 뒤로 보내면 위의 두 타이머가 멈추거나 늦어진다. 돌아왔을 때 읽어 지난 확정과 채워진 한도를 바로 보인다.
+  // 가까워서 건너뛴 때에도 타이머는 남아 있다.
+  useEffect(() => {
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Math.abs(Date.now() - readAt.current) < VISIBLE_GAP_MS) return;
+      void refreshQuota();
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, [refreshQuota]);
 
   return { data, setData, refreshQuota };
 }

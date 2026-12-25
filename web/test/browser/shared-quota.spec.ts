@@ -328,6 +328,69 @@ test("0시가 지났는데 서버가 전날 값을 주거나 실패하면 1분 �
   });
 });
 
+/** 화면을 가리거나 다시 보인 것을 흉내 낸다. */
+async function setVisibility(
+  page: Page,
+  state: "hidden" | "visible",
+): Promise<void> {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => value,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}
+
+test("화면을 끈 동안 다시 읽기가 멈췄어도 돌아오면 바로 읽어 안내를 맞추고, 잇달아 돌아와도 한 번만 읽는다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  const opened = served.reads;
+  await ask(page, "한도를 넘기는 질문", 1);
+  await expect.poll(() => served.reads).toBe(opened + 1);
+
+  // setSystemTime 은 예약한 일을 돌리지 않고 시각만 옮긴다. 화면이 꺼져 타이머가 멈춘 휴대폰과 같다.
+  const away = async (ms: number, next: Quota) => {
+    await setVisibility(page, "hidden");
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.setSystemTime(now + ms);
+    served.quota = next;
+    await setVisibility(page, "visible");
+  };
+
+  await test.step("금액이 확정된 뒤 돌아오면 다 쓴 안내가 뜬다", async () => {
+    await away(90_000, quota(0, "EXHAUSTED"));
+    await expect(notice(page)).toContainText("다 썼어요");
+    expect(served.reads).toBe(opened + 2);
+  });
+
+  await test.step("다음 날 돌아오면 다 쓴 안내가 사라진다", async () => {
+    await away(
+      9 * HOUR_MS,
+      quota(
+        100,
+        "AVAILABLE",
+        new Date(Date.now() + 33 * HOUR_MS).toISOString(),
+      ),
+    );
+    await expect(notice(page)).toHaveCount(0);
+    expect(served.reads).toBe(opened + 3);
+  });
+
+  await test.step("곧바로 여러 번 가렸다 보여도 다시 읽지 않는다", async () => {
+    for (let count = 0; count < 5; count += 1) {
+      await setVisibility(page, "hidden");
+      await setVisibility(page, "visible");
+    }
+    // 새 읽기가 있었다면 이 요청보다 먼저 나간다. 이 요청 하나만 늘었는지 본다.
+    await page.evaluate(() => fetch("/api/chat/model-tiers?agentCode=browser"));
+    expect(served.reads).toBe(opened + 4);
+  });
+});
+
 test("좁은 화면에서 글자를 200% 로 키워도 첫 단계와 남은 사용량에 모두 갈 수 있다 @both", async ({
   page,
 }) => {
