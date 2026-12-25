@@ -1,8 +1,8 @@
 package com.bifos.assistant.connector.connection.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -16,10 +16,10 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.connector.policy")
 public record ConnectorPolicyProperties(
-    @DefaultValue("60s") Duration catalogTtl,
-    @DefaultValue("5s") Duration catalogFailureTtl,
-    @DefaultValue("24h") Duration approvalTtl,
-    @DefaultValue("0 * * * * *") String expireCron) {
+    Duration catalogTtl,
+    Duration catalogFailureTtl,
+    Duration approvalTtl,
+    @NotNull String expireCron) {
 
     /** 시간 가운데 하나라도 0 이하이면 기동을 멈춘다. 판정마다 대시보드를 읽거나 승인 요청이 만들자마자 만료되는데 기동은 성공해 알아채지 못한다. */
     public ConnectorPolicyProperties {

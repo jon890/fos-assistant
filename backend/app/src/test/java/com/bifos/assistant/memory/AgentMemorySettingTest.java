@@ -26,8 +26,8 @@ import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.AgentMemory
 import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.AgentMemoryGrantBody;
 import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.AgentMemorySettingView;
 import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.ReplaceAgentMemoryRequest;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;

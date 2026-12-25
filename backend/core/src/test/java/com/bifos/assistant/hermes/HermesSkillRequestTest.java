@@ -1,7 +1,6 @@
 package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesSkillClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -64,7 +64,7 @@ class HermesSkillRequestTest {
         });
         server.start();
         client = new HttpHermesSkillClient(
-            new HermesProperties(
+            TestHermesProperties.of(
                 "keys",
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/",
                 TOKEN,

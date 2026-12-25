@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
@@ -162,7 +163,7 @@ class SkillViewStreamTest {
             when(keys.resolve("test-profile")).thenReturn("test-key");
             HermesRunEventStream stream = new HermesRunEventStream(
                 keys,
-                new HermesProperties(null, null, null, null, null, null, null, null),
+                ApplicationSettings.of(HermesProperties.class),
                 JsonMapper.builder().build());
             List<HermesRunEvent> events = new ArrayList<>();
             stream.open(

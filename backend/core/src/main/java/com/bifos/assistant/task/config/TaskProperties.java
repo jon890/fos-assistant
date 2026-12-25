@@ -1,12 +1,12 @@
 package com.bifos.assistant.task.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 예약 작업의 설정이다(ADR-076, ADR-077, ADR-079). 키는 {@code assistant.task} 이고 기본값은 각 칸의 {@code @DefaultValue} 가 갖는다.
+ * 예약 작업의 설정이다(ADR-076, ADR-077, ADR-079). 키는 {@code assistant.task} 이다.
  *
  * @param dispatchCron 발화기와 시작 단계가 도는 때. 일정이 이 값을 설정 이름으로 읽는다. {@code -} 이면 돌지 않는다
  * @param missedGrace 이만큼 늦은 예정 시각은 놓친 것으로 보지 않는다
@@ -20,14 +20,14 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.task")
 public record TaskProperties(
-    @DefaultValue("*/30 * * * * *") String dispatchCron,
-    @DefaultValue("2m") Duration missedGrace,
-    @DefaultValue("10m") Duration startTimeout,
-    @DefaultValue("10") int maxPerUser,
-    @DefaultValue("15m") Duration minInterval,
-    @DefaultValue("48") int maxRunsPerDay,
-    @DefaultValue("true") boolean briefingAutoCreate,
-    @DefaultValue("0 0 4 * * *") String connectorTaskSweepCron) {
+    @NotNull String dispatchCron,
+    Duration missedGrace,
+    Duration startTimeout,
+    int maxPerUser,
+    Duration minInterval,
+    int maxRunsPerDay,
+    @NotNull Boolean briefingAutoCreate,
+    @NotNull String connectorTaskSweepCron) {
 
     /** 잘못된 값이면 기동을 멈춘다. 작업을 하나도 만들지 못하거나 모든 시각이 거절되는데 기동은 성공해 알아채지 못한다. */
     public TaskProperties {

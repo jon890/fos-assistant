@@ -36,7 +36,13 @@ const RESUME: Change = {
   stale: "이미 이어 가고 있거나 끝난 결제예요.",
 };
 
-/** 제안은 받아들이거나 거절하고, 챙기는 할 일은 끝내거나 그만둔다(single-chat-ui design 「할 일과 제안 카드」). */
+/** 비서가 스스로 낸 제안을 거절한다. 같은 제안을 다시 내지 않는 규칙은 서버가 갖는다. */
+const DISMISS: Change = { label: "필요 없어요", request: rejectFollowUp };
+
+/**
+ * 챙기는 할 일은 끝내거나 그만둔다. 여기의 제안은 사용자가 적어 달라고 했지만 바로 적지 못한 할 일이라 받아들이거나 거절한다. 비서가 스스로 낸
+ * 제안은 이 단추를 쓰지 않는다(attention 스펙 「비서의 제안을 바로 진행하기」).
+ */
 const CHANGES: Record<"PROPOSED" | "OPEN", Change[]> = {
   PROPOSED: [
     { label: "받아들이기", request: acceptFollowUp },
@@ -56,6 +62,22 @@ function nowChange(followUp: FollowUpView, start: Change): Change | undefined {
   if (followUp.status !== "OPEN") return undefined;
   if (followUp.paymentResumable) return RESUME;
   return followUp.startText ? start : undefined;
+}
+
+/** 카드의 머리다. 비서가 스스로 낸 제안이면 어디서 봤는지를 함께 보인다. */
+function headOf(followUp: FollowUpView): string {
+  const kind = followUp.status === "PROPOSED" ? "할 일 제안" : "챙기는 할 일";
+  const head =
+    followUp.status === "PROPOSED" && followUp.proposal
+      ? `이어서 할 일 · ${followUp.proposal.source}에서 봤어요`
+      : kind;
+  return [
+    head,
+    followUp.dueAt ? `기한 ${formatWhen(followUp.dueAt)}` : "",
+    followUp.waiting ? "기다리는 중" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -81,18 +103,22 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
     followUp.status === "PROPOSED" || followUp.status === "OPEN"
       ? CHANGES[followUp.status]
       : [];
+  const proposal = followUp.status === "PROPOSED" ? followUp.proposal : null;
   const start: Change = {
-    label: "지금 하기",
+    label: proposal ? "지금 바로 진행하기" : "지금 하기",
     request: startAndOpen,
-    stale: "지금은 시작할 수 없는 할 일이에요.",
+    stale: proposal
+      ? "이미 처리했거나 기한이 지난 제안이에요."
+      : "지금은 시작할 수 없는 할 일이에요.",
   };
   // 「지금 하기」 는 끝냄 앞에 둔다(payment-handoff 설계 「화면(PR3)」)
-  const now = nowChange(followUp, start);
-  const shown = now ? [now, ...changes] : changes;
+  const now = proposal ? start : nowChange(followUp, start);
+  const rest = proposal ? [DISMISS] : changes;
+  const shown = now ? [now, ...rest] : rest;
 
   /** 시작했거나 이미 시작했으면 그 대화로 간다. 그 대화를 보는 중이면 옮기지 않고 대기 말풍선과 답을 받는다. */
   async function startAndOpen(id: string) {
-    const result = await startFollowUp(id);
+    const result = await startFollowUp(id, proposal !== null);
     if (result.ok && !(await startedInChat(result.data.conversationId)))
       router.push(`/chat/${result.data.conversationId}`);
     return result;
@@ -102,7 +128,10 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
     setPending(item.label);
     setError(null);
     const result = await item.request(followUp.id);
-    if (result.ok && item === RESUME) setSettling(followUp);
+    if (result.ok && (item === RESUME || proposal)) setSettling(followUp);
+    // 제안은 시작하면 챙기는 할 일이 된다. 목록을 든 쪽이 다시 읽게 한다
+    if (result.ok && proposal && item === start)
+      window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
     setPending(null);
     if (result.ok) return;
     if (item.stale && result.code === "FOLLOW_UP_STATE_CONFLICT") {
@@ -122,18 +151,30 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
       data-follow-up-status={followUp.status}
       className="rounded-lg border border-border bg-card p-3 text-sm"
     >
-      <p className="text-xs text-muted-foreground">
-        {followUp.status === "PROPOSED" ? "할 일 제안" : "챙기는 할 일"}
-        {followUp.dueAt ? ` · 기한 ${formatWhen(followUp.dueAt)}` : ""}
-        {followUp.waiting ? " · 기다리는 중" : ""}
-      </p>
+      <p className="text-xs text-muted-foreground">{headOf(followUp)}</p>
       <p className="mt-1 font-medium break-words whitespace-pre-wrap">
         {followUp.title}
       </p>
+      {proposal ? (
+        <p
+          data-testid="follow-up-reason"
+          className="mt-1 break-words whitespace-pre-wrap"
+        >
+          {proposal.reason}
+        </p>
+      ) : null}
       {now === start ? (
         <div className="mt-2 rounded-md bg-muted px-3 py-2">
+          {proposal ? (
+            <p
+              data-testid="follow-up-offer"
+              className="mb-2 font-medium break-words whitespace-pre-wrap"
+            >
+              {proposal.offer}
+            </p>
+          ) : null}
           <p className="text-xs text-muted-foreground">
-            「지금 하기」 를 누르면 이 글을 보내요
+            「{start.label}」 를 누르면 이 글을 보내요
           </p>
           <p
             data-testid="follow-up-start-text"
@@ -158,14 +199,16 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
             {item.label}
           </Button>
         ))}
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => setEditing(true)}
-        >
-          고치기
-        </Button>
+        {proposal ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setEditing(true)}
+          >
+            고치기
+          </Button>
+        )}
       </div>
       {error ? (
         <Notice variant="error" className="mt-2">

@@ -56,7 +56,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
     public HttpHermesRunsClient(
         HermesProfileKeyStore keyStore,
         HermesProperties properties,
-        @Value("${assistant.chat.steer.timeout:5s}") Duration steerTimeout,
+        @Value("${assistant.chat.steer.timeout}") Duration steerTimeout,
         HermesRunTerminals terminals,
         HermesRunReplay replay) {
         this.sessionRuns = new HermesSessionRuns(properties, terminals, replay);

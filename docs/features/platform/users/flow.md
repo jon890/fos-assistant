@@ -184,7 +184,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 
 ## 사용자를 더할 때
 
-**`people` 이 순서를 안다.** 허용 목록에 넣고 profile 을 만들고 key 를 넣는 차례와, 중간에 실패했을 때 되돌리는 역순이 그 패키지 하나에 있다.
+**`user` 의 `PersonRegistrar` 가 허용 목록에 넣고 profile 을 만드는 차례와 되돌리기를 안다.** profile 하나를 만들고 key 를 넣는 차례와 그 역순은 `agent` 의 `HermesProfileProvisioner` 가 알고, `user` 는 port(`PersonProfiles`)로 부른다.
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
@@ -195,7 +195,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 
 첫 로그인에 만드는 에이전트의 `cost_mode` 와 `credential_scope` 를 설정에서 읽는다. 키와 기본값은 `PeopleProperties` 가 갖는다.
 두 값이 사람마다 다르지 않은 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있다.
-설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. `agent` 가 `people` 을 import 하지 않게 하려는 것이다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
+설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. 첫 에이전트를 만드는 곳이 `agent` 이기 때문이다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
 에이전트는 실행에 쓸 모델을 갖지 않으므로, 첫 로그인에 에이전트를 만들 때도 Hermes 에서 모델을 읽지 않는다.
 
 ### 첫 에이전트의 기본 도구
