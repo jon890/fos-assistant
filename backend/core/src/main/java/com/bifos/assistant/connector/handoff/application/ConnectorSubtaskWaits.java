@@ -355,7 +355,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             return Optional.of(handoff.need().done());
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
-            return reopened(action, subtaskId) ? Optional.of(LoginReopens.instruction(offerWaits.offerOfHandoff(subtaskId, action.id()))) : Optional.empty();
+            if (!reopened(action, subtaskId)) {
+                return Optional.empty();
+            }
+            return Optional.of(offerWaits.choiceExpiredBeforeLogin(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN : LoginReopens.INSTRUCTION);
         }
         if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
             return Optional.of(SHARED_LOGIN_DROPPED);
