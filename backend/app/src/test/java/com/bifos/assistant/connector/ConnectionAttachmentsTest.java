@@ -1,11 +1,13 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -36,7 +38,9 @@ import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
+import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
+import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -47,6 +51,7 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -400,6 +405,33 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("직접 뗀 뒤 다시 붙이기가 거절되면 뗀 기록이 남아, 연결을 다시 확인해도 저절로 붙이지 않는다")
+    void rejectedReattachKeepsDetachRecord() {
+        CurrentUser owner = member();
+        primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+
+        for (RuntimeException rejected : List.of(
+            new ConnectorProfileRejected(), new ConnectorInstallConflict(), new ConnectorSandboxUnavailable())) {
+            for (String target : List.of(made, mine.code())) {
+                doThrow(rejected).when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
+                assertThatThrownBy(() -> bindingService.bind(owner, target, SHELL)).isInstanceOf(ApiException.class);
+                doReturn(new InstallResult(false, false, true)).when(connector)
+                    .bindConnector(anyString(), anyString(), anyString(), anyString());
+
+                assertThat(attachments.attachReady(owner, SHELL)).as(rejected.getClass().getSimpleName())
+                    .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.DETACHED_BY_OWNER));
+                assertThat(detachedNames(made)).containsExactly("셸 메모");
+            }
+        }
+        assertThat(agentCount(owner)).isEqualTo(3);
+    }
+
+
+    @Test
     @DisplayName("독립 기능이 배포 전부터 기본 비서와 담당에 함께 붙어 있어도, 끊었다 다시 연결하면 비서를 원래 에이전트로 적지 않고 담당에 붙는다")
     void reconnectSkipsPrimaryAsHomeAgent() {
         CurrentUser owner = member();
@@ -716,11 +748,33 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("앞선 시도의 실패 표시가 남은 연결도 설치를 다시 보내는 동안에는 멈춤이 아니라 준비 중으로 보이고, 또 실패하면 멈춘다")
+    void resendingInstallShowsPendingNotStopped() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        failInstallTwice(owner, primary);
+        List<Object> during = new ArrayList<>();
+        doAnswer(call -> {
+            during.add(standing(owner, primary));
+            during.add(connectionService.read(owner, DEMO).bindings().getFirst().applyFailed());
+            throw new IllegalStateException("응답이 끊겼다");
+        }).when(connector).bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+
+        attachments.retryMissing();
+
+        assertThat(during).containsExactly("pending", false);
+        assertThat(standing(owner, primary)).isEqualTo("stopped");
+        assertThat(bindingsOf(primary).getFirst().applyFailedAt()).as("또 실패하면 실패 표시를 다시 남긴다").isNotNull();
+    }
+
+
+    @Test
     @DisplayName("설치가 두 번 끊긴 뒤 재시작이 필요하다는 답으로 성공하면 실패 표시가 지워져 재시작 감지가 그 연결을 이어받는다")
     void restartRequiredAfterTwoFailuresIsPickedUp() {
         CurrentUser owner = member();
         Agent primary = primary(owner);
         failInstallTwice(owner, primary);
+        jdbc.update("UPDATE agent_connector_binding SET admin_notified_at = waiting_since WHERE agent_id = ?", primary.id());
 
         doReturn(new InstallResult(true, false)).when(connector)
             .bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
@@ -730,6 +784,7 @@ class ConnectionAttachmentsTest {
         assertThat(resumed.applyFailedAt()).as("성공한 뒤에는 실패 표시가 없다").isNull();
         assertThat(resumed.restartRequired()).isTrue();
         assertThat(resumed.waitingSince()).as("새 대기로 다시 센다").isNotNull();
+        assertThat(resumed.adminNotifiedAt()).as("새 대기가 길어지면 다시 알릴 수 있다").isNull();
         assertThat(bindings.findRestartWaiting(Instant.now().plusSeconds(60))).extracting(DueBinding::bindingId).containsExactly(resumed.id());
     }
 
@@ -813,6 +868,13 @@ class ConnectionAttachmentsTest {
         attachments.attachReady(owner, DEMO);
         attachments.retryMissing();
         assertThat(bindingsOf(primary)).singleElement().satisfies(binding -> assertThat(binding.applyFailedAt()).isNotNull());
+    }
+
+
+    /** 비서의 {@code connector_list} 가 주는 붙은 상태다. */
+    private Object standing(CurrentUser owner, Agent agent) {
+        return listings.list(owner, agent.id()).stream()
+            .filter(item -> DEMO.equals(item.get("id"))).findFirst().orElseThrow().get("thisAgent");
     }
 
 

@@ -204,15 +204,24 @@ public class ConnectorInstallAttempts {
     }
 
 
-    /** 새 붙이기가 아무것도 설치하지 않고 거절됐을 때 그 시도의 행만 지운다. 새 시도와 다른 바인딩은 건드리지 않는다. */
-    public boolean reject(ConnectorBindingAttempt attempt) {
+    /**
+     * 새 붙이기가 아무것도 설치하지 않고 거절됐을 때 그 시도의 행만 지운다. 새 시도와 다른 바인딩은 건드리지 않는다. 붙은 곳이 다시 없어지면
+     * 붙이기 전에 있던 직접 뗀 기록을 되돌려, 사용자가 뗀 연결이 저절로 다시 붙지 않게 한다.
+     *
+     * @param detachedAgent 붙이기를 시작하며 지운 직접 뗀 기록의 에이전트 번호. 없었으면 null
+     */
+    public boolean reject(ConnectorBindingAttempt attempt, Long detachedAgent) {
         requireOutsideTransaction();
         return Boolean.TRUE.equals(transactions.execute(status -> {
             ConnectorBinding current = current(attempt);
             if (current == null || !current.consumeInstall(attempt.attemptId())) {
                 return false;
             }
+            ConnectorConnection connection = current.connection();
             bindings.delete(current);
+            if (detachedAgent != null && bindings.findByConnectionId(connection.id()).isEmpty()) {
+                connection.detachedByOwner(detachedAgent);
+            }
             return true;
         }));
     }
