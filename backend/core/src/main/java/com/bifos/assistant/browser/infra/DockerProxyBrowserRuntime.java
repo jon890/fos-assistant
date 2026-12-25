@@ -4,10 +4,10 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -144,11 +144,8 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     @Override
     public OptionalInt exitCode(String containerId) {
         Optional<JsonNode> state = inspect(containerId).map(body -> body.path("State"));
-        String status = state.map(node -> node.path("Status").asString("")).orElse("");
-        if (!"exited".equals(status) && !"dead".equals(status)) {
-            return OptionalInt.empty();
-        }
-        return OptionalInt.of(state.get().path("ExitCode").asInt(-1));
+        return state.filter(node -> ContainerState.of(node.path("Status")).ended())
+            .map(node -> OptionalInt.of(node.path("ExitCode").asInt(-1))).orElseGet(OptionalInt::empty);
     }
 
 
@@ -170,36 +167,58 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
             containers.add(new RuntimeContainer(
                 node.path("Id").asString(""),
                 key.isBlank() ? null : key,
-                "running".equals(node.path("State").asString(""))));
+                ContainerState.of(node.path("State")) == ContainerState.RUNNING));
         }
         return containers;
     }
 
 
     /** proxy 정책과 맞춘 생성 본문이다. 칸의 순서는 뜻이 없다. */
-    Map<String, Object> createBody(String profileKey) {
+    private CreateBody createBody(String profileKey) {
         BrowserProperties settings = properties.current();
         long memory = settings.memoryMb() * MIB;
-        Map<String, Object> hostConfig = new LinkedHashMap<>();
-        hostConfig.put(
-            "Binds",
-            List.of(trimSlash(settings.profileHostRoot()) + "/" + profileKey + ":" + settings.profileMount()
-                + ":rw"));
-        hostConfig.put("NetworkMode", settings.network());
-        hostConfig.put("Memory", memory);
-        hostConfig.put("MemorySwap", memory);
-        hostConfig.put("NanoCpus", Math.round(settings.cpu() * NANOS_PER_CPU));
-        hostConfig.put("PidsLimit", settings.pidsLimit());
-        hostConfig.put("ShmSize", settings.shmMb() * MIB);
-        hostConfig.put("CapDrop", List.of("ALL"));
-        hostConfig.put("SecurityOpt", List.of("no-new-privileges"));
-        hostConfig.put("Init", true);
-        hostConfig.put("RestartPolicy", Map.of("Name", "no"));
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("Image", settings.image());
-        body.put("Labels", Map.of(BROWSER_LABEL, "1", USER_LABEL, profileKey));
-        body.put("HostConfig", hostConfig);
-        return body;
+        String bind = trimSlash(settings.profileHostRoot()) + "/" + profileKey + ":" + settings.profileMount() + ":rw";
+        HostConfig host = new HostConfig(List.of(bind), settings.network(), memory, memory, Math.round(settings.cpu() * NANOS_PER_CPU),
+            settings.pidsLimit(), settings.shmMb() * MIB, List.of("ALL"), List.of("no-new-privileges"), true, new RestartPolicy("no"));
+        return new CreateBody(settings.image(), Map.of(BROWSER_LABEL, "1", USER_LABEL, profileKey), host);
+    }
+
+
+    /** 컨테이너 생성 요청이다. 칸 이름은 Docker Engine API 의 것이다. */
+    private record CreateBody(@JsonProperty("Image") String image, @JsonProperty("Labels") Map<String, String> labels,
+        @JsonProperty("HostConfig") HostConfig hostConfig) {
+    }
+
+    private record HostConfig(@JsonProperty("Binds") List<String> binds, @JsonProperty("NetworkMode") String networkMode, @JsonProperty("Memory") long memory,
+        @JsonProperty("MemorySwap") long memorySwap, @JsonProperty("NanoCpus") long nanoCpus, @JsonProperty("PidsLimit") int pidsLimit,
+        @JsonProperty("ShmSize") long shmSize, @JsonProperty("CapDrop") List<String> capDrop, @JsonProperty("SecurityOpt") List<String> securityOpt,
+        @JsonProperty("Init") boolean init, @JsonProperty("RestartPolicy") RestartPolicy restartPolicy) {
+    }
+
+    private record RestartPolicy(@JsonProperty("Name") String name) {
+    }
+
+    /** Docker 가 알린 컨테이너 상태다. 여기서 가르지 않는 상태는 {@code OTHER} 다. */
+    private enum ContainerState {
+        RUNNING,
+        EXITED,
+        DEAD,
+        OTHER;
+
+
+        static ContainerState of(JsonNode state) {
+            return switch (state.asString("")) {
+                case "running" -> RUNNING;
+                case "exited" -> EXITED;
+                case "dead" -> DEAD;
+                default -> OTHER;
+            };
+        }
+
+
+        boolean ended() {
+            return this == EXITED || this == DEAD;
+        }
     }
 
 

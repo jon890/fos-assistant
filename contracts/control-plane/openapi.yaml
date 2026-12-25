@@ -648,6 +648,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
+  /api/v1/admin/quality/tool-denials:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1tool-denials'
   /api/v1/admin/secrets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets'
   /api/v1/admin/secrets/connector-oauth/apps:

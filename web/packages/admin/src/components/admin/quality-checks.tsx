@@ -17,6 +17,7 @@ import { QualityEvals } from "./quality-evals.tsx";
 import { QualityScenarios } from "./quality/quality-scenarios.tsx";
 import { QualityBrowserGuide } from "./quality-browser-guide.tsx";
 import { QualityTaskOutcomes } from "./quality-task-outcomes.tsx";
+import { QualityToolDenials } from "./quality-tool-denials.tsx";
 import {
   fetchEvaluationUser,
   fetchQualityChecks,
@@ -292,6 +293,7 @@ export function QualityChecks() {
         )}
         <QualityTaskOutcomes />
         <QualityBrowserGuide />
+        <QualityToolDenials />
       </div>
     </PageFrame>
   );
