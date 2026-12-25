@@ -13,6 +13,7 @@ import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -95,7 +96,7 @@ class HermesModelCatalogTest {
             exchange.close();
         });
         server.start();
-        HermesProperties properties = new HermesProperties(
+        HermesProperties properties = TestHermesProperties.of(
             keyDir.toString(),
             baseUrl(),
             "dashboard-token",

@@ -20,8 +20,8 @@ export const FOLLOW_UP_MCP_PROFILE = "follow-up-mcp";
 
 const AGENT_CODE = "follow-up-mcp";
 const TITLE = "할 일 검사 7391";
-const PROBE = `${FOLLOW_UP_PROPOSE_PROBE} ${JSON.stringify({ title: TITLE })}`;
-const CREATED = "할 일로 제안했다";
+const PROBE = `${FOLLOW_UP_PROPOSE_PROBE} ${JSON.stringify({ title: TITLE, reason: "반납일이 금요일이에요.", source: "Gmail", offer: "목요일 저녁에 다시 알려 드려요.", start_text: "목요일 저녁에 책 반납을 알려 줘" })}`;
+const CREATED = "제안 카드로 띄웠다";
 const DUPLICATE = "같은 할 일이 이미 있다";
 const DECLINED = "사용자가 이 할 일을 거절했다";
 

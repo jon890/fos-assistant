@@ -293,6 +293,10 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (result.is(BrowserLoginRequests.CLOSED) || result.is(BrowserLoginRequests.NO_CONVERSATION)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
         }
+        if (result.is(BrowserLoginRequests.NOT_OPENED)) {
+            // 로그인 화면까지 들어가지 못해 카드가 없다. 실패로 알려야 사용자에게 로그인을 다시 요청하라는 안내가 보인다
+            throw new ApiException(ErrorCode.PLAN_CHANGED, "login screen not opened");
+        }
     }
 
 

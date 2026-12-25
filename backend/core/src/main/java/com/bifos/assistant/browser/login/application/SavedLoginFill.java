@@ -321,8 +321,9 @@ public class SavedLoginFill {
     }
 
 
-    /** 새 탭에 자체 로그인 칸이 없으면 단추를 고른다. 실패하면 최신 화면과 막힌 이유로 한 번만 다시 판단한다. */
+    /** 새 탭에 자체 로그인 칸이 없으면 단추를 고르고, 칸이 나올 때까지 이어서 누른다. 실패하면 최신 화면과 막힌 이유로 한 번만 다시 판단한다. */
     private Optional<JudgeSlot.Result> openSiteFields(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
+        int presses = 0;
         for (int attempt = 0; attempt < MAX_AUTO && shown.isPresent(); attempt++) {
             LoginJudgment judgment = shown.get().judgment();
             if (!needsSiteButton(entry, judgment) || entry.taken.getAsBoolean() || entry.screenHeld) {
@@ -331,7 +332,16 @@ public class SavedLoginFill {
             boolean chosen = opensSiteLogin(entry, judgment);
             if (chosen && judging.autoPress(entry, tab, shown.get()) == AutoPressResult.PRESSED) {
                 driver.settle(entry.browserKey, tab.tab());
-                return judgeNow(entry, tab.tab());
+                shown = judgeNow(entry, tab.tab());
+                presses++;
+                boolean more = shown.map(JudgeSlot.Result::judgment).filter(next -> opensSiteLogin(entry, next)).isPresent();
+                if (more && presses < LoginEntrance.MAX_PRESSES && LoginSites.belongs(shown.get().digest().host(), entry.site)) {
+                    // 안내 창을 닫았거나 메뉴를 열었다. 로그인 칸이 나올 때까지 이어서 누르고, 누르지 못한 횟수는 세지 않는다
+                    attempt--;
+                    continue;
+                }
+                entered(entry, shown);
+                return shown;
             }
             Map<String, Object> blocked = chosen ? Map.of("reason", "site_login_press_failed", "picked", judgment.flow().auto())
                 : Map.of("reason", "site_login_not_chosen");
@@ -348,6 +358,17 @@ public class SavedLoginFill {
             entry.shownTab = tab.tab();
         }
         return shown;
+    }
+
+
+    /** 눌러 들어간 로그인 화면이 같은 사이트의 다른 호스트에 있으면 그 호스트에서 값을 넣고, 처음 주소를 다시 열면 다시 들어가게 적는다. */
+    private void entered(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        String host = shown.map(result -> result.digest().host()).orElse(entry.tab.loginHost());
+        entry.entered = true;
+        if (!host.equals(entry.tab.loginHost()) && LoginSites.belongs(host, entry.site)) {
+            entry.tab = entry.tab.withLoginHost(host);
+            entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
+        }
     }
 
 

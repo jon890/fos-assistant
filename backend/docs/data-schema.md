@@ -149,7 +149,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 | `product_offer` | `snapshot`, `checkout_draft` | 함. 각 암호문 옆에 사용자 key 번호를 둔다 |
 | `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `follow_up` | `title` | 아직 |
-| `follow_up` | `detail_json` | 함. 옆 칸 `detail_key_id`. 제안 줄은 AAD 가 `follow_up_detail:user:<user_id>:dedupe:<dedupe_key>`, 시작 글이 든 줄은 `follow_up_detail:user:<user_id>:id:<public_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
+| `follow_up` | `detail_json` | 함. 옆 칸 `detail_key_id`. AAD 는 `follow_up_detail:user:<user_id>:id:<public_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `task` | `start_text` | 함. 옆 칸 `start_text_key_id`. 시작 글이 없으면 두 칸이 모두 비어 있다. KEK 가 없는 설치의 줄은 평문이고, 옛 줄 배치가 제목, 지시문과 함께 암호화한다 |
 | `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
@@ -289,7 +289,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 | 담는 것 | 정의 |
 | --- | --- |
-| 사용자, 로그인 허용, 그룹 설정 | [app_user](../core/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../core/src/main/java/com/bifos/assistant/people/domain/AllowedPerson.java), [group_setting](../core/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
+| 사용자, 로그인 허용, 그룹 설정 | [app_user](../core/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../core/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [group_setting](../core/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
 | 에이전트와 그 토큰 | [agent](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java), [agent_token](../core/src/main/java/com/bifos/assistant/mcp/domain/AgentToken.java) |
 | 대화와 메시지 | [conversation](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java), [chat_message](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) |
 | 첨부와 관찰 | [chat_attachment](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/ChatAttachment.java), [media_observation](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java) |
@@ -308,7 +308,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 제안에 대한 반응 | [decision_feedback_event](../core/src/main/java/com/bifos/assistant/feedback/domain/FeedbackEvent.java) |
 | 품질 확인 | [quality_run](../core/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../core/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
 | 배포 받지 않기 | [deploy_pause](../core/src/main/java/com/bifos/assistant/deploy/domain/DeployPause.java) |
-| 암호화 key 와 서버 비밀값 | [user_data_key](../core/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../core/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
+| 암호화 key 와 서버 비밀값 | [user_data_key](../crypto/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../crypto/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
 
 ## 첨부 삭제 요청
 
@@ -964,6 +964,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
   - 대상은 `ACCEPTED`, `SEARCH`, 출처 원문이 아니고 풀 수 있는 항목이다. `superseded_by_memory_id` 가 찬 항목도 빠진다. 대상에서 빠진 항목의 벡터는 채우는 작업이 다음 주기에 비운다
   - 제목과 본문을 남기지 않는다. 벡터에서 글을 그대로 되살릴 수는 없지만 글에서 나온 값이므로 항목과 함께 지워진다. 채우는 작업은 쓰기 직전에 대상인지 다시 확인한다. 그 확인과 거의 같은 때 대상에서 빠진 항목의 벡터가 남으면 다음 주기의 정리가 비운다
 - `superseded_by_memory_id` 는 이 항목을 대신한 새 항목의 번호이고(NULL 허용), 비어 있지 않으면 어디에도 실리지 않는다(「memory 의 대체 칸」). 외래 키를 걸지 않는다
+- `kinds` 는 커리어 문서의 종류 key 배열(JSON, NULL 허용)이다. 종류가 없으면 `NULL` 이다. 암호화하지 않고 임베딩과 버전 기록에 넣지 않는다. 엔티티는 넣을 때만 적고(`updatable = false`), 바꾸기는 `MemoryRepository.updateKinds` 만 한다. 그래서 `revision` 과 `updated_at` 이 그대로다. 규칙은 [커리어 문서의 종류 설계](../../docs/features/memory/career-doc-types/design.md) 의 "저장하는 칸" 이 갖는다
 - `provenance` 는 어디서 알았는지의 표시(JSON, NULL 허용)다. 모양은 `{"version":1,"marks":[{"kind","conversationId","executionId","at"}]}` 이고 `kind` 는 `EXTERNAL`, `UNATTENDED`, `CLEANUP` 이다. 에이전트가 바깥 글을 읽은 대화나 사람의 질문 없는 실행에서 저장하거나 고치면 더하고, 사람이 화면에서 본문을 고치면 비운다. 실행에 넣지 않고 버전 기록에 남기지 않는다. 규칙은 [기억](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 가 갖는다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md))
 - `archivable` 은 옛 자동 보관 허락 표시다. 코드는 읽고 쓰지 않고 새 줄은 기본값 거짓을 받는다. 뒤 PR 이 지운다([ADR-20261015 / memory-maintenance](../../docs/adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정)
 
@@ -1283,18 +1284,18 @@ action을 지우면 실행 내용도 지운다.
 `open_marker` 는 `PROPOSED` 와 `OPEN` 이면 1 이고 끝난 상태면 비어 있다. 유일 제약은 비어 있는 값을 서로 다르다고 보므로 끝난 줄은 걸리지 않는다. 이 칸은 유일 제약에만 쓴다.
 외래 키는 사용자에만 둔다. 대화와 실행이 지워져도 줄은 남는다. 대화는 숨기기만 하기 때문이다.
 
-먼저 살펴보기의 제안도 이 표의 `PROPOSED` 줄이다([ADR-20261101 / proactive-suggestion](../../docs/adr/ADR-20261101-proactive-suggestion.md)). 새 테이블을 만들지 않고 아래 칸을 더했다. 사람이 직접 더한 할 일과 대화 중 제안한 할 일은 네 칸이 모두 비어 있다. 예약 작업의 시작 글을 받은 할 일만 `detail_json` 과 `detail_key_id` 를 다른 뜻으로 쓴다(아래).
+먼저 살펴보기의 제안도 이 표의 `PROPOSED` 줄이다([ADR-20261101 / proactive-suggestion](../../docs/adr/ADR-20261101-proactive-suggestion.md)). 새 테이블을 만들지 않고 아래 칸을 더했다. 사람이 직접 더한 할 일은 네 칸이 모두 비어 있다. 대화 중 비서가 스스로 낸 제안과 예약 작업의 시작 글을 받은 할 일은 `detail_json` 과 `detail_key_id` 만 채운다.
 
-- `detail_json` 은 제안의 글, 근거, 모델이 낸 자유 JSON 을 사용자 데이터 key 로 암호화한 본문이고 `detail_key_id` 가 그 key 다. 암호화가 꺼져 있으면 평문이고 key 식별자는 비어 있다. AAD 는 사용자와 `dedupe_key` 로 정한다. 크기만 검사하고 구조를 보지 않는다.
+- `detail_json` 은 시작 글과 시작 표시, 비서가 스스로 낸 제안의 카드 글을 사용자 데이터 key 로 암호화한 JSON 이고 `detail_key_id` 가 그 key 다. 암호화가 꺼져 있으면 평문이고 key 식별자는 비어 있다. 모양은 아래에 있다.
 - `dedupe_key` 는 실행 번호와 결과 블록 안의 항목 식별자(없으면 순번)의 SHA-256 16진수다. `(user_id, dedupe_key)` 가 유일해 같은 실행의 같은 결과를 다시 받아도 제안이 하나다. 모델이 정한 topic 값으로 날짜를 넘는 중복을 막지 않는다.
 - `expires_at` 은 받아들이지 않은 제안이 할 일 목록에서 빠지는 시각이다. 받아들이면 비운다.
 
-옛 발견과 문제 후보를 옮긴 줄의 `dedupe_key` 는 `legacy:<옛 테이블>:<옛 번호>`(예: `legacy:proactive_check_finding:<번호>`)이고, 옛 분류 원문은 `detail_json` 의 `legacy` 필드에 있다. 그 옛 표와 옮기던 기동 이관 코드는 지웠고, 옮긴 줄은 다른 제안 줄과 같게 다룬다. 옮기는 방법은 [`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "옛 발견과 문제 후보 옮기기" 가 갖는다.
+옛 발견과 문제 후보를 옮긴 줄의 `dedupe_key` 는 `legacy:<옛 테이블>:<옛 번호>`(예: `legacy:proactive_check_finding:<번호>`)이고, 옛 분류 원문이 들었던 `detail_json` 은 제안 카드의 모양을 바꿀 때 다른 옛 살펴보기 제안의 본문과 함께 비웠다. 그 옛 표와 옮기던 기동 이관 코드는 지웠고, 옮긴 줄은 다른 제안 줄과 같게 다룬다. 옮기는 방법은 [`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "옛 발견과 문제 후보 옮기기" 가 갖는다.
 
-**`dedupe_key` 가 있는 줄이 제안 줄이다.** 대화를 지우면(정리 작업이 대화 본문을 지울 때) 받아들이지 않았거나 거절한 제안 줄은 본문과 함께 지우고, 받아들여 `OPEN` 이 된 줄은 할 일이라 남기되 `detail_json` 과 `detail_key_id` 를 비운다.
+**`dedupe_key` 가 있거나 본문에 `proposal` 이 있는 줄이 비서가 낸 제안에서 온 줄이다.** 앞은 살펴보기의 제안이고 뒤는 대화 중 비서가 스스로 낸 제안이다. 대화를 지우면(정리 작업이 대화 본문을 지울 때) 받아들이지 않았거나 거절한 제안 줄은 본문과 함께 지우고, 받아들여 `OPEN` 이 된 줄은 할 일이라 남기되 `detail_json` 과 `detail_key_id` 를 비운다. 받아들인 줄의 본문을 풀지 못하면 제안인지 알 수 없어 함께 비운다. 사용자가 시킨 할 일과 예약 작업의 시작 글은 그대로 둔다.
 같은 제목의 열린 줄이 있으면 `uk_follow_up_open_title` 때문에 새 제안 줄을 만들지 않는다.
 
-**`dedupe_key` 와 `payment_action_id` 가 없고 `detail_json` 이 있는 줄은 "지금 하기" 로 시작할 수 있는 할 일이다.** 본문은 `{"startText","started":{"conversationId","afterMessageId"}}` 이고, `started` 는 시작 글을 대기 줄에 넣었을 때만 있다. `afterMessageId` 는 넣을 때 그 대화의 마지막 메시지 번호라, 보낸 메시지를 그 뒤에서만 찾는다. 대기 글을 취소하면 `started` 를 지운다. 뜻은 [카드 내역 설계](../../docs/features/connectors/card-statement/design.md) 의 "할 일에서 시작하기" 가 갖는다.
+**`payment_action_id` 가 없고 `detail_json` 이 있는 줄은 카드에서 바로 시작할 수 있다.** 본문은 `{"startText","started":{"conversationId","afterMessageId"},"proposal":{"reason","source","offer"}}` 이다. `proposal` 은 비서가 스스로 낸 제안에만 있고 받아들인 뒤에도 남는다. `started` 는 시작 글을 대기 줄에 넣었을 때만 있다. `afterMessageId` 는 넣을 때 그 대화의 마지막 메시지 번호라, 보낸 메시지를 그 뒤에서만 찾는다. 대기 글을 취소하면 `started` 를 지운다. 뜻은 [카드 내역 설계](../../docs/features/connectors/card-statement/design.md) 의 "할 일에서 시작하기" 가 갖는다.
 
 **`payment_action_id` 가 있는 줄이 결제 할 일이다.** 결제 넘기기를 나중에 하기로 내릴 때 Control Plane 이 결제 묶음 첫 줄(`connector_action.id`) 번호를 적어 만든다. 외래 키는 두지 않고 색인만 둔다. 승인 줄은 대화 정리가 본문만 지우고 줄을 남기기 때문이다. 사람이 이 할 일을 끝냄이나 그만둠으로 닫으면 묶음도 끝난다. 뜻은 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 갖는다.
 

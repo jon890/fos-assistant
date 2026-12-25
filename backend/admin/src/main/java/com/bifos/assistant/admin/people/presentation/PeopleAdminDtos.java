@@ -1,7 +1,7 @@
 package com.bifos.assistant.admin.people.presentation;
 
-import com.bifos.assistant.people.application.dto.PersonAccess;
-import com.bifos.assistant.people.application.dto.PersonSnapshot;
+import com.bifos.assistant.user.application.dto.PersonAccess;
+import com.bifos.assistant.user.application.dto.PersonSnapshot;
 import com.bifos.assistant.usage.quota.application.dto.DailyQuota;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

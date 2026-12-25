@@ -71,7 +71,8 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
         Instant askedAt = find(userId, conversationId, workId, askId).getAskedAt();
         boolean saidAfterAsk = messages.findById(questionMessageId)
             .filter(message -> message.role() == MessageRole.USER && Objects.equals(message.senderUserId(), userId)
-                && Objects.equals(message.conversationId(), conversationId) && message.createdAt().isAfter(askedAt))
+                && Objects.equals(message.conversationId(), conversationId) && message.createdAt().isAfter(askedAt)
+                && message.saidByUser().isPresent())
             .isPresent();
         if (!saidAfterAsk) {
             return false;

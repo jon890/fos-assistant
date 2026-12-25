@@ -88,11 +88,11 @@ public class McpMemoryForgetTool {
     }
 
 
-    /** 사람이 보낸 turn 의 루트이고 그 질문 원문에 지우라는 말이 있다. 맡긴 실행, 대화 밖 실행, 예약 작업과 결과 전달 turn 은 질문이 없다. */
+    /** 사람이 보낸 turn 의 루트이고 그 질문 원문에 지우라는 말이 있다. 맡긴 실행, 대화 밖 실행, 예약 작업과 결과 전달 turn 은 질문이 없다. 비서가 쓴 제안의 시작 글은 보지 않는다. */
     private boolean asked(McpCaller caller, AgentExecution origin) {
         return origin.parentExecutionId() == null
             && origin.conversationId() != null
-            && turnQuestions.questionOf(origin.id(), caller.user().id()).filter(MemoryForgetIntent::present).isPresent();
+            && turnQuestions.saidByUser(origin.id(), caller.user().id()).filter(MemoryForgetIntent::present).isPresent();
     }
 
 

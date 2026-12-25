@@ -63,13 +63,13 @@ flowchart LR
 | `hermes.application.port`, `hermes.infra` (backend) | 대시보드 plugin 새 경로 셋을 부르는 port 와 클라이언트. 선언 record 도 여기 둔다 |
 | `model` 아래 새 하위 패키지 `model.provider` (backend) | 선언 목록의 캐시. 마지막으로 읽은 목록을 들고 있다. `usage`, `chat`, 새 `subscription` 이 모두 이 아래층을 읽는다 |
 | `chat.modelchoice` (backend) | 범주와 단계 해석, 범주를 쓸 수 있는지 판정, 모델 설정 JSON v2. 지금 `ModelTierService` 를 넓히고 판정은 새 클래스 하나로 뺀다. 토큰 상태는 이 패키지가 정의한 조회 port 로 읽는다 |
-| 새 최상위 패키지 `subscription` (backend) | 토큰 항목의 저장, 상태, 맞추기와 지우기 반영, 만료 점검, 실패 분류 뒤의 동작, 정리 참여자. `chat` 의 조회 port 와 `agent` 의 공개 전환 port, `people` 의 정리 port 를 구현한다 |
+| 새 최상위 패키지 `subscription` (backend) | 토큰 항목의 저장, 상태, 맞추기와 지우기 반영, 만료 점검, 실패 분류 뒤의 동작, 정리 참여자. `chat` 의 조회 port 와 `agent` 의 공개 전환 port, `user` 의 정리 port 를 구현한다 |
 | `usage.pricing` (backend) | 별칭 표에 선언의 별칭을 더하고, 개인 구독 provider 의 비용 방식을 구독으로 정하는 판정 하나 |
 | `web/src/components/chat/model-picker.tsx` | 범주 단계와 단계 목록. 범주가 하나면 지금 그대로 |
 | `web/src/components/admin/` 의 모델 화면 | 범주마다 단계표와 공용 범주 이름, 개인 구독 범주 켜기 |
 | `web/src/app/settings/ai-subscription/` (새 화면) | 토큰 넣기, 바꾸기, 지우기, 상태와 안내 |
 
-층 순서(`TopLevelPackageOrder` 의 `ORDER`)를 지킨다. `subscription` 은 `people` 과 `connector` 사이에 둔다. 아래층의 `user`(사용자 줄), `notification`, `agent`, `usage`, `chat`(`ModelSettingStore`), `people`(`UserPurgeParticipant` 구현)을 부른다.
+층 순서(`TopLevelPackageOrder` 의 `ORDER`)를 지킨다. `subscription` 은 `mcp` 와 `connector` 사이에 둔다. 아래층의 `user`(사용자 줄, `UserPurgeParticipant` 구현), `notification`, `agent`, `usage`, `chat`(`ModelSettingStore`)을 부른다.
 아래층이 이 패키지를 부를 일은 모두 port 로 뒤집는다(지금 `AgentConnectorBindings` 와 같은 꼴). port 는 둘이다.
 
 | port 를 두는 곳 | 부르는 쪽 | 하는 일 |
@@ -388,7 +388,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |
 | Hermes 하위 에이전트와 보조 호출 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 "보조 호출과 하위 에이전트의 provider" 절. 위 표의 사실과 실측 결과 | PR5 |
 | 데이터 스키마 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `conversation`, `group_setting` 의 `MODEL`. PR3 은 「테이블을 추가하는 기준」 의 JSON 칸 예외 문단에 `provider_credentials` 를 더한다 | PR1, PR2, PR3 |
-| 백엔드 층 순서 | `TopLevelPackageOrder` 의 `ORDER` 에 `subscription` 을 `people` 과 `connector` 사이에 더한다. 층 문서가 따로 있으면 함께 고친다 | PR3 |
+| 백엔드 층 순서 | `TopLevelPackageOrder` 의 `ORDER` 에 `subscription` 을 `mcp` 와 `connector` 사이에 더한다. 층 문서가 따로 있으면 함께 고친다 | PR3 |
 
 ## PR 나눔
 
@@ -429,7 +429,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | DECISION10 | 도는 실행이 있을 때의 공개 전환과 주인 변경 | 거절하고 다시 해 달라고 안내한다. 사용자 경로와 관리자 경로가 같은 port 를 부른다 | 작성자 | 연결이 붙은 에이전트의 공개 전환을 거절하는 지금 방식과 같다. 공개 대기 상태를 새로 두지 않는다 |
 | DECISION11 | 실측 검사 | 고정 Hermes, 고정 provider 플러그인, 가짜 CLI 로 실제 gateway 를 띄우는 검사를 따로 두고 경로 조건과 하루 4번 도는 정기 실행에서 돌린다 | 작성자 | 스펙이 REQ6, REQ19, REQ20 을 가짜 Hermes 로 대신하지 못하게 정했다 |
 | DECISION12 | 결정 기록 | 새 ADR [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) 을 만들고 ADR-002 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 에 대체된 부분 줄을 단다 | 작성자 | 그룹이 AI 계정을 함께 쓴다는 결정과 그룹에 단계표 하나라는 결정의 예외다. 되돌리면 데이터와 Hermes 계약을 함께 바꿔야 한다 |
-| DECISION13 | 토큰 모듈의 자리 | 새 최상위 패키지 `subscription` 을 `people` 과 `connector` 사이에 둔다. 선언 캐시는 `model.provider` 에 둔다 | 작성자 | 토큰 반영이 `agent`, `usage`, `chat`, `notification` 을 부르므로 그보다 위여야 한다(`TopLevelPackageOrder`). 아래층이 부를 일은 port 로 뒤집는 지금 방식(`AgentConnectorBindings`)을 따른다. 독립 검토(2026-12-01)의 지적이다 |
+| DECISION13 | 토큰 모듈의 자리 | 새 최상위 패키지 `subscription` 을 `mcp` 와 `connector` 사이에 둔다. 선언 캐시는 `model.provider` 에 둔다 | 작성자 | 토큰 반영이 `agent`, `usage`, `chat`, `notification` 을 부르므로 그보다 위여야 한다(`TopLevelPackageOrder`). 아래층이 부를 일은 port 로 뒤집는 지금 방식(`AgentConnectorBindings`)을 따른다. 독립 검토(2026-12-01)의 지적이다 |
 | DECISION14 | 자격 없는 profile 의 토큰 | 맞추기 주기가 그룹의 에이전트마다 있어야 할 상태를 정해 `PUT` 이나 `DELETE` 를 보내고, 보내기 직전에 에이전트별 잠금 안에서 자격을 다시 읽는다 | 작성자 | 공개 전환과 겹친 저장, 관리자 경로의 주인 변경처럼 이벤트 하나를 놓쳐도 다음 주기가 지운다. 독립 검토(2026-12-01)의 지적이다 |
 | DECISION15 | 실행 종류별 범주 | 사람 없는 실행은 그 사용자의 기본 범주로, 로그인 판단과 답 중 글 판단은 원래 실행의 범주에 정한 판단 단계로 돈다. 쓸 수 없거나 단계 칸이 비면 공용이다. 모델 고정이 없는 평가는 공용이다. "실행 종류별 범주" | 사용자 2026-12-20 개정 | 토큰을 넣고 범주를 고른 사용자의 실행은 사람이 없어도 같은 범주를 써야 한다 |
 | DECISION16 | 사용자 기본에서 온 범주를 쓸 수 없을 때 | 공용으로 시작한다. 대화에 저장된 범주만 실패시킨다 | 작성자 | 스펙 REQ17 의 「사용자 기본 범주를 그 대화에서 쓸 수 없으면 그룹 기본 범주로 시작한다」. 사용자가 그 대화에서 고른 적이 없으므로 말없이 바꾸는 것이 아니다 |

@@ -323,7 +323,7 @@ test(
     );
 
     await t.test(
-      "사이트가 띄운 코드는 앞에서 휴대폰 번호를 넣었거나 그 칸을 다시 써도, 끼워진 화면에 있어도 준다",
+      "사이트가 띄운 코드는 앞에서 휴대폰 번호를 넣었거나 그 칸을 다시 써도 주고, 끼워진 화면에 있으면 주지 않는다",
       async () => {
         await open(`<label>휴대폰 <input></label>`);
         await inputs.watch();
@@ -342,15 +342,9 @@ test(
         await open(locked("1364319"));
         assert.deepEqual(await seen("1364319"), ["1364319", "찍힘"]);
 
-        // 끼워진 화면은 사진으로는 찍지 않고 읽기로만 준다
-        const shown = (value: string) => ({
-          [SAME]: `<div><p>인증번호</p><input type="tel" readonly value="${value}"></div>`,
+        await open(frame(SAME), {
+          [SAME]: `<div><p>인증번호</p><input type="tel" readonly value="740193"></div>`,
         });
-        await open(frame(SAME), shown("740193"));
-        assert.deepEqual(await seen("740193"), ["740193", "secret_visible"]);
-        await open(typing);
-        await type("740193");
-        await open(frame(SAME), shown("740193"));
         assert.deepEqual(await seen("740193"), HIDDEN);
       },
     );

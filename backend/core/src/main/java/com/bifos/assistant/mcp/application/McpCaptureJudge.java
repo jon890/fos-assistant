@@ -61,6 +61,7 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__user_profile_read",
         "mcp__fos_assistant__user_profile_update",
         "mcp__fos_assistant__memory_remember",
+        "mcp__fos_assistant__memory_set_kinds",
         "mcp__fos_assistant__follow_up_propose",
         "mcp__fos_assistant__memory_forget",
         "mcp__fos_assistant__knowledge_write",
@@ -216,7 +217,7 @@ public class McpCaptureJudge {
 
     /**
      * 그 대화가 바깥 글을 읽었는가. 기록({@code memory_capture.external_read})에도 남긴다. 기본 대화의 옮긴 줄을 답장으로 집은 대화도
-     * 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3).
+     * 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3). 비서가 쓴 제안의 시작 글을 누른 대화도 같다.
      *
      * <p>기본 대화는 지금 Hermes session 의 첫 실행부터 본다. 아침 브리핑이 메일을 읽은 날은 그날 내내 표시가 붙고, 다음 날 새 session 에서는
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
@@ -228,7 +229,7 @@ public class McpCaptureJudge {
 
     /** 붙여넣은 글을 읽은 것은 바깥 글로 세지 않는다. */
     private boolean externalReadOutsidePaste(Long conversationId, Instant since, Set<String> internalTools) {
-        if (turnQuestions.repliedToTransfer(conversationId, since)) {
+        if (turnQuestions.outsideTextArrived(conversationId, since)) {
             return true;
         }
         if (!outsideToolStarted(conversationId, since, internalTools)) {
@@ -262,7 +263,7 @@ public class McpCaptureJudge {
      * @param since 이 시각부터 본다. null 이면 대화 전체다
      */
     boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
-        return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.repliedToTransfer(conversationId, since);
+        return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.outsideTextArrived(conversationId, since);
     }
 
 

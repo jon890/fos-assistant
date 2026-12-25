@@ -1,8 +1,8 @@
 package com.bifos.assistant.taskcatalog.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalTime;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -15,5 +15,5 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task-catalog.suggestions")
-public record TaskSuggestProperties(@DefaultValue("false") boolean enabled, @DefaultValue("04:00") LocalTime dayStart) {
+public record TaskSuggestProperties(@NotNull Boolean enabled, @NotNull LocalTime dayStart) {
 }
