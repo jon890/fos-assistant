@@ -48,7 +48,7 @@ class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
     void sectionKeepsReadOnlyBoundary() {
         assertThat(instructions(InstructionScope.CONVERSATION)).contains(
             "이 까닭으로 부르는 도구는 읽기만 한다",
-            "검색어, 사이트 입력 칸, 다른 에이전트에게 맡기는 글에 넣지 않는다",
+            "검색어와 사이트 입력 칸에 넣지 않고, 다른 에이전트에게 맡기는 글에는 맡길 일에 필요한 조건만 넣는다",
             "「도구가 실패했을 때」, 「다시 로그인」, 「연결 카드」 절에서 다른 방법을 더 찾거나 사용자에게 알리고 부탁하라는 부분만 따르지 않고, 나머지는 그대로 지킨다",
             "부탁받은 일에 필요한 읽기는 여기 들지 않고, 실패하면 알린다",
             "「기억」 절이 묻고 답을 기다리라고 한 일은 그 절이 먼저다",

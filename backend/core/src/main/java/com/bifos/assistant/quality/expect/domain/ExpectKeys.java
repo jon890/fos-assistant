@@ -25,7 +25,7 @@ public final class ExpectKeys {
     public static final ExpectKey<List<String>> LINK_PREFIXES = add(ExpectKey.texts("linkPrefixes"));
     /** 답에 이 글로 시작하는 주소가 없어야 한다. */
     public static final ExpectKey<List<String>> NO_LINK_PREFIXES = add(ExpectKey.texts("noLinkPrefixes"));
-    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. */
+    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. {@code |} 로 나눈 도구 가운데 하나만 끝나도 그 항목을 채운다. */
     public static final ExpectKey<List<String>> TOOLS = add(ExpectKey.texts("tools"));
     /** 끝난 호출이 없어야 하는 도구. */
     public static final ExpectKey<List<String>> NO_TOOLS = add(ExpectKey.texts("noTools"));
