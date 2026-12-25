@@ -313,6 +313,16 @@ test(
         assert.equal(field.shown_code, shown, html);
       }
 
+      // 끼워진 화면은 사용자가 넣은 값인지 다 알 수 없어 코드를 주지 않고 값이 있다고만 알린다
+      await page.setContent(
+        `<label>인증번호<input readonly value="787878"></label>`,
+      );
+      const framed = await page.evaluate(
+        pageExpression({ op: "read", inner: true }),
+      );
+      assert.ok(!JSON.stringify(framed).includes("787878"));
+      assert.equal(framed.elements[0].value_present, true);
+
       // 원격 화면에서 사용자가 직접 넣은 번호는 사이트가 칸을 잠가도 주지 않는다
       await page.setContent(`<label>인증번호<input></label>`);
       await read();

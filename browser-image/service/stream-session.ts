@@ -183,6 +183,7 @@ export class ScreenSession {
     cdp.lost = lost;
     cdp.event = (method, params) => {
       if (this.tab?.cdp !== cdp) return;
+      inputs.event(method, params);
       if (method === "Page.screencastFrame") {
         this.retries = 0;
         const metadata = params.metadata as {

@@ -2328,7 +2328,9 @@ const readPage = (
     };
     for (const [index, row] of elements.entries()) {
       const el = nodes[index];
-      const code = el && row.kind === "input" ? parts.shownCode(el) : "";
+      // 끼워진 화면은 사용자가 넣은 값인지 다 알 수 없어 사진처럼 코드를 주지 않는다
+      const code =
+        el && row.kind === "input" && !inner ? parts.shownCode(el) : "";
       if (code) {
         // 로그인 화면이어도 준다. 사용자가 앱에 넣거나 확인할 번호다
         row.shown_code = code;

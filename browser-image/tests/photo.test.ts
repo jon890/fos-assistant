@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { chromium, selectors } from "playwright-core";
 import { selectorEngine } from "../service/page-read.ts";
 import { readScreen } from "../service/screenshot.ts";
+import type { Command } from "../service/stream-cdp.ts";
+import { TabInputs } from "../service/stream-input.ts";
 
 const TOP = "https://www.example.org/";
 const SAME = "https://auth.example.org/";
@@ -219,6 +221,87 @@ test(
             `<iframe srcdoc='${card}' style="width:400px;height:200px"></iframe>`,
           ],
         });
+      },
+    );
+
+    await t.test(
+      "사용자가 넣은 인증번호는 칸을 새로 그리거나 다음 문서에 잠긴 칸으로 보여도 주지도 찍지도 않고, 사이트가 띄운 다른 코드는 준다",
+      async () => {
+        const shown = async () => {
+          const { page: read } = await look(false);
+          const row = read!.elements.find(({ kind }) => kind === "input")!;
+          return [row.shown_code, row.value, await shot()];
+        };
+        const locked = (value: string) =>
+          `<label>인증번호 <input readonly value="${value}"></label>`;
+        const inputs = new TabInputs(
+          session.send.bind(session) as unknown as Command,
+          {},
+          async () => {},
+          async () => true,
+        );
+        session.on("Runtime.bindingCalled", (params) =>
+          inputs.event("Runtime.bindingCalled", params),
+        );
+        const redraw = (value: string) =>
+          page.evaluate((html) => {
+            document.querySelector("label")!.outerHTML = html;
+          }, locked(value));
+        const type = async (...texts: string[]) => {
+          await page.locator("input").first().focus();
+          for (const text of texts) await inputs.run({ type: "text", text });
+        };
+
+        // 한 글자씩 치고 지웠다가 다시 친 번호, 붙여넣은 번호다
+        await open(`<label>인증번호 <input></label>`);
+        await type(..."48290");
+        await inputs.run({ type: "key", key: "Backspace" });
+        await type("1", "3");
+        assert.equal(await page.locator("input").inputValue(), "482913");
+        await redraw("482913");
+        assert.deepEqual(await shown(), [
+          undefined,
+          undefined,
+          "secret_visible",
+        ]);
+        await open(locked("482 913"));
+        assert.deepEqual(await shown(), [
+          undefined,
+          undefined,
+          "secret_visible",
+        ]);
+        await open(`<label>인증번호 <input></label>`);
+        await type("571-204");
+        await open(locked("571204"));
+        assert.deepEqual(await shown(), [
+          undefined,
+          undefined,
+          "secret_visible",
+        ]);
+
+        // 가운데를 고친 번호는 친 차례와 달라, 감시하는 화면이 알린 칸의 값으로 안다
+        await open(`<label>인증번호 <input></label>`);
+        await inputs.watch();
+        await type("660155");
+        await page.locator("input").evaluate((el: HTMLInputElement) => {
+          el.setSelectionRange(2, 3);
+        });
+        await inputs.run({ type: "text", text: "9" });
+        assert.equal(await page.locator("input").inputValue(), "669155");
+        await open(locked("669155"));
+        assert.deepEqual(await shown(), [
+          undefined,
+          undefined,
+          "secret_visible",
+        ]);
+
+        // 사용자가 넣은 값이 아니면 앞에 다른 값을 넣었어도 사이트가 띄운 코드다
+        await open(locked("1364319"));
+        assert.deepEqual(await shown(), ["1364319", undefined, "찍힘"]);
+        // 끼워진 화면의 코드는 사용자가 넣었는지 다 알 수 없어 주지 않는다
+        await open(frame(SAME), { [SAME]: locked("1364319") });
+        assert.ok(!JSON.stringify(await look(false)).includes("1364319"));
+        assert.equal(await shot(), "secret_visible");
       },
     );
 
