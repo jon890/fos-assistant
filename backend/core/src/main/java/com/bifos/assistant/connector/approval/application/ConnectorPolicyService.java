@@ -222,6 +222,7 @@ public class ConnectorPolicyService {
         String hermesTool,
         String toolName,
         String argsJson) {
+        Instant receivedAt = Instant.now(clock);
         if (RunSession.synthetic(rootSessionId) || RunSession.synthetic(sessionId)) {
             return blockedWithoutRecord("합성 평가에서는 플러그인을 사용할 수 없습니다.");
         }
@@ -300,7 +301,7 @@ public class ConnectorPolicyService {
         boolean attendedOnlyDenied = recorded.isEmpty() && unattended && declared.map(ToolPolicy::attendedOnly).orElse(false);
         if (!attendedOnlyDenied) {
             Optional<ConnectorPolicyAnswer> financialAnswer = financial.intercept(recorded, manifest, confirmedTool, binding, origin,
-                profileName, rootSessionId, sessionId, toolCallId, argsJson);
+                profileName, rootSessionId, sessionId, toolCallId, argsJson, Duration.between(receivedAt, Instant.now(clock)));
             if (financialAnswer.isPresent()) {
                 return financialAnswer.get();
             }

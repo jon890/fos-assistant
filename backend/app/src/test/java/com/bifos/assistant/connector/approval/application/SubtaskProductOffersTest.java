@@ -36,6 +36,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
@@ -623,6 +624,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .put("orderTotalKrw", 60000).put("quantity", 2).put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
         report.putArray("options");
         report.putArray("cards").add(familyCard("1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 60000).set("card", familyCard("1234"));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         var ready = onlyCard().lastChoice();
         assertThat(ready.orderTotalKrw()).isEqualTo(60000);
@@ -820,6 +822,215 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         report.putArray("rewards").addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
         report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
         assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred 전체");
+    }
+
+
+    /** 가족카드는 2,000원 할인을 주지만 포인트와 함께 쓸 수 없고, 다른카드는 포인트를 쓸 수 있으나 합계를 하나만 읽은 20,000원 주문서다. */
+    private ObjectNode comboReport(UUID id, long revision) {
+        var report = preview(id, revision);
+        report.put("orderSubtotalKrw", 20000).put("orderTotalKrw", 20000).put("balanceKrw", 3200).put("usableKrw", 3200);
+        report.withArray("cards").add(otherCard());
+        var rows = report.putArray("combinations");
+        rows.addObject().put("pointsKrw", 0).put("discountKrw", 2000).put("orderTotalKrw", 18000).set("card", familyCard("1234"));
+        rows.addObject().put("unavailableReason", "카드 할인은 포인트와 함께 쓸 수 없어요").set("card", familyCard("1234"));
+        rows.addObject().put("pointsKrw", 3200).put("discountKrw", 0).put("orderTotalKrw", 20000).set("card", otherCard());
+        return report;
+    }
+
+
+    private static ObjectNode otherCard() {
+        return JSON.createObjectNode().put("issuer", "다른카드").put("lastFour", "5678");
+    }
+
+
+    private static LastChoice.Selection paying(long points, UUID card) {
+        return new LastChoice.Selection("cup", List.of(), 1, points, card);
+    }
+
+
+    @Test
+    @DisplayName("카드 할인과 포인트 사용이 겹치지 않는 주문은 읽은 조합의 합계로만 맡기고 할인과 포인트를 함께 뺀 금액이나 읽지 않은 조합은 거절한다")
+    void commitsOnlyReadCombinations() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertThat(candidates.report(caller, comboReport(id, 1))).contains("조건을 카드에");
+        var choice = onlyCard().lastChoice();
+        UUID family = choice.conditions().cards().getFirst().id();
+        UUID other = choice.conditions().cards().getLast().id();
+        assertThat(choice.conditions().combinations()).hasSize(3);
+        assertThat(choice.conditions().combinations().get(1).unavailableReason()).contains("함께 쓸 수 없어요");
+        assertThat(choice.chargeKrw()).isNull();
+        long revision = choice.revision();
+        for (var refused : List.of(paying(3200, family), paying(0, other), paying(1000, other))) {
+            assertThatThrownBy(() -> offers.commitChoice(user, id, revision, refused, ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+        }
+        var chosen = offers.commitChoice(user, id, revision, paying(3200, other), ChoiceIntent.BUY).lastChoice();
+        assertThat(chosen.orderTotalKrw()).isEqualTo(20000);
+        assertThat(chosen.chargeKrw()).isEqualTo(16800);
+    }
+
+
+    @Test
+    @DisplayName("맡기기 전에는 맡긴 표시가 없고, 맡긴 뒤에는 카드를 그만두어 닫혀도 맡긴 표시와 맡긴 합계가 남는다")
+    void keepsCommittedMark() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, comboReport(id, 1));
+        var ready = onlyCard().lastChoice();
+        assertThat(ready.committed()).isNull();
+        offers.commitChoice(user, id, ready.revision(), paying(0, ready.conditions().cards().getFirst().id()), ChoiceIntent.BUY);
+        assertThat(onlyCard().lastChoice().committed()).isTrue();
+        var closed = offers.cancel(user, id).lastChoice();
+        assertThat(closed.stage()).isEqualTo(ChoiceStage.CLOSED);
+        assertThat(closed.committed()).isTrue();
+        assertThat(closed.orderTotalKrw()).isEqualTo(18000);
+    }
+
+
+    @Test
+    @DisplayName("사람이 할인한 합계보다 큰 포인트로 합계를 물으면 비서가 그 카드의 합계를 보고했을 때 다시 요구하지 않고 조회를 끝낸다")
+    void acceptsPointsAboveTotal() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1).put("balanceKrw", 30000).put("usableKrw", 30000);
+        candidates.report(caller, report);
+        var choice = onlyCard().lastChoice();
+        offers.preview(user, id, choice.revision(), paying(19000, choice.conditions().cards().getFirst().id()));
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        report.put("lookupId", data.path("lookupId").asString()).put("revision", data.path("revision").longValue());
+        report.putArray("combinations").addObject().put("discountKrw", 2000).put("orderTotalKrw", 18000).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var reread = onlyCard().lastChoice();
+        assertThat(reread.loading()).isFalse();
+        assertThat(reread.chargeKrw()).isNull();
+        assertThatThrownBy(() -> offers.commitChoice(user, id, reread.revision(), paying(19000, reread.cardId()), ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("포인트 전액을 고르려는데 카드의 줄만 보고하면 카드를 비운 줄을 요구하고, 그 줄을 보고하면 카드 없이 청구액 0원으로 맡긴다")
+    void asksCardlessRowForWholePoints() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1).put("balanceKrw", 30000).put("usableKrw", 30000);
+        report.putArray("combinations").addObject().put("discountKrw", 0).put("orderTotalKrw", 20000).set("card", familyCard("1234"));
+        report.putObject("preferred").put("pointsKrw", 20000).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("빠진 조합: 카드 없이, 포인트 20000원");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+        report.withArray("combinations").addObject().put("pointsKrw", 20000).put("discountKrw", 0).put("orderTotalKrw", 20000);
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.cardId()).isNull();
+        assertThat(offers.commitChoice(user, id, choice.revision(), paying(20000, null), ChoiceIntent.BUY).lastChoice().chargeKrw()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("비서가 고른 카드와 포인트의 줄이 없으면 그 카드와 포인트를, 카드를 정하지 않았으면 포인트만 짚어 다시 보고하게 한다")
+    void namesMissingCombination() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1);
+        report.putObject("preferred").put("pointsKrw", 1000).set("card", otherCard());
+        assertThat(candidates.report(caller, report)).contains("빠진 조합: 카드 다른카드 •••• 5678, 포인트 1000원");
+        report.putObject("preferred").put("pointsKrw", 1000);
+        report.withArray("combinations").remove(1);
+        assertThat(candidates.report(caller, report)).contains("빠진 조합: cards 의 카드 가운데 하나, 포인트 1000원");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기억한 포인트가 카드 할인과 함께 쓸 수 없으면 포인트를 비우고 할인한 합계와 까닭을 응답한다")
+    void clearsConflictingDefaultPoints() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1);
+        report.putObject("preferred").put("pointsKrw", 3200).put("reason", "포인트를 모두 써요").set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에", "preferred.pointsKrw");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.pointsKrw()).isZero();
+        assertThat(choice.conditions().refusedPointsKrw()).isEqualTo(3200);
+        assertThat(choice.chargeKrw()).isEqualTo(18000);
+        assertThat(choice.conditions().defaultReason()).isNull();
+        var chosen = offers.commitChoice(user, id, choice.revision(), paying(0, choice.cardId()), ChoiceIntent.BUY).lastChoice();
+        assertThat(chosen.orderTotalKrw()).isEqualTo(18000);
+    }
+
+
+    @Test
+    @DisplayName("합계를 읽지 않은 카드로 다시 읽기를 청하면 그 카드와 포인트를 비서에게 알리고 그 조합이 든 보고만 받는다")
+    void rereadsAskedCombination() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, comboReport(id, 1));
+        var choice = onlyCard().lastChoice();
+        UUID other = choice.conditions().cards().getLast().id();
+        offers.preview(user, id, choice.revision(), paying(0, other));
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        assertThat(input).contains("다른카드 •••• 5678", "combinations");
+        var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
+            .put("revision", data.path("revision").longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("orderSubtotalKrw", 20000)
+            .put("orderTotalKrw", 20000).put("quantity", 1).put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
+        report.putArray("options");
+        report.putArray("cards").add(familyCard("1234")).add(otherCard());
+        report.putObject("preferred").put("pointsKrw", 0).put("reason", "늘 쓰는 카드예요").set("card", familyCard("1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 2000).put("orderTotalKrw", 18000).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("combinations", "다시 보고", "빠진 조합: 카드 다른카드 •••• 5678, 포인트 0원");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+        report.withArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 500).put("orderTotalKrw", 19500).set("card", otherCard());
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var reread = onlyCard().lastChoice();
+        assertThat(reread.cardId()).isEqualTo(reread.conditions().cards().getLast().id());
+        assertThat(reread.chargeKrw()).isEqualTo(19500);
+        assertThat(reread.conditions().defaultReason()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("조합의 합계가 맞지 않거나 목록에 없는 카드이거나 조합을 보내지 않으면 저장하지 않고 고칠 칸을 알린다")
+    void refusesBrokenCombinations() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1);
+        var wrongTotal = report.deepCopy();
+        ((ObjectNode)wrongTotal.path("combinations").get(0)).put("orderTotalKrw", 14800);
+        var unlisted = report.deepCopy();
+        ((ObjectNode)unlisted.path("combinations").get(0)).set("card", familyCard("9999"));
+        var both = report.deepCopy();
+        ((ObjectNode)both.path("combinations").get(0)).put("unavailableReason", "까닭");
+        var missing = report.deepCopy();
+        missing.remove("combinations");
+        for (var broken : List.of(wrongTotal, unlisted, both, missing)) {
+            assertThat(candidates.report(caller, broken)).contains("combinations", "다시 보고");
+            assertThat(onlyCard().lastChoice().loading()).isTrue();
+        }
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+    }
+
+
+    @Test
+    @DisplayName("조합 줄의 칸 하나가 틀리면 몇 번째 줄의 어느 칸인지 답하고, 줄의 구성이나 합계가 틀리면 조합의 규칙을 답하며, 모두 조회를 열어 둔다")
+    void namesCombinationField() {
+        var caller = withChoice("BUY");
+        var report = comboReport(openChoice(caller), 1);
+        assertThat(brokenCombination(caller, report, row -> row.set("card", familyCard("9999")))).contains("틀린 칸: combinations[0].card.", "cards 에 넣은 카드").doesNotContain("9999");
+        assertThat(brokenCombination(caller, report, row -> row.put("orderTotalKrw", "18,000원"))).contains("틀린 칸: combinations[0].orderTotalKrw.", "정수").doesNotContain("18,000");
+        assertThat(brokenCombination(caller, report, row -> row.put("pointsKrw", -1))).contains("틀린 칸: combinations[0].pointsKrw.", "0 이상");
+        assertThat(brokenCombination(caller, report, row -> row.put("color", "파랑"))).contains("틀린 칸: combinations[0].color.", "없는 칸");
+        assertThat(brokenCombination(caller, report, row -> row.put("orderTotalKrw", 14800))).contains("combinations 의 줄이 틀렸다", "orderSubtotalKrw 에 shippingKrw 를 더하고");
+        assertThat(brokenCombination(caller, report, row -> row.put("unavailableReason", "까닭"))).contains("combinations 의 줄이 틀렸다", "unavailableReason 만 넣는다");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+    }
+
+
+    private String brokenCombination(AgentExecution caller, ObjectNode report, Consumer<ObjectNode> broken) {
+        var copy = report.deepCopy();
+        broken.accept((ObjectNode)copy.path("combinations").get(0));
+        return candidates.report(caller, copy);
     }
 
 
@@ -1173,6 +1384,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
         report.putArray("options");
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
+        report.withArray("combinations").addObject().put("discountKrw", 0).put("orderTotalKrw", 18900);
         return report;
     }
 
