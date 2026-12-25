@@ -245,12 +245,15 @@ public class LoginApprovals {
             return logins.appliedProvider(entry, again.get());
         }
         if (rejected && entry.provider != null && entry.provider.unanswered) {
-            // 계정 팝업은 이미 닫았다. 카드와 원격 화면이 닫힌 팝업이 아니라 로그인 탭을 보게 한다
-            if (entry.provider.account != null) {
-                entry.provider.account.release().close();
+            String loginTab = entry.tab.tab();
+            if (!loginTab.equals(entry.working().tab()) || !loginTab.equals(entry.judgedTab().tab())) {
+                // 계정 팝업은 이미 닫았다. 카드와 원격 화면이 닫힌 팝업이 아니라 로그인 탭을 보게 한다. 로그인 탭에서 이어진 계정 화면은 그대로 남아 있어 두고 본다
+                if (entry.provider.account != null) {
+                    entry.provider.account.release().close();
+                }
+                entry.provider = entry.provider.atLoginTab();
+                entry.refreshWatch.run();
             }
-            entry.provider = entry.provider.atLoginTab();
-            entry.refreshWatch.run();
             return unanswered(entry);
         }
         Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);

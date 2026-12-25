@@ -2183,6 +2183,31 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("팝업 없이 로그인 탭에서 이어진 계정 화면은 원래 사이트가 응답하지 않아도 그대로 남아 있어 계정 단계를 지우지 않는다")
+    void unansweredSameTabKeepsAccountStep() {
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_LOGIN);
+        };
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(LOGIN_TAB, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_REJECTED);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.REJECTED);
+        reopenFails = true;
+
+        LoginCardState card = approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+        assertThat(entry.working().tab()).isEqualTo(LOGIN_TAB);
+        assertThat(entry.workingSite()).isEqualTo("momo-id.net");
+    }
+
+
     /** 계정 팝업의 다음 제출부터 인증번호 화면이 되고, 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다. 그 뒤로 눌린 횟수를 센다. */
     private long requestsAfterNextSubmit(LoginValues next) {
         onFormSubmit = () -> {
