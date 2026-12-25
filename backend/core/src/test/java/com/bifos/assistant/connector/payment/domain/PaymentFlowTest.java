@@ -38,6 +38,21 @@ class PaymentFlowTest {
 
 
     @Test
+    @DisplayName("시각을 되물었다는 표시는 같은 내역 읽기에 남고, 표시가 없던 상태는 되묻지 않은 것으로 읽는다")
+    void keepsTimeAsked() {
+        var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.OPEN, NOW, true);
+        var flow = PaymentFlow.authentication(SCOPE, NOW, 11L).lookingUp(lookup);
+        String before = flow.write().replaceFirst(",\"timeAsked\":false", "");
+
+        assertThat(before).doesNotContain("timeAsked");
+        assertThat(PaymentFlow.read(before).lookup().timeAsked()).isFalse();
+        var asked = PaymentFlow.read(flow.lookingUp(lookup.askedTime()).write()).finishedWhileChecking().lookup();
+        assertThat(asked.timeAsked()).isTrue();
+        assertThat(asked.lookupId()).isEqualTo(lookup.lookupId());
+    }
+
+
+    @Test
     @DisplayName("사람에게 넘김은 결제를 기다리는 상태(새 승인 카드 기다림, 내역 확인)에서만 바뀌고, 이미 넘긴 묶음과 끝난 묶음에서는 예외를 던진다")
     void handedOnlyWhileWaiting() {
         var handed = PaymentFlow.authentication(SCOPE, NOW, 11L);
