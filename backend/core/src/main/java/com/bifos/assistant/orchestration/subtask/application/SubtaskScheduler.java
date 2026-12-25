@@ -65,6 +65,8 @@ public class SubtaskScheduler {
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
+    private final SubtaskCreation creation;
+    private final SubtaskAttempts attempts;
     private final SubtaskWaits waits;
     private final DelegatedAskOpening askOpening;
     private final UserExecutionLimiter limiter;
@@ -110,7 +112,7 @@ public class SubtaskScheduler {
     public Long create(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
         List<NewSubtask> steps, String workTitle) {
-        Long workId = store.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle);
+        Long workId = creation.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle);
         schedule(userId);
         return workId;
     }
@@ -126,7 +128,7 @@ public class SubtaskScheduler {
             // 이미 고른 줄은 서버 전체 자리를 얻었지만 돌려줄 실행 스레드가 없다. 자리를 돌려주고 줄을 차례 대기로 되돌린다.
             picked.forEach(subtaskId -> {
                 delegations.runs().release();
-                store.unstart(userId, subtaskId);
+                attempts.unstart(userId, subtaskId);
             });
             return;
         }
@@ -140,7 +142,7 @@ public class SubtaskScheduler {
      */
     public void requestResume(Long userId, Long subtaskId) {
         try {
-            if (store.resumeIfReady(userId, subtaskId)) {
+            if (attempts.resumeIfReady(userId, subtaskId)) {
                 schedule(userId);
             }
         } catch (RuntimeException ex) {
@@ -161,7 +163,7 @@ public class SubtaskScheduler {
                 return;
             }
             if (execution.subtaskId() != null) {
-                boolean busy = store.settleRunning(execution.userId(), execution.subtaskId(), null);
+                boolean busy = attempts.settleRunning(execution.userId(), execution.subtaskId(), null);
                 events.publishEvent(new SubtaskDelegationSettled(event.conversationId(), execution.id()));
                 if (busy) {
                     // Hermes 가 바빠 되돌린 줄은 다음 실행 끝이나 훑기가 시작한다.
@@ -203,7 +205,7 @@ public class SubtaskScheduler {
 
     private void resumeBrowserWait(Long userId, Long subtaskId) {
         try {
-            if (browserTurns.usable(userId, BrowserTurnKeys.subtask(subtaskId)) && store.resumeBrowserWait(userId, subtaskId)) {
+            if (browserTurns.usable(userId, BrowserTurnKeys.subtask(subtaskId)) && attempts.resumeBrowserWait(userId, subtaskId)) {
                 schedule(userId);
             }
         } catch (RuntimeException ex) {
@@ -267,11 +269,11 @@ public class SubtaskScheduler {
             if (held.containsKey(row.id()) || subtaskExecutions.countRunning(row.id()) > 0) {
                 continue;
             }
-            if (!store.start(row.id())) {
+            if (!attempts.start(row.id())) {
                 continue;
             }
             if (!delegations.runs().tryAcquire(maxActive)) {
-                store.unstart(userId, row.id());
+                attempts.unstart(userId, row.id());
                 break;
             }
             picked.add(row.id());
@@ -286,7 +288,7 @@ public class SubtaskScheduler {
             backgroundTasks.start("subtask-" + subtaskId, () -> runner.runSubtask(userId, subtaskId));
         } catch (RuntimeException | Error ex) {
             delegations.runs().release();
-            store.unstart(userId, subtaskId);
+            attempts.unstart(userId, subtaskId);
             log.warn("하위 작업 실행 스레드를 띄우지 못했다 subtaskId={}", subtaskId, ex);
         }
     }
@@ -330,11 +332,11 @@ public class SubtaskScheduler {
             try {
                 store.expirePlans(userId);
                 for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.RUNNING)) {
-                    store.settleRunning(userId, subtask.id(), staleBefore);
+                    attempts.settleRunning(userId, subtask.id(), staleBefore);
                 }
                 // 기다림이 끝난 사건을 놓친 멈춘 줄을 다시 줄 세운다.
                 for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.PAUSED)) {
-                    store.resumeIfReady(userId, subtask.id());
+                    attempts.resumeIfReady(userId, subtask.id());
                 }
                 requeueBrowserWaits(userId);
                 List<DelegatedSubtask> open = subtasks.findByUserIdAndWorkFinishedAtIsNull(userId);
@@ -364,7 +366,7 @@ public class SubtaskScheduler {
             String key = BrowserTurnKeys.subtask(subtask.id());
             browserTurns.keepBlocked(userId, key, subtask.pausedAt());
             if (browserTurns.usable(userId, key)) {
-                store.resumeBrowserWait(userId, subtask.id());
+                attempts.resumeBrowserWait(userId, subtask.id());
             }
         }
     }

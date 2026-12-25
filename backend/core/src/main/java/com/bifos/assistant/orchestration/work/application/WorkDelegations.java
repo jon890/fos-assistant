@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.work.application;
 
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
@@ -74,6 +75,7 @@ public class WorkDelegations {
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
+    private final SubtaskCreation creation;
     private final SubtaskScheduler scheduler;
     private final SubtaskTexts texts;
     private final WorkPlans workPlans;
@@ -125,11 +127,11 @@ public class WorkDelegations {
             }
             var existing = subtasks.findByCreateKey(createKey + ":0");
             if (existing.isPresent()) {
-                return WorkCreated.saved(existing.get().workId(), store.savedIds(createKey, existing.get().workId()));
+                return WorkCreated.saved(existing.get().workId(), creation.savedIds(createKey, existing.get().workId()));
             }
             Long replayed = replayedEdit(user, origin, createKey, written);
             if (replayed != null) {
-                return WorkCreated.saved(replayed, store.savedIds(createKey, replayed));
+                return WorkCreated.saved(replayed, creation.savedIds(createKey, replayed));
             }
             WorkStepOrder checked = WorkStepOrder.of(written, true);
             if (checked.problem() != null) {
@@ -152,10 +154,10 @@ public class WorkDelegations {
                     redelegationRefusal(origin).ifPresent(refusal -> {
                         throw new StepsRefused(refusal);
                     });
-                    return store.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                    return creation.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
                 });
                 scheduler.schedule(user.id());
-                return WorkCreated.saved(created, store.savedIds(createKey, created));
+                return WorkCreated.saved(created, creation.savedIds(createKey, created));
             }
             Set<Long> resets = resetsOf(target, written);
             Set<Long> held = new LinkedHashSet<>(resets);
@@ -381,7 +383,7 @@ public class WorkDelegations {
                 // 고침만 있는 요청은 새 줄이 없어 고친 줄에 남긴 키로 같은 요청을 알아본다
                 if (subtasks.findByCreateKey(createKey + ":0").isPresent()
                     || rows.stream().anyMatch(row -> row.editKeys().contains(createKey + ":0"))) {
-                    return new WorkSaved(workId, store.savedIds(createKey, workId), WorkSaved.NONE, null);
+                    return new WorkSaved(workId, creation.savedIds(createKey, workId), WorkSaved.NONE, null);
                 }
                 if (rows.isEmpty() || rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
                     return WorkSaved.refused(Refusal.WORK_FINISHED);
@@ -411,7 +413,7 @@ public class WorkDelegations {
                     .toList();
                 DelegatedSubtask first = rows.getFirst();
                 List<Long> added = steps.isEmpty() ? List.of()
-                    : store.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
+                    : creation.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
                         first.questionMessageId(), createKey, steps, texts.title(first), now, null).stream().map(DelegatedSubtask::id).toList();
                 touched.forEach(id -> subtasks.requeueAsNew(id, now));
                 Set<Long> edited = new LinkedHashSet<>(added);
@@ -450,7 +452,7 @@ public class WorkDelegations {
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 하위 작업이 먼저 더해졌다 userId={}", userId);
             return subtasks.findByCreateKey(createKey + ":0")
-                .map(row -> new WorkSaved(row.workId(), store.savedIds(createKey, row.workId()), WorkSaved.NONE, null))
+                .map(row -> new WorkSaved(row.workId(), creation.savedIds(createKey, row.workId()), WorkSaved.NONE, null))
                 .orElseThrow(() -> ex);
         }
     }
