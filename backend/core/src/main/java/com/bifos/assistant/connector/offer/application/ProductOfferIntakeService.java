@@ -50,12 +50,16 @@ import tools.jackson.databind.json.JsonMapper;
 class ProductOfferIntakeService implements ProductOfferIntake {
     /** 카드를 누를 수 있는 시간(스펙 DECISION21). */
     static final Duration OFFER_LIFE = Duration.ofMinutes(30);
+    /** 고르기 카드를 띄운 답마다 붙인다. 같은 것을 질문 카드로 또 묻지 않게 카드를 띄운 직후에 알린다. */
+    static final String CARD_TAKES_CHOICE = " 고르기와 진행 확인은 이 카드가 받는다. 후보, 날짜, 회차, 옵션, 수량, 금액처럼 카드에 보인 것과 이대로 진행할지를 ask_user 로 또 묻지 않는다. "
+        + "카드에 없는 것을 사람이 정해야 할 때만 ask_user 로 그것만 묻는다.";
     /**
      * 카드를 띄운 답이다. Hermes 는 막힌 호출의 글을 오류처럼 모델에게 주므로, 오류가 아니라는 것을 판정 표시로 먼저 밝힌다. 표시는 공통
      * 실행 지침이 설명한 승인 대기 표시와 같다.
      */
     static final String OFFER_SHOWN_MESSAGE = "[승인 대기] 오류가 아니다. 상품 고르기 카드를 대화에 띄웠다. 아직 주문서를 열지 않았다. "
-        + "사용자에게 카드에서 옵션과 수량을 고르고 살 판매처의 단추를 눌러 달라고 짧게 알린다. 같은 요청을 다시 부르지 않는다.";
+        + "사용자에게 카드에서 옵션과 수량을 고르고 살 판매처의 단추를 눌러 달라고 짧게 알린다. 같은 요청을 다시 부르지 않는다."
+        + CARD_TAKES_CHOICE;
     static final ToolFailureText OFFER_UNAVAILABLE_MESSAGE = ToolFailureText.alternative(
         "상품 고르기 카드를 만들지 못했다. 카드를 띄우지 않았고 주문서도 열지 않았다.",
         "같은 인자로 다시 부르지 말고, 비교한 판매처와 가격을 글로 알린 뒤 사용자가 원하면 다시 요청해 달라고 알린다");

@@ -40,7 +40,7 @@ public class ConnectorLoginRequired extends ApiException {
 
     /** 확인 도구의 성공 결과가 로그인에서 멈춘 모양이면 그 탭을 담아 돌려준다. */
     public static Optional<ConnectorLoginRequired> of(JsonNode result) {
-        if (result == null || !result.isObject() || !"HUMAN_ACTION_REQUIRED".equals(result.path("status").asString(""))) {
+        if (!stoppedForHuman(result)) {
             return Optional.empty();
         }
         JsonNode handoff = result.get("handoff");

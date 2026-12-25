@@ -71,7 +71,9 @@ export function LoginSheet({
     >
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
         <ServiceIcon mark={mark} className="size-9" />
-        <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-lg font-bold wrap-anywhere">
+          {title}
+        </h2>
         <Button
           type="button"
           variant="ghost"

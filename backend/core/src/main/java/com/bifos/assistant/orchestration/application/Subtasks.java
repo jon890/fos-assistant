@@ -169,6 +169,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     return false;
                 }
                 subtaskExecutions.assign(executionId, subtaskId);
+                asks.carryAnswers(subtaskId, executionId, startedAt, now);
                 return true;
             }));
         } catch (RuntimeException ex) {
@@ -248,6 +249,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         }
                     } else {
                         subtasks.succeed(subtaskId, current.id(), now);
+                        // 고르기 카드로 이어 가 끝난 일에는 답하지 않은 질문이 남을 수 있다
+                        asks.resolveClosed(userId, subtaskId);
                     }
                 }
                 case FAILED -> {
@@ -438,6 +441,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, startedAt, now) == 1) {
                 DelegatedSubtask subtask = subtasks.findById(subtaskId).orElseThrow();
                 onEnded.accept(subtask);
+                // 고르기 카드로 이어 가려던 줄에는 답하지 않은 질문이 남아 있을 수 있다
+                asks.resolveClosed(userId, subtaskId);
                 settleWorkLocked(subtask.workId(), now);
             }
             return null;
@@ -481,6 +486,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (subtasks.expireLoginWait(subtaskId, userId, executionId, observedAt, now) == 0) {
             return false;
         }
+        asks.resolveClosed(userId, subtaskId);
         settleWorkLocked(row.workId(), now, true);
         return true;
     }

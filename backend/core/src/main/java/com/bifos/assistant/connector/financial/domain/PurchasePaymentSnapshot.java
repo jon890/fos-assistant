@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.financial.domain;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.keys;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.require;
 
+import com.bifos.assistant.connector.financial.domain.type.FinancialOperation;
 import java.util.ArrayList;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -23,9 +24,9 @@ public final class PurchasePaymentSnapshot {
     }
 
 
-    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
+    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, FinancialOperation operation) {
         keys(summary, Set.of("kind", "operation"));
-        require("CREATE".equals(operation) && "CREATE".equals(summary.path("operation").stringValue()) && scope.isEmpty());
+        require(operation == FinancialOperation.CREATE && operation.name().equals(summary.path("operation").stringValue()) && scope.isEmpty());
         require(input.isEmpty());
         read(args);
     }

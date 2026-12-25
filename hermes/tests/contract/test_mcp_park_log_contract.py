@@ -1,7 +1,7 @@
 # 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """로컬 실제 검증 스택이 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구가 그대로인지 본다.
 
-`infra/local/local-stack.ts` 의 `fosMcpState` 는 up 끝에 profile 마다 agent.log 에서 Control Plane MCP 가
+`infra/local/stack/mcp-ready.ts` 의 `fosMcpState` 는 up 끝에 profile 마다 agent.log 에서 Control Plane MCP 가
 쉬는 상태(parked)로 남았는지 읽고, 그러면 Hermes 를 한 번 다시 시작한다. 그 판정은 아래 문구에 기댄다.
 
 - 처음 연결 실패와 재연결 실패로 쉬게 두는 기록은 "parking" 을 쓴다

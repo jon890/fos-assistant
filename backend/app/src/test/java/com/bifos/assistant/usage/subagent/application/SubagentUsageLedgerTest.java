@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.subagent.application;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.summary.application.UsageSummaryService;
 import com.bifos.assistant.usage.summary.application.dto.BreakdownLine;
 import com.bifos.assistant.usage.summary.application.dto.MonthlyUsageSummary;
@@ -408,7 +409,7 @@ class SubagentUsageLedgerTest {
 
         reconciler.poll(job.id());
 
-        assertThat(jobs.findById(job.id()).orElseThrow().status()).isEqualTo("EXPIRED");
+        assertThat(jobs.findById(job.id()).orElseThrow().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
         MonthlyUsageSummary summary = summaries.monthly(USER_ID, from, to);
         assertThat(summary.unconfirmedSubagents()).isOne();
         assertThat(summary.pendingSubagents()).isZero();

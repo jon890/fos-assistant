@@ -29,6 +29,8 @@ public record AskContent(int version, List<Question> questions, List<List<String
     public static final int MAX_TEXT = 400;
     public static final int MAX_LABEL = 120;
     public static final int MAX_DESCRIPTION = 240;
+    /** 사용자가 답하지 않은 질문의 자리에 비서가 적는 글이다. 서버는 다른 직접 입력과 같게 다루고, 맡은 에이전트가 읽고 어떻게 할지 정한다. */
+    public static final String UNANSWERED = "사용자가 답하지 않음";
 
     public AskContent {
         questions = questions == null ? List.of() : List.copyOf(questions);

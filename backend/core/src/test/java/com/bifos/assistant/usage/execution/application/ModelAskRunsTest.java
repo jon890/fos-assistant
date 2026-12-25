@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -19,11 +21,20 @@ import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestModelAskRuns;
+import com.bifos.assistant.usage.execution.application.dto.ModelAnswer;
 import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.ModelQuestion;
 import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ModelAskCancelled;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +46,7 @@ class ModelAskRunsTest {
 
     private static final RuntimeTarget TARGET = new RuntimeTarget(RuntimeKind.HERMES, "http://hermes", "dad");
     private static final RunCommand COMMAND = new RunCommand(TARGET, "질문", "지시문", "session", "p1", "m1", null);
+    private static final ModelChoice CHOICE = ModelChoice.of("p1", "m1", null);
 
     private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
     private final AgentRuntime runtime = mock(AgentRuntime.class);
@@ -42,6 +54,7 @@ class ModelAskRunsTest {
     private final ExecutionRecorder recorder = mock(ExecutionRecorder.class);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final RunResult result = mock(RunResult.class);
+    private final Agent agent = mock(Agent.class);
     private final ModelAskRuns asks = TestModelAskRuns.of(runtimes, limiter, recorder);
 
 
@@ -144,6 +157,111 @@ class ModelAskRunsTest {
         when(result.statusLabel()).thenReturn("failed", "failed", null);
         assertThat(ModelAskRuns.failureCode(result)).isEqualTo("FAILED");
         assertThat(ModelAskRuns.failureCode(result)).isEqualTo("UNKNOWN");
+    }
+
+
+    @Test
+    @DisplayName("성공한 답을 읽어 돌려주고 실행 줄을 사용량과 함께 끝낸다")
+    void readsAnswerAndCompletesRow() {
+        when(result.succeeded()).thenReturn(true);
+        when(result.output()).thenReturn("답");
+        when(runtime.awaitCompletion(COMMAND, "run-1", RunWait.LOGIN_JUDGMENT)).thenReturn(result);
+
+        ModelAnswer<Integer> answer = askOnce(question(null, null), String::length);
+
+        assertThat(answer).isEqualTo(new ModelAnswer<>(1, result, null));
+        verify(recorder).complete(execution, agent, result, CHOICE);
+    }
+
+
+    @Test
+    @DisplayName("실패로 끝난 실행은 정한 코드로, 정한 코드가 없으면 종료 상태로 실행 줄을 실패로 남기고 답을 읽지 않는다")
+    void recordsFailedRunWithCode() {
+        when(result.statusLabel()).thenReturn("cancelled");
+        when(runtime.awaitCompletion(COMMAND, "run-1", RunWait.LOGIN_JUDGMENT)).thenReturn(result);
+
+        assertThat(askOnce(question(null, null), String::length)).isEqualTo(new ModelAnswer<>(null, result, "CANCELLED"));
+        assertThat(askOnce(question(null, "HERMES_ERROR"), String::length)).isEqualTo(new ModelAnswer<>(null, result, "HERMES_ERROR"));
+
+        verify(recorder).fail(execution, agent, result, CHOICE, "CANCELLED");
+        verify(recorder).fail(execution, agent, result, CHOICE, "HERMES_ERROR");
+        verify(recorder, never()).complete(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("정한 시간 안에 답이 없으면 원격 실행을 멈추고 시간 초과로 실패한다")
+    void stopsRunWhenAnswerIsLate() {
+        CountDownLatch late = new CountDownLatch(1);
+        when(runtime.awaitCompletion(COMMAND, "run-1", RunWait.LOGIN_JUDGMENT)).thenAnswer(call -> {
+            late.await(5, TimeUnit.SECONDS);
+            return result;
+        });
+
+        ModelAnswer<Integer> answer = askOnce(question(Duration.ofMillis(50), null), String::length);
+        late.countDown();
+
+        assertThat(answer).isEqualTo(new ModelAnswer<>(null, null, ModelAskRuns.TIMED_OUT));
+        verify(runtime).stop(TARGET, "run-1");
+        verify(recorder).fail(execution, ModelAskRuns.TIMED_OUT);
+    }
+
+
+    @Test
+    @DisplayName("시간 제한이 있어도 기다리다 난 오류는 시간 초과가 아니라 그 오류 코드로 남긴다")
+    void keepsErrorCodeWithinLimit() {
+        when(runtime.awaitCompletion(COMMAND, "run-1", RunWait.LOGIN_JUDGMENT))
+            .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+
+        assertThat(askOnce(question(Duration.ofSeconds(5), null), String::length).failureCode()).isEqualTo("HERMES_UNAVAILABLE");
+
+        verify(recorder).fail(execution, "HERMES_UNAVAILABLE");
+    }
+
+
+    @Test
+    @DisplayName("보낼 실행을 만들다 실패하거나 그만두면 보내지 않고 그 까닭으로 실행 줄을 실패로 남긴다")
+    void doesNotSubmitWhenPreparingFails() {
+        assertThat(asks.ask(question(null, null), () -> {
+            throw new ApiException(ErrorCode.MODEL_HIDDEN, "hidden");
+        }, runId -> {
+        }, String::length).failureCode()).isEqualTo("MODEL_HIDDEN");
+        assertThat(asks.ask(question(null, null), () -> {
+            throw new IllegalStateException("resource");
+        }, runId -> {
+        }, String::length).failureCode()).isEqualTo("ASK_FAILED");
+        assertThat(asks.ask(question(null, null), () -> {
+            throw new ModelAskCancelled("STOPPED");
+        }, runId -> {
+        }, String::length).failureCode()).isEqualTo("STOPPED");
+
+        verify(runtime, never()).submit(any());
+        verify(recorder).fail(execution, "MODEL_HIDDEN");
+        verify(recorder).fail(execution, "ASK_FAILED");
+        verify(recorder).fail(execution, "STOPPED");
+    }
+
+
+    @Test
+    @DisplayName("결과를 받은 뒤 실행 줄을 끝내지 못하면 실패로 돌려주되 받은 결과도 함께 돌려준다")
+    void returnsResultWhenRowCannotBeCompleted() {
+        when(result.succeeded()).thenReturn(true);
+        when(runtime.awaitCompletion(COMMAND, "run-1", RunWait.LOGIN_JUDGMENT)).thenReturn(result);
+        when(recorder.complete(execution, agent, result, CHOICE)).thenThrow(new IllegalStateException("db"));
+
+        assertThat(askOnce(question(null, null), String::length)).isEqualTo(new ModelAnswer<>(null, result, "ASK_FAILED"));
+        verify(recorder).fail(execution, "ASK_FAILED");
+    }
+
+
+    private <T> ModelAnswer<T> askOnce(ModelQuestion question, Function<String, T> reader) {
+        return asks.ask(question, () -> COMMAND, runId -> {
+        }, reader);
+    }
+
+
+    private ModelQuestion question(Duration answerLimit, String failedRunCode) {
+        return new ModelQuestion(execution, agent, CHOICE, RunWait.LOGIN_JUDGMENT, answerLimit, UnfinishedRun.STOP, failedRunCode, "ASK_FAILED");
     }
 
 

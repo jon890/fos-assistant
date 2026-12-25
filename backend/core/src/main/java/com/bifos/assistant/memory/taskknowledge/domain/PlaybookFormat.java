@@ -188,6 +188,13 @@ public final class PlaybookFormat {
     }
 
 
+    /** {@code PLAYBOOK.md} 의 앞머리에 로그인 값을 저장하지 않는다는 표시가 있는가. 나머지 형식은 검사하지 않는다. */
+    public static boolean marksLoginValuesNever(String main) {
+        String[] parts = main.replace("\r\n", "\n").split("(?m)^---[ \\t]*\\n", 3);
+        return parts.length > 1 && parts[1].lines().map(String::strip).anyMatch((LOGIN_VALUES + ": " + NEVER)::equals);
+    }
+
+
     /** 저장된 파일 한 버전에서 그 절의 본문만 꺼낸다. 그 버전에 절이 없으면 빈 값이다. */
     public static Optional<String> sectionBody(String site, String path, String content, String key) {
         String source = content.replace("\r\n", "\n");
