@@ -101,7 +101,9 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `product_offer` | `snapshot`, `checkout_draft` | 함. 각 암호문 옆에 사용자 key 번호를 둔다 |
 | `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `follow_up` | `title` | 아직 |
+| `follow_up` | `detail_json` | 함. 옆 칸 `detail_key_id`. 제안 줄은 AAD 가 `follow_up_detail:user:<user_id>:dedupe:<dedupe_key>`, 시작 글이 든 줄은 `follow_up_detail:user:<user_id>:id:<public_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
+| `task` | `start_text` | 함. 옆 칸 `start_text_key_id`. 시작 글이 없으면 두 칸이 모두 비어 있다. KEK 가 없는 설치의 줄은 평문이고, 옛 줄 배치가 제목, 지시문과 함께 암호화한다 |
 | `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
 | `proactive_check` | `report_json` | 아직 |
 | `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 운영 조회 계정의 칸 권한에서 빼는 일은 운영 저장소가 한다 |
@@ -821,7 +823,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 `PROVIDER_SWITCHED` 는 옛 실행에만 남은 값이고, 지금은 이 값을 적는 경로가 없다.
 `INTENT_JUDGED` 는 답 중 글 판단 줄에 하나 적는 판단 결과다. `detail` 은 판단한 대기 글 번호, 모델이 낸 값(`intent`, `ambiguous`, `target`, `card`, `followUp`), 실제로 한 것(`applied`), 실패 사유(`failure`), 걸린 시간(`elapsedMs`)의 JSON 이고 사용자 글을 넣지 않는다. `event_type` 이 `VARCHAR(40)` 이라 마이그레이션이 없다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "판단 기록").
 **`tool_call_id`, `error_type`, `error_summary` 는 도구 사건의 호출 번호와 실패한 도구의 오류다.** 호출 번호는 Hermes 사건의 `tool_call_id` 이고 128자를 넘으면 적지 않는다. 오류 두 칸은 fos-ctx plugin 이 `post_tool_call` 에서 보낸 기록을 사건의 실패 표시가 참인 `TOOL_COMPLETED` 줄에만 옮긴 값이다. 오류 종류는 받은 값을 64자로 자르고, 오류 요약은 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자른다. 플러그인 도구, 플러그인 호출 뒤 도구, 내용을 남기지 않는 도구는 원문 대신 가린 까닭을 요약에 적고, 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 서버가 거절한 화면 도구의 요약은 거절한 까닭의 정해 둔 코드이고 plugin 기록이 덮지 않는다. 오류 두 칸은 `ADMIN` 에게만 응답에 넣고, 대화를 지우면 요약을 `detail` 과 함께 비운다. 흐름은 [`docs/features/agent/run-trace/design.md`](../../docs/features/agent/run-trace/design.md) 가 갖는다.
-**`failed_arguments` 는 실패한 도구 호출의 인자를 가린 글이다.** fos-ctx plugin 이 실패한 기록에만 보낸 인자 JSON 을 `ToolDetailRedactor.redactFailedArguments` 로 비밀값(다른 경로보다 넓은 칸 이름 규칙), 계좌와 카드 칸, 토큰 모양, UUID, 개인 식별 값 형식을 가린 뒤 2,000자로 자른다. 오류 두 칸과 같은 줄(실패 표시가 참이고 막힌 줄이 아닌 `TOOL_COMPLETED`)에만 적는다. 실행 기록에 내용을 남기지 않는 도구는 가린 까닭만 적는다. 모델이 만든 글이라 "본문 칸과 운영 조회" 의 본문 칸이고, 응답에 넣지 않으며, 대화를 지우면 비운다. 규칙은 같은 설계의 "실패한 호출의 인자" 가 갖는다.
+**`failed_arguments` 는 실패한 도구 호출의 인자를 가린 글이다.** fos-ctx plugin 이 실패한 기록에만 보낸 인자 JSON 을 `ToolDetailRedactor.redactFailedArguments` 로 비밀값(다른 경로보다 넓은 칸 이름 규칙), 계좌와 카드 칸, 토큰 모양, UUID, 개인 식별 값 형식을 가린 뒤 2,000자로 자른다. 오류 두 칸과 같은 줄(실패 표시가 참이고 막힌 줄이 아닌 `TOOL_COMPLETED`)에만 적는다. 실행 기록에 내용을 남기지 않는 도구와 선언을 찾지 못한 플러그인 도구는 가린 까닭만 적는다. 플러그인이 비밀 인자를 선언한 도구는 값을 모두 가리고 칸 이름과 배열의 모양만 적는다. 모델이 만든 글이라 "본문 칸과 운영 조회" 의 본문 칸이고, 응답에 넣지 않으며, 대화를 지우면 비운다. 규칙은 같은 설계의 "실패한 호출의 인자" 가 갖는다.
 Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocked` 이고, 요약은 연결 상태나 플러그인이 선언한 거절 코드만 적는다. 응답은 이 줄에 `blocked` 표시를 모두에게 넣는다. 흐름은 [`docs/features/agent/run-trace/flow.md`](../../docs/features/agent/run-trace/flow.md) 의 "막힌 도구 호출" 절이 갖는다.
 
 **`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 "찾은 도구를 썼어요" 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/flow.md`](../../docs/features/chat/chat/flow.md) 의 "작업 과정에 보이는 근거").
@@ -1048,6 +1050,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 
 - `briefing_enabled` 는 사용자가 이 연결을 아침 브리핑에 넣는지다. 기존 연결과 새 연결 모두 기본으로 켜지고, 끊었다 다시 이어도 설정이 남는다. 이 값은 설정 API만 전용 쿼리로 바꾼다
 - `fields` 는 JSON 텍스트 `{"values": {key: 값}, "secretPrefixes": {key: 앞 4자}}` 다. 비밀 칸의 원문과 해시는 넣지 않는다. 비밀이 아닌지는 DB 가 아니라 Control Plane 이 manifest 의 `secret` 으로 판정해 지킨다
+- `fields.homeAgent` 는 독립 기능 플러그인을 끊었다 다시 연결할 때 붙일 원래 에이전트의 번호다. 이 연결을 맡기려고 서버가 만든 에이전트이고, 그 기록이 없으면 끊거나 직접 뗄 때 마지막까지 붙어 있던 에이전트다. 기본 비서는 적지 않고, 적힌 에이전트를 더는 붙일 수 없으면 그때 떨어진 에이전트로 바꾼다. 해제하고 다시 등록해도 이어 가고, 붙어 있는 채로 그 에이전트를 지우면 비운다. `fields.detachedAgent` 는 사용자가 직접 떼어 붙은 곳이 없어졌을 때 마지막으로 뗀 에이전트의 번호다. 다시 붙거나 해제하면 비운다. 비면 칸을 쓰지 않고, 넣으면 열의 길이 한도를 넘는 행에는 쓰지 않는다
 - 단추 연결의 `fields.auth` 에는 `method: "oauth"`, `provider`, `reconnectRequired` 를 저장할 수 있다. 수동 연결은 `auth` 가 없거나 `method: "manual"` 이다. 옛 값을 옮기지 못해 다시 연결해야 하는 수동 연결만 `{"method": "manual", "reconnectRequired": true}` 를 둔다. 수동 연결을 다시 쓰면 이전 JSON 모양을 유지해 열의 길이 한도에 찬 행도 다시 쓸 수 있다. 토큰은 이 열에 두지 않는다
 - 앞부분은 값이 16자 이상일 때만 넣는다. 16자 미만인 값은 앞 4자가 원문의 큰 부분이기 때문이다. V40 이전에 저장한 행은 원래 길이를 알 수 없어 `secretPrefixes` 가 비어 있다
 - `fields` 를 MySQL `JSON` 타입이 아니라 문자열로 둔다. 칸 안을 SQL 로 찾을 일이 없고, 검사가 쓰는 H2 와 MySQL 의 JSON 리터럴 문법이 달라 이관 SQL 을 한 벌로 쓸 수 없다
@@ -1073,8 +1076,8 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `restart_required` 는 재시작이 profile 마다 필요하므로 연결이 아니라 여기에 둔다. `restart_required_since` 는 재시작이 필요해진 가장 늦은 설치의 결과 트랜잭션 시각이다. 재시작 감지가 공유 gateway 기동 시각과 비교해 그 뒤에 뜬 gateway 면 반영 맞추기를 돌리고, 관리자가 목록을 본 뒤에 다시 설치가 있었으면 반영 완료가 대기를 풀지 않게 하는 데도 쓴다([ADR-20261204 / connector-apply](../../docs/adr/ADR-20261204-connector-apply.md))
 - `apply_due_at` 은 재시작 없이 MCP 설정 맞추기 주기가 반영할 설치를 보냈을 때의 반영 예정 시각이다. 지나면 Control Plane 이 이 칸을 비우고 반영 맞추기를 스스로 한 번 돌린다([ADR-20261204 / connector-apply](../../docs/adr/ADR-20261204-connector-apply.md))
 - `cycle_phase` 와 `cycle_at` 은 그 서버만 껐다 켜는 단계와 그 시작 시각이다. `IDLE_WAIT` 는 주인의 실행이 비기를 기다리는 단계이고 `cycle_at` 은 기다림 상한의 기준이다. `OFF` 는 끈 뒤 다시 켜기를 기다리는 단계이고 `cycle_at` 은 꺼졌다는 답을 처음 받은 설치 시도의 시작 시각이다. 껐다 켜기 중이 아니면 둘 다 비어 있다. 진행과 전이는 [연결 반영 자동화 설계](../../docs/features/connectors/connector/design.md) 가 갖는다([ADR-20261204 / connector-apply](../../docs/adr/ADR-20261204-connector-apply.md))
-- `apply_failed_at` 은 자동 경로(반영 예정 확인, 껐다 켜기, 재시작 감지, 정의 어긋남 점검)가 실패한 시각이다. 있으면 자동 경로가 그 바인딩을 다시 집지 않는다. `READY` 와 사람이 시작한 설치(등록, 연결 확인, 관리자 반영 완료)가 실제로 나갈 때 비운다. 껐다 켜기 단계에서는 연결 확인이 설치를 보내지 않으므로 관리자 다시 확인이 비운다
-- `waiting_since` 는 자동 대기(재시작 대기, 껐다 켜기 단계, 반영 예정, 자동 반영 실패)가 시작된 시각이다. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `admin_notified_at` 은 지금 대기에 그룹 관리자 알림을 보낸 시각이다. 알림 단계가 실패 표시가 있거나 `waiting_since` 에서 24시간이 지났고 이 칸이 빈 `PENDING` 바인딩에 한 번 알린다. `READY` 와 사람이 시작한 설치가 두 칸을 함께 비운다([ADR-20261204 / connector-apply](../../docs/adr/ADR-20261204-connector-apply.md))
+- `apply_failed_at` 은 자동 경로(반영 예정 확인, 껐다 켜기, 재시작 감지, 정의 어긋남 점검)가 실패한 시각이다. 있으면 자동 경로가 그 바인딩을 다시 집지 않는다. 기본 비서의 붙이기 예약(`ConnectionAttachments`)은 예외로, 첫 설치가 끊긴 바인딩에 표시가 있어도 연속 세 번 실패할 때까지 설치를 다시 보낸다. `READY` 와 사람이 시작한 설치(등록, 연결 확인, 관리자 반영 완료)가 실제로 나갈 때 비운다. 자동 경로가 다시 보낸 설치는 성공했을 때(재시작이나 껐다 켜기가 필요하다는 답 포함) 비운다. 껐다 켜기 단계에서는 연결 확인이 설치를 보내지 않으므로 관리자 다시 확인이 비운다
+- `waiting_since` 는 자동 대기(재시작 대기, 껐다 켜기 단계, 반영 예정, 자동 반영 실패)가 시작된 시각이다. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `admin_notified_at` 은 지금 대기에 그룹 관리자 알림을 보낸 시각이다. 알림 단계가 실패 표시가 있거나 `waiting_since` 에서 24시간이 지났고 이 칸이 빈 `PENDING` 바인딩에 한 번 알린다. `READY`, 사람이 시작한 설치, 실패 뒤에 성공한 자동 설치가 두 칸을 함께 비운다([ADR-20261204 / connector-apply](../../docs/adr/ADR-20261204-connector-apply.md))
 - 떼면 행을 지운다. 떼기는 재시작을 기다리지 않아 남길 상태가 없고, 이력은 `connector_action` 이 갖는다. 바인딩은 에이전트의 사용 여부를 바꾸지 않는다
 - `skipped_skills` 는 마지막으로 성공한 설치가 답한 빠진 에이전트용 스킬의 JSON 글(`TEXT`)이다. 칸은 스킬 이름과 까닭 낱말 목록이고 없으면 NULL 이다. 설치 응답을 받을 때마다 덮어쓰고, 설치가 실패하면 옛 값을 둔다. 설치가 반영된 `READY` 바인딩은 정의 어긋남 점검이 설치 상태 조회의 `skipped_skills` 로도 맞춘다(조회 응답에 칸이 없으면 두고 빈 목록이면 비운다). 까닭 낱말은 대시보드가 정해 enum 으로 묶지 않는다([에이전트용 스킬 스펙](../../docs/features/agent/agent-skill/spec.md) 의 REQ8). `event_watch_state` 와 같은 까닭으로 `JSON` 이 아니라 `TEXT` 다
 - `event_watch_enabled` 와 `event_watch_state` 는 사건 감지의 켜짐과 상태다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)). 같은 연결에서는 바인딩 하나만 켠다. 상태는 켤 때 만들고 확인마다 덮어쓰는 JSON 글(`TEXT`)이고 끄면 비운다. 칸은 확인 지점(결과를 다 쓴 마지막 조회를 시작한 Control Plane 시각), 겹침 구간에서 이미 본 식별자와 처음 본 시각, 마지막 확인 시각과 결과(`EventWatchResult`), 새 항목 수, 연결 문제의 연속 실패 수, 하루 실행 수와 그 날짜, 이번 연속 실패에 다시 연결 알림을 냈는지, 조용한 시간에 미룬 알림(실행 수, 새 항목 수, 알릴 수, 마지막 점검 대화 번호, 출처 이름과 항목 이름)이다. 항목의 제목과 본문은 없다. 뒤에 더한 칸이 없는 옛 글은 기본값으로 읽고 옛 JSON에 포함된 `timeZone` 은 버린다. 엔티티는 두 컬럼을 넣기와 고치기에서 빼고 `ConnectorEventWatches` 의 조건부 update 만 쓴다. `updated_at` 은 바꾸지 않는다. H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 `TEXT` 로 둔다
@@ -1163,6 +1166,7 @@ JSON 검증 계약은 [플러그인 도구 정책과 승인](../../docs/features
 | `ticket_expires_at`, `consumed_at` | DATETIME(6) NULL |
 | `resubmit_evidence` | TEXT NULL, 결제 넘기기의 다시 누르기 직전에 새로 읽은 결제 증거의 원문 또는 암호문. 대화 purge가 지우면 NULL |
 | `resubmit_claimed_at`, `confirm_claimed_at` | DATETIME(6) NULL, 다시 누르기 claim 과 인증 뒤 확정 단추 claim 을 소비한 시각. 승인 하나에 한 번씩이다 |
+| `confirm_finished_at` | DATETIME(6) NULL, 확정 단추 누르기가 끝난 시각. 적으면 같은 사용자의 다른 구매가 바로 제출할 수 있다 |
 | `created_at` | DATETIME(6) NOT NULL |
 
 `ConnectorExecutionSnapshot.capture`가 연결의 공개 칸과 실행 args, 표시 값을 검증한 뒤 저장할 내용을 만든다.
@@ -1266,7 +1270,7 @@ action을 지우면 실행 내용도 지운다.
 `user_id` 는 그 동작을 실행한 실행의 사용자이고 외래 키(ON DELETE CASCADE)가 있다. 사용자 정리가 먼저 줄을 지우고, 사용자 줄을 지우면 남은 줄도 함께 지워진다. `agent_id`, `conversation_public_id`, `execution_id` 는 지운 에이전트와 대화, 실행이 있어 외래 키를 두지 않는다. `agent_name` 은 기록할 때의 이름이다.
 `(user_id, source_key)` 가 유일하다. 같은 동작을 다시 기록하면 새 줄 없이 앞 줄을 쓴다.
 `summary` 는 인자를 읽지 않고 선언한 제목과 대상으로 만든다. 받는 사람, 본문, 명령처럼 인자에서 온 것은 원문에만 둔다.
-`raw_sealed` 는 ADR-047 의 가림을 거친 인자 원문을 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `work_log:user:<user_id>:source:<source_key>` 다. 평문은 `{"text": 원문}` 이고, 64 KiB(UTF-8)를 넘으면 `{"head": 앞 64 KiB, "bytes": 전체 바이트 수, "sha256": 전체의 해시}` 다. 셸 명령처럼 fos-ctx 가 이미 앞부분만 보낸 원문도 같은 모양이고, 그 앞부분은 잘린 JSON 을 닫은 뒤 가린다(`TruncatedJson`). 비밀값 줄은 비어 있다.
+`raw_sealed` 는 ADR-047 의 가림과 플러그인의 비밀 인자 가림([ADR-20261225 / plugin-secret-arguments](../../docs/adr/ADR-20261225-plugin-secret-arguments.md))을 거친 인자 원문을 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `work_log:user:<user_id>:source:<source_key>` 다. 평문은 `{"text": 원문}` 이고, 64 KiB(UTF-8)를 넘으면 `{"head": 앞 64 KiB, "bytes": 전체 바이트 수, "sha256": 전체의 해시}` 다. 셸 명령처럼 fos-ctx 가 이미 앞부분만 보낸 원문도 같은 모양이고, 그 앞부분은 잘린 JSON 을 닫은 뒤 가린다(`TruncatedJson`). 비밀값 줄은 비어 있다.
 줄을 바꾸는 길은 넷이다. `result` 와 `result_at` 은 비어 있을 때 한 번만 채운다. 대화 정리가 그 대화 줄의 `raw_sealed`, `raw_key_id` 를 비우고 `raw_erased_at` 을 적는다. 사용자 정리가 그 사용자의 줄을 지운다. 다른 길은 `WorkLogPlacementTest` 가 막는다.
 
 ## 할 일과 먼저 알리기 표
@@ -1279,7 +1283,7 @@ action을 지우면 실행 내용도 지운다.
 `open_marker` 는 `PROPOSED` 와 `OPEN` 이면 1 이고 끝난 상태면 비어 있다. 유일 제약은 비어 있는 값을 서로 다르다고 보므로 끝난 줄은 걸리지 않는다. 이 칸은 유일 제약에만 쓴다.
 외래 키는 사용자에만 둔다. 대화와 실행이 지워져도 줄은 남는다. 대화는 숨기기만 하기 때문이다.
 
-먼저 살펴보기의 제안도 이 표의 `PROPOSED` 줄이다([ADR-20261101 / proactive-suggestion](../../docs/adr/ADR-20261101-proactive-suggestion.md)). 새 테이블을 만들지 않고 아래 칸을 더했다. 사람이 직접 더한 할 일과 대화 중 제안한 할 일은 네 칸이 모두 비어 있다.
+먼저 살펴보기의 제안도 이 표의 `PROPOSED` 줄이다([ADR-20261101 / proactive-suggestion](../../docs/adr/ADR-20261101-proactive-suggestion.md)). 새 테이블을 만들지 않고 아래 칸을 더했다. 사람이 직접 더한 할 일과 대화 중 제안한 할 일은 네 칸이 모두 비어 있다. 예약 작업의 시작 글을 받은 할 일만 `detail_json` 과 `detail_key_id` 를 다른 뜻으로 쓴다(아래).
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -1291,6 +1295,8 @@ action을 지우면 실행 내용도 지운다.
 
 **`dedupe_key` 가 있는 줄이 제안 줄이다.** 대화를 지우면(정리 작업이 대화 본문을 지울 때) 받아들이지 않았거나 거절한 제안 줄은 본문과 함께 지우고, 받아들여 `OPEN` 이 된 줄은 할 일이라 남기되 `detail_json` 과 `detail_key_id` 를 비운다.
 같은 제목의 열린 줄이 있으면 `uk_follow_up_open_title` 때문에 새 제안 줄을 만들지 않는다.
+
+**`dedupe_key` 와 `payment_action_id` 가 없고 `detail_json` 이 있는 줄은 "지금 하기" 로 시작할 수 있는 할 일이다.** 본문은 `{"startText","started":{"conversationId","afterMessageId"}}` 이고, `started` 는 시작 글을 대기 줄에 넣었을 때만 있다. `afterMessageId` 는 넣을 때 그 대화의 마지막 메시지 번호라, 보낸 메시지를 그 뒤에서만 찾는다. 대기 글을 취소하면 `started` 를 지운다. 뜻은 [카드 내역 설계](../../docs/features/connectors/card-statement/design.md) 의 "할 일에서 시작하기" 가 갖는다.
 
 **`payment_action_id` 가 있는 줄이 결제 할 일이다.** 결제 넘기기를 나중에 하기로 내릴 때 Control Plane 이 결제 묶음 첫 줄(`connector_action.id`) 번호를 적어 만든다. 외래 키는 두지 않고 색인만 둔다. 승인 줄은 대화 정리가 본문만 지우고 줄을 남기기 때문이다. 사람이 이 할 일을 끝냄이나 그만둠으로 닫으면 묶음도 끝난다. 뜻은 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 갖는다.
 
@@ -1316,6 +1322,7 @@ action을 지우면 실행 내용도 지운다.
 
 - `owner_user_id` 는 누구의 권한으로 도는가이고 바뀌지 않는다. `agent_id` 는 주인이 고칠 수 있다
 - `title_key_id` 와 `instruction_key_id` 가 비어 있으면 그 칸은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `task:<id>:title:user:<owner_user_id>` 와 `task:<id>:instruction:user:<owner_user_id>` 다. 외래 키를 두지 않는다. `title` 은 암호문이 들어가도록 `VARCHAR(512)` 이고 글자 수 상한(100자)은 평문에 대해 지킨다. 읽는 곳은 `Task.title()` 과 `Task.instruction()` 이다
+- `start_text` 는 이 작업의 발화가 처음 만든 할 일에 붙일 글이다(300자까지). `start_text_key_id` 가 있으면 암호문이고 AAD 는 `task:<id>:start_text:user:<owner_user_id>` 다. 읽는 곳은 `Task.startText()` 이고, 풀지 못하면 없는 것으로 본다. 화면의 고치기는 이 칸을 받지 않아 바꾸지 않고 `contentHash` 에도 넣지 않는다
 - `kind` 가 `CHECK` 인 줄은 매일 깨우기이고 `instruction` 과 `model_tier` 를 비운다
 - `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 은 사용자가 쓴 브리핑 전체 지침이고 비우면 빈 글이다. `model_tier` 를 비우고 `notify` 는 `NEVER`, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
@@ -1344,7 +1351,7 @@ action을 지우면 실행 내용도 지운다.
 - `owner_user_id` 는 그 발화 때의 작업 주인이다. 하루 발화 수를 조인 없이 세려고 따로 둔다
 - `reason` 은 `SUCCEEDED` 면 비어 있거나, 답이 `[SILENT]` 뿐이면 `NOTHING_TO_REPORT` 다
 - 아침 브리핑의 `SKIPPED` 는 읽을 연결(맡길 곳, 기본 비서의 켜진 연결)과 줄, 멈춘 일, 웹 서비스가 모두 없으면 `NO_CONNECTIONS`, 기본 비서 profile 에 판정 plugin 이 없으면 `BLOCKED` 다
-- `execution_id` 는 turn 이 끝난 모양을 받았을 때만 찬다
+- `execution_id` 는 대화 turn 이면 루트 실행 줄을 만들고 시작할 때(Hermes 로 보내기 전)에, 스킬 맡기기로 도는 발화면 끝난 모양을 받았을 때 찬다. 도는 동안의 도구 판정이 이 값으로 예약 작업의 실행을 알아보고, 할 일을 만든 실행의 예약 작업을 찾아 시작 글을 붙인다. 적용된 칸 주석은 끝난 뒤만 적는다
 - `proactive_check_id` 는 `CHECK` 발화가 연 점검 줄이다. 저장과 발화 연결을 한 트랜잭션으로 끝낸다
 - 외래 키는 `task_id`에 둔다. 작업은 지워도 행이 남으므로 참조를 유지한다
 
@@ -1361,10 +1368,10 @@ action을 지우면 실행 내용도 지운다.
 - `report_opened_at` 은 요청자가 「보고 열기」 를 누르거나, 점검 대화를 처음 읽거나, 그 대화에 메시지를 보낸 때 채운다
 - 지운 에이전트를 정리할 때 그 에이전트의 줄을 지운다. 비용은 `agent_execution` 에 남는다. 외래 키로 이 줄을 가리키는 표는 없다
 - `trigger` 는 MySQL 의 예약어라 칸 이름을 `trigger_type` 으로 둔다
-- `report_json` 은 다섯 칸 보고에 더해 다음 살펴보기의 되풀이 판정 재료를 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title` 이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 두 칸이 없는 옛 보고는 `V20261105040320` 이 옛 발견·문제 후보 표에서 채웠다
+- `report_json` 은 다섯 칸 보고에 더해 다음 살펴보기의 입력에 실을 것을 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title`, `fact`(첫 사실. 이 칸이 없던 옛 보고는 비어 있다)이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 두 칸이 없는 옛 보고는 `V20261105040320` 이 옛 발견·문제 후보 표에서 채웠다
 - `new_findings`, `reference_findings`, `tree_input_tokens`, `tree_cached_input_tokens`, `tree_output_tokens` 는 읽는 곳이 없어 지웠다(`V20261105040324`). 비용은 `root_execution_id` 로 실행 줄을 합쳐 얻는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md))
 - `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. `PROFILE_SEED` 줄은 사용자 프로필 처음 나누기나 다시 나누기 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`)와 `TASK_SUGGEST` 를 뺀다. `TASK_SUGGEST` 줄은 맡길 일 탭의 비서 제안 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다
-- `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록이고 사용자 데이터 key 로 봉인한다. 지금 적는 모양은 버전 2 (`{"version":2,"cards":[{"id","title","description","evidence","why","offer","goal","steps","category","basis","readIds","readFrom"}],"skipped":[...]}`)다. `description` 은 세 칸(`evidence`, `why`, `offer`)을 붙인 글이고, `readIds`, `readFrom`, `skipped` 는 비서가 적은 읽은 곳 기록이라 대조하지 않는다. 되풀이한 부탁의 예약을 권하는 카드에만 `asks`(그 부탁의 `chat_message` 번호 배열)가 더 있고, 부탁의 글은 적지 않는다([되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md)). 버전 1(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)로 적은 줄도 세 칸 없이 읽는다([맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안"). `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))
+- `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록이고 사용자 데이터 key 로 봉인한다. 지금 적는 모양은 버전 2 (`{"version":2,"cards":[{"id","title","description","evidence","why","offer","goal","steps","category","basis","readIds","readFrom"}],"skipped":[...]}`)다. `description` 은 세 칸(`evidence`, `why`, `offer`)을 붙인 글이고, `readIds`, `readFrom`, `skipped` 는 비서가 적은 읽은 곳 기록이라 대조하지 않는다. 되풀이한 부탁의 예약을 권하는 카드에만 `asks`(그 부탁의 `chat_message` 번호 배열)가 더 있고, 부탁의 글은 적지 않는다([되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md)). 지난 부탁 하나로 고른 카드의 `basis` 는 `ask:<chat_message 번호>` 이고, 날짜나 공개 정보로 고른 카드는 `public:<짧은 이름>@<날짜>` 다([맞춤 제안 카드 설계](../../docs/features/proactive/custom-suggestion/design.md#근거-종류)). 버전 1(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)로 적은 줄도 세 칸 없이 읽는다([맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안"). `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))
 - `target_collection` 은 영역 하나만 보는 하루 정리 실행(`MEMORY_ORGANIZE`, 지금은 신원 실행)의 collection 이다. `target_collections`(JSON 글 배열)는 기본 비서가 받는 영역 전부를 보는 전체 실행이 연 때의 영역 집합이고, 그 줄의 `target_collection` 은 `NULL` 이다. 두 칸이 모두 빈 하루 정리 줄은 아무 영역도 쓰지 못한다. 이 컬럼을 두기 전의 줄은 `target_collection` 하나로 읽는다. 다른 계기의 줄은 둘 다 `NULL` 이다. 실행 하나에 집합 하나라 컬럼으로 둔다. 동작은 [기억](../../docs/features/memory/memory/flow.md) 의 "하루 정리" 가 갖는다
 
 ### knowledge_seed
@@ -1378,7 +1385,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### 지운 발견·문제 후보 표
 
-`proactive_check_finding`(결과 블록의 발견 하나)과 `proactive_check_problem`(버전 3 의 문제 후보 하나, [ADR-093](adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md))은 `V20261105040322` 가 지웠다. 쓰임이던 다음 입력과 되풀이 판정은 제안 줄과 `proactive_check.report_json` 이 갖고, 받아들인 문제 키는 `report_json` 에 남는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md)).
+`proactive_check_finding`(결과 블록의 발견 하나)과 `proactive_check_problem`(버전 3 의 문제 후보 하나, [ADR-093](adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md))은 `V20261105040322` 가 지웠다. 쓰임이던 다음 입력은 제안 줄과 `proactive_check.report_json` 이 갖고, 받아들인 문제 키는 `report_json` 에 남는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md)).
 
 ## 품질 확인 표
 
@@ -1434,7 +1441,7 @@ action을 지우면 실행 내용도 지운다.
 | `reason_code` | 사건을 남긴 까닭의 고정 이름이다. 지운 지금 화면의 옛 줄에는 `ATTENTION_HIDE`, `ATTENTION_SNOOZE`, `ATTENTION_RESTORE` 와 `<계기>@<판정>` 이 남아 있다 |
 
 - `subject_type` 이 `ATTENTION_ITEM` 인 줄은 지운 지금 화면이 남긴 것이다. 저장된 줄을 읽으려고 enum 이름만 남긴다
-- `SHOWN`, `OPENED` 도 지운 지금 화면의 사건이라 이름만 남긴다. `ACTED`, `RESTORED` 는 맡길 일 목록이 쓴다
+- `OPENED` 도 지운 지금 화면의 사건이라 이름만 남긴다. `SHOWN` 은 비서 제안 카드의 본 기록이고, `subject_type` 이 `ATTENTION_ITEM` 인 `SHOWN` 만 지운 지금 화면의 옛 줄이다. `ACTED`, `RESTORED` 는 맡길 일 목록이 쓴다
 - **색인 `idx_decision_feedback_event_control`(`user_id`, `card_key`, `subject_key`, `id`)이 현재 제어를 읽는다.** 카드와 항목마다 `id` 가 가장 큰 제어 사건이 현재값이다
 - 제어 사건은 부르는 쪽 트랜잭션에서 필수로 저장하고 실패하면 요청도 실패한다
 - 보관 기간 정리(`DecisionFeedbackCleaner`)는 카드마다 항목마다 마지막 숨김과 기한이 안 지난 미루기를 남긴다
@@ -1446,7 +1453,8 @@ action을 지우면 실행 내용도 지운다.
 - 다시 시킴은 `DISMISSED`(`TASK_CATALOG_RESUME`), 다시 시킴 취소는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 다시 시키려고 닫거나 그만둔 멈춤은 카드 열쇠 없는 `ACTED`(`TASK_CATALOG_RELEASE`)이고 8일 안의 것만 읽는다. 없어진 맡길 일 탭이 남긴 숨김 줄(`TASK_CATALOG_HIDE`)은 새로 쓰지 않고 읽지 않는다
 - `subject_version` 은 한 번에 다시 시킨 일의 대표 멈춤 열쇠다
 - 비서 제안 카드는 `subject_type` 이 `TASK_CATALOG_BASIS`, `subject_key` 가 `task_catalog_basis:<근거 해시>`, `card_key` 가 `TASK_CATALOG` 다. 근거 해시는 정규화한 근거 글(`knowledge:year-end-tax@2027-01-15` 꼴)을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자이고, KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 의 앞 32자다. 근거 글은 담지 않는다
-- 제안 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 시작은 `DISMISSED`(`TASK_CATALOG_START`), 되돌리기는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 시작도 제어 사건이라 보관 정리 뒤에도 마지막 제어가 남아 같은 근거를 다시 제안하지 않는다. 대화가 없어 `conversation_id` 는 비어 있다
+- 제안 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 시작은 `DISMISSED`(`TASK_CATALOG_START`), "이런 건 빼 줘" 는 `DISMISSED`(`TASK_CATALOG_EXCLUDE`), 되돌리기는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 시작도 제어 사건이라 보관 정리 뒤에도 마지막 제어가 남아 같은 근거를 다시 제안하지 않는다. `TASK_CATALOG_EXCLUDE` 는 적은 제안 하루에만 카드를 빼고 같은 근거를 막지 않는다. 대화가 없어 `conversation_id` 는 비어 있다
+- 제안 카드가 화면에 보인 기록은 `SHOWN` 이다. `event_key` 가 `task_catalog_shown:<근거 해시>:<제안 하루의 날짜>` 라 같은 날 다시 봐도 한 줄이다. 제어 사건이 아니라 `card_key` 를 비우고 `reason_code`, `subject_version` 도 비운다. 다음 제안의 입력이 30일 안의 줄로 봤는지를 가린다. 뜻은 [맞춤 제안 카드 설계](../../docs/features/proactive/custom-suggestion/design.md#본-기록) 가 갖는다
 
 할 일 끝내기 확인 카드도 이 표의 사건이다. 뜻은 [확인 카드 설계](../../docs/features/proactive/follow-up-confirm-card/design.md) 의 "카드 저장" 과 "카드 상태" 가 갖는다.
 

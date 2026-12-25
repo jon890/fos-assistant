@@ -2,8 +2,11 @@ package com.bifos.assistant.followup.presentation;
 
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.application.dto.FollowUpStart;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmState;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
+import com.bifos.assistant.shared.contract.common.FollowUpStartOutcome;
+import com.bifos.assistant.shared.contract.common.FollowUpStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpStatusView;
 import com.bifos.assistant.shared.contract.common.FollowUpView;
 import lombok.AccessLevel;
@@ -43,7 +46,14 @@ public final class FollowUpDtos {
         };
         return new FollowUpView(snapshot.publicId(), snapshot.title(), status, snapshot.dueAt(),
             snapshot.waiting(), snapshot.conversationPublicId(), snapshot.proposed(),
-            snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt(), snapshot.paymentResumable());
+            snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt(), snapshot.paymentResumable(),
+            snapshot.startText());
+    }
+
+
+    static FollowUpStartView from(FollowUpStart start) {
+        return new FollowUpStartView(
+            start.started() ? FollowUpStartOutcome.STARTED : FollowUpStartOutcome.ALREADY_STARTED, start.conversationId());
     }
 
 

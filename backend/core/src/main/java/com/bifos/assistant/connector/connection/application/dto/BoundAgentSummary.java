@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.SkippedSkill;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.shared.config.RemovedConnectors;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -14,10 +15,11 @@ import java.util.List;
  * @param removed 없앤 플러그인의 연결이다. 자동 반영 상태와 상관없이 쓸 수 없다
  * @param skippedSkills 마지막으로 성공한 설치가 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭. 연결 완료 안내의 기능 제한 안내와
  * 시작 단추가 쓴다(docs/features/connectors/career-evidence/design.md 의 「전문 에이전트의 셸」)
+ * @param installStalled 첫 설치 호출이 실패해 멈춰 있다({@link ConnectorBinding#installStalled}). 화면이 기다리면 된다고 말하지 않게 한다
  */
 public record BoundAgentSummary(
     String agentCode, String agentName, BindingStatus status, boolean restartRequired, boolean applyFailed,
-    boolean removed, List<SkippedSkill> skippedSkills) {
+    boolean removed, List<SkippedSkill> skippedSkills, boolean installStalled) {
 
     public BoundAgentSummary {
         skippedSkills = skippedSkills == null ? List.of() : List.copyOf(skippedSkills);
@@ -27,14 +29,14 @@ public record BoundAgentSummary(
     /** 빠진 스킬을 모르고, 없앤 플러그인이 아닌 줄이다. */
     public BoundAgentSummary(
         String agentCode, String agentName, BindingStatus status, boolean restartRequired, boolean applyFailed) {
-        this(agentCode, agentName, status, restartRequired, applyFailed, false, List.of());
+        this(agentCode, agentName, status, restartRequired, applyFailed, false, List.of(), false);
     }
 
 
-    public static BoundAgentSummary from(ConnectorBinding binding) {
+    public static BoundAgentSummary from(ConnectorBinding binding, Instant now) {
         return new BoundAgentSummary(
             binding.agent().code(), binding.agent().name(), binding.status(), binding.restartRequired(),
             binding.applyFailedAt() != null, RemovedConnectors.contains(binding.connection().connectorId()),
-            binding.skippedSkills());
+            binding.skippedSkills(), binding.installStalled(now));
     }
 }

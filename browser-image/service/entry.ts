@@ -12,6 +12,7 @@ import {
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
 } from "./acts.ts";
+import { guardSession } from "./connection.ts";
 import { allowSite, ScreenFailure, siteHost, type SiteRules } from "./sites.ts";
 import {
   parseTarget,
@@ -317,6 +318,16 @@ export interface NavigationRequest extends DocumentRequest {
 }
 
 const REDIRECTS = [301, 302, 303, 307, 308];
+/**
+ * 리다이렉트 응답을 보내라는 명령에 Chromium 이 답한 뒤 다음 주소의 요청을 기다리는 상한이다. 요청은 바로 온다.
+ * 그 사이 이동이 취소되면 오지 않는다. 명령을 보낸 때부터 세면 Chromium 이 잠시 멈춘 동안 기다림이 먼저 끝난다.
+ */
+const TURN_MS = 5000;
+/**
+ * 장치를 끄는 명령에 Chromium 이 답한 뒤 끄기 전에 시작한 요청이 마저 멈추기를 기다리는 시간이다.
+ * 답이 온 때를 경계로 삼지 못한다. 프레임을 쉬지 않고 여는 화면에서 답보다 264ms 늦게 온 요청이 있었다(2026-12-25 실측).
+ */
+const LATE_MS = 1000;
 
 interface PausedDocument {
   requestId: string;
@@ -324,14 +335,51 @@ interface PausedDocument {
   request: { url: string; method: string; postData?: string };
   responseStatusCode?: number;
   responseErrorReason?: string;
+  responseHeaders?: { name: string; value: string }[];
   redirectedRequestId?: string;
 }
 
 /**
- * 세션마다 지금 멈춘 요청에 답하는 처리기다. 장치를 끈 뒤에도 남기고 다음 장치가 바꾼다.
- * 끄기 직전에 시작한 요청은 끈 뒤에 멈췄다고 알려 온다. 답하지 않으면 그 화면은 끝내 열리지 않는다.
+ * 이 응답 뒤에 다음 문서 요청이 오는가. Location 이 없거나 비었으면 이동이 거기서 끝나고, 카드사 앱을 여는 주소는
+ * 문서를 요청하지 않는다. 읽지 못하는 주소는 놓치지 않게 온다고 본다.
  */
-const answering = new WeakMap<CDPSession, (event: PausedDocument) => void>();
+function followed(event: PausedDocument): boolean {
+  if (!REDIRECTS.includes(event.responseStatusCode ?? 0)) return false;
+  const location = event.responseHeaders?.find(
+    ({ name }) => name.toLowerCase() === "location",
+  )?.value;
+  if (!location?.trim()) return false;
+  try {
+    return /^https?:$/.test(new URL(location, event.request.url).protocol);
+  } catch {
+    return true;
+  }
+}
+
+/** 장치 하나의 규칙과 셈이다. */
+interface Rule {
+  top: string;
+  allowed: (request: NavigationRequest) => boolean;
+  cut: number;
+  /** 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다. */
+  flying: Set<string>;
+}
+
+/** 세션마다 하나다. 장치를 끈 뒤에도 남아 멈춘 요청에 답한다. 답하지 않으면 그 화면은 끝내 열리지 않는다. */
+interface Watch {
+  /** 마지막에 켠 장치다. */
+  rule: Rule;
+  on: boolean;
+  /** 끄기 전에 시작한 요청이 모두 왔는가. 그 뒤에 처음 보는 요청은 사람이나 화면이 새로 시작한 것이다. */
+  settled: boolean;
+  /** 끈 뒤에도 리다이렉트를 기다리느라 멈춰 세운 적이 있는가. 없으면 끈 뒤에 멈춘 요청은 모두 끄기 전에 시작한 것이다. */
+  again: boolean;
+  /** 보낸 요청과 그것을 보낸 장치다. 응답이 늦어 다음 장치가 켜져도 리다이렉트는 보낸 장치의 규칙으로 본다. */
+  sent: Map<string, Rule>;
+  /** 리다이렉트 응답을 받아 다음 주소의 요청이 멈추기를 기다리는 요청이다. */
+  turning: Set<string>;
+}
+const watches = new WeakMap<CDPSession, Watch>();
 
 /** 문서 요청을 멈춰 세울 주소를 정한다. */
 const pauseDocuments = (session: CDPSession, urlPattern: string) =>
@@ -351,83 +399,140 @@ const pauseDocuments = (session: CDPSession, urlPattern: string) =>
 const pauseNothing = (session: CDPSession) =>
   pauseDocuments(session, "fos-none:").catch(() => {});
 
+/** 멈춘 요청 하나에 답한다. 규칙이 던지면 끊는다. */
+function answerPaused(
+  session: CDPSession,
+  watch: Watch,
+  event: PausedDocument,
+): void {
+  const { sent, turning } = watch;
+  const { requestId, redirectedRequestId: from } = event;
+  const turned = (id: string) => {
+    if (turning.delete(id) && !watch.on && !turning.size)
+      void pauseNothing(session);
+  };
+  const answer = (allowed: boolean): Promise<unknown> =>
+    (allowed
+      ? session.send("Fetch.continueRequest", { requestId })
+      : session.send("Fetch.failRequest", {
+          requestId,
+          errorReason: "Aborted",
+        })
+    ).catch(() => {});
+  if (
+    event.responseStatusCode !== undefined ||
+    event.responseErrorReason !== undefined
+  ) {
+    if (!followed(event)) {
+      sent.get(requestId)?.flying.delete(requestId);
+      sent.delete(requestId);
+    } else if (sent.has(requestId)) {
+      // Chromium 은 다음 주소를 멈출지를 그때의 형식으로 다시 정한다. 장치를 껐으면 그 요청이 멈출 때까지만 다시 멈춰 세운다
+      if (!watch.on && !turning.size) {
+        watch.again = true;
+        void pauseDocuments(session, "*").catch(() => {});
+      }
+      turning.add(requestId);
+      // 명령이 실패하거나 탭이 닫혀도 answer 는 끝난다. 그때도 기다림을 그만둔다
+      void answer(true).then(() =>
+        setTimeout(() => turned(requestId), TURN_MS).unref(),
+      );
+      return;
+    }
+    return void answer(true);
+  }
+  const before = from === undefined ? undefined : sent.get(from);
+  // 리다이렉트를 기다리려고 다시 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
+  if (!before && watch.again && watch.settled) return void answer(true);
+  const rule = before ?? watch.rule;
+  if (from !== undefined) {
+    rule.flying.delete(from);
+    sent.delete(from);
+    turned(from);
+  }
+  const top = event.frameId === rule.top;
+  let allowed = false;
+  try {
+    allowed = rule.allowed({
+      requestId,
+      redirectedRequestId: from,
+      method: event.request.method,
+      url: event.request.url,
+      top,
+      body: event.request.postData,
+    });
+  } catch {
+    // 규칙이 던지면 끊는다
+  }
+  if (allowed) {
+    sent.set(requestId, rule);
+    if (top) rule.flying.add(requestId);
+  } else rule.cut++;
+  void answer(allowed);
+}
+
 /**
  * CDP 로 켜는 장치다. Fetch 로 그 창의 문서 요청을 요청 단계와 응답 단계에서 멈춰 세운다. 리다이렉트는 단계마다 새 요청으로
  * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 출처의 끼워진 화면은 다른 프로세스라 여기서 보지 못한다.
+ * 켜 둔 동안 보낸 이동은 끈 뒤에 응답이 와도 끝날 때까지 리다이렉트를 같은 판정으로 본다.
  */
 export async function fetchGuard(
   session: CDPSession,
-  watch: WatchOpened,
+  opened: WatchOpened,
   allowed: (request: NavigationRequest) => boolean,
 ): Promise<EntryGuard> {
   const { frameTree } = await session.send("Page.getFrameTree");
   const top = frameTree.frame.id;
-  let cut = 0;
-  // 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다
-  const flying = new Set<string>();
-  const answer = (method: "continueRequest" | "failRequest", id: string) =>
-    void session
-      .send(
-        `Fetch.${method}`,
-        method === "failRequest"
-          ? { requestId: id, errorReason: "Aborted" }
-          : { requestId: id },
-      )
-      .catch(() => {});
-  const paused = (event: PausedDocument) => {
-    try {
-      const id = event.requestId;
-      if (
-        event.responseStatusCode !== undefined ||
-        event.responseErrorReason !== undefined
-      ) {
-        // 리다이렉트면 다음 단계의 요청이 올 때까지 이동 중으로 둔다
-        if (!REDIRECTS.includes(event.responseStatusCode ?? 0))
-          flying.delete(id);
-        return answer("continueRequest", id);
-      }
-      if (event.redirectedRequestId) flying.delete(event.redirectedRequestId);
-      flying.delete(id);
-      const isTop = event.frameId === top;
-      const decision = allowed({
-        requestId: id,
-        redirectedRequestId: event.redirectedRequestId,
-        method: event.request.method,
-        url: event.request.url,
-        top: isTop,
-        body: event.request.postData,
-      });
-      if (!decision) {
-        cut++;
-        return answer("failRequest", id);
-      }
-      if (isTop) flying.add(id);
-      answer("continueRequest", id);
-    } catch {
-      cut++;
-      answer("failRequest", event.requestId);
-    }
+  const rule: Rule = { top, allowed, cut: 0, flying: new Set() };
+  // 멈춘 요청은 감시 세션이 다룬다. 창의 문서는 동작의 세션으로 물어, 답이 없을 때 마감이 끊게 한다
+  const fetching = guardSession(session);
+  let watching = watches.get(fetching);
+  if (watching)
+    Object.assign(watching, { rule, on: true, settled: false, again: false });
+  else {
+    const made: Watch = {
+      rule,
+      on: true,
+      settled: false,
+      again: false,
+      sent: new Map(),
+      turning: new Set(),
+    };
+    fetching.on("Fetch.requestPaused", (event) =>
+      answerPaused(fetching, made, event),
+    );
+    watches.set(fetching, (watching = made));
+  }
+  const watch = watching;
+  const off = async () => {
+    // 늦게 끝난 앞 장치가 지금 켜져 있는 장치를 끄지 않는다
+    if (watch.rule !== rule) return;
+    watch.on = false;
+    watch.again = watch.turning.size > 0;
+    // 기다리는 리다이렉트가 있으면 형식을 그대로 두되, Chromium 이 답하는지는 같은 명령으로 본다
+    await (watch.again
+      ? pauseDocuments(fetching, "*").catch(() => {})
+      : pauseNothing(fetching));
+    setTimeout(() => {
+      if (watch.rule === rule) watch.settled = true;
+    }, LATE_MS).unref();
   };
-  const before = answering.get(session);
-  if (before) session.off("Fetch.requestPaused", before);
-  session.on("Fetch.requestPaused", paused);
-  answering.set(session, paused);
   let unwatch: () => Promise<number>;
   try {
-    await pauseDocuments(session, "*");
-    unwatch = await watch();
+    await pauseDocuments(fetching, "*");
+    unwatch = await opened();
   } catch (error) {
-    await pauseNothing(session);
+    await off();
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
   return {
-    idle: () => flying.size === 0,
+    idle: () => rule.flying.size === 0,
     stop: () =>
       (stopped ??= (async () => {
         const closed = await unwatch().catch(() => 0);
-        await pauseNothing(session);
-        return { cut, closed };
+        await off();
+        return { cut: rule.cut, closed };
       })()),
   };
 }

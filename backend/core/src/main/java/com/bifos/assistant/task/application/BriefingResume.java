@@ -317,7 +317,7 @@ public class BriefingResume {
         }
         boolean resent = messages.findById(named.questionMessageId())
             .map(ChatMessage::sentParts)
-            .filter(parts -> !parts.resumes().isEmpty())
+            .filter(parts -> parts.resumes().stream().anyMatch(ref -> ref.followUp() == null))
             .isPresent();
         if (resent) {
             return null;
