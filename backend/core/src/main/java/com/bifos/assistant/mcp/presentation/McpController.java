@@ -18,7 +18,6 @@ import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
@@ -116,9 +115,9 @@ public class McpController {
     /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
-        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
-    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpContentDraftSnapshots.SAVE);
+    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpContentDraftSnapshots.SAVE);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -138,7 +137,6 @@ public class McpController {
     private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
@@ -218,9 +216,6 @@ public class McpController {
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
-            Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
-                .map(connector -> response(id, connectorAttach.attach(caller, connector)))
-                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {

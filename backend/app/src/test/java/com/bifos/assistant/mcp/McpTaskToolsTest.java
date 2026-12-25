@@ -302,7 +302,6 @@ class McpTaskToolsTest {
     private void assertUnattended() throws Exception {
         for (JsonNode result : List.of(
             call("task_delete", json.createObjectNode().put("task", "아침 날씨")),
-            call("connector_attach", json.createObjectNode().put("connector", "demo")),
             call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())))) {
             assertThat(isError(result)).as(text(result)).isTrue();
             assertThat(text(result)).contains("사람이 없는", "다음 대화");

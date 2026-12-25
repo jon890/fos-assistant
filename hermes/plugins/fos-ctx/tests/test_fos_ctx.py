@@ -17,6 +17,7 @@ import tempfile
 import threading
 import types
 import unittest
+from http.client import BadStatusLine, IncompleteRead
 from unittest.mock import patch
 
 import yaml
@@ -82,7 +83,8 @@ class ManifestTest(unittest.TestCase):
         manifest = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], PLUGIN_DIR.name)
         self.assertEqual(manifest["hooks"], ["pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                             "post_tool_call", "post_api_request", "on_session_end"])
+                                             "post_tool_call", "post_api_request", "on_session_end",
+                                             "post_compaction"])
         for key in ("version", "description", "author"):
             self.assertIsInstance(manifest.get(key), str)
             self.assertTrue(manifest[key].strip())
@@ -264,6 +266,7 @@ class HookTest(PluginFixture):
                 "session_id": VECTOR_SESSION,
                 "root_session_id": VECTOR_ROOT,
                 "tool_call_id": VECTOR_CALL,
+                "context_losses": 0,
                 "sig": VECTOR_SIG["agent_delegate"],
             }},
         )
@@ -271,6 +274,51 @@ class HookTest(PluginFixture):
         merged = {**forged, **result["args"]}
         self.assertEqual(merged["_fos_ctx"]["session_id"], VECTOR_SESSION)
         self.assertEqual(merged["prompt"], "x")
+
+    def test_compaction_counts_as_context_loss_of_that_session(self):
+        """대화가 요약되면 그 session 의 횟수만 오르고 서명은 그대로다."""
+        def context(session):
+            return self.call("mcp__fos_assistant__browser_page_read", session=session)["args"]["_fos_ctx"]
+
+        before = context(VECTOR_ROOT)
+        self.plugin.post_compaction(session_id=VECTOR_ROOT, kind="summarize")
+        self.plugin.post_compaction(session_id="", kind="summarize")
+        after = context(VECTOR_ROOT)
+        self.assertEqual((before["context_losses"], after["context_losses"]), (0, 1))
+        self.assertEqual(before["sig"], after["sig"])
+        self.assertEqual(context(VECTOR_SESSION)["context_losses"], 0)
+
+    def test_undelivered_page_read_counts_as_context_loss(self):
+        """화면 읽기가 실패, 시간 초과, 취소로 끝나면 그 session 의 횟수가 오른다. 성공한 읽기와 다른 도구의 실패는 세지 않는다."""
+        read = "mcp__fos_assistant__browser_page_read"
+
+        def losses(session=VECTOR_ROOT):
+            return self.call(read, session=session)["args"]["_fos_ctx"]["context_losses"]
+
+        for expected, status in enumerate(("error", "timeout", "cancelled"), 1):
+            self.plugin.post_tool_call(tool_name=read, session_id=VECTOR_ROOT, status=status)
+            self.assertEqual(losses(), expected, status)
+        self.plugin.post_tool_call(tool_name=read, session_id=VECTOR_ROOT, status="ok")
+        self.plugin.post_tool_call(tool_name="terminal", session_id=VECTOR_ROOT, status="error")
+        self.assertEqual(losses(), 3)
+        self.assertEqual(losses(VECTOR_SESSION), 0)
+
+    def test_undelivered_read_through_the_bridge_counts_as_context_loss(self):
+        """쉬던 연결을 되살리며 부른 화면 읽기는 이름이 `tool_call` 로 온다. 그때는 인자 안의 도구 이름으로 센다."""
+        read = "mcp__fos_assistant__browser_page_read"
+
+        def losses():
+            return self.call(read, session=VECTOR_ROOT)["args"]["_fos_ctx"]["context_losses"]
+
+        shapes = ({"calls": [{"name": read, "arguments": {}}]}, {"calls": json.dumps([{"name": read}])}, {"name": read})
+        for expected, args in enumerate(shapes, 1):
+            self.plugin.post_tool_call(tool_name="tool_call", args=args, session_id=VECTOR_ROOT, status="timeout")
+            self.assertEqual(losses(), expected, args)
+        self.plugin.post_tool_call(tool_name="tool_call", args=shapes[0], session_id=VECTOR_ROOT, status="ok")
+        self.plugin.post_tool_call(tool_name="tool_call", args={"calls": [{"name": "mcp__fos_assistant__agent_status"}]},
+                                   session_id=VECTOR_ROOT, status="error")
+        self.plugin.post_tool_call(tool_name="tool_call", args=None, session_id=VECTOR_ROOT, status="error")
+        self.assertEqual(losses(), 3)
 
     def test_top_level_session_is_its_own_root(self):
         """최상위 session 은 스스로 root 가 된다."""
@@ -859,13 +907,41 @@ class ConnectorPolicyTest(PluginFixture):
     def test_offer_tool_waits_longer_than_other_tools(self):
         """이름 대응의 `offer_tools` 에 있는 호출만 카드 판정 시간까지 기다린다(purchase-flow 설계 「PR3 상품 고르기 카드」)."""
         set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
-        set_plugin(self.plugin, "OFFER_POLICY_TIMEOUT", 5.0)
+        set_plugin(self.plugin, "SLOW_POLICY_TIMEOUT", 5.0)
         offer_map = json.loads(json.dumps(TOOL_MAP))
         offer_map["servers"]["demo"]["offer_tools"] = ["mcp__demo__list_scopes"]
         self.write_map(offer_map)
         self.answer = (200, b'{"decision": "allow"}', 0.6)
         self.assertIsNone(self.call("mcp__demo__list_scopes"))
         self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
+
+    def prepare_map(self):
+        mapping = json.loads(json.dumps(TOOL_MAP))
+        mapping["servers"]["demo"]["prepare_tools"] = ["mcp__demo__list_scopes"]
+        self.write_map(mapping)
+
+    def test_financial_prepare_waits_for_the_card(self):
+        """승인 카드를 만드는 준비가 일반 판정 시간을 넘겨도 기다려 승인 대기 답을 그대로 준다."""
+        set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
+        set_plugin(self.plugin, "SLOW_POLICY_TIMEOUT", 5.0)
+        self.prepare_map()
+        self.answer = (200, json.dumps({"decision": "block", "message": "승인 카드를 만들었다"}).encode(), 0.6)
+        self.assertBlocked(self.call("mcp__demo__list_scopes"), "승인 카드를 만들었다")
+        self.assertEqual(len(self.requests), 1)
+
+    def test_financial_prepare_without_answer_does_not_deny_the_card(self):
+        """준비의 답을 받지 못하면 다시 묻지 않고, 카드가 없다고 단정하지 않게 결과를 모른다고 알린다."""
+        self.prepare_map()
+        for failure in ({"side_effect": TimeoutError()}, {"side_effect": ConnectionResetError("secret")},
+                        {"side_effect": IncompleteRead(b"")}, {"side_effect": BadStatusLine("secret")},
+                        {"return_value": (503, None)}, {"return_value": (200, None)},
+                        {"return_value": (200, {"decision": "unknown"})}):
+            with self.subTest(failure=failure), patch(
+                    self.plugin.__name__ + ".connector_policy._post_json", **failure) as post:
+                self.assertBlocked(self.call("mcp__demo__list_scopes"), self.plugin.PREPARE_UNKNOWN_MESSAGE)
+                post.assert_called_once()
+                self.assertEqual(post.call_args.args[3], 25.0)
+        self.assertIn("승인 카드가 만들어졌는지 모른다", self.plugin.PREPARE_UNKNOWN_MESSAGE)
 
     def test_unreachable_server_blocks(self):
         """서버에 붙지 못하면 막는다."""
@@ -1758,7 +1834,8 @@ class TransformToolResultTest(PluginFixture):
 
         self.plugin.register(Context())
         self.assertEqual(set(registered), {"pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                           "post_tool_call", "post_api_request", "on_session_end"})
+                                           "post_tool_call", "post_api_request", "on_session_end",
+                                             "post_compaction"})
         self.assertIs(registered["post_tool_call"], self.plugin.post_tool_call)
         self.assertIs(registered["subagent_stop"], self.plugin.subagent_stop)
         self.assertIs(registered["transform_tool_result"], self.plugin.transform_tool_result)

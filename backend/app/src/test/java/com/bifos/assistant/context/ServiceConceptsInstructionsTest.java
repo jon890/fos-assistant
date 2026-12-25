@@ -99,12 +99,14 @@ class ServiceConceptsInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
-    @DisplayName("서비스를 붙여 달라고 하면 목록에 담당이 보여도 붙이기 도구의 결과로 기존 담당을 안내한다")
-    void usesAttachResultForExistingSpecialist(InstructionScope scope) {
+    @DisplayName("연결을 마쳤다고 하면 붙은 상태를 다시 보고, 기다리는 중일 때만 몇 분을 말하고 멈췄으면 까닭과 연결 화면을 안내하게 한다")
+    void checksAttachedStateBeforeSayingUsable(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
         assertThat(blockStartingWith(instructions, "- 외부 서비스 연결"))
-            .contains("connector_attach", "목록에 담당이 보여도", "기존 담당");
+            .contains("connector_list 를 다시 불러 thisAgent", "내가 직접 한다", "pending 이면 지금 쓸 수 있다고 말하지 않고 몇 분 안에 쓸 수 있다고 알린다",
+                "stopped 면 몇 분 기다리라고 말하지 않고", "연결 다시 확인", "저절로 붙는다고 말하지 않고")
+            .doesNotContain("connector_attach", "내게 저절로 붙인다");
     }
 
 

@@ -63,6 +63,9 @@ function repository(files: Record<string, string>): Repository {
   repo.git("config", "user.email", "test@example.com");
   repo.git("config", "user.name", "test");
   repo.git("config", "commit.gpgsign", "false");
+  // 커밋 뒤에 git 이 따로 띄우는 자동 정리가 .git/objects 에 임시 파일을 만들고 지워, 그 사이 사본을 뜨면 ENOENT 로 실패한다.
+  repo.git("config", "maintenance.auto", "false");
+  repo.git("config", "gc.auto", "0");
   for (const [path, text] of Object.entries(files)) repo.write(path, text);
   repo.commit();
   repo.git("branch", "base");
