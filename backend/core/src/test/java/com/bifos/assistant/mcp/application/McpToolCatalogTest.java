@@ -262,7 +262,7 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않고, 고른 뒤의 조건 조회는 주문서로 옮겨 가기만 하는 단추만 결제 승인 전에 누르고, 주문이 확정될 수 있거나 구분할 수 없는 단추는 누르지 않는다고 안내한다")
+    @DisplayName("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않고, 고른 뒤의 조건 조회는 주문서로 옮겨 가기만 하는 단추와 링크만 결제 승인 전에 열고, 주문이 확정될 수 있거나 구분할 수 없는 단추와 주소로 옮겨 가지 않는 링크는 누르지 않는다고 안내한다")
     void previewOpensOrderSheetWithoutOrdering() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));

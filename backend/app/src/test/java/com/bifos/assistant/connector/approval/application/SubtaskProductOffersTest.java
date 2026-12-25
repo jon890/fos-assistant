@@ -714,6 +714,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("상품을 고르면 조건을 읽는 지시에 도구 설명을 먼저 읽고 바로 주문될 수 있는 단추는 누르지 말라고 적는다")
+    void warnsLookupAboutInstantOrderButtons() {
+        preview(openChoice(withChoice("BUY")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추는 누르지 않는다.");
+    }
+
+
+    @Test
     @DisplayName("후보 보고의 수량이나 추천이 빈 글이면 하나나 추천 없음으로 짐작하지 않고, 틀린 칸의 이름과 받는 값을 답한다")
     void namesBlankQuantityAndRecommendation() {
         var caller = withChoice("BUY");
