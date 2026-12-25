@@ -18,6 +18,8 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -68,9 +70,15 @@ public class ConnectorBindingAlerts {
         Instant now = clock.instant();
         Instant before = now.minus(properties.adminAlertAfter());
         int notified = 0;
-        for (DueBinding due : bindings.findAdminAlertDue(before, RemovedConnectors.ids())) {
+        List<DueBinding> candidates = bindings.findAdminAlertDue(before, RemovedConnectors.ids());
+        if (candidates.isEmpty()) {
+            return 0;
+        }
+        // 카탈로그 읽기는 외부 호출이라 사용자와 에이전트를 잠그기 전에 한다.
+        Predicate<String> kept = retries.keptConnectors();
+        for (DueBinding due : candidates) {
             try {
-                Boolean sent = transactions.execute(status -> notifyLocked(due, now, before));
+                Boolean sent = transactions.execute(status -> notifyLocked(due, kept, now, before));
                 if (Boolean.TRUE.equals(sent)) {
                     notified++;
                 }
@@ -82,14 +90,14 @@ public class ConnectorBindingAlerts {
     }
 
 
-    private boolean notifyLocked(DueBinding due, Instant now, Instant before) {
+    private boolean notifyLocked(DueBinding due, Predicate<String> kept, Instant now, Instant before) {
         AppUser owner = users.findByIdForUpdate(due.userId()).orElse(null);
         if (owner == null) {
             return false;
         }
         agents.findByIdForUpdate(due.agentId());
         ConnectorBinding binding = bindings.findById(due.bindingId()).orElse(null);
-        if (binding == null || !due(binding, retries.scheduled(binding, now), before)) {
+        if (binding == null || !due(binding, retries.scheduled(binding, now, kept), before)) {
             return false;
         }
         binding.adminNotified(now);

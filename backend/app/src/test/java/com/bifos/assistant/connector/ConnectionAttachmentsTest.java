@@ -33,6 +33,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -81,6 +82,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -860,6 +862,62 @@ class ConnectionAttachmentsTest {
 
         assertThat(adminRow(primary).preparing()).isFalse();
         assertThat(adminRow(primary).installStalled()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값이 거절된 연결과 카탈로그에서 꺼진 플러그인의 첫 설치 실패는 예약도 건너뛰고 다시 할 예정으로도 보지 않으며, 카탈로그를 읽지 못한 동안에는 이번 주기만 건너뛰므로 다시 할 예정이다")
+    void scheduledAgreesWithRetry() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        attachments.attachReady(owner, DEMO);
+        assertRetrying(owner, primary);
+
+        doReturn(List.of(SINGLE_MANIFEST, SHELL_MANIFEST)).when(connector).readCatalog();
+        attachments.retryMissing();
+        assertThat(adminRow(primary).preparing()).as("꺼진 플러그인").isFalse();
+        assertThat(adminRow(primary).installStalled()).isTrue();
+
+        doThrow(new IllegalStateException("down")).when(connector).readCatalog();
+        attachments.retryMissing();
+        assertThat(adminRow(primary).preparing()).as("카탈로그를 읽지 못했다").isTrue();
+
+        doReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST)).when(connector).readCatalog();
+        when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
+        assertThatThrownBy(() -> connectionService.check(owner, DEMO)).isInstanceOf(ApiException.class);
+        attachments.retryMissing();
+        assertThat(adminRow(primary).preparing()).as("값이 거절된 연결").isFalse();
+        assertThat(adminRow(primary).installStalled()).isTrue();
+        verify(connector, times(1)).bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+
+        jdbc.update("UPDATE connector_connection SET status = 'READY' WHERE user_id = ?", owner.id());
+        assertThat(adminRow(primary).preparing()).isTrue();
+        attachments.retryMissing();
+        verify(connector, times(2)).bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("관리자 알림과 이미 붙은 연결의 붙이기는 사용자와 에이전트를 잠근 트랜잭션 안에서 카탈로그를 읽지 않는다")
+    void readsCatalogOutsideLocks() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        failInstallTwice(owner, primary);
+        List<Boolean> insideTransaction = new ArrayList<>();
+        doAnswer(call -> {
+            insideTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST);
+        }).when(connector).readCatalog();
+
+        assertThat(alerts.notifyDue()).isZero();
+        assertThat(insideTransaction).as("알림").isNotEmpty().containsOnly(false);
+
+        insideTransaction.clear();
+        assertThat(bindingService.bind(owner, primary.code(), DEMO).preparing()).isTrue();
+        assertThat(insideTransaction).as("붙이기").isNotEmpty().containsOnly(false);
     }
 
 

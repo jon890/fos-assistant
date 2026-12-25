@@ -14,9 +14,6 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.application.port.SignInRevocation;
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +49,6 @@ public class ConnectionAttachments {
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingRepository bindings;
     private final ConnectorManifests manifests;
-    private final AppUserRepository users;
-    private final SignInRevocation access;
     private final ConnectorAttachRetries retries;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -136,7 +131,7 @@ public class ConnectionAttachments {
 
     /** 서버가 기본 비서에 붙여 두는 플러그인인가. 카탈로그에서 빠진 플러그인은 다시 붙이지 않으므로 거짓이다. */
     public boolean keptOnPrimary(String connectorId) {
-        return manifests.find(connectorId).filter(manifest -> !manifest.needsShell()).isPresent();
+        return manifests.find(connectorId).filter(ConnectorAttachRetries::kept).isPresent();
     }
 
 
@@ -154,10 +149,7 @@ public class ConnectionAttachments {
      * @return 이번에 붙인 연결 수
      */
     public int retryMissing() {
-        List<Key> ready = transactions.execute(status -> connections.findByStatus(ConnectionStatus.READY).stream()
-            .filter(ConnectorConnection::valuesStored)
-            .map(connection -> new Key(connection.userId(), connection.connectorId()))
-            .toList());
+        List<ConnectorConnection> ready = connections.findByStatus(ConnectionStatus.READY);
         if (ready.isEmpty()) {
             return 0;
         }
@@ -168,32 +160,19 @@ public class ConnectionAttachments {
             return 0;
         }
         int attached = 0;
-        for (Key key : ready) {
-            ConnectorManifest manifest = catalog.get(key.connectorId());
-            if (manifest == null || manifest.needsShell()) {
-                continue;
-            }
+        for (ConnectorConnection connection : ready) {
+            ConnectorManifest manifest = catalog.get(connection.connectorId());
             try {
-                if (retry(key, manifest)) {
+                if (retries.target(connection, connectorId -> ConnectorAttachRetries.kept(manifest))
+                    .map(target -> attach(target.user(), target.primary(), manifest))
+                    .filter(result -> result.status() == ConnectionAttachment.Status.ATTACHED).isPresent()) {
                     attached++;
                 }
             } catch (RuntimeException ex) {
-                ConnectorBindingInstalls.warn("attach-retry", key.connectorId(), ex);
+                ConnectorBindingInstalls.warn("attach-retry", connection.connectorId(), ex);
             }
         }
         return attached;
-    }
-
-
-    private boolean retry(Key key, ConnectorManifest manifest) {
-        AppUser owner = users.findById(key.userId()).orElse(null);
-        if (owner == null || access.revoked(owner.email())) {
-            return false;
-        }
-        CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
-        return primaryAgents.of(user)
-            .map(primary -> attach(user, primary, manifest).status() == ConnectionAttachment.Status.ATTACHED)
-            .orElse(false);
     }
 
 
