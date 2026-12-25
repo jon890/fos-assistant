@@ -303,6 +303,11 @@ public class TaskRunStarter {
                 skipCheck(runId, TaskRunReason.AGENT_UNAVAILABLE, now);
                 return false;
             }
+            // 판정 plugin 이 없으면 읽기만 하는 경계가 걸리지 않는다. 아침 브리핑처럼 Hermes 를 부르기 전에 닫는다
+            if (watch && !briefings.guarded(agents.requireStartable(prepared.owner(), prepared.agentCode()))) {
+                skipCheck(runId, TaskRunReason.BLOCKED, now);
+                return false;
+            }
             Consumer<ProactiveCheck> link = check -> {
                 Boolean marked = transactions.execute(
                     status -> markCheckRunning(runId, check.id(), check.conversationId(), now));

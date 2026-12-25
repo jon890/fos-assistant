@@ -3,6 +3,7 @@ package com.bifos.assistant.proactive;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -590,6 +591,28 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(roomLines()).isEmpty();
         assertThat(notificationCount(user)).isZero();
         assertThat(service.get(user, task.publicId()).lastSeen().state()).isEqualTo("표가 있다");
+    }
+
+
+    @Test
+    @DisplayName("쓰기 도구를 막는 판정 plugin 이 없거나 읽지 못하면 확인을 돌리지 않고 처음 한 번만 알리며, 다시 읽히면 확인한다")
+    void watchDoesNotRunWithoutToolGuard() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+
+        when(connector.readToolGuard(anyString())).thenReturn(false);
+        TaskRun missing = fire(task, 0, result("표가 있다", true, "표가 나왔어요", null));
+        when(connector.readToolGuard(anyString())).thenThrow(new IllegalStateException("설치 상태를 읽지 못했다"));
+        TaskRun unread = fire(task, 1, result("표가 있다", true, "표가 나왔어요", null));
+
+        for (TaskRun run : List.of(missing, unread)) {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.SKIPPED);
+            assertThat(run.reason()).isEqualTo(TaskRunReason.BLOCKED);
+            assertThat(run.proactiveCheckId()).as("Hermes 를 부르지 않는다").isNull();
+        }
+        assertThat(notificationCount(user)).isEqualTo(1);
+
+        doReturn(true).when(connector).readToolGuard(anyString());
+        assertThat(fire(task, 2, result("표가 없다", false, null, null)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
     }
 
 

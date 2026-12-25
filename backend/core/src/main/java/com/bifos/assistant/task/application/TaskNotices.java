@@ -37,6 +37,8 @@ public class TaskNotices {
         TaskRunReason.DAILY_LIMIT, NoticeBody.sentence("하루 실행 횟수를 다 썼어요", "하루 실행 횟수를 다 썼어"),
         TaskRunReason.AGENT_UNAVAILABLE,
         NoticeBody.sentence("에이전트를 쓸 수 없어요. 작업의 에이전트를 확인해 주세요", "에이전트를 쓸 수 없어. 작업의 에이전트를 확인해 줘"),
+        TaskRunReason.BLOCKED,
+        NoticeBody.sentence("비서의 안전 장치를 확인하지 못해 보지 않았어요. 다음 시각에 다시 확인해요", "비서의 안전 장치를 확인하지 못해 보지 않았어. 다음 시각에 다시 확인할게"),
         TaskRunReason.FAILED, NoticeBody.sentence("실행 중에 문제가 생겼어요", "실행 중에 문제가 생겼어"),
         TaskRunReason.INTERRUPTED, NoticeBody.sentence("서버가 다시 시작돼 실행이 끊겼어요", "서버가 다시 시작돼 실행이 끊겼어"));
 

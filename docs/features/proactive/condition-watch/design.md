@@ -136,7 +136,7 @@
 
 - `notify` 가 참이면 결과 메시지 하나를 기본 대화에 남기고 알림을 보낸다. 종류는 지금의 `TASK_SUCCEEDED` 를 쓰고 제목은 `「(이름)」 소식이 있어요`, 본문은 `notice` 다. 누르면 그 메시지로 간다.
 - 거짓이면 회차를 `SUCCEEDED(NOTHING_TO_REPORT)` 로 닫는다. 기본 대화에 시작 줄도 남기지 않는다.
-- `FAILED`, `SKIPPED(DAILY_LIMIT)`, `SKIPPED(AGENT_UNAVAILABLE)` 은 같은 까닭이 이어지는 동안 처음 한 번만 알린다. `SKIPPED(BUSY)`, `SKIPPED(MISSED)`, `SKIPPED(PAUSED)` 는 알리지 않는다.
+- `FAILED`, `SKIPPED(DAILY_LIMIT)`, `SKIPPED(AGENT_UNAVAILABLE)`, `SKIPPED(BLOCKED)` 는 같은 까닭이 이어지는 동안 처음 한 번만 알린다. `SKIPPED(BUSY)`, `SKIPPED(MISSED)`, `SKIPPED(PAUSED)` 는 알리지 않는다.
   - 비교할 앞 회차에서 알리지 않는 건너뜀은 뺀다. 실패, 자리 없음, 실패 순서여도 두 번째 실패를 다시 알리지 않는다.
   - 성공한 회차가 있거나 사용자가 작업을 다시 켜면 처음부터 다시 센다. 다시 켠 작업은 `resumed_at` 뒤의 회차끼리만 비교한다.
   - `FAILED(SITE_BLOCKED)` 는 작업을 멈추는 일이라 앞 회차와 비교하지 않고 멈출 때마다 알린다.
@@ -207,6 +207,7 @@
 | 지난 결과를 풀지 못함 | "지난 상태를 읽지 못함" 이라고 넣는다. 되풀이해 알릴 수 있다 |
 | 결과 메시지를 쓰지 못함 | 알림은 작업 화면으로 보내고, 목록의 마지막 상태로 볼 수 있다 |
 | 기본 비서를 쓸 수 없음 | 지금처럼 `AGENT_UNAVAILABLE` 로 건너뛴다. 처음 한 번만 알린다 |
+| 기본 비서의 profile 에 도구 판정 plugin 이 없거나 읽지 못함 | 아침 브리핑처럼 Hermes 를 부르지 않고 `BLOCKED` 로 건너뛴다. 쓰기 도구를 막을 수 없기 때문이다. 처음 한 번만 알린다 |
 | 서버가 다시 뜸 | 지금의 회차 회복을 따른다 |
 
 ## 알려진 한계
