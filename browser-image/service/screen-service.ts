@@ -8,7 +8,11 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
-import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
+import {
+  cutStalled,
+  guardedNavigationFailure,
+  navigateDocument,
+} from "./navigation.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
   STEP_MARGIN_MS,
@@ -288,6 +292,12 @@ export class ScreenService {
         leads: op !== "screen.frame",
       });
     };
+    // 창에 멈춘 이동은 답하면 이어지므로 끊지 않는다. 다른 탭의 창은 판단한 뒤에야 남긴 창이 되는데, 이동의 기다림이
+    // 마감 직전의 판단보다 먼저 끝날 수 있어 여기서 먼저 판단한다. 판단은 이미 아는 값만 보고 기다리지 않는다
+    const waiting = () => {
+      dialogs.judge();
+      return dialogs.left !== undefined;
+    };
     // 목록에 주소가 적히기를 짧게 기다려 실제 주소로 판정한다. 끝내 비어 있으면 빈 채로 돌려주어 빈 화면처럼 blocked_site 로 끝난다.
     // Control Plane 은 그 code 에서만 빈 화면인지 묻고 주소를 열라고 안내한다. 그사이 탭이 닫히면 화면이 바뀐 것이다
     const settledUrl = async (tab: { id: string; url: string }) => {
@@ -566,7 +576,12 @@ export class ScreenService {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await dialogs.race(
             navigateDocument(
-              selected.page,
+              {
+                goto: (...args) =>
+                  cutStalled(selected.session, signal, waiting, () =>
+                    selected.page.goto(...args),
+                  ),
+              },
               body.url,
               Math.max(
                 1,
@@ -683,6 +698,9 @@ export class ScreenService {
               ),
               () => ended.aborted,
             );
+            const goto = driver.goto;
+            driver.goto = (url, timeout) =>
+              cutStalled(session, ended, waiting, () => goto(url, timeout));
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",

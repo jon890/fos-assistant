@@ -2,15 +2,62 @@
 // 한 곳에서 정해 같은 화면을 두 식이 다르게 읽지 않게 한다(docs/features/browser/assistant-login/design.md 의 "화면 읽기").
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않는다. 사이트 이름, 문구, 클래스 이름을 보지 않는다.
 export const screenParts = () => {
+  // 양식(form)은 안에 든 칸의 name 과 id 를 자기 속성으로 내놓는다. 칸 이름이 parentElement 면 form.parentElement 가 부모 대신 그 칸이라
+  // 부모를 따라 오르는 반복이 끝나지 않고, id 나 closest 면 글자나 함수가 아닌 칸이 나와 읽기가 오류로 끝난다. 양식일 수 있는 요소(조상, 이웃,
+  // 문서의 모든 요소)는 속성을 바로 읽지 않고 이 함수로 읽는다. 원형의 접근자를 직접 불러 이름에 가려지지 않는다
+  const own = (type, name) => {
+    const { get, value } = Object.getOwnPropertyDescriptor(
+      type.prototype,
+      name,
+    );
+    return get
+      ? (node) => get.call(node)
+      : (node, argument) => value.call(node, argument);
+  };
+  const namespace = own(Element, "namespaceURI");
+  const innerText = own(HTMLElement, "innerText");
+  const dom = {
+    // 양식일 수 있는 요소의 나머지 속성이다. 원형에서 읽어 이름이 value, type, form 인 칸에 가려지지 않는다. 양식에 없는 속성은 undefined 다
+    get: (node, name) => Reflect.get(Object.getPrototypeOf(node), name, node),
+    // 끼워진 화면에서 옮겨 온 요소는 instanceof Element 가 거짓일 수 있어 종류는 이것으로 본다
+    type: own(Node, "nodeType"),
+    parent: own(Node, "parentElement"),
+    next: own(Element, "nextElementSibling"),
+    previous: own(Element, "previousElementSibling"),
+    contains: own(Node, "contains"),
+    root: own(Node, "getRootNode"),
+    content: own(Node, "textContent"),
+    slot: own(Element, "assignedSlot"),
+    shadow: own(Element, "shadowRoot"),
+    tag: own(Element, "tagName"),
+    id: own(Element, "id"),
+    attr: own(Element, "getAttribute"),
+    has: own(Element, "hasAttribute"),
+    closest: own(Element, "closest"),
+    matches: own(Element, "matches"),
+    one: own(Element, "querySelector"),
+    all: own(Element, "querySelectorAll"),
+    box: own(Element, "getBoundingClientRect"),
+    rects: own(Element, "getClientRects"),
+    shown: own(Element, "checkVisibility"),
+    scroll: own(Element, "scrollIntoView"),
+    fields: own(HTMLFormElement, "elements"),
+    // svg 요소에는 innerText 가 없다
+    text: (el) =>
+      namespace(el) === "http://www.w3.org/1999/xhtml"
+        ? innerText(el)
+        : undefined,
+  };
+
   const visible = (el) => {
     // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
-    const closed = el.closest("details:not([open])");
+    const closed = dom.closest(el, "details:not([open])");
     if (
       closed &&
       closed.querySelector(":scope > summary")?.contains(el) !== true
     )
       return false;
-    const box = el.getBoundingClientRect();
+    const box = dom.box(el);
     if (box.width <= 0 || box.height <= 0) return false;
     const style = getComputedStyle(el);
     return style.visibility !== "hidden" && style.display !== "none";
@@ -21,7 +68,8 @@ export const screenParts = () => {
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
-    if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
+    if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
+      return false;
     const name =
       el.getAttribute("aria-label") ||
       el.innerText ||
@@ -38,32 +86,42 @@ export const screenParts = () => {
   const listed = function* () {
     for (const el of document.querySelectorAll(selector)) {
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
-      if (el.isContentEditable && el.parentElement?.isContentEditable) continue;
+      const parent = dom.parent(el);
+      if (
+        dom.get(el, "isContentEditable") &&
+        parent &&
+        dom.get(parent, "isContentEditable")
+      )
+        continue;
       if (visible(el) && !deadAnchor(el)) yield el;
     }
   };
 
   // 요소에 이어진 이름표(label)의 글이다. 끼워진 화면과 shadow DOM 의 칸은 그 문서 안에서 찾는다
   const labelText = (el) => {
-    const root = el.getRootNode?.();
+    const root = dom.root(el);
     const scope = root?.querySelector ? root : document;
-    const byId = el.id
-      ? scope.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+    const id = dom.id(el);
+    const byId = id
+      ? scope.querySelector(`label[for="${CSS.escape(id)}"]`)
       : null;
-    return byId?.innerText || el.closest("label")?.innerText || "";
+    return byId?.innerText || dom.closest(el, "label")?.innerText || "";
   };
   // 아이콘만 있는 단추나 링크와 이름 문단이 한 쌍일 때 그 문단의 글이다. 후보가 하나로 정해지지 않으면 비워 둔다
   const caption = (el) => {
-    const parent = el.parentElement;
+    const parent = dom.parent(el);
     if (
       !parent ||
-      !el.matches("button, a, [role=button], [role=radio], input[type=radio]")
+      !dom.matches(
+        el,
+        "button, a, [role=button], [role=radio], input[type=radio]",
+      )
     )
       return "";
-    const names = parent.querySelectorAll(":scope > p");
+    const names = dom.all(parent, ":scope > p");
     return names.length === 1 &&
       visible(names[0]) &&
-      parent.querySelectorAll(selector).length === 1
+      dom.all(parent, selector).length === 1
       ? names[0].innerText
       : "";
   };
@@ -103,8 +161,11 @@ export const screenParts = () => {
   const watchPasswords = () => {
     const { fields, roots } = passwords();
     const note = (root) => {
-      for (const el of root.querySelectorAll("*")) {
-        if (el.shadowRoot) watch(el.shadowRoot);
+      // 문서와 shadow root 는 요소가 아니라 원형이 다르다
+      for (const el of dom.type(root) === Node.ELEMENT_NODE
+        ? dom.all(root, "*")
+        : root.querySelectorAll("*")) {
+        if (dom.shadow(el)) watch(dom.shadow(el));
         if (el.localName === "input" && el.type === "password") fields.add(el);
       }
     };
@@ -124,11 +185,11 @@ export const screenParts = () => {
             continue;
           }
           for (const node of addedNodes) {
-            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            if (dom.type(node) !== Node.ELEMENT_NODE) continue;
             if (node.localName === "input" && node.type === "password")
               fields.add(node);
             note(node);
-            if (node.shadowRoot) watch(node.shadowRoot);
+            if (dom.shadow(node)) watch(dom.shadow(node));
           }
         }
       }).observe(root, {
@@ -146,10 +207,10 @@ export const screenParts = () => {
 
   // 누를 자리다. 여러 줄로 감긴 글은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄의 가운데를 본다
   const pointOf = (el) => {
-    const lines = Array.from(el.getClientRects()).filter(
+    const lines = Array.from(dom.rects(el)).filter(
       (each) => each.width > 0 && each.height > 0,
     );
-    const box = lines.length > 1 ? lines[0] : el.getBoundingClientRect();
+    const box = lines.length > 1 ? lines[0] : dom.box(el);
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   };
   /** 요소를 누를 자리다. 지금 보이는 영역 밖이면 null 이다. */
@@ -167,7 +228,7 @@ export const screenParts = () => {
   const hostOf = (root) => (root instanceof ShadowRoot ? root.host : null);
   // 화면에 그려지는 차례의 부모다. 웹 컴포넌트(shadow root) 안에서는 그것을 품은 요소로 올라간다
   const above = (node) =>
-    node.assignedSlot || node.parentElement || hostOf(node.getRootNode());
+    dom.slot(node) || dom.parent(node) || hostOf(dom.root(node));
   /** outer 가 node 이거나 node 를 품는가. contains 와 달리 웹 컴포넌트의 경계를 넘어 본다. */
   const holds = (outer, node) => {
     for (let each = node; each; each = above(each))
@@ -178,7 +239,7 @@ export const screenParts = () => {
   /** node 부터 바깥으로 올라가며 맞는 요소를 찾는다. closest 와 달리 웹 컴포넌트의 경계를 넘어 본다. */
   const near = (node, query) => {
     for (let each = node; each; each = above(each))
-      if (each.matches(query)) return each;
+      if (dom.matches(each, query)) return each;
     return null;
   };
 
@@ -188,21 +249,17 @@ export const screenParts = () => {
    */
   const layersAt = (el, x, y) => {
     const around = new Set();
-    for (
-      let host = hostOf(el.getRootNode());
-      host;
-      host = hostOf(host.getRootNode())
-    )
+    for (let host = hostOf(dom.root(el)); host; host = hostOf(dom.root(host)))
       around.add(host);
     const groups = new Map();
     const open = (layer) => {
-      const root = layer.shadowRoot;
+      const root = dom.shadow(layer);
       if (!root || around.has(layer)) return [layer];
       if (!groups.has(layer)) {
         const found = [];
         let group = null;
         for (const node of root.elementsFromPoint(x, y)) {
-          if (node !== layer && node.getRootNode() !== root) group = null;
+          if (node !== layer && dom.root(node) !== root) group = null;
           else if (group) group.push(node);
           else found.push((group = [node]));
         }
@@ -211,7 +268,7 @@ export const screenParts = () => {
       const group = groups.get(layer).shift() || [layer];
       return group.flatMap((node) => (node === layer ? [node] : open(node)));
     };
-    return el.getRootNode().elementsFromPoint(x, y).flatMap(open);
+    return dom.root(el).elementsFromPoint(x, y).flatMap(open);
   };
   /**
    * 그 자리를 누르면 실제로 눌리는 가장 안쪽 요소다. 보이는 영역 밖이면 null 이다. 덮였는지와 무엇이 덮었는지를 보는 곳은 모두 이것으로 맨 위
@@ -219,12 +276,12 @@ export const screenParts = () => {
    */
   const topAt = (el, { x, y } = pointOf(el)) => {
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
-    const top = el.getRootNode().elementFromPoint(x, y);
-    return top?.shadowRoot ? layersAt(el, x, y)[0] : top;
+    const top = dom.root(el).elementFromPoint(x, y);
+    return top && dom.shadow(top) ? layersAt(el, x, y)[0] : top;
   };
 
   const wide = (layer) => {
-    const box = layer.getBoundingClientRect();
+    const box = dom.box(layer);
     return (
       (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * 2 >
         innerWidth &&
@@ -244,8 +301,8 @@ export const screenParts = () => {
   const blockOf = (el, { point = pointOf(el), still = false } = {}) => {
     if (
       !still &&
-      (el.matches(":disabled") ||
-        el.getAttribute("aria-disabled") === "true" ||
+      (dom.matches(el, ":disabled") ||
+        dom.attr(el, "aria-disabled") === "true" ||
         near(el, "[inert]"))
     )
       return "disabled";
@@ -265,8 +322,8 @@ export const screenParts = () => {
       const room = Math.max(
         0,
         across
-          ? box.scrollWidth - box.clientWidth
-          : box.scrollHeight - box.clientHeight,
+          ? dom.get(box, "scrollWidth") - dom.get(box, "clientWidth")
+          : dom.get(box, "scrollHeight") - dom.get(box, "clientHeight"),
       );
       const back = across
         ? style.direction === "rtl"
@@ -302,37 +359,34 @@ export const screenParts = () => {
         continue;
       position = style.position;
       if (inline) continue;
-      const box = outer.getBoundingClientRect();
+      const box = dom.box(outer);
       if (style.overflowX !== "visible") {
-        const low = box.left + outer.clientLeft;
+        const low = box.left + dom.get(outer, "clientLeft");
+        const width = dom.get(outer, "clientWidth");
         const by = shift(
           x,
           low,
-          low + outer.clientWidth,
-          outer.scrollLeft,
+          low + width,
+          dom.get(outer, "scrollLeft"),
           rangeOf(outer, style, "x"),
         );
-        if (by === null || outer.clientWidth < 2) return "folded";
+        if (by === null || width < 2) return "folded";
         x -= by;
         moved ||= by !== 0;
       }
       if (style.overflowY !== "visible") {
-        const low = box.top + outer.clientTop;
+        const low = box.top + dom.get(outer, "clientTop");
+        const height = dom.get(outer, "clientHeight");
+        const scrolled = dom.get(outer, "scrollTop");
         const range = rangeOf(outer, style, "y");
-        const by = shift(
-          y,
-          low,
-          low + outer.clientHeight,
-          outer.scrollTop,
-          range,
-        );
-        if (by === null || outer.clientHeight < 2) return "folded";
+        const by = shift(y, low, low + height, scrolled, range);
+        if (by === null || height < 2) return "folded";
         y -= by;
         moved ||= by !== 0;
         top = Math.max(top, low);
-        bottom = Math.min(bottom, low + outer.clientHeight);
-        up += Math.max(0, range[1] - outer.scrollTop);
-        down += Math.max(0, outer.scrollTop - range[0]);
+        bottom = Math.min(bottom, low + height);
+        up += Math.max(0, range[1] - scrolled);
+        down += Math.max(0, scrolled - range[0]);
       }
     }
     const page = document.scrollingElement || document.documentElement;
@@ -369,7 +423,7 @@ export const screenParts = () => {
     // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
     if (passive) return "disabled";
     const typed =
-      el.matches("select, textarea, input") &&
+      dom.matches(el, "select, textarea, input") &&
       !["button", "submit", "reset", "image"].includes(el.type);
     // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다
     for (const layer of layersAt(el, x, y)) {
@@ -389,7 +443,7 @@ export const screenParts = () => {
         return "covered";
       }
       // 고정 머리글처럼 떠 있는 좁은 것은 누르기가 화면을 굴려 피한다. 굴려도 그 밖으로 나오지 못하면 덮인 것이다
-      const box = float.getBoundingClientRect();
+      const box = dom.box(float);
       if (
         Math.max(top, y - up) >= box.top &&
         Math.min(bottom, y + down) <= box.bottom
@@ -400,6 +454,7 @@ export const screenParts = () => {
   };
 
   return {
+    dom,
     visible,
     selector,
     listed,
