@@ -670,12 +670,8 @@ final class LoginEntry {
     void keepForRetry() {
         ReceivedLogin last = lastSubmitted();
         if (provider != null) {
-            boolean otherWrong = !newPassword && last != null && last.state() == ReceivedLogin.State.WRONG
-                && provider.received().noneMatch(passed -> passed.from(last.site()) && passed.sameValues(last));
-            if (!otherWrong) {
-                // 다시 들른 계정 화면의 답을 앞서 통과한 값의 자리에도 적은 뒤 고른다. 틀렸다고 나온 것이 다른 값이면 앞서 통과한 값을 대신하지 않는다
-                moveToAccountRow();
-            }
+            // 다시 들른 계정 화면이 틀렸다고 한 답을 앞서 통과한 값의 자리에도 적은 뒤 고른다
+            moveToAccountRow();
             provider.rows().stream().filter(ProviderStage.AccountRow::storable).forEach(row -> keepUnfinished(row.login));
         }
         if (last == null) {
