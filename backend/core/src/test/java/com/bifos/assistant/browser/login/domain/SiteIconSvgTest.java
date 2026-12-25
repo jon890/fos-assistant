@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.login.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.github.weisj.jsvg.parser.LoaderContext;
+import com.github.weisj.jsvg.parser.SVGLoader;
 import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -458,6 +460,66 @@ class SiteIconSvgTest {
             chain.append("<g id='u").append(i).append("'>").append(("<use href='#u" + (i - 1) + "'/>").repeat(20)).append("</g>");
         }
         assertThat(convert(svg(chain.toString()))).isEmpty();
+    }
+
+
+    static Stream<Arguments> prefixes() {
+        return Stream.of(
+            Arguments.of("BOM", "\ufeff", true),
+            Arguments.of("BOM 뒤의 줄바꿈", "\ufeff\r\n", true),
+            Arguments.of("XML 이 정한 빈칸", " \t\r\n", true),
+            Arguments.of("BOM 둘", "\ufeff\ufeff", false),
+            Arguments.of("줄바꿈 뒤의 BOM", "\n\ufeff", false),
+            Arguments.of("전각 공백", "\u3000", false),
+            Arguments.of("BOM 뒤의 전각 공백", "\ufeff\u3000", false),
+            Arguments.of("XML 이 받지 않는 빈칸", "\u000b", false));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("prefixes")
+    @DisplayName("문서 앞의 BOM 과 공백은 라이브러리가 원문을 읽을 때와 똑같이 받거나 버린다")
+    void readsPrefixLikeLibrary(String name, String prefix, boolean accepted) {
+        String document = prefix + svg(RED);
+        var library = new SVGLoader().load(new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)), null, LoaderContext.createDefault());
+
+        assertThat(library != null).isEqualTo(accepted);
+        assertThat(convert(document).isPresent()).isEqualTo(accepted);
+    }
+
+
+    static Stream<String> trailingSpaces() {
+        return Stream.of("fill:red\u3000", "fill:red\u3000;stroke:none", "fill:red\u2003", "fill:url(#g)\u3000", "opacity:0\u3000", "display:none\u3000",
+            "stroke:red;stroke-width:4\u3000", "stroke-dasharray:none\u3000");
+    }
+
+
+    @ParameterizedTest(name = "{index}")
+    @MethodSource("trailingSpaces")
+    @DisplayName("style 선언의 값 끝에 전각 공백이 있으면 라이브러리가 다른 값으로 읽으므로 넘기지 않고 버린다")
+    void rejectsTrailingWideSpace(String style) {
+        rejectsBeforeLibrary(svg(RED + "<rect width='9' height='9' style='" + style + "'/>"));
+    }
+
+
+    @Test
+    @DisplayName("전각 공백이나 BOM 을 어디에 끼워도 버리거나 끼우지 않은 것과 똑같이 그린다")
+    void neverDrawsSpacesDifferently() {
+        String content = "<linearGradient id='g'><stop offset='0' stop-color='blue'/></linearGradient>"
+            + "<path d='M1 1h9v9H1z' transform='translate(1 0) scale(1,.5)' fill='red' stroke='none' style='fill:url(#g);stroke:lime;stroke-width:2;opacity:.5;'/>"
+            + "<polygon points='9 9 15 9 15 15' class='a b' aria-label='로그인'/><use href='#g' style='display:none'/>";
+        byte[] expected = convert(svg(content)).orElseThrow();
+        for (String space : List.of("\u3000", "\u2003", "\u00a0", "\ufeff")) {
+            int drawn = 0;
+            for (int at = 0; at <= content.length(); at++) {
+                Optional<byte[]> png = convert(svg(content.substring(0, at) + space + content.substring(at)));
+                if (png.isPresent()) {
+                    drawn++;
+                    assertThat(png.get()).as("%s 앞의 U+%04x", content.substring(at), (int)space.charAt(0)).isEqualTo(expected);
+                }
+            }
+            assertThat(drawn).isPositive();
+        }
     }
 
 
