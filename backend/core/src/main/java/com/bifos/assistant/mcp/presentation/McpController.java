@@ -63,6 +63,7 @@ import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -121,6 +122,7 @@ public class McpController {
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
     private final McpConversationTools pastConversations;
+    private final McpBrowserFileTool browserFile;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
@@ -193,6 +195,7 @@ public class McpController {
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
+            Map.entry(McpBrowserFileTool.NAME, (caller, id, args) -> McpBrowserFileTool.accepts(args) ? response(id, browserFile.save(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {

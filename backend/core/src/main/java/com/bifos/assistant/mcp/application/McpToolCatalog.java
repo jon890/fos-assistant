@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -68,6 +69,7 @@ public class McpToolCatalog {
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
+    private final McpBrowserFileTool browserFile;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
@@ -118,6 +120,7 @@ public class McpToolCatalog {
             keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
             keptHere(browserDefinitions.all()),
             keptHere(browserSimpleAuth.definitions()),
+            List.of(browserFile.declaration()),
             knowledgeTools.declarations(), List.of(taskKnowledge.declaration()), taskKnowledgeWrites.declarations())
             .flatMap(List::stream).toList();
     }

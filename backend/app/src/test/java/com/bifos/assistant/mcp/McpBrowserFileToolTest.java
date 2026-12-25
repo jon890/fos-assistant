@@ -1,0 +1,294 @@
+package com.bifos.assistant.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
+import com.bifos.assistant.chat.artifact.application.ChatArtifactWriter;
+import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
+import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FakeBrowserFiles;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** 실제 HTTP 경계에서 {@code browser_file_save} 가 받은 파일을 요청자에게만 저장하고 실패를 숨기지 않는 것을 확인한다. 브라우저 서비스만 대역이다. */
+@BackendIntegrationTest
+@OverrideProperties("assistant.browser.enabled=true")
+class McpBrowserFileToolTest {
+    private static final String PROFILE = "mcp-browser-file";
+    private static final String TITLE_OF_CHAT = "받은 파일 대화";
+    private static final byte[] PDF = "%PDF-1.4\n합성 증명서 본문\n%%EOF".getBytes(StandardCharsets.UTF_8);
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    AgentTokenService tokens;
+
+    @Autowired
+    AgentTokenRepository tokenRows;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ChatArtifactRepository rows;
+
+    @Autowired
+    ArtifactVaultService vault;
+
+    @Autowired
+    ArtifactVaultFinder vaultFinder;
+
+    @Autowired
+    ArtifactPutFiles putFiles;
+
+    @Autowired
+    ChatArtifactWriter writer;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    BrowserAgentControl control;
+
+    @Autowired
+    FakeBrowserFiles files;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private AppUser dad;
+    private AppUser mom;
+    private String token;
+    private String root;
+    private Conversation conversation;
+
+
+    @BeforeEach
+    void setUp() throws Exception {
+        clean();
+        tokenRows.deleteAll();
+        dad = users.save(AppUser.of("file-dad-" + UUID.randomUUID() + "@example.com", "아빠", 4481L, UserRole.MEMBER));
+        mom = users.save(AppUser.of("file-mom-" + UUID.randomUUID() + "@example.com", "엄마", 4481L, UserRole.MEMBER));
+        token = tokens.issue(PROFILE, "browser-file").rawToken();
+        Agent agent = agents.save(Agent.of(
+            "browser-file-agent", "파일 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+        conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, agent.id(), Instant.now()));
+        root = McpCallSigner.newRoot();
+        McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    @AfterEach
+    void clean() {
+        if (conversation != null) {
+            rows.deleteAll(rows.findAll().stream().filter(row -> conversation.id().equals(row.conversationId())).toList());
+        }
+        jdbc.update("DELETE FROM user_browser");
+        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
+        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
+    }
+
+
+    @Test
+    @DisplayName("받은 PDF 를 요청자의 내 파일에 같은 바이트로 저장하고 답 아래 줄에 묶을 파일로 남긴다. 결과에 내용이 없고 임시 파일은 지운다")
+    void savesReceivedFileForRequester() throws Exception {
+        openBrowser();
+        files.receive("주민등록표 등본.pdf", PDF);
+
+        JsonNode result = save("등본");
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        JsonNode output = json.readTree(text(result));
+        assertThat(output.path("saved").asBoolean()).isTrue();
+        assertThat(output.path("name").asString()).isEqualTo("주민등록표 등본.pdf");
+        assertThat(output.path("type").asString()).isEqualTo("pdf");
+        assertThat(output.path("bytes").asLong()).isEqualTo(PDF.length);
+        assertThat(text(result)).doesNotContain("합성 증명서 본문");
+        ArtifactVaultItem item = vault.list(dad.id()).getFirst();
+        assertThat(vault.read(dad.id(), item.id()).body()).isEqualTo(PDF);
+        assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).containsExactly(item.id());
+        assertThat(files.names()).isEmpty();
+
+        ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "저장했어요", null, Instant.now()));
+        writer.bindPutFiles(conversation.id(), answer.id());
+        assertThat(putFiles.byMessage(List.of(answer.id())).get(answer.id())).singleElement()
+            .satisfies(row -> assertThat(row.path()).isEqualTo("주민등록표 등본.pdf"));
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 내 파일에는 보이지 않고, 번호를 알아도 없는 파일과 같은 답을 받는다")
+    void otherUserCannotReadFile() throws Exception {
+        openBrowser();
+        files.receive("명세서.pdf", PDF);
+        save(null);
+        Long id = vault.list(dad.id()).getFirst().id();
+
+        assertThat(vault.list(mom.id())).isEmpty();
+        assertThatThrownBy(() -> vault.read(mom.id(), id))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ARTIFACT_NOT_FOUND));
+    }
+
+
+    @Test
+    @DisplayName("브라우저가 꺼져 있거나 받은 파일이 없거나 받는 중이면 까닭을 답하고 아무것도 저장하지 않는다")
+    void reportsMissingFile() throws Exception {
+        files.receive("앞 파일.pdf", PDF);
+        assertRefused(save(null), "NO_FILE");
+        openBrowser();
+        files.reset();
+        assertRefused(save(null), "NO_FILE");
+        files.downloading();
+        assertRefused(save(null), "DOWNLOADING");
+    }
+
+
+    @Test
+    @DisplayName("받지 않는 형식과 상한을 넘은 파일은 본문을 옮기지 않고 거절하며 임시 파일을 지운다")
+    void refusesUnsupportedAndLargeFiles() throws Exception {
+        openBrowser();
+        files.receiveUnread("설치.exe", 10);
+        assertRefused(save(null), "UNSUPPORTED_TYPE");
+        files.receiveUnread("큰 문서.pdf", 26L * 1024 * 1024);
+        assertRefused(save(null), "TOO_LARGE");
+        files.receive("가짜.pdf", "<html>오류</html>".getBytes(StandardCharsets.UTF_8));
+        assertRefused(save(null), "UNSUPPORTED_TYPE");
+        assertThat(files.names()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("용량이 찼거나 읽기에 실패하면 저장했다고 하지 않고, 다시 부를 수 있게 임시 파일을 남긴다")
+    void keepsFileForRetry() throws Exception {
+        openBrowser();
+        files.receive("명세서.pdf", PDF);
+        jdbc.update(
+            "INSERT INTO chat_artifact (conversation_id, path, byte_size, created_at, vault_user_id, vault_fingerprint, auto_vault_attempts) VALUES (?, ?, ?, ?, ?, ?, 0)",
+            conversation.id(), "filler.bin", 5L * 1024 * 1024 * 1024, Timestamp.from(Instant.now()), dad.id(), UUID.randomUUID().toString().replace("-", ""));
+        JsonNode full = save(null);
+        assertThat(isError(full)).isTrue();
+        assertThat(text(full)).contains("QUOTA_FULL", "사용자에게 저장했다고 말하지 않는다");
+        jdbc.update("DELETE FROM chat_artifact WHERE path = 'filler.bin'");
+        files.breakReads();
+        assertRefused(save(null), "UNAVAILABLE");
+        assertThat(files.names()).containsExactly("명세서.pdf");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 비서의 브라우저 사용을 끄면 받은 파일도 저장하지 않는다")
+    void refusesWhenBrowserIsOff() throws Exception {
+        openBrowser();
+        files.receive("명세서.pdf", PDF);
+        control.setUser(users.findById(dad.id()).orElseThrow(), false);
+
+        JsonNode result = save(null);
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("user_off");
+        assertThat(vault.list(dad.id())).isEmpty();
+    }
+
+
+    private void assertRefused(JsonNode result, String reason) {
+        assertThat(isError(result)).as(reason).isTrue();
+        assertThat(text(result)).contains(reason, "사용자에게 저장했다고 말하지 않는다");
+        assertThat(vault.list(dad.id())).isEmpty();
+        assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).isEmpty();
+    }
+
+
+    private void openBrowser() throws Exception {
+        JsonNode opened = call("browser_page_open", json.createObjectNode().put("url", "https://example.com/"));
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+    }
+
+
+    private JsonNode save(String title) throws Exception {
+        ObjectNode arguments = json.createObjectNode();
+        if (title != null) {
+            arguments.put("title", title);
+        }
+        return call("browser_file_save", arguments);
+    }
+
+
+    private JsonNode call(String tool, ObjectNode arguments) throws Exception {
+        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
+        request.putObject("params").put("name", tool).set("arguments", arguments);
+        HttpResponse<String> response = client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(McpCallSigner.withContext(request.toString(), token, root)))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+
+    private static boolean isError(JsonNode result) {
+        return result.path("result").path("isError").asBoolean();
+    }
+
+
+    private static String text(JsonNode result) {
+        return result.path("result").path("content").path(0).path("text").asString();
+    }
+}

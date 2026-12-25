@@ -235,6 +235,14 @@ public class IntegrationTestDoubles {
     }
 
 
+    /** 브라우저가 받은 파일의 대역이다. */
+    @Bean
+    @Primary
+    FakeBrowserFiles fakeBrowserFiles() {
+        return new FakeBrowserFiles();
+    }
+
+
     /** 메모리의 탭 창구의 읽기 답으로 화면을 읽는 브라우저 서비스의 로그인 동작이다. */
     @Bean
     @Primary

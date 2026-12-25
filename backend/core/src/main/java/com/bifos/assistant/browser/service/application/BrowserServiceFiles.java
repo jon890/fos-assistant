@@ -1,0 +1,81 @@
+package com.bifos.assistant.browser.service.application;
+
+import com.bifos.assistant.browser.domain.BrowserFileLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.service.application.dto.ServiceReply;
+import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 서명한 브라우저 서비스의 파일 응답을 검사하고 조각을 한 파일로 모은다. 응답 하나의 상한이 파일보다 작아 나눠 읽는다. */
+@Component
+@RequiredArgsConstructor
+public class BrowserServiceFiles implements BrowserFileLink {
+
+    /** 서비스가 받는 중인 파일을 기다리는 시간보다 길어야 한다. */
+    private static final Duration LATEST_DEADLINE = Duration.ofSeconds(12);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final BrowserServiceClient client;
+
+
+    @Override
+    public Latest latest(Target target) {
+        JsonNode result = call(target, ServiceOperation.FILE_LATEST, LATEST_DEADLINE, Map.of());
+        JsonNode file = result.path("file");
+        JsonNode remaining = result.path("remaining");
+        require(result.path("downloading").isBoolean() && remaining.isIntegralNumber() && remaining.canConvertToInt() && remaining.asInt() >= 0);
+        if (file.isNull()) {
+            return new Latest(Optional.empty(), result.path("downloading").asBoolean(), remaining.asInt());
+        }
+        String id = file.path("id").asString("");
+        String name = file.path("name").asString("");
+        require(!id.isEmpty() && !name.isBlank() && file.path("size").isIntegralNumber() && file.path("size").asLong() > 0);
+        return new Latest(Optional.of(new ReceivedFile(id, name, file.path("size").asLong())), result.path("downloading").asBoolean(), remaining.asInt());
+    }
+
+
+    @Override
+    public byte[] read(Target target, ReceivedFile file) {
+        byte[] whole = new byte[Math.toIntExact(file.size())];
+        int offset = 0;
+        while (offset < whole.length) {
+            JsonNode part = call(target, ServiceOperation.FILE_READ, BrowserServiceScreens.DEADLINE, Map.of("id", file.id(), "offset", offset));
+            byte[] bytes = Base64.getDecoder().decode(part.path("dataBase64").asString(""));
+            // 읽는 사이 파일이 바뀌었으면 섞인 파일을 만들지 않는다
+            require(part.path("size").asLong(-1) == file.size() && bytes.length > 0 && bytes.length <= whole.length - offset);
+            System.arraycopy(bytes, 0, whole, offset, bytes.length);
+            offset += bytes.length;
+        }
+        return whole;
+    }
+
+
+    @Override
+    public void remove(Target target, ReceivedFile file) {
+        call(target, ServiceOperation.FILE_REMOVE, BrowserServiceScreens.DEADLINE, Map.of("id", file.id()));
+    }
+
+
+    private JsonNode call(Target target, ServiceOperation operation, Duration deadline, Map<String, Object> body) {
+        ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), deadline, true, BrowserScreenLink.TOOL, JSON.writeValueAsBytes(body));
+        if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
+            return ok.result();
+        }
+        throw new IllegalStateException("browser file request failed");
+    }
+
+
+    private static void require(boolean valid) {
+        if (!valid) {
+            throw new IllegalStateException("invalid browser file reply");
+        }
+    }
+}
