@@ -72,6 +72,8 @@ class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
     @DisplayName("상황을 살펴 달라거나 알아서 해 달라는 넓은 부탁이면 남은 예산과 여행지를 맡기는 글과 검색에 쓰지 않고, 보내기 직전에 값의 출처를 보게 한다")
     void broadRequestDoesNotUseReadFacts() {
         assertThat(instructions(InstructionScope.CONVERSATION)).contains(
+            "거기서 배송비를 빼거나 어림해 만든 금액",
+            "「얼마 이하」 같은 가격 조건은 사용자가 금액을 말했을 때만 검색어와 맡기는 글에 쓴다",
             "내 상황도 살펴 달라거나 알아서 해 달라는 넓은 부탁은 그 값을 쓰라는 말이 아니다",
             "남은 예산을 상한이나 우선 조건, 참고로 바꿔 적은 것", "여행지로 배송되는지도 검색하지 않는다",
             "검색하거나 맡기기 직전에", "스스로 읽어서 안 값이면 지운다");
