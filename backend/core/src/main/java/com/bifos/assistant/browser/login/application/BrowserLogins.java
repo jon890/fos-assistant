@@ -597,7 +597,7 @@ public class BrowserLogins {
             if (hold && credentials) {
                 // 앞서 쥔 후보가 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
                 cards.holdFor(entry, filledSite, filledHost);
-                values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
+                values.get("username").ifPresent(value -> entry.useUsername(value, filledSite, values.get("password").isEmpty()));
                 values.get("password").ifPresent(entry::usePassword);
             }
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;

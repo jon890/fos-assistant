@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.util.Collection;
@@ -97,12 +98,17 @@ final class ProviderStage {
         }
 
 
-        /** 이 사이트의 화면에서 받은 값의 사본을 둔다. 받지 않은 칸은 같은 사이트에서 앞서 받은 값을 잇는다. */
+        /**
+         * 이 사이트의 화면에서 받은 값의 사본을 둔다. 받지 않은 칸은 같은 사이트에서 앞서 받은 값을 쓴다. 다른 아이디만 받았으면 앞 비밀번호는 그 아이디의 것이
+         * 아니므로 지운다. 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다.
+         */
         void receive(String receivedHost, byte[] username, byte[] password, boolean newPassword) {
             LoginCredentials previous = values;
             byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
-            byte[] secret = password != null ? password.clone() : previous == null ? new byte[0] : previous.password().clone();
+            boolean otherName = previous == null || !Arrays.equals(previous.username(), name);
+            byte[] secret = password != null ? password.clone() : otherName ? new byte[0] : previous.password().clone();
             wipe();
+            savedUsed = false;
             host = receivedHost;
             values = new LoginCredentials(name, secret);
             saveable = !newPassword && name.length > 0 && secret.length > 0;

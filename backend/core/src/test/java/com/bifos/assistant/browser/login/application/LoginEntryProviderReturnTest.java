@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -14,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -79,6 +81,46 @@ class LoginEntryProviderReturnTest {
         assertThat(new String(entry.password, StandardCharsets.UTF_8)).isEqualTo("site-secret");
         assertThat(new String(entry.provider.row("momo-id.net").values.password(), StandardCharsets.UTF_8)).isEqualTo("provider-secret");
         assertThat(entry.submits).isGreaterThan(entry.provider.accountSubmits);
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 없이 다른 아이디만 새로 내면 첫 카드에서 받아 쥔 비밀번호를 지우고, 앞서 넣은 저장값이 확인됐다고 보지 않는다")
+    void otherUsernameAloneDropsFormerAccount() {
+        entry.site = "example.com";
+        entry.hold(credentials("first-user", "first-secret"), "example.com");
+        entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
+        entry.savedValuesSite = "example.com";
+
+        entry.useUsername("other-user".getBytes(StandardCharsets.UTF_8), "example.com", true);
+        entry.useHeld("example.com");
+
+        assertThat(new String(entry.username, StandardCharsets.UTF_8)).isEqualTo("other-user");
+        assertThat(entry.password).isNull();
+        assertThat(entry.savedValuesSite).isNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 아이디만 다시 내면 쥔 비밀번호와 저장값 표시를 그대로 두고, 다른 사이트에 낸 아이디는 그 사이트 밖의 저장값 표시를 지우지 않는다")
+    void sameUsernameAloneKeepsFormerValues() {
+        entry.site = "example.com";
+        entry.hold(credentials("first-user", "first-secret"), "example.com");
+        entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
+        entry.savedValuesSite = "example.com";
+
+        entry.useUsername("first-user".getBytes(StandardCharsets.UTF_8), "example.com", true);
+
+        assertThat(entry.holds("example.com", "password")).isTrue();
+        assertThat(entry.savedValuesSite).isEqualTo("example.com");
+
+        entry.useUsername("other-user".getBytes(StandardCharsets.UTF_8), "momo-id.net", true);
+        assertThat(entry.savedValuesSite).isEqualTo("example.com");
+    }
+
+
+    private static LoginValues credentials(String username, String password) {
+        return new LoginValues(Map.of("username", username.getBytes(StandardCharsets.UTF_8), "password", password.getBytes(StandardCharsets.UTF_8)));
     }
 
 

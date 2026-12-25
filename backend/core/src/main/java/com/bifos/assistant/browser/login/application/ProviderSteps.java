@@ -604,7 +604,8 @@ public class ProviderSteps {
             stage.found = null;
             return true;
         }
-        // 새로 연 계정 창에는 아직 낸 값이 없다
+        // 새로 연 계정 창에는 아직 낸 값이 없다. 앞 화면에 냈다는 것은 흐름의 기록으로 남긴다
+        entry.keepSubmitted();
         entry.following = false;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
         stage.fresh = driver.reopen(entry.browserKey, stage.account);
@@ -626,6 +627,7 @@ public class ProviderSteps {
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 둔다. 그 팝업의 일반 로그인이고 방식은 기록하지 않는다. */
     private void sameSite(LoginEntry entry, LoginTab popup) {
         ProviderStage stage = entry.provider;
+        entry.keepSubmitted();
         entry.following = false;
         stage.account = popup;
         stage.accountSite = entry.site;

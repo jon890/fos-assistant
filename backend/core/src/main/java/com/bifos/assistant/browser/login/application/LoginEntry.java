@@ -893,6 +893,30 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 카드로 받아 그 사이트에 낸 아이디로 저장 후보를 바꾼다. 비밀번호 없이 다른 아이디만 냈으면 앞 아이디와 함께 받은 비밀번호, 쥔 값, 저장값 확인 표시를 지운다.
+     * 휴대폰 승인처럼 비밀번호를 내지 않고 끝나면 새 아이디가 앞 계정의 비밀번호와 한 쌍으로 저장되기 때문이다.
+     *
+     * @param alone 비밀번호 없이 아이디만 냈는가
+     */
+    void useUsername(byte[] value, String site, boolean alone) {
+        if (alone && !Arrays.equals(username, value)) {
+            if (password != null) {
+                Arrays.fill(password, (byte)0);
+            }
+            password = null;
+            passwordFromHeld = false;
+        }
+        if (alone && heldUsername != null && !Arrays.equals(heldUsername, value)) {
+            dropHeld();
+        }
+        if (alone && site.equals(savedValuesSite) && !Arrays.equals(savedUsername, value)) {
+            savedValuesSite = null;
+        }
+        username = replace(username, value);
+    }
+
+
     /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
     static byte[] replace(byte[] old, byte[] value) {
         if (old != null) {
@@ -1065,7 +1089,7 @@ final class LoginEntry {
         }
         keptByScreen = null;
         provider.returned = returned;
-        submittedBeforeReturn = submittedInFlow();
+        keepSubmitted();
         progress = fresh;
         newPassword = false;
         if (!again) {
@@ -1104,7 +1128,13 @@ final class LoginEntry {
     }
 
 
-    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 복귀 전의 제출도 센다. 유지 켜기와 유지 질문 누르기가 본다. */
+    /** 진행 기록을 새로 잡기 전에, 앞 화면에 냈으면 이 흐름에서 냈다는 것을 남긴다. */
+    void keepSubmitted() {
+        submittedBeforeReturn = submittedInFlow();
+    }
+
+
+    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 화면이 돌아오거나 옮겨 가기 전의 제출도 센다. 유지 켜기와 유지 질문 누르기, 한 번 쓰는 값의 경계가 본다. */
     boolean submittedInFlow() {
         return submittedBeforeReturn || progress.submitted().isPresent();
     }
