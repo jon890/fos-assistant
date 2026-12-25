@@ -271,6 +271,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1done'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1method'
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1reopen'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1retry'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:

@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
@@ -55,6 +56,7 @@ public class LoginCards {
     private final SavedLogins savedLogins;
     private final LoginValueSaving saving;
     private final Clock clock;
+    private final LoginCardBlocks blocks;
     /**
      * "판단 전" 인 넘기기와 그 사이트다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드). 받은 값의 10분과 따로 첫 제출, 원격 화면 열기, 카드 닫힘에서 빠지고,
      * 재시작에서만 없어진다. 재시작 뒤의 줄은 지금처럼 판단한다.
@@ -92,6 +94,26 @@ public class LoginCards {
     void markUnjudged(UUID key, BrowserKey browserKey, String site) {
         answers(key);
         unjudged.put(key, new Unjudged(browserKey, site));
+    }
+
+
+    /** 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았다. 진행 기록에 남기고, 카드가 있으면 카드 줄에도 바로 적는다. */
+    void siteBlocked(LoginEntry entry) {
+        // 표시를 먼저 남긴다. 그사이 카드가 이 기록을 이어받으면 adopt 가 표시를 보고 적는다
+        entry.siteBlocked.set(true);
+        if (entry.card != null) {
+            siteBlocked(entry.card, entry.userId, entry.site);
+        }
+    }
+
+
+    /** 카드 줄에 막힘을 적는다. 적지 못해도 로그인은 계속하고, 만료로 닫을 때 진행 기록의 표시를 다시 본다. */
+    void siteBlocked(UUID card, Long userId, String site) {
+        try {
+            blocks.blocked(card, userId, site);
+        } catch (RuntimeException ex) {
+            log.warn("login card block record failed handoffId={} kind={}", card, ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -542,6 +564,7 @@ public class LoginCards {
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
         entry.step = LoginStep.DONE;
         entry.finished = true;
+        entry.doneScreen = entry.shown.digest();
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
