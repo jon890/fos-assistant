@@ -557,6 +557,17 @@ public class McpToolService {
     }
 
 
+    /**
+     * 잘못이 아니라 기다리거나 사람이 답하면 풀리는 상태의 결과다. {@link #jsonFailure} 와 같은 칸을 주되 {@code isError} 가 아니다. Hermes 는 같은 서버의 {@code isError}
+     * 결과가 이어지면 그 서버의 도구를 모두 잠시 막으므로, 기다리며 다시 읽는 호출이 다른 도구를 막지 않게 한다(hermes/docs/contract/tool-hooks.md 의 「MCP 서버 일시 정지」).
+     */
+    public static Map<String, Object> waiting(Map<String, ?> fields, ToolFailureText next) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("next", next.endLine());
+        return success(JSON.writeValueAsString(body));
+    }
+
+
     /** @param external 외부 서비스에서 온 글이 들어 있어 {@code <external-data>} 로 감싸야 하는가 */
     public static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next, boolean external) {
         Map<String, Object> body = new LinkedHashMap<>(fields);
