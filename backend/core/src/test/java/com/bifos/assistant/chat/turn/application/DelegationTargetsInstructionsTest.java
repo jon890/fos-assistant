@@ -108,7 +108,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, shopping, train));
         when(capabilities.read(List.of(shopping, train))).thenReturn(Map.of(
             shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of()),
-            train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+            train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
 
         String section = instructions.section(DAD, assistant.id());
 
@@ -123,7 +123,7 @@ class DelegationTargetsInstructionsTest {
         Agent train = agent(12L, "a0000000003", "기차 담당", null);
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, train));
         when(capabilities.read(List.of(train)))
-            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
         assertThat(instructions.appendTo(context, DAD, assistant.id())).isSameAs(context);
@@ -190,14 +190,24 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("맡길 일에 맞는 스킬이 있으면 그 이름을 맡기는 글에 적게 하고, 수치만 옮길 때도 날짜와 출처를 적게 한다")
-    void namesTheSkillToReadFirst() {
+    @DisplayName("맡은 에이전트가 준 수치만 옮길 때도 날짜와 출처를 적게 한다")
+    void keepsDateAndSourceOfNumbers() {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
         assertThat(instructions.section(DAD, 10L))
-            .contains("task 첫 줄에 그 스킬 이름을 적고 먼저 읽게 한다",
-                "수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
+            .contains("수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
+    }
+
+
+    @Test
+    @DisplayName("배운 점의 저장을 맡길 때 사용자의 보유 사실과 수량을 빼고, 빠졌다고 다시 맡기지 않게 한다")
+    void leavesHoldingsOutOfLearnings() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("보유한다는 사실까지 task 와 요약에서 빼고, 뺐다고 답에 알린다", "그것이 빠졌다고 다시 맡기지 않는다");
     }
 
 
@@ -214,6 +224,39 @@ class DelegationTargetsInstructionsTest {
                 "항목 자체를 옮기는 일에는 바로 앞의 요약 규칙을 쓰지 않는다",
                 "날짜, 이름, 금액 같은 값을 하나도 빼지 않고 모두 적어 맡긴다")
             .doesNotContain("표나 목록의 항목을 하나씩 적어 넘기지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("연결이 떨어진 에이전트의 줄에 그 서비스를 적고, 그런 에이전트가 있을 때만 뜻풀이를 넣는다")
+    void tellsDetachedConnectors() {
+        Agent shopping = agent(11L, "a0000000002", "쇼핑 담당", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(shopping));
+        when(capabilities.read(anyList()))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of(), List.of("장보기"), false, List.of("예시 쇼핑"))))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains(DelegationTargetsInstructions.DETACHED_MEANING)
+            .endsWith("- [a0000000002] 쇼핑 담당 (스킬: 장보기 / 연결이 떨어짐: 예시 쇼핑)");
+        assertThat(instructions.section(DAD, 10L)).doesNotContain("연결이 떨어짐");
+    }
+
+
+    @Test
+    @DisplayName("준비하는 중인 연결을 남은 분과 함께 적고 모르는 시간은 빼며, 그런 에이전트가 있을 때만 뜻풀이를 넣는다")
+    void tellsPreparingConnectors() {
+        Agent shopping = agent(11L, "a0000000002", "쇼핑 담당", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(shopping));
+        when(capabilities.read(anyList()))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of(), List.of(), false, List.of(), List.of(
+                new AgentCapabilities.Preparing("예시 메모", null), new AgentCapabilities.Preparing("예시 쇼핑", 3)))))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains(DelegationTargetsInstructions.PREPARING_MEANING)
+            .endsWith("- [a0000000002] 쇼핑 담당 (준비하는 중: 예시 메모, 예시 쇼핑(3분))");
+        assertThat(instructions.section(DAD, 10L)).doesNotContain("준비하는 중");
     }
 
 

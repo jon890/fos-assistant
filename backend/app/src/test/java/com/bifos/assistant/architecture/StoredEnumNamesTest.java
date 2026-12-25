@@ -73,24 +73,14 @@ class StoredEnumNamesTest {
                 "MODEL_TURN_END",
                 "LOGIN_KEPT",
                 "INSTRUCTIONS_SENT")),
-        Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED")),
+        Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED", "WATCH")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),
         Map.entry(
             CheckInvalidReason.class,
             List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME")),
         Map.entry(FindingKind.class, List.of("NEW", "REFERENCE")),
-        Map.entry(
-            FindingReason.class,
-            List.of(
-                "NO_SOURCE",
-                "NOT_CHECKED_NOW",
-                "CLOSED",
-                "STALE",
-                "FRESHNESS_UNKNOWN",
-                "INCOMPLETE",
-                "REPEATED",
-                "NOT_IN_EVENT")),
+        Map.entry(FindingReason.class, List.of("NO_SOURCE", "NOT_IN_EVENT")),
         Map.entry(
             FeedbackEventType.class,
             List.of(

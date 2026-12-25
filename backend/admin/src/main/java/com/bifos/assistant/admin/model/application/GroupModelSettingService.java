@@ -4,6 +4,7 @@ import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
 import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSource;
@@ -91,6 +92,7 @@ public class GroupModelSettingService {
         return new GroupModelTiers(
             views(setting.tiers()),
             setting.defaultTier(),
+            setting.defaultCategory(),
             setting.sharedName(),
             nameSource(setting.tiers()),
             known.isPresent(),
@@ -99,17 +101,18 @@ public class GroupModelSettingService {
 
 
     /**
-     * 공용 칸 다섯, 그룹 기본 칸, 공용 이름, 개인 구독 범주를 한 번에 저장한다. 바깥에 묻는 일은 설정을 잠그기 전에 끝낸다.
+     * 공용 칸 다섯, 그룹 기본 범주와 칸, 공용 이름, 개인 구독 범주를 한 번에 저장한다. 바깥에 묻는 일은 설정을 잠그기 전에 끝낸다.
      *
+     * @param groupDefault 그룹 기본 범주와 칸. null 이거나 칸이 비었으면 그룹 기본을 비운다
      * @param sharedName null 이면 그대로 둔다. 빈 글이면 이름을 지운다
      * @param personal null 이면 모든 범주를 그대로 둔다. 담은 범주만 바꾼다
      * @throws ApiException {@code FORBIDDEN}. 관리자가 아닐 때. {@code VALIDATION_FAILED}. 칸이나 이름이 맞지 않거나, 선언에
-     * 없는 모델이거나, 켤 수 없는 범주를 켤 때. 공용 칸의 예외는 {@link ModelTierService#saveGroup} 과 같다
+     * 없는 모델이거나, 켤 수 없는 범주를 켜거나, 꺼진 범주나 빈 칸을 그룹 기본으로 고를 때. 공용 칸의 예외는 {@link ModelTierService#saveGroup} 과 같다
      */
     public void save(
         CurrentUser user,
         List<ModelTierOptions.Tier> tiers,
-        ModelTier defaultTier,
+        CategoryChoice groupDefault,
         String sharedName,
         Map<String, PersonalCategoryInput> personal) {
         requireAdmin(user);
@@ -124,7 +127,7 @@ public class GroupModelSettingService {
             validated(id, input, stored.personal().get(id), declared.get(id));
         });
         settings.update(user.groupId(), current -> {
-            ModelSetting next = current.withTiers(shared, defaultTier);
+            ModelSetting next = current.withTiers(shared, current.defaultTier());
             if (sharedName != null) {
                 next = next.withSharedName(name);
             }
@@ -133,7 +136,7 @@ public class GroupModelSettingService {
                 // 앞의 검사와 잠금 사이에 다른 저장이 이름을 추가하거나 지웠을 수 있어, 잠그고 읽은 값으로 다시 정한다
                 next = next.withPersonal(id, validated(id, change.getValue(), current.personal().get(id), declared.get(id)));
             }
-            return next;
+            return next.withGroupDefault(validatedDefault(current, next, groupDefault));
         });
         if (!changes.isEmpty()) {
             publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
@@ -165,6 +168,27 @@ public class GroupModelSettingService {
                 categoryId, keptOrNull(new ModelSetting.PersonalCategory(stored.enabled(), stored.tiers(), names)));
         });
         publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
+    }
+
+
+    /**
+     * 저장할 그룹 기본이다. 새로 고른 쌍은 이번 저장을 마친 설정에서 켜진 범주의 채운 칸이어야 한다. 저장된 쌍을 그대로 보내면 받는다.
+     * 그래야 관리자가 그룹 기본으로 고른 범주를 끌 수 있다. 끈 동안은 {@link ModelSetting#groupDefault()} 가 공용 범주로 돌린다.
+     */
+    private static CategoryChoice validatedDefault(ModelSetting current, ModelSetting next, CategoryChoice requested) {
+        ModelTier tier = requested == null ? null : requested.tier();
+        String category = requested == null ? null : blankToNull(requested.category());
+        if (tier == null) {
+            if (category != null) {
+                throw invalid("a group default category needs a tier");
+            }
+            return new CategoryChoice(null, null);
+        }
+        CategoryChoice choice = new CategoryChoice(category, tier);
+        if (!choice.equals(new CategoryChoice(current.defaultCategory(), current.defaultTier())) && !next.selectable(choice)) {
+            throw invalid("the group default must be a filled tier of an enabled category");
+        }
+        return choice;
     }
 
 

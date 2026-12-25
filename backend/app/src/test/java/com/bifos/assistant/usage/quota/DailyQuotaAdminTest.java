@@ -149,6 +149,22 @@ class DailyQuotaAdminTest {
 
 
     @Test
+    @DisplayName("답이 막 끝나 모델 왕복을 기다리는 실행은 금액이 비어도 미확인으로 세지 않고, 받은 금액은 합에 더한다")
+    void doesNotCountAwaitingRunsAsUnpriced() {
+        AgentExecution empty = finished(member, QuotaScope.SHARED, NOON, null);
+        AgentExecution partial = finished(member, QuotaScope.SHARED, NOON, 700L);
+        jdbc.update("UPDATE agent_execution SET cost_basis = 'AWAITING_CALLS' WHERE id IN (?, ?)", empty.id(), partial.id());
+        AgentExecution unknown = finished(member, QuotaScope.SHARED, NOON, null);
+        jdbc.update("UPDATE agent_execution SET cost_basis = 'NO_USAGE' WHERE id = ?", unknown.id());
+
+        DailyQuota quota = quotaOf(member);
+
+        assertThat(quota.usedMicros()).isEqualTo(700L);
+        assertThat(quota.unpricedCount()).as("사용량을 끝내 받지 못한 실행만 센다").isEqualTo(1);
+    }
+
+
+    @Test
     @DisplayName("관리자는 사람 목록에서 오늘 금액과 한도를 보고, 아직 들어온 적이 없는 사람은 비어 있다")
     void adminReadsQuotaInPeople() throws Exception {
         finished(member, QuotaScope.SHARED, NOON, 1_500_000L);

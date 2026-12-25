@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
@@ -208,8 +209,9 @@ class GroupModelSettingServiceTest {
         store.setting(ModelSetting.empty()
             .withSharedName("OpenAI")
             .withPersonal(CLAUDE, new ModelSetting.PersonalCategory(true, stops("haiku", "low"))));
+        store.tiers(new ModelSetting.Stop(ModelTier.INSTANT, "openai-codex", "fast", "low"));
 
-        service.save(ADMIN, shared(), ModelTier.INSTANT, null, null);
+        service.save(ADMIN, shared(), new CategoryChoice(null, ModelTier.INSTANT), null, null);
 
         assertThat(store.current().sharedName()).isEqualTo("OpenAI");
         assertThat(store.current().personal()).containsKey(CLAUDE);
@@ -397,10 +399,12 @@ class GroupModelSettingServiceTest {
     @DisplayName("이름 하나를 추가하거나 지우는 사이 다른 관리자가 저장한 단계표와 이름은 옛 값으로 돌아가지 않는다")
     void keepsSettingsSavedWhileChangingOneName() {
         answer.list = List.of(catalogDeclaration());
+        store.tiers(new ModelSetting.Stop(ModelTier.INSTANT, "openai-codex", "fast", "low"));
         saveClaude("claude-sonnet-5-6", "low");
         store.beforeNextUpdate(() -> {
             add("claude-opus-9-9");
-            service.save(ADMIN, shared(), ModelTier.INSTANT, "공용", Map.of(CLAUDE, claude(true, "claude-sonnet-5-6", "high")));
+            service.save(ADMIN, shared(), new CategoryChoice(null, ModelTier.INSTANT), "공용",
+                Map.of(CLAUDE, claude(true, "claude-sonnet-5-6", "high")));
         });
 
         add("claude-opus-5-5");
@@ -455,6 +459,53 @@ class GroupModelSettingServiceTest {
 
         assertThat(store.current().personal().get(CLAUDE).enabled()).isFalse();
         assertThat(addedNames()).containsExactly("claude-opus-5-5");
+    }
+
+
+    @Test
+    @DisplayName("켜진 범주의 채운 단계는 그룹 기본으로 저장되고 다시 읽으면 범주와 단계가 한 쌍으로 나온다")
+    void savesGroupDefaultWithCategory() {
+        answer.list = List.of(declaration(true));
+
+        service.save(ADMIN, shared(), new CategoryChoice(CLAUDE, ModelTier.INSTANT), null, Map.of(CLAUDE, claude(true, "haiku", "low")));
+
+        assertThat(service.read(ADMIN).groupDefaultCategory()).isEqualTo(CLAUDE);
+        assertThat(service.read(ADMIN).groupDefaultTier()).isEqualTo(ModelTier.INSTANT);
+        assertThat(store.current().groupDefault()).isEqualTo(new CategoryChoice(CLAUDE, ModelTier.INSTANT));
+    }
+
+
+    @Test
+    @DisplayName("꺼진 범주나 모르는 범주, 비워 둔 단계, 단계 없는 범주는 그룹 기본으로 새로 고를 수 없다")
+    void rejectsUnselectableGroupDefault() {
+        answer.list = List.of(declaration(true));
+        Map<String, PersonalCategoryInput> off = Map.of(CLAUDE, claude(false, "haiku", "low"));
+        Map<String, PersonalCategoryInput> on = Map.of(CLAUDE, claude(true, "haiku", "low"));
+
+        assertCode(() -> service.save(ADMIN, shared(), new CategoryChoice(CLAUDE, ModelTier.INSTANT), null, off), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.save(ADMIN, shared(), new CategoryChoice("unknown", ModelTier.INSTANT), null, on), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.save(ADMIN, shared(), new CategoryChoice(CLAUDE, ModelTier.PRO), null, on), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.save(ADMIN, shared(), new CategoryChoice(null, ModelTier.PRO), null, on), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.save(ADMIN, shared(), new CategoryChoice(CLAUDE, null), null, on), ErrorCode.VALIDATION_FAILED);
+        assertThat(store.current().defaultTier()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("그룹 기본으로 고른 범주를 끄는 저장은 받고 저장된 값은 남으며, 끈 동안은 공용 범주가 기본이고 다시 켜면 돌아온다")
+    void turningOffDefaultCategoryFallsBackToShared() {
+        answer.list = List.of(declaration(true));
+        CategoryChoice chosen = new CategoryChoice(CLAUDE, ModelTier.INSTANT);
+        service.save(ADMIN, shared(), chosen, null, Map.of(CLAUDE, claude(true, "haiku", "low")));
+
+        service.save(ADMIN, shared(), chosen, null, Map.of(CLAUDE, claude(false, "haiku", "low")));
+
+        assertThat(service.read(ADMIN).groupDefaultCategory()).isEqualTo(CLAUDE);
+        assertThat(store.current().groupDefault()).isEqualTo(new CategoryChoice(null, ModelTier.INSTANT));
+
+        service.save(ADMIN, shared(), chosen, null, Map.of(CLAUDE, claude(true, "haiku", "low")));
+
+        assertThat(store.current().groupDefault()).isEqualTo(chosen);
     }
 
 

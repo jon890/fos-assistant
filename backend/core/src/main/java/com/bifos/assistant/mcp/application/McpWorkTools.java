@@ -9,6 +9,7 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
@@ -71,6 +72,7 @@ public class McpWorkTools {
         + "무엇을 기다리고 사용자가 일 카드에서 무엇을 하면 이어지는지 알린다. 끝나면 결과가 이 대화에 따로 온다.";
     private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 사용자가 할 일은 없어요";
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
+    private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
     static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다. "
@@ -279,18 +281,30 @@ public class McpWorkTools {
         }
         boolean succeeded = lines.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
         if (waited.ended()) {
-            if (lines.stream().anyMatch(line -> line.status() == SubtaskStatus.FAILED)) {
-                return Optional.of(waited.delivered() ? McpToolService.FAILED_NEXT : LATER_NOTE);
+            List<WorkLine> failed = lines.stream().filter(line -> line.status() == SubtaskStatus.FAILED).toList();
+            if (!failed.isEmpty()) {
+                return Optional.of(waited.delivered() ? failedNext(failed) : LATER_NOTE);
             }
             if (!succeeded) {
                 return Optional.of(NO_RESULT_NOTE);
             }
-            return waited.delivered() ? Optional.empty() : Optional.of(LATER_NOTE);
+            // 담당이 보고 없이 글로만 멈추면 끝남으로 온다
+            return Optional.of(waited.delivered() ? WorkResultSource.STOPPED_NOTE.strip() : LATER_NOTE);
         }
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
             return Optional.of(ASKED_NOTE);
         }
         return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : DELEGATE_RUNNING_NOTE);
+    }
+
+
+    /** 사용자가 결제를 닫은 구매에는 다시 맡기라는 안내를 주지 않는다. */
+    private static String failedNext(List<WorkLine> failed) {
+        if (failed.stream().allMatch(WorkLine::paymentClosed)) {
+            return CLOSED_PAYMENT_NEXT;
+        }
+        String next = WorkResultSource.STOPPED_NOTE + "그 밖에는 " + McpToolService.FAILED_NEXT;
+        return failed.stream().anyMatch(WorkLine::paymentClosed) ? CLOSED_PAYMENT_NEXT + " 나머지 실패는 " + next : next;
     }
 
 
@@ -512,7 +526,7 @@ public class McpWorkTools {
             + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
             + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
             + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 사용자가 이 대화에서 답하면 agent_ask_answer 로 넘긴다. "
-            + "그 밖에 맡긴 일의 결과 글이 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다. "
+            + "그 밖에 맡긴 일의 결과 글이 사용자에게 물을 것으로 끝나면 이미 정한 답이 없을 때 그 질문을 선택 카드로 묻고, 답을 받으면 그 답과 멈춘 까닭을 붙여 같은 에이전트에게 이어서 맡긴다. "
             + "끝난 일의 하위 작업을 다시 맡겨 달라고 하면(예: 실행하지 못한 승인이 있던 하위 작업) 같은 에이전트에게 그 하위 작업 하나를 새 일로 맡긴다. 그 일이 아직 열려 있으면 이 도구가 아니라 agent_delegate_steps 의 replaces 로 다시 한다. 바로 답해야 하는 동안 맡긴 일을 계속 진행하게 하려면 wait 를 false 로 준다. 번호만 바로 돌아온다. "
             + "title 에는 맡긴 일 카드에 보일 짧은 작업 이름(예: 구매를 맡길 때 「두유 주문」, "
             + ExecutionProgress.TITLE_LIMIT + "자까지)을 줄 수 있다. "
@@ -524,7 +538,7 @@ public class McpWorkTools {
                 + "맡긴 뒤 남은 일을 계속하고, 할 일이 끝나면 맡긴 일을 알리고 답을 마친다. 맡긴 일이 끝나면 그 결과가 이 대화의 다음 차례에 자동으로 전달된다.";
         }
         return "다른 에이전트에게 일을 맡긴다. 대화에서는 최대 " + waitSeconds + "초까지 결과를 기다려 output 으로 함께 돌려주므로, 결과가 오면 그것으로 답한다. "
-            + "status 가 끝나지 않은 상태면 note 를 따른다. " + target
+            + "note 가 있으면 따른다. " + target
             + "맡긴 일이 그때까지 끝나지 않으면 그 결과는 이 대화의 다음 차례에 자동으로 전달된다.";
     }
 
@@ -547,6 +561,6 @@ public class McpWorkTools {
             + (waitSeconds <= 0
                 ? "끝날 때까지 기다리지 않고 번호를 바로 돌려받는다. 결과는 일 전체가 끝나면 이 대화의 다음 차례에 하나로 전달된다."
                 : "대화에서는 최대 " + waitSeconds + "초까지 일 전체의 결과를 기다려 subtasks 의 output 으로 함께 돌려준다. "
-                    + "그때까지 끝나지 않으면 note 를 따르고, 결과는 일 전체가 끝난 뒤 이 대화의 다음 차례에 하나로 전달된다.");
+                    + "note 가 있으면 따른다. 그때까지 끝나지 않으면 결과는 일 전체가 끝난 뒤 이 대화의 다음 차례에 하나로 전달된다.");
     }
 }

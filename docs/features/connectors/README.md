@@ -7,9 +7,10 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [타임트리와 구글 캘린더를 함께 읽고 쓰기](calendar-link/README.md) | 일부 구현 | [스펙](calendar-link/spec.md), [설계](calendar-link/design.md) |
-| [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 설계까지 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
+| [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 일부 구현 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 구현됨 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
+| [연결하기 전과 뒤에 할 수 있는 일과 비밀값 보관 설명](connection-explain/README.md) | 구현됨 | [스펙](connection-explain/spec.md), [설계](connection-explain/design.md) |
 | [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
 | [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
@@ -21,12 +22,12 @@
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
 | [투자 가설을 가상으로 실험하고 주문 제안으로 넘기기](invest-hypothesis/README.md) | 일부 구현 | [스펙](invest-hypothesis/spec.md), [설계](invest-hypothesis/design.md) |
 | [투자 자료를 찾아 온톨로지에 제안으로 남기고 새 후보 찾기](invest-study/README.md) | 일부 구현 | [스펙](invest-study/spec.md), [설계](invest-study/design.md) |
-| [송금은 승인받고 비서가 보내고, 결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 스펙만 | [스펙](money-screen-judgment/spec.md) |
+| [결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 스펙만 | [스펙](money-screen-judgment/spec.md) |
 | [네이버 블로그 플러그인](naver-blog-connector/README.md) | 종료 | [스펙](naver-blog-connector/spec.md), [설계](naver-blog-connector/design.md) |
 | [네이버 쇼핑 플러그인](naver-shopping/README.md) | 종료 | [스펙](naver-shopping/spec.md), [설계](naver-shopping/design.md) |
 | [결제 넘기기: 사람이 결제 확인을 마칠 때까지 놓치지 않고, 만료되면 다시 띄운다](payment-handoff/README.md) | 구현됨 | [스펙](payment-handoff/spec.md), [설계](payment-handoff/design.md) |
 | [플러그인 버전과 바뀐 점](plugin-version/README.md) | 구현됨 | [스펙](plugin-version/spec.md), [설계](plugin-version/design.md) |
-| [연결한 서비스를 기본 비서가 직접 쓰기](primary-connections/README.md) | 일부 구현 | [스펙](primary-connections/spec.md), [설계](primary-connections/design.md) |
+| [연결한 서비스를 기본 비서가 직접 쓰기](primary-connections/README.md) | 구현됨 | [스펙](primary-connections/spec.md), [설계](primary-connections/design.md) |
 | [살 때 가계부 예산을 함께 알려 주기](purchase-budget/README.md) | 스펙만 | [스펙](purchase-budget/spec.md) |
 | [대화로 하는 쇼핑 구매 흐름](purchase-flow/README.md) | 일부 구현 | [스펙](purchase-flow/spec.md), [설계](purchase-flow/design.md) |
 | [사이트마다 어디까지 해냈는지 기록하고 미리 알리기](purchase-site-reach/README.md) | 일부 구현 | [스펙](purchase-site-reach/spec.md), [설계](purchase-site-reach/design.md) |

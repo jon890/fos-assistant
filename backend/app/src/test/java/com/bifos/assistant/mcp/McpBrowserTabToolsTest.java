@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.LoginScreens;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -9,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -22,6 +25,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -97,6 +103,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -237,6 +244,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    LoginScreens loginScreens;
 
     @Autowired
     SessionOwnerResolver owners;
@@ -513,8 +523,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
-    @DisplayName("비서 제안과 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "WATCH, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
+    @DisplayName("비서 제안, 지켜보기, 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
     void quietRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger, String refusal) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
@@ -595,6 +605,63 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         // 도구 줄은 원래 인자와 결과를 버리고 MCP 도구가 적은 사이트 이름만 남긴다(BrowserToolSites)
         assertThat(WithheldToolContent.browser(McpBrowserTabTools.CLICK)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("글과 상품 링크가 많은 화면도 결과가 미리보기로 잘리지 않게 주소를 줄여, 요소 번호와 안내를 모두 준다")
+    void shortensLinksToKeepWholeResult() throws Exception {
+        turnOn(dad);
+        String links = IntStream.rangeClosed(1, 150).mapToObj(at -> """
+            {"ref":"e%d","kind":"link","label":"가상 머그컵 %d","href":"https://shop.example.com/products/%s/%d"}""".formatted(at, at, "%EC%BB%B5-".repeat(25), 1000 + at))
+            .collect(Collectors.joining(","));
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"%s","elements":[%s]}}}""".formatted("가".repeat(20_000), links);
+
+        String read = text(call("browser_page_read", json.createObjectNode()));
+
+        JsonNode page = json.readTree(read);
+        assertThat(json.writeValueAsString(read).length()).isLessThanOrEqualTo(48_000);
+        assertThat(page.path("elements")).hasSize(150);
+        assertThat(page.path("links_truncated").asBoolean()).isTrue();
+        assertThat(page.path("notice").asString()).isNotBlank();
+        assertThat(page.path("elements").findValues("url")).as("상한 안에서 줄 수 있는 주소").hasSizeBetween(1, 59);
+    }
+
+
+    @Test
+    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 주문 번호가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
+    void givesCleanedLinksWithoutLoggingOriginals() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"머그컵","elements":[
+            {"ref":"e1","kind":"link","label":"가상 머그컵","href":"https://shop.example.com/products/123?trackValue=raw91"},
+            {"ref":"e2","kind":"link","label":"재설정","href":"https://shop.example.com/reset?token=raw92"},
+            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93"}]}}}""";
+        Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant");
+        Level before = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            JsonNode read = call("browser_page_read", json.createObjectNode());
+
+            assertThat(isError(read)).as(text(read)).isFalse();
+            JsonNode elements = json.readTree(text(read)).path("elements");
+            assertThat(elements.get(0).path("url").asString()).isEqualTo("https://shop.example.com/products/123");
+            assertThat(elements.get(1).path("url_withheld").asBoolean()).isTrue();
+            assertThat(elements.get(2).path("url_withheld").asBoolean()).isTrue();
+            assertThat(text(read)).doesNotContain("raw91", "raw92", "raw93");
+            assertThat(appender.list).allSatisfy(event -> assertThat(event.getFormattedMessage() + event.getKeyValuePairs() + event.getMDCPropertyMap())
+                .doesNotContain("raw91", "raw92", "raw93"));
+        } finally {
+            logger.setLevel(before);
+            logger.detachAppender(appender);
+        }
+        // 실행 기록은 읽기와 열기의 인자와 결과를 버리고 사이트 이름만 남긴다
+        assertThat(WithheldToolContent.browser("browser_page_read")).isTrue();
+        assertThat(WithheldToolContent.browser("browser_page_open")).isTrue();
     }
 
 
@@ -906,6 +973,7 @@ class McpBrowserTabToolsTest {
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
         ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000).put("differentOrder", true);
 
         JsonNode requested = call("browser_page_act", arguments);
 
@@ -917,13 +985,17 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 정한 값이 아니면 인자 오류다")
+    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 주문 요약은 결제로 넘길 때만 받으며, 정한 값이 아니면 인자 오류다")
     void handoffReasonNeedsHandoff() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://shop.example.com/product", """
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
-        for (ObjectNode arguments : List.of(act("e2", "click", null).put("handoff_reason", "payment"),
+        ObjectNode orderWithoutPayment = act("e2", "click", null).put("handoff_required", true);
+        orderWithoutPayment.putObject("order").put("product", "컵");
+        ObjectNode wrongOrder = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        wrongOrder.putObject("order").put("differentOrder", "true");
+        for (ObjectNode arguments : List.of(orderWithoutPayment, wrongOrder, act("e2", "click", null).put("handoff_reason", "payment"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "money"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", 1))) {
             assertThat(text(call("browser_page_act", arguments))).as(arguments.toString()).contains("invalid_params");
@@ -965,6 +1037,11 @@ class McpBrowserTabToolsTest {
         assertThat(card.status()).isNull();
         String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
         assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 사람이 그 탭에서 로그인을 마쳤다. 마침 단추가 화면을 새로 판단해 끝으로 본다
+        doReturn(Optional.of(new LoginScreenDigest("https://www.linkedin.com/feed", "홈", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), eq("TAB1"));
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
 
         // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))

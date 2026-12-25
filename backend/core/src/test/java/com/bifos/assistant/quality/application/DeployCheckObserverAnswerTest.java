@@ -22,7 +22,7 @@ class DeployCheckObserverAnswerTest {
     private static final CurrentUser EVALUATION = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
     private final ChatService chat = mock(ChatService.class);
-    private final DeployCheckObserver observer = new DeployCheckObserver(null, null, null, chat, null, null, null, null, null, null, null);
+    private final DeployCheckObserver observer = new DeployCheckObserver(null, null, null, chat, null, null, null, null, null, null, null, null);
 
 
     @Test

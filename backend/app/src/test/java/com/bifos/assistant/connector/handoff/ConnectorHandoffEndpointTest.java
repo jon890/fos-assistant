@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -32,8 +33,10 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -77,6 +80,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.InternalResponseContract;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
@@ -185,6 +189,12 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     BrowserLeftTabs tabs;
+
+    @Autowired
+    LoginScreens loginScreens;
+
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
 
     @Autowired
     TestClock clock;
@@ -484,8 +494,8 @@ class ConnectorHandoffEndpointTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE"})
-    @DisplayName("비서 제안과 하루 정리 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
+    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE", "WATCH"})
+    @DisplayName("비서 제안, 하루 정리, 지켜보기 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
     void quietTreeRecordsNoHandoff(CheckTrigger trigger) throws Exception {
         AgentExecution root = running("root-60", null);
         AgentExecution child = running("child-61", root.id());
@@ -589,6 +599,9 @@ class ConnectorHandoffEndpointTest {
         assertThat(view.saved()).as("카드가 뜨기 전의 연결").isFalse();
         assertThat(view.available()).isTrue();
         assertThat(view.oauth()).isNull();
+        assertThat(view.examples()).as("예시를 선언하지 않은 플러그인").isEmpty();
+        assertThat(view.actionSummary()).isEqualTo(ConnectionActionSummary.READ_ONLY);
+        assertThat(view.secretCopied()).isFalse();
         assertThat(view.fields()).singleElement().satisfies(field -> {
             assertThat(field.key()).isEqualTo("api_token");
             assertThat(field.secret()).isTrue();
@@ -789,7 +802,7 @@ class ConnectorHandoffEndpointTest {
     void buttonClosesOnlyThatCardOnce() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         connected();
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         UUID first = handoffOf("root-15", "call-15", "TAB1", "sample-shopping");
         UUID second = handoffOf("root-16", "call-16", "TAB2", "naver-blog");
         asOwner();
@@ -942,7 +955,7 @@ class ConnectorHandoffEndpointTest {
 
         assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         // 서버가 같은 대화에서 이어 간다
         assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
@@ -955,7 +968,7 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아도 사이트 연결의 사이트나 남긴 탭의 주소로 그 사이트를 가리킨다")
     void controlPlaneLoginCardsNameTheirSites() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
         UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
         doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(any(), eq("TAB8"), any());
@@ -983,7 +996,7 @@ class ConnectorHandoffEndpointTest {
         // 카드를 띄운 turn 이 쓴 session 이다. 이어 가는 turn 이 같은 session 으로 보낸다
         room.assignNewSession("session-before-login");
         conversation = conversations.save(room);
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         // 카드를 띄운 turn 과 그 답이다. 로그인 카드 줄의 루트 실행이 그 turn 이고, 그 turn 은 사용자 질문에 묶여 있다
         ChatMessage asked = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "주문 내역 정리해 줘", NOW));
         AgentExecution origin = executions.save(AgentExecution.builder()
@@ -1151,6 +1164,15 @@ class ConnectorHandoffEndpointTest {
     /** fos-ctx 의 도구 기록이 알린 호출의 끝이다. 최상위 run 이라 루트와 session 이 같다. */
     private void ended(String root, String call, boolean failed) {
         events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed));
+    }
+
+
+    /** 비서가 보던 탭이 열려 있고 로그인을 마친 화면이다. 마침 단추가 그 화면을 새로 판단해 끝으로 본다. */
+    private void stuckTabLoggedIn() {
+        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        doReturn(Optional.of(new LoginScreenDigest("https://example.com/my", "내 정보", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), anyString());
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
     }
 
 

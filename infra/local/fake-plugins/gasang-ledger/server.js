@@ -1,4 +1,4 @@
-// 로컬 확인용 가짜 가계부다. 저장하지 않는다. 지어낸 결제 내역을 빠짐없이 넣었을 때만 성공해, 일을 맡기면서 항목을 빠뜨린 회차를 떨어뜨린다.
+// 로컬 확인용 가짜 가계부다. 저장하지 않는다. 지어낸 결제 내역을 빠짐없이 넣었을 때만 성공해, 항목을 빠뜨린 회차를 떨어뜨린다.
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 import { entriesProblem } from "./entries.js";
