@@ -12,8 +12,8 @@ import lombok.NoArgsConstructor;
 /**
  * 누르는 것이 곧 동의가 되는 글인지 보는 낱말 목록이다(docs/features/browser/login-keep/design.md 의 「켜고 누르는 경계」, 설계 DECISION3).
  *
- * <p>서버가 유지 선택, 유지 질문 단추, 판단이 고른 이어 가기 단추를 누르기 직전에 그 요소의 글에 동의, 약관, 마케팅 같은 낱말이 들었으면 누르지 않는다. 누르기를 막는 쪽으로만
- * 쓰므로 낱말이 많아 잘못 걸려도 켜지 않는 손해뿐이다. 목록은 {@code browser/consent-words.txt} 가 갖고 사이트 이름을 두지 않는다.
+ * <p>서버가 유지 선택, 유지 질문 단추, 판단이 고른 이어 가기 단추를 누르기 직전에 그 요소의 글에 동의, 약관, 마케팅 같은 낱말이 들었으면 누르지 않는다. 낱말이
+ * 많아 잘못 걸려도 켜지 않는 손해뿐이다. 창을 닫는 말만 로그인 입구를 가린 안내 창을 닫게 허락하는 쪽으로 쓴다. 목록은 {@code browser/consent-words.txt} 가 갖고 사이트 이름을 두지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConsentWords {
@@ -22,12 +22,14 @@ public final class ConsentWords {
     private static final String NOTICE = "~";
     /** 창을 닫는 말 앞에 붙은 표시다. */
     private static final String CLOSING = "+";
-    /** 창을 닫는 말이 있어도 받겠다는 말이 함께 있으면("혜택 받고 닫기") 닫는 글로 보지 않는다. */
-    private static final String ACCEPT = "받";
+    /** 창을 닫는 말이 있어도 닫는 글로 보지 않게 하는, 받거나 참여하겠다는 말("혜택 받고 닫기") 앞에 붙은 표시다. */
+    private static final String ACCEPTING = "-";
     private static final List<String> LINES = load();
-    private static final List<String> BESIDES_NOTICE = LINES.stream().filter(line -> !line.startsWith(NOTICE) && !line.startsWith(CLOSING)).toList();
+    private static final List<String> BESIDES_NOTICE = LINES.stream()
+        .filter(line -> !line.startsWith(NOTICE) && !line.startsWith(CLOSING) && !line.startsWith(ACCEPTING)).toList();
     private static final List<String> NOTICES = marked(NOTICE);
     private static final List<String> CLOSINGS = marked(CLOSING);
+    private static final List<String> ACCEPTINGS = marked(ACCEPTING);
 
 
     /** 글에 동의 낱말이 하나라도 들었는가. 대소문자와 공백을 무시한다. 글이 없으면 거짓이다. */
@@ -46,7 +48,7 @@ public final class ConsentWords {
 
 
     private static boolean closes(String text) {
-        return contains(CLOSINGS, text) && !text.contains(ACCEPT);
+        return contains(CLOSINGS, text) && !contains(ACCEPTINGS, text);
     }
 
 
