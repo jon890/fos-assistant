@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.taskknowledge.application;
+package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
 import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalLayer;
 import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
