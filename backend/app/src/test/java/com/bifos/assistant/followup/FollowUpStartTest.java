@@ -476,6 +476,26 @@ class FollowUpStartTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("결과를 전한 답의 로그인 카드를 마치거나 확인하지 못한 채 이어 간 실행이 돌면 보내지 않고, 끝나면 다시 시작한다")
+    void followsContinuationOfDeliveredAnswer(String outcome) {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        Long failed = work(run, "FAILED", Instant.now().minusSeconds(120));
+        AgentExecution answer = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        delivered(failed, answer);
+        Instant closedAt = Instant.now();
+        fixture.handoff(answer, closedAt, closedAt, outcome);
+        AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
+
+        assertThat(starts.start(owner, id).started()).as("질문이 붙지 않은 이어 간 실행이 돈다").isFalse();
+        finish(continued);
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
     @Test
     @DisplayName("카드 없이 빨리 끝난 일의 결과를 아직 전하지 않았거나 전하는 중이거나 그 답이 띄운 로그인 카드가 열려 있으면 보내지 않는다")
     void followsAnswerOfQuickWork() {

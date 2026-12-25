@@ -33,4 +33,13 @@ class HiddenCharactersTest {
         assertThat(HiddenCharacters.in("👨\u200D\u200D👩")).isTrue();
         assertThat(HiddenCharacters.in("👨\u200D")).isTrue();
     }
+
+
+    @Test
+    @DisplayName("숫자와 #, * 옆의 잇는 문자와 모양을 정하는 문자는 네모 숫자를 만들 때가 아니면 보이지 않는 문자로 본다")
+    void rejectsBesideDigits() {
+        for (String text : List.of("1\u200D2", "3\uFE0F", "3\uFE0E 만원", "#\uFE0F1", "1\uFE0F\u200D2", "👨\u200D1")) {
+            assertThat(HiddenCharacters.in(text)).as(text).isTrue();
+        }
+    }
 }
