@@ -3,8 +3,8 @@ package com.bifos.assistant.browser.login.application;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -24,7 +24,8 @@ import org.junit.jupiter.api.Test;
 @DisplayName("간편 로그인 복귀 때의 제공자 값 분리")
 class LoginEntryProviderReturnTest {
 
-    private final LoginEntry entry = new LoginEntry(browser(1L), Instant.parse("2026-01-01T00:00:00Z"));
+    private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
+    private final LoginEntry entry = new LoginEntry(browser(1L), AT);
     private final LoginTab site = new LoginTab("SITE", "www.shop.example.com", () -> {
     }, null);
 
@@ -36,9 +37,7 @@ class LoginEntryProviderReturnTest {
         entry.provider.account = new LoginTab("POPUP", "accounts.momo-id.net", () -> {
         }, null);
         entry.provider.accountSite = "momo-id.net";
-        entry.username = "provider-user".getBytes(StandardCharsets.UTF_8);
-        entry.password = "provider-secret".getBytes(StandardCharsets.UTF_8);
-        entry.valuesSite = "momo-id.net";
+        entry.current = JudgeDoubles.sent("momo-id.net", "accounts.momo-id.net", "provider-user", "provider-secret", AT);
         entry.submits = 1;
     }
 
@@ -53,12 +52,12 @@ class LoginEntryProviderReturnTest {
     void providerValuesAreMaskedAndWiped() {
         accountStep();
         returned();
-        LoginCredentials kept = entry.provider.row("momo-id.net").values;
+        ReceivedLogin kept = entry.provider.row("momo-id.net").login;
 
         assertThat(LoginJudging.held(entry)).contains("provider-user", "provider-secret");
 
         entry.wipe();
-        assertThat(entry.provider.row("momo-id.net").values).isNull();
+        assertThat(entry.provider.row("momo-id.net").login).isNull();
         assertThat(kept.username()).containsOnly(0);
         assertThat(kept.password()).containsOnly(0);
     }
@@ -69,17 +68,15 @@ class LoginEntryProviderReturnTest {
     void secondReturnKeepsSiteValues() {
         accountStep();
         returned();
-        entry.username = "site-user".getBytes(StandardCharsets.UTF_8);
-        entry.password = "site-secret".getBytes(StandardCharsets.UTF_8);
-        entry.valuesSite = "example.com";
+        entry.current = JudgeDoubles.sent("example.com", "www.shop.example.com", "site-user", "site-secret", AT);
         entry.submits = 1;
         entry.provider.returned = null;
 
         returned();
 
-        assertThat(new String(entry.username, StandardCharsets.UTF_8)).isEqualTo("site-user");
-        assertThat(new String(entry.password, StandardCharsets.UTF_8)).isEqualTo("site-secret");
-        assertThat(new String(entry.provider.row("momo-id.net").values.password(), StandardCharsets.UTF_8)).isEqualTo("provider-secret");
+        assertThat(new String(entry.current.username(), StandardCharsets.UTF_8)).isEqualTo("site-user");
+        assertThat(new String(entry.current.password(), StandardCharsets.UTF_8)).isEqualTo("site-secret");
+        assertThat(new String(entry.provider.row("momo-id.net").login.password(), StandardCharsets.UTF_8)).isEqualTo("provider-secret");
         assertThat(entry.submits).isGreaterThan(entry.provider.accountSubmits);
     }
 
@@ -88,15 +85,15 @@ class LoginEntryProviderReturnTest {
     @DisplayName("비밀번호 없이 다른 아이디만 새로 내면 첫 카드에서 받아 쥔 비밀번호를 지우고, 앞서 넣은 저장값이 확인됐다고 보지 않는다")
     void otherUsernameAloneDropsFormerAccount() {
         entry.site = "example.com";
-        entry.hold(credentials("first-user", "first-secret"), "example.com");
+        entry.hold(credentials("first-user", "first-secret"), "example.com", AT);
         entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
         entry.savedValuesSite = "example.com";
 
-        entry.useUsername("other-user".getBytes(StandardCharsets.UTF_8), "example.com", true);
+        entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", "other-user", null, AT));
         entry.useHeld("example.com");
 
-        assertThat(new String(entry.username, StandardCharsets.UTF_8)).isEqualTo("other-user");
-        assertThat(entry.password).isNull();
+        assertThat(new String(entry.current.username(), StandardCharsets.UTF_8)).isEqualTo("other-user");
+        assertThat(entry.current.password()).isNull();
         assertThat(entry.savedValuesSite).isNull();
     }
 
@@ -105,16 +102,16 @@ class LoginEntryProviderReturnTest {
     @DisplayName("같은 아이디만 다시 내면 쥔 비밀번호와 저장값 표시를 그대로 두고, 다른 사이트에 낸 아이디는 그 사이트 밖의 저장값 표시를 지우지 않는다")
     void sameUsernameAloneKeepsFormerValues() {
         entry.site = "example.com";
-        entry.hold(credentials("first-user", "first-secret"), "example.com");
+        entry.hold(credentials("first-user", "first-secret"), "example.com", AT);
         entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
         entry.savedValuesSite = "example.com";
 
-        entry.useUsername("first-user".getBytes(StandardCharsets.UTF_8), "example.com", true);
+        entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", "first-user", null, AT));
 
         assertThat(entry.holds("example.com", "password")).isTrue();
         assertThat(entry.savedValuesSite).isEqualTo("example.com");
 
-        entry.useUsername("other-user".getBytes(StandardCharsets.UTF_8), "momo-id.net", true);
+        entry.submitted(JudgeDoubles.sent("momo-id.net", "accounts.momo-id.net", "other-user", null, AT));
         assertThat(entry.savedValuesSite).isEqualTo("example.com");
     }
 

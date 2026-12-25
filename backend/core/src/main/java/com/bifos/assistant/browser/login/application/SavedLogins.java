@@ -43,6 +43,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -103,6 +104,20 @@ public class SavedLogins implements BrowserStartupCookies {
      * 조건(막는 사이트, 스위치, key)은 상태와 상관없이 같다.
      */
     public SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status) {
+        return save(userId, site, loginHost, credentials, status, null);
+    }
+
+
+    /**
+     * 로그인하지 못한 값을 늦게 확인 안 됨으로 저장한다. {@code receivedAt} 뒤에 그 사이트의 저장값이 바뀌었으면 {@code CHANGED} 이고 덮지 않는다. 저장하는
+     * 트랜잭션 안에서 비교하므로 동시에 저장한 다른 카드의 값도 덮지 않는다.
+     */
+    public SaveOutcome saveUnfinished(Long userId, String site, String loginHost, LoginCredentials credentials, Instant receivedAt) {
+        return save(userId, site, loginHost, credentials, SavedLoginStatus.UNVERIFIED, receivedAt);
+    }
+
+
+    private SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status, Instant receivedAt) {
         try {
             if (!available()) {
                 return SaveOutcome.UNAVAILABLE;
@@ -115,7 +130,7 @@ public class SavedLogins implements BrowserStartupCookies {
             if (!fits(credentials.username()) || !fits(credentials.password())) {
                 return SaveOutcome.SKIPPED;
             }
-            return retrying(() -> transactions.execute(tx -> write(userId, siteKey, host, credentials, status)));
+            return retrying(() -> transactions.execute(tx -> write(userId, siteKey, host, credentials, status, receivedAt)));
         } catch (IllegalStateException e) {
             // 데이터 key 를 풀거나 만들지 못했다. 트랜잭션이 되돌려져 줄이 생기지 않는다. 메시지에 값은 없다
             log.warn("저장한 로그인을 암호화하지 못해 저장하지 않았다 userId={} reason={}", userId, e.getMessage());
@@ -145,13 +160,23 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /**
      * {@code since} 뒤에 그 사이트의 저장한 값이 새로 저장, 교체, 삭제됐는가. 값을 풀지 않고 저장 시각과 사이트 기록의 날마다 마지막 시각만 본다.
-     * 평가가 저장한 로그인의 변화를 판정할 때 쓴다. 쓰기만 하고 바뀌지 않은 사용 기록은 세지 않는다.
+     * 평가가 저장한 로그인의 변화를 판정할 때 쓴다. 쓰기만 하고 바뀌지 않은 사용 기록과 로그인 방식만 바뀐 기록은 세지 않는다.
      */
     public boolean changedSince(Long userId, String site, Instant since) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .map(row -> row.savedAt().isAfter(since) || row.readHistory().days().stream()
-                .anyMatch(day -> CHANGES.contains(day.kind()) && day.lastAt() != null && day.lastAt().isAfter(since)))
-            .orElse(false);
+            .filter(row -> valuesChanged(row, since)).isPresent();
+    }
+
+
+    /** 값이 없는 줄의 저장 시각은 방식만 기록하며 줄을 만든 때라 세지 않는다. */
+    private static boolean valuesChanged(BrowserSavedLogin row, Instant since) {
+        return row.hasValues() && row.savedAt().isAfter(since) || changes(row, since).anyMatch(day -> day.result() != SavedLoginReason.METHOD);
+    }
+
+
+    /** {@code since} 뒤에 그 줄의 값이나 방식이 바뀐 기록이다. */
+    private static Stream<SavedLoginHistory.Day> changes(BrowserSavedLogin row, Instant since) {
+        return row.readHistory().days().stream().filter(day -> CHANGES.contains(day.kind()) && day.lastAt().isAfter(since));
     }
 
 
@@ -162,7 +187,7 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 저장한 값이 바뀐 사건이다. 사용과 실패는 값을 바꾸지 않는다. */
+    /** 저장한 값이나 방식이 바뀐 사건이다. 사용과 실패는 바꾸지 않는다. */
     private static final Set<SavedLoginEvent> CHANGES = Set.of(SavedLoginEvent.SAVED, SavedLoginEvent.REPLACED, SavedLoginEvent.DELETED);
 
 
@@ -182,6 +207,12 @@ public class SavedLogins implements BrowserStartupCookies {
                 ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS,
                 LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null),
                 row.readHistory().recentAttempts(now))));
+    }
+
+
+    /** 그 사이트의 값을 저장할 수 있는 상태인가. 저장을 쓸 수 없거나 사용자가 그 사이트의 스위치를 껐으면 거짓이다. */
+    public boolean savesFor(Long userId, String site) {
+        return available() && repository.findByUserIdAndSite(userId, LoginSites.key(site)).map(BrowserSavedLogin::enabled).orElse(true);
     }
 
 
@@ -483,11 +514,14 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    private SaveOutcome write(Long userId, String site, String host, LoginCredentials credentials, SavedLoginStatus status) {
+    private SaveOutcome write(Long userId, String site, String host, LoginCredentials credentials, SavedLoginStatus status, Instant receivedAt) {
         Instant now = clock.instant();
         Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, site);
         if (found.isPresent() && !found.get().enabled()) {
             return SaveOutcome.DISABLED;
+        }
+        if (receivedAt != null && found.filter(row -> valuesChanged(row, receivedAt)).isPresent()) {
+            return SaveOutcome.CHANGED;
         }
         boolean replaced = found.map(BrowserSavedLogin::hasValues).orElse(false);
         BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.empty(userId, site, host, now)));
@@ -497,8 +531,10 @@ public class SavedLogins implements BrowserStartupCookies {
             throw new IllegalStateException("saved login columns were sealed with different data keys");
         }
         row.storeValues(host, username.content(), password.content(), username.keyId(), status, now);
-        // 자기 아이디로 로그인했으니 그 사이트의 방식은 사이트 자체 아이디다(설계 「PR7 로그인 방식 저장」)
-        row.rememberMethod(LoginMethod.site().toJson(), host);
+        // 자기 아이디로 로그인했으니 그 사이트의 방식은 사이트 자체 아이디다(설계 「PR7 로그인 방식 저장」). 그 값으로 로그인한 적이 없으면 방식을 바꾸지 않는다
+        if (status != SavedLoginStatus.UNVERIFIED) {
+            row.rememberMethod(LoginMethod.site().toJson(), host);
+        }
         SavedLoginEvent kind = replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED;
         row.replaceHistory(row.readHistory().add(kind, null, now));
         return replaced ? SaveOutcome.REPLACED : SaveOutcome.SAVED;

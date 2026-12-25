@@ -129,9 +129,18 @@ class BrowserLoginsTest {
     /** 간편 로그인 단계가 받은 판정을 그대로 돌려주는 대역이다. */
     static ProviderSteps passthroughSteps() {
         ProviderSteps steps = mock(ProviderSteps.class);
-        when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.settle(any(), any())).thenAnswer(call -> allowed(call.getArgument(0), call.getArgument(1)));
+        when(steps.afterFill(any(), any())).thenAnswer(call -> allowed(call.getArgument(0), call.getArgument(1)));
         return steps;
+    }
+
+
+    /** 드라이버 대역이 판단 없이 정한 단계도 저장해도 된다는 판단을 받은 화면으로 친다. 저장하지 않는 화면은 {@code LoginValueSavingTest} 가 본다. */
+    private static Judged allowed(LoginEntry entry, Judged judged) {
+        if (judged.step() == LoginStep.DONE) {
+            JudgeDoubles.allow(entry, entry.site);
+        }
+        return judged;
     }
 
 
@@ -143,7 +152,7 @@ class BrowserLoginsTest {
 
     /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, Clock clock) {
-        return new LoginCards(driver, saved, clock, mock(LoginCardBlocks.class));
+        return new LoginCards(driver, saved, JudgeDoubles.saving(saved), clock, mock(LoginCardBlocks.class));
     }
 
 
@@ -155,7 +164,7 @@ class BrowserLoginsTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = new LoginCards(driver, saved, clock, blocks);
+        LoginCards cards = new LoginCards(driver, saved, JudgeDoubles.saving(saved), clock, blocks);
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, keepRecords, cards, passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
@@ -1218,7 +1227,7 @@ class BrowserLoginsTest {
         doThrow(new IllegalStateException("db")).when(blocks).blocked(any(), anyLong(), any());
         LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-12T00:00:00Z"));
         entry.card = UUID.randomUUID();
-        new LoginCards(driver, saved, Clock.systemUTC(), blocks).siteBlocked(entry);
+        new LoginCards(driver, saved, JudgeDoubles.saving(saved), Clock.systemUTC(), blocks).siteBlocked(entry);
         assertThat(entry.siteBlocked).as("적지 못하면 만료 점검이 볼 표시가 남는다").isTrue();
     }
 
@@ -1247,9 +1256,9 @@ class BrowserLoginsTest {
         entry.tab = tab;
         entry.site = "naver.com";
         entry.savedValuesSite = "naver.com";
-        entry.username = USER.getBytes(StandardCharsets.UTF_8);
-        entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
+        entry.submitted(JudgeDoubles.sent("naver.com", tab.loginHost(), USER, "fixed-pw", Instant.EPOCH));
 
+        JudgeDoubles.allow(entry, "naver.com");
         cards(driver, saved).save(entry);
 
         verify(saved).save(eq(OWNER), eq("naver.com"), anyString(), any(), eq(SavedLoginStatus.READY));
@@ -1264,8 +1273,7 @@ class BrowserLoginsTest {
         entry.tab = tab;
         entry.site = "naver.com";
         entry.savedValuesSite = "naver.com";
-        entry.username = USER.getBytes(StandardCharsets.UTF_8);
-        entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
+        entry.submitted(JudgeDoubles.sent("naver.com", tab.loginHost(), USER, "fixed-pw", Instant.EPOCH));
         entry.wipe();
 
         SaveOutcome outcome = cards(driver, saved).save(entry);
