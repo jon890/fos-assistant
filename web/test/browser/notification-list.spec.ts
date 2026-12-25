@@ -346,7 +346,7 @@ test("100줄을 넘게 편 뒤 새 알림이 와 다시 읽어도 편 줄과 보
     if (count < 120)
       await page.getByRole("button", { name: "더 보기" }).click();
   }
-  const last = shown.filter({ hasText: /알림 119(?!\d)/ });
+  const last = page.getByText("알림 119", { exact: true });
   await last.scrollIntoViewIfNeeded();
 
   rows = [

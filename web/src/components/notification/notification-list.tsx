@@ -41,24 +41,27 @@ async function readPage(
 }
 
 /**
- * 처음부터 `count` 줄을 읽는다. 서버의 상한을 넘으면 다음 쪽을 이어 읽는다. `current` 가 거짓이 되면 더 읽지 않는다. 한 쪽이라도 읽지 못하면
+ * 처음부터 읽는다. 이미 편 `shown` 줄이 한 쪽을 넘으면 그만큼 다음 쪽을 이어 읽는다. `current` 가 거짓이 되면 더 읽지 않는다. 한 쪽이라도 읽지 못하면
  * 화면에 보일 문장을 돌려준다.
  */
 async function readFirst(
-  count: number,
+  shown: number,
   current: () => boolean,
 ): Promise<NotificationPage | string> {
-  let read = await readPage(null, Math.min(MAX_PAGE_SIZE, count));
+  let read = await readPage(
+    null,
+    Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown)),
+  );
   while (
     typeof read !== "string" &&
     read.nextCursor !== null &&
-    read.items.length < count &&
+    read.items.length < shown &&
     current()
   ) {
     const items = read.items;
     const next = await readPage(
       read.nextCursor,
-      Math.min(MAX_PAGE_SIZE, count - items.length),
+      Math.min(MAX_PAGE_SIZE, shown - items.length),
     );
     read =
       typeof next === "string"
@@ -102,7 +105,7 @@ export function NotificationList({
     setReloading(true);
     setLoadingMore(false);
     const result = await readFirst(
-      Math.max(PAGE_SIZE, shown.current),
+      shown.current,
       () => mine === ticket.current,
     );
     if (mine !== ticket.current) return;
