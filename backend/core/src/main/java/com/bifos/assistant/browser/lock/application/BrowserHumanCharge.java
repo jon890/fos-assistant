@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,7 @@ public class BrowserHumanCharge {
     private final BrowserApprovedRuns approvedRuns;
     private final BrowserHumanHold holds;
     private final Clock clock;
-    private final Map<Long, HumanCharge> last = new ConcurrentHashMap<>();
+    private final Map<Long, Judged> last = new ConcurrentHashMap<>();
     /** 사람 차지 동안 원격 화면에 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
     private final Map<Long, Instant> humanInputs = new ConcurrentHashMap<>();
 
@@ -53,12 +54,13 @@ public class BrowserHumanCharge {
 
     /** 마지막 판정이다. 없으면 읽는다. 읽지 못하면 비어 있다. 차례 줄은 비어 있으면 사람 차지로 보고 차례를 주지 않는다(설계의 「실패와 일관성」). */
     public Optional<HumanCharge> known(Long userId) {
-        HumanCharge known = last.get(userId);
-        if (known != null) {
-            return Optional.of(known);
+        Optional<HumanCharge> known = lastKnown(userId);
+        if (known.isPresent()) {
+            return known;
         }
         try {
-            return Optional.of(load(userId));
+            load(userId);
+            return lastKnown(userId);
         } catch (RuntimeException ex) {
             log.debug("browser human charge read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             return Optional.empty();
@@ -74,7 +76,7 @@ public class BrowserHumanCharge {
 
     /** 마지막 판정만 읽는다. DB 를 읽지 않으므로 차례 줄의 잠금 안에서 부른다. 판정이 없으면 비어 있다. */
     Optional<HumanCharge> lastKnown(Long userId) {
-        return Optional.ofNullable(last.get(userId));
+        return Optional.ofNullable(last.get(userId)).map(Judged::charge);
     }
 
 
@@ -94,18 +96,37 @@ public class BrowserHumanCharge {
     }
 
 
+    /**
+     * DB 를 읽어 답하고 마지막 판정을 바꾼다. 읽는 사이 다른 읽기가 사람 차지를 적었으면 사람이 없다는 이 답은 그 전 상태일 수 있어 마지막 판정으로 두지 않는다.
+     * 그사이 정말 돌려줬으면 다음 읽기가 바로잡는다.
+     */
     private HumanCharge load(Long userId) {
+        long seen = humanCount(last.get(userId));
         UserBrowser browser = browsers.findByUserId(userId).orElse(null);
         HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser);
-        if (!now.human()) {
-            humanInputs.remove(userId);
-        }
-        HumanCharge before = last.put(userId, now);
-        if (now.human() && (before == null || !before.human())) {
+        AtomicBoolean started = new AtomicBoolean();
+        last.compute(userId, (id, before) -> {
+            long count = humanCount(before);
+            if (now.human()) {
+                started.set(before == null || !before.charge().human());
+                return new Judged(now, count + 1);
+            }
+            if (count != seen) {
+                return before;
+            }
+            humanInputs.remove(id);
+            return new Judged(now, count);
+        });
+        if (started.get()) {
             // 사람 차지가 시작됐다. 넘기기 카드가 열린 때도 열린 중계를 닫아 사람이 넘겨받은 화면에 비서 입력이 끼지 않게 한다
             holds.closeRelays(browser.id());
         }
         return now;
+    }
+
+
+    private static long humanCount(Judged judged) {
+        return judged == null ? 0 : judged.humanCount();
     }
 
 
@@ -116,4 +137,12 @@ public class BrowserHumanCharge {
         return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), takenAt, activeAt);
     }
 
+
+    /**
+     * 마지막 판정이다.
+     *
+     * @param humanCount 지금까지 사람 차지로 적은 횟수. 읽기를 시작할 때와 다르면 그 사이 사람 차지가 적혔다
+     */
+    private record Judged(HumanCharge charge, long humanCount) {
+    }
 }
