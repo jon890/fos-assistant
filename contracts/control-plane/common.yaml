@@ -1453,9 +1453,12 @@ components:
             $ref: '#/components/schemas/LoginOption'
     LoginMethodKind:
       type: string
+      description: 기억한 로그인 방식이다. SITE 는 그 사이트의 아이디와 비밀번호, CODE 는 휴대폰 앱에 넣는 코드, QR 은 앱으로 찍는 QR 이다
       enum:
       - PROVIDER
       - SITE
+      - CODE
+      - QR
     LoginOption:
       type: object
       required:

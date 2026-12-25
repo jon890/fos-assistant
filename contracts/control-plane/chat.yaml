@@ -4440,6 +4440,57 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Action'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 휴대폰 앱에 넣을 코드다. 서버가 읽을 때마다 지금 화면에서 꺼내므로 화면의 코드가 바뀌면 함께 바뀐다. 이 응답에만 있고 어디에도 남기지 않는다. 코드가 없으면 필드를 생략한다
+        qr:
+          type: string
+          description: 앱으로 찍을 QR 의 PNG data URL 이다. 이 응답에만 있고 어디에도 남기지 않는다. QR 이 없거나 자르지 못했으면 필드를 생략한다
+        refresh:
+          type: string
+          description: '"새 코드 받기" 의 번호다. 사람이 누르면 이 번호로 login/method 를 부른다. 코드나 QR 이 없는 승인 화면이면 필드를 생략한다'
+    LoginWayKind:
+      type: string
+      description: 로그인 방법의 종류다. id 는 아이디와 비밀번호, code 는 휴대폰 앱에 넣는 코드, qr 는 앱으로 찍는 QR, provider 는 간편 로그인이다
+      enum:
+      - id
+      - code
+      - qr
+      - provider
+    LoginWay:
+      type: object
+      required: [id, kind]
+      properties:
+        id:
+          type: string
+          description: 사람이 이 방법을 고르면 이 번호로 login/method 를 부른다
+        kind:
+          $ref: '#/components/schemas/LoginWayKind'
+        name:
+          type: string
+          maxLength: 40
+          description: 화면의 글에서 온 방법 이름이다. 화면에 이름이 없으면 필드를 생략하고 웹이 종류의 기본 이름을 보인다
+        site:
+          type: string
+          description: 간편 로그인 제공자의 등록 도메인이다. 간편 로그인이 아니거나 정하지 못했으면 필드를 생략한다
+    LoginWays:
+      type: object
+      required: [options]
+      properties:
+        options:
+          type: array
+          description: 고를 방법이다. 쉬운 차례이고 첫 번째가 권하는 방법이다. METHOD 단계가 아니면 비어 있다
+          items:
+            $ref: '#/components/schemas/LoginWay'
+        why:
+          type: string
+          maxLength: 100
+          description: 첫 번째 방법을 권하는 까닭 한 줄이다. 없으면 필드를 생략한다
+        back:
+          type: string
+          description: '"다른 방법" 의 번호다. 누르면 이 번호로 login/method 를 부르고 METHOD 단계로 돌아온다. 돌아갈 목록이 없으면 필드를 생략한다'
     LoginScreenWeight:
       type: string
       description: '"화면에서 직접 할게요" 단추의 무게다. primary 면 큰 기본 단추, secondary 면 맨 아래 작은 글 단추다'
@@ -4470,6 +4521,10 @@ components:
           description: 이 로그인의 값을 저장하는지다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
           allOf:
           - $ref: '#/components/schemas/LoginValueSaving'
+        ways:
+          description: 로그인 방법 고르기다. 방법이 하나뿐이면 필드를 생략한다
+          allOf:
+          - $ref: '#/components/schemas/LoginWays'
         site:
           type: string
         markSite:
@@ -4502,7 +4557,8 @@ components:
           - ACCOUNT
           - WORKING
           - REJECTED
-          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면이고 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
+          - METHOD
+          description: METHOD 는 로그인 방법이 둘 이상이라 ways.options 에서 사람이 고를 단계다. WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면이고 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
         fields:
           type: array
           items:
@@ -6192,21 +6248,12 @@ components:
       type: object
       additionalProperties: false
       required:
-      - name
-      - label
+      - id
       properties:
-        name:
+        id:
           type: string
-          minLength: 1
-          maxLength: 40
-          pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
-          description: 카드 응답이 준 선택지의 이름이다. 공백만 있거나 제어 문자가 있으면 거절한다
-        label:
-          type: string
-          minLength: 1
-          maxLength: 40
-          pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
-          description: 카드 응답이 준 선택지의 글이다. 공백만 있거나 제어 문자가 있으면 거절한다
+          pattern: ^[0-9a-f]{8,64}$
+          description: 카드 응답이 준 번호다. providers 와 method 의 id, ways 의 방법 id 와 back, approval 의 refresh 가운데 하나다
     ChatStreamEvent:
       type: object
       required: [type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs, failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds]
