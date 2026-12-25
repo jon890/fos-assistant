@@ -8,7 +8,11 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
-import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
+import {
+  cutStalled,
+  guardedNavigationFailure,
+  navigateDocument,
+} from "./navigation.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
   STEP_MARGIN_MS,
@@ -566,7 +570,15 @@ export class ScreenService {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await dialogs.race(
             navigateDocument(
-              selected.page,
+              {
+                goto: (...args) =>
+                  cutStalled(
+                    selected.session,
+                    signal,
+                    () => dialogs.left !== undefined,
+                    () => selected.page.goto(...args),
+                  ),
+              },
               body.url,
               Math.max(
                 1,
@@ -683,6 +695,14 @@ export class ScreenService {
               ),
               () => ended.aborted,
             );
+            const goto = driver.goto;
+            driver.goto = (url, timeout) =>
+              cutStalled(
+                session,
+                ended,
+                () => dialogs.left !== undefined,
+                () => goto(url, timeout),
+              );
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",
