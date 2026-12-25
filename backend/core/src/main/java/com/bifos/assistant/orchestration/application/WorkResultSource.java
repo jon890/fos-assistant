@@ -257,6 +257,7 @@ public class WorkResultSource implements AutoTurnResultSource {
         if (rows.stream().anyMatch(row -> row.purchaseScope() != null)) {
             input.append(PURCHASE_RESULT_NOTE);
         }
+        views.remainingPaymentNote(rows).ifPresent(note -> input.append(' ').append(note));
         for (DelegatedSubtask row : rows) {
             Agent agent = owners.get(row.agentId());
             input.append("\n\n## ").append(texts.name(row))

@@ -64,6 +64,10 @@ public interface SubtaskWaits {
     Optional<String> failureResultReason(Long subtaskId, Instant since);
 
 
+    /** 그 하위 작업이 결제할 주문서를 사람에게 넘긴 적이 있는가. 결과를 받은 비서에게 남은 결제를 이어 맡기는 방법을 알릴지 정한다. */
+    boolean handedPayment(Long subtaskId);
+
+
     /**
      * {@code since} 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 하위 작업의 결과를 전하는 답에도 넣는다. 화면에 남은 주문서만 보고 결제를 다시 시키지 않게
      * 한다.
