@@ -87,6 +87,7 @@ async function serveCategories(
   page: Page,
   listed: unknown[],
   selectedCategory: string | null,
+  groupDefaultTier = "MEDIUM",
 ): Promise<void> {
   await page.route(
     (url) => url.pathname === "/api/chat/model-tiers",
@@ -98,7 +99,7 @@ async function serveCategories(
         json: {
           ...body,
           tiers: SHARED_TIERS,
-          groupDefaultTier: "MEDIUM",
+          groupDefaultTier,
           userDefaultTier: null,
           categories: listed,
           selectedCategory,
@@ -235,6 +236,26 @@ test("모델을 고른 적 없는 사용자의 입력창은 그룹 기본 범주
   await expect(category(page, "Claude")).toBeChecked();
   await expect(
     tierList(page).getByRole("radio", { name: "Medium", exact: true }),
+  ).toBeChecked();
+});
+
+test("그룹 기본이 개인 구독의 단계인데 그 범주를 쓸 수 없는 사용자는 공용에서 실제로 돌 단계를 본다 @both", async ({
+  page,
+}) => {
+  // 그룹 기본은 「Claude · Pro」 이고 이 사용자는 토큰이 없다. 공용 표의 Pro 는 비어 있어 서버는 채운 첫 단계로 돈다.
+  await serveCategories(
+    page,
+    [{ ...SHARED_CATEGORY, defaultTier: "INSTANT" }],
+    null,
+    "PRO",
+  );
+  const conversationId = await createConversation(page);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(trigger(page)).toHaveText("Instant");
+  await openList(page);
+  await expect(
+    tierList(page).getByRole("radio", { name: "Instant", exact: true }),
   ).toBeChecked();
 });
 
