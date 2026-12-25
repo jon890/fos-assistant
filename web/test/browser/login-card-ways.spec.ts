@@ -175,7 +175,7 @@ test("아이디를 고른 칸 카드에서 다른 방법을 누르면 방법 목
   expect(server.chosen).toEqual([{ id: WAY.id }, { id: WAY.back }]);
 });
 
-test("방법 고르기와 코드 카드는 두 폭 모두 카드 밖으로 넘치지 않는다", async ({
+test("방법 고르기와 코드 카드는 두 폭 모두 카드 밖으로 넘치지 않는다 @both", async ({
   page,
 }, info) => {
   const { card, server } = await openCard(page, METHOD);
