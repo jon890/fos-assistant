@@ -1,8 +1,12 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 47.1.0
+  version: 47.4.0
   description: |
+    47.4.0 은 구매 승인 카드의 상태 `PurchaseApprovalStatus` 에 `WAITING` 을 더한다. 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 카드이고, 그만두기(`STOP`)만 받는다.
+    47.3.0 은 간편인증 카드 상태의 `notice` 에 `unsure` 를 더한다. 인증 요청의 응답을 잃어 요청이 갔는지 모른다는 뜻이고, 승인 기다림부터 끝까지 남는다.
+    47.2.0 은 마지막 선택 카드의 결제 조건에 선택 칸 `combinations` 를 더한다. 카드와 포인트 조합마다 읽은 할인과 주문 합계, 함께 쓸 수 없는 까닭을 알리고, 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡기기 전의 `orderTotalKrw` 는 카드 할인과 포인트를 쓰지 않은 합계이고 `chargeKrw` 는 그 조합의 합계를 읽었을 때만 온다. 미리 고르려던 포인트를 함께 쓸 수 없어 비웠으면 결제 조건의 선택 칸 `refusedPointsKrw` 가 그 금액을 알린다. 사람이 맡긴 카드에는 선택 칸 `committed` 가 와서, 카드가 닫히거나 시간이 지나도 두 금액이 확정한 값임을 알린다.
+    47.1.1 은 연결 응답의 `autoSpecialist` 는 기본 비서나 독립 기능의 에이전트에 저절로 붙인 결과이고, 읽기 응답에도 다시 붙이기를 멈춘 연결이면 `FAILED` 와 까닭을 담는다. 사용자가 직접 뗀 독립 기능의 연결은 `SKIPPED` 와 `DETACHED_BY_OWNER` 를 담는다.
     47.1.0 은 로그인 카드 응답에 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인(refusedSite)을 선택 항목으로 추가한다.
     47.0.0 은 웹이 부르지 않는 경로를 없앴다. 브라우저를 만들고 켜고 끄는 `POST /api/v1/browser`, `/api/v1/browser/start`, `/api/v1/browser/stop` 이 없고, `GET /api/v1/browser/screen` 은 시작 주소 `url` 을 받지 않는다. 브라우저는 비서가 쓸 때와 화면을 열 때 서버가 켠다.
     46.0.0 은 로그인 카드 상태의 notice 에서 같은 사이트의 다른 로그인 카드를 기다리던 값 elsewhere 를 지운다.
@@ -323,10 +327,14 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
   /api/v1/task-catalog/suggestions/prepare:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
+  /api/v1/task-catalog/suggestions/shown:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1shown'
   /api/v1/task-catalog/suggestions/{id}/start:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
   /api/v1/task-catalog/suggestions/{id}/hide:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
+  /api/v1/task-catalog/suggestions/{id}/exclude:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1exclude'
   /api/v1/task-catalog/suggestions/{id}/restore:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
   /api/v1/agents:
@@ -507,6 +515,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
   /api/v1/follow-ups/{id}/resume-payment:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
+  /api/v1/follow-ups/{id}/start:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
   /api/v1/follow-ups/{id}/done:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:

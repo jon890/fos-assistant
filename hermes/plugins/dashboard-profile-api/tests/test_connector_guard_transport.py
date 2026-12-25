@@ -13,6 +13,7 @@ import os
 import pathlib
 import shutil
 import threading
+import time
 import types
 import unittest
 from unittest import mock
@@ -151,6 +152,27 @@ for _name in list(vars(execute_base.ConnectorExecuteTest)):
 
 
 class ConnectorGuardTransportTest(ConnectorGuardCase):
+    def test_guard_time_is_taken_from_prepare_budget(self):
+        """보호 확인에 쓴 시간을 준비 도구의 한도에서 빼 둘을 합쳐 한도 안에서 끝낸다"""
+        run = importlib.import_module(self.plugin.__name__ + ".connector_run")
+        guard = run._guard_operation
+
+        async def slow_guard(*args, **kwargs):
+            await asyncio.sleep(2)
+            return await guard(*args, **kwargs)
+
+        async def stuck_tool(*args, **kwargs):
+            await asyncio.sleep(30)
+
+        with mock.patch.object(run, "_guard_operation", slow_guard), \
+                mock.patch.object(run, "_run_connector_prepare", stuck_tool), \
+                mock.patch.object(run, "CONNECTOR_PREPARE_TIMEOUT_SECONDS", 3):
+            started = time.monotonic()
+            status, _ = self.request(PREPARE, "POST", self.body())
+        self.assertEqual(status, 504)
+        # 한도를 따로 재면 2초와 3초를 더해 5초가 걸린다.
+        self.assertLess(time.monotonic() - started, 4.5)
+
     def test_actual_prepare_and_legacy_empty_call(self):
         status, answer = self.request(PREPARE, "POST", self.body())
         self.assertEqual(status, 200, answer)

@@ -182,6 +182,30 @@ class TaskContentEncryptionTest {
     }
 
 
+    @Test
+    @DisplayName("시작 글은 암호문으로 남고, 화면의 고치기는 그 글을 지우지 않으며, 다른 작업으로 옮긴 암호문은 풀지 못해 없는 글이다")
+    void startTextIsSealedAndKept() {
+        Task created = service.createWithStartText(owner, input(TITLE, INSTRUCTION), "평문-표식-6618 정리해 줘").task();
+        Long other = service.create(owner, input("평문-표식-6619 둘째", INSTRUCTION)).task().id();
+
+        service.update(owner, created.publicId(), input("고친 이름", INSTRUCTION), service.get(owner, created.publicId()).task().contentHash());
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT start_text, start_text_key_id FROM task WHERE id = ?", created.id());
+        assertThat((String)row.get("START_TEXT")).startsWith("v1.").doesNotContain("평문-표식");
+        assertThat(tasks.findById(created.id()).orElseThrow().startText()).isEqualTo("평문-표식-6618 정리해 줘");
+        assertThat(tasks.findById(other).orElseThrow().startText()).isNull();
+
+        jdbc.update("UPDATE task SET start_text = ?, start_text_key_id = ? WHERE id = ?",
+            row.get("START_TEXT"), row.get("START_TEXT_KEY_ID"), other);
+        dataKeys.forgetCachedKeys();
+        Task moved = tasks.findById(other).orElseThrow();
+        assertThat(moved.startText()).isNull();
+        service.update(owner, moved.publicId(), input("또 고친 이름", INSTRUCTION), moved.contentHash());
+        assertThat(jdbc.queryForObject("SELECT start_text FROM task WHERE id = ?", String.class, other))
+            .as("풀지 못한 암호문을 덮지 않는다").isEqualTo(row.get("START_TEXT"));
+    }
+
+
     private Map<String, Object> rowOf(Long taskId) {
         return jdbc.queryForMap(
             "SELECT title, title_key_id, instruction, instruction_key_id FROM task WHERE id = ?", taskId);

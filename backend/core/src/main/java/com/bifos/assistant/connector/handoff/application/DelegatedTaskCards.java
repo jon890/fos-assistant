@@ -204,7 +204,7 @@ public class DelegatedTaskCards implements DelegationSubtaskStates {
         load(user, conversationId, known, rows.stream().map(TaskActionRow::originExecutionId).toList());
         load(user, conversationId, known, known.values().stream().map(AgentExecution::treeRootId).toList());
         List<AgentExecution> later = rows.stream()
-            .filter(row -> row.outcome() == HandoffOutcome.DONE)
+            .filter(row -> HandoffOutcome.continues(row.outcome()))
             .map(TaskActionRow::closedAt)
             .min(Comparator.naturalOrder())
             .map(since -> executions
@@ -450,14 +450,14 @@ public class DelegatedTaskCards implements DelegationSubtaskStates {
         private void bind(List<TaskActionRow> rows, List<AgentExecution> later, Map<TaskActionRow, Long> causes) {
             Set<Long> taken = new HashSet<>();
             rows.stream()
-                .filter(row -> (row.outcome() == HandoffOutcome.DONE || causes.containsKey(row))
+                .filter(row -> (HandoffOutcome.continues(row.outcome()) || causes.containsKey(row))
                     && known.containsKey(row.originExecutionId()))
                 .sorted(Comparator.comparing(TaskActionRow::closedAt))
                 .forEach(row -> {
                     AgentExecution origin = known.get(row.originExecutionId());
                     Long task = keyOf(origin);
                     AgentExecution cause = causes.containsKey(row) ? known.get(causes.get(row)) : null;
-                    List<AgentExecution> candidates = row.outcome() == HandoffOutcome.DONE ? later.stream()
+                    List<AgentExecution> candidates = HandoffOutcome.continues(row.outcome()) ? later.stream()
                         .filter(root -> !root.startedAt().isBefore(row.closedAt()) && root.retryOfExecutionId() == null)
                         .toList()
                         : cause == null ? List.of() : Stream.ofNullable(known.get(cause.treeRootId())).toList();

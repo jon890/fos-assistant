@@ -409,7 +409,7 @@ abstract class FinancialConnectorTestBase {
 
 
     ConnectorPolicyAnswer request() {
-        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__create_order", "create_order", ARGS);
+        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__create_order", "create_order", ARGS, Duration.ZERO);
     }
 
 

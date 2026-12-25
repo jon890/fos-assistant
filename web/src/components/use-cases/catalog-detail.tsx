@@ -17,10 +17,13 @@ export type CatalogActions = {
   /** 「시작하기」 다. 그날 카드에 없는 제안이면 `gone`, 시작 기록을 적지 못했으면 `failed` 다 */
   start(card: SuggestionCard): Promise<"started" | "gone" | "failed">;
   hide(card: SuggestionCard): void;
+  /** 「이런 건 빼 줘」 다. 카드를 그날 목록에서 빼고 기본 대화에 말을 보냈으면 참이다 */
+  exclude(card: SuggestionCard): Promise<boolean>;
 };
 
-const START_NOTICES = {
+const NOTICES = {
   failed: "시작하지 못했어요. 다시 눌러 주세요",
+  exclude: "제안을 빼지 못했어요. 다시 눌러 주세요",
   gone: "지금은 없는 제안이에요. 탭을 다시 열면 새 제안을 볼 수 있어요",
 } as const;
 
@@ -59,7 +62,7 @@ function Notice({ text }: { text: string | null }) {
 }
 
 /**
- * 비서의 제안 카드의 상세 창이다(task-catalog spec REQ13). 설명, 「이렇게 할게요」 단계, 「시작하기」, 「숨기기」 를 보인다. 시작하면 서버가
+ * 비서의 제안 카드의 상세 창이다(task-catalog spec REQ13). 설명, 「이렇게 할게요」 단계, 「시작하기」, 「숨기기」, 「이런 건 빼 줘」 를 보인다. 시작하면 서버가
  * 돌려준 목표 글과 단계를 템플릿과 같은 `startText` 로 보낸다.
  */
 export function SuggestionDetail({
@@ -71,20 +74,34 @@ export function SuggestionDetail({
 }) {
   const pressing = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<"gone" | "failed" | null>(null);
+  const [failed, setFailed] = useState<keyof typeof NOTICES | null>(null);
 
-  async function press() {
+  async function press(run: () => Promise<keyof typeof NOTICES | null>) {
     if (pressing.current) return;
     pressing.current = true;
     setBusy(true);
     setFailed(null);
+    let leaving = false;
     try {
-      const result = await actions.start(card);
-      if (result !== "started") setFailed(result);
+      const notice = await run();
+      leaving = notice === null;
+      setFailed(notice);
     } finally {
-      pressing.current = false;
-      setBusy(false);
+      // 성공하면 기본 대화로 넘어간다. 넘어가기 전에 다시 눌리지 않게 단추를 켜지 않는다.
+      if (!leaving) {
+        pressing.current = false;
+        setBusy(false);
+      }
     }
+  }
+
+  async function start() {
+    const result = await actions.start(card);
+    return result === "started" ? null : result;
+  }
+
+  async function exclude() {
+    return (await actions.exclude(card)) ? null : "exclude";
   }
 
   return (
@@ -97,8 +114,8 @@ export function SuggestionDetail({
       <div className="flex flex-col gap-4 px-4">
         <StepList steps={card.steps} />
       </div>
-      <Notice text={failed === null ? null : START_NOTICES[failed]} />
-      <SheetFooter className="flex-row gap-2">
+      <Notice text={failed === null ? null : NOTICES[failed]} />
+      <SheetFooter className="flex-row flex-wrap gap-2">
         <Button
           variant="outline"
           className="flex-1"
@@ -110,9 +127,17 @@ export function SuggestionDetail({
         <Button
           className="flex-1"
           disabled={busy || failed === "gone"}
-          onClick={() => void press()}
+          onClick={() => void press(start)}
         >
           시작하기
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full text-foreground-soft"
+          disabled={busy || failed === "gone"}
+          onClick={() => void press(exclude)}
+        >
+          이런 건 빼 줘
         </Button>
       </SheetFooter>
     </>

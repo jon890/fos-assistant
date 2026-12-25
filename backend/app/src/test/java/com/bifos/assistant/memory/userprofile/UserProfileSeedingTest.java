@@ -437,6 +437,18 @@ class UserProfileSeedingTest {
 
 
     @Test
+    @DisplayName("기억이 묶음뿐이면 나눌 기억이 없는 사용자처럼 모델 없이 끝나고 묶음을 가리지 않는다")
+    void onlyLinkedRecordFinishesWithoutModel() {
+        CurrentUser member = new CurrentUser(user.id(), user.email(), user.displayName(), 1L, user.role());
+        Memory linked = memoryService.createDocument(member, "core", "linked-record-movie", "딸린 기록: 영화", NAME_QUOTE);
+
+        assertThat(seeding.next(user.id())).isEmpty();
+        assertThat(profiles.active(user.id())).isTrue();
+        assertThat(holds.holdOf(reload(linked))).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("다시 나누기도 이어서 할 일 습관 문서를 묶음에 넣지 않고 그 문서의 가림을 새로 적지 않는다")
     void resplitSkipsHabit() {
         done();
