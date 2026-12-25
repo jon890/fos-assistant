@@ -2006,6 +2006,21 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("원격 화면을 한 번 연 뒤라도 서버가 저장한 값을 새로 넣고 사이트가 승인을 물었으면, 다시 묻지 않고 넣은 저장값을 확인된 값으로 기록한다")
+    void savedFillAfterScreenIsConfirmed() {
+        UUID key = savedFilled(null);
+        screenWatch(key);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.savedFilledOn("naver.com");
+        entry.judgedPassword(judged(JudgeStage.APPROVAL), now);
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isNotEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+        verify(saved).recordValuesUsed(OWNER, "naver.com");
+    }
+
+
     /** 서버가 저장한 값을 넣은 카드다. {@code stage} 는 원격 화면을 열기 전 판단이고, 없으면 판단하지 못했다. */
     private UUID savedFilled(JudgeStage stage) {
         UUID key = UUID.randomUUID();
@@ -2164,15 +2179,15 @@ class BrowserLoginsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"pin-field, true", ", false"})
-    @DisplayName("원격 화면에서 로그인 비밀번호를 받은 뒤 2차 비밀번호 화면에서 내면, 다른 칸이면 앞 비밀번호를 저장하고 칸을 모르면 버리고 다시 묻는다")
-    void secondPasswordFieldAfterScreenPassword(String field, boolean kept) {
+    @CsvSource({"false, pin-field, true", "false, , false", "true, pin-field, true", "true, , false"})
+    @DisplayName("원격 화면에서 로그인 비밀번호를 받은 뒤 2차 비밀번호 화면에서 PIN 이나 같은 로그인 비밀번호를 내면, 다른 칸이면 앞 비밀번호를 저장하고 칸을 모르면 버리고 다시 묻는다")
+    void secondPasswordFieldAfterScreenPassword(boolean samePassword, String field, boolean kept) {
         UUID key = screenAfterUsername(PASSWORD_ONLY);
         savedValues.clear();
         typedOnScreen(key, SECRET, "login-field");
         logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), now);
 
-        typedOnScreen(key, "482913", field);
+        typedOnScreen(key, samePassword ? SECRET : "482913", field);
 
         assertThat(readUntilDone(key).notice()).isEqualTo(kept ? "saved" : "reenter");
         assertThat(savedValues).isEqualTo(kept ? List.of(USER + "/" + SECRET) : List.of());
