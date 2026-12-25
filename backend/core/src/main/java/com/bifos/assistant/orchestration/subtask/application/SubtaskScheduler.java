@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -71,6 +72,7 @@ public class SubtaskScheduler {
     private final DelegatedAskOpening askOpening;
     private final UserExecutionLimiter limiter;
     private final AgentDelegationService delegations;
+    private final DelegationRuns runs;
     private final SubtaskRunner runner;
     private final ConversationRepository conversations;
     private final AgentExecutionRepository executions;
@@ -127,7 +129,7 @@ public class SubtaskScheduler {
             log.warn("하위 작업 차례를 정하지 못했다 userId={}", userId, ex);
             // 이미 고른 줄은 서버 전체 자리를 얻었지만 돌려줄 실행 스레드가 없다. 자리를 돌려주고 줄을 차례 대기로 되돌린다.
             picked.forEach(subtaskId -> {
-                delegations.runs().release();
+                runs.release();
                 attempts.unstart(userId, subtaskId);
             });
             return;
@@ -272,7 +274,7 @@ public class SubtaskScheduler {
             if (!attempts.start(row.id())) {
                 continue;
             }
-            if (!delegations.runs().tryAcquire(maxActive)) {
+            if (!runs.tryAcquire(maxActive)) {
                 attempts.unstart(userId, row.id());
                 break;
             }
@@ -287,7 +289,7 @@ public class SubtaskScheduler {
         try {
             backgroundTasks.start("subtask-" + subtaskId, () -> runner.runSubtask(userId, subtaskId));
         } catch (RuntimeException | Error ex) {
-            delegations.runs().release();
+            runs.release();
             attempts.unstart(userId, subtaskId);
             log.warn("하위 작업 실행 스레드를 띄우지 못했다 subtaskId={}", subtaskId, ex);
         }

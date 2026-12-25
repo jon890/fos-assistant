@@ -7,8 +7,6 @@ import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
-import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
@@ -16,7 +14,6 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
-import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
@@ -24,7 +21,6 @@ import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
@@ -33,10 +29,6 @@ import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MemoryReadArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MemorySearchArguments;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -50,7 +42,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,22 +69,16 @@ public class McpController {
     private static final MediaType EVENT_STREAM = new MediaType(MediaType.TEXT_EVENT_STREAM, StandardCharsets.UTF_8);
     private static final Map<String, Object> LIST_CHANGED = Map.of("jsonrpc", "2.0", "method", "notifications/tools/list_changed");
     private final RunRetryBudget retries = new RunRetryBudget();
-    private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
-        "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
-    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
-        "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
     private final McpToolService tools;
     private final WorkMembership workMembership;
-    private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
-    private final McpFollowUpTools followUpTools;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
@@ -112,12 +97,6 @@ public class McpController {
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpToolService.MEMORY_READ, this::readMemory),
-            Map.entry(McpToolService.MEMORY_SEARCH, this::searchMemory),
-            Map.entry(McpTaskKnowledgeWrites.WRITE, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsWrite(args)
-                ? response(id, taskKnowledgeWrites.write(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
-            Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
-                ? response(id, taskKnowledgeWrites.record(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpToolService.ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(McpToolService.AGENT_LIST, this::listAgents),
             Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
@@ -129,7 +108,6 @@ public class McpController {
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
-            Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
@@ -140,8 +118,6 @@ public class McpController {
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
-            Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
-            Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
@@ -402,118 +378,11 @@ public class McpController {
     }
 
 
-    private Map<String, Object> readMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode memoryId = arguments.get("id");
-        if (memoryId == null || !memoryId.isIntegralNumber() || !memoryId.canConvertToLong()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.readMemory(caller, new MemoryReadArguments(memoryId.longValue()).id()));
-    }
-
-
-    /** 검색 범위는 origin 실행에서만 정한다. {@code query} 와 {@code kinds} 는 정확히 하나만 받고 그 둘의 null 은 주지 않은 것으로 본다. 모르는 키는 인자 오류다. */
-    private Map<String, Object> searchMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode limit = arguments.get("limit");
-        JsonNode cursor = arguments.get("cursor");
-        boolean byKinds = MemoryKindArguments.given(arguments);
-        if (!Set.of("query", MemoryKindArguments.FIELD, "limit", "cursor").containsAll(arguments.propertyNames())
-            || byKinds == arguments.hasNonNull("query")
-            || !(byKinds ? MemoryKindArguments.valid(arguments, 1) : text(arguments, "query"))
-            || (limit != null
-                && (!limit.isIntegralNumber()
-                    || !limit.canConvertToInt()
-                    || limit.intValue() < 1
-                    || limit.intValue() > 50))
-            || (cursor != null && !cursor.isString())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        if (byKinds) {
-            MemoryKinds kinds = MemoryKindArguments.kindsOf(arguments);
-            Optional<MemoryKindsCursor> position = cursor == null
-                ? Optional.of(MemoryKindsCursor.first(kinds)) : MemoryKindsCursor.parse(cursor.asString(), kinds);
-            return position
-                .map(value -> response(id, tools.findMemoryByKinds(caller, kinds, limit == null ? 10 : limit.intValue(), value)))
-                .orElseGet(() -> invalidParams(id, SEARCH_RESTART, "search_restart"));
-        }
-        Optional<MemorySearchArguments> parsed = MemorySearchArguments.from(arguments);
-        if (parsed.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        MemorySearchArguments value = parsed.get();
-        try {
-            return response(id, tools.searchMemory(caller, value.query(), value.limit(), value.cursor()));
-        } catch (ApiException ex) {
-            if (ex.code() != ErrorCode.VALIDATION_FAILED) {
-                throw ex;
-            }
-            return invalidParams(id, SEARCH_RESTART, "search_restart");
-        }
-    }
-
-
     /** 인자가 없는 도구다. {@code _fos_ctx} 를 뗀 뒤 키가 하나라도 남으면 인자 오류다. */
     private Map<String, Object> listAgents(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (!arguments.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, tools.listAgents(caller));
-    }
-
-
-    /**
-     * 인자는 {@code title}, {@code due_at}, {@code waiting}, {@code requested} 만 받는다. 다른 키가 오면 인자 오류다.
-     *
-     * <p>사용자와 대화를 인자로 받지 않는다(ADR-032). 모델은 쓰지 않는 선택 인자에 {@code null} 을 자주 보내므로 선택 인자의
-     * {@code null} 은 없는 것으로 본다. 필수인 {@code title} 의 {@code null} 은 빠진 것이다.
-     */
-    private Map<String, Object> proposeFollowUp(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!FOLLOW_UP_PROPOSE_FIELDS.containsAll(arguments.propertyNames())
-            || !text(arguments, "title")
-            || !nullOr(arguments, "due_at", JsonNode::isString)
-            || !nullOr(arguments, "waiting", JsonNode::isBoolean)
-            || !nullOr(arguments, "requested", JsonNode::isBoolean)
-            || !nullOr(arguments, "reason", JsonNode::isString)
-            || !nullOr(arguments, "source", JsonNode::isString)
-            || !nullOr(arguments, "offer", JsonNode::isString)
-            || !nullOr(arguments, "start_text", JsonNode::isString)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        FollowUpProposeArguments value = FollowUpProposeArguments.from(arguments);
-        return response(
-            id,
-            tools.proposeFollowUp(
-                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested()),
-                value.text()));
-    }
-
-
-    /** 인자가 없는 도구다. */
-    private Map<String, Object> listFollowUps(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!arguments.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, followUpTools.list(caller));
-    }
-
-
-    /** 인자는 비지 않은 글 {@code follow_up} 하나다. */
-    private Map<String, Object> finishFollowUp(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments.size() != 1 || !text(arguments, "follow_up") || arguments.get("follow_up").asString().isBlank()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, followUpTools.done(caller, arguments.get("follow_up").asString()));
-    }
-
-
-    /** 키가 없거나 {@code null} 이거나, 그 값이 {@code type} 을 만족한다. */
-    private static boolean nullOr(JsonNode arguments, String name, Predicate<JsonNode> type) {
-        JsonNode value = arguments.get(name);
-        return value == null || value.isNull() || type.test(value);
-    }
-
-
-    private static String textOrNull(JsonNode arguments, String name) {
-        JsonNode value = arguments.get(name);
-        return value == null || value.isNull() ? null : value.asString();
     }
 }

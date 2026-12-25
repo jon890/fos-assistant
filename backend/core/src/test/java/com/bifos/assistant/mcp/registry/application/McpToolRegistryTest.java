@@ -134,7 +134,7 @@ class McpToolRegistryTest {
     @DisplayName("하나만 받는 칸들은 스키마의 oneOf 로 나오고, 둘 다 주거나 하나도 주지 않으면 인자 오류다")
     void acceptsExactlyOneOf() {
         assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(EitherArguments.class)))).isEqualTo(JSON.readTree("""
-            {"type": "object", "required": [], "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
+            {"type": "object", "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
              "oneOf": [{"required": ["site"]}, {"required": ["topic"]}]}"""));
         assertThat(ToolArguments.read(EitherArguments.class, JSON.readTree("{\"site\": \"가\", \"topic\": null}"))).isEqualTo(new EitherArguments("가", null));
         for (String rejected : List.of("{}", "{\"site\": \"가\", \"topic\": \"나\"}")) {
@@ -204,6 +204,35 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("글의 목록에 준 길이 한도는 항목마다 스키마와 검사에 걸리고, 빈 항목과 글이 아닌 항목은 인자 오류다")
+    void limitsEachTextItem() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(TextListArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["refs"],
+             "properties": {"refs": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 3}}}}"""));
+
+        assertThat(ToolArguments.read(TextListArguments.class, JSON.readTree("{\"refs\": [\"가나다\", \" 라 \"]}"))).isEqualTo(new TextListArguments(List.of("가나다", "라")));
+        for (String rejected : List.of("{\"refs\": [\"가나다라\"]}", "{\"refs\": [\" \"]}", "{\"refs\": [3]}", "{\"refs\": [null]}")) {
+            assertThatThrownBy(() -> ToolArguments.read(TextListArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("기본값이 있는 칸은 필수가 아니라 required 에 없고 스키마에 default 로 나오며, 주지 않으면 그 값을 쓰고 null 은 거절한다")
+    void fillsDefault() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(DefaultArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object",
+             "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10}}}"""));
+
+        assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{}"))).isEqualTo(new DefaultArguments(10));
+        assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": 3}"))).isEqualTo(new DefaultArguments(3));
+        for (String rejected : List.of("{\"limit\": null}", "{\"limit\": 51}")) {
+            assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
     @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
     void refusesValuesWithoutAsGiven() {
         record Arguments(@ToolField(values = "on") String state) {
@@ -260,6 +289,12 @@ class McpToolRegistryTest {
     private record StrictArguments(@ToolField(pattern = "^[1-9]+$") String asset, UUID id,
         @ToolField(min = 1, max = 30, nulls = ToolField.Nulls.SHOWN) @Nullable Integer limit,
         @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Long page, @ToolField(schema = "sample_note") JsonNode note) {
+    }
+
+    private record DefaultArguments(@ToolField(min = 1, max = 50, defaults = "10") int limit) {
+    }
+
+    private record TextListArguments(@ToolField(minLength = 1, maxLength = 3) List<String> refs) {
     }
 
     private record ListArguments(@ToolField(minItems = 1, maxItems = 2, uniqueItems = true) List<Long> ids, @ToolField(hidden = true) @Nullable Boolean old) {

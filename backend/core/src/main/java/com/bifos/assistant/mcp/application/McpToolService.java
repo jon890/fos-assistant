@@ -1,11 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
@@ -19,20 +17,6 @@ import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
-import com.bifos.assistant.followup.application.FollowUpService;
-import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
-import com.bifos.assistant.followup.domain.FollowUpDueAt;
-import com.bifos.assistant.followup.domain.ProposalText;
-import com.bifos.assistant.memory.application.KnowledgeDocuments;
-import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.application.dto.MemoryAccess;
-import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
-import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
-import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
-import com.bifos.assistant.memory.application.dto.MemorySearchPage;
-import com.bifos.assistant.memory.application.QueryEmbedder;
-import com.bifos.assistant.memory.domain.MemoryKinds;
-import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
@@ -44,8 +28,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
-import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
-import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
@@ -54,11 +36,9 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,8 +49,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpToolService {
-    public static final String MEMORY_READ = "memory_read";
-    public static final String MEMORY_SEARCH = "memory_search";
     public static final String ARTIFACT_WRITE = "artifact_write";
     public static final String AGENT_LIST = "agent_list";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -97,10 +75,6 @@ public class McpToolService {
         "artifact source is too large",
         "artifact source URL is invalid",
         "artifact source host is not allowed");
-    private static final String FOLLOW_UP_OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
-    /** 이 도구의 결과를 보고 바로 답을 끝내느라 습관을 남기지 않는 일이 있어, 절을 받은 실행에만 붙인다. 남기라는 지시가 아니라 절에 맞는지 보라는 말이다. */
-    private static final String NEXT_STEP_HABIT_CHECK = " 답을 쓰기 전에, 이 할 일이 앞 답에서 끝낸 일에 이어 시킨 것인지 공통 지침의 이어서 할 일 절에 비춰 본다. "
-        + "해당하고 아직 남기지 않았으면 그 절대로 하고, 해당하지 않으면 그대로 답한다.";
     private static final String EXECUTION_NOT_FOUND = "실행을 찾을 수 없습니다.";
     private static final ToolFailureText NOT_ALLOWED_IN_CHECK = ToolFailureText.askUser("먼저 살펴보기에서는 쓸 수 없는 도구입니다.");
     /** 비밀값을 담은 기억 쓰기의 결과 글이다. 실패가 아니라 모델이 사용자에게 까닭을 알리게 한다(ADR-20261204 / memory-auto-save). */
@@ -109,12 +83,8 @@ public class McpToolService {
     /** {@code agent_delegate} 의 {@code task} 길이 상한. 대화 메시지 상한과 같다. */
     public static final int TASK_MAX_CHARS = 8000;
 
-    private static final ToolFailureText DUE_AT_FORMAT = ToolFailureText.alternative(
-        "due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다.", "형식에 맞게 고쳐 다시 부른다");
     private static final ToolFailureText ARTIFACT_FAILED = ToolFailureText.alternative("결과물을 저장할 수 없습니다.", SERVER_FAILURE_NEXT);
 
-    private final MemoryService memories;
-    private final QueryEmbedder queryEmbedder;
     private final ArtifactWriteService artifacts;
     private final AgentDelegationService delegations;
     private final SentTextAttachments sentTexts;
@@ -122,16 +92,11 @@ public class McpToolService {
     private final AgentCapabilitiesReader capabilitiesReader;
     private final ExecutionDeliveryWriter deliveryWriter;
     private final ExecutionOutputs executionOutputs;
-    /** {@code memory_read} 로 본문을 낸 항목을 그 실행의 문맥 기록 끝에 덧붙인다. */
-    private final ExecutionContextSourceWriter contextSourceWriter;
 
     private final AgentRepository agents;
     private final AgentConnectorBindings bindings;
-    private final McpFollowUpTools followUpTools;
     private final McpToolCatalog catalog;
-    private final KnowledgeDocuments knowledge;
     private final Clock clock;
-    private final ServiceTimeProperties serviceTime;
     private final ExecutionProgress executionProgress;
 
 
@@ -198,117 +163,6 @@ public class McpToolService {
         return failure(ToolFailureText.alternative(
             "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
             "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
-    }
-
-
-    static McpToolDeclaration memoryReadDeclaration() {
-        return new McpToolDeclaration(MEMORY_READ, "Read the full body of a saved memory item by its id.",
-            "지금 묻는 사람의 Memory 항목 본문을 번호로 읽는다. 번호는 지시문의 요약 구역이나 색인, memory_search 결과에 있다. "
-                + "커리어 종류가 붙은 글이면 끝에 지금 종류를 한 줄로 알린다.",
-            Map.of(
-                "type",
-                "object",
-                "properties",
-                Map.of("id", Map.of("type", "integer")),
-                "required",
-                List.of("id")),
-            McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
-    }
-
-
-    public Map<String, Object> readMemory(McpCaller caller, Long id) {
-        CurrentUser user = caller.user();
-        try {
-            MemoryAccess access = caller.memoryAccess(memories::accessOf);
-            Memory memory = memories.bodyFor(user, access, id);
-            // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
-            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory)
-                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "") + MemoryKindArguments.lineOf(memory.kinds());
-            log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
-            // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
-            ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");
-            contextSourceWriter.append(caller.executionId(), read, caller.context().toolCallId());
-            return success(content);
-        } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.MEMORY_NOT_FOUND) {
-                return failure(ToolFailureText.alternative("Memory 항목을 읽을 수 없습니다.", "memory_search 로 다른 항목을 찾는다"));
-            }
-            throw ex;
-        }
-    }
-
-
-    static McpToolDeclaration memorySearchDeclaration() {
-        return new McpToolDeclaration(MEMORY_SEARCH, "Search saved memories and documents by text, or list career documents by kind.",
-            "query 와 kinds 가운데 하나만 준다. 커리어 문서(경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비)를 모을 때는 query 없이 kinds 를 준다. "
-                + "종류가 하나라도 겹치는 개인 기억과 문서를 번호가 큰 것부터 내고, 여러 종류를 한 번에 찾는다. 결과의 kinds 가 그 문서의 종류다. "
-                + "query 는 색인에 없는 기억도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과의 id로 memory_read를 불러 본문을 읽는다. nextCursor가 있으면 cursor에 넣어 다음 페이지를 읽는다.",
-            Map.of(
-                "type",
-                "object",
-                "additionalProperties",
-                false,
-                "properties",
-                Map.of(
-                    "query", Map.of("type", "string", "minLength", 1, "maxLength", 200),
-                    MemoryKindArguments.FIELD, MemoryKindArguments.schema(1),
-                    "limit",
-                    Map.of(
-                        "type", "integer", "minimum", 1, "maximum", 50,
-                        "default", 10),
-                    "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200))),
-            McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
-    }
-
-
-    /** 제목만 반환한다. 본문 사용 기록은 뒤이은 성공한 memory_read가 남긴다. */
-    public Map<String, Object> searchMemory(McpCaller caller, String query, int limit, MemorySearchCursor cursor) {
-        // 질문 임베딩은 검색의 2초 트랜잭션 밖에서 한다. 늦거나 실패하면 키워드 점수만 쓴다
-        // 키워드만으로 매긴 검색의 다음 페이지는 같은 규칙으로 잇도록 임베딩하지 않는다
-        Optional<float[]> queryVector = cursor.needsQueryVector() ? queryEmbedder.embed(query) : Optional.empty();
-        MemorySearchPage page = memories.searchFor(
-            caller.user(), caller.memoryAccess(memories::accessOf), query, limit, cursor, queryVector);
-        Map<String, Object> data = new LinkedHashMap<>();
-        // 모델이 시각을 그대로 옮길 수 있어 서비스 시간대로 적는다
-        data.put("items", page.items().stream().map(item -> {
-            Map<String, Object> line = new LinkedHashMap<>();
-            line.put("id", item.id());
-            line.put("title", item.title());
-            line.put("revision", item.revision());
-            line.put("updatedAt", serviceTimeOf(item.updatedAt()));
-            line.put("kinds", item.kinds());
-            return line;
-        }).toList());
-        data.put("nextCursor", page.nextCursor());
-        log.info(
-            "memory search executionId={} resultCount={} selector={}",
-            caller.executionId(),
-            page.items().size(),
-            page.selector());
-        return success(ExternalData.wrap(JSON.writeValueAsString(data)));
-    }
-
-
-    private String serviceTimeOf(Instant at) {
-        return at == null ? null : at.atZone(serviceTime.zone()).toOffsetDateTime().toString();
-    }
-
-
-    /** 종류로 찾는다. 고르는 규칙과 받는 칸은 {@code docs/features/memory/career-doc-types/design.md} 의 「종류로 찾기」 가 갖는다. 종류는 로그에 남기지 않는다. */
-    public Map<String, Object> findMemoryByKinds(McpCaller caller, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
-        MemoryKindsPage page = memories.findByKinds(caller.user(), caller.memoryAccess(memories::accessOf), kinds, limit, cursor);
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", page.items().stream().map(item -> {
-            Map<String, Object> line = new LinkedHashMap<>();
-            line.put("id", item.id());
-            line.put("title", item.title());
-            line.put("kinds", item.kinds());
-            line.put("updatedAt", serviceTimeOf(item.updatedAt()));
-            return line;
-        }).toList());
-        data.put("nextCursor", page.nextCursor());
-        log.info("memory kinds search executionId={} resultCount={}", caller.executionId(), page.items().size());
-        return success(ExternalData.wrap(JSON.writeValueAsString(data)));
     }
 
 
@@ -479,67 +333,6 @@ public class McpToolService {
             return success(JSON.writeValueAsString(statusOf(waited.execution())));
         }
         return McpWorkTools.pendingExecution(delegated, waited, origin.unattended());
-    }
-
-
-    /**
-     * 할 일을 남기고 그 결과를 한 줄 글로 돌려준다. 결과마다의 글과 {@code isError} 는 이 메서드가 갖는다.
-     * <p>모델이 사용자가 시켰다고 했고({@code requested}) 실행의 출처가 맞으면 바로 챙기는 {@code OPEN} 이고, 아니면 {@code PROPOSED}
-     * 제안이다(스펙 service-concepts REQ11). 출처 판정은 {@link McpFollowUpTools#userDirected} 가 갖는다.
-     * 시킨 할 일이 제안으로 남을 때는 대화의 제안 상한과 거절한 제목의 쉬는 기간을 보지 않는다.
-     * <p>주인과 대화는 origin 실행에서 정한다. 인자로 받지 않는다(ADR-032). 값이 틀린 인자는 모델이 고쳐 다시 부를 수 있게
-     * {@code isError} 와 무엇이 틀렸는지 한 줄로 답한다.
-     * @param dueAt 모델이 준 기한 글. 없으면 null
-     * @param requested 모델이 사용자가 직접 시킨 할 일이라고 했는가
-     * @param text 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 보지 않는다
-     */
-    public Map<String, Object> proposeFollowUp(McpCaller caller, String title, String dueAt, boolean waiting, boolean requested, ProposalText text) {
-        AgentExecution origin = caller.originExecution();
-        Long conversationId = origin.conversationId();
-        if (conversationId == null) {
-            return failure(ToolFailureText.askUser("대화 밖의 실행에서는 할 일을 제안할 수 없다."));
-        }
-        String stripped = title.strip();
-        int length = stripped.codePointCount(0, stripped.length());
-        if (length < 1 || length > FollowUpService.TITLE_MAX) {
-            return failure(ToolFailureText.alternative("title 은 1자부터 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
-        }
-        Optional<Instant> due = dueAt == null ? Optional.empty() : FollowUpDueAt.parseLenient(dueAt, serviceTime.zone());
-        if (dueAt != null && due.isEmpty()) {
-            return failure(DUE_AT_FORMAT);
-        }
-        boolean direct = requested && followUpTools.userDirected(caller);
-        // 사용자가 시켰지만 바로 적지 못하는 할 일은 카드 글 없이 받아들일지 묻는다. 사람이 시키지 않은 실행은 시켰다고 해도 스스로 낸 제안이다
-        boolean asked = requested && followUpTools.askedBySomeone(caller);
-        Optional<String> problem = asked ? Optional.empty() : text.problem();
-        if (problem.isPresent()) {
-            return failure(ToolFailureText.alternative(problem.get() + " 스스로 낸 제안에는 reason, source, offer, start_text 가 모두 있어야 한다.",
-                "빠지거나 틀린 칸을 고쳐 다시 부른다. 비서가 할 수 있는 일이 아니면 제안하지 않고 답에 적는다"));
-        }
-        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due.orElse(null), waiting, direct, asked ? null : text);
-        return switch (outcome) {
-            case OPENED -> success(FOLLOW_UP_OPENED + (receivesNextStepHabit(caller) ? NEXT_STEP_HABIT_CHECK : ""));
-            case CREATED -> success(asked
-                ? "할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다."
-                : "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 바로 진행하기」 를 누르면 start_text 로 시작한다.");
-            case DUPLICATE -> success("같은 할 일이 이미 있다. 새로 만들지 않았다.");
-            case DECLINED_BEFORE -> failure(ToolFailureText.askUser("사용자가 이 할 일을 거절했다. 다시 제안하지 않는다."));
-            case TOO_MANY_PROPOSALS -> failure(
-                ToolFailureText.askUser("이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
-            case TOO_MANY_IN_RUN -> failure(ToolFailureText.askUser(direct
-                ? "이번 답에서 이미 할 일을 많이 적었다. 더 적지 않았다. 남은 것은 사용자에게 알린다."
-                : "이번 답에서 이미 제안을 많이 냈다. 이 할 일은 더 적지 않았다. 남은 것은 사용자에게 알린다."));
-        };
-    }
-
-
-    /**
-     * 공통 지침의 「이어서 할 일」 절을 받은 실행의 호출인가. 사람이 시작한 일의 대화 답만 그 절을 받는다. 예약 작업, 먼저 살펴보기, 맡긴 하위 실행과 질문을 올려 따로 도는 일은
-     * 받지 않는다({@code docs/features/proactive/next-step-habit/design.md} 의 「새 절」).
-     */
-    private static boolean receivesNextStepHabit(McpCaller caller) {
-        AgentExecution origin = caller.originExecution();
-        return !caller.fromUnattendedWork() && origin.parentExecutionId() == null && origin.subtaskId() == null;
     }
 
 
