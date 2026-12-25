@@ -32,6 +32,7 @@ import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutio
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -678,7 +679,7 @@ class ProductOffersTest extends ProductOfferTestBase {
             .filteredOn(task -> task.conversationId().equals(conversationId()))
             .singleElement().satisfies(task -> {
                 assertThat(task.actionId()).isEqualTo(confirmed.id());
-                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+                assertThat(task.status()).isEqualTo(PurchaseTaskStatus.PURCHASE_CONFIRMED);
             });
     }
 
