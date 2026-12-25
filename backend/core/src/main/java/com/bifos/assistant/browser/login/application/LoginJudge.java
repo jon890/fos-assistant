@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.io.IOException;
@@ -279,6 +280,8 @@ public class LoginJudge {
             pressed.put("label", ask.pressedProvider().label());
             pressed.put("site", ask.pressedProvider().site());
             context.put("pressedProvider", pressed);
+            // 원래 사이트가 함께 쓰는 도메인이다. 로그인 도메인과 서비스 도메인이 다른 사이트로 돌아온 화면을 엉뚱한 주소로 보지 않게 한다
+            context.put("siteDomains", LoginSites.serviceDomains(ask.site()));
         }
         if (ask.providerReturned()) {
             context.put("providerReturned", true);
