@@ -3,7 +3,7 @@ package com.bifos.assistant.subscription.application;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;

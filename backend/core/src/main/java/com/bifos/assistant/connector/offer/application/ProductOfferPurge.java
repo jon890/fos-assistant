@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.chat.purge.application.port.ConversationOfferPurge;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;

@@ -1,6 +1,6 @@
 package com.bifos.assistant.task.application;
 
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import lombok.RequiredArgsConstructor;
