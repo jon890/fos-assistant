@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -22,6 +23,9 @@ import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
@@ -42,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.mockito.InOrder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,6 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
 class McpBrowserLoginNeededToolTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
+    private static final String CODE_TEXT = "남은 시간 5분 00초\n7자리 인증코드";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -63,7 +69,8 @@ class McpBrowserLoginNeededToolTest {
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages());
+    private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages(), ownedSites);
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 
@@ -127,6 +134,56 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(text(tool.notify(caller, "비밀번호를 넣어 주세요\n", null))).contains("login_required");
         verify(requests).requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n", true, false, false);
+    }
+
+
+    @Test
+    @DisplayName("코드가 아직 뜨지 않은 창이면 짧게 기다려 다시 읽고, 사이트가 띄운 코드를 카드 결과에 담아 비서가 답에 적게 한다. 우리카드처럼 앱에 숫자를 넣는 로그인에서 코드를 못 읽었다고 답하지 않게 한다")
+    void returnsCodeShownForApp() {
+        loginCard();
+        when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
+        when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any()))
+            .thenReturn(codeScreen(CODE_TEXT, "T1", Map.of("ref", "e1", "kind", "button", "label", "확인")),
+                codeScreen(CODE_TEXT, "T1", Map.of("ref", "e9", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "1364319")));
+
+        var body = JSON.readTree(text(tool.notify(caller, null, null)));
+
+        assertThat(body.path("status").asString()).isEqualTo("login_required");
+        assertThat(body.path("code").asString()).isEqualTo("1364319");
+        assertThat(body.path("site").asString()).isEqualTo("linkedin.com");
+        assertThat(body.path("message").asString()).contains("첫 줄에 code 를 굵게", "근거");
+        InOrder order = inOrder(tabs, requests);
+        order.verify(tabs, times(2)).readLeavingAlerts(eq(caller.browserKey()), any(), any());
+        order.verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false, false);
+    }
+
+
+    @Test
+    @DisplayName("사람이 넣은 인증번호, 다른 탭의 코드, 서로 다른 코드 둘, 읽기 실패는 코드 없이 로그인 카드만 띄운다. 코드가 아닌 숫자를 비서가 말하지 않게 한다")
+    void cardStaysWithoutCertainCode() {
+        loginCard();
+        Map<String, Object> shown = Map.of("ref", "e9", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "1364319");
+        when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
+        for (ScreenRead read : List.of(codeScreen("앱에서 확인해 주세요", "T1", Map.of("ref", "e1", "kind", "input", "label", "인증번호", PageRead.SHOWN_CODE, "839201")),
+            codeScreen("앱에서 확인해 주세요", "T2", shown), codeScreen("앱에서 확인해 주세요", "T1", shown, Map.of("ref", "e10", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "7730915")),
+            ScreenRead.failed(PageReadStatus.UNKNOWN_TAB))) {
+            when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any())).thenReturn(read);
+            assertThat(text(tool.notify(caller, null, null))).contains("login_required").doesNotContain("\"code\"", "839201", "1364319");
+        }
+        when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any())).thenThrow(new IllegalStateException("unreachable"));
+        assertThat(text(tool.notify(caller, null, null))).contains("login_required").doesNotContain("\"code\"");
+    }
+
+
+    private void loginCard() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+    }
+
+
+    @SafeVarargs
+    private static ScreenRead codeScreen(String text, String tab, Map<String, Object>... rows) {
+        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "linkedin.com", "로그인", text, false, List.of(rows), false, "", "", false), null);
     }
 
 
@@ -461,7 +518,7 @@ class McpBrowserLoginNeededToolTest {
         when(root.briefing()).thenReturn(true);
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), ownedSites);
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
 
@@ -479,7 +536,7 @@ class McpBrowserLoginNeededToolTest {
         when(root.briefing()).thenReturn(true);
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), ownedSites);
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
             .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
 
