@@ -1,3 +1,5 @@
+import { sha256Hex } from "./protocol.ts";
+
 // 「내 브라우저」 탭의 로그인 칸 모양을 읽는다(docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 돈다. 칸의 값, 화면 글, 칸 이름을 돌려주지 않는다.
 // 돌려주는 것은 최상위 주소, 문서가 열린 시각(performance.timeOrigin), 보이는 칸의 종류와 빈 칸인지, aria-invalid 표시, 새 비밀번호 표시다.
@@ -5,6 +7,7 @@
 // 초점 주기(focus)와 그 칸 양식의 제출 단추 가운데 좌표 찾기(submit), 칸 비우기(clear)다. 글자는 서버가 CDP 로 넣는다.
 // 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
 // watch 는 원격 화면의 제출 감지를 건다. 값을 돌려주지 않고 바인딩으로만 보낸다.
+// passwordField 는 하나뿐인 비밀번호 칸을 알아볼 정보다. 서비스 밖으로는 passwordFieldHash 를 거친 해시만 나간다.
 export const loginForm = (command) => {
   const TEXT_TYPES = [
     "",
@@ -193,6 +196,10 @@ export const loginForm = (command) => {
   const { inputs, kinds, state } = scan();
   if (command?.op === "basic")
     return inputs.map((el, index) => [el, kinds[index]]);
+  if (command?.op === "passwordField") {
+    const passwords = inputs.filter((_, n) => kinds[n] === "password");
+    return passwords.length === 1 ? fieldOf(passwords[0]) : "";
+  }
   if (!command) return state;
   const find = (n, kind) =>
     Number.isInteger(n) && inputs[n] && (!kind || kinds[n] === kind)
@@ -258,3 +265,7 @@ export const loginForm = (command) => {
   }
   return { ...state, ok: false };
 };
+
+// 같은 비밀번호 칸인지 비교할 해시다. 원격 화면의 제출 감지와 카드 제출이 함께 쓴다. 알아볼 정보가 없는 칸이면 undefined 다
+export const passwordFieldHash = (field: string) =>
+  field ? sha256Hex(field) : undefined;

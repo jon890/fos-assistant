@@ -14,6 +14,7 @@ import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
 import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../service/dialogs.ts";
 import { LoginService } from "../service/login-service.ts";
+import { loginForm, passwordFieldHash } from "../service/login-form.ts";
 import { loginWatch } from "../service/login-watch.ts";
 import { createService } from "../service/server.ts";
 import {
@@ -1256,6 +1257,40 @@ test(
             (await page.locator("body").getAttribute("data-test-keys"))!,
           ),
           [...typed("A"), ...typed("!"), "input:한글🙂", ...typed("~")],
+        );
+      },
+    );
+    await t.test(
+      "카드로 비밀번호를 넣은 응답은 원격 화면의 제출 감지와 같은 칸 해시를 알리고, 칸 이름과 값은 알리지 않는다",
+      async () => {
+        const submit = async (password: string) => {
+          const result = await load(
+            form.replace('<input type="password">', password),
+          );
+          await page.evaluate(`window.watched = [];
+            window.binding = (line) => window.watched.push(line);
+            (${loginForm})({ op: "watch", binding: "binding" })`);
+          const filled = await call("fill", credentials(result));
+          assert.equal(filled.submitted, true, filled.code);
+          const lines = await page.evaluate<string[]>("window.watched");
+          const { field } = JSON.parse(lines.at(-1)!.split("\n").at(-1)!);
+          assert.equal(filled.passwordField, passwordFieldHash(field));
+          return filled;
+        };
+        const login = await submit(
+          '<input type="password" name="member-secret" maxlength="20">',
+        );
+        assert.match(login.passwordField, /^[0-9a-f]{64}$/);
+        assert.ok(!JSON.stringify(login).includes("member-secret"));
+        assert.ok(!JSON.stringify(login).includes(secret));
+        const pin = await submit(
+          '<input type="password" name="member-secret" maxlength="6">',
+        );
+        assert.notEqual(pin.passwordField, login.passwordField);
+        // 알아볼 정보가 하나도 없는 칸이면 해시를 알리지 않는다
+        assert.equal(
+          (await submit('<input type="password">')).passwordField,
+          undefined,
         );
       },
     );
