@@ -22,7 +22,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | 브리핑의 시간 한도 | 브리핑은 살펴보기의 시간 상한(`max-duration`)과 도구 호출 상한을 받지 않는다(`CheckTrigger.limited`). 사람이 없는 실행의 Hermes 실행 한도(`hermes.background-run-timeout`)만 걸린다 |
 | Hermes 내장 도구의 판정 | fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 내장 도구를 Control Plane 에 묻고, `EventToolGuard` 가 브리핑 트리면 막는다. **Control Plane MCP 도구는 묻지 않는다**(`hooks.event_guard` 의 머리 주석) |
 | 브리핑 트리의 Control Plane 브라우저 도구 | `McpController` 가 `McpBrowserTabCalls.NAMES` 를 살펴보기 도구 판정에서 뺀다. `BrowserStartPolicy` 가 살펴보기 트리에서 꺼진 브라우저를 켜지 않고, 브리핑은 `directWritesAllowed` 가 거짓이라 `browser_page_act` 가 거절된다. 이미 켜진 브라우저의 읽기, 열기, 카드 없는 누르기를 막는 코드는 없고 지시 글만 있다 |
-| 브리핑 트리의 기억 쓰기 | `McpController` 의 `MEMORY_WRITE_TOOLS`(`memory_remember`, `task_knowledge_write`, `task_knowledge_result`, 지식 문서 쓰기와 보관, 기억 지우기, 프로필 고치기)가 살펴보기 줄이 있는 트리에서 `memoryWriteInCheck` 로 거절된다 |
+| 브리핑 트리의 기억 쓰기 | 도구 선언에 `McpToolRule.WRITES_MEMORY` 가 있는 도구(`memory_remember`, `task_knowledge_write`, `task_knowledge_result`, 지식 문서 쓰기와 보관, 기억 지우기, 프로필 고치기)가 살펴보기 줄이 있는 트리에서 `memoryWriteInCheck` 로 거절된다 |
 | [이어 하기] | `POST /api/v1/briefing/resume` 의 `BriefingResume` 이 항목의 멈춤을 다시 판정하고, 살아 있는 카드가 없으면 기본 대화의 대기 줄에 글을 넣는다. 그 글이 든 turn 의 입력에 `ResumeRecords`(구현 `BriefingResumeRecords`)가 "멈춘 일 기록" 구역을 더한다 |
 | 맡기기 | `AgentDelegationService` 가 브리핑 트리의 맡기기를 `proactive_check.delegate_agent_ids` 로 판정한다. 맡기는 글은 모델이 쓴 그대로다 |
 | 저장한 로그인 | `browser_saved_login` 이 사용자와 사이트(등록 도메인)마다 한 줄이다. 목록 API 는 `GET /api/v1/browser/saved-logins` 의 `{site, siteName, ...}` 이다. 다시 로그인(`BrowserRelogin`)은 사이트로 줄을 찾는다 |
