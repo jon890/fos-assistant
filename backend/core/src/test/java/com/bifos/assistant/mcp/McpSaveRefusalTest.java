@@ -25,7 +25,7 @@ import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpWorkCalls;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -53,7 +53,7 @@ class McpSaveRefusalTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final McpCallerResolver callers = mock(McpCallerResolver.class);
     private final McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
-    private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
+    private final WorkMembership workMembership = mock(WorkMembership.class);
     private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private final McpKnowledgeTools knowledge = mock(McpKnowledgeTools.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
@@ -63,7 +63,7 @@ class McpSaveRefusalTest {
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        controller = new McpController(tools, delegatedAsks, mock(McpTaskKnowledgeWrites.class),
+        controller = new McpController(tools, workMembership, mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
@@ -99,7 +99,7 @@ class McpSaveRefusalTest {
     @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 살펴보기와 하루 정리의 거절은 저장하기 전에 끝나 saved=false 다")
     void refusalsBeforeSaving(String tool) {
-        when(delegatedAsks.memoryReadOnly(any(), any())).thenReturn(true);
+        when(workMembership.memoryReadOnly(any(), any())).thenReturn(true);
         assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n").contains("기억을 읽기만 한다");
 
         ProactiveCheck seed = mock(ProactiveCheck.class);

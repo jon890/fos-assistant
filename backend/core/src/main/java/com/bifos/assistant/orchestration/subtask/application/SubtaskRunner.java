@@ -90,7 +90,7 @@ public class SubtaskRunner {
     private final WorkViews views;
     private final SubtaskWaits waits;
     private final BrowserTurns browserTurns;
-    private final DelegatedAsks asks;
+    private final DelegatedAskResumes resumes;
     private final LiveProperties<DelegationProperties> properties;
     private final UnattendedOrigins origins;
 
@@ -119,7 +119,7 @@ public class SubtaskRunner {
                 owner.get().id(), owner.get().email(), owner.get().displayName(), owner.get().groupId(), owner.get().role());
             // 답했지만 아직 이어 가지 않은 손자 질문이 있으면 이번 시도는 그 손자 session 으로 손자 에이전트를 돌린다(docs/features/agent/delegated-ask/
             // design.md 의 「손자의 질문」). 부모는 물은 손자의 부모라 하위 작업 자신의 실행으로 세지 않는다.
-            Optional<DelegatedAskRow> grandchild = asks.nextGrandchild(subtask);
+            Optional<DelegatedAskRow> grandchild = resumes.nextGrandchild(subtask);
             Long originId = grandchild.map(DelegatedAskRow::getParentExecutionId).orElse(subtask.originExecutionId());
             AgentExecution origin = originId == null ? null : executions.findById(originId).orElse(null);
             Agent agent = startableAgent(user, grandchild.map(DelegatedAskRow::getAgentId).orElse(subtask.agentId()));
@@ -270,7 +270,7 @@ public class SubtaskRunner {
 
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        String answer = asks.grandchildInput(subtask, row);
+        String answer = resumes.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
             ? BROWSER_TURN_RESUME + "\n\n" + answer
             : answer;
@@ -292,14 +292,14 @@ public class SubtaskRunner {
                 + purchaseQuestion(subtask, agent) + compose(subtask);
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
-            String answered = subtask.retryCount() == 0 ? "" : asks.resumeInput(subtask, null);
+            String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
             return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
-        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since),
-            asks.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
+        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), resumes.resumeInput(subtask, since),
+            resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
         int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));

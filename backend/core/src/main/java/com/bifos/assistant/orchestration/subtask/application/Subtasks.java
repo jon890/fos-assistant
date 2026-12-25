@@ -72,7 +72,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     private final LiveProperties<DelegationProperties> properties;
     private final TransactionTemplate transactions;
     private final SubtaskWaits waits;
-    private final DelegatedAsks asks;
+    private final DelegatedAskResumes resumes;
+    private final DelegatedAskOpening askOpening;
     private final ApplicationEventPublisher events;
     private final BrowserTurns browserTurns;
     private final Clock clock;
@@ -169,7 +170,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     return false;
                 }
                 subtaskExecutions.assign(executionId, subtaskId);
-                asks.carryAnswers(subtaskId, executionId, startedAt, now);
+                resumes.carryAnswers(subtaskId, executionId, startedAt, now);
                 return true;
             }));
         } catch (RuntimeException ex) {
@@ -222,7 +223,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         // 화면을 만지지 못한 실행이다. 기다림을 읽기 전에 적어, 시킨 화면 일을 마친 실행으로 세지 않게 한다
                         subtaskExecutions.markBrowserWait(current.id(), now);
                     }
-                    SubtaskWaitState state = asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
+                    SubtaskWaitState state = resumes.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
                     if (state.blocked()) {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
@@ -237,7 +238,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         }
                         return false;
                     }
-                    if (state.resumable() || grandchildResume || asks.nextGrandchild(subtask).isPresent()) {
+                    if (state.resumable() || grandchildResume || resumes.nextGrandchild(subtask).isPresent()) {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
@@ -250,7 +251,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     } else {
                         subtasks.succeed(subtaskId, current.id(), now);
                         // 고르기 카드로 이어 가 끝난 일에는 답하지 않은 질문이 남을 수 있다
-                        asks.resolveClosed(userId, subtaskId);
+                        askOpening.resolveClosed(userId, subtaskId);
                     }
                 }
                 case FAILED -> {
@@ -259,9 +260,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
                     }
                     // 본인 실행의 실패는 열린 승인과 넘기기만 기다린다. 손자 이어 가기는 부모의 질문도 함께 기다린다.
-                    asks.resolveClosed(userId, subtaskId);
+                    askOpening.resolveClosed(userId, subtaskId);
                     SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
-                    if (grandchildResume ? asks.merge(subtask, current.startedAt(), state).blocked() : state.blocked()) {
+                    if (grandchildResume ? resumes.merge(subtask, current.startedAt(), state).blocked() : state.blocked()) {
                         // 실행이 실패해도 열린 승인이 남는다. 새 승인을 만들지 않고 원래 카드의 결과를 기다린다.
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
@@ -275,7 +276,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 }
                 case CANCELLED -> {
                     subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.STOPPED, subtask.updatedAt(), now);
-                    asks.resolveClosed(userId, subtaskId);
+                    askOpening.resolveClosed(userId, subtaskId);
                 }
                 case RUNNING -> {
                     return false;
@@ -302,7 +303,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             return true;
         }
         subtasks.end(subtask.id(), SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
-        asks.resolveClosed(userId, subtask.id());
+        askOpening.resolveClosed(userId, subtask.id());
         return false;
     }
 
@@ -316,7 +317,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         return Boolean.TRUE.equals(locked(userId, now -> {
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
             Instant since = subtask == null ? null : resumeSince(subtask);
-            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || asks.merge(subtask, since, waits.of(subtaskId, since)).blocked()) {
+            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || resumes.merge(subtask, since, waits.of(subtaskId, since)).blocked()) {
                 return false;
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
@@ -378,7 +379,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 continue;
             }
             stopped.add(id);
-            asks.resolveClosed(userId, id);
+            askOpening.resolveClosed(userId, id);
             if (row.status() == SubtaskStatus.RUNNING && row.currentExecutionId() != null) {
                 runningExecutions.add(row.currentExecutionId());
             }
@@ -442,7 +443,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 DelegatedSubtask subtask = subtasks.findById(subtaskId).orElseThrow();
                 onEnded.accept(subtask);
                 // 고르기 카드로 이어 가려던 줄에는 답하지 않은 질문이 남아 있을 수 있다
-                asks.resolveClosed(userId, subtaskId);
+                askOpening.resolveClosed(userId, subtaskId);
                 settleWorkLocked(subtask.workId(), now);
             }
             return null;
@@ -480,13 +481,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (run == null) {
             return false;
         }
-        if (asks.merge(row, run.startedAt(), waits.of(subtaskId, run.startedAt())).blocked()) {
+        if (resumes.merge(row, run.startedAt(), waits.of(subtaskId, run.startedAt())).blocked()) {
             return true;
         }
         if (subtasks.expireLoginWait(subtaskId, userId, executionId, observedAt, now) == 0) {
             return false;
         }
-        asks.resolveClosed(userId, subtaskId);
+        askOpening.resolveClosed(userId, subtaskId);
         settleWorkLocked(row.workId(), now, true);
         return true;
     }
