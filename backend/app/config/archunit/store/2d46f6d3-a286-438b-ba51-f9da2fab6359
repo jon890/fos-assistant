@@ -61,7 +61,6 @@ com.bifos.assistant.mcp.domain.ToolResultSize 는 mcp 바로 아래의 층 패�
 com.bifos.assistant.mcp.infra.AgentTokenRepository 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.infra.McpPastedTextReadRepository 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.AgentTokenAuthenticationFilter 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.presentation.McpArtifactCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpAskCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpBrowserTabCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpCallLog 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
