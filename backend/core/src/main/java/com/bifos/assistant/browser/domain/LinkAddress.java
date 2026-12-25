@@ -46,8 +46,8 @@ public final class LinkAddress {
     private static final Pattern SORTING = Pattern.compile("(?i)sort(?:[_-]?(?:by|type|key|field|option|method))?=(?![+-]?order[_-]?(?:date|history))" + WORDS);
     /** 들어온 길을 적은 값이다. {@code channel=user} 의 사용자는 계정 화면이 아니다. */
     private static final Pattern AUDIENCE = Pattern.compile("(?i)(?:channel|audience|source|medium|ref|referrer)=(?:user|member|customer)s?");
-    /** 상품의 배송 조건을 적은 낱말이다. 이름이나 값 전체가 그 낱말일 때만 본다. {@code todayDeliveryNo} 는 배송 번호다. */
-    private static final Pattern DELIVERY_TERM = Pattern.compile("(?i)(?<![^=])(?:free|fast|today|tomorrow|dawn|rocket|overseas|same[_-]?day)[_-]?delivery(?![^=])");
+    /** 상품의 배송 조건을 적은 낱말이다. 질의의 이름이나 값 하나가 켜고 끄는 꼬리까지 그 낱말일 때만 본다. {@code todayDeliveryNo} 는 배송 번호다. */
+    private static final Pattern DELIVERY_TERM = Pattern.compile("(?i)(?<![^=,|])(?:free|fast|today|tomorrow|dawn|rocket|overseas|same[_-]?day)[_-]?delivery(?:[_-]?(?:yn|only|flag))?(?![^=,|])");
     private static final Pattern SEARCH_NAME = Pattern.compile("q|query|kwd|keyword|search|searchword|searchkeyword|searchquery");
     private static final Pattern PAGE_NAME = Pattern.compile("p|pg|page|pageno|pagenum|pagenumber|pageindex");
     /** 지워도 같은 화면을 여는 질의 이름이다. 광고 추적과 세션 번호다. */
@@ -136,7 +136,7 @@ public final class LinkAddress {
             return "";
         }
         String text = ORDERING.matcher(part).matches() || DELIVERY_FILTER.matcher(part).matches() ? part.substring(part.indexOf('=') + 1) : part;
-        return DELIVERY_TERM.matcher(text).replaceAll("");
+        return part.contains("=") ? DELIVERY_TERM.matcher(text).replaceAll("") : text;
     }
 
 

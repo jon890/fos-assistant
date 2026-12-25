@@ -355,6 +355,9 @@ class LinkAddressTest {
         "https://shop.example.com/category/45?sortBy=-delivery_fee",
         "https://shop.example.com/search?q=cup&freeDelivery=Y",
         "https://shop.example.com/search?q=cup&filter=free_delivery",
+        "https://shop.example.com/search?q=cup&filter=free_delivery,in_stock",
+        "https://shop.example.com/search?q=cup&freeDeliveryYn=Y",
+        "https://shop.example.com/search?q=cup&free_delivery_only=true",
         "https://shop.example.com/search?q=cup&deliveryType=dawn",
         "https://shop.example.com/search?q=cup&channel=user"})
     @DisplayName("정렬하거나 배송 조건으로 좁힌 공개 목록은 개인 화면으로 보지 않아 상품 링크를 그대로 준다")
@@ -377,6 +380,7 @@ class LinkAddressTest {
         "https://shop.example.com/index?todayDeliveryNo=483920",
         "https://shop.example.com/index?rocketDeliveryStatus=Y",
         "https://shop.example.com/today-delivery-list",
+        "https://shop.example.com/overseas-delivery/list",
         "https://shop.example.com/index?sort=order_date",
         "https://shop.example.com/index?sort=-order_history",
         "https://shop.example.com/index?target=member",
