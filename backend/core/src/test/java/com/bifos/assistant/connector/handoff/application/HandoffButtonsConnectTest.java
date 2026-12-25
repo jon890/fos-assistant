@@ -13,6 +13,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -171,6 +172,24 @@ class HandoffButtonsConnectTest {
         verify(continuation).resume(request.capture());
         assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_BLOCKED)
             .doesNotContain(HandoffButtons.LOGIN_UNCONFIRMED, HandoffNeed.LOGIN.done());
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true"})
+    @DisplayName("사용자의 말을 믿는 카드를 마치면 사이트가 막은 카드일 때만 지금 화면을 보고, 로그인돼 있을 때만 카드에 성공을 남긴다")
+    void blockedCardIsConfirmedOnScreen(boolean blocked, boolean loggedIn) {
+        UUID id = card(false);
+        when(repository.loginDispatch(any())).thenReturn(blocked ? LoginCardDispatch.BLOCKED : null);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
+        when(logins.confirmBlocked(any(), any(), any(), any())).thenReturn(loggedIn);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(logins, times(blocked ? 1 : 0)).confirmBlocked(eq(browser(7L)), eq(id), any(), any());
+        verify(turns, times(blocked && loggedIn ? 1 : 0)).confirmed(id, 7L);
     }
 
 
