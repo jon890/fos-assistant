@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftReadArguments;
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftWriteArguments;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import static org.mockito.ArgumentMatchers.anyLong;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
@@ -29,7 +33,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
@@ -223,6 +227,25 @@ class McpContentDraftToolTest {
 
 
     @Test
+    @DisplayName("원고 본문의 모양이 틀리면 새 원고와 수정 모두 서버 오류가 아니라 인자 오류로 답하고 저장하지 않는다")
+    void rejectsMalformedDraftBodyAsInvalidArguments() throws Exception {
+        for (JsonNode draft : List.of(body(MARKER).put("ownerUserId", 7), body("가".repeat(101)), json.createArrayNode())) {
+            var create = creating();
+            create.set("draft", draft);
+            var update = json.createObjectNode().put("draftId", UUID.randomUUID().toString()).put("expectedRevision", 1);
+            update.set("draft", draft);
+            for (ObjectNode args : List.of(create, update)) {
+                var response = call(McpContentDraftTools.WRITE, args, root, "call_1");
+                assertThat(McpInvalidParams.is(response)).as(response.toString()).isTrue();
+                assertThat(response.toString()).doesNotContain(MARKER);
+            }
+        }
+        assertThat(drafts.count()).isZero();
+        assertThat(requests.count()).isZero();
+    }
+
+
+    @Test
     @DisplayName("완료 origin의 등록 child는 읽고 origin 취소와 현재 agent 철회는 본문과 번호를 차단한다")
     void preservesCompletedChildAndCancellationContract() throws Exception {
         var args = creating();
@@ -253,8 +276,8 @@ class McpContentDraftToolTest {
             jdbc.update("update agent set enabled=false where id=?", origin.agentId());
             return result;
         });
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
-        var result = json.valueToTree(tools.write(caller, UUID.randomUUID(), null, null, body(MARKER)));
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var result = json.valueToTree(tools.write(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER))));
         assertThat(result.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain(MARKER, "currentRevision");
         assertThat(drafts.count()).isEqualTo(1);
         jdbc.update("update agent set enabled=true where id=?", origin.agentId());
@@ -263,9 +286,9 @@ class McpContentDraftToolTest {
             throw new ContentDraftException(
                 ErrorCode.CONTENT_DRAFT_CONFLICT, 17L);
         });
-        var denied = json.valueToTree(tools.read(caller, UUID.randomUUID(), null));
+        var denied = json.valueToTree(tools.read(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
         assertThat(denied.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("currentRevision", "17");
-        tools.write(caller, UUID.randomUUID(), null, null, body(MARKER));
+        tools.write(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER)));
         Mockito.verify(fake, Mockito.times(1)).createIdempotent(any(), any(), any(), any());
     }
 
@@ -277,10 +300,10 @@ class McpContentDraftToolTest {
         var caller = new McpCaller(user, origin, new McpCallContext(root, root, "call_1"));
         var fake = mock(ContentDraftService.class);
         when(fake.read(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
 
         try (LogCapture logs = LogCapture.of(McpContentDraftTools.class)) {
-            var result = json.valueToTree(tools.read(caller, UUID.randomUUID(), null));
+            var result = json.valueToTree(tools.read(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
 
             assertThat(result.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(MARKER);
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
@@ -392,11 +415,11 @@ class McpContentDraftToolTest {
         var fake = mock(ContentDraftService.class);
         when(fake.createIdempotent(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
         when(fake.revise(any(), any(), any(), anyLong(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         UUID request = UUID.randomUUID();
 
-        assertThat(tools.write(caller, request, null, null, body(MARKER)).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
-        assertThat(tools.write(caller, request, null, null, body(MARKER)).toString()).contains("retry_exhausted");
-        assertThat(tools.write(caller, null, UUID.randomUUID(), 1L, body(MARKER)).toString()).doesNotContain("remaining_attempts", MARKER);
+        assertThat(tools.write(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
+        assertThat(tools.write(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("retry_exhausted");
+        assertThat(tools.write(caller, new ContentDraftWriteArguments(null, UUID.randomUUID(), 1L, body(MARKER))).toString()).doesNotContain("remaining_attempts", MARKER);
     }
 }

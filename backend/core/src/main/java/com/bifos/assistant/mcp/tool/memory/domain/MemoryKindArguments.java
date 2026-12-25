@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 아직 등록부로 옮기지 않은 저장과 찾기 도구가 함께 쓰는 {@code kinds} 인자의 정의와 검사다. 계약은 {@code docs/features/memory/career-doc-types/design.md} 의
+ * 저장 도구의 칸 설명과, 아직 등록부로 옮기지 않은 찾기 도구가 쓰는 {@code kinds} 인자의 정의와 검사다. 계약은 {@code docs/features/memory/career-doc-types/design.md} 의
  * 「종류를 붙이는 도구」 가 갖는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -26,11 +26,6 @@ public final class MemoryKindArguments {
     public static final String DESCRIPTION = "커리어 문서의 종류. career=경력(지난 경력과 담당 업무, 경험의 경계), role-preference=역할 선호(찾는 일과 피하는 일, 회사를 고르는 기준), "
         + "application=지원 이력(지원했거나 준비하는 회사와 단계, 결과), resume=이력서(이력서의 방향, 강조할 내용, 정리한 요약. 원본은 근거 폴더에 둔다), "
         + "study=공부(배우는 주제와 진도, 학습 관심사), interview=면접 준비(예상 질문, 연습 결과, 보완할 점)";
-    /** 저장 도구 둘의 정의에 함께 싣는 규칙이다. */
-    public static final String KINDS_RULE = "커리어(경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비) 글을 새로 저장할 때는 kinds 에 맞는 종류를 모두 준다. 커리어가 아닌 글에는 주지 않는다. "
-        + "이미 있는 글을 고칠 때는 kinds 를 주지 않는다. 그러면 지금 종류가 그대로 남는다. 사용자가 종류를 말했거나, 종류가 없는 커리어 글이거나, 고친 내용의 종류가 실제로 달라졌을 때만 주고, 주면 그 목록으로 바뀐다. "
-        + "지금 종류는 memory_read 결과 끝에 있다. 사용자가 고쳐 둔 것일 수 있으니 다시 판단해 바꾸지 않는다. 본문을 그대로 두고 종류만 바꾸거나 떼려면 memory_set_kinds 를 쓴다. "
-        + "status=kinds_updated 면 종류를 바꿨다고 말하고 내용을 저장했다고 하지 않는다. ";
 
 
     /**

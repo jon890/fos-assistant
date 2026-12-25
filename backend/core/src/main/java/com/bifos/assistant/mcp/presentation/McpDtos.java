@@ -1,19 +1,11 @@
 package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.followup.domain.ProposalText;
-import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
-import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -24,69 +16,6 @@ import tools.jackson.databind.JsonNode;
 /** MCP 도구가 받는 JSON 인자 모양과 하위 에이전트 session 등록의 응답 모양을 한곳에 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class McpDtos {
-    public record ContentDraftWriteArguments(UUID requestId, UUID draftId, Long expectedRevision, JsonNode draft) {
-        static ContentDraftWriteArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("draft"), Set.of("requestId", "draftId", "expectedRevision"));
-            boolean modifying = node.has("draftId");
-            if (modifying != node.has("expectedRevision") || modifying == node.has("requestId")) {
-                throw ContentDraftInputReader.invalid();
-            }
-            Long revision = modifying ? ContentDraftInputReader.revision(node.get("expectedRevision")) : null;
-            if (revision != null && revision == ContentDraftInputReader.MAX_REVISION) {
-                throw ContentDraftInputReader.invalid();
-            }
-            return new ContentDraftWriteArguments(modifying ? null : draftUuid(node.get("requestId")),
-                modifying ? draftUuid(node.get("draftId")) : null, revision, node.get("draft"));
-        }
-
-
-        @Override
-        public String toString() {
-            return "ContentDraftWriteArguments[body omitted]";
-        }
-    }
-
-    public record ContentDraftReadArguments(UUID draftId, Long revision) {
-        static ContentDraftReadArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("draftId"), Set.of("revision"));
-            return new ContentDraftReadArguments(draftUuid(node.get("draftId")),
-                node.has("revision") ? ContentDraftInputReader.revision(node.get("revision")) : null);
-        }
-    }
-
-    /** 원고 ID·revision 과 선택 바인딩 번호만 받는다. 소유자·profile·경로는 받지 않는다. */
-    public record ContentDraftPreviewArguments(UUID draftId, long revision, Long bindingId) {
-        static ContentDraftPreviewArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("draftId", "revision"), Set.of("bindingId"));
-            JsonNode binding = node.get("bindingId");
-            if (binding != null && (!binding.isIntegralNumber() || !binding.canConvertToLong() || binding.longValue() < 1)) {
-                throw ContentDraftInputReader.invalid();
-            }
-            return new ContentDraftPreviewArguments(draftUuid(node.get("draftId")),
-                ContentDraftInputReader.revision(node.get("revision")), binding == null ? null : binding.longValue());
-        }
-    }
-
-    /** 그림 제목 하나만 받는다. 대화와 사용자는 서명한 호출 맥락이 정한다(ADR-20261120 / generated-image-draft). */
-    public record ContentDraftImageArguments(String title) {
-        static ContentDraftImageArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("title"), Set.of());
-            JsonNode title = node.get("title");
-            if (!title.isString() || title.asString().isBlank()
-                || title.asString().codePointCount(0, title.asString().length()) > McpContentDraftTools.IMAGE_TITLE_MAX) {
-                throw ContentDraftInputReader.invalid();
-            }
-            return new ContentDraftImageArguments(title.asString().strip());
-        }
-    }
-
-    public record ContentDraftSaveArguments(UUID snapshotId) {
-        static ContentDraftSaveArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("snapshotId"), Set.of());
-            return new ContentDraftSaveArguments(draftUuid(node.get("snapshotId")));
-        }
-    }
-
     /** 맡길 에이전트와 지시를 받는다. profile 과 사용자는 서명한 호출에서 정한다. */
     record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult, String title) {
         static AgentDelegateArguments from(JsonNode arguments) {
@@ -162,58 +91,6 @@ public final class McpDtos {
 
         private static ApiException invalidResume() {
             return new ApiException(ErrorCode.VALIDATION_FAILED, "invalid approval resume arguments");
-        }
-    }
-
-
-    private static UUID draftUuid(JsonNode node) {
-        if (node == null || !node.isString()) {
-            throw ContentDraftInputReader.invalid();
-        }
-        return ContentDraftInputReader.uuid(node.stringValue());
-    }
-
-
-    public record MediaObservationListArguments(String afterAssetId, int limit) {
-        static MediaObservationListArguments from(JsonNode node) {
-            MediaObservationInputReader.fields(node, Set.of("afterAssetId", "limit"));
-            JsonNode cursor = node.get("afterAssetId");
-            if (cursor != null && !cursor.isNull() && !cursor.isTextual()) {
-                throw MediaObservationInputReader.invalid();
-            }
-            String after = cursor == null || cursor.isNull() ? null : cursor.asString();
-            if (after != null) {
-                MediaObservationInputReader.assetId(after);
-            }
-            JsonNode limit = node.get("limit");
-            long value = limit == null || limit.isNull() ? 30 : MediaObservationInputReader.revision(limit);
-            if (value < 1 || value > 30) {
-                throw MediaObservationInputReader.invalid();
-            }
-            return new MediaObservationListArguments(after, (int)value);
-        }
-    }
-
-    public record MediaObservationRecordArguments(
-        String assetId, long expectedRevision, UUID requestId, JsonNode observation) {
-        static MediaObservationRecordArguments from(JsonNode node) {
-            MediaObservationInputReader.fields(node, Set.of("assetId", "expectedRevision", "requestId", "observation"));
-            JsonNode asset = node.get("assetId");
-            if (asset == null || !asset.isTextual()) {
-                throw MediaObservationInputReader.invalid();
-            }
-            MediaObservationInputReader.assetId(asset.asString());
-            return new MediaObservationRecordArguments(
-                asset.asString(),
-                MediaObservationInputReader.revision(node.get("expectedRevision")),
-                MediaObservationInputReader.requestId(node.get("requestId")),
-                node.get("observation"));
-        }
-
-
-        @Override
-        public String toString() {
-            return "MediaObservationRecordArguments[body omitted]";
         }
     }
 
@@ -299,100 +176,6 @@ public final class McpDtos {
         @Override
         public String toString() {
             return "FollowUpProposeArguments[dueAt=" + dueAt + ", waiting=" + waiting + ", requested=" + requested + "]";
-        }
-    }
-
-    /**
-     * {@code memory_remember} 의 인자다. 모양 검사를 마친 인자에서 만든다(ADR-20261204 / memory-auto-save).
-     *
-     * @param memoryId 고칠 항목 번호. 없거나 {@code null} 이면 null
-     * @param collection 둘 collection. 없거나 {@code null} 이면 null
-     * @param replaces 새 기억이 대신할 옛 기억 번호. 없거나 {@code null} 이면 빈 목록
-     * @param kinds 붙일 커리어 종류. 없거나 {@code null} 이면 null
-     */
-    public record MemoryRememberArguments(
-        String title,
-        String content,
-        Long memoryId,
-        String collection,
-        String summary,
-        List<Long> replaces,
-        MemoryKinds kinds) {
-
-
-        /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. */
-        static final int REPLACES_MAX = 10;
-
-        /**
-         * 받는 인자 이름이다. 사용자와 범위를 높이는 인자는 없다. 옛 인자 {@code evidence}, {@code sensitive}, {@code propose_only}, {@code archivable} 은 받고 버린다. 옛
-         * 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다.
-         */
-        static final Set<String> FIELDS = Set.of(
-            "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces",
-            MemoryKindArguments.FIELD);
-
-        /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
-        static MemoryRememberArguments from(JsonNode arguments) {
-            JsonNode memoryId = arguments.get("memory_id");
-            return new MemoryRememberArguments(
-                arguments.get("title").asString(),
-                arguments.get("content").asString(),
-                memoryId == null || memoryId.isNull() ? null : memoryId.longValue(),
-                optionalText(arguments, "collection"),
-                optionalText(arguments, "summary"),
-                replaces(arguments.get("replaces")),
-                MemoryKindArguments.kindsOf(arguments));
-        }
-
-
-        /**
-         * {@code replaces} 의 모양이 맞는가. 없거나 {@code null} 이거나, 1개부터 {@link #REPLACES_MAX} 개까지의 중복 없는 정수 배열이다.
-         * {@code memory_id} 와 함께 주면 어긋난다. 합치기는 새 기억을 만드는 길이다. 하루 정리 트리만 고치기 제안을 옮기려고 둘을 함께 받는다.
-         *
-         * @param organizing 하루 정리 트리의 호출인가
-         */
-        static boolean validReplaces(JsonNode arguments, boolean organizing) {
-            JsonNode value = arguments.get("replaces");
-            if (value == null || value.isNull()) {
-                return true;
-            }
-            JsonNode memoryId = arguments.get("memory_id");
-            if (!organizing && memoryId != null && !memoryId.isNull()) {
-                return false;
-            }
-            if (!value.isArray() || value.isEmpty() || value.size() > REPLACES_MAX) {
-                return false;
-            }
-            Set<Long> seen = new HashSet<>();
-            for (JsonNode node : value) {
-                if (!node.isIntegralNumber() || !node.canConvertToLong() || !seen.add(node.longValue())) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-
-        static List<Long> replaces(JsonNode value) {
-            if (value == null || value.isNull()) {
-                return List.of();
-            }
-            List<Long> ids = new ArrayList<>();
-            value.forEach(node -> ids.add(node.longValue()));
-            return List.copyOf(ids);
-        }
-
-
-        private static String optionalText(JsonNode arguments, String name) {
-            JsonNode value = arguments.get(name);
-            return value == null || value.isNull() ? null : value.asString();
-        }
-
-
-        /** 제목, 본문, 요약을 빼고 낸다. 로그에 남기지 않는다. */
-        @Override
-        public String toString() {
-            return "MemoryRememberArguments[memoryId=" + memoryId + ", collection=" + collection + ", replaces=" + replaces + "]";
         }
     }
 

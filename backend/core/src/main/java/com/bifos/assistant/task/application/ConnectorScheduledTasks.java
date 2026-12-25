@@ -2,7 +2,7 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.orchestration.application.SkillDelegations;
+import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
 import com.bifos.assistant.task.application.dto.ConnectorTaskRoute;
 import com.bifos.assistant.task.application.dto.ConnectorTaskRoute.Kind;

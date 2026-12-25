@@ -39,7 +39,7 @@ PDF, 텍스트, CSV, HTML, 일정(.ics), 워드(.docx), 엑셀(.xlsx)을 읽는�
 1. `get_message` 의 `attachments` 에서 맞는 첨부의 `index` 를 고른다. 이름만으로 모르면 하나씩 읽어 본다.
 2. `message_id` 와 `attachment_index` 로 부른다.
 3. `truncated` 가 참인데 답을 아직 찾지 못했거나 전체를 요약해야 하면, `next_start_page` 와 `next_start_char` 를 `start_page` 와 `start_char` 에 넣어 이어 읽는다. 다 읽지 않고 답할 때는 몇 쪽까지 읽었는지 말한다.
-4. `pages_without_text` 는 글자가 없는 쪽이다. `text_incomplete` 가 참이면 글꼴 때문에 빠진 글이 있을 수 있다. 답에 걸리면 그렇다고 말한다.
+4. `pages_without_text` 는 글자가 없는 쪽이다. `text_incomplete` 가 참이면 글꼴이나 깨진 글자 때문에 빠지거나 `�` 로 나온 글이 있을 수 있다. 답에 걸리면 그렇다고 말한다.
 
 `readable` 이 거짓이면 `message` 의 까닭을 그대로 알리고 내용을 짐작하지 않는다.
 암호가 걸린 파일(`password_required`)은 암호가 필요하다고 알린다. 암호를 추측하거나 묻지 않는다. 받아도 넣을 곳이 없으니 사용자가 직접 열어 보게 한다.

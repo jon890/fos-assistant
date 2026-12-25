@@ -15,7 +15,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 처음 볼 곳은 이렇다.
 
 - 조립: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`
-- 남기는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java`, 지식 문서는 `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java`
+- 남기는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryRemember.java`, 지식 문서는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java`
 - 대화에 보이는 기록: `backend/core/src/main/java/com/bifos/assistant/chat/turn/presentation/MemoryCaptureController.java`
 - 정비 루프: `backend/core/src/main/java/com/bifos/assistant/memory/maintenance/application/MemoryMaintenanceJob.java`
 - 기억 화면: `web/src/components/memory/`

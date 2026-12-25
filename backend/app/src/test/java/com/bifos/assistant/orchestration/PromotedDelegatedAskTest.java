@@ -17,17 +17,20 @@ import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskOutcome;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.AskSave;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.AskSave;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -65,6 +68,12 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     @Autowired
     AgentDelegationService delegations;
 
+    @Autowired
+    DelegatedAskOpening askOpening;
+    @Autowired
+    DelegatedAskReplies askReplies;
+    @Autowired
+    WorkMembership workMembership;
     @Autowired
     DelegatedAsks asks;
 
@@ -139,13 +148,13 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         AgentExecution grandchild = delegate(parent, helper, "카드 내역을 확인한다");
         assertThat(checkGuard.isCheckTree(grandchild)).isEqualTo(briefing);
 
-        assertThat(asks.ask(dad.id(), grandchild.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), grandchild.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         assertThat(work.promoted()).isTrue();
         assertThat(work.currentExecutionId()).isEqualTo(parent.id());
         assertThat(work.correlationSessionId()).isEqualTo(parent.hermesSessionId());
         assertThat(executions.findById(grandchild.id()).orElseThrow().subtaskId()).isEqualTo(work.id());
-        assertThat(asks.memoryReadOnly(grandchild.id(), origin.id())).isTrue();
+        assertThat(workMembership.memoryReadOnly(grandchild.id(), origin.id())).isTrue();
 
         finishDelegations.countDown();
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
@@ -166,7 +175,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(resumed.startedFromUnattendedWork(executions::findById)).as("시작한 쪽의 표시는 남아 기억을 쓰지 않는다").isTrue();
         assertThat(checkGuard.checkOf(resumed)).isEmpty();
         assertThat(checkGuard.checkOf(result)).isEmpty();
-        assertThat(asks.memoryReadOnly(resumed.id(), resumed.treeRootId())).isTrue();
+        assertThat(workMembership.memoryReadOnly(resumed.id(), resumed.treeRootId())).isTrue();
         assertThat(result.hermesSessionId()).isEqualTo(parent.hermesSessionId());
         List<HermesRunCommand> sent = stub().received();
         assertThat(sent).anySatisfy(command -> {
@@ -178,7 +187,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         HermesRunCommand delivered = stub().received().stream().filter(command -> command.input().contains(RESULT_ANSWER)).findFirst().orElseThrow();
         assertThat(delivered.instructions()).doesNotContain("# 기억");
         Long resultAttempt = deliveries.byWork(work.conversationId()).get(work.id()).lastAttemptExecutionId();
-        assertThat(asks.memoryReadOnly(resultAttempt, resultAttempt)).as("비서가 결과를 전하는 동안도 기억 쓰기를 막는다").isTrue();
+        assertThat(workMembership.memoryReadOnly(resultAttempt, resultAttempt)).as("비서가 결과를 전하는 동안도 기억 쓰기를 막는다").isTrue();
         assertThat(executions.findById(resultAttempt).orElseThrow().viewOnly()).as("결과를 전하는 답도 보기만 한다").isTrue();
         assertThat(sent).anySatisfy(command -> {
             assertThat(command.sessionId()).isEqualTo("compressed-parent");
@@ -210,7 +219,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
             await(awaiting);
             String ordinaryRunId = executions.findById(ordinary.id()).orElseThrow().hermesRunId();
 
-            assertThat(asks.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+            assertThat(askOpening.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
             DelegatedSubtask work = subtasks.findAll().getFirst();
             chat.stop(dad, origin.id());
             assertThat(stub().stopped()).containsExactly(origin.hermesRunId());
@@ -241,7 +250,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         stub().willAnswer(command -> result(command.sessionId(), "completed", "정리한 결과"));
         AgentExecution asking = delegate(origin, worker, "메일을 요약한다");
         AskContent question = AskContent.of(List.of(new AskContent.Question("요약 길이", "얼마나 길게 쓸까요?", "길이를 정하면 바로 써요", false, List.of(), null)));
-        assertThat(asks.ask(dad.id(), asking.id(), question)).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), asking.id(), question)).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         finishDelegations.countDown();
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
@@ -252,7 +261,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
                 answers.answer(dad.id(), work.conversationId(), work.id(), asking.id(), chosen);
             } else {
                 boolean viewOnly = replier.equals("보기만 하는 실행");
-                asks.answer(dad.id(), asks.find(work.id(), asking.id()).orElseThrow(), question.answered(chosen), new RunOrigin(viewOnly, viewOnly, false));
+                askReplies.answer(dad.id(), asks.find(work.id(), asking.id()).orElseThrow(), question.answered(chosen), new RunOrigin(viewOnly, viewOnly, false));
                 scheduler.requestResume(dad.id(), work.id());
             }
             eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains("요약 길이: 짧게")), "답을 받아 이어 간다");
@@ -277,7 +286,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         Long workId = create(origin, step(mark));
         eventually(() -> submitted(mark), "맡은 실행이 제출된다");
         Long executionId = row(workId, 0).currentExecutionId();
-        assertThat(asks.ask(dad.id(), executionId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), executionId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
         release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "카드 답을 기다린다");
         answers.answer(dad.id(), origin.conversationId(), workId, executionId, List.of(List.of("국민카드")));
@@ -287,7 +296,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(stub().received()).anySatisfy(command -> assertThat(command.input()).contains("결제 카드: 국민카드", "앞으로도 쓸 선택"));
         Long attempt = deliveries.byWork(origin.conversationId()).get(workId).lastAttemptExecutionId();
         assertThat(attempt).isNotNull();
-        assertThat(asks.memoryReadOnly(attempt, attempt)).isFalse();
+        assertThat(workMembership.memoryReadOnly(attempt, attempt)).isFalse();
     }
 
 
@@ -304,7 +313,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         AskContent card = AskContent.of(List.of(new AskContent.Question("결제 카드", "앞으로도 이 카드만 쓸까요?", "카드가 둘이에요", false,
             List.of(new AskContent.Option("이번만", null, null, true), new AskContent.Option("기억해 두기", null, null, false)),
             "한 번만 쓸 수도 있어요")), List.of(save)).showing(List.of(save));
-        assertThat(asks.ask(dad.id(), executionId, card)).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), executionId, card)).isEqualTo(AskOutcome.OPENED);
         release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "카드 답을 기다린다");
 
@@ -336,7 +345,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
 
         assertThat(works.recordReport(dad.id(), asking.id(), summary(), unneeded).kind())
             .isEqualTo(unneeded ? ReportOutcome.Kind.CONNECTION_CLOSED : ReportOutcome.Kind.NOT_SUBTASK);
-        assertThat(asks.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         assertThat(works.report(work)).as("하위 작업이 되기 전의 보고는 저장하지 않는다").isEmpty();
         assertThat(outcome(own)).isEqualTo(unneeded ? "NOT_NEEDED" : null);
@@ -417,7 +426,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
                 eventually(() -> recording.getState() == Thread.State.WAITING, "자식이 사용자 잠금을 기다린다");
                 AskContent question = AskContent.of(List.of(new AskContent.Question(
                     "기간", "어느 기간을 볼까요?", "기간을 정해야 내역을 읽을 수 있어요", false, List.of(), null)));
-                assertThat(asks.ask(dad.id(), parent.id(), question)).isEqualTo(AskOutcome.OPENED);
+                assertThat(askOpening.ask(dad.id(), parent.id(), question)).isEqualTo(AskOutcome.OPENED);
                 return null;
             });
             assertThatThrownBy(() -> result.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class)

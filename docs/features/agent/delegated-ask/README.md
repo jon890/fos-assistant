@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delegated-ask/design.md`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/AskContent.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/AskSave.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/CardMemories.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/DelegatedAskRepository.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java`, `backend/core/src/main/resources/quality/bundles/delegated-ask.json`, `web/src/lib/delegated-ask.ts`, `web/src/components/chat/delegated-ask-card.tsx`, `web/src/app/api/chat/conversations/[conversationId]/works/[workId]/asks/[askId]/answer/route.ts`
+covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delegated-ask/design.md`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAsks.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskOpening.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskReplies.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskResumes.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/domain/AskContent.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/domain/AskSave.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/CardMemories.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/DelegatedAskRepository.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java`, `backend/core/src/main/resources/quality/bundles/delegated-ask.json`, `web/src/lib/delegated-ask.ts`, `web/src/components/chat/delegated-ask-card.tsx`, `web/src/app/api/chat/conversations/[conversationId]/works/[workId]/asks/[askId]/answer/route.ts`
 
 비서가 맡긴 일을 하던 에이전트가 확실하지 않은 것을 만나면, 결과 글로 비서에게 돌려주는 대신 왜 묻는지와 선택지, 권장을 갖춘 질문 카드를 그 일의 카드 안에 올리고, 사람이 고른 답을 받아 같은 일을 이어 가는 기능이다.
 사람이 직접 맡긴 일의 답은 작업 선호로 기억해 다음 같은 종류의 일에서 다시 묻지 않고 따를 수 있다. 아침 브리핑과 예약 작업이 맡긴 일은 카드에 보인 저장 내용을 사용자가 카드에서 직접 고를 때만 그대로 기억에 남는다. 질문에는 카드에서 고르거나 대화에 글로 답한다.
@@ -16,8 +16,11 @@ covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delega
 처음 볼 곳은 이렇다.
 
 - 묻는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java`
-- 질문 저장과 상태: `backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java`
-- 카드에서 고른 저장: `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/AskSave.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/CardMemories.java`
+- 질문 저장과 상태: `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAsks.java`
+- 질문 올리기와 알림: `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskOpening.java`
+- 잠금 안의 답 저장: `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskReplies.java`
+- 멈춤 판정과 이어 갈 글: `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskResumes.java`
+- 카드에서 고른 저장: `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/domain/AskSave.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/CardMemories.java`
 - 답 받기와 이어 가기: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`
 - 질문 카드 화면: `web/src/components/chat/delegated-ask-card.tsx`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.

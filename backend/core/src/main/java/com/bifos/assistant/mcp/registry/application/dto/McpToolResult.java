@@ -71,6 +71,12 @@ public record McpToolResult(String text, boolean error) {
     }
 
 
+    /** 같은 결과의 글 앞에 한 줄을 붙인다. */
+    public McpToolResult after(String line) {
+        return new McpToolResult(line + "\n" + text, error);
+    }
+
+
     private static String withNext(Record body, ToolFailureText next) {
         ObjectNode fields = JSON.valueToTree(body);
         fields.put("next", next.endLine());

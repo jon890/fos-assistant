@@ -33,11 +33,11 @@ import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.dto.DelegationWait;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult.Failure;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult.Failure;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -47,7 +47,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
-import com.bifos.assistant.orchestration.domain.DelegationFailureText;
+import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
@@ -269,7 +269,16 @@ public class McpToolService {
         MemorySearchPage page = memories.searchFor(
             caller.user(), caller.memoryAccess(memories::accessOf), query, limit, cursor, queryVector);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", page.items());
+        // 모델이 시각을 그대로 옮길 수 있어 서비스 시간대로 적는다
+        data.put("items", page.items().stream().map(item -> {
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("id", item.id());
+            line.put("title", item.title());
+            line.put("revision", item.revision());
+            line.put("updatedAt", serviceTimeOf(item.updatedAt()));
+            line.put("kinds", item.kinds());
+            return line;
+        }).toList());
         data.put("nextCursor", page.nextCursor());
         log.info(
             "memory search executionId={} resultCount={} selector={}",
@@ -280,11 +289,23 @@ public class McpToolService {
     }
 
 
+    private String serviceTimeOf(Instant at) {
+        return at == null ? null : at.atZone(serviceTime.zone()).toOffsetDateTime().toString();
+    }
+
+
     /** 종류로 찾는다. 고르는 규칙과 받는 칸은 {@code docs/features/memory/career-doc-types/design.md} 의 「종류로 찾기」 가 갖는다. 종류는 로그에 남기지 않는다. */
     public Map<String, Object> findMemoryByKinds(McpCaller caller, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
         MemoryKindsPage page = memories.findByKinds(caller.user(), caller.memoryAccess(memories::accessOf), kinds, limit, cursor);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", page.items());
+        data.put("items", page.items().stream().map(item -> {
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("id", item.id());
+            line.put("title", item.title());
+            line.put("kinds", item.kinds());
+            line.put("updatedAt", serviceTimeOf(item.updatedAt()));
+            return line;
+        }).toList());
         data.put("nextCursor", page.nextCursor());
         log.info("memory kinds search executionId={} resultCount={}", caller.executionId(), page.items().size());
         return success(ExternalData.wrap(JSON.writeValueAsString(data)));
@@ -663,20 +684,7 @@ public class McpToolService {
 
     /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
     public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
-        return saveResult(status, null, List.of(), List.of(), result);
-    }
-
-
-    /**
-     * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
-     *
-     * @param memoryId 알릴 번호. 없으면 null 이다
-     * @param kinds 저장한 뒤 그 줄의 종류 key
-     * @param notReplaced 합치기에서 대신하지 못한 번호
-     */
-    public static Map<String, Object> saveResult(
-        MemorySaveStatus status, Long memoryId, List<String> kinds, List<Long> notReplaced, Map<String, Object> result) {
-        return toolResult(status.line(memoryId, kinds, notReplaced) + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
+        return toolResult(status.line() + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
     }
 
 
@@ -689,6 +697,17 @@ public class McpToolService {
     /** 실패를 JSON 글로 돌려주는 도구의 결과다. 글 끝에 줄을 붙이면 JSON 이 깨지므로 같은 끝 줄을 {@code next} 칸에 넣는다. */
     public static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next) {
         return jsonFailure(fields, next, false);
+    }
+
+
+    /**
+     * 잘못이 아니라 기다리거나 사람이 답하면 풀리는 상태의 결과다. {@link #jsonFailure} 와 같은 칸을 주되 {@code isError} 가 아니다. Hermes 는 같은 서버의 {@code isError}
+     * 결과가 이어지면 그 서버의 도구를 모두 잠시 막으므로, 기다리며 다시 읽는 호출이 다른 도구를 막지 않게 한다(hermes/docs/contract/tool-hooks.md 의 「MCP 서버 일시 정지」).
+     */
+    public static Map<String, Object> waiting(Map<String, ?> fields, ToolFailureText next) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("next", next.endLine());
+        return success(JSON.writeValueAsString(body));
     }
 
 

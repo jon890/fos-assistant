@@ -18,6 +18,7 @@ class TaskSuggestCheck implements CheckKind {
 
     private final List<Delegate> delegates;
     private final SuggestContext context;
+    private final TaskSuggestReceiver receiver;
     private final TaskSuggestResults results;
 
 
@@ -48,13 +49,13 @@ class TaskSuggestCheck implements CheckKind {
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return TaskSuggestResults.input(context, now.instant(), now.zone(), now.zoneName());
+        return TaskSuggestInput.of(context, now.instant(), now.zone(), now.zoneName());
     }
 
 
     @Override
     public CheckKindAnswer answer(ProactiveCheck check, Long executionId, String output) {
-        SuggestReceipt receipt = results.receive(check, output, context);
+        SuggestReceipt receipt = receiver.receive(check, output, context);
         return CheckKindAnswer.quiet(receipt.outcome(), receipt.invalid());
     }
 }

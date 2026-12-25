@@ -8,6 +8,7 @@ import {
   cleanText,
   cutAt,
   hasUnmappedText,
+  readableBullets,
   Unreadable,
 } from "./attachment-extract.ts";
 import type { ExtractRequest, ExtractResult } from "./attachment-process.ts";
@@ -52,9 +53,13 @@ async function pageText(document: PdfDocument, number: number) {
   const page = await document.getPage(number);
   const { items } = await page.getTextContent();
   page.cleanup();
-  const raw = items
-    .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : ""))
-    .join("");
+  const raw = readableBullets(
+    items
+      .map((item) =>
+        "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "",
+      )
+      .join(""),
+  );
   return { text: cleanText(raw).trim(), unmapped: hasUnmappedText(raw) };
 }
 

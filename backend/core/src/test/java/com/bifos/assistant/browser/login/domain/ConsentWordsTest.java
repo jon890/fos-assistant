@@ -32,11 +32,14 @@ class ConsentWordsTest {
 
 
     @Test
-    @DisplayName("안내 창의 이름에도 쓰이는 낱말은 창을 닫는 글에서만 보지 않고, 혜택이나 쿠폰을 받겠다는 글과 동의, 수신은 그때도 걸린다")
+    @DisplayName("안내 창의 이름에도 쓰이는 낱말은 창을 닫는 글에서만 보지 않고, 혜택이나 쿠폰을 받거나 다른 일을 함께 하겠다는 글과 동의, 수신은 그때도 걸린다")
     void noticeWordsPassOnlyForNotice() {
         assertThat(ConsentWords.mentions("광고 닫기")).isTrue();
-        assertThat(List.of("광고 닫기", "오늘 하루 이벤트 보지 않기", "Close promotion", "닫기", "로그인")).noneMatch(ConsentWords::mentionsUnlessClosing);
-        assertThat(List.of("혜택 소식 받기", "쿠폰 받기", "이벤트 참여", "혜택 받고 닫기", "광고 수신 후 닫기", "이벤트 약관 동의", "약관 동의하고 닫기"))
+        assertThat(List.of("광고 닫기", "오늘 하루 이벤트 보지 않기", "광고 다시 보지 않기", "최고 혜택 닫기", "이벤트 배너 닫기", "Close promotion", "닫기", "로그인"))
+            .noneMatch(ConsentWords::mentionsUnlessClosing);
+        assertThat(List.of("혜택 소식 받기", "쿠폰 받기", "이벤트 참여", "혜택 받고 닫기", "광고 수신 후 닫기", "이벤트 약관 동의", "약관 동의하고 닫기",
+            "이벤트 참여하고 닫기", "쿠폰 다운로드 후 닫기", "혜택 확인하고 오늘 하루 보지 않기", "쿠폰 발급하고 창 닫기",
+            "쿠폰 발급 후 창 닫기", "이벤트 응모하면서 닫기", "Accept offers and close", "Accept offers then close"))
             .allMatch(ConsentWords::mentionsUnlessClosing);
     }
 }
