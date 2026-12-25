@@ -234,6 +234,9 @@ test("투자 가설 스킬은 보고서가 없어 미룬 날짜를 기록할지 
     "그 날짜를 워크벤치에 기록할지 묻는다",
   );
   expect(watchSection("예약 실행에서")).toContain('"아직 모름(자료 없음)"');
+  expect(watchSection("알리기")).toContain(
+    "다른 사람의 가설이면 판정과 까닭만 알리고 다시 본다고 하지 않는다",
+  );
   expect(recordSection("사용자가 답하면")).toContain(
     '저장된 "다음 확인일" 이 그 날짜와 다르면 날짜를 고치는 제안도 올린다',
   );
