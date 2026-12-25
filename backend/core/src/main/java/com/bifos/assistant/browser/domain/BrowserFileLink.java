@@ -6,8 +6,12 @@ import java.util.Optional;
 /** 브라우저가 받은 파일을 넘겨받는 동작이다. 응답을 확인할 수 없으면 파일이 없는 것과 구분해 예외를 던진다. */
 public interface BrowserFileLink {
 
-    /** 가장 최근에 받은 파일이다. 받는 중이면 잠깐 기다린다. */
+    /** 가장 최근에 받은 파일이다. 받는 중이거나 앞서 받은 파일뿐이면 새 파일을 잠깐 기다린다. */
     Latest latest(Target target);
+
+
+    /** 이름으로 고른 파일이다. 새 파일을 기다리지 않는다. 그 이름의 파일이 없으면 파일이 없는 답이다. */
+    Latest named(Target target, String name);
 
 
     /** 파일 전체를 읽는다. 이름과 크기는 {@link #latest} 가 답한 것과 같아야 한다. */
@@ -26,8 +30,13 @@ public interface BrowserFileLink {
     record Latest(Optional<ReceivedFile> file, boolean downloading, int remaining) {
     }
 
-    /** 받은 파일의 정보다. 이름에 개인 정보가 들 수 있어 로그에 남기지 않는다. */
-    record ReceivedFile(String id, String name, long size) {
+    /**
+     * 받은 파일의 정보다. 이름에 개인 정보가 들 수 있어 로그에 남기지 않는다.
+     *
+     * @param secondsAgo 받은 지 몇 초가 지났는가
+     * @param earlier 비서의 마지막 조작보다 먼저 받았거나 오래된 파일인가. 다른 부탁으로 받은 문서일 수 있다
+     */
+    record ReceivedFile(String id, String name, long size, long secondsAgo, boolean earlier) {
 
         @Override
         public String toString() {

@@ -36,6 +36,8 @@ import lombok.extern.slf4j.Slf4j;
 public class McpBrowserFileTool {
 
     public static final String NAME = "browser_file_save";
+    /** 앞서 받은 파일만 있을 때의 까닭이다. 파일의 이름과 받은 때를 함께 알려야 해 {@link Reason} 과 따로 둔다. */
+    private static final String EARLIER_FILE = "EARLIER_FILE";
     /** 자동 보관이 도는 동안 바로 거절되지 않게 보관 자리를 기다리는 시간이다. */
     private static final Duration WAIT = Duration.ofSeconds(10);
 
@@ -70,27 +72,31 @@ public class McpBrowserFileTool {
             return McpToolResult.failed(McpToolService.INVALID_CONTEXT);
         }
         Optional<McpToolResult> closed = access.closed(caller, control.status(caller.user()), "파일을 저장하지 않았다");
-        return closed.orElseGet(() -> saveLatest(caller, conversationId, arguments.title()));
+        return closed.orElseGet(() -> save(caller, conversationId, arguments));
     }
 
 
-    private McpToolResult saveLatest(McpCaller caller, Long conversationId, String title) {
+    private McpToolResult save(McpCaller caller, Long conversationId, BrowserFileSaveArguments arguments) {
         Long userId = caller.user().id();
         BrowserKey browserKey = caller.browserKey();
         ReceivedFile file = null;
         try {
-            Latest latest = files.latest(browserKey);
+            Latest latest = arguments.file() == null ? files.latest(browserKey) : files.named(browserKey, arguments.file());
             if (latest.file().isEmpty()) {
                 return failure(caller, latest.downloading() ? Reason.DOWNLOADING : Reason.NO_FILE);
             }
             file = latest.file().get();
+            if (file.earlier() && arguments.file() == null) {
+                // 다른 부탁으로 받은 개인 문서일 수 있다. 비서가 이름과 받은 때를 보고 고르기 전에는 이 대화에 넣지 않는다
+                return earlier(caller, file);
+            }
             // 저장할 수 없는 파일은 브라우저에서 옮겨 오지 않는다
             Reason refused = !putFiles.accepts(file.name()) ? Reason.UNSUPPORTED_TYPE : file.size() > putFiles.maxFileBytes() ? Reason.TOO_LARGE : null;
             if (refused != null) {
                 files.remove(browserKey, file);
                 return failure(caller, refused);
             }
-            ArtifactKept kept = putFiles.putFromBrowser(userId, conversationId, file.name(), files.read(browserKey, file), title, WAIT);
+            ArtifactKept kept = putFiles.putFromBrowser(userId, conversationId, file.name(), files.read(browserKey, file), arguments.title(), WAIT);
             files.remove(browserKey, file);
             return McpToolResult.json(saved(kept, file, latest.remaining()));
         } catch (ApiException ex) {
@@ -119,7 +125,16 @@ public class McpBrowserFileTool {
         String type = file.name().substring(file.name().lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         String message = "사용자의 파일 공간(내 파일)에 저장했다. 답 아래 파일 줄에서 사용자가 내려받는다. 파일 내용은 읽지 않았으므로 내용을 아는 것처럼 말하지 않는다."
             + (remaining > 0 ? " 브라우저가 받은 다른 파일이 남아 있다. 사용자가 그 파일도 원했으면 다시 부른다." : "");
-        return new BrowserFileSaved(true, kept.already(), file.name(), type, file.size(), remaining, message);
+        return new BrowserFileSaved(true, kept.already(), file.name(), type, file.size(), file.secondsAgo(), remaining, message);
+    }
+
+
+    private static McpToolResult earlier(McpCaller caller, ReceivedFile file) {
+        log.info("browser file save refused userId={} executionId={} reason={}", caller.user().id(), caller.executionId(), EARLIER_FILE);
+        String message = "파일을 저장하지 않았다. 까닭: " + EARLIER_FILE + ". 방금 누른 뒤에 새로 받은 파일이 없고 앞서 받은 파일만 있다. 파일 이름: " + file.name()
+            + ", 받은 때: " + file.secondsAgo() + "초 전. 사용자에게 저장했다고 말하지 않는다.";
+        return McpToolResult.failed(ToolFailureText.alternative(message, "사용자가 지금 원한 문서가 이 파일이 맞을 때만 file 에 이 이름을 넣어 다시 부른다. "
+            + "방금 새 문서를 받으려던 것이면 이 파일을 저장하지 않고 화면을 읽어 새 문서를 다시 받는다"));
     }
 
 

@@ -173,6 +173,25 @@ class McpBrowserFileToolTest {
 
 
     @Test
+    @DisplayName("앞서 받은 파일뿐이면 저장하지 않고 이름과 받은 때를 알려 주며, 비서가 그 이름을 고르면 그때 저장한다")
+    void asksBeforeSavingEarlierFile() throws Exception {
+        openBrowser();
+        files.receivedEarlier("앞 문서.pdf", PDF, 95);
+
+        JsonNode asked = save(null);
+        assertRefused(asked, "EARLIER_FILE");
+        assertThat(text(asked)).contains("앞 문서.pdf", "95초 전");
+        assertThat(files.names()).containsExactly("앞 문서.pdf");
+        assertRefused(call("browser_file_save", json.createObjectNode().put("file", "없는 문서.pdf")), "NO_FILE");
+
+        JsonNode chosen = call("browser_file_save", json.createObjectNode().put("file", "앞 문서.pdf"));
+        assertThat(isError(chosen)).as(text(chosen)).isFalse();
+        assertThat(vault.list(dad.id())).singleElement().satisfies(item -> assertThat(item.path()).isEqualTo("앞 문서.pdf"));
+        assertThat(files.names()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 내 파일에는 보이지 않고, 번호를 알아도 없는 파일과 같은 답을 받는다")
     void otherUserCannotReadFile() throws Exception {
         openBrowser();

@@ -29,6 +29,12 @@ public class BrowserReceivedFiles {
     }
 
 
+    /** 비서가 이름으로 고른 파일이다. 브라우저가 꺼져 있거나 그 이름의 파일이 없으면 받은 파일이 없는 것과 같다. */
+    public Latest named(BrowserKey browserKey, String name) {
+        return using(browserKey, browser -> files.named(browser.target(), name)).orElseGet(() -> new Latest(Optional.empty(), false, 0));
+    }
+
+
     /**
      * 파일 전체를 읽는다.
      *

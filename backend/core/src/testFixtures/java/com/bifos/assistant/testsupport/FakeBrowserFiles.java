@@ -19,13 +19,19 @@ public final class FakeBrowserFiles implements BrowserFileLink {
 
 
     public synchronized void receive(String name, byte[] body) {
-        files.add(new Held(new ReceivedFile("f" + files.size() + "-" + body.length, name, body.length), body));
+        files.add(new Held(new ReceivedFile("f" + files.size() + "-" + body.length, name, body.length, 1, false), body));
+    }
+
+
+    /** 비서의 마지막 조작보다 먼저 받아 둔 파일이다. */
+    public synchronized void receivedEarlier(String name, byte[] body, long secondsAgo) {
+        files.add(new Held(new ReceivedFile("e" + files.size() + "-" + body.length, name, body.length, secondsAgo, true), body));
     }
 
 
     /** 이름과 크기만 있는 파일이다. 본문을 읽으면 실패한다. 읽지 않고 거절하는지 볼 때 쓴다. */
     public synchronized void receiveUnread(String name, long size) {
-        files.add(new Held(new ReceivedFile("u" + files.size(), name, size), null));
+        files.add(new Held(new ReceivedFile("u" + files.size(), name, size, 1, false), null));
     }
 
 
@@ -59,6 +65,12 @@ public final class FakeBrowserFiles implements BrowserFileLink {
             return new Latest(Optional.empty(), downloading, files.size());
         }
         return new Latest(Optional.of(files.getLast().file()), false, files.size() - 1);
+    }
+
+
+    @Override
+    public synchronized Latest named(Target target, String name) {
+        return new Latest(files.stream().map(Held::file).filter(file -> file.name().equals(name)).findFirst(), downloading, Math.max(0, files.size() - 1));
     }
 
 

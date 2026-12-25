@@ -28,7 +28,18 @@ public class BrowserServiceFiles implements BrowserFileLink {
 
     @Override
     public Latest latest(Target target) {
-        JsonNode result = call(target, ServiceOperation.FILE_LATEST, LATEST_DEADLINE, Map.of());
+        return latest(target, Map.of());
+    }
+
+
+    @Override
+    public Latest named(Target target, String name) {
+        return latest(target, Map.of("name", name));
+    }
+
+
+    private Latest latest(Target target, Map<String, Object> body) {
+        JsonNode result = call(target, ServiceOperation.FILE_LATEST, LATEST_DEADLINE, body);
         JsonNode file = result.path("file");
         JsonNode remaining = result.path("remaining");
         require(result.path("downloading").isBoolean() && remaining.isIntegralNumber() && remaining.canConvertToInt() && remaining.asInt() >= 0);
@@ -37,8 +48,11 @@ public class BrowserServiceFiles implements BrowserFileLink {
         }
         String id = file.path("id").asString("");
         String name = file.path("name").asString("");
-        require(!id.isEmpty() && !name.isBlank() && file.path("size").isIntegralNumber() && file.path("size").asLong() > 0);
-        return new Latest(Optional.of(new ReceivedFile(id, name, file.path("size").asLong())), result.path("downloading").asBoolean(), remaining.asInt());
+        require(!id.isEmpty() && !name.isBlank() && file.path("size").isIntegralNumber() && file.path("size").asLong() > 0
+            && file.path("secondsAgo").isIntegralNumber() && file.path("secondsAgo").asLong() >= 0 && file.path("earlier").isBoolean());
+        ReceivedFile received = new ReceivedFile(
+            id, name, file.path("size").asLong(), file.path("secondsAgo").asLong(), file.path("earlier").asBoolean());
+        return new Latest(Optional.of(received), result.path("downloading").asBoolean(), remaining.asInt());
     }
 
 
