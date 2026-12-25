@@ -4,13 +4,13 @@
 - Date: 2026-10-15
 - **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
-- **개정 (2026-12-12)**: 파일 길이 기준 목록을 없앴다([rule-44](../../../docs/code-rules/rule-44.md)). 이동 PR 이 함께 고칠 것에서 그 목록은 빠진다.
-- **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-75](../../../docs/code-rules/rule-75.md)로 맞춘다.
+- **개정 (2026-12-12)**: 파일 길이 기준 목록을 없앴다. 이동 PR 이 함께 고칠 것에서 그 목록은 빠진다.
+- **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-70](../../../docs/code-rules/rule-70.md)으로 맞춘다.
 
 ### 결정
 
 **기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다.
-`application` 직하 클래스 수가 [rule-75](../../../docs/code-rules/rule-75.md)의 상한에 닿으면 하위 기능으로 나눈다.
+`application` 직하 클래스 수가 [rule-70](../../../docs/code-rules/rule-70.md)의 상한에 닿으면 하위 기능으로 나눈다.
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다.**
 
 역할은 일곱 가지다.
@@ -136,12 +136,12 @@
 - `application` 직하에는 빈만 둔다. 인터페이스는 `application.port` 로, record 와 enum 은 `application.dto` 로 간다.
 - `application` 아래 하위 패키지는 `dto` 와 `port` 뿐이다. `port` 에는 인터페이스(와 그 예외)만, `dto` 에는 빈과 인터페이스가 없다.
 - `@ConfigurationProperties` 는 `config` 에 둔다.
-- `application` 직하 클래스는 [rule-75](../../../docs/code-rules/rule-75.md)의 상한을 넘지 않는다.
+- `application` 직하 클래스는 [rule-70](../../../docs/code-rules/rule-70.md)의 상한을 넘지 않는다.
 - 운영 클래스의 단순 이름은 겹치지 않는다. 기준 파일 대조가 그것에 기댄다.
 - 나눈 기능은 루트에 역할 패키지가 없고, 하위 기능은 위 순서의 아래쪽만 쓴다.
 - `admin` 의 모양, 의존 방향, `CurrentUserProvider.requireAdmin` 을 부르는 자리, 모든 관리자 엔드포인트가 `requireAdmin` 을 부르는 것.
 
-규칙의 판정과 실패 메시지는 `PackageLayoutRules.java` 가 갖고, 까닭과 예외는 [코드 규칙 목록](../../../docs/code-rules/INDEX.md) 의 rule-70 부터 rule-84 가 갖는다. 얼림 여부는 [`code-architecture.md`](../code-architecture.md) 의 「패키지 배치 규칙」 표가 갖는다.
+규칙의 판정과 실패 메시지는 `PackageLayoutRules.java` 가 갖고, 까닭과 예외는 [코드 규칙 목록](../../../docs/code-rules/INDEX.md) 의 rule-24, rule-45, rule-70, rule-76, rule-79 가 갖는다. 얼림 여부는 [`code-architecture.md`](../code-architecture.md) 의 「패키지 배치 규칙」 표가 갖는다.
 
 판정할 수 없는 것은 문서와 [리뷰 기준](../../../docs/code-review.md)에 둔다.
 

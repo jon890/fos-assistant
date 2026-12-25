@@ -196,7 +196,7 @@ export function useBrowserCards({
       return null;
     const results = chainOf(executionId).flatMap(resultsOf);
     const card = requestCard(executionId, stepsOf);
-    // 결과 줄이 생겨도 요청 카드가 새로 만들어지지 않게 늘 같은 모양으로 감싼다(rule-69)
+    // 결과 줄이 생겨도 요청 카드가 새로 만들어지지 않게 늘 같은 모양으로 감싼다(rule-61)
     return results.length > 0 || card !== null ? (
       <Fragment key={`request-${executionId}`}>
         {results}

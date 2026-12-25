@@ -32,7 +32,7 @@
 | `web/src/components/browser/screen-bar.tsx`(새) | 얇은 줄의 꼴. 한 줄(두 줄까지), 그 위 "비서의 안내"(4번), 그 아래 작은 글(4번), 그림 단추 둘(휴대폰), 글자 단추 둘, "직접 하시겠어요?" 확인 줄 |
 | `web/src/components/browser/use-screen-escape.ts`(새) | 열린 화면의 쌓임과 Esc. DECISION37 이 바뀌면 고칠 곳은 이 파일 하나다 |
 | `web/src/lib/handoff-stage.ts`(새) | 순수 함수. `stageLine`(정해 둔 글, "화면이 바뀌었어요" 글), `stageActions`(진입점마다 두 단추의 이름과 뜻). DECISION35 와 REQ11 의 글이 바뀌면 고칠 곳은 이 파일 하나다 |
-| `web/src/components/chat/handoff-screen.tsx` | 넘기기 카드 자리 화면. `ScreenStage` 와 무대 모드를 쓰고, "새 창으로 열기" 와 묻는 줄을 지운다. 주소 바뀜 기준은 지금처럼 `useHandoffWatches` 가 넘기기 번호로 든다(rule-69) |
+| `web/src/components/chat/handoff-screen.tsx` | 넘기기 카드 자리 화면. `ScreenStage` 와 무대 모드를 쓰고, "새 창으로 열기" 와 묻는 줄을 지운다. 주소 바뀜 기준은 지금처럼 `useHandoffWatches` 가 넘기기 번호로 든다(rule-61) |
 | `web/src/components/chat/login-card.tsx` 의 `LoginScreen` | 로그인 카드 자리 화면. `ScreenStage` 와 무대 모드를 쓰고 "화면 접기" 와 그만두기 링크를 화면 안에서 지운다. 그만두기는 접은 카드에 남는다 |
 | `web/src/components/chat/browser-card.tsx` | 보기 화면. `ScreenStage` 와 무대 모드를 쓰고 한 줄과 단추를 잠금 상태로 정한다 |
 | `web/src/components/connector/browser-section.tsx`(새, 2번) | 연결 화면의 브라우저 칸. 스위치와 로그아웃 |
@@ -192,7 +192,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 
 ### 웹의 비서 글(4번)
 
-- `guide` 가 있으면 한 줄 자리에 그 글을 두 줄까지(`line-clamp-2`) 보이고 그 위에 작게 "비서의 안내" 를 둔다. 글은 Markdown 없이 텍스트로만 그린다([ADR-009](../../../../web/docs/adr/ADR-009-에이전트의-답은-신뢰하지-않는-글로-그린다.md), rule-57 보다 엄격하다)
+- `guide` 가 있으면 한 줄 자리에 그 글을 두 줄까지(`line-clamp-2`) 보이고 그 위에 작게 "비서의 안내" 를 둔다. 글은 Markdown 없이 텍스트로만 그린다([ADR-009](../../../../web/docs/adr/ADR-009-에이전트의-답은-신뢰하지-않는-글로-그린다.md), rule-55 보다 엄격하다)
 - 그 아래 작은 글은 넘기기 종류(`guide` 가 있을 때만, `stageKind(need)` 의 표: 로그인, 보안 확인, 본인 인증, 사람 확인, 화면 확인, 결제, 결제 인증, 탭 확인, 마지막 단추)와 지금 탭의 `site` 다. `site` 는 `guide` 가 없어도 보이고 `tabs` 사건마다 바뀐다(DECISION21, DECISION30). 받은 `site` 가 null 이면(IP 주소, 공개 접미사 아래가 아닌 호스트, `about:blank` 처럼 `LoginSites.site` 가 정하지 못하는 주소) 같은 자리에 "주소를 확인할 수 없어요" 를 보인다(DECISION10)
 - `siteName` 이 있으면 정해 둔 글에 그 이름을 붙인다(DECISION6)
 - 카드 제목, 알림, "다 했어요" 글은 바꾸지 않는다(DECISION22)
@@ -285,7 +285,7 @@ plan 이 볼 항목(재검 verify 의 비차단 지적):
 - 3번은 주소 파싱(`host`)만 정적 도우미로 옮긴다. 사이트 이름의 우선순위(사이트 연결 인자, 플러그인 대상, 탭 주소)는 한 곳에서 정해 `HandoffSiteNames.of` 와 `HandoffViewSites` 가 함께 부른다
 - 3번의 `HandoffViewSites` 는 한 목록 응답 안에서 같은 사용자의 탭 목록을 한 번만 읽는다
 
-원격 화면 크기(`resize`)와 입력을 보는 브라우저 테스트는 시간을 기다리지 않고 입력 요청이 도착한 것을 기다린다(rule-60).
+원격 화면 크기(`resize`)와 입력을 보는 브라우저 테스트는 시간을 기다리지 않고 입력 요청이 도착한 것을 기다린다(rule-59).
 실제 휴대폰에서의 키보드, 붙여넣기 권한, 두 손가락 크게 보기는 브라우저 테스트가 만들 수 없다. 1번 배포 뒤 사람 계정으로 네이버 보안 확인 같은 넘기기 하나를 왕복시켜 보고 까닭을 PR 본문에 적는다. 3번의 비서 글은 품질 묶음으로 본다.
 
 ## 다른 기능 문서의 고침

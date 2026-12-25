@@ -82,7 +82,7 @@ export function AskCardFooter({
 
 /**
  * 맡은 에이전트의 질문에만 있는 설명 한 줄이다. 왜 묻는지는 질문 위에, 추천 이유는 선택지 아래에 둔다. 맡은 에이전트가 쓴 글이라
- * 평문으로만 그린다(rule-57). 비서 카드에는 없어 그리지 않는다.
+ * 평문으로만 그린다(rule-55). 비서 카드에는 없어 그리지 않는다.
  */
 export function QuestionNote({
   kind,

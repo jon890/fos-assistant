@@ -18,11 +18,11 @@ const DEFAULT_RATIO = 16 / 9;
 
 /**
  * 실행마다 마지막으로 받은 그림의 비율이다. 대기 줄이 답 줄로 바뀌어 카드가 새로 만들어져도 그림 자리가 16:9 로 돌아갔다가
- * 다시 늘어나며 대화를 밀지 않게 한다(rule-69).
+ * 다시 늘어나며 대화를 밀지 않게 한다(rule-61).
  */
 const frameRatios = new Map<number, number>();
 
-/** 카드가 자리를 옮겨 다시 만들어져도 사이트 이름이 깜박이지 않게 마지막 카드 상태를 둔다(rule-69). */
+/** 카드가 자리를 옮겨 다시 만들어져도 사이트 이름이 깜박이지 않게 마지막 카드 상태를 둔다(rule-61). */
 const cardTabs = new Map<number, BrowserCardTab>();
 
 /**
