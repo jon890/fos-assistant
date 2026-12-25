@@ -21,9 +21,12 @@ import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
+import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.application.QueryEmbedder;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
@@ -145,7 +148,7 @@ public class McpToolService {
 
     /** 하루 정리 트리에서 기억 도구 밖의 도구를 부른 호출의 도구 결과다. 도구는 돌리지 않는다(ADR-20261204 / memory-job-runs). */
     public Map<String, Object> notAllowedInOrganize() {
-        return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓴다."));
+        return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓰고 종류(kinds)를 바꾸지 않는다."));
     }
 
 
@@ -207,6 +210,17 @@ public class McpToolService {
             caller.executionId(),
             page.items().size(),
             page.selector());
+        return success(ExternalData.wrap(JSON.writeValueAsString(data)));
+    }
+
+
+    /** 종류로 찾는다. 고르는 규칙과 받는 칸은 {@code docs/features/memory/career-doc-types/design.md} 의 「종류로 찾기」 가 갖는다. 종류는 로그에 남기지 않는다. */
+    public Map<String, Object> findMemoryByKinds(McpCaller caller, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
+        MemoryKindsPage page = memories.findByKinds(caller.user(), caller.memoryAccess(memories::accessOf), kinds, limit, cursor);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("items", page.items());
+        data.put("nextCursor", page.nextCursor());
+        log.info("memory kinds search executionId={} resultCount={}", caller.executionId(), page.items().size());
         return success(ExternalData.wrap(JSON.writeValueAsString(data)));
     }
 
@@ -534,7 +548,7 @@ public class McpToolService {
 
     /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
     public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
-        return saveResult(status, null, List.of(), result);
+        return saveResult(status, null, List.of(), List.of(), result);
     }
 
 
@@ -542,12 +556,13 @@ public class McpToolService {
      * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
      *
      * @param memoryId 알릴 번호. 없으면 null 이다
+     * @param kinds 저장한 뒤 그 줄의 종류 key
      * @param notReplaced 합치기에서 대신하지 못한 번호
      */
     public static Map<String, Object> saveResult(
-        MemorySaveStatus status, Long memoryId, List<Long> notReplaced, Map<String, Object> result) {
+        MemorySaveStatus status, Long memoryId, List<String> kinds, List<Long> notReplaced, Map<String, Object> result) {
         String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
-        return toolResult(status.line(memoryId, notReplaced) + "\n" + text, Boolean.TRUE.equals(result.get("isError")));
+        return toolResult(status.line(memoryId, kinds, notReplaced) + "\n" + text, Boolean.TRUE.equals(result.get("isError")));
     }
 
 

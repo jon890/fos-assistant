@@ -14,6 +14,7 @@ import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
+import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -66,6 +67,7 @@ class McpSaveRefusalTest {
     private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
     private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private final McpKnowledgeTools knowledge = mock(McpKnowledgeTools.class);
+    private final McpMemoryKindsTool kinds = mock(McpMemoryKindsTool.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private McpController controller;
 
@@ -76,7 +78,7 @@ class McpSaveRefusalTest {
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, new McpKnowledgeCalls(knowledge), mock(McpBrowserTabCalls.class),
+            remember, new McpKnowledgeCalls(knowledge), kinds, mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
@@ -87,11 +89,12 @@ class McpSaveRefusalTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
+    @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("저장하다 서버 오류가 나면 saved 는 unknown, status 는 unconfirmed 이고 기존 칸은 그대로다")
     void serverFailureIsUnconfirmed(String tool) {
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        when(kinds.set(any(), any())).thenThrow(new IllegalStateException("private"));
 
         JsonNode body = json.readTree(text(call(tool)));
 
@@ -104,7 +107,7 @@ class McpSaveRefusalTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
+    @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 살펴보기와 하루 정리의 거절은 저장하기 전에 끝나 saved=false 다")
     void refusalsBeforeSaving(String tool) {
         when(delegatedAsks.memoryReadOnly(any(), any())).thenReturn(true);
@@ -127,7 +130,12 @@ class McpSaveRefusalTest {
 
 
     private JsonNode call(String name) {
-        ObjectNode arguments = json.createObjectNode().put("title", "제목").put("content", "본문");
+        ObjectNode arguments = json.createObjectNode();
+        if ("memory_set_kinds".equals(name)) {
+            arguments.put("memory_id", 3).putArray("kinds");
+        } else {
+            arguments.put("title", "제목").put("content", "본문");
+        }
         if ("knowledge_write".equals(name)) {
             arguments.put("document_key", "note");
         }

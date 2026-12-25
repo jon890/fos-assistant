@@ -16,6 +16,7 @@ import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
+import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -76,7 +77,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
+            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpMemoryKindsTool.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, pastConversations, checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);

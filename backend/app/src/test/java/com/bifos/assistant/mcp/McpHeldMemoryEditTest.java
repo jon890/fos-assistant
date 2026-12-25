@@ -356,4 +356,22 @@ class McpHeldMemoryEditTest {
     private static String text(JsonNode result) {
         return result.path("result").path("content").get(0).path("text").asString();
     }
+
+
+    @Test
+    @DisplayName("프로필로 옮기는 중인 기억의 종류를 바꿔도 가림이 낡지 않아 가린 글이 그대로 읽힌다")
+    void kindsKeepHeldView() throws Exception {
+        Memory memory = heldMemory("호칭과 음식", NAME_QUOTE + FOOD, List.of(new Segment("name", NAME_QUOTE), new Segment(null, FOOD)));
+        String before = text(send("memory_read", json.createObjectNode().put("id", memory.id())));
+        ObjectNode set = json.createObjectNode().put("memory_id", memory.id());
+        set.putArray("kinds").add("career");
+
+        assertThat(text(send("memory_set_kinds", set))).startsWith("saved=true status=kinds_updated memory_id=" + memory.id() + " kinds=career\n");
+
+        assertThat(text(send("memory_read", json.createObjectNode().put("id", memory.id())))).isEqualTo(before)
+            .contains(FOOD.strip()).doesNotContain(NAME_QUOTE);
+        ObjectNode find = json.createObjectNode();
+        find.putArray("kinds").add("career");
+        assertThat(text(send("memory_search", find))).contains("\"id\":" + memory.id()).doesNotContain("호칭");
+    }
 }

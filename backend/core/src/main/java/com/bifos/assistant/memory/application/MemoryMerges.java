@@ -4,6 +4,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -144,7 +145,7 @@ public class MemoryMerges {
 
 
     /**
-     * 옛 문서들을 지우기 대기로 바꾸고 그 출처 표시를 새 문서로 옮긴다. 새 문서를 넣은 같은 트랜잭션에서 부른다. 실제로 대기로 바꾼 번호를 번호 순으로 낸다.
+     * 옛 문서들을 지우기 대기로 바꾸고 그 출처 표시와 종류를 새 문서가 이어받게 한다. 새 문서를 넣은 같은 트랜잭션에서 부른다. 실제로 대기로 바꾼 번호를 번호 순으로 낸다.
      *
      * @param keyHolders {@link #releaseKey} 로 key 를 넘겨준 옛 문서. 없으면 빈 목록이다
      */
@@ -152,6 +153,7 @@ public class MemoryMerges {
         Instant at = now();
         List<Long> merged = new ArrayList<>();
         List<Mark> inherited = new ArrayList<>();
+        MemoryKinds kinds = created.kinds();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             Optional<Memory> found = memories.findByIdForUpdate(id)
                 .filter(memory -> replaceable(user, access, memory, created.id()));
@@ -160,9 +162,15 @@ public class MemoryMerges {
             }
             Memory old = found.get();
             inherited.addAll(old.provenance().marks());
+            kinds = kinds.with(old.kinds());
             String reason = REASON_PREFIX + created.id() + (keyHolders.contains(id) ? KEY_SUFFIX : "");
             revisionWriter.toPending(user.id(), old, at, reason);
             merged.add(id);
+        }
+        // 출처 표시가 없는 문서끼리 합쳐도 종류를 이어받는다. 새 문서에 준 종류가 옛 종류를 빼지 않는다
+        if (!kinds.equals(created.kinds())) {
+            memories.updateKinds(created.id(), kinds);
+            created.kinds(kinds);
         }
         // 대기로 바꿀 때 버전 쿼리가 영속성 컨텍스트를 비워 created 가 떨어져 나간다. 이어받은 표시는 새로 읽은 줄에 한 번에 저장한다
         if (!inherited.isEmpty()) {

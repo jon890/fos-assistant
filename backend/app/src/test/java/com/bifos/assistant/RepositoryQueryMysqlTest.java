@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryKind;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemorySearchCandidates;
@@ -56,6 +59,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.Repository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -96,6 +100,9 @@ class RepositoryQueryMysqlTest {
 
     @Autowired
     private MemorySearchCandidates searchCandidates;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private RepositoryQuerySweep.Result result;
 
@@ -283,5 +290,24 @@ class RepositoryQueryMysqlTest {
             current = current.getCause();
         }
         return current;
+    }
+
+
+    @Test
+    @Transactional
+    @DisplayName("종류를 JSON 배열로 넣고 전용 UPDATE 로 바꾸거나 비우며, 판 번호와 고친 때는 그대로 둔다")
+    void updatesMemoryKinds() {
+        Instant at = Instant.parse("2026-12-25T00:00:00Z");
+        Memory saved = memoryRepository.saveAndFlush(Memory.remembered(
+            1L, "제목", "본문", new MemoryPlacement("core", MemoryRetrieval.SEARCH), null, at).kinds(new MemoryKinds(List.of(MemoryKind.CAREER))));
+        String stored = "SELECT JSON_EXTRACT(kinds, '$') FROM memory WHERE id = ? AND revision = 1 AND updated_at = ?";
+        Timestamp updatedAt = jdbc.queryForObject("SELECT updated_at FROM memory WHERE id = ?", Timestamp.class, saved.id());
+        assertThat(jdbc.queryForObject(stored, String.class, saved.id(), updatedAt)).isEqualTo("[\"career\"]");
+
+        assertThat(memoryRepository.updateKinds(saved.id(), new MemoryKinds(List.of(MemoryKind.STUDY, MemoryKind.RESUME)))).isEqualTo(1);
+        assertThat(jdbc.queryForObject(stored, String.class, saved.id(), updatedAt)).isEqualTo("[\"resume\", \"study\"]");
+
+        memoryRepository.updateKinds(saved.id(), MemoryKinds.NONE);
+        assertThat(jdbc.queryForObject("SELECT kinds IS NULL FROM memory WHERE id = ?", Boolean.class, saved.id())).isTrue();
     }
 }

@@ -58,6 +58,7 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__user_profile_read",
         "mcp__fos_assistant__user_profile_update",
         "mcp__fos_assistant__memory_remember",
+        "mcp__fos_assistant__memory_set_kinds",
         "mcp__fos_assistant__follow_up_propose",
         "mcp__fos_assistant__memory_forget",
         "mcp__fos_assistant__knowledge_write",

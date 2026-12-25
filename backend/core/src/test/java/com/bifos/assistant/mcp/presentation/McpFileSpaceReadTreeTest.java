@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import ch.qos.logback.classic.Level;
+import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ApiException;
@@ -78,7 +79,7 @@ class McpFileSpaceReadTreeTest {
             artifacts, fileSpace, callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
+            remember, mock(McpKnowledgeCalls.class), mock(McpMemoryKindsTool.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), payments, mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
@@ -214,7 +215,7 @@ class McpFileSpaceReadTreeTest {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
         for (var response : List.of(call("artifact_write", json.createObjectNode()),
             call("browser_handoff", json.createObjectNode().put("type", "payment")),

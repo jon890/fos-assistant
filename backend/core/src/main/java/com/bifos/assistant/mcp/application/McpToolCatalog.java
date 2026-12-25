@@ -43,8 +43,9 @@ public class McpToolCatalog {
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
         Map.entry("memory_read", "Read the full body of a saved memory item by its id."),
-        Map.entry("memory_search", "Search saved memories and knowledge documents by title and body text."),
+        Map.entry("memory_search", "Search saved memories and documents by text, or list career documents by kind."),
         Map.entry("memory_remember", "Remember a lasting fact or preference about the user as a memory."),
+        Map.entry(McpMemoryKindsTool.NAME, "Set the career document kinds of a saved memory without changing its text."),
         Map.entry("memory_forget", "Forget (delete) a memory the user explicitly asked to remove."),
         Map.entry("knowledge_write", "Write, update, or merge a personal document of the user in a chosen memory area."),
         Map.entry("knowledge_archive", "Archive a knowledge document or memory so it can be restored later."),
@@ -96,6 +97,8 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
+    private static final Map<String, Object> SEARCH_KINDS = McpMemoryKindsTool.schema(1);
+
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpMemoryRemember memoryRemember;
     private final McpMediaObservationTools mediaObservations;
@@ -114,6 +117,7 @@ public class McpToolCatalog {
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
+    private final McpMemoryKindsTool memoryKinds;
     private final McpUserProfileTools userProfileTools;
     private final McpWorkTreeTools workTree;
     private final McpConversationTools pastConversations;
@@ -228,7 +232,9 @@ public class McpToolCatalog {
                 Map.of(
                     "name", "memory_search",
                     "description",
-                    "색인에 없는 기억도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과의 id로 memory_read를 불러 본문을 읽는다. nextCursor가 있으면 cursor에 넣어 다음 페이지를 읽는다.",
+                    "query 와 kinds 가운데 하나만 준다. 커리어 문서(경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비)를 모을 때는 query 없이 kinds 를 준다. "
+                        + "종류가 하나라도 겹치는 개인 기억과 문서를 번호가 큰 것부터 내고, 여러 종류를 한 번에 찾는다. 결과의 kinds 가 그 문서의 종류다. "
+                        + "query 는 색인에 없는 기억도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과의 id로 memory_read를 불러 본문을 읽는다. nextCursor가 있으면 cursor에 넣어 다음 페이지를 읽는다.",
                     "inputSchema",
                     Map.of(
                         "type",
@@ -238,13 +244,13 @@ public class McpToolCatalog {
                         "properties",
                         Map.of(
                             "query", Map.of("type", "string", "minLength", 1, "maxLength", 200),
+                            McpMemoryKindsTool.FIELD, SEARCH_KINDS,
                             "limit",
                             Map.of(
                                 "type", "integer", "minimum", 1, "maximum", 50,
                                 "default", 10),
-                            "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
-                        "required",
-                        List.of("query")))),
+                            "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)))),
+                memoryKinds.definition()),
             taskTools.definitions(), followUpTools.definitions(), workTree.definitions(), pastConversations.definitions(),
             List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
             browserSimpleAuth.definitions(),
