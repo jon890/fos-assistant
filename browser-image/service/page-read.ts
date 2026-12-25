@@ -1,45 +1,8 @@
 import { limits } from "./read-values.ts";
 import { loginScreen } from "./login-screen.ts";
+import { readableAddress, submittableAddress } from "./page-address.ts";
 import { photoSafe } from "./photo-check.ts";
 import { screenParts } from "./screen-parts.ts";
-
-// 일반 화면 이동과 조작은 주소에 들어 있는 낱말로 제한하지 않는다.
-export function readableAddress(address: string) {
-  try {
-    const url = new URL(address);
-    return (
-      ["http:", "https:"].includes(url.protocol) &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
-
-// 양식 제출은 금전이 오가는 목적지로 보내지 않는다.
-export function submittableAddress(address: string) {
-  const sensitive =
-    /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
-  try {
-    const url = new URL(address);
-    const history =
-      url.protocol === "https:" &&
-      url.hostname.startsWith("pay.") &&
-      url.pathname === "/pc/history";
-    return (
-      ["http:", "https:"].includes(url.protocol) &&
-      !url.username &&
-      !url.password &&
-      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
-      !sensitive.test(decodeURIComponent(url.pathname)) &&
-      !sensitive.test(decodeURIComponent(url.hash)) &&
-      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
-    );
-  } catch {
-    return false;
-  }
-}
 
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 함수와 값은 functions(아래의 pageFunctions)로 받는다.
 // 역할마다 나눈 함수를 정해 둔 차례로 부르고 결과를 응답으로 묶는다. 뒤의 판정이 앞의 결과를 쓰므로 차례를 바꾸지 않는다.
