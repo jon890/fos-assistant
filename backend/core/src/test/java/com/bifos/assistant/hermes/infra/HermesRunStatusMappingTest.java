@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -37,6 +38,16 @@ class HermesRunStatusMappingTest {
         assertThat(result.statusLabel()).isEqualTo(status);
         assertThat(result.outcome()).isEqualTo(outcome);
         assertThat(result.succeeded()).isEqualTo(outcome == RunOutcome.SUCCEEDED);
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("실행 조회의 상태는 completed, failed, cancelled 만 끝난 것이고 모르는 글자와 없는 값은 도는 것이다")
+    @CsvSource(value = {
+        "completed, true", "Failed, true", "CANCELLED, true", "unknown, false", "interrupted, false", "running, false",
+        "queued, false", "'', false", "null, false"}, nullValues = "null")
+    void onlyThreeStatusesFinishARun(String status, boolean finished) {
+        assertThat(HermesRunStatus.finished(status)).isEqualTo(finished);
     }
 
 

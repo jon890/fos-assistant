@@ -107,6 +107,13 @@ test("main 에서만 도는 이미지 게시, 의존성 감사, 캐시 정리 wo
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
+test("손으로 부르는 고른 테스트 workflow 와 스크립트는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([".github/workflows/pick-tests.yml", "scripts/ci/pick-tests.ts"]),
+    [],
+  );
+});
+
 test("사람이 시작하는 실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
   assert.deepEqual(
     running([

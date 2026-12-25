@@ -2,9 +2,6 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -18,27 +15,6 @@ import tools.jackson.databind.node.ObjectNode;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class HermesConnectorBodies {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-
-
-    /** 바인딩 설치의 {@code bind} 본문이다. guard, 끄기 요청, 값의 자리는 있을 때만 싣는다. */
-    static Map<String, Object> bind(String vault, JsonNode guard, boolean cycleOff, BindValues values) {
-        Map<String, Object> bind = new LinkedHashMap<>();
-        bind.put("vault", vault);
-        if (values != null && values.valuesUrl() != null) {
-            bind.put("values_url", values.valuesUrl());
-        } else if (values != null && values.relayUrl() != null) {
-            bind.put("relay_url", values.relayUrl());
-        } else if (values != null) {
-            bind.put("values", values.values());
-        }
-        if (guard != null) {
-            bind.put("guard", guard);
-        }
-        if (cycleOff) {
-            bind.put("cycle", "off");
-        }
-        return bind;
-    }
 
 
     /**

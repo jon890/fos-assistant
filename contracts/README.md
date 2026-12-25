@@ -86,7 +86,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 
 - 모든 영역의 테스트가 상태 코드와 본문을 계약과 대조한다. 기본은 MockMvc 테스트의 `OpenApiResponseContract` 이고, 대조할 경로를 따로 고르는 영역은 그 폴더의 `README.md` 가 적는다.
 - 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
-- 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`, `InternalEnumContractTest`)가 값 집합을 대조한다.
+- 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`, `InternalEnumContractTest`, `AdminEnumContractTest`)가 값 집합을 대조한다.
 - Java 가 enum 이 아니라 문자열 상수나 값 목록으로 정한 칸도 공용 enum 스키마로 적는다. 대조 테스트가 그 클래스의 공개 문자열 상수나 목록과 값 집합을 대조한다. 웹이 이 칸을 아는 값으로 좁혀 읽으면 `SameValues` 로 생성 타입과 같은지 타입 검사가 본다.
 - `null` 일 수 있는 객체 칸은 `oneOf` 로 그 스키마와 `{type: string, nullable: true, enum: [null]}` 을 함께 적는다. OpenAPI 3.0 은 `$ref` 옆의 `nullable` 을 무시하고, 응답 검사기는 `allOf` 안의 객체 제약을 바깥 `nullable` 로 풀지 않는다.
 - `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 을 읽는다. 웹 타입은 공용 패키지의 `web/packages/shared/build/contracts/` 에 만든다. 앱의 `web/src/lib/contracts/generated/` 에서는 같은 타입을 다시 내보내고 오류 code 목록과 SSE 이벤트 타입을 함께 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다.

@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -126,5 +128,18 @@ class BrowserEffectsTest {
 
     private ActStep click(String effect) {
         return new ActStep("click", BUTTON, null, null, null, false, false, false, effect);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({
+        "goto,link:a,true", "goto,checkout,true", "goto,details:a,false", "click,details:a,true", "click,search,true", "click,expand:a,true",
+        "click,wide:a,true", "click,query:a,false", "click,Details:a,false", "type,query:a,true", "type,quantity:a,true", "type,option:a,false",
+        "select,option:a,true", "select,details,false", "click,approved,false", "type,approved:a,false", "click,unknown:a,false", "click,'',false",
+        "press,search,false"
+    })
+    @DisplayName("요소의 효과는 앞 낱말로 종류를 정하고, 모르는 낱말과 동작에 맞지 않는 종류는 막는다")
+    void matchesEffectKindToAction(String action, String effect, boolean allowed) {
+        assertThat(BrowserEffects.allows(SHOP, new ActStep(action, BUTTON, null, null, SHOP, true, false, true, effect))).isEqualTo(allowed);
     }
 }
