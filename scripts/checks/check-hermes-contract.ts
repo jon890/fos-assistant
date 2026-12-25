@@ -46,6 +46,8 @@ export const CONTRACT_TESTS = [
   "test_unselected_provider.py",
   // 모델이 JSON 으로 답하는 칸의 이름이 Hermes 의 비밀값 가리기에 걸리지 않는지다(hermes/docs/contract/runs-api.md 「마지막 답의 비밀값을 가린다」).
   "test_answer_redaction_contract.py",
+  // 틀린 인자 이름 안내가 기대는 도구 목록과 결과 hook 의 인자 처리다(hermes/docs/contract/tool-hooks.md).
+  "test_argument_names_contract.py",
   // 대화 뒤에 혼자 도는 되돌아보기 호출을 끄는 설정 이름과 그 설정을 보는 자리다(hermes/docs/contract/settings-api.md 「대화 뒤의 되돌아보기」).
   "test_background_review_contract.py",
 ];
