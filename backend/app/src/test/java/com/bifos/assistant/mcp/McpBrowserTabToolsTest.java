@@ -967,6 +967,40 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"human_check", "ORDER_SHEET", "VERIFY"})
+    @DisplayName("사람이 가져간 뒤 넘기기 도구를 부르면 다시 부르라고 하지 않고 가져갔다고 답하며, 멈춘 일은 하나만 적히고 돌려주면 닫힌다")
+    void takenBeforeHandoffTool(String kind) throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        if ("VERIFY".equals(kind)) {
+            choosePurchaseInCurrentTask(caller);
+        }
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"주문하기","human_only":true,"reason":"payment","effect":"locked"}""");
+        readBeforeAction();
+        handovers.takeOver(dad.id(), null);
+
+        ObjectNode handoff = json.createObjectNode().put("tab", "current");
+        if ("human_check".equals(kind)) {
+            handoff.put("type", kind).put("message", "사람 확인을 풀어 주세요");
+        } else {
+            handoff.put("type", "payment").put("stage", kind);
+        }
+        if ("ORDER_SHEET".equals(kind)) {
+            handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
+        }
+        assertThat(text(call("browser_handoff", handoff))).contains("not_your_turn", "가져갔다").doesNotContain("다시 읽고");
+
+        assertThat(takenCards(caller.id())).containsExactly("OPEN");
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", caller.id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE current_execution_id = ?", caller.id());
+        handovers.giveBack(dad.id(), null);
+        assertThat(takenCards(caller.id())).containsExactly("DONE");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+    }
+
+
     @ParameterizedTest(name = "다음 도구 전에 돌려줌={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("결제를 보낸 직후 사람이 가져가면 멈춘 일을 적지 않는다. 다음 도구 전에 돌려주면 이어 가는 답이 더 열리지 않고, 돌려주지 않았으면 다음 도구가 적는다")

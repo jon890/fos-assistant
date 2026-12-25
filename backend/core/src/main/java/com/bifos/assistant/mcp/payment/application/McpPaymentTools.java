@@ -86,9 +86,15 @@ public class McpPaymentTools {
         if (stage == PaymentHandoffs.Stage.VERIFY && browser.usesChoice(caller)) {
             // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
             var verified = browser.choiceVerification(caller, tab);
+            if (verified.stopped() != null) {
+                return verified.stopped();
+            }
             return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
         }
         var target = browser.paymentTab(caller, tab);
+        if (target.stopped() != null) {
+            return target.stopped();
+        }
         if (!target.opened()) {
             return refused(target.refusal());
         }
@@ -114,6 +120,9 @@ public class McpPaymentTools {
             return readOnly.get();
         }
         var target = browser.screenTarget(caller, tab);
+        if (target.stopped() != null) {
+            return target.stopped();
+        }
         if (target.refusal() != null) {
             return refused(switch (target.refusal()) {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";

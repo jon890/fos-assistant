@@ -194,8 +194,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
-            if (ready(caller).isPresent()) {
-                return paymentTabRefused("결제 인증 화면을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
+            Optional<Map<String, Object>> stopped = ready(caller);
+            if (stopped.isPresent()) {
+                return new PaymentTabResult(null, null, stopped.get());
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = handoffRead(caller, expected);
@@ -233,8 +234,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
-            if (ready(caller).isPresent()) {
-                return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
+            Optional<Map<String, Object>> stopped = ready(caller);
+            if (stopped.isPresent()) {
+                return new PaymentTabResult(null, null, stopped.get());
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = handoffRead(caller, expected);
@@ -271,39 +273,42 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
             return new ScreenTarget(tab.get(), null);
         }
-        ScreenTarget.Refusal refusal = checkScreen(caller, tab.get());
-        return refusal == null ? new ScreenTarget(tab.get(), null) : ScreenTarget.refused(refusal);
+        return checkScreen(caller, tab.get());
     }
 
 
     /**
      * 일반 화면 도구처럼 차례를 청한 뒤 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 인증 화면은 구매를 맡긴 탭일 때만 결제 인증으로 본다. 차례가 아니면 넘기지 않는다. 다른 일의 화면을 자기 대화의 카드로
-     * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되거나 읽지 못하면 넘기지 않고
+     * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되면 그 답을 그대로 주고, 읽지 못하면 넘기지 않고
      * 화면을 다시 읽으라고 한다. 이미 넘긴 탭은 부르는 쪽이 이 확인 전에 그 카드를 가리킨다.
      */
-    private ScreenTarget.Refusal checkScreen(McpCaller caller, String tab) {
+    private ScreenTarget checkScreen(McpCaller caller, String tab) {
         try {
             return tabs.withScreenAccess(caller.browserKey(), () -> {
-                if (access.turn(caller).isPresent()) {
-                    return ScreenTarget.Refusal.OTHER_TURN;
-                }
-                if (ready(caller).isPresent()) {
-                    return ScreenTarget.Refusal.NO_TAB;
+                Optional<Map<String, Object>> stopped = ready(caller);
+                if (stopped.isPresent()) {
+                    // 차례를 청하다 멈춘 일을 적었을 수 있다. 다시 부르라고 답하지 않고 그 답을 그대로 준다
+                    return new ScreenTarget(null, null, stopped.get());
                 }
                 ScreenRead screen = handoffRead(caller, tab);
                 if (screen == null) {
-                    return checkDialog(caller, tab);
+                    return target(tab, checkDialog(caller, tab));
                 }
                 if (screen.read().paymentScreen()) {
-                    return ScreenTarget.Refusal.PAYMENT_SCREEN;
+                    return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
-                return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
+                return target(tab, purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null);
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return ScreenTarget.Refusal.NO_TAB;
+            return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
         }
+    }
+
+
+    private static ScreenTarget target(String tab, ScreenTarget.Refusal refusal) {
+        return refusal == null ? new ScreenTarget(tab, null) : ScreenTarget.refused(refusal);
     }
 
 
