@@ -768,6 +768,7 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("같은 사이트의 새 카드로 기다림이 옮겨진 줄도 그 카드를 다시 열면 이어 가는 글을 받는다")
     void reopensMovedLoginWait() {
+        prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
         assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
@@ -842,6 +843,7 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트가 막은 카드를 같은 사이트의 새 카드가 대신해도 막힘이 남아, 새 카드가 만료된 뒤 다시 열 수 없다")
     void replacementKeepsBlocked() {
+        prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
         assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?",
@@ -865,6 +867,7 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("다시 열 수 있던 카드도 뒤에 뜬 같은 사이트의 카드가 막히면 다시 열 수 없고, 다른 사이트의 카드는 그대로다. 그 뒤 로그인에 성공하면 다시 열 수 있다")
     void newerBlockedCardClosesOlder() {
+        prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var older = loginCard(row);
         var elsewhere = loginCard(work(1, List.of(List.of())).getFirst());
@@ -955,7 +958,7 @@ class WorkTaskCardsTest {
         assertNotReopenable(older);
 
         var confirmed = loginCard(null);
-        loginTurns.confirmed(confirmed, owner.id());
+        loginTurns.confirmedOnSite(loginCards.findByPublicId(confirmed).orElseThrow());
         closeDone(confirmed);
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
     }
@@ -1031,6 +1034,7 @@ class WorkTaskCardsTest {
     @Test
     @DisplayName("사이트가 막았던 카드도 사람이 원격 화면에서 로그인을 마치면 보통 카드처럼 닫힌다")
     void blockedCardClosesAfterLogin() {
+        prepareLoginLoop();
         var card = loginCard(null);
         jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?", loginCards.findByPublicId(card).orElseThrow().id());
         loginRequests.loggedIn(user(), "example.org");

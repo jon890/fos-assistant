@@ -215,15 +215,13 @@ public class HandoffButtons {
         boolean loginDone = outcome == HandoffCloseOutcome.DONE && need == HandoffNeed.LOGIN;
         LoginProof proof = !loginDone ? null : known != null ? known
             : logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
-        String cardSite = LoginReopens.siteOf(action).orElse(null);
         if (proof == LoginProof.TRUSTED && LoginCardDispatch.BLOCKED.equals(actions.loginDispatch(action.id()))
-            && logins.confirmBlocked(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), cardSite)) {
+            && logins.confirmBlocked(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId())) {
             // 사람의 말만으로는 막힘을 풀지 않는다. 막힌 뒤 실제로 로그인했으면 화면을 보고 풀 수 있게 한다
             proof = LoginProof.CONFIRMED;
         }
-        // 비서가 보던 탭의 다른 사이트에 로그인돼 있던 것으로는 이 카드 사이트의 막힘을 풀지 않는다. 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
-        boolean siteConfirmed = proof == LoginProof.CONFIRMED
-            && (known != null || logins.doneOnSite(keys.of(action), handoffId, cardSite));
+        // 다른 사이트에 로그인돼 있던 것으로는 이 카드 사이트의 막힘을 풀지 않는다. 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
+        boolean siteConfirmed = proof == LoginProof.CONFIRMED && loginTurns.onCardSite(action);
         if (loginDone && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
             // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다
             // 로그인 잠금이 남아 있으면 확인 도구의 브라우저 접근이 거절되므로 먼저 로그인 기록을 끝내 탭과 잠금을 놓는다
@@ -234,7 +232,7 @@ public class HandoffButtons {
         }
         if (siteConfirmed) {
             // 닫고 나면 확인한 성공인지 사용자의 말인지 구분할 수 없다. 앞 카드의 막힘은 확인한 성공으로만 푼다(LoginReopens)
-            loginTurns.confirmed(handoffId, user.id());
+            loginTurns.confirmedOnSite(action);
         }
         Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
         if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, action, connectOnly.get())) {

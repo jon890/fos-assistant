@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -171,17 +172,14 @@ class CardLoginFinishTest {
 
 
     @Test
-    @DisplayName("로그인 탭이 있는 막힌 카드는 카드의 사이트와 도메인이 달라도 로그인된 화면이면 성공으로 확인하고, 화면이 없는 카드는 확인하지 않는다")
-    void loginTabIsNotComparedWithSite() {
-        viewed(LoginStep.CREDENTIALS, false);
-        judged(JudgeStatus.DONE);
-        entry(Screen.LOGIN_TAB, LoginStep.CREDENTIALS);
-        assertThat(finish.confirmBlocked(browser(OWNER), KEY, STUCK, ORIGIN, "coupang.com")).isTrue();
-        assertThat(finish.doneOnSite(browser(OWNER), KEY, "coupang.com")).isTrue();
+    @DisplayName("로그인 탭이 있으면 마지막 화면의 주소가 아니라 그 탭을 열 때의 사이트에 로그인한 것으로 답한다")
+    void loginTabKeepsItsOwnSite() {
+        LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.CREDENTIALS);
+        assertThat(finish.doneSite(browser(OWNER), KEY)).as("사이트를 모르는 기록").isEmpty();
 
-        entry(Screen.STUCK_TAB, LoginStep.CREDENTIALS);
-        assertThat(finish.confirmBlocked(browser(OWNER), KEY, STUCK, ORIGIN, "coupang.com")).isFalse();
-        assertThat(finish.doneOnSite(browser(OWNER), KEY, "coupang.com")).isFalse();
+        entry.site = "naver.com";
+        entry.doneScreen = new LoginScreenDigest("https://shop.example.org/my", "", 1, List.of(), List.of(), List.of());
+        assertThat(finish.doneSite(browser(OWNER), KEY)).contains("naver.com");
     }
 
 

@@ -26,6 +26,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -129,11 +130,15 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                         .filter(a -> a.handoff().need() == HandoffNeed.LOGIN && a.status() == null)
                         .filter(a -> loginSite(a).filter(site::equals).isPresent())
                         .forEach(a -> {
-                            if (defer) {
-                                handoffRows.confirmLogin(a.publicId(), user.id());
-                            } else {
+                            // 카드의 로그인 탭이 다른 사이트로 열렸을 수 있다. 성공은 카드의 사이트에 로그인했을 때만 적는다
+                            boolean onCardSite = LoginReopens.loggedInTo(a, site);
+                            if (!defer) {
                                 close(a, HandoffOutcome.DONE, null, false);
-                                handoffRows.confirmClosedLogin(a.id(), user.id());
+                                if (onCardSite) {
+                                    handoffRows.confirmClosedLogin(a.id(), user.id());
+                                }
+                            } else if (onCardSite) {
+                                handoffRows.confirmLogin(a.publicId(), user.id());
                             }
                         });
                 }

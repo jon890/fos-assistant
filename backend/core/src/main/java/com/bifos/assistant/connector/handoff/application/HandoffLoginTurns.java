@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
@@ -56,12 +57,28 @@ public class HandoffLoginTurns {
     private final BrowserLeftTabs tabs;
     private final ConnectorCatalogCache catalog;
     private final CardBrowserKeys keys;
+    private final CardLoginFinish loginFinish;
 
 
-    /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
+    /** 카드에서 확인한 로그인이 그 카드의 사이트인가. 진행 기록으로 보므로 기록을 끝내기 전에 부른다. */
+    boolean onCardSite(ConnectorAction card) {
+        return LoginReopens.loggedInTo(card, loginFinish.doneSite(keys.of(card), card.publicId()).orElse(null));
+    }
+
+
+    /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. 다른 사이트의 로그인이면 적지 않는다. */
     @Transactional
-    public void confirmed(UUID card, Long userId) {
-        handoffs.confirmLogin(card, userId);
+    public void confirmed(ConnectorAction card) {
+        if (onCardSite(card)) {
+            handoffs.confirmLogin(card.publicId(), card.userId());
+        }
+    }
+
+
+    /** 카드의 사이트에 로그인된 것을 이미 확인한 카드에 성공을 적는다. {@link #onCardSite} 가 참이거나 플러그인의 확인 도구가 성공이라고 답했을 때만 부른다. */
+    @Transactional
+    public void confirmedOnSite(ConnectorAction card) {
+        handoffs.confirmLogin(card.publicId(), card.userId());
     }
 
 
