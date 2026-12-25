@@ -20,6 +20,12 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
 
+    /** 주문 내역만 읽으라고 한 보고로 바꾼다. 주문 내역의 읽기 표시가 있으면 그 값이 {@code readable} 이고, 없으면 그대로다. */
+    public PaymentOrderReport ordersOnly() {
+        return ordersReadable == null ? this : new PaymentOrderReport(ordersReadable, orders);
+    }
+
+
     /** 내역의 출처다. */
     public enum Source {
         PAYMENTS,

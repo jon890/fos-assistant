@@ -960,6 +960,29 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("돌려준 뒤 받을 답을 기다리며 쥔 자리도 글을 넣지 못했다고 하면, 끝난 일은 기다리던 일에 넘기고 아직 도는 일은 그대로 쥔다")
+    void unsentSeatReturnsToItsState() {
+        for (HolderState state : List.of(HolderState.GONE, HolderState.ACTIVE)) {
+            Long user = USER + state.ordinal() + 100;
+            turns.request(user, "turn:1", 3L, false);
+            human.set(Optional.of(taken()));
+            seats.takenOver(user);
+            seats.givingBack(user);
+            human.set(Optional.of(HumanCharge.NOBODY));
+            states.put("turn:1", state);
+            turns.refresh(user);
+            assertThat(turns.holder(user)).as("돌려주면 받을 답을 기다리며 쥔다").contains("turn:1");
+            turns.request(user, "turn:2", 4L, false);
+
+            seats.notResumed(user, "turn:1");
+            turns.refresh(user);
+
+            assertThat(turns.holder(user)).as("상태 %s", state).contains(state == HolderState.GONE ? "turn:2" : "turn:1");
+        }
+    }
+
+
+    @Test
     @DisplayName("카드를 닫고 이어 가는 turn 이 생기기 전에 사람 차지가 끝나도 이어 가는 turn 이 handOver 로 자리를 받는다")
     void handOverTakesReservedSeat() {
         turns.request(USER, "turn:1", 3L, false);

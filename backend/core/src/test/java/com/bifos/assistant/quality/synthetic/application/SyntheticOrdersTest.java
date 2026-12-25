@@ -260,7 +260,7 @@ class SyntheticOrdersTest {
             new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok", "payment_handoff_required", true))),
             new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok"))));
         var caller = syntheticCaller();
-        when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r4"));
+        when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r5"));
         orders.evaluate(7L, 2L, question(), END, () -> {
             String guide = McpBrowserActPlan.paymentScreen(new McpBrowserTabDefinitions(), false);
             assertThat(guide).contains("browser_page_act", "handoff_required", "handoff_reason", "order");

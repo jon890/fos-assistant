@@ -16,7 +16,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
-import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
@@ -50,9 +49,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
-    /** 자리에는 닫은 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
-    static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫은 결제가 있다: %s. 넘기려는 것이 닫은 결제와 같은 주문이면 다시 넘기지 않는다. 그 결제의 단추를 누르라고 하거나 결제했는지 묻지 않고, "
-        + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    /** 자리에는 닫은 결제들과, 함께 있으면 내역에서 확인한 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
+    static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫았거나 내역에서 확인된 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 다시 넘기지 않는다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않고, "
+        + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    /** 자리에는 내역에서 확인한 결제들을 넣는다. 그 전부터 돌던 일이 같은 주문서를 다시 넘기는 것을 막고, 다른 상품이면 밝혀 넘기게 한다. */
+    static final String CONFIRMED_PAYMENT = "이 구매 일에서 이미 결제가 확인된 주문이 있다: %s. 넘기려는 것이 같은 주문이면 다시 넘기지 말고 끝낸다. "
+        + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     /** 닫은 결제가 있는 일에서 다른 주문을 넘긴 카드의 끝 문장이다. */
     private static final String CLOSED_NOTE_END = " 같은 주문이 아닌지 확인해 주세요.";
     /** 카드의 글 칸에 이름을 적을 닫은 결제 수의 상한이다. 웹이 이 칸을 200자에서 잘라, 나머지는 건수로 적고 상품 이름도 자른다. */
@@ -162,41 +164,49 @@ public class PaymentHandoffService implements PaymentHandoffs {
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(STOPPED_PURCHASE);
         }
-        List<PaymentFlow> closed = differentOrder ? List.of() : flows.closedPayments(origin);
-        if (!closed.isEmpty()) {
-            return Optional.of(CLOSED_PAYMENT.formatted(closed.stream().map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
+        if (!differentOrder) {
+            // 밝히면 둘 다 건너뛰므로, 비서가 모두와 견주게 닫은 결제와 확인된 결제를 한 번에 적는다
+            List<PaymentFlow> closed = flows.closedPayments(origin);
+            List<PaymentFlow> confirmed = flows.confirmedPayments(origin);
+            if (!closed.isEmpty() || !confirmed.isEmpty()) {
+                return Optional.of((closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT)
+                    .formatted(Stream.concat(closed.stream(), confirmed.stream()).map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
+            }
         }
         return flows.answeredReopening(origin, differentOrder) ? Optional.of(ANSWERED_REOPENING) : Optional.empty();
     }
 
 
     private static String closedText(PaymentFlow flow) {
-        String facts = Stream.of(flow.siteName(), flow.amountKrw().map(amount -> amount + "원"), Optional.of(done(flow) ? "사용자가 마쳤다고 함" : "사용자가 그만둠"))
+        String facts = Stream.of(flow.siteName(), flow.amountKrw().map(amount -> amount + "원"), Optional.of(switch (flow.phase()) {
+            case TODO_DONE -> "사용자가 마쳤다고 함";
+            case STOPPED -> "사용자가 그만둠";
+            default -> "내역에서 결제를 확인함";
+        }))
             .flatMap(Optional::stream).collect(Collectors.joining(", "));
         return flow.productName().map(name -> "「" + name + "」").orElse("상품 이름을 읽지 못한 결제") + "(" + facts + ")";
     }
 
 
-    /** 같은 일에서 사용자가 닫은 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. */
+    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. */
     private void noteClosed(ConnectorAction row, AgentExecution origin) {
-        List<PaymentFlow> closed = flows.closedPayments(origin);
+        List<PaymentFlow> closed = Stream.concat(flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream()).toList();
         if (closed.isEmpty()) {
             return;
         }
         String others = closed.size() > CLOSED_NOTE_LIMIT ? " 외 " + (closed.size() - CLOSED_NOTE_LIMIT) + "건도 닫으셨어요." : "";
         bodies.noteHandoff(row, closed.stream().limit(CLOSED_NOTE_LIMIT)
-            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + "를 " + (done(flow) ? "마쳤다고 하셨어요." : "그만두셨어요."))
+            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + "를 " + switch (flow.phase()) {
+                case TODO_DONE -> "마쳤다고 하셨어요.";
+                case STOPPED -> "그만두셨어요.";
+                default -> "내역에서 확인했어요.";
+            })
             .collect(Collectors.joining(" ")) + others + CLOSED_NOTE_END);
     }
 
 
     private static String shortened(String name) {
         return name.codePointCount(0, name.length()) > CLOSED_NOTE_NAME ? name.substring(0, name.offsetByCodePoints(0, CLOSED_NOTE_NAME)).strip() + "…" : name;
-    }
-
-
-    private static boolean done(PaymentFlow flow) {
-        return flow.phase() == PaymentPhase.TODO_DONE;
     }
 
 

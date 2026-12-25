@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,6 +16,7 @@ import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,48 @@ class McpPaymentCallsTest {
         calls.report(null, json.valueToTree(1), request);
         calls.report(null, json.valueToTree(2), request.put("paymentsReadable", false));
         verifyNoInteractions(tools);
+    }
+
+
+    @Test
+    @DisplayName("조회 번호 없이 두 내역의 읽기 표시를 보내면 여전히 받지 않고, 무엇을 빼거나 넣을지 답한다. 표시를 뺀 호출은 번호 없는 보고로 넘긴다")
+    void tellsHowToFixReportWithoutLookup() {
+        var tools = mock(McpPaymentTools.class);
+        var calls = new McpPaymentCalls(tools);
+        var json = JsonMapper.builder().build();
+        var id = json.valueToTree(1);
+        var request = json.createObjectNode().put("readable", true).put("ordersReadable", true).put("paymentsReadable", true);
+        request.putArray("orders").addObject().put("source", "ORDERS").put("orderKey", "A-1");
+
+        assertThat(calls.report(null, id, request).toString()).contains("lookup_required", "ordersReadable 과 paymentsReadable 을 빼고", "하나라도 읽지 못했으면 readable 은 false", "지어내지 않는다");
+        assertThat(calls.report(null, id, request.deepCopy().put("lookupId", "none")).toString()).contains("lookup_malformed", "모두 빼고");
+        assertThat(calls.report(null, id, request.deepCopy().put("lookupId", UUID.randomUUID().toString()).put("readable", false)).toString())
+            .contains("readable_mismatch", "둘 다 읽었을 때만 true");
+        verifyNoInteractions(tools);
+
+        request.remove(List.of("ordersReadable", "paymentsReadable"));
+        calls.report(null, id, request);
+        verify(tools).report(isNull(), isNull(), eq(true), argThat(lines -> "A-1".equals(lines.getFirst().orderKey())));
+    }
+
+
+    @Test
+    @DisplayName("주문 내역만 확인하라는 지시에 두 읽기 표시를 넣으면 둘을 빼라고 답하고, 뺀 호출은 찾은 주문을 읽은 것으로 넘긴다")
+    void keepsFoundOrderWhenOnlyOrdersWereAsked() {
+        var tools = mock(McpPaymentTools.class);
+        var calls = new McpPaymentCalls(tools);
+        var json = JsonMapper.builder().build();
+        var id = json.valueToTree(1);
+        UUID lookup = UUID.randomUUID();
+        var request = json.createObjectNode().put("lookupId", lookup.toString()).put("readable", true).put("ordersReadable", true).put("paymentsReadable", false);
+        request.putArray("orders").addObject().put("source", "ORDERS").put("product", "두유");
+
+        assertThat(calls.report(null, id, request).toString()).contains("readable_mismatch", "주문 내역만 확인하라는 지시", "둘을 빼고 lookupId, readable, orders", "지시한 내역을 읽었으면 true");
+        verifyNoInteractions(tools);
+
+        request.remove(List.of("ordersReadable", "paymentsReadable"));
+        calls.report(null, id, request);
+        verify(tools).report(isNull(), eq(lookup), eq(true), argThat(lines -> "두유".equals(lines.getFirst().product())));
     }
 
 

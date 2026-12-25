@@ -47,6 +47,18 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("주문 내역만 읽으라고 한 보고는 주문 내역의 읽기 표시로 읽었는지 정하고, 표시가 없으면 그대로다. 두 내역이 필요한 인증 넘기기는 한쪽을 못 읽으면 여전히 읽지 못함이다")
+    void ordersOnlyFollowsOrdersReadable() {
+        var ordersRead = new PaymentOrderReport(false, List.of(LINE), true, false);
+
+        assertThat(ordersRead.ordersOnly()).isEqualTo(new PaymentOrderReport(true, List.of(LINE)));
+        assertThat(new PaymentOrderReport(false, List.of(LINE), false, true).ordersOnly().readable()).isFalse();
+        assertThat(new PaymentOrderReport(false, List.of(LINE)).ordersOnly().readable()).isFalse();
+        assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), ordersRead)).contains(Result.UNREADABLE);
+    }
+
+
+    @Test
     @DisplayName("인증 넘기기: 읽은 내역에 줄이 하나도 없으면 판정 없이 없음이고, 줄이 있으면 표기가 달라도 판정 모델에 묻는다")
     void emptyHistoryIsNoneAndLinesGoToJudge() {
         assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report())).contains(Result.NONE);

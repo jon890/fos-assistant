@@ -192,18 +192,67 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 주문서를 다시 여는 중에 사람이 마쳤거나 그만둔 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙 DECISION4).
-     * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절하고, 내역으로 확인해 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
-     * 시킨 구매는 막지 않는다.
+     * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절한다. 내역으로 확인해 닫힌 결제는 {@link #confirmedPayments} 가 본다. 새 메시지로 부탁했거나 사람이
+     * 고쳐 다시 시킨 구매는 막지 않는다.
      *
      * @param differentOrder 비서가 닫은 결제와 다른 주문이라고 밝혔다. 맡긴 구매에서 끝냄이나 그만둠으로 닫은 결제는 보지 않는다
      */
     boolean answeredReopening(AgentExecution origin, boolean differentOrder) {
-        return roots(origin.userId(), origin.conversationId()).stream()
-            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
+        return purchaseSheets(origin).filter(root -> root.flow().retried() && !confirmed(root.flow().phase()))
             .filter(root -> !(differentOrder && origin.subtaskId() != null && closedByUser(root.flow().phase())))
+            .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> !correctedAfter(origin, at)).isPresent());
+    }
+
+
+    /**
+     * 내역으로 결제를 확인해 닫은 같은 구매의 주문서다. 처음 넘긴 주문서와 다시 연 주문서를 모두 본다. 주문서가 닫히기 전부터 돌던 일이 같은 주문서를 또 넘기면 두 번 결제할 수
+     * 있다. 닫힌 뒤에 이어 간 답의 다음 구매에는 없다. 앞서 돌던 일이 닫힌 뒤에 새로 맡긴 실행은 그 일로 본다.
+     */
+    List<PaymentFlow> confirmedPayments(AgentExecution origin) {
+        Instant started = workStartedAt(origin);
+        return purchaseSheets(origin).filter(root -> confirmed(root.flow().phase()))
+            .filter(root -> sheetClosedAt(root).filter(at -> !correctedAfter(origin, at) && !started.isAfter(at)).isPresent())
+            .map(PaymentRoot::flow).toList();
+    }
+
+
+    /**
+     * 사람이 주문서 카드를 마치거나 그만둔 마지막 때다. 사람의 응답 없이 서버가 내역을 찾아 닫았으면 그 닫은 때이고, 할 일로 미룬 뒤 확인됐으면 미룬 때다.
+     */
+    private Optional<Instant> sheetClosedAt(PaymentRoot root) {
+        List<ActionHandoff> handed = handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).filter(row -> row.closedAt() != null).toList();
+        return Optional.ofNullable(answeredAt(root.flow(), handed)).or(() -> handed.stream().map(ActionHandoff::closedAt).max(Comparator.naturalOrder()));
+    }
+
+
+    /** 같은 구매의 주문서 묶음이다. */
+    private Stream<PaymentRoot> purchaseSheets(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET)
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
-                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
-            .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)));
+    }
+
+
+    /** 내역으로 결제를 확인해 닫혔는가. 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다. */
+    private static boolean confirmed(PaymentPhase phase) {
+        return phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
+    }
+
+
+    /** 그 실행을 맡긴 일이 시작한 때다. 직접 대화면 실행 트리의 루트이고, 하위 작업이면 그 하위 작업 안에서 가장 먼저 맡긴 실행이다. */
+    private Instant workStartedAt(AgentExecution run) {
+        AgentExecution first = run;
+        while (first.parentExecutionId() != null) {
+            AgentExecution child = first;
+            AgentExecution parent = executions.findById(child.parentExecutionId())
+                .filter(found -> found.id() < child.id() && sameConversation(found, child) && Objects.equals(found.subtaskId(), child.subtaskId())).orElse(null);
+            if (parent == null) {
+                break;
+            }
+            first = parent;
+        }
+        return first.startedAt();
     }
 
 
@@ -244,19 +293,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    private boolean refusesLateSheet(PaymentPhase phase, Instant answeredAt, AgentExecution origin) {
-        if (origin.subtaskId() != null && correctedAfter(origin, answeredAt)) {
-            return false;
-        }
-        // 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다
-        boolean confirmed = phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
-        return !confirmed || !origin.startedAt().isAfter(answeredAt);
-    }
-
-
     /** 응답한 뒤 사람이 하위 작업을 고쳐 다시 줄 세웠고, 그 뒤에 시작한 실행인가. 줄 선 시각 앞의 실행은 옛 지시의 것이다. */
     private boolean correctedAfter(AgentExecution origin, Instant answeredAt) {
-        return subtasks.findById(origin.subtaskId()).map(DelegatedSubtask::queuedAt)
+        return origin.subtaskId() != null && subtasks.findById(origin.subtaskId()).map(DelegatedSubtask::queuedAt)
             .filter(queued -> queued.isAfter(answeredAt) && !origin.startedAt().isBefore(queued)).isPresent();
     }
 
@@ -315,12 +354,26 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 그 실행이 하던 일을 처음 부탁받은 실행이다. 카드 글이나 질문 없는 이어 가기로 연 실행은 저장해 둔 앞 실행을 끝까지 따라간다. 서로 다른 일의 카드 글이 합쳐졌으면 여럿이고,
-     * 이어 가지 않은 실행이면 자기 자신이다. 실행 번호는 화면이 보낸 값일 수 있어 같은 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
+     * 이어 가지 않은 실행이면 자기 트리의 루트다. 카드 단추는 루트 번호를, 돌려주기는 카드를 띄운 자식 번호를 저장하므로 실행마다 루트로 맞춘다. 실행 번호는 화면이 보낸 값일 수 있어 같은
+     * 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
      */
     private List<AgentExecution> firstRuns(AgentExecution run) {
-        List<AgentExecution> before = continuedIds(run).stream().filter(id -> id < run.id()).map(executions::findById).flatMap(Optional::stream)
-            .filter(found -> found.userId().equals(run.userId()) && Objects.equals(found.conversationId(), run.conversationId())).toList();
-        return before.isEmpty() ? List.of(run) : before.stream().flatMap(found -> firstRuns(found).stream()).toList();
+        AgentExecution root = treeRoot(run);
+        List<AgentExecution> before = continuedIds(root).stream().filter(id -> id < root.id()).map(executions::findById).flatMap(Optional::stream)
+            .filter(found -> sameConversation(found, root)).toList();
+        return before.isEmpty() ? List.of(root) : before.stream().flatMap(found -> firstRuns(found).stream()).toList();
+    }
+
+
+    /** 직접 대화의 답이 다른 에이전트에게 맡긴 실행이면 그 답의 실행이다. 하위 작업은 그 번호로 구매를 가리므로 자기 자신으로 둔다. */
+    private AgentExecution treeRoot(AgentExecution run) {
+        return run.subtaskId() != null || run.treeRootId().equals(run.id()) ? run
+            : executions.findById(run.treeRootId()).filter(root -> sameConversation(root, run)).orElse(run);
+    }
+
+
+    private static boolean sameConversation(AgentExecution one, AgentExecution other) {
+        return one.userId().equals(other.userId()) && Objects.equals(one.conversationId(), other.conversationId());
     }
 
 
@@ -658,8 +711,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
             PaymentSites sites = choice ? sites(locked, subtaskId) : PaymentSites.NONE;
-            Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, report);
-            return new ReportTarget(null, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
+            // 주문서 묶음은 주문 내역만 읽으라고 시켰다. 비서가 읽지 않은 결제 내역까지 적어도 찾은 주문을 버리지 않는다
+            PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
+            Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, read);
+            return new ReportTarget(null, read, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
                 : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
                 executionId != null ? executionId : locked.first().originExecutionId());
         });
@@ -668,7 +723,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         // 2. 같은 주문인지는 판정 모델이 정한다. 판정은 트랜잭션 밖에서 돈다
         PaymentOrderVerdict verdict = target.settled() != null ? PaymentOrderVerdict.settled(target.settled())
-            : orderJudge.judge(userId, target.judgeExecutionId(), target.expected(), report, serviceTime.zone());
+            : orderJudge.judge(userId, target.judgeExecutionId(), target.expected(), target.report(), serviceTime.zone());
         // 3. 다시 잠가 같은 조회를 아직 기다릴 때만 적는다(rule-68)
         Runnable[] after = new Runnable[1];
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
@@ -679,7 +734,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_IGNORED;
             }
             Instant now = clock.instant();
-            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), report, verdict.result(),
+            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
                 verdict.matchedLine(), verdict.matchedOrder(), receivedAt);
             boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
@@ -719,16 +774,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     /**
      * 내역 보고의 대상이다. {@code reply} 가 있으면 판정 없이 그 글로 끝낸다.
      *
+     * @param report 그 묶음이 읽으라고 한 내역으로 맞춘 보고
      * @param approvals 판정 기대값을 만든 승인값. 판정 답의 번호가 이 목록을 가리킨다
      * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
      * @param settled 판정 없이 정해진 결과. 없으면 {@code expected} 로 판정 모델에 묻는다
      * @param judgeExecutionId 판정을 그 profile 로 돌릴 실행
      */
-    private record ReportTarget(String reply, Long rootId, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderMatch.Result settled,
+    private record ReportTarget(String reply, PaymentOrderReport report, Long rootId, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderMatch.Result settled,
         Map<String, Object> expected, Long judgeExecutionId) {
 
         static ReportTarget reply(String text) {
-            return new ReportTarget(text, null, List.of(), PaymentSites.NONE, null, null, null);
+            return new ReportTarget(text, null, null, List.of(), PaymentSites.NONE, null, null, null);
         }
     }
 

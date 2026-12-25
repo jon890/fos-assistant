@@ -279,7 +279,7 @@ export const tools: readonly AgentTool[] = [
             differentOrder: {
               type: "boolean",
               description:
-                "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.",
+                "이 구매 일에서 사용자가 닫았거나 이미 확인된 결제가 있어 넘기기가 거절됐고, 지금 주문이 그 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.",
             },
           },
         },
@@ -507,8 +507,8 @@ export const texts: Readonly<Record<string, string>> = {
   // 구매 탭 허락
   // 결제 화면의 읽기 안내, 누르기와 조작의 거절, browser_handoff 의 거절이 함께 쓴다
   "payment_screen.next":
-    "마지막 선택 카드에서 구매를 승인받은 주문이면 제출 계약대로 제출한다. 그 카드에서 주문서 준비만 맡은 주문이면 넘기지 않고 주문서 상태를 알린다. 사용자가 결제 화면을 넘겨 달라고 했으면 넘긴다. " +
-    "그 밖에 사용자에게 넘길 결제 화면이면 결제 단추를 누르지 말고 browser_page_act 에 purchase 없이 steps 를 그 단추 ref 의 click 하나만 두고 " +
+    "마지막 선택 카드에서 구매를 승인받은 주문이면 제출 계약대로 제출한다. 그 카드에서 주문서 준비만 맡았고 사용자가 넘겨 달라고 하지 않았으면 넘기지 않고 주문서 상태를 알린다. " +
+    "사용자가 넘겨 달라고 했거나 그 밖에 사용자에게 넘길 결제 화면이면 결제 단추를 누르지 말고 browser_page_act 에 purchase 없이 steps 를 그 단추 ref 의 click 하나만 두고 " +
     PAYMENT_HANDOFF_FIELDS +
     "order 에는 " +
     ORDER_SUMMARY +

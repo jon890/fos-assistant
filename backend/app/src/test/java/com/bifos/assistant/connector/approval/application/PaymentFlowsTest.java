@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,15 @@ class PaymentFlowsTest extends ProductOfferTestBase {
             return null;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
+    }
+
+
+    @AfterEach
+    void forgetSubtasks() {
+        // 남은 줄의 일 번호가 뒤에 도는 테스트가 만든 하위 작업의 번호와 겹치면 그 일을 다른 사용자의 것으로 본다
+        // 하위 작업에 묶인 채 도는 실행이 남으면 뒤에 도는 하위 작업 테스트의 정리가 끝나지 않는다
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
+        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
     }
 
 
