@@ -361,9 +361,9 @@ public class McpController {
             if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
                 return response(id, tools.opensNoRunInOrganize());
             }
-            boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
+            boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (askingUser || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }

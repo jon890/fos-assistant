@@ -9,7 +9,7 @@ import { SpecialistStart } from "@/components/connector/specialist-start";
 import { primaryCode, type AgentView } from "@/lib/agent";
 import { fetchChatAgents } from "@/lib/chat-api";
 import type {
-  AutoSpecialist,
+  ConnectionAttachment,
   BoundAgent,
   ConnectionStatus,
   StartUseCase,
@@ -49,7 +49,7 @@ export function ConnectorConnectedNotice({
   status,
   available,
   bindings,
-  autoSpecialist,
+  attachment,
   justConnected,
   startUseCase = null,
   needsShell = false,
@@ -62,7 +62,7 @@ export function ConnectorConnectedNotice({
   available: boolean;
   bindings: readonly BoundAgent[];
   /** 마지막 등록이나 확인 응답의 결과이거나, 다시 붙이기를 멈춘 연결의 읽기 응답이다. 그 밖에는 null 이다. */
-  autoSpecialist: AutoSpecialist | null;
+  attachment: ConnectionAttachment | null;
   justConnected: boolean;
   /** 플러그인이 고른 시작 사례다. 있으면 붙인 안내에 그 제목의 단추를 그린다. */
   startUseCase?: StartUseCase | null;
@@ -82,7 +82,7 @@ export function ConnectorConnectedNotice({
   const notice = connectedNotice({
     status,
     available,
-    autoSpecialist,
+    attachment,
     bindings,
     primaryCode: primary.code,
     justConnected,

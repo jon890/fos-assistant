@@ -160,6 +160,12 @@ export function TaskDetail({ taskId }: { taskId: string }) {
           {error}
         </Notice>
       ) : null}
+      {task?.lastCheck?.blocked ? (
+        <Notice variant="warning" className="mb-4">
+          사이트가 접근을 막아 멈췄어요. 다시 켜면 다음 시각에 그 사이트에 다시
+          가요.
+        </Notice>
+      ) : null}
       {task ? (
         <>
           <TaskForm

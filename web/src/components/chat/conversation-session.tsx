@@ -149,8 +149,9 @@ export function ConversationSession(props: ConversationSessionProps) {
     submit: conversationQueue.submit,
   });
   // 사용 사례 탭의 「시작하기」 가 남긴 글을 기본 대화가 처음 준비됐을 때 보낸다(single-chat-ui design DECISION20).
+  // 글은 비서의 제안이나 템플릿이 쓴 것이라, 말풍선은 그대로 그리되 단추가 넣은 글로 표시한다.
   useUseCaseHandoff(room && !state.messagesLoading, (text) => {
-    void submit([], text);
+    void submit([], text, undefined, undefined, undefined, "button");
   });
   const skillNames =
     commandAgentCode !== null && skillCommands?.agentCode === commandAgentCode

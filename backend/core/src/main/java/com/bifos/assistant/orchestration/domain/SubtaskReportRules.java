@@ -15,7 +15,7 @@ import java.util.Optional;
  * 걸린 부분만 가린다(spec DECISION44, DECISION57). 이름에 계좌나 카드가 든 칸도 전과 후를 버린다. 단추 주소는 고칠 수 없으므로 {@code https} 가 아니거나 개인 식별 값, 비밀 이름 값이 있으면 그 단추를
  * 버린다. 퍼센트 인코딩을 푼 주소도 같게 본다. 주소에는 긴 글자 규칙을 쓰지 않는다. 문서 주소의 긴 id 가 걸려 정상 단추가 사라지기 때문이다.
  *
- * @param summaryMaxChars 결과 한 줄의 길이 상한
+ * @param summaryMaxChars 결과 한 줄의 길이 상한. 목표를 이루지 못한 보고는 {@link #UNACHIEVED_SUMMARY_MAX_CHARS} 까지 둔다
  * @param basisMaxChars 기준 한 줄의 길이 상한
  * @param fieldNameMaxChars 칸 이름의 길이 상한
  * @param fieldValueMaxChars 칸 전후 값의 길이 상한
@@ -28,6 +28,9 @@ public record SubtaskReportRules(
     int summaryMaxChars, int basisMaxChars, int fieldNameMaxChars, int fieldValueMaxChars, int waitLabelMaxChars,
     int labelMaxChars, int urlMaxChars, int maxFields) {
 
+
+    /** 목표를 이루지 못한 보고의 결과 한 줄 상한이다. 비서는 실패한 일의 까닭을 이 글로만 받아 다른 보고보다 길게 둔다. */
+    public static final int UNACHIEVED_SUMMARY_MAX_CHARS = 600;
 
     private static final String ELLIPSIS = "…";
 
@@ -62,17 +65,19 @@ public record SubtaskReportRules(
     public SubtaskReport clean(SubtaskReport raw) {
         String kind = raw.kind() == null ? null : raw.kind().strip().toLowerCase(Locale.ROOT);
         boolean siteBlocked = raw.siteBlocked() && !Boolean.TRUE.equals(raw.achieved());
+        Boolean achieved = siteBlocked ? Boolean.FALSE : raw.achieved();
+        int summaryMax = Boolean.FALSE.equals(achieved) ? Math.max(summaryMaxChars, UNACHIEVED_SUMMARY_MAX_CHARS) : summaryMaxChars;
         return new SubtaskReport(
             kind != null && SubtaskReport.KINDS.contains(kind) ? kind : null,
             hide(raw.basis(), basisMaxChars),
-            hide(raw.summary(), summaryMaxChars),
+            hide(raw.summary(), summaryMax),
             raw.fields().stream().map(this::field).toList(),
             link(raw.nextAction()),
             link(raw.view()),
             null,
             null,
             raw.steps(),
-            siteBlocked ? Boolean.FALSE : raw.achieved(),
+            achieved,
             siteBlocked);
     }
 

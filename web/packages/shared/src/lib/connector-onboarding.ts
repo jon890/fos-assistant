@@ -1,8 +1,9 @@
-import type {
-  AutoSpecialist,
-  BindingStatus,
-  BoundAgent,
-  ConnectionStatus,
+import {
+  bindingUnconfirmed,
+  type ConnectionAttachment,
+  type BindingStatus,
+  type BoundAgent,
+  type ConnectionStatus,
 } from "./connection.ts";
 import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
 
@@ -10,7 +11,7 @@ import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
  * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
  *
  * - `connected`: 방금 붙였거나 막 연결했다. 비서가 쓰는지, 다른 에이전트가 쓰는지와 사용 시점을 알린다
- * - `stopped`: 방금 붙였거나 막 연결했지만 그 바인딩의 반영이 실패했거나 첫 설치가 멈췄다. 쓴다는 말 없이 실패만 알린다
+ * - `stopped`: 방금 붙였거나 막 연결했지만 그 바인딩의 반영이 실패했거나, 첫 설치가 멈췄거나, 쓸 수 있는지 확인하지 못했다. 쓴다는 말 없이 실패만 알린다
  * - `waiting`: 준비됐는데 붙은 곳이 없다. 서버가 다음 주기에 붙인다
  * - `failed`: 붙이지 못했다. 까닭과 다시 붙이는 단추를 둔다
  */
@@ -33,21 +34,21 @@ export type ConnectedNotice =
 export function connectedNotice(input: {
   status: ConnectionStatus;
   available: boolean;
-  autoSpecialist: AutoSpecialist | null;
+  attachment: ConnectionAttachment | null;
   bindings: readonly BoundAgent[];
   primaryCode: string | null;
   justConnected: boolean;
   needsShell: boolean;
 }): ConnectedNotice | null {
   if (input.status !== "READY" || !input.available) return null;
-  const auto = input.autoSpecialist;
-  if (auto?.status === "FAILED")
+  const attachment = input.attachment;
+  if (attachment?.status === "FAILED")
     return {
       kind: "failed",
       title: input.needsShell
         ? "이 서비스를 쓸 에이전트를 준비하지 못했어요"
         : "비서에 붙이지 못했어요",
-      reason: auto.reason,
+      reason: attachment.reason,
     };
   if (isAwaitingAttach(input))
     return {
@@ -57,15 +58,11 @@ export function connectedNotice(input: {
     };
   const [first] = input.bindings;
   if (!first) return null;
-  const attached = auto?.status === "ATTACHED";
-  if (!attached && !input.justConnected) return null;
+  if (attachment?.status !== "ATTACHED" && !input.justConnected) return null;
   const binding =
-    (attached
-      ? input.bindings.find((item) => item.agentCode === auto.agentCode)
-      : undefined) ??
     input.bindings.find((item) => item.agentCode === input.primaryCode) ??
     first;
-  if (binding.applyFailed || binding.installStalled)
+  if (bindingStopped(binding))
     return { kind: "stopped", text: boundReadiness(binding) };
   return { kind: "connected", text: connectedText(input, binding), binding };
 }
@@ -77,16 +74,23 @@ export function connectedNotice(input: {
 export function isAwaitingAttach(input: {
   status: ConnectionStatus;
   available: boolean;
-  autoSpecialist: AutoSpecialist | null;
+  attachment: ConnectionAttachment | null;
   bindings: readonly BoundAgent[];
   needsShell: boolean;
 }): boolean {
   return (
     input.status === "READY" &&
     input.available &&
-    input.autoSpecialist?.status !== "FAILED" &&
+    input.attachment?.status !== "FAILED" &&
     input.bindings.length === 0 &&
     !input.needsShell
+  );
+}
+
+/** 기다려도 저절로 쓸 수 있게 되지 않는 바인딩인가. 반영이 실패했거나, 설치가 멈췄거나, 확인하지 못한 채 남은 것이다. */
+export function bindingStopped(binding: BoundAgent): boolean {
+  return (
+    binding.applyFailed || binding.installStalled || bindingUnconfirmed(binding)
   );
 }
 
@@ -118,6 +122,7 @@ export function boundReadiness(view: {
   applyFailed: boolean;
   removed?: boolean;
   installStalled: boolean;
+  preparing: boolean;
 }): string {
   if (view.removed) return CONNECTOR_REMOVED_MESSAGE;
   if (view.applyFailed) return "반영하지 못했어요. 관리자에게 알렸어요.";
@@ -125,6 +130,8 @@ export function boundReadiness(view: {
     return "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.";
   if (view.restartRequired)
     return "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.";
+  if (bindingUnconfirmed(view))
+    return "쓸 수 있는지 확인하지 못했어요. 「연결 다시 확인」 을 눌러 주세요.";
   return view.status === "READY"
     ? "바로 쓸 수 있어요."
     : "몇 분 안에 자동으로 반영돼요.";

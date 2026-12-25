@@ -1,7 +1,5 @@
 package com.bifos.assistant.chat.turn.application;
 
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
@@ -14,10 +12,12 @@ import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.turn.application.port.CheckReportErasure;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.dto.ConversationDeleted;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -25,6 +25,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /** 대화의 제목과 모델 선택, 생성과 삭제를 맡는다. */
@@ -38,13 +39,14 @@ class ChatConversationManagement {
     private final ModelTierService modelTiers;
     private final ModelCategoryChoices categoryChoices;
     private final ModelSettingStore modelSettings;
-    private final AppUserRepository users;
     private final Clock clock;
     private final PendingMessageStore pendingMessages;
     private final FoundLinks foundLinks;
     private final DecisionFeedbackRecorder feedback;
+    private final CheckReportErasure checkReports;
     private final ConversationEntry entry;
     private final RoomConversations rooms;
+    private final ApplicationEventPublisher events;
 
 
     /** 예약 작업 발화가 미리 만들었다가 쓰지 않은 대화만 부른다. 메시지가 있으면 지우지 않는다. */
@@ -83,9 +85,9 @@ class ChatConversationManagement {
         Agent agent = agents.requireStartable(
             user, agents.requireById(conversation.agentId()).code());
         String target = category == null || category.isBlank() ? null : category.strip();
-        String userDefaultCategory = users.findById(user.id()).map(AppUser::modelDefaultCategory).orElse(null);
+        String starting = modelTiers.startingChoice(user).category();
         CategoryChoice choice = categoryChoices.choose(
-            user, agent, modelSettings.read(user.groupId()), conversation, userDefaultCategory, category != null, target, tier);
+            user, agent, modelSettings.read(user.groupId()), conversation, starting, category != null, target, tier);
         if (choice.category() == null && choice.tier() != null) {
             modelTiers.resolveTier(user, choice.tier(), agent);
         }
@@ -114,6 +116,10 @@ class ChatConversationManagement {
         foundLinks.clear(conversationId);
         // 판단 피드백은 사용자의 기록이다. 대화를 지우면 그 대화에서 나온 제안의 사건도 함께 지운다.
         feedback.forgetConversation(user.id(), conversationId);
+        // 살펴보기 보고에는 메일에서 읽은 사실이 들 수 있다. 사용자가 점검 자리를 지우면 그 보고도 함께 지운다
+        checkReports.eraseReports(user.id(), conversationId);
+        // 지운 대화의 카드는 사람이 닫을 수 없다. 열어 두면 브라우저가 사람 차지로 남으므로 커밋한 뒤 받는 쪽이 닫는다.
+        events.publishEvent(new ConversationDeleted(conversationId));
     }
 
 

@@ -494,8 +494,8 @@ class ConnectorHandoffEndpointTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE"})
-    @DisplayName("비서 제안과 하루 정리 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
+    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE", "WATCH"})
+    @DisplayName("비서 제안, 하루 정리, 지켜보기 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
     void quietTreeRecordsNoHandoff(CheckTrigger trigger) throws Exception {
         AgentExecution root = running("root-60", null);
         AgentExecution child = running("child-61", root.id());

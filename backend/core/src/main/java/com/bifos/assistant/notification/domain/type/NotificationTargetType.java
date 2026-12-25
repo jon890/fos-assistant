@@ -21,7 +21,15 @@ public enum NotificationTargetType {
     AI_SUBSCRIPTION,
     ADMIN_MODELS,
     /** 실행 기록 화면. 공개 식별자 대신 루트 실행 번호({@code target_execution_id})로 가리킨다. */
-    EXECUTION;
+    EXECUTION,
+    /** 기본 대화에 남은 결과 메시지. 그 결과를 낸 루트 실행 번호({@code target_execution_id})로 가리킨다. */
+    RESULT_MESSAGE;
+
+
+    /** 루트 실행 번호로 가리키는 갈 곳인가. */
+    public boolean byExecution() {
+        return this == EXECUTION || this == RESULT_MESSAGE;
+    }
 
 
     /** 목록 화면이라 공개 식별자 없이 가리키는 갈 곳인가. */
