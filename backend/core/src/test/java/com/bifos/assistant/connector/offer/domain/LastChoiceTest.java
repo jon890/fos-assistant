@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class LastChoiceTest {
     private static final Instant NOW = Instant.parse("2026-12-14T00:00:00Z");
@@ -156,7 +157,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null, null);
+            ready.price(), null, null, null, null, false, null, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -184,6 +185,44 @@ class LastChoiceTest {
         assertThat(chosen.compare(new Price(19400, 17400), true).change().pending()).isFalse();
         var lower = chosen.compare(new Price(18400, 16400), false);
         assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false));
+    }
+
+
+    @Test
+    @DisplayName("조건 조회, 마지막 선택, 오른 금액의 수락만 사람이 이어 가게 한 것이고, 서버가 금액을 대조하거나 다시 준비시키면 사람이 누른 것으로 보지 않는다")
+    void remembersWhoResumed() {
+        var tab = new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false);
+        var preview = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
+        assertThat(LastChoice.open(NOW.plusSeconds(1800)).pickedByPerson()).isFalse();
+        assertThat(preview.pickedByPerson()).as("조건 조회").isTrue();
+        assertThat(preview.withConsents(List.of()).pickedByPerson()).as("동의 기록만 바꿈").isTrue();
+        assertThat(ready().pickedByPerson()).as("비서의 조건 보고").isFalse();
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        assertThat(chosen.pickedByPerson()).as("마지막 선택").isTrue();
+        assertThat(chosen.withTab(tab).pickedByPerson()).as("화면을 묶음").isTrue();
+
+        assertThat(chosen.prepareAgain(NOW, false).pickedByPerson()).as("화면을 묶기 전에 다시 준비").isFalse();
+        assertThat(chosen.reopen(NOW, NOW.plusSeconds(600)).pickedByPerson()).as("인증이 만료돼 다시 준비").isFalse();
+        var raised = chosen.withTab(tab).compare(new Price(19400, 17400), false);
+        assertThat(raised.pickedByPerson()).as("서버의 금액 대조").isFalse();
+        assertThat(raised.confirm(false, NOW).pickedByPerson()).as("오른 금액 거절").isFalse();
+        var accepted = raised.confirm(true, NOW);
+        assertThat(accepted.pickedByPerson()).as("오른 금액 수락").isTrue();
+        assertThat(accepted.consumed().pickedByPerson()).as("제출에 씀").isFalse();
+        assertThat(accepted.prepareAgain(NOW, false).pickedByPerson()).as("금액이 바뀐 뒤 보내지 못해 다시 준비").isFalse();
+        assertThat(accepted.reopen(NOW, NOW.plusSeconds(600)).pickedByPerson()).as("금액이 바뀐 뒤 인증이 만료됨").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("누가 이어 가게 했는지 적은 값은 저장했다 읽어도 같고, 그 값이 없던 카드는 읽히되 사람이 누른 것으로 보지 않는다")
+    void readsWhoResumed() {
+        var json = JsonMapper.builder().build();
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        var saved = (ObjectNode)json.readTree(json.writeValueAsString(chosen));
+        assertThat(json.treeToValue(saved, LastChoice.class)).isEqualTo(chosen);
+        saved.remove("pickedByPerson");
+        assertThat(json.treeToValue(saved, LastChoice.class).pickedByPerson()).isFalse();
     }
 
 
