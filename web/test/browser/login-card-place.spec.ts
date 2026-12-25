@@ -669,35 +669,32 @@ test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 
   await page.goto(url);
   await still(page, 500);
   // 답을 50ms 마다 한 조각씩 흘린다
-  await page.evaluate(
-    (conversationId) => {
-      const original = window.fetch.bind(window);
-      window.fetch = (input, init) => {
-        if (input !== "/api/chat/stream" || init?.method !== "POST")
-          return original(input, init);
-        let count = 0;
-        const stream = new ReadableStream({
-          start(controller) {
-            const put = (event: object) =>
-              controller.enqueue(
-                new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
-              );
-            put({ type: "started", conversationId, executionId: 987654 });
-            const timer = setInterval(() => {
-              put({ type: "delta", text: `조각 ${count++}\n\n` });
-              if (count > 200) clearInterval(timer);
-            }, 50);
-          },
-        });
-        return Promise.resolve(
-          new Response(stream, {
-            headers: { "Content-Type": "text/event-stream" },
-          }),
-        );
-      };
-    },
-    url.split("/").at(-1)!,
-  );
+  await page.evaluate((conversationId) => {
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (input !== "/api/chat/stream" || init?.method !== "POST")
+        return original(input, init);
+      let count = 0;
+      const stream = new ReadableStream({
+        start(controller) {
+          const put = (event: object) =>
+            controller.enqueue(
+              new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
+            );
+          put({ type: "started", conversationId, executionId: 987654 });
+          const timer = setInterval(() => {
+            put({ type: "delta", text: `조각 ${count++}\n\n` });
+            if (count > 200) clearInterval(timer);
+          }, 50);
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+    };
+  }, url.split("/").at(-1)!);
   await send(page, "이어지는 답");
   await expect(page.getByText("조각 3", { exact: true })).toHaveCount(1);
   const latest = page
@@ -718,7 +715,7 @@ test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
-test("알림으로 들어온 뒤 로그인 카드가 화면보다 길어져도 사이트 도메인이 있는 카드 위쪽이 가려지지 않는다 @both", async ({
+test("알림으로 들어온 뒤 로그인 카드가 화면보다 길어지는 것만으로는 화면을 내려 카드 위쪽을 가리지 않는다 @both", async ({
   page,
 }) => {
   const { card, release, list } = await enterShortCard(page);
