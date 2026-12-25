@@ -2117,21 +2117,66 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("판단하는 동안 화면이 바뀌면 답을 버리고 누르지 않으며, 세 번째면 사람에게 넘기게 한다")
-    void dropsAnswerWhenScreenChanged() throws Exception {
-        AtomicInteger price = new AtomicInteger(1000);
+    @DisplayName("판단하는 동안 화면이 세 번 바뀌면 사람에게 넘기지 않고 승인 카드로 안내한다")
+    void guidesToCardWhenScreenKeepsChanging() throws Exception {
+        AtomicInteger seen = new AtomicInteger(120);
         List<LoginJudgeRun> asked = productScreen(run -> {
-            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 " + price.incrementAndGet() + "원");
+            int viewers = seen.incrementAndGet();
+            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 " + viewers + "명이 보는 중, 남은 수량 " + (200 - viewers) + "개");
             return PRESSABLE;
         });
 
-        assertThat(text(call("browser_page_act", buy()))).contains("page_changed", "browser_page_read");
-        assertThat(text(call("browser_page_act", buy()))).contains("page_changed");
-        assertThat(text(call("browser_page_act", buy()))).contains("purchase_recheck_handoff", "handoff_required");
-        assertThat(text(call("browser_page_act", buy()))).contains("purchase_recheck_handoff");
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed", "browser_page_read").doesNotContain("purchase_candidates");
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed").doesNotContain("purchase_candidates");
+        for (String when : List.of("세 번째", "그 뒤")) {
+            assertThat(text(call("browser_page_act", buy()))).as(when).contains("purchase_approval_required", "화면이 계속 바뀌어", "purchase_candidates",
+                "조회나 비교만 부탁받았으면 카드를 띄우지 않고").doesNotContain("handoff_required");
+        }
 
-        assertThat(asked).hasSize(3);
+        assertThat(asked).as("카드로 안내한 단추는 다시 판단하지 않는다").hasSize(3);
         assertThat(service.acts).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 금액이 바뀌면 누를 수 있다는 답을 버리고 누르지 않으며, 다시 읽어 그대로면 누른다")
+    void dropsAnswerWhenPriceChanged() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 19,900원");
+            return PRESSABLE;
+        });
+        cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 18,900원");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed", "browser_page_read");
+        assertThat(service.acts).isEmpty();
+
+        JsonNode pressed = call("browser_page_act", buy());
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("돈 판단 session 으로 서명한 화면 조작은 거절하고 브라우저에 조작을 보내지 않는다")
+    void refusesActFromMoneyJudgeSession() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+        ObjectNode cart = act("e2", "click", null);
+        assertThat(isError(call("browser_page_act", cart))).as("보통 session").isFalse();
+        assertThat(service.acts).hasSize(1);
+
+        root = "money-judge-" + UUID.randomUUID();
+        jdbc.update("UPDATE agent_execution SET hermes_session_id = ? WHERE id = ?", root, run.id());
+
+        for (ObjectNode arguments : List.of(cart, buy())) {
+            JsonNode refused = call("browser_page_act", arguments);
+            assertThat(isError(refused)).as(refused.toString()).isTrue();
+            assertThat(text(refused)).contains("호출 맥락을 확인할 수 없습니다");
+        }
+        assertThat(service.acts).hasSize(1);
+        assertThat(asked).isEmpty();
     }
 
 

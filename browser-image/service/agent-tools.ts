@@ -558,8 +558,9 @@ export const texts: Readonly<Record<string, string>> = {
     "browser_page_read 로 화면을 다시 읽고, 주문서로 넘어가는 단추인지 화면에서 확인한 뒤 한 번만 다시 보낸다",
   "money.changed.message": "단추를 확인하는 동안 화면이 바뀌어 누르지 않았다.",
   "money.changed.next": "browser_page_read 로 화면을 다시 읽고 판단한다",
-  "money.changed_person.message":
-    "단추를 확인할 때마다 화면이 바뀌어 누르지 않았다. 더 확인하지 않는다.",
+  "money.changed_card.message":
+    "승인한 구매가 없고, 화면이 계속 바뀌어 이 단추를 누르면 바로 주문되는지 확인하지 못해 누르지 않았다. " +
+    "사용자에게도 화면이 계속 바뀌어 확인하지 못했다고 알린다. 이 단추를 다시 누르거나 사용자에게 대신 눌러 달라고 하지 않는다.",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다.",
   "act.handed_off.no_card.message": "마지막 단추는 사용자가 직접 누른다.",

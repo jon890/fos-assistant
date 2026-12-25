@@ -111,7 +111,7 @@ public enum BrowserToolText {
     MONEY_UNSURE_NEXT("money.unsure.next"),
     MONEY_CHANGED_MESSAGE("money.changed.message"),
     MONEY_CHANGED_NEXT("money.changed.next"),
-    MONEY_CHANGED_PERSON_MESSAGE("money.changed_person.message"),
+    MONEY_CHANGED_CARD_MESSAGE("money.changed_card.message"),
     ACT_HANDED_OFF_MESSAGE("act.handed_off.message"),
     ACT_HANDED_OFF_NO_CARD_MESSAGE("act.handed_off.no_card.message"),
     ACT_HANDED_OFF_ALERTS_MESSAGE("act.handed_off.alerts.message"),

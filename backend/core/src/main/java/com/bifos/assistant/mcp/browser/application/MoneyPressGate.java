@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,12 +36,13 @@ import org.springframework.stereotype.Component;
  *
  * <p>단추가 무엇인지는 화면을 읽은 비서와 판단 모델이 정한다. 서버는 단추 이름으로 판정하지 않고, 승인한 구매의 탭인지와 답의 값으로 길만 고른다. 모르면 누르지 않는다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class MoneyPressGate {
     /** 같은 단추의 판단이 이만큼 모름이면 승인 카드로 안내한다. */
     private static final int UNSURE_LIMIT = 2;
-    /** 같은 단추를 판단하는 동안 화면이 이만큼 바뀌면 사람에게 넘기게 한다. */
+    /** 같은 단추를 판단하는 동안 화면이 이만큼 바뀌면 더 판단하지 않고 승인 카드로 안내한다. */
     private static final int CHANGED_LIMIT = 3;
     /** 저절로 흐르는 시계와 남은 시간이다. 화면이 그대로인지 볼 때 뺀다. */
     private static final Pattern CLOCK = Pattern.compile("\\d{1,2}(?::\\d{2}){1,2}");
@@ -120,7 +122,7 @@ public class MoneyPressGate {
             return blocked(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
         }
         if (retries.purchaseChecks(caller, "changed:" + button) >= CHANGED_LIMIT) {
-            return blocked(ask, "money_recheck:purchase_button:repeated", changed(caller, true, PageDialogs.NONE));
+            return blocked(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
         MoneyActionVerdict verdict = judge.judge(caller, input);
@@ -142,8 +144,9 @@ public class MoneyPressGate {
         if (same(before, after, ref, input, ask.money().effect())) {
             return MoneyPressChecked.press(after);
         }
+        log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());
         boolean stop = retries.countPurchaseCheck(caller, "changed:" + button) >= CHANGED_LIMIT;
-        return blocked(ask, "money_recheck:purchase_button:page_changed", changed(caller, stop, after.dialogs()));
+        return blocked(ask, "money_recheck:purchase_button:page_changed", stop ? changedCard(caller) : changed(after.dialogs()));
     }
 
 
@@ -188,17 +191,24 @@ public class MoneyPressGate {
 
 
     private Map<String, Object> card(McpCaller caller, String reason) {
+        return card(caller, BrowserToolText.MONEY_CARD_MESSAGE, reason);
+    }
+
+
+    /** 화면이 계속 바뀌어 확인하지 못한 구매 단추다. 화면을 사람에게 넘기지 않고 승인 카드로 안내한다. */
+    private Map<String, Object> changedCard(McpCaller caller) {
+        return card(caller, BrowserToolText.MONEY_CHANGED_CARD_MESSAGE, "");
+    }
+
+
+    private Map<String, Object> card(McpCaller caller, BrowserToolText message, String reason) {
         return purchase.attended(caller)
-            ? refused("purchase_approval_required", BrowserToolText.MONEY_CARD_MESSAGE, BrowserToolText.MONEY_CARD_NEXT, reason)
+            ? refused("purchase_approval_required", message, BrowserToolText.MONEY_CARD_NEXT, reason)
             : refused("purchase_unattended", BrowserToolText.MONEY_UNATTENDED_MESSAGE, BrowserToolText.MONEY_UNATTENDED_NEXT, reason);
     }
 
 
-    private Map<String, Object> changed(McpCaller caller, boolean stop, PageDialogs dialogs) {
-        if (stop) {
-            return purchase.attended(caller) ? person("purchase_recheck_handoff", BrowserToolText.MONEY_CHANGED_PERSON_MESSAGE)
-                : refused("purchase_unattended", BrowserToolText.MONEY_UNATTENDED_MESSAGE, BrowserToolText.MONEY_UNATTENDED_NEXT);
-        }
+    private Map<String, Object> changed(PageDialogs dialogs) {
         return McpToolService.jsonFailure(McpBrowserActPlan.withDialogs(resources,
             Map.of("status", "page_changed", "message", resources.text(BrowserToolText.MONEY_CHANGED_MESSAGE)), dialogs),
             ToolFailureText.alternative("page_changed", resources.text(BrowserToolText.MONEY_CHANGED_NEXT)));
