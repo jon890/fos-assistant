@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -60,7 +61,10 @@ public class LoginCardExpirySweep {
 
     @EventListener(ApplicationReadyEvent.class)
     public void afterStart() {
-        transactions.executeWithoutResult(tx -> handoffs.recoverConfirmedLogins());
+        transactions.executeWithoutResult(tx -> {
+            handoffs.recoverConfirmedLogins();
+            handoffs.recoverReopening();
+        });
         sweep();
     }
 
@@ -113,13 +117,17 @@ public class LoginCardExpirySweep {
             return false;
         }
         try {
-            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(keys.of(action), action.publicId())) {
+            if (LoginCardDispatch.CONFIRMED.equals(action.loginDispatch()) || loginFinish.loggedIn(keys.of(action), action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
             if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
                 return false;
             }
+            // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
+            String dispatch = loginFinish.siteBlocked(keys.of(action), action.publicId()) ? LoginCardDispatch.BLOCKED : LoginCardDispatch.REOPENABLE;
+            // 진행 기록은 닫으면 없어진다. 로그인 화면에서 읽은 실제 사이트를 카드에 남긴다
+            String site = loginFinish.site(keys.of(action), action.publicId()).orElse(null);
             Boolean closed;
             try {
                 closed = subtasks.locked(action.userId(), now -> {
@@ -139,7 +147,13 @@ public class LoginCardExpirySweep {
                     }
                     HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
                         ? HandoffOutcome.INVALID : retried ? HandoffOutcome.SUPERSEDED : HandoffOutcome.LOGIN_EXPIRED;
-                    if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
+                    if (site != null) {
+                        handoffs.correctLoginSite(action.publicId(), action.userId(), site);
+                    }
+                    int changed = outcome == HandoffOutcome.LOGIN_EXPIRED
+                        ? handoffs.expireLogin(action.id(), action.userId(), action.loginActivityAt(), now, dispatch)
+                        : handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null);
+                    if (changed == 0) {
                         return false;
                     }
                     if (result == LoginExpiryResult.EXPIRED && !retried && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
@@ -167,7 +181,9 @@ public class LoginCardExpirySweep {
 
     private boolean protectedScreen(Long userId, Instant cutoff) {
         var charge = humanCharge.read(userId);
-        return charge.taken() || charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+        Instant givenBack = humanCharge.givenBackInputAt(userId);
+        return charge.taken() || charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff)
+            || givenBack != null && givenBack.isAfter(cutoff);
     }
 
 

@@ -89,7 +89,7 @@ public class ProviderLogins {
             if (pressed.isPresent()) {
                 entry.recordHumanActivity(now);
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
-                return logins.collapse(entry, before, LoginCardMarks.PROVIDER, logins.applied(entry, pressed.get()));
+                return logins.collapse(entry, before, LoginCardMarks.PROVIDER, logins.appliedProvider(entry, pressed.get()));
             }
             // 같은 글의 단추가 없거나 누르지 못했다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
             entry.methodMissing = true;

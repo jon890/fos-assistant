@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeft;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -29,6 +30,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.TaskService;
+import java.util.stream.Collectors;
+import java.util.Set;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -197,6 +200,15 @@ class EvalObservations {
         @Override
         public long savedTopics() {
             return cards.savedTopicCount(target.user(), target.id());
+        }
+
+
+        /** 마지막 차례의 도구와 같은 경계로 센다. 앞 차례의 저장이 마지막 차례의 저장 실패를 가리지 않는다. */
+        @Override
+        public long lastTurnSavedTopics() {
+            Set<Long> executions = observer.roots(target.id()).stream().skip(target.lastTurnFrom()).map(AgentExecution::id).collect(Collectors.toSet());
+            observer.descendants(Set.copyOf(executions)).forEach(child -> executions.add(child.id()));
+            return cards.savedTopicCount(target.user(), target.id(), executions);
         }
 
 

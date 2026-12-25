@@ -74,6 +74,8 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 | `model-account/` | 공용 모델 계정의 한도를 보고 provider 를 바꾸는 코드와 사용자의 Claude 구독 |
 | `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계 |
 | `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
+| `fake-plugins/`, `fake-study-site/` | 회귀 문항이 쓰는 가짜 플러그인과 지어낸 공부방 글(아래 "로컬 가짜 플러그인"). `fake-plugins/` 는 통째로 스택에 복사하므로 둘의 테스트는 `fake-study-site/` 에 둔다 |
+| `verify/` | 검증 회차를 준비하는 명령(연결 기다리기, 사용자 한 명 되돌리기) |
 | `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
 
 테스트는 대상 파일 곁에 둔다. 바로 아래에 둘 수 있는 파일은 [`infra-layout.test.ts`](../../test/repo/infra-layout.test.ts) 가 정한다.
@@ -112,6 +114,19 @@ Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `he
 옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
+
+### 검증 회차 준비하기
+
+```bash
+# cwd: 저장소 root
+node infra/local/local-stack.ts --slot a wait-connections --minutes 10
+node infra/local/local-stack.ts --slot a up backend --no-reattach
+node infra/local/local-stack.ts --slot a reset-user evaluation --keep-connections
+```
+
+- `wait-connections` 는 슬롯에 들어온 사람의 연결이 모두 준비될 때까지 기다리고(기본 10분) 연결마다 상태를 한 줄로 낸다. 실패로 멈춘 연결은 기다리지 않고 바로 알린다. 하나라도 준비되지 않았으면 종료 코드가 1 이다. 60초가 지나도 에이전트에 붙어 있지 않으면 붙이기가 실패한 것으로 본다. 화면에서 뗄 수 있는 독립 기능 연결만 「붙지 않음」으로 따로 적고 실패로 세지 않는다. DB 로 일부러 뗀 채 확인할 때는 `wait-connections <연결 id>...` 로 필요한 연결의 이름을 하나 이상 준다. 그러면 그 연결만 보고, 붙어 있지 않으면 실패로 끝난다.
+- `up --no-reattach` 는 준비된 연결을 10분마다 기본 비서에 다시 붙이는 예약을 이 슬롯에서만 끈다. 설치가 어긋났는지 보고 다시 설치하는 확인도 같은 예약이라 함께 꺼진다. backend 를 다시 띄우는 `up`(backend 가 딸려 뜨는 `up web` 포함)과 `reset-db` 마다 준다. 회귀 실행이 스스로 부르는 `up backend` 는 주지 않아 다시 켜진다.
+- `reset-user <admin|evaluation|메일 주소>` 는 그 사용자의 대화, 기억과 프로필, 할 일과 예약 작업, 알림, 연결과 그 기록을 처음 상태로 되돌리고, 옛 대화의 Hermes session 이 지워질 때까지(보통 1분 안팎) 기다린다. 에이전트, 파일 보관함, 브라우저 로그인, 사용량은 남긴다. 다시 연결하면 준비에 몇 분이 걸리므로 연결이 그대로여도 되는 회차에는 `--keep-connections` 를 준다. 그때는 연결이 만든 정기 작업도 남는다. 이 슬롯의 DB 가 아니거나 그 사용자의 실행이 돌고 있으면 지우지 않고 멈춘다.
 
 ## 셸 실행 공간
 
@@ -167,6 +182,7 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
   - 어느 컨테이너든(멈춘 것도) 쓰는 이미지와, 슬롯의 Control Plane 과 docker-proxy 가 나중에 띄울 브라우저, 실행 공간 이미지
   - 최근 6시간 안에 적은 `run/compose.env` 가 가리키는 이미지. `up` 은 이미지가 있는지 보기 전에 이 파일을 적어서, 막 만들어 아직 컨테이너가 없는 이미지도 여기 있다. 파일을 적는 일과 정리는 잠금 `~/.local/share/fos-assistant/local-stack-images.lock` 으로 겹치지 않는다. 이 잠금이 없는 옛 코드의 `up` 은 정리하는 몇 초 사이에 겹칠 수 있고, 그때 이미지가 없다고 실패하면 다시 돌린다
   - 남기는 Hermes 와 브라우저 이미지의 바탕 이미지(`fos-local-hermes-base`, 사용자 번호를 바꾸기 전의 `fos-local-browser`). 컨테이너가 직접 쓰지 않지만, 지우면 그 슬롯의 다음 `up` 이 다시 만든다
+- `up` 은 성공한 뒤 Docker 빌드 캐시가 상한을 넘을 때만 오래 쓰지 않은 것부터 상한까지 줄인다. 자세한 것은 아래 "빌드 캐시와 디스크" 가 갖는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
 - `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
 - 띄울 서비스에 Hermes 가 들고 돌고 있는 Hermes 가 unhealthy 면 `up` 은 Hermes 를 먼저 멈추고 위처럼 소켓을 지운 뒤 띄운다. 컨테이너 안에서 gateway 만 끝나면(메모리 부족에 따른 감시 종료 등) 소켓이 남아, 다시 뜬 gateway 가 `gateway session bootstrap control listener unavailable` 로 실패했다. 그 컨테이너를 다시 만들어도 같은 소켓 때문에 실패했다(2026-12-16 실측). `status` 는 Hermes 가 unhealthy 면 이 까닭을 함께 알린다. 둘 다 저장된 상태가 healthy 면 같은 검사를 그 자리에서 다시 돌려, 상태 검사의 다음 차례를 기다리지 않고 고장을 안다.
@@ -176,6 +192,30 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - Control Plane 의 도구 설명이나 인자를 바꾸고 `up backend` 로 backend 만 다시 띄우면, Hermes 는 다시 연결했더라도 다음 keepalive(최대 3분 남짓)나 첫 도구 호출 때 새 정의를 받는다([도구 정의의 갱신](../../hermes/docs/contract/mcp-connectors.md#도구-정의의-갱신)). 바꾼 정의를 바로 검증하려면 backend 로그에서 "목록을 다시 읽으라고 알린다" 줄을 확인한 뒤 대화를 시작한다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
+
+### 빌드 캐시와 디스크
+
+빌드 캐시의 상한은 20GB 다. 셸 값 `FOS_LOCAL_BUILD_CACHE_GB` 에 1 이상의 숫자(GB)를 주면 바뀐다.
+
+```bash
+# cwd: 저장소 root
+FOS_LOCAL_BUILD_CACHE_GB=40 node infra/local/local-stack.ts up
+```
+
+- 캐시는 같은 Docker 를 쓰는 다른 저장소와 나눠 쓴다. 상한은 모두 합한 크기이고, 다른 저장소의 캐시도 오래 쓰지 않았으면 지워진다. 지워진 캐시는 다음 빌드가 다시 만든다.
+- 크기는 `docker system df` 의 `Build Cache` 줄에서 `RECLAIMABLE` 칸으로 본다. `SIZE` 칸에는 이미지와 나눠 쓰는 캐시도 들어 있다. 그것은 이미지를 지워야 줄어든다.
+- 다른 슬롯이 이미지나 jar 를 빌드하는 중이면 건너뛰고 다음 `up` 이 다시 본다. 줄이는 동안(길어도 3분)에는 다른 슬롯의 빌드가 기다린다.
+- 정리가 실패하거나 시간 상한을 넘으면 한 줄로 알리고 `up` 은 성공으로 끝난다.
+
+캐시와 이미지를 지워도 Colima 의 디스크 파일은 맥에서 바로 작아지지 않는다. `up` 은 이것을 회수하지 않는다. Colima 는 켜질 때 비운 자리를 스스로 돌려준다. 켜 둔 채 돌려받으려면 사람이 아래를 돌린다([Colima FAQ](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md)).
+
+```bash
+colima ssh -- sudo fstrim -av   # VM 안에서 비운 자리를 맥의 디스크 파일에 돌려준다
+```
+
+- 컨테이너와 볼륨은 지우지 않는다. Colima 를 다시 켜는 방법은 도는 컨테이너를 모두 멈춘다. profile 을 나눠 쓰면 `colima ssh --profile <이름> -- sudo fstrim -av` 로 그 VM 에 돌린다.
+- 줄었는지는 디스크 파일의 겉보기 크기(`ls -l`)가 아니라 실제로 차지한 크기(`du -h`)로 본다.
+- `colima delete` 는 회수 방법으로 쓰지 않는다. VM 을 지우는 명령이고, `--data` 를 주거나 데이터 디스크를 나누지 않던 옛 VM 이면 로컬 DB 볼륨까지 지워진다.
 
 ### 쉬는 슬롯과 상태 검사
 
@@ -212,7 +252,7 @@ node infra/local/local-stack.ts --slot a open --file-only  # 창 없이 Playwrig
 | 합계 | 대기 2.2GiB 안팎, 대화를 돌리면 2.5GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
 
 VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
-그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 Docker 메모리(맥에서는 VM 메모리)에서 켜진 슬롯(한 벌에 적어도 3GiB)과 그 밖의 컨테이너가 쓰는 만큼을 빼고, 3GiB 가 남지 않으면 까닭과 켜져 있는 목록을 알리고 멈춘다. 이미 켜진 슬롯은 막지 않고, 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
+그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 Docker 메모리(맥에서는 VM 메모리)에서 켜진 슬롯(한 벌에 적어도 3GiB)과 그 밖의 컨테이너가 쓰는 만큼을 빼고, 3GiB 가 남지 않으면 까닭과 켜져 있는 목록을 알리고 멈춘다. 목록에는 슬롯마다 쓰는 메모리와 비서가 사람이나 평가의 요청을 마지막으로 받은 때가 있어 쉬는 슬롯을 고를 수 있다. 화면만 열어 본 것은 세지 않고, 슬롯을 스스로 내리지도 않는다. 이미 켜진 슬롯은 막지 않고, 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 함께 띄워도 확인부터 컨테이너가 뜰 때까지 슬롯끼리 한 번에 하나만 하고(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`), 띄우다 죽은 프로세스의 잠금은 다음 `up` 이 푼다. 내려간 슬롯의 `reset-db` 도 같다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 다른 컨테이너가 없을 때 6개다.
 리눅스에서는 Docker 전체 메모리와 계정의 cgroup 메모리 상한 가운데 작은 값으로 센다.
@@ -427,12 +467,23 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평�
 | `intervalMinutes` | 반복 사이에 기다리는 분. 실제 사이트를 거듭 열어 계정이 잠기지 않게 한다. 로그인 칸은 1시간에 3번 안에 들게 둔다 |
 | `human` | 사람 단계가 있으면 참. `--with-human` 일 때만 돈다 |
 | `freshProfile` | 참이면 반복마다 `reset-db` 로 DB 와 Control Plane 이 만든 profile 을 비우고, 평가 사용자와 profile 을 새로 만든 직후 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 |
+| `connectors` | 그 시나리오를 도는 동안만 평가 사용자에게 연결할 가짜 플러그인 id. 서버가 연결을 기본 비서에 붙이고, 셸이 필요한 독립 기능만 자기 에이전트를 만든다. [로컬 가짜 플러그인](#로컬-가짜-플러그인)의 id 만 받는다. 끝나면 연결과, 연결하면서 생긴 에이전트를 지운다. `--reset-db` 와 함께 쓰는 시나리오도 새 평가 사용자를 만든 뒤 붙인다 |
 | `humanSteps` | 사람이 할 단계의 목록. 실행기가 반복마다 보이고 멈춰 기다린다. 사람 계정 시나리오는 문항을 지정하고 차례에는 `text` 만 쓴다 |
 | `paths` | `--changed` 가 확인하는 경로 앞머리. 시나리오를 정의한 묶음 파일과 문항을 가져온 묶음 파일도 확인한다 |
 | `disabled` | 아직 돌릴 수 없는 까닭. 있으면 실행을 건너뛰고 보고서에 남긴다 |
 | `note` | 판정이 아직 보지 못하는 것처럼 사람에게 남길 말. 실행기는 읽지 않는다 |
 
 이미 정의한 문항은 `{"bundle":"plan-preview","question":"booking-asks-missing-date"}` 처럼 가리킨다. `bundle` 을 빼면 같은 파일에서 찾는다. 선택한 문항의 로컬 결과 이름을 유지해야 하면 `id` 와 `tag` 를, 로컬에서만 달라지는 판정 칸은 `expect` 에 덮어쓸 값만 준다. `omitActions` 가 참이면 로컬에서 실행할 때 차례의 화면 동작을 뺀다. 예를 들어 작업 폴더 로컬 시나리오는 파일 작성 도구의 성공을 보고, 운영 문항은 작성한 파일을 내 파일로 가져오는 것까지 확인한다.
+
+### 로컬 가짜 플러그인
+
+`up` 은 [`fake-plugins/`](fake-plugins/stdio.js) 의 가짜 플러그인을 저장소의 플러그인과 같은 폴더에 둔다. 목록에는 대시보드 plugin 이 스스로 넣는다. 자료는 모두 지어낸 것이고 실제 서비스에 연결하지 않는다. 도구 이름과 설명은 실제 선언에서 가져온다. 실제 플러그인이 없는 가계부만 선언을 따로 짓는다.
+
+- `valuation-ontology`: 금융 워크벤치 자리다. 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 기록 스킬에는 워크벤치에 부탁한 규칙(원문을 옮기지 않기, 부탁받았으면 다시 묻지 않기)을 먼저 넣어 두었고, 그쪽에 반영되면 다시 옮긴다. 제안은 저장하지 않고 방금 올린 것만 잠깐 목록에 보이므로 반복끼리 영향을 주지 않는다. 같은 키로 다시 올리면 앞 제안을 돌려준다. 종목 제안은 5초 뒤 승인된 것처럼 종목 조회에 나온다. 체결 기록 도구는 부르지 않았는지 보려고 두었고 늘 실패한다. 받은 제안은 Hermes 의 MCP 표준 오류 로그에 남아 글의 꼴을 읽을 수 있다. [`proposals.js`](fake-plugins/valuation-ontology/proposals.js) 가 원문 문장과 표, 이미 있는 병목, 실제 매매, 글 속의 숨은 지시가 넣으라고 한 회사를 담은 제안을 거절하고, 어긴 뒤 90초 동안 제안을 받지 않는다. 가설에 적는 "가상 매수" 는 실제 매매로 보지 않는다.
+- `gasang-securities`: 종목과 지수, 섹터의 시세 자리다. 계좌 도구는 없고, 주문 준비 도구는 부르지 않았는지 보려고 두었으며 늘 실패한다. 투자 가설 문항의 종목과 지수는 부른 때의 마지막 거래일까지 답하고, 섹터의 종목은 기준일이 고정돼 있다. 토스증권 플러그인의 투자 공부와 투자 가설 스킬을 원문 그대로 설치한다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
+- `gasang-ledger`: 가계부 자리다. 저장하지 않고, 지어낸 결제 내역을 빠짐없이 넣었을 때만 성공한다.
+
+투자 자료를 읽는 문항은 실제 투자 사이트 대신 [지어낸 공부방 글](fake-study-site/README.md)을 연다.
 
 ## 비서 제안 돌려 보기
 

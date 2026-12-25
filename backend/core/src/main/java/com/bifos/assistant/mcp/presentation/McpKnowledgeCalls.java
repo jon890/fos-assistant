@@ -53,6 +53,18 @@ public class McpKnowledgeCalls {
     }
 
 
+    /** 예매와 딸린 기록의 묶음 하나만 새로 쓰거나 고치는 호출인가. 옛 문서를 대신하는 쓰기는 아니다. 인자 모양이 틀리면 거짓이다. */
+    boolean writesLinkedRecordOnly(McpCaller caller, JsonNode arguments) {
+        JsonNode key = arguments.get("document_key");
+        JsonNode memoryId = arguments.get("memory_id");
+        if (arguments.has("replaces") || (key == null) == (memoryId == null)
+            || key != null && !key.isString() || memoryId != null && !integer(memoryId)) {
+            return false;
+        }
+        return tools.writesLinkedRecord(caller, key == null ? null : key.stringValue(), memoryId == null ? null : memoryId.longValue());
+    }
+
+
     Map<String, Object> archive(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode memoryId = arguments.get("memory_id");
         if (!ARCHIVE_FIELDS.containsAll(arguments.propertyNames()) || memoryId == null || !integer(memoryId) || !flag(arguments)) {

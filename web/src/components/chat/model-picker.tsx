@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Popover } from "radix-ui";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
-  getModelTiers,
   MODEL_TIER_LABELS,
   tierModelLine,
   type ModelCategory,
@@ -20,6 +25,7 @@ import {
   categoryName,
   ModelCategoryList,
 } from "./model-category-list";
+import { SHARED_QUOTA_RESET } from "./shared-quota-notice";
 
 /**
  * 저장한 결과다. 실패하면 단추가 이전 값으로 돌아간다.
@@ -30,9 +36,12 @@ import {
 export type ModelTierSaveResult = "saved" | "failed" | "reported";
 
 type Props = {
-  agentCode: string;
-  /** 대화가 아직 없으면 null 이다. 대화가 있으면 그 대화의 범주 목록을 읽는다 */
-  conversationId: string | null;
+  /** 고를 단계와 범주, 오늘 공용 사용량이다. 아직 읽지 못했으면 null 이고 단추를 막는다 */
+  data: ModelTiers | null;
+  /** 저장한 선택을 읽어 둔 목록에 반영한다 */
+  onDataChange: Dispatch<SetStateAction<ModelTiers | null>>;
+  /** 목록을 열었다. 부르는 쪽이 오늘 공용 사용량을 다시 읽는다 */
+  onOpen(): void;
   mode: ModelSelectionMode | null;
   tier: ModelTierCode | null;
   disabled: boolean;
@@ -48,11 +57,6 @@ type Props = {
    */
   onFailedChange(failed: boolean): void;
 };
-
-type LoadState =
-  | { status: "loading" }
-  | { status: "loaded"; data: ModelTiers }
-  | { status: "failed" };
 
 /**
  * 처음 위치다. 대화에 적힌 칸, 사용자 기본 칸, 그룹 기본 칸 차례다.
@@ -113,15 +117,15 @@ function afterSave(data: ModelTiers, target: TierPick): ModelTiers {
  * 칸만 이어서 저장한다. 저장이 겹쳐 늦게 끝난 요청이 마지막 선택을 덮지 않게 한다.
  */
 export function ModelTierPicker({
-  agentCode,
-  conversationId,
+  data,
+  onDataChange,
+  onOpen,
   mode,
   tier,
   disabled,
   onChange,
   onFailedChange,
 }: Props) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
   const [open, setOpen] = useState(false);
   /** 저장하는 동안 먼저 보이는 칸이다. 저장이 끝나면 비우고 대화에 적힌 칸을 다시 보인다 */
   const [draft, setDraft] = useState<TierPick | null>(null);
@@ -130,24 +134,6 @@ export function ModelTierPicker({
   const groupName = useId();
   const categoryGroup = useId();
 
-  // 대화가 바뀌면 그 대화의 범주 목록을 다시 읽는다. 읽는 동안 앞 목록을 그대로 두어 단추가 사라졌다 나타나지 않게 한다.
-  useEffect(() => {
-    let active = true;
-    if (!agentCode) return;
-    void getModelTiers(agentCode, conversationId).then((result) => {
-      if (!active) return;
-      setState(
-        result.ok
-          ? { status: "loaded", data: result.data }
-          : { status: "failed" },
-      );
-    });
-    return () => {
-      active = false;
-    };
-  }, [agentCode, conversationId]);
-
-  const data = state.status === "loaded" ? state.data : null;
   const categories = data?.categories ?? [];
   const selectedKey = draft?.category ?? data?.selectedCategory ?? "";
   const selected =
@@ -170,7 +156,6 @@ export function ModelTierPicker({
     categories.length > 1 && selected !== null
       ? `${categoryName(selected)} · ${tierLabel}`
       : tierLabel;
-  const ready = agentCode.length > 0 && data !== null;
 
   async function choose(next: TierPick) {
     setDraft(next);
@@ -187,10 +172,8 @@ export function ModelTierPicker({
         if (result === "failed") onFailedChange(true);
         break;
       }
-      setState((current) =>
-        current.status === "loaded"
-          ? { status: "loaded", data: afterSave(current.data, target) }
-          : current,
+      onDataChange((current) =>
+        current === null ? null : afterSave(current, target),
       );
     }
     saving.current = false;
@@ -199,7 +182,13 @@ export function ModelTierPicker({
 
   return (
     <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
-      <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Root
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) onOpen();
+        }}
+      >
         <Popover.Trigger asChild>
           <Button
             type="button"
@@ -207,7 +196,7 @@ export function ModelTierPicker({
             size="sm"
             data-testid="model-tier-picker"
             aria-label={`모델 단계 고르기, 지금 ${label}`}
-            disabled={disabled || !ready}
+            disabled={disabled || data === null}
             className="max-w-full min-w-0 text-xs text-muted-foreground"
           >
             <span className="truncate">{label}</span>
@@ -231,7 +220,7 @@ export function ModelTierPicker({
               target?.focus({ preventScroll: true });
             }}
             data-testid="model-tier-list"
-            className="z-50 w-[min(22rem,calc(100vw-1rem))] rounded-lg border bg-popover p-4 text-popover-foreground shadow-float outline-none"
+            className="z-50 max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-1rem))] overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-4 text-popover-foreground shadow-float outline-none"
           >
             <p
               id={`${groupName}-title`}
@@ -262,6 +251,20 @@ export function ModelTierPicker({
                 void choose({ tier: next, category: selectedKey })
               }
             />
+            {data === null || data.sharedQuota === null ? null : (
+              <p
+                data-testid="shared-quota"
+                className="mt-4 border-t pt-3 text-xs text-muted-foreground"
+              >
+                <span className="flex justify-between gap-3 text-sm text-foreground">
+                  <span>오늘 공용 사용량</span>
+                  <span className="shrink-0 font-medium">
+                    {data.sharedQuota.remainingPercent}% 남음
+                  </span>
+                </span>
+                {SHARED_QUOTA_RESET}
+              </p>
+            )}
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>

@@ -146,6 +146,7 @@ const KINDS: Record<
     tools: [
       "cronjob_manage",
       "task_list",
+      "task_read",
       "task_create",
       "task_update",
       "task_set_state",

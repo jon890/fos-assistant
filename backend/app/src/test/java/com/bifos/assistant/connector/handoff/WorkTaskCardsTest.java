@@ -1,8 +1,16 @@
 package com.bifos.assistant.connector.handoff;
 
+import java.util.concurrent.Callable;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
+import com.bifos.assistant.connector.handoff.application.LoginReopens;
+import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -47,6 +55,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.workloop.application.WorkLoopLoginWaits;
@@ -60,7 +69,11 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.connector.action.application.ServiceConnectFixture;
+import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -68,6 +81,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -288,7 +304,7 @@ class WorkTaskCardsTest {
         var card = loginCard(row, child);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
 
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "SWITCH").choice()).isEqualTo("SWITCH");
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("STOPPED");
@@ -303,7 +319,7 @@ class WorkTaskCardsTest {
         var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         var card = loginCard(row, current);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var replacement = loginCards.findByPublicId(card).orElseThrow().loginReplacementId();
         assertThat(replacement).isNotNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(replacement);
@@ -330,7 +346,7 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var card = loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
 
         var view = siteChanges.answer(user(), conversation.id(), choice, "SWITCH");
@@ -355,7 +371,7 @@ class WorkTaskCardsTest {
         var row = rows.getLast();
         var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
-        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null, false).orElseThrow();
         assertThat(waits.of(row.id(), NOW).human()).isTrue();
         jdbc.update("UPDATE connector_action SET decided_at = ?, login_dispatch = 'CLAIMED' WHERE origin_execution_id = ?",
             Timestamp.from(NOW), run.id());
@@ -376,7 +392,7 @@ class WorkTaskCardsTest {
         var row = rows.getLast();
         var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
-        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null, false).orElseThrow();
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = NULL WHERE id = ?", row.id());
         assertThat(waits.of(row.id(), NOW).blocked()).isFalse();
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", run.id(), row.id());
@@ -392,7 +408,7 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var card = loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "KEEP").choice()).isEqualTo("KEEP");
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("PAUSED");
@@ -405,7 +421,7 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         var start = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var results = List.of("KEEP", "SWITCH").stream().map(value -> pool.submit(() -> {
@@ -424,7 +440,7 @@ class WorkTaskCardsTest {
     void noTaskToStop() {
         prepareLoginLoop();
         var old = loginCard(null);
-        assertThat(loginRequests.offer(user(), answer, "example.net", "NEW", null)).isEmpty();
+        assertThat(loginRequests.offer(user(), answer, "example.net", "NEW", null, false)).isEmpty();
         assertThat(loginCards.findByPublicId(old).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
     }
 
@@ -439,7 +455,7 @@ class WorkTaskCardsTest {
         jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
             ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), original.id());
 
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(previous.loginReplacementId()).isNotNull();
@@ -456,7 +472,7 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
@@ -583,6 +599,554 @@ class WorkTaskCardsTest {
         assertThat(card.subtasks()).extracting(SubtaskLineView::state).containsExactly(SubtaskLineState.TIMED_OUT,
             SubtaskLineState.SKIPPED, SubtaskLineState.SKIPPED, SubtaskLineState.SUCCEEDED);
         assertThat(card.subtasks().getFirst().timedOut()).isEqualTo("LOGIN");
+    }
+
+
+    @Autowired
+    LoginCardReopens reopens;
+
+    @Autowired
+    LoginReopens reopenStates;
+
+    @Autowired
+    ConnectorHandoffs closedCards;
+
+
+    /** 카드를 기한까지 두어 주기 점검이 만료시키게 한다. */
+    private void expireLogins() {
+        clock.advance(Duration.ofMinutes(10));
+        sweep.scheduledSweep();
+    }
+
+
+    /** 차례 정하기를 부르지 않고 다시 열기의 전이만 한다. 되살린 줄이 바로 실행돼 상태가 바뀌지 않게 한다. */
+    private void reopenRows(UUID card) {
+        assertThat(transitions.<Integer>locked(owner.id(), now -> {
+            var found = loginCards.findByPublicId(card).orElseThrow();
+            var ids = reopenStates.rows(found).stream().map(DelegatedSubtask::id).toList();
+            assertThat(loginCards.moveReopen(found.id(), "REOPENABLE", "REOPENED")).isOne();
+            return transitions.reopenLoginExpiredLocked(owner.id(), ids, now);
+        })).isPositive();
+    }
+
+
+    private List<String> statuses(DelegatedSubtask row) {
+        return subtasks.findByWorkIdOrderBySeqAsc(row.workId()).stream().map(line -> line.status().name()).toList();
+    }
+
+
+    private LoginReopen reopenOf(UUID card) {
+        return reopenStates.of(loginCards.findByPublicId(card).orElseThrow());
+    }
+
+
+    private void assertNotReopenable(UUID card) {
+        assertThatThrownBy(() -> reopens.reopen(user(), conversation.id(), card)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_REOPENABLE));
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 만료된 카드를 두 기기에서 함께 다시 열어도 같은 줄이 한 번만 다시 진행된다")
+    void reopensSubtaskOnce() throws Exception {
+        var rows = work(2, List.of(List.of(), List.of(0)));
+        var card = loginCard(rows.getFirst());
+        expireLogins();
+        var line = onlyCard().subtasks().getFirst();
+        assertThat(line.expiredLogin().handoffId()).isEqualTo(card);
+        assertThat(line.expiredLogin().reopen()).isEqualTo(LoginReopen.AVAILABLE);
+        long before = runsOf(rows.getFirst());
+
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<Void> press = () -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                reopens.reopen(user(), conversation.id(), card);
+                return null;
+            };
+            var first = pool.submit(press);
+            var second = pool.submit(press);
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
+        }
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(runsOf(rows.getFirst())).as("이어 가는 실행은 하나다").isEqualTo(before + 1);
+        assertThat(reopenOf(card)).isEqualTo(LoginReopen.REOPENED);
+        assertThat(onlyCard().subtasks()).allSatisfy(each -> assertThat(each.expiredLogin()).isNull());
+        reopens.reopen(user(), conversation.id(), card);
+        assertThat(runsOf(rows.getFirst())).as("이미 연 카드는 다시 눌러도 그대로다").isEqualTo(before + 1);
+    }
+
+
+    private long runsOf(DelegatedSubtask row) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM agent_execution WHERE subtask_id = ?", Long.class, row.id());
+    }
+
+
+    @Test
+    @DisplayName("다시 열면 만료 때문에 못 하게 된 뒤 작업만 다시 기다리고, 다른 까닭으로 끝난 줄은 그대로다")
+    void reopenRestoresOnlyExpiredDependents() {
+        var rows = work(5, List.of(List.of(), List.of(0), List.of(1), List.of(), List.of(3)));
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED' WHERE id = ?", rows.get(3).id());
+        var card = loginCard(rows.getFirst());
+        expireLogins();
+        assertThat(statuses(rows.getFirst())).containsExactly("LOGIN_EXPIRED", "SKIPPED", "SKIPPED", "FAILED", "SKIPPED");
+
+        reopenRows(card);
+
+        assertThat(statuses(rows.getFirst())).containsExactly("WAITING", "WAITING", "WAITING", "FAILED", "SKIPPED");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(rows.getFirst().workId())).allSatisfy(row -> {
+            assertThat(row.workFinishedAt()).isNull();
+            assertThat(row.workFinishReason()).isNull();
+            assertThat(row.loginExpiredSubtaskId()).isNull();
+        });
+        var reopened = subtasks.findById(rows.getFirst().id()).orElseThrow();
+        assertThat(reopened.resumedAt()).isEqualTo(clock.instant());
+        assertThat(reopened.endedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("앞 작업 둘이 모두 만료됐으면 어느 쪽을 먼저 열든 둘을 기다리던 뒤 작업은 둘 다 연 뒤에 돌아온다")
+    void reopensBothExpiredPredecessors() {
+        for (boolean firstFirst : List.of(true, false)) {
+            cleanup();
+            setUp();
+            var rows = work(3, List.of(List.of(), List.of(), List.of(0, 1)));
+            var one = loginCard(rows.get(0));
+            var two = loginCard(rows.get(1));
+            expireLogins();
+            assertThat(statuses(rows.getFirst())).containsExactly("LOGIN_EXPIRED", "LOGIN_EXPIRED", "SKIPPED");
+
+            reopenRows(firstFirst ? one : two);
+            assertThat(statuses(rows.getFirst())).as("다른 만료된 작업이 남아 뒤 작업은 아직 못 한다")
+                .containsExactly(firstFirst ? "WAITING" : "LOGIN_EXPIRED", firstFirst ? "LOGIN_EXPIRED" : "WAITING", "SKIPPED");
+
+            reopenRows(firstFirst ? two : one);
+            assertThat(statuses(rows.getFirst())).containsExactly("WAITING", "WAITING", "WAITING");
+        }
+    }
+
+
+    @Test
+    @DisplayName("결과 답이 이미 나간 일도 다시 연 줄이 끝나면 결과 답을 새로 한 번 보낼 일이 된다")
+    void reopenedWorkAnswersAgain() {
+        var rows = work(2, List.of(List.of(), List.of()));
+        var done = execution(answer, rows.getLast(), NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var card = loginCard(rows.getFirst());
+        expireLogins();
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', current_execution_id = ? WHERE id = ?", done.id(), rows.getLast().id());
+        jdbc.update("UPDATE delegated_subtask SET work_finished_at = ?, work_finish_reason = NULL WHERE work_id = ?",
+            Timestamp.from(clock.instant()), rows.getFirst().workId());
+        jdbc.update("UPDATE agent_execution SET result_delivered_at = ? WHERE subtask_id IN (?, ?)",
+            Timestamp.from(clock.instant()), rows.getFirst().id(), rows.getLast().id());
+        assertThat(subtasks.findUndeliveredWorkIds(conversation.id())).isEmpty();
+
+        reopenRows(card);
+        assertThat(subtasks.findUndeliveredWorkIds(conversation.id())).as("이어 가는 동안에는 결과 답을 쓰지 않는다").isEmpty();
+        var resumed = execution(answer, rows.getFirst(), clock.instant(), clock.instant().plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', current_execution_id = ? WHERE id = ?", resumed.id(), rows.getFirst().id());
+        jdbc.update("UPDATE delegated_subtask SET work_finished_at = ? WHERE work_id = ?", Timestamp.from(clock.instant()), rows.getFirst().workId());
+
+        assertThat(subtasks.findUndeliveredWorkIds(conversation.id())).containsExactly(rows.getFirst().workId());
+    }
+
+
+    @Test
+    @DisplayName("다시 맡긴 실행이 띄운 카드도 만료 뒤 다시 열면 같은 줄이 이어 가는 글을 받는다")
+    void reopensDescendantLogin() {
+        var row = work(1, List.of(List.of())).getFirst();
+        var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var card = loginCard(row, current);
+        jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
+        expireLogins();
+        assertThat(reopenOf(card)).isEqualTo(LoginReopen.AVAILABLE);
+        assertThat(waits.resumeInput(row.id(), NOW)).as("누르기 전에는 글이 없다").isEmpty();
+
+        reopenRows(card);
+
+        assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("WAITING");
+        assertThat(waits.resumeInput(row.id(), NOW)).isEqualTo(LoginReopens.INSTRUCTION);
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 띄운 연결 카드를 다시 열면 그 줄이 같은 연결 도구를 다시 부르라는 글을 받는다")
+    void reopensSubtaskConnectCard() {
+        var row = work(1, List.of(List.of())).getFirst();
+        var card = loginCard(row);
+        jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), loginCards.findByPublicId(card).orElseThrow().id());
+        expireLogins();
+
+        reopenRows(card);
+
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+    }
+
+
+    @Autowired
+    BeanFactory beans;
+
+
+    @ParameterizedTest(name = "비서가 먼저 요청: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비서의 연결 카드를 함께 기다리다 만료된 하위 작업은 다시 연 뒤 비서와 어느 순서로 연결을 요청해도 로그인을 마칠 때까지 멈춰 있다")
+    void sharedConnectCardKeepsSubtaskWaiting(boolean assistantFirst) throws InterruptedException {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        loginCard(row);
+        UUID shared = connect(assistantRun(), "SHARED", false);
+        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).as("하위 작업은 비서의 연결 카드를 기다린다").isEqualTo(shared);
+        expireLogins();
+        reopenRows(shared);
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+
+        UUID last;
+        if (assistantFirst) {
+            connect(assistantRun(), "ASSISTANT", false);
+            last = connectAndPause(row);
+        } else {
+            last = connectAndPause(row);
+            assertThat(serviceConnect(assistantRun(), "ASSISTANT", false)).as("비서는 하위 작업의 카드를 다시 쓴다")
+                .containsEntry("reused", true).containsEntry("handoff_id", last.toString());
+        }
+
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(waits.of(row.id(), clock.instant()).human()).as("로그인 전에는 사람을 기다린다").isTrue();
+        assertThat(loginCards.findOfSubtask(row.id())).filteredOn(card -> card.handoff().closedAt() == null).singleElement()
+            .satisfies(card -> assertThat(card.publicId()).isEqualTo(last));
+        assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("PAUSED");
+
+        clock.advance(Duration.ofSeconds(5));
+        loginRequests.loggedIn(user(), "example.org");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).as("로그인을 마치면 이어 간다").isEqualTo(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 연결 카드를 띄우고 아직 도는 중에 비서가 같은 사이트를 연결하면 실패하지 않고 그 카드를 돌려받는다")
+    void assistantReusesCardOfRunningSubtask() {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var run = execution(answer, row, clock.instant(), null, ExecutionStatus.RUNNING);
+        running(row, run);
+        UUID card = connect(run, "SUBTASK", true);
+
+        var body = serviceConnect(assistantRun(), "ASSISTANT", false);
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("reused", true)
+            .containsEntry("handoff_id", card.toString()).as("새 탭을 열지 않는다").doesNotContainKey("tab_id");
+        assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
+    }
+
+
+    private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
+        return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
+            .connect(user(), run.id(), "https://example.org/login", then, false);
+    }
+
+
+    private AgentExecution assistantRun() {
+        return execution(null, null, clock.instant(), clock.instant(), ExecutionStatus.SUCCEEDED);
+    }
+
+
+    /** 하위 작업의 새 실행이 연결을 요청하고 그 카드를 기다리며 멈춘다. */
+    private UUID connectAndPause(DelegatedSubtask row) {
+        var run = execution(answer, row, clock.instant(), clock.instant(), ExecutionStatus.SUCCEEDED);
+        running(row, run);
+        // 새 실행을 줄에 연결하면 앞 카드의 기다림을 지운다(attachExecution)
+        jdbc.update("UPDATE delegated_subtask SET login_wait_handoff_id = NULL, login_wait_execution_id = NULL WHERE id = ?", row.id());
+        UUID card = connect(run, "SUBTASK", true);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", row.id());
+        return card;
+    }
+
+
+    private UUID connect(AgentExecution run, String tab, boolean then) {
+        var body = serviceConnect(run, tab, then);
+        assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).doesNotContainKey("reused");
+        return UUID.fromString(body.get("handoff_id").toString());
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트의 새 카드로 기다림이 옮겨진 줄도 그 카드를 다시 열면 이어 가는 글을 받는다")
+    void reopensMovedLoginWait() {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var old = loginCard(row);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        var moved = loginCards.findByPublicId(old).orElseThrow().loginReplacementId();
+        expireLogins();
+        assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("LOGIN_EXPIRED");
+        // 비서가 띄운 카드도 카드 하나로 보이므로 일 카드만 골라 본다
+        assertThat(tasks.cards(user(), conversation.id()).cards()).filteredOn(card -> row.workId().equals(card.workId())).singleElement()
+            .satisfies(card -> assertThat(card.subtasks().getFirst().expiredLogin().handoffId()).isEqualTo(moved));
+
+        // 카드는 비서가 띄웠다. 비서가 이어 가기 전에 이 줄이 먼저 시작해도 글이 있어야 한다
+        transitions.locked(owner.id(), now -> {
+            var card = loginCards.findByPublicId(moved).orElseThrow();
+            assertThat(loginCards.moveReopen(card.id(), "REOPENABLE", "REOPENING")).isOne();
+            return transitions.reopenLoginExpiredLocked(owner.id(), List.of(row.id()), now);
+        });
+
+        assertThat(waits.resumeInput(row.id(), NOW)).isEqualTo(LoginReopens.INSTRUCTION);
+
+        // 비서가 이어 가지 못했거나 서버가 다시 떠 카드가 되돌아가도, 이미 다시 줄 선 이 줄은 로그인을 마친 것으로 알지 않는다
+        sweep.afterStart();
+        assertThat(loginCards.findByPublicId(moved).orElseThrow().loginDispatch()).isEqualTo("REOPENABLE");
+        assertThat(waits.resumeInput(row.id(), NOW)).isEqualTo(LoginReopens.INSTRUCTION);
+
+        // 카드가 닫히기 전에 다시 줄 선 줄은 이 카드의 다시 열기로 돌아온 것이 아니다
+        jdbc.update("UPDATE delegated_subtask SET resumed_at = ? WHERE id = ?", Timestamp.from(NOW), row.id());
+        assertThat(waits.resumeInput(row.id(), NOW)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("만료 뒤 일을 그만뒀거나 그 줄이 다른 길로 다시 진행됐으면 단추가 없고 요청도 거절한다")
+    void refusesReopenWithoutWork() {
+        var stopped = work(1, List.of(List.of())).getFirst();
+        var stoppedCard = loginCard(stopped);
+        var restarted = work(1, List.of(List.of())).getFirst();
+        var restartedCard = loginCard(restarted);
+        expireLogins();
+        jdbc.update("UPDATE delegated_subtask SET work_stopped_at = ? WHERE id = ?", Timestamp.from(clock.instant()), stopped.id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'RUNNING', login_expired_subtask_id = NULL WHERE id = ?", restarted.id());
+
+        for (UUID card : List.of(stoppedCard, restartedCard)) {
+            assertThat(reopenOf(card)).isNull();
+            assertNotReopenable(card);
+        }
+        assertThat(closedCards.closedLogins(user(), conversation.id(), true)).hasSize(2).allSatisfy(view -> assertThat(view.reopen()).isNull());
+        assertThat(statuses(stopped)).containsExactly("LOGIN_EXPIRED");
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 카드는 만료되지만 다시 열 수 없고, 서버가 다시 떠도 같다. 배포 전에 만료된 카드도 열 수 없다")
+    void blockedCardStaysClosed() {
+        var rows = work(2, List.of(List.of(), List.of()));
+        var blocked = loginCard(rows.getFirst());
+        var legacy = loginCard(rows.getLast());
+        assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?",
+            loginCards.findByPublicId(blocked).orElseThrow().id())).isOne();
+        expireLogins();
+        jdbc.update("UPDATE connector_action SET login_dispatch = NULL WHERE id = ?", loginCards.findByPublicId(legacy).orElseThrow().id());
+        sweep.afterStart();
+
+        assertThat(loginCards.findByPublicId(blocked).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.LOGIN_EXPIRED);
+        assertThat(reopenOf(blocked)).isEqualTo(LoginReopen.BLOCKED);
+        assertThat(reopenOf(legacy)).isNull();
+        assertNotReopenable(blocked);
+        assertNotReopenable(legacy);
+        assertThat(statuses(rows.getFirst())).containsExactly("LOGIN_EXPIRED", "LOGIN_EXPIRED");
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 카드를 같은 사이트의 새 카드가 대신해도 막힘이 남아, 새 카드가 만료된 뒤 다시 열 수 없다")
+    void replacementKeepsBlocked() {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var old = loginCard(row);
+        assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?",
+            loginCards.findByPublicId(old).orElseThrow().id())).isOne();
+
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        var moved = loginCards.findByPublicId(old).orElseThrow().loginReplacementId();
+        assertThat(loginCards.findByPublicId(moved).orElseThrow().loginDispatch()).isEqualTo("BLOCKED");
+
+        expireLogins();
+        assertThat(reopenOf(moved)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(moved);
+        assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
+    }
+
+
+    @Autowired
+    LoginCardBlocks blocks;
+
+
+    @Test
+    @DisplayName("다시 열 수 있던 카드도 뒤에 뜬 같은 사이트의 카드가 막히면 다시 열 수 없고, 다른 사이트의 카드는 그대로다. 그 뒤 로그인에 성공하면 다시 열 수 있다")
+    void newerBlockedCardClosesOlder() {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var older = loginCard(row);
+        var elsewhere = loginCard(work(1, List.of(List.of())).getFirst());
+        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("example.net", true).json(),
+            loginCards.findByPublicId(elsewhere).orElseThrow().id());
+        expireLogins();
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+
+        var newer = loginCard(null);
+        blocks.blocked(newer, owner.id(), null);
+
+        assertThat(reopenOf(older)).as("뒤 카드가 아직 열려 있어도 막힌 사이트다").isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+        assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
+        assertThat(reopenOf(elsewhere)).isEqualTo(LoginReopen.AVAILABLE);
+        sweep.scheduledSweep();
+        assertThat(closedCards.closedLogins(user(), conversation.id(), true)).hasSize(3)
+            .allSatisfy(view -> assertThat(view.reopen()).isEqualTo(reopenOf(view.handoffId())));
+        assertThat(reopenOf(newer)).isEqualTo(LoginReopen.BLOCKED);
+
+        var finished = loginCard(null);
+        loginRequests.loggedIn(user(), "example.org");
+        assertThat(loginCards.findByPublicId(finished).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+        assertThat(reopenOf(newer)).as("막힌 카드 자신은 그대로 막혀 있다").isEqualTo(LoginReopen.BLOCKED);
+    }
+
+
+    @Test
+    @DisplayName("사이트 없이 뜬 뒤 카드가 막히면 로그인 기록이 아는 사이트를 카드에 남겨, 같은 사이트의 앞 카드를 다시 열 수 없다")
+    void blockedCardWithoutSiteClosesOlder() {
+        var older = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+
+        var newer = withoutSite(loginCard(null));
+        blocks.blocked(newer, owner.id(), "");
+        assertThat(reopenOf(older)).as("사이트를 모르면 앞 카드와 견줄 수 없다").isEqualTo(LoginReopen.AVAILABLE);
+
+        blocks.blocked(newer, owner.id(), "example.org");
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).as("막힘을 먼저 적은 카드에도 사이트를 남긴다").isEqualTo("example.org");
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+
+        blocks.blocked(newer, owner.id(), "");
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).as("사이트를 모르는 막힘은 적힌 사이트를 지우지 않는다").isEqualTo("example.org");
+    }
+
+
+    @Test
+    @DisplayName("카드에 판매처의 사이트가 먼저 적혔어도 막힐 때 실제 로그인 사이트로 바꿔, 같은 로그인 사이트의 앞 카드를 다시 열 수 없다")
+    void blockedCardTakesActualLoginSite() {
+        var older = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        var newer = withoutSite(loginCard(null));
+        assertThat(jdbc.update("UPDATE connector_action SET login_site = 'example.net' WHERE id = ?", loginCards.findByPublicId(newer).orElseThrow().id()))
+            .isOne();
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+
+        blocks.blocked(newer, owner.id(), "example.org");
+
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).isEqualTo("example.org");
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+    }
+
+
+    /** 플러그인이나 구매 준비가 낸 카드처럼 인자에서 사이트를 뺀다. */
+    private UUID withoutSite(UUID card) {
+        assertThat(jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("", true).json(),
+            loginCards.findByPublicId(card).orElseThrow().id())).isOne();
+        return card;
+    }
+
+
+    @Test
+    @DisplayName("막힌 뒤 로그인됐는지 확인하지 못한 채 마침으로 닫은 카드는 앞 카드의 막힘을 풀지 않고, 서버가 성공을 확인한 카드는 푼다")
+    void onlyConfirmedLoginLiftsBlock() {
+        var older = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        var blocked = loginCard(null);
+        blocks.blocked(blocked, owner.id(), null);
+        closeDone(blocked);
+        assertThat(reopenOf(older)).as("막힌 카드 자신을 확인 없이 마침으로 닫았다").isEqualTo(LoginReopen.BLOCKED);
+
+        closeDone(loginCard(null));
+        assertThat(reopenOf(older)).as("뒤 카드를 확인 없이 마침으로 닫았다").isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+
+        var confirmed = loginCard(null);
+        loginTurns.confirmedOnSite(loginCards.findByPublicId(confirmed).orElseThrow());
+        closeDone(confirmed);
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+    }
+
+
+    private void closeDone(UUID card) {
+        assertThat(closedCards.close(loginCards.findByPublicId(card).orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 적히지 않은 카드는 시간이 지나 닫혀도 다시 열기가 없고 요청도 거절한다")
+    void cardWithoutSiteIsNotReopenable() {
+        var row = work(1, List.of(List.of())).getFirst();
+        var unknown = withoutSite(loginCard(row));
+        expireLogins();
+
+        assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
+        assertThat(reopenOf(unknown)).isNull();
+        assertThat(closedCards.closedLogins(user(), conversation.id(), true)).singleElement()
+            .satisfies(view -> assertThat(view.reopen()).isNull());
+        assertNotReopenable(unknown);
+    }
+
+
+    @Test
+    @DisplayName("만료보다 늦게 끝난 판단이 막힘이어도 카드가 막힘으로 바뀌고, 이미 다시 연 카드는 그대로다")
+    void lateBlockClosesReopenableCard() {
+        var late = loginCard(work(1, List.of(List.of())).getFirst());
+        var reopened = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        reopenRows(reopened);
+
+        blocks.blocked(late, owner.id(), null);
+        blocks.blocked(reopened, owner.id(), null);
+
+        assertThat(reopenOf(late)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(late);
+        assertThat(reopenOf(reopened)).isEqualTo(LoginReopen.REOPENED);
+    }
+
+
+    @Test
+    @DisplayName("닫힌 로그인 카드가 여럿이어도 다시 열기 상태는 카드 수와 상관없이 함께 읽고, 카드마다 읽은 상태와 같다")
+    void readsReopenStatesTogether() {
+        loginCard(work(1, List.of(List.of())).getFirst());
+        var stopped = work(1, List.of(List.of())).getFirst();
+        loginCard(work(1, List.of(List.of())).getFirst());
+        loginCard(stopped);
+        loginCard(null);
+        expireLogins();
+        jdbc.update("UPDATE delegated_subtask SET work_stopped_at = ? WHERE id = ?", Timestamp.from(clock.instant()), stopped.id());
+
+        var views = closedCards.closedLogins(user(), conversation.id(), true);
+        assertThat(views).hasSize(4).allSatisfy(view -> assertThat(view.reopen()).isEqualTo(reopenOf(view.handoffId())));
+        assertThat(views).filteredOn(view -> view.reopen() == LoginReopen.AVAILABLE).hasSize(3);
+        // 카드마다 읽는 다른 값(사이트의 공개 이름)이 섞이지 않게, 상태가 없는 같은 카드들의 질의 수와 견준다.
+        // 이어 갈 일이 있는 카드를 찾는 질의 하나와, 이어 갈 일이 없는 카드가 다시 맡긴 실행의 것인지 묻는 질의 하나, 뒤에 뜬 카드가
+        // 막혔는지 묻는 질의 하나다
+        long withStates = closedLoginQueries();
+        assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = NULL WHERE login_dispatch = 'REOPENABLE'")).isEqualTo(4);
+        assertThat(withStates - closedLoginQueries()).isEqualTo(3);
+    }
+
+
+    private long closedLoginQueries() {
+        ThreadSqlCounter.start();
+        closedCards.closedLogins(user(), conversation.id(), true);
+        return ThreadSqlCounter.stop();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막았던 카드도 사람이 원격 화면에서 로그인을 마치면 보통 카드처럼 닫힌다")
+    void blockedCardClosesAfterLogin() {
+        prepareLoginLoop();
+        var card = loginCard(null);
+        jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?", loginCards.findByPublicId(card).orElseThrow().id());
+        loginRequests.loggedIn(user(), "example.org");
+        assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
     }
 
 

@@ -359,7 +359,8 @@ public class ConnectorBinding extends CreatedAtEntity {
 
     /**
      * 첫 설치 호출이 실패해 아무도 이어 보내지 않는 바인딩인가. 켜려는 의도가 돌아오지 않았고 재시작, 껐다 켜기, 반영 예정 가운데 기다리는 것이
-     * 없다. 기본 비서의 바인딩은 붙이기 예약({@code ConnectionAttachments})이 다시 보낸다.
+     * 없다. 기본 비서의 바인딩은 붙이기 예약({@code ConnectionAttachments})이 다시 보낸다. 다시 보낼 예정인지는 {@code ConnectorAttachRetries} 가
+     * 정하고, 연결 응답은 그 줄을 멈춤이 아니라 준비하는 중으로 낸다.
      */
     public boolean installStalled(Instant now) {
         return this.status == BindingStatus.PENDING && !this.desiredEnabled && !this.restartRequired && this.cyclePhase == null
