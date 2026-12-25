@@ -47,14 +47,8 @@ public record JudgedWays(List<Option> options, String why, List<Integer> code, I
     }
 
 
-    /** 그 방법의 코드나 그림이 화면에 이미 나와 있는가. */
+    /** 그 방법의 코드나 그림이 화면에 이미 나와 있는가. 시간이 지나 코드가 사라지고 새 코드를 받는 단추만 남은 자리도 나와 있는 것이다. */
     public boolean shows(WayKind kind) {
-        return kind == WayKind.CODE ? !code.isEmpty() : kind == WayKind.QR && qr != null;
-    }
-
-
-    /** 코드나 QR 이 화면에 나와 있는가. */
-    public boolean onPhone() {
-        return shows(WayKind.CODE) || shows(WayKind.QR);
+        return kind == WayKind.CODE ? !code.isEmpty() || refresh != null : kind == WayKind.QR && qr != null;
     }
 }

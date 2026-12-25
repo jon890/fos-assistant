@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
@@ -114,6 +115,19 @@ class LoginJudgeTest {
         assertThat(List.of(submitted, provider, first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")),
             first(null).withProviderReturned(true))).map(LoginJudge::instructions)
                 .allSatisfy(text -> assertThat(text).doesNotContain("ways", "appCode", "whyEasy", "{{").contains("- `captcha`:"));
+    }
+
+
+    @Test
+    @DisplayName("앱 방법을 골라 그 자리를 연 뒤에는 방법 목록을 다시 묻지 않고 고른 방법과 코드, QR 규칙만 보낸다")
+    void asksOnlyChosenWayAfterOpening() {
+        LoginJudgeAsk chosen = first(null).withChosenWay(WayKind.CODE);
+
+        assertThat(LoginJudge.instructions(chosen)).contains("`chosenWay` 는 사용자가 이미 고른", "- `appCode`:", "- `qr`:")
+            .doesNotContain("쉬운 차례는", "{{");
+        assertThat(LoginJudge.instructions(first(null))).contains("쉬운 차례는").doesNotContain("`chosenWay`");
+        judge(null).judge(chosen, SCREEN);
+        assertThat(runs.getFirst().input()).contains("\"chosenWay\":\"code\"");
     }
 
 

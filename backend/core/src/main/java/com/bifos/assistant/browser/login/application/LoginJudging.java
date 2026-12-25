@@ -591,13 +591,14 @@ public class LoginJudging {
 
     /**
      * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인, 간편 로그인의 계정 사이트와 누른 단추를
-     * 알렸는지, 사람이 화면을 돌려준 횟수가 다르면 같은 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
+     * 알렸는지, 사람이 화면을 돌려준 횟수, 골라서 연 앱 방법이 다르면 같은 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
      */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
         ProviderStage stage = entry.provider;
         return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "")
             + (rememberedProvider(entry) == null ? "" : "#remembered") + (stage == null || stage.accountSite == null ? "" : "#account:" + stage.accountSite)
-            + (stage == null || stage.pressed(entry.site, digest.host()) == null ? "" : "#pressed") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack);
+            + (stage == null || stage.pressed(entry.site, digest.host()) == null ? "" : "#pressed") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack)
+            + (entry.ways.opened == null ? "" : "#way:" + entry.ways.opened.wire());
     }
 
 
@@ -673,7 +674,8 @@ public class LoginJudging {
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
                 .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
-                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host));
+                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host))
+                .withChosenWay(entry.provider == null && !submitted ? entry.ways.opened : null);
     }
 
 

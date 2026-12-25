@@ -597,7 +597,8 @@ class LoginJudgmentReaderTest {
 
         assertThat(judged.username()).isEqualTo(1);
         assertThat(judged.ways().options()).extracting(JudgedWays.Option::kind).containsExactly(WayKind.ID);
-        assertThat(judged.ways().onPhone()).isFalse();
+        assertThat(judged.ways().shows(WayKind.CODE)).isFalse();
+        assertThat(judged.ways().shows(WayKind.QR)).isFalse();
         assertThat(judged.ways().refresh()).isNull();
     }
 

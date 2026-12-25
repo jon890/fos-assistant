@@ -1502,6 +1502,8 @@ final class LoginEntry {
 
         /** 사람이 고른 방법이다. 고르지 않았으면 null 이다. */
         WayKind chosen;
+        /** 고른 앱 방법의 자리를 눌러 열었다. 그동안의 판단은 방법 목록을 묻지 않고 그 방법의 코드나 QR 만 본다. 열지 않았으면 null 이다. */
+        WayKind opened;
         /** 사람이 "다른 방법" 을 눌렀다. 이 흐름에서는 기억한 방법으로 바로 가지 않는다. */
         boolean asked;
         /** 이 흐름에서 방법이 둘 이상인 화면을 보았다. 그 뒤의 카드는 "다른 방법" 을 보인다. */
@@ -1525,6 +1527,7 @@ final class LoginEntry {
 
         void choose(WayKind kind) {
             chosen = kind;
+            opened = null;
             asked = false;
             onPhone = null;
             renew();

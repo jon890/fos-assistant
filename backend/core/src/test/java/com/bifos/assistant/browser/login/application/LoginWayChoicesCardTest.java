@@ -184,6 +184,35 @@ class LoginWayChoicesCardTest {
 
 
     @Test
+    @DisplayName("코드 탭을 연 뒤 시간이 지나 코드가 화면에서 사라지고 새 코드 단추만 남아도, 목록으로 돌아가지 않고 시간 지남과 새 코드 단추를 보인다")
+    void expiredCodeGoneFromScreen() {
+        entry.ways.choose(WayKind.CODE);
+        entry.ways.opened = WayKind.CODE;
+
+        LoginCardState shown = card("{\"login\": true, \"stage\": \"approval\", \"expired\": true, \"ways\": [], "
+            + "\"appCode\": {\"texts\": [], \"refresh\": 5}}", screen("시간이 지났어요"));
+
+        assertThat(shown.approval().expired()).isTrue();
+        assertThat(shown.approval().code()).isNull();
+        assertThat(shown.approval().refresh()).isEqualTo(LoginWayChoices.REFRESH);
+        assertThat(entry.unpressed).isNull();
+    }
+
+
+    @Test
+    @DisplayName("연 자리에 고른 방법의 코드가 보이지 않으면 방법 목록까지 다시 판단한다")
+    void judgesListAgainWhenOpenedWayIsMissing() {
+        entry.ways.choose(WayKind.CODE);
+        entry.ways.opened = WayKind.CODE;
+
+        LoginCardState shown = card("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"ways\": []}", screen("안내"));
+
+        assertThat(shown.step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(entry.ways.opened).isNull();
+    }
+
+
+    @Test
     @DisplayName("시간이 지난 코드면 코드 없이 시간 지남과 새 코드 단추만 보인다")
     void expiredCode() {
         entry.ways.choose(WayKind.CODE);

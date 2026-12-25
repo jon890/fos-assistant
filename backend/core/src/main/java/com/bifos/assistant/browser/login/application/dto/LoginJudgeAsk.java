@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application.dto;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import java.util.List;
 import java.util.Map;
 
@@ -26,10 +27,11 @@ import java.util.Map;
  * @param savedSiteLogin 이 사이트 자체 로그인에 쓸 저장값이 있는가
  * @param pressedProvider 누른 간편 로그인 단추. 열린 화면이 그 서비스의 것으로 확인되기 전까지만 있다
  * @param pageErrorAsked 화면이 사이트의 오류 페이지인지도 묻는가. 비서의 로그인 알림에서만 켠다
+ * @param chosenWay 사용자가 골라 서버가 그 자리를 연 앱 방법(코드나 QR). 없으면 null 이다
  */
 public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
     boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, Integer rememberedAccount, boolean providerReturned,
-    boolean loginRequested, boolean savedSiteLogin, LoginMethod.Option pressedProvider, boolean pageErrorAsked) {
+    boolean loginRequested, boolean savedSiteLogin, LoginMethod.Option pressedProvider, boolean pageErrorAsked, WayKind chosenWay) {
 
     public LoginJudgeAsk {
         held = held == null ? List.of() : held.stream().filter(value -> value != null && !value.isEmpty()).toList();
@@ -40,35 +42,35 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 앞 고르기가 막힌 까닭이 없는 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null, false, false, false, null, false);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null, false, false, false, null, false, null);
     }
 
 
     /** 복귀 판단 맥락을 더한 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, boolean providerReturned) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, null, providerReturned, false, false, null, false);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, null, providerReturned, false, false, null, false, null);
     }
 
 
     /** 앞 고르기가 막힌 까닭을 더한 물음이다. */
     public LoginJudgeAsk withBlocked(Map<String, Object> reason) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked, chosenWay);
     }
 
 
     /** 가릴 값을 바꾼 물음이다. */
     public LoginJudgeAsk withHeld(List<String> values) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, values, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked, chosenWay);
     }
 
 
     /** 전에 고른 계정의 요소 번호를 더한 물음이다. */
     public LoginJudgeAsk withRememberedAccount(Integer n) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, n,
-            providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked);
+            providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked, chosenWay);
     }
 
 
@@ -81,35 +83,35 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 비서가 이 일에 로그인을 요청했는지 맥락을 바꾼다. */
     public LoginJudgeAsk withLoginRequested(boolean requested) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, requested, savedSiteLogin, pressedProvider, pageErrorAsked);
+            rememberedAccount, providerReturned, requested, savedSiteLogin, pressedProvider, pageErrorAsked, chosenWay);
     }
 
 
     /** 자체 로그인 저장값은 보내지 않고 쓸 수 있는지만 알린다. */
     public LoginJudgeAsk withSavedSiteLogin(boolean available) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, available, pressedProvider, pageErrorAsked);
+            rememberedAccount, providerReturned, loginRequested, available, pressedProvider, pageErrorAsked, chosenWay);
     }
 
 
     /** 화면이 사이트의 오류 페이지인지도 묻는다. 카드와 다시 로그인의 판단에는 켜지 않는다. 오류 페이지의 로그인 링크를 눌러 이어 가는 길을 막기 때문이다. */
     public LoginJudgeAsk withPageErrorAsked() {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, true);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, true, chosenWay);
     }
 
 
     /** 간편 로그인 계정 단계가 끝난 뒤 원래 사이트로 돌아왔다는 맥락을 더한다. */
     public LoginJudgeAsk withProviderReturned(boolean returned) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, returned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked);
+            rememberedAccount, returned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked, chosenWay);
     }
 
 
     /** 방금 누른 간편 로그인 단추를 더한다. */
     public LoginJudgeAsk withPressedProvider(LoginMethod.Option pressed) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressed, pageErrorAsked);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressed, pageErrorAsked, chosenWay);
     }
 
 
@@ -119,8 +121,21 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     }
 
 
-    /** 로그인 방법을 묻는가. 카드는 사이트의 로그인 화면에서 값을 내기 전에만 방법을 보인다. 간편 로그인을 따라가는 중이거나 값을 낸 뒤면 묻지 않는다. */
-    public boolean waysAsked() {
+    /** 사용자가 골라 그 자리를 연 앱 방법을 더한다. */
+    public LoginJudgeAsk withChosenWay(WayKind way) {
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, pageErrorAsked, way);
+    }
+
+
+    /** 앱에 넣을 코드와 QR 을 묻는가. 카드는 사이트의 로그인 화면에서 값을 내기 전에만 보인다. 간편 로그인을 따라가는 중이거나 값을 낸 뒤면 묻지 않는다. */
+    public boolean phoneAsked() {
         return providerSite == null && pressedProvider == null && !providerReturned && !submitted;
+    }
+
+
+    /** 고를 로그인 방법의 목록을 묻는가. 사용자가 이미 골라 그 자리를 열었으면 묻지 않는다. */
+    public boolean waysAsked() {
+        return phoneAsked() && chosenWay == null;
     }
 }

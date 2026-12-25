@@ -206,11 +206,11 @@ public final class LoginJudgmentReader {
         for (JsonNode row : root.path("ways")) {
             way(row, screen, providers).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
         }
-        if (options.isEmpty() && code.isEmpty() && qr == null) {
+        if (options.isEmpty() && code.isEmpty() && refresh == null && qr == null) {
             return JudgedWays.NONE;
         }
         List<JudgedWays.Option> shown = new ArrayList<>();
-        if (!code.isEmpty()) {
+        if (!code.isEmpty() || refresh != null) {
             shown.add(new JudgedWays.Option(WayKind.CODE, null, null, null));
         }
         if (qr != null) {

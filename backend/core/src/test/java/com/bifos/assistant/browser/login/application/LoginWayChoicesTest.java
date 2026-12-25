@@ -24,6 +24,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.TabReopen;
@@ -91,7 +92,25 @@ class LoginWayChoicesTest {
 
         verify(elements, times(1)).attempt(eq(browser(7L)), eq(entry.tab), any(), argThat(element -> element.n() == 4));
         assertThat(entry.ways.chosen).isEqualTo(WayKind.CODE);
+        assertThat(entry.ways.opened).isEqualTo(WayKind.CODE);
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST, "login.example.com").chosenWay()).isEqualTo(WayKind.CODE);
         assertThat(entry.unpressed).isNull();
+    }
+
+
+    @Test
+    @DisplayName("코드 탭을 연 뒤 다른 방법을 누르면 로그인 탭을 다시 열지 않고, 목록이 없는 앞 판단을 버려 지금 화면의 방법을 다시 판단하게 한다")
+    void backAfterOpeningJudgesListAgain() {
+        shown(TAB_CLOSED);
+        when(elements.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.PRESSED);
+        choices.choose(entry, "T0", LoginWays.choiceId(WayKind.CODE));
+        String narrow = LoginJudging.printOf(entry, SCREEN);
+
+        choices.choose(entry, "T0", LoginWayChoices.BACK);
+
+        verify(driver, never()).reopen(any(), any());
+        assertThat(entry.shown).isNull();
+        assertThat(LoginJudging.printOf(entry, SCREEN)).as("고른 방법만 본 판단을 다시 쓰지 않는다").isNotEqualTo(narrow);
     }
 
 

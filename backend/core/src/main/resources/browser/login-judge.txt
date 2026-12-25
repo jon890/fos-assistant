@@ -20,9 +20,9 @@
  "guide": [], "remainingSeconds": null, "expired": false, "buttons": [], "resend": null, "error": null,
  "consent": null, "accounts": [], "blocked": false, "question": null, "answer": null, "captcha": null, "keep": 5,
  "method": null, "message": null, "moving": false, "service": "site", "done": false, "title": null, "auto": null,
-{{#waysAsked}}
+{{#phoneAsked}}
  "ways": [], "whyEasy": null, "appCode": null, "qr": null,
-{{/waysAsked}}
+{{/phoneAsked}}
  "value_saving": "allowed"}
 ```
 
@@ -81,12 +81,19 @@
   - `text`: 그 방법의 이름으로 보일 글 덩어리 번호(예: 탭이나 단추의 글이고, 그것이 없으면 그 자리의 제목). 코드 자체나 긴 안내는 이름이 아니다. 없으면 null 이다.
   - 쉬운 차례는 사람이 할 일이 적은 차례이고 첫 방법만 중요하다. 화면에 다른 근거가 없으면 `code`, `qr`, `provider`, `id` 차례로 바로 적고 더 따지지 않는다. 휴대폰 앱에 짧은 코드만 넣는 방법이 비밀번호를 누르는 방법보다 쉽고, 휴대폰으로 보는 사용자는 자기 화면의 QR 을 찍지 못한다.
 - `whyEasy`: `ways` 의 첫 방법이 쉬운 까닭을 한국어 해요체로 짧게 한 줄 쓴다(예: "비밀번호 없이 앱에 숫자만 넣으면 돼요"). `ways` 가 비었으면 null.
-- `appCode`: 휴대폰 앱에 넣으라는 코드가 화면에 보이면 `{"texts": [코드가 든 글 덩어리 번호], "refresh": 새 코드를 받는 단추 번호나 null}`, 아니면 null. 코드가 글자마다 나뉘어 있으면 화면 차례대로 모두 적는다. 남은 시간과 안내 글은 `texts` 에 넣지 않고 `remainingSeconds` 와 `guide` 에 적는다. `guide` 는 앱의 어디에서 넣는지 알리는 글이다. 시간이 지난 코드면 `expired` 도 true 로 둔다. 시간이 지나 코드가 사라지고 새 코드를 받는 단추만 남았으면 `{"texts": [], "refresh": 그 단추}`, `expired` 는 true, `ways` 의 `code` 방법은 이미 나와 있는 것으로 보아 `n` 이 null 이다.
+{{/waysAsked}}
+{{#chosenWay}}
+- `ways`: `chosenWay` 는 사용자가 이미 고른 로그인 방법이라 방법을 다시 묻지 않는다. 언제나 빈 목록이고 `whyEasy` 는 null 이다.
+  - 화면이 그 방법의 코드나 QR 을 보이거나, 시간이 지나 새로 받으라는 자리면 `"stage": "approval"` 로 적는다. 아래도 다른 칸의 규칙보다 먼저다. `auto`, `title`, `method`, `message`, `resend` 는 null 이고 `buttons` 와 `codeRequests` 는 빈 목록이다. `chosenWay` 가 `code` 면 `appCode`, `guide`, `remainingSeconds`, `expired` 를, `qr` 면 `qr` 과 `guide`, `expired` 를 채운다. 이 값들은 더 따지지 않는다.
+  - 로그인이 끝났거나 다음 단계로 넘어간 화면이면 위 규칙대로 답한다.
+{{/chosenWay}}
+{{#phoneAsked}}
+- `appCode`: 휴대폰 앱에 넣으라는 코드가 화면에 보이면 `{"texts": [코드가 든 글 덩어리 번호], "refresh": 새 코드를 받는 단추의 `elements` 번호나 null}`, 아니면 null. 코드가 글자마다 나뉘어 있으면 화면 차례대로 모두 적는다. 남은 시간과 안내 글은 `texts` 에 넣지 않고 `remainingSeconds` 와 `guide` 에 적는다. `guide` 는 앱의 어디에서 넣는지 알리는 글이다. 시간이 지난 코드면 `expired` 도 true 로 둔다. 시간이 지나 코드가 사라지고 새 코드를 받는 단추만 남았으면 `{"texts": [], "refresh": 그 단추}`, `expired` 는 true, `ways` 의 `code` 방법은 이미 나와 있는 것으로 보아 `n` 이 null 이다.
 - `qr`: 휴대폰으로 찍어 로그인하는 QR 그림이 보이면 그 `img` 나 `canvas` 의 번호, 아니면 null. 앱을 내려받는 QR 은 고르지 않는다.
   - 방법이 하나뿐이어도 아이디나 비밀번호 칸 없이 코드나 QR 만 보이면 `stage` 는 `approval` 이다.
   - 결제, 송금, 주문, 인출을 승인하라는 화면의 코드와 QR 은 `appCode` 와 `qr` 로 고르지 않고, `code` 와 `qr` 방법으로도 적지 않는다.
   - 코드는 카드가 번호로 읽어 따로 크게 보이므로 코드의 글자를 `message`, `method`, `whyEasy` 에 옮겨 쓰지 않고 `title` 로 고르지 않는다.
-{{/waysAsked}}
+{{/phoneAsked}}
 - `captcha`: 그림 보안문자면 `{"image": 그림 요소 번호, "field": 답을 넣는 칸, "refresh": "다른 그림" 단추 번호나 null}`, 아니면 null. `credentials`, `wrong`, `rejected` 화면에도 보안문자 그림과 답 칸이 있으면 채운다. 로그인 칸만 보고 null 로 두지 않는다. `image` 는 그림만 담은 `img` 나 `canvas` 이고 입력 칸이나 단추를 감싼 요소가 아니다. 그림의 글자를 읽거나 질문에 답하지 않는다.
 
 입력의 `question` 은 물음의 종류다. `first` 는 처음 본 화면, `after_submit` 은 값을 넣고 제출했거나 사용자가 화면에서 무언가 한 뒤의 화면, `provider_return` 은 `providerSite` 서비스 계정으로 로그인하는 단계를 마치고 `site` 로 돌아온 화면이다. `site` 는 로그인하려는 사이트, `providerSite` 는 다른 서비스 계정으로 로그인하는 중이면 그 서비스, `previousStep` 은 직전 단계, `submitted` 는 값을 넣고 제출했는지다.

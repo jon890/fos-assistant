@@ -56,7 +56,9 @@ public class LoginJudge {
     private static final Pattern SECTION = Pattern.compile("\\{\\{([#/])(\\w+)}}");
     /** 오류 페이지인지 묻는 지시문 구간의 이름이다. 입력의 맥락 칸은 아니다. */
     private static final String PAGE_ERROR_ASKED = "pageErrorAsked";
-    /** 로그인 방법과 앱에 넣을 코드, QR 도 묻는 구간의 이름이다. */
+    /** 앱에 넣을 코드와 QR 을 묻는 구간의 이름이다. */
+    private static final String PHONE_ASKED = "phoneAsked";
+    /** 고를 로그인 방법의 목록을 묻는 구간의 이름이다. */
     private static final String WAYS_ASKED = "waysAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
@@ -177,12 +179,15 @@ public class LoginJudge {
      * 이어 갈 로그인 링크를 고르지 않을 수 있다.
      *
      * <p>로그인 방법({@code ways})과 앱에 넣을 코드, QR 은 카드가 쓰는 화면에서만 묻는다({@link LoginJudgeAsk#waysAsked}). 쓰지 않는 화면에서도 물으면 모델이 다른
-     * 서비스의 로그인 화면에 방법을 적을지 오래 따져 판단이 늦어진다.
+     * 서비스의 로그인 화면에 방법을 적을지 오래 따져 판단이 늦어진다. 사용자가 이미 방법을 골라 그 자리를 열었으면({@code chosenWay}) 목록은 묻지 않고 그 방법의 코드나 QR 만 묻는다.
      */
     static String instructions(LoginJudgeAsk ask) {
         Set<String> given = new HashSet<>(JSON.valueToTree(Context.of(ask)).propertyNames());
         if (ask.pageErrorAsked()) {
             given.add(PAGE_ERROR_ASKED);
+        }
+        if (ask.phoneAsked()) {
+            given.add(PHONE_ASKED);
         }
         if (ask.waysAsked()) {
             given.add(WAYS_ASKED);
@@ -292,19 +297,21 @@ public class LoginJudge {
      * @param siteDomains 원래 사이트가 함께 쓰는 도메인이다. 로그인 도메인과 서비스 도메인이 다른 사이트로 돌아온 화면을 엉뚱한 주소로 보지 않게 한다
      */
     @JsonPropertyOrder({"question", "site", "providerSite", "pressedProvider", "siteDomains", "providerReturned", "loginRequested", "previousStep", "submitted",
-        "blockedBefore", "savedSiteLogin", "rememberedProvider", "rememberedAccount"})
+        "blockedBefore", "savedSiteLogin", "rememberedProvider", "rememberedAccount", "chosenWay"})
     private record Context(String question, String site, String providerSite, @JsonInclude(JsonInclude.Include.NON_NULL) Pressed pressedProvider,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<String> siteDomains, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean providerReturned,
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loginRequested, String previousStep, boolean submitted,
         @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> blockedBefore, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean savedSiteLogin,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String rememberedProvider, @JsonInclude(JsonInclude.Include.NON_NULL) Integer rememberedAccount) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String rememberedProvider, @JsonInclude(JsonInclude.Include.NON_NULL) Integer rememberedAccount,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String chosenWay) {
 
         static Context of(LoginJudgeAsk ask) {
             LoginMethod.Option pressed = ask.pressedProvider();
             return new Context(ask.question().name().toLowerCase(Locale.ROOT), ask.site(), ask.providerSite(),
                 pressed == null ? null : new Pressed(pressed.label(), pressed.site()), pressed == null ? null : LoginSites.serviceDomains(ask.site()),
                 given(ask.providerReturned()), given(ask.loginRequested()), ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT),
-                ask.submitted(), ask.blocked(), given(ask.savedSiteLogin()), ask.remembered(), ask.rememberedAccount());
+                ask.submitted(), ask.blocked(), given(ask.savedSiteLogin()), ask.remembered(), ask.rememberedAccount(),
+                ask.chosenWay() == null ? null : ask.chosenWay().wire());
         }
 
 

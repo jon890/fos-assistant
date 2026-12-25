@@ -87,6 +87,10 @@ class LoginWayChoices {
 
 
     private LoginCardState pick(LoginEntry entry, String stuckTab, WayKind kind) {
+        if (entry.ways.opened == kind) {
+            return logins.current(entry, stuckTab);
+        }
+        dropNarrow(entry);
         entry.ways.choose(kind);
         JudgeSlot.Result shown = entry.shown;
         if (entry.provider != null || entry.progress.submitted().isPresent()) {
@@ -125,6 +129,8 @@ class LoginWayChoices {
         if (opener.isEmpty() || !press(entry, tab, screen, opener.get())) {
             entry.unpressed = name(entry, seen, option, kind);
             entry.ways.back();
+        } else if (kind.onPhone()) {
+            entry.ways.opened = kind;
         }
         return logins.current(entry, stuckTab);
     }
@@ -174,7 +180,8 @@ class LoginWayChoices {
 
     /** 방법 목록으로 돌아간다. 지금 화면에 목록이 있으면 카드만 바꾸고, 다른 방법으로 넘어간 뒤면 로그인 탭을 처음 주소로 다시 연다. */
     private LoginCardState back(LoginEntry entry, String stuckTab) {
-        boolean here = entry.provider == null && entry.progress.submitted().isEmpty() && asks(entry);
+        boolean here = entry.provider == null && entry.progress.submitted().isEmpty() && (entry.ways.opened != null || asks(entry));
+        dropNarrow(entry);
         entry.ways.back();
         entry.methodMissing = true;
         entry.forgetApproval();
@@ -185,9 +192,18 @@ class LoginWayChoices {
     }
 
 
+    /** 고른 방법만 본 판단에는 방법 목록이 없다. 다른 방법을 찾는 동안 쓰지 않게 버린다. */
+    private static void dropNarrow(LoginEntry entry) {
+        if (entry.ways.opened != null) {
+            entry.shown = null;
+        }
+    }
+
+
     /** 로그인 탭을 처음 주소로 다시 열고 앞 방법의 진행과 받은 값을 지운다. 열지 못하면 거짓이다. */
     private boolean restart(LoginEntry entry) {
         logins.pressing(entry);
+        entry.ways.opened = null;
         entry.forgetApproval();
         entry.forgetValues();
         if (entry.provider != null) {
@@ -247,6 +263,11 @@ class LoginWayChoices {
         LoginJudgment judgment = result.judgment();
         if (!judgment.login() || !STAGES.contains(judgment.stage()) || entry.provider != null || entry.progress.submitted().isPresent()) {
             return Optional.empty();
+        }
+        if (stage.opened != null && !visible(judgment, stage.opened)) {
+            // 연 자리에 고른 방법이 없다. 방법 목록까지 다시 판단한다
+            stage.opened = null;
+            return Optional.of(LoginJudging.judgingState(formState));
         }
         List<JudgedWays.Option> options = usable(entry, result);
         boolean asks = asks(options);
