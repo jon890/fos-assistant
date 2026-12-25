@@ -251,7 +251,7 @@ class McpLinkedRecordAccessTest {
 
 
     @Test
-    @DisplayName("사람이 시작한 일의 결과를 전하는 답은 묶음을 새로 쓰고 고치지만, 묶음을 보관하거나 옛 문서를 대신하지 못하고 다른 문서와 기억은 쓰지 못한다")
+    @DisplayName("사람이 시작한 일의 결과를 전하는 답은 묶음을 새로 쓰고 고치지만, 묶음을 보관하거나 옛 문서를 대신하지 못하고 다른 문서와 기억은 쓰지 못하며, 묶음만 쓸 수 있다고 알린다")
     void resultAnswerWritesOnlyLinkedRecords() throws Exception {
         deliverAskedWork();
         origin(false);
@@ -270,7 +270,8 @@ class McpLinkedRecordAccessTest {
         for (JsonNode refused : List.of(archive(linked), call("knowledge_write", replacing), call("knowledge_write", both), call("knowledge_write", textId),
             write("train"), write("next-step-train"), rewrite(plain, "바꿔 쓴다"), rewrite(hers, "바꿔 쓴다"),
             call("memory_remember", remember), call("memory_forget", json.createObjectNode().put("memory_id", linked.id())))) {
-            assertReadOnly(refused);
+            assertThat(isError(refused)).isTrue();
+            assertThat(text(refused)).contains("딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다").doesNotContain("예약 작업이나 아침 브리핑");
         }
 
         assertThat(ownedBy(dad)).extracting(Memory::documentKey).containsExactlyInAnyOrder(LINKED_KEY, "linked-record-train", "ledger");
@@ -282,7 +283,7 @@ class McpLinkedRecordAccessTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"사람이 시작하지 않은 일의 결과 답", "질문을 올린 일 자체의 실행", "결과 답이 다시 맡긴 하위 실행"})
-    @DisplayName("사람이 시작한 일의 결과 답이 아니면 묶음도 새로 쓰거나 고치지 못한다")
+    @DisplayName("사람이 시작한 일의 결과 답이 아니면 묶음도 새로 쓰거나 고치지 못하고 기억을 읽기만 한다고 알린다")
     void otherReadOnlyRunsCannotWriteLinkedRecord(String kind) throws Exception {
         DelegatedSubtask work = deliverAskedWork();
         if (kind.startsWith("질문을 올린 일")) {
@@ -324,7 +325,7 @@ class McpLinkedRecordAccessTest {
 
     private static void assertReadOnly(JsonNode result) {
         assertThat(isError(result)).isTrue();
-        assertThat(text(result)).contains("기억을 읽기만 한다");
+        assertThat(text(result)).contains("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다").doesNotContain("묶음만");
     }
 
 
