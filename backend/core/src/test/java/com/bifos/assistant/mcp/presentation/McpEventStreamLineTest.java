@@ -17,7 +17,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -58,7 +57,7 @@ class McpEventStreamLineTest {
 
 
     private McpController controller(McpToolListSessions sessions, McpFileSpaceRead fileSpace) {
-        return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
+        return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class),
             mock(McpArtifactCalls.class), callers(),
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),

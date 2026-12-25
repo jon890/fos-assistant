@@ -24,7 +24,6 @@ import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpWorkCalls;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
@@ -64,7 +63,7 @@ class McpWorkTreeCheckTreeTest {
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
+        controller = new McpController(tools, mock(DelegatedAsks.class),
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),

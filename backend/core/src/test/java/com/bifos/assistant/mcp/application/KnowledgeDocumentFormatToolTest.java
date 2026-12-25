@@ -2,13 +2,9 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
-import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
-import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,8 +15,7 @@ class KnowledgeDocumentFormatToolTest {
     @DisplayName("지식 문서와 작업 지식 쓰기 설명은 짧은 Markdown 본문 형식과 예시를 말한다")
     void writeDescriptionsStateMarkdownShape() {
         String knowledge = TestToolCatalogs.registry().find(McpKnowledgeTools.WRITE).orElseThrow().description();
-        String taskKnowledge = description(
-            new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null).declarations(), McpTaskKnowledgeWrites.WRITE);
+        String taskKnowledge = TestToolCatalogs.registry().find(McpTaskKnowledgeWrites.WRITE).orElseThrow().description();
 
         assertThat(knowledge)
             .contains("content 는 Markdown 문서다", "문서 안 요약", "summary 칸의 매 대화 요약과 다르다", "## 일정", "1월 15일에 이사한다")
@@ -55,10 +50,5 @@ class KnowledgeDocumentFormatToolTest {
     private static String between(String text, String first, String last) {
         assertThat(text).contains(first, last);
         return text.substring(text.indexOf(first), text.indexOf(last) + last.length());
-    }
-
-
-    private static String description(List<McpToolDeclaration> declarations, String name) {
-        return declarations.stream().filter(tool -> name.equals(tool.name())).map(McpToolDeclaration::description).findFirst().orElseThrow();
     }
 }

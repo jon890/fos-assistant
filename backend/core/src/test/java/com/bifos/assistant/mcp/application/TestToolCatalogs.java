@@ -34,8 +34,6 @@ import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWr
 import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
-import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
-import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -59,7 +57,6 @@ public final class TestToolCatalogs {
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
             registry(), resources);
     }
 
@@ -72,7 +69,7 @@ public final class TestToolCatalogs {
     public static McpToolRegistry registry(Object... stubs) {
         List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
             new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null, null, null), new McpKnowledgeTools(null, null, null, null),
-            new McpReportTool(null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
+            new McpReportTool(null), new McpTaskKnowledgeWrites(null, null, null, null, null, null, null, null, null, null, null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),
