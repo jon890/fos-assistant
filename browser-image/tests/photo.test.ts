@@ -14,6 +14,7 @@ const CARD = "4111111111111111";
 const frame = (src: string, style = "") =>
   `<iframe src="${src}" style="width:400px;height:200px;${style}"></iframe>`;
 const code = `<label>인증번호 <input value="123456"></label>`;
+const card = `<label>카드 번호 <input value="${CARD}"></label>`;
 
 test(
   "비밀값이 글자로 드러난 화면만 사진을 막는다",
@@ -88,6 +89,13 @@ test(
           "스타일로 가린 비밀번호": [
             `<label>비밀번호 <input style="-webkit-text-security:disc" value="hidden-1"></label>`,
           ],
+          "글자로 보이는 인증번호": [code],
+          "앱에 옮겨 적을 코드": [
+            `<div><p>7자리 인증코드</p><input readonly value="1364319"></div>`,
+          ],
+          "한 글자씩 나눈 인증번호": [
+            `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
+          ],
           "빈 인증번호와 카드 번호": [
             `<label>인증번호 <input></label><label>카드 번호 <input></label>`,
           ],
@@ -102,15 +110,11 @@ test(
     );
 
     await t.test(
-      "글자로 보이는 비밀번호, 인증번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
+      "글자로 보이는 비밀번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
       () =>
         expectAll("secret_visible", {
           "처음부터 글자로 보이는 비밀번호": [
             `<label>비밀번호 <input value="shown-1"></label>`,
-          ],
-          인증번호: [code],
-          "한 글자씩 나눈 인증번호": [
-            `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
           ],
           "카드 번호": [`<label>카드 번호 <input value="${CARD}"></label>`],
           "네 칸으로 나눈 카드 번호": [
@@ -123,8 +127,8 @@ test(
           "카드 유효기간": [
             `<input type="month" autocomplete="cc-exp" value="2030-12">`,
           ],
-          "shadow DOM 안의 인증번호": [
-            `<div><template shadowrootmode="open">${code}</template></div>`,
+          "shadow DOM 안의 카드 번호": [
+            `<div><template shadowrootmode="open">${card}</template></div>`,
           ],
         }),
     );
@@ -184,20 +188,20 @@ test(
         await expectAll("찍힘", {
           "같은 사이트": [frame(SAME), { [SAME]: plain }],
           "다른 사이트": [frame(OTHER), { [OTHER]: plain }],
-          "숨은 다른 사이트의 인증번호": [
+          "숨은 다른 사이트의 카드 번호": [
             frame(OTHER, "visibility:hidden"),
-            { [OTHER]: code },
+            { [OTHER]: card },
           ],
         });
         await expectAll("secret_visible", {
-          "같은 사이트의 인증번호": [frame(SAME), { [SAME]: code }],
-          "다른 사이트의 인증번호": [frame(OTHER), { [OTHER]: code }],
-          "두 겹 안의 인증번호": [
+          "같은 사이트의 카드 번호": [frame(SAME), { [SAME]: card }],
+          "다른 사이트의 카드 번호": [frame(OTHER), { [OTHER]: card }],
+          "두 겹 안의 카드 번호": [
             frame(SAME),
-            { [SAME]: frame(OTHER), [OTHER]: code },
+            { [SAME]: frame(OTHER), [OTHER]: card },
           ],
-          "글로 끼운 화면의 인증번호": [
-            `<iframe srcdoc='${code}' style="width:400px;height:200px"></iframe>`,
+          "글로 끼운 화면의 카드 번호": [
+            `<iframe srcdoc='${card}' style="width:400px;height:200px"></iframe>`,
           ],
         });
       },

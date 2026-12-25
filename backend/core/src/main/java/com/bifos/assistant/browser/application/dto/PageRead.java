@@ -46,7 +46,9 @@ public record PageRead(
     public static final String DESTINATION = "destination";
     /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
     public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",
-        "value_present");
+        "value_present", "shown_code");
+    /** 화면에 글자로 보이는 인증번호나 앱에 넣을 코드다. 비서가 사용자에게 그대로 알려 준다(사용자 결정 2026-12-26). */
+    public static final String SHOWN_CODE = "shown_code";
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
     /** 읽은 때 눌리는 자리였는가. 눌리지 않을 때만 거짓으로 있다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */

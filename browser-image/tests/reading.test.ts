@@ -211,9 +211,34 @@ test(
         }
       }
 
+      // 인증번호와 앱에 넣을 코드는 사용자에게 알려 줄 값이라 로그인 화면이어도 준다
+      for (const [html, shown] of [
+        [`<label>인증번호<input value="787878"></label>`, "787878"],
+        [`<input autocomplete=one-time-code value="787878">`, "787878"],
+        [
+          `<h2>앱카드 로그인</h2><div><p>7자리 인증코드</p><input readonly value="1364319"></div><input type=password>`,
+          "1364319",
+        ],
+        [
+          `<div><button>인증번호 받기</button><input aria-label="휴대폰" value="01012345678"></div>`,
+          undefined,
+        ],
+        [
+          `<div><p>인증번호</p><input aria-label="생년월일" value="900101"></div>`,
+          undefined,
+        ],
+        [`<label>비밀번호<input value="123456"></label>`, undefined],
+        [`<label>카드 보안코드 인증번호<input value="123"></label>`, undefined],
+      ] as const) {
+        await page.setContent(html);
+        const field = (await read()).elements.find(
+          (row: { kind: string }) => row.kind === "input",
+        );
+        assert.equal(field.shown_code, shown, html);
+      }
+
       const secrets = [
         ["<input type=password>", "probe-password"],
-        ["<input autocomplete=one-time-code>", "787878"],
         ["<input autocomplete=cc-number>", "4111-1111-1111-1111"],
         ["<input inputmode=tel>", "010-0000-1212"],
         ["<input type=email>", "probe@example.invalid"],

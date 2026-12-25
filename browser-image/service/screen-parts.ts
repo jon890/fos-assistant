@@ -138,6 +138,10 @@ export const screenParts = () => {
     (el.getAttribute("type") || "").toLowerCase() === "password" ||
     SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
     secretName(name);
+  /** 이름이 인증번호 칸의 이름인가. 비밀번호와 카드 번호를 함께 말하는 이름은 아니다. */
+  const CODE_LABEL = /인증\s*번호|인증\s*코드|\botp\b|verification code/i;
+  const OTHER_LABEL =
+    /비밀번호|보안\s*코드|카드\s*번호|유효\s*기간|주민|외국인|생년|생일|휴대|전화|아이디|이메일|\bcvc\b|\bcvv\b|password|passcode|card\s*number|resident|phone|e-?mail/i;
   /** 입력 칸의 이름이다. */
   const fieldName = (el) =>
     el.getAttribute("aria-label") ||
@@ -204,6 +208,46 @@ export const screenParts = () => {
   };
   /** 지켜보는 동안 비밀번호 칸이었던 적이 있는가. */
   const wasPassword = (el) => passwords().fields.has(el);
+  /**
+   * 화면에 글자로 보이는 인증번호다. 앱에 옮겨 적으라고 사이트가 띄운 코드와 문자로 받아 넣은 번호를 사용자에게 알려 주려고 읽는다(사용자 결정 2026-12-26).
+   * 비밀번호와 카드 번호, 본인 정보 칸은 빈 글자를 준다.
+   */
+  const shownCode = (el) => {
+    if (
+      dom.tag(el) !== "INPUT" ||
+      !["text", "tel", "number"].includes(el.type) ||
+      !visible(el) ||
+      wasPassword(el) ||
+      ["disc", "circle", "square"].includes(
+        getComputedStyle(el).webkitTextSecurity,
+      )
+    )
+      return "";
+    const value = el.value.trim();
+    const name = fieldName(el);
+    const hint = el.getAttribute("autocomplete") || "";
+    if (OTHER_LABEL.test(name) || /password|cc-/i.test(hint)) return "";
+    if (/one-time-code/i.test(hint) || CODE_LABEL.test(name))
+      return /^(?=.*\d)[0-9A-Za-z]{4,10}$/.test(value.replace(/[\s-]/g, ""))
+        ? value
+        : "";
+    // 이름표 없이 코드만 보이는 칸은 가까운 글을 본다. 칸이 여럿이면 어느 칸의 이름인지 알 수 없다
+    if (!/^\d{4,8}$/.test(value)) return "";
+    for (
+      let box = dom.parent(el), depth = 0;
+      box && depth < 5 && !dom.matches(box, "body, form, main");
+      box = dom.parent(box), depth++
+    ) {
+      const text = dom.text(box) || "";
+      const fields = Array.from(dom.all(box, "input")).filter(
+        (field) => field.type !== "hidden" && visible(field),
+      );
+      if (fields.length > 1 || text.length > 200 || OTHER_LABEL.test(text))
+        return "";
+      if (CODE_LABEL.test(text)) return value;
+    }
+    return "";
+  };
 
   // 누를 자리다. 여러 줄로 감긴 글은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄의 가운데를 본다
   const pointOf = (el) => {
@@ -466,6 +510,7 @@ export const screenParts = () => {
     identityFilled,
     watchPasswords,
     wasPassword,
+    shownCode,
     above,
     holds,
     near,
