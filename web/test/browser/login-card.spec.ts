@@ -716,7 +716,9 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
         await expect(screen).toHaveCount(1);
         await expect(screen).toHaveClass(/h-1[2-9]|h-\[/);
         await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
-        await expect.poll(() => closes.length).toBe(1);
+        // 서버가 닫고 이어 가기를 마칠 때까지 기다린다. 도는 요청을 남기고 끝나면 그 요청이 테스트를 실패시킨다
+        await expect(page.getByTestId("login-card")).toHaveCount(0);
+        expect(closes).toHaveLength(1);
       },
     },
   ];

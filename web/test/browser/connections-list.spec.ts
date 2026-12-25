@@ -70,10 +70,6 @@ const SAVED = {
 const BROWSER = {
   enabled: true,
   exists: true,
-  status: "STOPPED",
-  lastError: null,
-  startedAt: null,
-  lastActiveAt: null,
   idleTimeoutSeconds: 600,
   agentControl: { enabled: false, adminAllowed: true },
 };
@@ -420,7 +416,7 @@ test("브라우저 칸은 옛 주소와 알림에서도 찾아가고 확인한 �
     expect(deletes).toHaveLength(1);
   });
 
-  await test.step("브라우저 칸은 기능이 꺼졌으면 없고, 브라우저가 없거나 켜는 중이면 로그아웃을 누를 수 없으며, 읽기나 로그아웃에 실패하면 문장으로 알린다", async () => {
+  await test.step("브라우저 칸은 기능이 꺼졌으면 없고, 지울 브라우저가 없으면 로그아웃을 누를 수 없으며, 읽기나 로그아웃에 실패하면 문장으로 알린다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await fakeRoutes(page);
@@ -452,10 +448,6 @@ test("브라우저 칸은 옛 주소와 알림에서도 찾아가고 확인한 �
     await page.reload();
     await expect(logOut).toBeDisabled();
 
-    answer = { status: 200, json: { ...BROWSER, status: "STARTING" } };
-    await page.reload();
-    await expect(logOut).toBeDisabled();
-
     answer = { status: 500, json: { code: "INTERNAL", message: "x" } };
     await page.reload();
     await expect(section.getByRole("alert")).toContainText(
@@ -471,27 +463,6 @@ test("브라우저 칸은 옛 주소와 알림에서도 찾아가고 확인한 �
       .click();
     await expect(section.getByRole("alert")).toBeVisible();
     await expect(section.getByRole("alert")).not.toContainText("BROWSER_BUSY");
-  });
-
-  await test.step("브라우저 칸을 켜는 중에 열면 다 켜질 때까지 상태를 다시 읽어 로그아웃 단추가 풀린다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await fakeRoutes(page);
-    let answer: unknown = { ...BROWSER, status: "STARTING" };
-    let reads = 0;
-    await page.route("**/api/browser", (route) => {
-      reads += 1;
-      return route.fulfill({ json: answer });
-    });
-    const logOut = page
-      .getByTestId("browser-section")
-      .getByRole("button", { name: "모든 사이트에서 로그아웃" });
-
-    await page.goto("/connections");
-    await expect(logOut).toBeDisabled();
-    answer = BROWSER;
-    await expect(logOut).toBeEnabled();
-    expect(reads).toBeGreaterThanOrEqual(2);
   });
 });
 
