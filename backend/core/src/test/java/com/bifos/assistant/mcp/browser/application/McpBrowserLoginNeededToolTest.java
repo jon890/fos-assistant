@@ -202,7 +202,7 @@ class McpBrowserLoginNeededToolTest {
 
     @SafeVarargs
     private static ScreenRead codeScreen(String text, String tab, Map<String, Object>... rows) {
-        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "linkedin.com", "로그인", text, false, List.of(rows), false, "", "", false), null);
+        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "pc.linkedin.com", "로그인", text, false, List.of(rows), false, "", "", false), null);
     }
 
 
