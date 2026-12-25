@@ -25,7 +25,7 @@ public class McpAgentListTool {
     private final AgentCapabilitiesReader capabilities;
 
 
-    /** 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다(docs/features/agent/agent-team/README.md 「플러그인이 없어진 에이전트」). */
+    /** 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다(docs/features/agent/agent-team/flow.md 「플러그인이 없어진 에이전트」). */
     @McpTool(name = LIST, order = 30, lead = "List agents the user can delegate work to, with their connectors and skills.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller, AgentListArguments arguments) {
         List<Agent> listable = delegations.list(caller.user());
