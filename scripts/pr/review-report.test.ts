@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flowchart, inline, plain, steps } from "./review-markdown.ts";
+import {
+  flowchart,
+  inline,
+  labeled,
+  plain,
+  steps,
+} from "./review-markdown.ts";
 import { parseDiff } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
@@ -410,6 +416,30 @@ test("바뀐 것은 다섯 줄까지만 쓴다", () => {
     behavior: "바뀐다",
   }));
   assert.equal(review({ changes }).body.split("| 바뀐다 |").length, 6);
+});
+
+test("줄 머리의 백틱 세 개가 한 줄 코드면 닫는 줄을 붙이지 않는다", () => {
+  assert.equal(plain("```x``` 를 고친다"), "```x``` 를 고친다");
+});
+
+test("백틱 네 개 블록 안의 백틱 세 개는 블록을 닫거나 새로 열지 않는다", () => {
+  const block = "````md\n```\n````";
+  assert.equal(plain(block), block);
+  assert.equal(plain("````md\n```"), "````md\n```\n````");
+});
+
+test("닫지 않은 물결 블록은 물결로 닫는다", () => {
+  assert.equal(plain("~~~\n```"), "~~~\n```\n~~~");
+  assert.equal(plain("~~~\na\n~~~"), "~~~\na\n~~~");
+});
+
+test("이름표 바로 뒤에 코드 블록이 오면 줄을 바꿔 블록으로 읽히게 한다", () => {
+  assert.equal(labeled("**수정**:", "고친다"), "**수정**: 고친다");
+  assert.equal(labeled("**수정**:", "```x``` 로"), "**수정**: ```x``` 로");
+  const { comments } = review({
+    findings: [finding({ fix: "```ts\na\n```" })],
+  });
+  assert.match(comments[0].body, /\*\*수정\*\*:\n\n```ts\na\n```$/);
 });
 
 test("지운 파일의 위치는 그 커밋에 없으므로 링크하지 않는다", () => {

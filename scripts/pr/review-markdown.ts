@@ -13,9 +13,30 @@ export function plain(text: string): string {
     )
     .join("")
     .replaceAll("<!--", "&lt;!--");
-  // 닫지 않은 코드 블록은 댓글의 나머지를 모두 코드로 만든다.
-  const fences = safe.match(/^ {0,3}```/gm) ?? [];
-  return fences.length % 2 === 1 ? `${safe}\n\`\`\`` : safe;
+  return closed(safe);
+}
+
+/** 닫지 않은 코드 블록을 닫는다. 그대로 두면 댓글의 나머지가 모두 코드가 된다. */
+export function closed(text: string): string {
+  let open = "";
+  for (const line of text.split("\n")) {
+    if (open) {
+      // 같은 문자로 같거나 더 길게 쓴 줄만 닫는다.
+      const end = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1] ?? "";
+      if (end.startsWith(open)) open = "";
+    } else open = opening(line);
+  }
+  return open ? `${text}\n${open}` : text;
+}
+
+/** 이름표 뒤에 글을 붙인다. 코드 블록은 줄 머리에서만 열리므로 그때는 줄을 바꾼다. */
+export function labeled(label: string, text: string): string {
+  return `${label}${opening(text.split("\n")[0]) ? "\n\n" : " "}${text}`;
+}
+
+/** 코드 블록을 여는 표시. 백틱 블록은 뒤의 설명에 백틱이 없어야 한다. 있으면 줄 안의 코드다. */
+function opening(line: string): string {
+  return /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] ?? "";
 }
 
 /** 한 줄로 쓰는 글. 표의 칸과 `<summary>`, 링크 글, 목록에 함께 쓴다. 서식 가운데 백틱 코드만 살린다. */
