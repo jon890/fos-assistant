@@ -37,7 +37,7 @@ class BriefingWebInputTest {
     @Test
     @DisplayName("읽을 웹 서비스가 있으면 일반 도구 사용 안내와 서비스 읽기 경계, web 속성, 로그인 알림 줄을 함께 준다")
     void addsWebRulesWhenWebExists() {
-        String rules = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
+        String rules = BriefingInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
             .withWeb(List.of(CALENDAR), List.of(), null));
 
         assertThat(rules).doesNotContain("브라우저 조작 도구는 이 실행에서 거절되니")
@@ -56,7 +56,7 @@ class BriefingWebInputTest {
 
         for (BriefingContext context : List.of(none, off)) {
             assertThat(BriefingInput.sections(context, LocalDate.of(2026, 11, 2), SEOUL, "Asia/Seoul")).doesNotContain("웹 서비스");
-            assertThat(ProactiveCheckInstructions.briefing(context))
+            assertThat(BriefingInstructions.briefing(context))
                 .contains("필요하면 웹 검색, 셸, 파일, 코드 실행, 브라우저 읽기와 그림 만들기를 쓴다.").doesNotContain("웹 서비스");
         }
         assertThat(off.allWeb()).containsExactly(CALENDAR);
