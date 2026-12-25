@@ -61,7 +61,8 @@ public class PersonAccessService {
                         .max(Instant::compareTo)
                         .orElse(null);
                 boolean evaluation = matchingUsers != null && matchingUsers.stream().anyMatch(AppUser::evaluation);
-                return new PersonAccess(PersonSnapshot.of(person), matchingUsers != null, lastConversationAt, evaluation);
+                return new PersonAccess(PersonSnapshot.of(person), matchingUsers != null, lastConversationAt, evaluation,
+                    matchingUsers == null ? List.of() : matchingUsers.stream().map(AppUser::id).toList());
             })
             .toList();
     }
@@ -94,7 +95,19 @@ public class PersonAccessService {
             : activity.lastMessageAt(joined.stream().map(AppUser::id).toList()).values().stream()
                 .max(Instant::compareTo)
                 .orElse(null);
-        return new PersonAccess(PersonSnapshot.of(saved), !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation));
+        return new PersonAccess(PersonSnapshot.of(saved), !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation),
+            joined.stream().map(AppUser::id).toList());
+    }
+
+
+    /**
+     * 허용 목록의 사람 하나다.
+     *
+     * @throws ApiException 그 사람이 없으면 PERSON_NOT_FOUND
+     */
+    @Transactional(readOnly = true)
+    public PersonAccess get(Long id) {
+        return accessOf(people.findById(id).orElseThrow(() -> new ApiException(ErrorCode.PERSON_NOT_FOUND, "no such person")));
     }
 
 
@@ -146,6 +159,7 @@ public class PersonAccessService {
             : activity.lastMessageAt(joined.stream().map(AppUser::id).toList()).values().stream()
                 .max(Instant::compareTo)
                 .orElse(null);
-        return new PersonAccess(PersonSnapshot.of(saved), !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation));
+        return new PersonAccess(PersonSnapshot.of(saved), !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation),
+            joined.stream().map(AppUser::id).toList());
     }
 }

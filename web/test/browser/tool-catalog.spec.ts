@@ -73,15 +73,15 @@ test("관리자가 활성 도구를 숨겨도 켜짐은 보존하고 관리자 �
     );
     expect(
       (
-        await page.request.put("/api/agents/browser/tools", {
-          data: { enabled: ["spotify"] },
+        await page.request.put("/api/agents/browser/tools/spotify/enabled", {
+          data: { enabled: true },
         })
       ).status(),
     ).toBe(403);
     expect(
       (
-        await page.request.put("/api/agents/browser/tools", {
-          data: { enabled: ["web"] },
+        await page.request.put("/api/agents/browser/tools/web/enabled", {
+          data: { enabled: true },
         })
       ).ok(),
     ).toBeTruthy();

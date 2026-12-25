@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -114,10 +115,13 @@ class MemoryEncryptionTest {
     PlatformTransactionManager transactionManager;
 
 
+    /** 끝난 뒤에도 비운다. 남긴 그룹 기억은 같은 그룹의 다른 검사가 읽는다. */
     @BeforeEach
+    @AfterEach
     void clean() {
         revisionRepository.deleteAll();
         repository.deleteAll();
+        jdbc.update("DELETE FROM user_data_key WHERE user_id = 4242");
     }
 
 

@@ -117,7 +117,7 @@ flowchart LR
 - 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
 - 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser-image/entrypoint.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
 - 컨테이너 밖에서는 Chromium 에 직접 연결할 수 없다. 이미지의 상태 검사는 컨테이너 안에서 브라우저 서비스의 `GET /health` 를 부른다.
-- Xvfb 나 Chromium 이 끝나면 모두 끈다. 끌 때는 Chromium 을 먼저 끄고 기다려 프로필을 정상 종료로 남긴 뒤 서비스와 나머지를 끈다.
+- Xvfb 나 Chromium 이 끝나면 모두 끈다. 끌 때는 Chromium 에 CDP `Browser.close` 로 닫기를 요청하고, 프로필을 저장하고 끝난 뒤 서비스와 나머지를 끈다. 연결하지 못하거나 5초 안에 답이 없으면 SIGTERM 을 보내고, 요청부터 8초가 지나도 끝나지 않으면 강제로 끝낸다.
 - 브라우저 서비스는 따로 관리한다. 서비스가 끝나거나 살아 있음 확인에 답하지 않으면 서비스만 다시 띄우고, 10분 안에 3번 죽으면 종료 코드 76 으로 컨테이너를 끝낸다. 서비스의 계약과 기록은 [브라우저 서비스 흐름](../browser-service/flow.md) 이 갖는다.
 - 시작 스크립트는 Chromium 을 띄우기 전에 프로필 폴더의 `.fos-service/key` 를 링크를 따라가지 않고 읽어 지우고, 서비스에 파이프로만 넘긴다. 파일이 없으면 서비스는 모든 동작을 거절할 뿐 다른 자식은 그대로 돈다.
 - 서비스는 같은 프로필 폴더 안의 `.fos-service/log/` 에 동작 기록을 날짜별로 남긴다. "내 브라우저" 를 지우면 프로필 폴더와 함께 지워진다.
@@ -281,7 +281,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 "직접 할게요" 는 `POST /api/v1/browser/takeover`(본문 `{conversationId?}`, 204), "돌려주기" 는 `POST /api/v1/browser/give-back`(본문 `{handoffId?}`, 204)이다. 둘 다 이미 그 상태면 그대로 204 다.
 `GET /api/v1/browser` 의 `owner` 는 지금 주인과 얇은 줄에 보일 일이다. 모양은 아래 `owner` 사건과 같다.
 
-웹에서 브라우저 상태를 바꾸는 라우트(`/api/browser` 아래의 만들기, 지우기, 켜기, 끄기, 화면 열기, 입력, 직접 할게요, 돌려주기와 관리자의 끄기, 지우기)는 Control Plane 을 부르기 전에 출처를 본다.
+웹에서 브라우저 상태를 바꾸는 라우트(`/api/browser` 아래의 지우기, 화면 열기, 입력, 직접 할게요, 돌려주기와 관리자의 끄기, 지우기)는 Control Plane 을 부르기 전에 출처를 본다.
 세션 쿠키의 SameSite 기본값에만 기대지 않으려는 것이고, 판정은 `web/src/lib/same-origin.ts` 가 갖는다.
 `Origin` 이 있으면 그 host 가 `x-forwarded-host` 의 첫 값이나 `Host` 중 하나와 같아야 하고(Next.js 의 Server Action 과 같은 비교), 다르면 403 `FORBIDDEN` 이다.
 `Origin` 이 없으면 Next.js 의 Server Action 처럼 넘기되, `Sec-Fetch-Site` 가 `cross-site` 나 `same-site` 면 막는다.
@@ -292,7 +292,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 바뀔 예정: 사람이 대화의 로그인 카드로 로그인하면 묻지 않고 저장하고, 끊긴 로그인은 저장한 값으로 Control Plane 이 다시 한다. 「내 브라우저」 를 지워도 저장한 로그인은 남는다(보관과 목록은 [로그인 정보 보관과 대화 안 로그인](../in-chat-login/README.md) 이 구현했다). Control Plane 은 값을 자기가 새로 연 로그인 탭에만 넣고, 넣는 동안 중계는 그 브라우저의 연결을 닫고 새 요청을 기다리게 한다([로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) REQ3, REQ4, REQ11, REQ13, DECISION10, DECISION34, DECISION38, 사용자 2026-11-30. 구조는 [설계](../in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」). 아직 구현하지 않았다.
 
 끌 때 컨테이너를 지우므로 로그인은 프로필 디렉터리에 남은 것만 다음 기동으로 이어진다.
-프로필을 만들거나 켤 때 `Default/Preferences` 가 없으면 「이전 세션 이어서 열기」 설정을 주인만 읽는 권한으로 써 둔다. 정상 종료한 뒤 다음 기동에서 세션 쿠키도 돌아오게 하려는 것이다. 끄기는 SIGTERM 뒤 기다리므로 정상 종료다.
+프로필을 만들거나 켤 때 `Default/Preferences` 가 없으면 「이전 세션 이어서 열기」 설정을 주인만 읽는 권한으로 써 둔다. 정상 종료한 뒤 다음 기동에서 세션 쿠키도 돌아오게 하려는 것이다. Chromium 은 쿠키를 약 30초마다 저장하고, SIGTERM 으로 끄면 그 사이에 받은 쿠키를 버린다. 그래서 시작 스크립트가 닫기를 요청해, 끄기 직전에 한 로그인도 저장한 뒤 끝나게 한다.
 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않고, 그 자리의 링크도 따라가지 않는다.
 
 프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
@@ -300,13 +300,16 @@ Chrome 의 비밀번호 관리자를 끄는 정책은 이미지에 넣은 관리
 
 QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그인의 유지는 이 설정에 기댄다.
 운영에서 QR 로그인, 끄기, 켜기를 한 번 왕복해 로그인이 남는지 확인한다. 남지 않으면 아이디와 비밀번호, 「로그인 상태 유지」 로 안내를 바꾼다.
-같은 실측(이미지가 headless 이던 때)에서 QR 로그인 주소로 바로 가면 막히고 일반 로그인 화면에서 QR 로 바꾸면 통과했다. 그래서 화면의 시작 주소는 호출자가 고른다.
+같은 실측(이미지가 headless 이던 때)에서 QR 로그인 주소로 바로 가면 막히고 일반 로그인 화면에서 QR 로 바꾸면 통과했다.
 
 ### 로그인 화면
 
-`GET /api/v1/browser/screen` 의 `url` 은 `http`, `https` 만 받는다. 켜기 실패, 기능 꺼짐, 틀린 주소는 SSE 를 열기 전에 JSON 오류다. 탭에 붙지 못하면 `BROWSER_START_FAILED` 다.
+넘기기 카드와 로그인 카드에서 연 화면은 카드 번호 `handoffId` 를 `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 에 함께 보낸다. 서버는 `BrowserScreenCards` 로 그 카드를 띄운 일의 브라우저를 찾는다. 남의 카드이거나 닫힌 카드이면 `BROWSER_SCREEN_CLOSED` 이고 브라우저를 켜지 않는다. 입력은 같은 카드로 연 화면에만 들어간다. 답 안의 브라우저 카드를 크게 볼 때는 넘기기 카드가 없어 번호를 보내지 않는다.
+지금은 사용자마다 브라우저가 하나라 어느 카드든 같은 브라우저를 연다.
+
+켜기 실패와 기능 꺼짐은 SSE 를 열기 전에 JSON 오류다. 탭에 붙지 못하면 `BROWSER_START_FAILED` 다.
 `UserBrowserDtos` 가 입력의 칸과 범위, 크기 상한을 확인한다. `BrowserScreenSession` 은 탭과 주인을 확인하고, 서비스가 보낸 사건을 웹에 전달한다. 웹이 보낸 글자와 좌표는 봉인한 연결을 거쳐 서비스 안에서 CDP 명령으로 바꾼다. 입력으로 명령이나 식을 정할 수 없다.
-입력 본문과 시작 주소, 확인 창 글을 로그와 오류 응답에 남기지 않는다. [브라우저 서비스 설계의 원격 화면](../browser-service/design.md#5단계-원격-화면)이 연결과 메시지 검증, 확인 창의 수명을 설명한다.
+입력 본문과 확인 창 글을 로그와 오류 응답에 남기지 않는다. [브라우저 서비스 설계의 원격 화면](../browser-service/design.md#5단계-원격-화면)이 연결과 메시지 검증, 확인 창의 수명을 설명한다.
 
 | 경우 | 결과 |
 | --- | --- |

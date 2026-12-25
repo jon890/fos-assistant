@@ -8,4 +8,6 @@ export const limits = {
   MAX_REF: 9999,
   MAX_OPTIONS: 100,
   MAX_ALL_OPTIONS: 400,
+  // 끼워진 화면에서 더하는 요소의 수다. 최상위 요소의 상한과 따로 센다
+  MAX_FRAME_ELEMENTS: 50,
 } as const;

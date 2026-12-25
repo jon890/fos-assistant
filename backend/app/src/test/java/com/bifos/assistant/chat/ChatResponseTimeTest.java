@@ -229,7 +229,7 @@ class ChatResponseTimeTest {
         clock.set(T0.plusSeconds(100));
         PendingQueueFixtures.queue(pendingRows, conversationId, "줄에 든 글", false, T0.plusSeconds(70));
         pendingRows.change(conversationId,
-            queue -> queue.prependCarried(List.of(new PendingMessages.Carried(carried, "돌아온 글")), T0.plusSeconds(95)));
+            queue -> queue.prependCarried(List.of(new PendingMessages.Carried(carried, "돌아온 글", false)), T0.plusSeconds(95)));
         wire("""
                 data: {"event":"message.delta","delta":"합친 답"}
 

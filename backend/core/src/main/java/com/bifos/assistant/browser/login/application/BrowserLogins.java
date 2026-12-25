@@ -331,7 +331,7 @@ public class BrowserLogins {
         boolean ended = entry.finished || state.step() == LoginStep.DONE && !state.asksAgain();
         // 잠금 없이도 읽으므로 한 번만 읽는다
         String reason = entry.refusedReason;
-        return ended || reason == null ? state : state.withRefusedReason(reason);
+        return ended || reason == null ? state : state.withRefusedReason(reason, entry.refusedSite);
     }
 
 
@@ -450,8 +450,10 @@ public class BrowserLogins {
      * 값을 확인했다고 접지 않는다. 요청의 값은 {@link #submit} 이 지운다.
      */
     LoginCardState refuse(LoginEntry entry, BrowserKey browserKey) {
-        log.info("login card submit refused reason={} site={}", LoginCardState.RefusedReason.SITE_CHANGED, LoginCards.shownSite(entry));
-        entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+        // 탭이 스스로 옮겨 가 있으면 기록의 사이트는 원래 사이트 그대로라, 옮겨 간 곳은 따로 기억한 값이다
+        String movedTo = entry.reenter || entry.strayedSite == null ? LoginCards.shownSite(entry) : entry.strayedSite;
+        log.info("login card submit refused reason={} site={}", LoginCardState.RefusedReason.SITE_CHANGED, movedTo);
+        entry.refuse(movedTo);
         return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, browserKey);
     }
 
@@ -532,10 +534,10 @@ public class BrowserLogins {
         String filledHost = entry.working().loginHost();
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(browserKey, entry.working(), entry.progress, values, filledSite));
         entry.shown = null;
-        if (entry.submitting && !filled.submitted() && filled.form() != null
-            && LoginCards.movedTo(filled.form().host(), filledSite).isPresent()) {
+        Optional<String> moved = filled.form() == null ? Optional.empty() : LoginCards.movedTo(filled.form().host(), filledSite);
+        if (entry.submitting && !filled.submitted() && moved.isPresent()) {
             // 로그인 탭이 스스로 다른 등록 도메인으로 옮겨 가 넣기 경계가 거절했다. 첫 제출이 쥔 값도 새 사이트의 것이 아니다
-            entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+            entry.refuse(moved.get());
             entry.dropHeld();
         }
         Judged judged = steps.afterFill(entry, filled);
@@ -826,6 +828,7 @@ public class BrowserLogins {
                 return LoginCards.state(entry, null);
             }
             entry.notDone = false;
+            entry.handedBack++;
             // 사람이 화면을 돌려줬다. 그 전에 낸 값을 넣지 않은 까닭은 그만 보인다
             entry.refusedReason = null;
             if (entry.reenter && entry.captured.get() == null) {

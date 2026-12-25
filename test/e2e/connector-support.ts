@@ -12,7 +12,9 @@ import {
   fail,
   restorePrimaries,
   seedConversation,
+  usePrimaryTemporarily,
   type Context,
+  type Response,
 } from "./harness.ts";
 import {
   CONNECTOR_TOOL_PROBE,
@@ -34,7 +36,7 @@ export type ConnectionView = {
   checkedAt: string | null;
   bindings: BoundAgentView[];
   undeclaredTools: number;
-  /** 등록과 확인 응답에만 있다. 연결을 마친 뒤 전문 에이전트를 저절로 붙인 결과다. */
+  /** 등록과 확인 응답에만 있다. 연결을 마친 뒤 저절로 붙인 결과다. 독립 기능이 아니면 기본 비서에 붙인다. */
   autoSpecialist?: {
     status: string;
     agentCode: string | null;
@@ -76,8 +78,7 @@ export function useConnectorPolicy(context: Context): void {
 /**
  * 연결을 등록한다. 확인 도구를 통과하면 바로 `READY` 다.
  *
- * <p>등록을 마치면 Control Plane 이 「<서비스> 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connectors/connector/flow.md 의 「연결 뒤 전문 에이전트에
- * 붙이기」). 붙은 곳 없는 연결에서 시작하는 시나리오의 준비를 그대로 두려고 그 에이전트를 지운 뒤의 연결 상태를 돌려준다.
+ * <p>독립 기능이 아닌 플러그인은 등록을 마치면 Control Plane 이 부른 사람의 기본 비서에 붙인다. 기본 비서가 없으면 붙은 곳 없이 남는다.
  */
 export async function connect(
   context: Context,
@@ -100,27 +101,43 @@ export async function connect(
     connected.status === "READY",
     `${connectorId} 연결이 READY 가 아니다: ${JSON.stringify(connected)}`,
   );
-  const made = connected.autoSpecialist;
-  if (made?.status !== "ATTACHED" || !made.agentCode) return connected;
-  await dropAutoSpecialist(context, token, made.agentCode);
-  return expectStatus(
+  return connected;
+}
+
+/**
+ * 붙은 곳 없는 `READY` 연결을 만든다. 비공개 에이전트를 잠시 기본 비서로 두고 등록한 뒤 그 에이전트를 지운다.
+ *
+ * <p>화면에서는 기본 비서의 연결을 뗄 수 없어 이 길로만 만들 수 있다.
+ */
+export async function connectUnbound(
+  context: Context,
+  token: string,
+  connectorId: string = DEMO_CONNECTOR.id,
+): Promise<ConnectionView> {
+  const agent = await createPrivateAgent(context, token, "잠깐 비서");
+  await usePrimaryTemporarily(context, token, agent.code);
+  const connected = await connect(context, token, connectorId);
+  expect(
+    connected.bindings.map((binding) => binding.agentCode).join() ===
+      agent.code,
+    `등록한 연결이 잠시 둔 기본 비서에만 붙지 않았다: ${JSON.stringify(connected)}`,
+  );
+  await restorePrimaries(context);
+  expectStatus(
+    await call(context, `/agents/${agent.code}`, { method: "DELETE", token }),
+    204,
+    "잠시 둔 기본 비서 지우기",
+  );
+  const unbound = expectStatus(
     await call(context, connectionPath(connectorId), { token }),
     200,
     `${connectorId} 연결 상태`,
   ).json<ConnectionView>();
-}
-
-/** 연결을 마칠 때 저절로 만든 전문 에이전트를 지운다. 그 바인딩과 profile 이 함께 거둬진다. */
-export async function dropAutoSpecialist(
-  context: Context,
-  token: string,
-  agentCode: string,
-): Promise<void> {
-  expectStatus(
-    await call(context, `/agents/${agentCode}`, { method: "DELETE", token }),
-    204,
-    `저절로 만든 전문 에이전트 ${agentCode} 지우기`,
+  expect(
+    unbound.status === "READY" && unbound.bindings.length === 0,
+    `붙은 에이전트를 지운 연결이 붙은 곳 없는 READY 가 아니다: ${JSON.stringify(unbound)}`,
   );
+  return unbound;
 }
 
 /** 비공개 에이전트를 만들고 그 profile 이름을 관리 목록에서 읽는다. */
@@ -173,6 +190,25 @@ export async function bind(
   ).json<AgentConnectionView>();
 }
 
+/**
+ * 내 에이전트에서 연결을 떼는 요청을 보내고 응답을 그대로 돌려준다.
+ *
+ * <p>기본 비서의 연결은 떼지 못한다. 앞선 대화가 이 에이전트를 잠시 기본 비서로 두었을 수 있어 먼저 되돌린다.
+ * 되돌리면 그 에이전트와의 대화가 접히므로, 뗀 뒤에 대화를 이어 쓰는 시나리오는 쓰지 않는다.
+ */
+export async function unbind(
+  context: Context,
+  token: string,
+  agentCode: string,
+  connectorId: string,
+): Promise<Response> {
+  await restorePrimaries(context);
+  return call(context, `/agents/${agentCode}/connections/${connectorId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
 /** 붙이고 Control Plane 이 스스로 확인해 `READY` 가 될 때까지 기다린다. 관리자 반영 완료는 누르지 않는다. */
 export async function attach(
   context: Context,
@@ -184,28 +220,6 @@ export async function attach(
   expect(
     bound.bound && bound.status === "PENDING" && !bound.restartRequired,
     `붙인 바인딩이 재시작이 필요 없는 PENDING 이 아니다: ${JSON.stringify(bound)}`,
-  );
-  await awaitReady(context, token, agentCode, connectorId);
-}
-
-/**
- * 기본 비서에 연결을 붙이고 `READY` 를 기다린다. 화면의 붙이기는 기본 비서를 거절하므로(스펙 assistant-hub REQ9) 배포 전부터 비서에 붙은
- * 연결을 흉내 내려고 test-support 경로로 붙인다.
- */
-export async function attachToPrimary(
-  context: Context,
-  token: string,
-  agentCode: string,
-  connectorId: string,
-): Promise<void> {
-  expectStatus(
-    await call(
-      context,
-      `/test-support/primary-agent/legacy-connections/${agentCode}/${connectorId}`,
-      { method: "PUT", token },
-    ),
-    200,
-    `기본 비서 ${agentCode} 에 ${connectorId} 붙이기`,
   );
   await awaitReady(context, token, agentCode, connectorId);
 }
