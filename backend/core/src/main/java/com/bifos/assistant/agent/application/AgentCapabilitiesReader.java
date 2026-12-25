@@ -5,10 +5,12 @@ import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +38,7 @@ public class AgentCapabilitiesReader {
         }
         List<Long> ids = agents.stream().map(Agent::id).toList();
         Map<Long, List<String>> connectors = connectorNames.readyConnectorNames(ids);
+        Map<Long, List<String>> detached = connectorNames.detachedConnectorNames(privateOwners(agents));
         Set<Long> removed = connectorNames.onlyRemovedConnectors(ids);
         Map<Long, AgentCapabilities> result = new HashMap<>();
         for (Agent agent : agents) {
@@ -44,8 +47,16 @@ public class AgentCapabilitiesReader {
                 && skills.isEmpty()
                 && !reservedProfiles.reservedByPerson(agent.hermesProfile());
             result.put(agent.id(), new AgentCapabilities(
-                connectors.getOrDefault(agent.id(), List.of()), skills, connectorRemoved));
+                connectors.getOrDefault(agent.id(), List.of()), skills, connectorRemoved, detached.getOrDefault(agent.id(), List.of())));
         }
         return result;
+    }
+
+
+    /** 뗀 뒤 그룹에 공개한 에이전트는 다시 붙일 수 없고 주인의 서비스 이름이 다른 사람에게 보이므로 뺀다. */
+    private static Map<Long, Long> privateOwners(List<Agent> agents) {
+        return agents.stream()
+            .filter(agent -> agent.visibility() == AgentVisibility.PRIVATE && agent.ownerUserId() != null)
+            .collect(Collectors.toMap(Agent::id, Agent::ownerUserId));
     }
 }

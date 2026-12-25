@@ -7,8 +7,8 @@ import java.util.List;
  * 살펴보기 답 끝의 {@code <fos-check-result>} 블록을 읽은 결과다. 칸의 뜻과 상한은 {@code docs/features/proactive/proactive/flow.md} 의
  * 「결과 계약」 이 갖는다.
  *
- * <p>모델이 쓴 글이라 신뢰하지 않는다. 시각과 신선도는 글 그대로 두고 {@code FindingJudgement} 가 판정에서 읽는다.
- * 읽지 못한 값 때문에 블록 전체가 실패하지 않게 하기 위해서다.
+ * <p>모델이 쓴 글이라 신뢰하지 않는다. 시각은 글 그대로 두고 그릴 때 읽는다. 읽지 못한 값 때문에 블록 전체가 실패하지 않게 하기
+ * 위해서다.
  *
  * @param outcome {@link CheckOutcome#FINDINGS} 나 {@link CheckOutcome#NOTHING_NEW} 만 온다
  * @param problemCandidates 버전 3의 문제 후보다. 버전 1과 2는 비어 있다
@@ -51,7 +51,7 @@ public record CheckResultBlock(
     }
 
 
-    /** 발견 하나다. */
+    /** 모델이 새로 알리기로 고른 발견 하나다. */
     public record Finding(
         String area,
         String topicKey,
@@ -59,7 +59,6 @@ public record CheckResultBlock(
         String sourceUrl,
         String checkedAt,
         String publishedAt,
-        String freshness,
         String whyItMatters,
         List<String> facts,
         List<String> inferences,
@@ -74,6 +73,8 @@ public record CheckResultBlock(
 
     /**
      * 버전 3의 문제 후보 하나다. 칸의 뜻은 {@code docs/features/proactive/proactive/flow.md} 의 「문제 후보」 가 갖는다.
+     *
+     * <p>목표, 근거, 달라진 점은 모델이 판단을 적는 칸이다. 서버는 그 값으로 후보를 버리지 않는다.
      *
      * @param evidence 근거가 된 같은 블록 발견의 주제 키다
      */
