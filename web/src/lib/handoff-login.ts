@@ -29,7 +29,7 @@ export type LoginNotice =
 
 /**
  * 카드에 덧붙이는 안내다. `checking` 은 원격 화면의 「다 했어요」 를 서버가 아직 확인하는 중, `not_done` 은 그 확인이 뒤늦게 끝났는데 로그인이 안 됨,
- * `not_accepted` 는 사이트가 까닭 없이 로그인을 받지 않음이다.
+ * `not_accepted` 는 사이트가 까닭 없이 로그인을 받지 않음, `no_response` 는 「다시 해 보기」 에 사이트가 응답하지 않아 값을 넣지 않음이다.
  */
 export type LoginHint = (typeof HINTS)[number];
 
@@ -175,7 +175,7 @@ const WORKING_KINDS = [
   "account",
   "request",
 ] as const;
-const HINTS = ["checking", "not_done", "not_accepted"] as const;
+const HINTS = ["checking", "not_done", "not_accepted", "no_response"] as const;
 /**
  * 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. 간편 로그인은 누르기 전에 계정 사이트를 모르므로 고른 제공자
  * 이름(`providerName`)을 따로 받는다.
@@ -607,6 +607,8 @@ export function loginCardText(state: LoginCardState): string | null {
   if (state.step === "NOT_LOGIN" && !state.siteMessage)
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "WORKING") return workingLineText(state);
+  if (state.step === "REJECTED" && state.hint === "no_response")
+    return `${state.siteName || "사이트"} 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.`;
   if (state.step === "REJECTED")
     return rejectedText(state.siteName, state.siteMessage);
   return null;

@@ -374,7 +374,7 @@ test("접힌 줄(WORKING), 사이트 거부(REJECTED)와 새 칸을 받고, 옛 
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
 });
 
-test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을 보인다", () => {
+test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을, 응답 없는 사이트의 카드는 다시 해 보라는 문장을 보인다", () => {
   assert.equal(
     loginCardText({ ...STATE, step: "WORKING", working: "credentials" }),
     "네이버 로그인 정보를 확인했어요. 로그인해 볼게요.",
@@ -390,6 +390,10 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED" }),
     "네이버 사이트가 로그인을 받지 않았어요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", hint: "no_response" }),
+    "네이버 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "HUMAN", siteMessage: "승인해 주세요" }),
