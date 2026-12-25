@@ -257,7 +257,8 @@ public class McpBrowserActPlan {
 
     /** 조작이 만난 확인 창의 결과다. 시작했으면 끝낸 단계 수를 함께 담는다. */
     private Map<String, Object> dialogOpen(PageActResult result, boolean purchase) {
-        boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED;
+        boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED
+            && result.status() != PageActStatus.PAGE_WAITING;
         return dialogOpen(result.dialogs(), acted, purchase, acted ? result.done() : null);
     }
 
@@ -571,6 +572,9 @@ public class McpBrowserActPlan {
         if (result.stoppedByDialog()) {
             return dialogOpen(result, false);
         }
+        if (result.status() == PageActStatus.PAGE_WAITING) {
+            return readFailure(PageReadStatus.PAGE_WAITING, result.toldDialogs());
+        }
         if (result.status() == PageActStatus.PAGE_CHANGED) {
             return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
         }
@@ -604,6 +608,7 @@ public class McpBrowserActPlan {
                 case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
+                case "page_waiting" -> BrowserToolText.PAGE_WAITING_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
                 case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
