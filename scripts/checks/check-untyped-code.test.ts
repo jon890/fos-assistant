@@ -111,6 +111,8 @@ test("status 칸에 글자를 직접 넣은 곳만 센다", () => {
     'Map.of("saved", call(a, b), "status", "done");',
     'body.put("status", late ? "TIMED_OUT" : line.name());',
     'Map.entry("status", "ok");',
+    'Map.<String, Object>of("status", "ok");',
+    'Map.<String, List<Object>>of("saved", 1, "status", "ok");',
   ];
   for (const source of literal)
     assert.deepEqual(countUntyped(source), { literalStatus: 1 }, source);

@@ -158,11 +158,18 @@ function isKey(tokens: Token[], at: number): boolean {
   const name = tokens[open - 1]?.text;
   if (name === "put" || name === "putIfAbsent" || name === "entry")
     return commas === 0;
-  return (
-    name === "of" &&
-    startsAt(tokens, open - 3, ["Map", "."]) &&
-    commas % 2 === 0
-  );
+  if (name !== "of" || commas % 2 !== 0) return false;
+  // `Map.<String, Object>of(` 처럼 적은 타입 인자를 지나 `Map.` 을 찾는다.
+  let dot = open - 2;
+  if (tokens[dot]?.text === ">") {
+    let nested = 0;
+    do {
+      if (tokens[dot].text === ">") nested += 1;
+      else if (tokens[dot].text === "<") nested -= 1;
+      dot -= 1;
+    } while (nested > 0 && dot >= 0);
+  }
+  return startsAt(tokens, dot - 1, ["Map", "."]);
 }
 
 /** 쉼표 뒤의 값이 글자인지 본다. `조건 ? "a" : "b"` 처럼 갈라진 값도 글자로 본다. */
