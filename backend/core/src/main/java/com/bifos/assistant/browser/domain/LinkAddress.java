@@ -39,17 +39,20 @@ public final class LinkAddress {
     private static final String WORDS = "(?:[+-]?[a-z]++(?:[_.,:+ -][a-z]++)*+|\\d{1,2})";
     /** 정렬이나 조건이 아니라 목록이나 상세 화면을 가리키는 값이다. */
     private static final String SCREEN_VALUE = "list|detail|view";
-    /** 이름이 주문과 같은 낱말인 정렬 값이다. {@code order=주문번호} 도 있어 값이 정렬에 쓰는 낱말이나 짧은 번호일 때만 정렬로 보고, 주문 화면의 이름({@code order=list})은 뺀다. */
-    private static final Pattern ORDERING = Pattern.compile("(?i)(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?=(?!(?:" + SCREEN_VALUE + ")$)" + WORDS);
-    /** 받는 방법으로 목록을 좁히는 값({@code deliveryType=dawn})이다. 배송 번호와 배송 조회 화면의 이름은 여기 들지 않는다. */
-    private static final Pattern DELIVERY_FILTER = Pattern.compile("(?i)delivery(?:[_-]?(?:type|fee|method|option|day))?="
-        + "(?!(?:" + SCREEN_VALUE + "|status|complete)$)" + WORDS);
+    /** 이름이 주문과 같은 낱말인 정렬 값이다. {@code order=주문번호} 도 있어 값이 정렬에 쓰는 낱말이나 짧은 번호일 때만 정렬로 보고, 주문 화면의 이름({@code order=list})은 뺀다. 정렬만 뜻하는 이름의 {@code view}({@code orderBy=view})는 조회순이다. */
+    private static final Pattern ORDERING = Pattern.compile("(?i)(?:(?:order[_-]?by|sort[_-]?order|ordering)=view"
+        + "|(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?=(?!(?:" + SCREEN_VALUE + ")$)" + WORDS + ")");
+    /** 상품의 배송 조건을 적은 낱말이다. 켜고 끄는 꼬리까지 본다. {@code todayDeliveryNo} 는 배송 번호다. */
+    private static final String DELIVERY_TERM = "(?:free|fast|today|tomorrow|dawn|rocket|overseas|same[_-]?day)[_-]?delivery(?:[_-]?(?:yn|only|flag))?";
+    /** 배송으로 목록을 좁히는 값({@code deliveryType=dawn}, {@code freeDelivery=Y})이다. 배송 번호와 배송 조회 화면의 이름은 여기 들지 않는다. 고르지 않아 빈 배송 조건은 화면을 가리키지 않는다. */
+    private static final Pattern DELIVERY_FILTER = Pattern.compile("(?i)(?:" + DELIVERY_TERM + "=|(?:delivery(?:[_-]?(?:type|fee|method|option|day))?|" + DELIVERY_TERM + ")="
+        + "(?!(?:" + SCREEN_VALUE + "|status|complete)$)" + WORDS + ")");
+    /** 질의의 값 하나가 배송 조건인 것({@code filter=free_delivery})이다. */
+    private static final Pattern DELIVERY_VALUE = Pattern.compile("(?i)(?<![^=,|])" + DELIVERY_TERM + "(?![^=,|])");
     /** 이름만으로 차례를 뜻하는 정렬이다. 값이 {@code order_count}(주문 많은 순)여도 화면의 종류가 아니다. 주문일순은 주문 내역의 차례라 뺀다. */
     private static final Pattern SORTING = Pattern.compile("(?i)sort(?:[_-]?(?:by|type|key|field|option|method))?=(?![+-]?order[_-]?(?:date|history))" + WORDS);
     /** 들어온 길을 적은 값이다. {@code channel=user} 의 사용자는 계정 화면이 아니다. */
     private static final Pattern AUDIENCE = Pattern.compile("(?i)(?:channel|audience|source|medium|ref|referrer)=(?:user|member|customer)s?");
-    /** 상품의 배송 조건을 적은 낱말이다. 질의의 이름이나 값 하나가 켜고 끄는 꼬리까지 그 낱말일 때만 본다. {@code todayDeliveryNo} 는 배송 번호다. */
-    private static final Pattern DELIVERY_TERM = Pattern.compile("(?i)(?<![^=,|])(?:free|fast|today|tomorrow|dawn|rocket|overseas|same[_-]?day)[_-]?delivery(?:[_-]?(?:yn|only|flag))?(?![^=,|])");
     private static final Pattern SEARCH_NAME = Pattern.compile("q|query|kwd|keyword|search|searchword|searchkeyword|searchquery");
     private static final Pattern PAGE_NAME = Pattern.compile("p|pg|page|pageno|pagenum|pagenumber|pageindex");
     /** 지워도 같은 화면을 여는 질의 이름이다. 광고 추적과 세션 번호다. */
@@ -98,10 +101,11 @@ public final class LinkAddress {
         try {
             LinkPath path = LinkPath.of(List.of(decode(rawPath.replace("+", "%2B")).split("/")), personalPage);
             Query kept = Query.of(query, personalPage);
-            // 경로 조각 뒤와 # 뒤의 값은 주소에서 떼므로, 화면을 정하는 값이면 다른 화면이 된다
+            // 경로 조각 뒤와 # 뒤의 값은 주소에서 떼므로, 화면을 정하는 값이면 다른 화면이 된다. 정렬은 질의에서 지운 값처럼 본다
             Query cut = Query.of(cutValues(fullPath, fragment), personalPage);
-            boolean dropped = kept.dropped() || cut.dropped();
-            if (path.withheld() || kept.withheld() || cut.withheld() || !cut.pairs().isEmpty() || (dropped && !kept.identifies() && !path.identifies())) {
+            boolean dropped = kept.dropped() || cut.dropped() || !cut.pairs().isEmpty();
+            boolean choosesPage = cut.pairs().stream().anyMatch(pair -> !SORTING.matcher(decode(pair)).matches());
+            if (path.withheld() || kept.withheld() || cut.withheld() || choosesPage || (dropped && !kept.identifies() && !path.identifies())) {
                 return Optional.empty();
             }
             String cleaned = escape(origin + rawPath + (kept.pairs().isEmpty() ? "" : "?" + String.join("&", kept.pairs())));
@@ -142,7 +146,7 @@ public final class LinkAddress {
             return part;
         }
         boolean condition = ORDERING.matcher(part).matches() || DELIVERY_FILTER.matcher(part).matches();
-        return DELIVERY_TERM.matcher(condition ? part.substring(equal + 1) : part).replaceAll("");
+        return (condition ? "" : part.substring(0, equal)) + "=" + DELIVERY_VALUE.matcher(part.substring(equal + 1)).replaceAll("");
     }
 
 
