@@ -1,5 +1,6 @@
 package com.bifos.assistant.worktree.application;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.chat.TaskCardProgressView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
@@ -22,7 +23,7 @@ final class WorkTreeLines {
         WorkTreeNow now = item.now();
         LocalDateTime due = now == null || now.dueAt() == null ? null : LocalDateTime.ofInstant(now.dueAt(), zone);
         return new WorkTreeLine(column(item), kind(item), item.key().startsWith(WORK_KEY), item.title(), wait(now),
-            now == null ? null : now.need(), now == null ? null : now.label(), now == null ? null : now.refusal(),
+            need(now), now == null ? null : now.label(), now == null ? null : now.refusal(),
             now != null && Boolean.TRUE.equals(now.retry()),
             now == null ? null : now.done(), now == null ? null : now.total(), due, progress(now), item.key()).text();
     }
@@ -40,6 +41,12 @@ final class WorkTreeLines {
 
     private static WorkTreeWait wait(WorkTreeNow now) {
         return now == null || now.waitFor() == null ? null : WorkTreeWait.valueOf(now.waitFor().name());
+    }
+
+
+    /** 모르는 종류는 null 이다. 한 줄의 글에서 그 밖의 넘기기와 같은 말로 적힌다. */
+    private static HandoffNeed need(WorkTreeNow now) {
+        return now == null ? null : HandoffNeed.fromWire(now.need()).orElse(null);
     }
 
 

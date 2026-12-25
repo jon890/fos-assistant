@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.Attachment;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -20,7 +22,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,13 +50,13 @@ class ConnectorListingsTest {
             summary("blog", ConnectionStatus.PENDING, true, List.of(bound("other", BindingStatus.READY, false))),
             summary("gone", ConnectionStatus.READY, false, List.of())));
 
-        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+        List<ConnectorListItem> items = listings.list(OWNER, AGENT_ID);
 
-        assertThat(items).extracting(item -> item.get("id")).containsExactly("calendar", "mail", "blog");
-        assertThat(items.get(0)).containsEntry("connected", true).containsEntry("thisAgent", "ready")
-            .containsEntry("link", "/connections/calendar").containsOnlyKeys("id", "title", "connected", "thisAgent", "link");
-        assertThat(items.get(1)).containsEntry("thisAgent", "pending");
-        assertThat(items.get(2)).containsEntry("connected", false).containsEntry("thisAgent", "none");
+        assertThat(items).extracting(item -> item.id()).containsExactly("calendar", "mail", "blog");
+        assertThat(items.get(0)).returns(true, ConnectorListItem::connected).returns(Attachment.READY, ConnectorListItem::thisAgent)
+            .returns("/connections/calendar", ConnectorListItem::link).returns(null, ConnectorListItem::reason).returns(null, ConnectorListItem::readyInMinutes);
+        assertThat(items.get(1)).returns(Attachment.PENDING, ConnectorListItem::thisAgent);
+        assertThat(items.get(2)).returns(false, ConnectorListItem::connected).returns(Attachment.NONE, ConnectorListItem::thisAgent);
     }
 
 
@@ -64,10 +65,10 @@ class ConnectorListingsTest {
     void groupAgentAndOthersAgentGetPlainLink() {
         agent(AgentVisibility.GROUP, OWNER.id());
         when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.DISCONNECTED, true, List.of())));
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("link", "/connections/calendar");
+        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).returns("/connections/calendar", ConnectorListItem::link);
 
         agent(AgentVisibility.PRIVATE, 99L);
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("link", "/connections/calendar");
+        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).returns("/connections/calendar", ConnectorListItem::link);
     }
 
 
@@ -79,8 +80,8 @@ class ConnectorListingsTest {
             summary("calendar", ConnectionStatus.READY, true, List.of(bound(CODE, BindingStatus.READY, false)))));
 
         assertThat(listings.list(OWNER, AGENT_ID).getFirst())
-            .containsEntry("link", "/connections/calendar")
-            .containsEntry("thisAgent", "none");
+            .returns("/connections/calendar", ConnectorListItem::link)
+            .returns(Attachment.NONE, ConnectorListItem::thisAgent);
     }
 
 
@@ -93,7 +94,7 @@ class ConnectorListingsTest {
             summary("mail", ConnectionStatus.READY, true, List.of(retrying(CODE)))));
 
         assertThat(listings.list(OWNER, AGENT_ID)).allSatisfy(item -> assertThat(item)
-            .containsEntry("thisAgent", "pending").doesNotContainKey("reason"));
+            .returns(Attachment.PENDING, ConnectorListItem::thisAgent).returns(null, ConnectorListItem::reason));
 
         when(connections.catalog(OWNER)).thenReturn(List.of(missing,
             summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)))));
@@ -101,10 +102,10 @@ class ConnectorListingsTest {
             .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
         when(attachments.stopped(OWNER, "mail"))
             .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
-        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
-        assertThat(items).allSatisfy(item -> assertThat(item).containsEntry("thisAgent", "stopped"));
-        assertThat((String)items.get(0).get("reason")).contains("실행 공간");
-        assertThat((String)items.get(1).get("reason")).contains("붙이지 못했다");
+        List<ConnectorListItem> items = listings.list(OWNER, AGENT_ID);
+        assertThat(items).allSatisfy(item -> assertThat(item).returns(Attachment.STOPPED, ConnectorListItem::thisAgent));
+        assertThat(items.get(0).reason()).contains("실행 공간");
+        assertThat(items.get(1).reason()).contains("붙이지 못했다");
     }
 
 
@@ -118,10 +119,10 @@ class ConnectorListingsTest {
         when(attachments.stopped(OWNER, "calendar"))
             .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
 
-        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+        ConnectorListItem item = listings.list(OWNER, AGENT_ID).getFirst();
 
-        assertThat(item).containsEntry("thisAgent", "stopped");
-        assertThat((String)item.get("reason")).contains("실행 공간");
+        assertThat(item).returns(Attachment.STOPPED, ConnectorListItem::thisAgent);
+        assertThat(item.reason()).contains("실행 공간");
     }
 
 
@@ -134,10 +135,10 @@ class ConnectorListingsTest {
         when(attachments.detachedByOwner(OWNER, "career")).thenReturn(Optional.of(detached));
         when(connections.catalog(OWNER)).thenReturn(List.of(shell("career", List.of())));
 
-        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+        ConnectorListItem item = listings.list(OWNER, AGENT_ID).getFirst();
 
-        assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/career-agent");
-        assertThat((String)item.get("reason")).contains("커리어 담당", "직접 뗐다").doesNotContain("붙이지 못했다");
+        assertThat(item).returns(Attachment.NONE, ConnectorListItem::thisAgent).returns("/agents/career-agent", ConnectorListItem::link);
+        assertThat(item.reason()).contains("커리어 담당", "직접 뗐다").doesNotContain("붙이지 못했다");
     }
 
 
@@ -149,10 +150,10 @@ class ConnectorListingsTest {
             summary("calendar", ConnectionStatus.READY, true, List.of()),
             summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)))));
 
-        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+        List<ConnectorListItem> items = listings.list(OWNER, AGENT_ID);
 
-        assertThat(items.get(0)).containsEntry("thisAgent", "none");
-        assertThat(items.get(1)).containsEntry("thisAgent", "stopped").containsKey("reason");
+        assertThat(items.get(0)).returns(Attachment.NONE, ConnectorListItem::thisAgent);
+        assertThat(items.get(1)).returns(Attachment.STOPPED, ConnectorListItem::thisAgent).doesNotReturn(null, ConnectorListItem::reason);
     }
 
 
@@ -164,11 +165,11 @@ class ConnectorListingsTest {
             summary("calendar", ConnectionStatus.READY, true, List.of(new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, true))),
             summary("mail", ConnectionStatus.PENDING, true, List.of(bound(CODE, BindingStatus.PENDING, false)))));
 
-        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+        List<ConnectorListItem> items = listings.list(OWNER, AGENT_ID);
 
-        assertThat(items.get(0)).containsEntry("thisAgent", "stopped");
-        assertThat((String)items.get(0).get("reason")).contains("관리자");
-        assertThat(items.get(1)).containsEntry("connected", false).containsEntry("thisAgent", "none");
+        assertThat(items.get(0)).returns(Attachment.STOPPED, ConnectorListItem::thisAgent);
+        assertThat(items.get(0).reason()).contains("관리자");
+        assertThat(items.get(1)).returns(false, ConnectorListItem::connected).returns(Attachment.NONE, ConnectorListItem::thisAgent);
     }
 
 
@@ -183,12 +184,12 @@ class ConnectorListingsTest {
             shell("limit", List.of()),
             shell("broken", List.of(stalled("other")))));
 
-        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+        List<ConnectorListItem> items = listings.list(OWNER, AGENT_ID);
 
-        assertThat(items.get(0)).containsEntry("thisAgent", "none").doesNotContainKey("reason");
-        assertThat(items.get(1)).containsEntry("thisAgent", "stopped");
-        assertThat((String)items.get(1).get("reason")).contains("에이전트 수");
-        assertThat(items.get(2)).containsEntry("thisAgent", "stopped").containsKey("reason");
+        assertThat(items.get(0)).returns(Attachment.NONE, ConnectorListItem::thisAgent).returns(null, ConnectorListItem::reason);
+        assertThat(items.get(1)).returns(Attachment.STOPPED, ConnectorListItem::thisAgent);
+        assertThat(items.get(1).reason()).contains("에이전트 수");
+        assertThat(items.get(2)).returns(Attachment.STOPPED, ConnectorListItem::thisAgent).doesNotReturn(null, ConnectorListItem::reason);
     }
 
 
@@ -199,10 +200,10 @@ class ConnectorListingsTest {
         when(connections.catalog(OWNER)).thenReturn(List.of(new ConnectorSummary("stock", "증권", "설명", ConnectorAppearance.NONE, List.of(),
             List.of(), ConnectionStatus.READY, true, List.of(bound("other", BindingStatus.READY, false)), false, true)));
 
-        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+        ConnectorListItem item = listings.list(OWNER, AGENT_ID).getFirst();
 
-        assertThat(item).containsEntry("thisAgent", "none");
-        assertThat((String)item.get("reason")).contains("other");
+        assertThat(item).returns(Attachment.NONE, ConnectorListItem::thisAgent);
+        assertThat(item.reason()).contains("other");
     }
 
 
@@ -214,11 +215,11 @@ class ConnectorListingsTest {
         primary();
         when(connections.catalog(OWNER)).thenReturn(List.of(shell("preparing", List.of(other)), summary("own", ConnectionStatus.READY, true, List.of(own))));
 
-        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+        List<ConnectorListItem> items = listings.list(OWNER, AGENT_ID);
 
-        assertThat(items.get(0)).containsEntry("connected", true).containsEntry("thisAgent", "pending").containsEntry("readyInMinutes", 3);
-        assertThat((String)items.get(0).get("reason")).contains("예시 담당");
-        assertThat(items.get(1)).containsEntry("thisAgent", "pending").containsEntry("readyInMinutes", 2).doesNotContainKey("reason");
+        assertThat(items.get(0)).returns(true, ConnectorListItem::connected).returns(Attachment.PENDING, ConnectorListItem::thisAgent).returns(3, ConnectorListItem::readyInMinutes);
+        assertThat(items.get(0).reason()).contains("예시 담당");
+        assertThat(items.get(1)).returns(Attachment.PENDING, ConnectorListItem::thisAgent).returns(2, ConnectorListItem::readyInMinutes).returns(null, ConnectorListItem::reason);
     }
 
 

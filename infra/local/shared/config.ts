@@ -55,7 +55,7 @@ export const SLOTS_ROOT = join(SHARE_ROOT, "local-stack-slots");
 /**
  * 스택 한 벌의 이름, 망, 포트, 데이터 자리다. 슬롯마다 compose 프로젝트가 달라 여러 벌을 함께 띄울 수 있다.
  * 기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로다. 망 안의 서비스 이름(fos-local-backend 등)은 슬롯마다
- * 망 별칭으로 같게 두어 Control Plane real profile 과 Hermes plugin 묶음의 주소를 바꾸지 않는다.
+ * 망 별칭으로 같게 두어 Control Plane local profile 과 Hermes plugin 묶음의 주소를 바꾸지 않는다.
  */
 export type Slot = {
   name: string;

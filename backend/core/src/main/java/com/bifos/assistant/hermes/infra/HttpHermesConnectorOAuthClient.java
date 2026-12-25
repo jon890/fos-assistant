@@ -9,12 +9,13 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,13 +32,10 @@ import tools.jackson.databind.JsonNode;
 @Component
 @Slf4j
 public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClient {
-    private static final String VAULT = "vault";
-    private static final String CONNECTOR = "connector";
-    private static final String NONCE = "nonce";
     private static final String CLIENT_ID = "client_id";
     private static final String ACCESS_TOKEN = "access_token";
     private static final String REDIRECT_URI = "redirect_uri";
-    private static final String TOKEN_URL = "token_url";
+    private static final String CLIENT_SECRET = "client_secret";
     private static final String REFRESH_TOKEN = "refresh_token";
 
     private final RestClient client;
@@ -57,64 +55,93 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
 
     @Override
     public String authorizeUrl(Authorization request) {
-        Map<String, Object> body = new LinkedHashMap<>(Map.of(
-            CONNECTOR, request.connectorId(),
-            "mode", request.mode().word(),
-            CLIENT_ID, request.clientId(),
-            REDIRECT_URI, request.redirectUri(),
-            "state", request.state()));
-        optional(body, "app_slug", request.appSlug());
-        optional(body, "code_challenge", request.codeChallenge());
-        return requiredText(post("authorize-url", body), "url");
+        return requiredText(post("authorize-url", new AuthorizeBody(
+            request.connectorId(), request.mode().word(), request.clientId(), request.redirectUri(), request.state(),
+            request.appSlug(), request.codeChallenge())), "url");
     }
 
 
     @Override
     public Grant exchangeStateless(Exchange request) {
-        Map<String, Object> body = exchangeBody(request);
-        body.put("stateless", true);
-        return grant(post("exchange", body), null, true);
-    }
-
-
-    private static Map<String, Object> exchangeBody(Exchange request) {
-        Map<String, Object> body = appBody(request.vault(), request.connectorId(), request.credentials());
-        body.put(NONCE, request.nonce());
-        body.put("code", request.code());
-        body.put(REDIRECT_URI, request.redirectUri());
-        body.put(TOKEN_URL, request.tokenUrl());
-        optional(body, "code_verifier", request.codeVerifier());
-        return body;
+        Credentials app = request.credentials();
+        return grant(post("exchange", new ExchangeBody(
+            request.vault(), request.connectorId(), app.clientId(), app.clientSecret(), request.nonce(), request.code(),
+            request.redirectUri(), request.tokenUrl(), request.codeVerifier(), true)), null, true);
     }
 
 
     @Override
     public void discard(String vault, String connectorId, String nonce, Credentials credentials, String accessToken) {
-        Map<String, Object> body = appBody(vault, connectorId, credentials);
-        body.put(NONCE, nonce);
-        optional(body, ACCESS_TOKEN, accessToken);
-        requireOk(post("discard", body));
+        requireOk(post("discard", new DiscardBody(
+            vault, connectorId, credentials.clientId(), credentials.clientSecret(), nonce, accessToken)));
     }
 
 
     @Override
     public Grant refresh(String vault, String connectorId, Credentials credentials, String refreshToken) {
-        Map<String, Object> body = appBody(vault, connectorId, credentials);
-        body.put(REFRESH_TOKEN, refreshToken);
-        return grant(post("refresh", body), refreshToken, false);
+        return grant(post("refresh", new TokenBody(
+            vault, connectorId, credentials.clientId(), credentials.clientSecret(), null, refreshToken)), refreshToken, false);
     }
 
 
     @Override
     public Outcome revoke(String vault, String connectorId, Credentials credentials, String accessToken, String refreshToken) {
-        Map<String, Object> body = appBody(vault, connectorId, credentials);
-        optional(body, ACCESS_TOKEN, accessToken);
-        body.put(REFRESH_TOKEN, refreshToken);
-        return outcome(post("revoke", body));
+        return outcome(post("revoke", new TokenBody(
+            vault, connectorId, credentials.clientId(), credentials.clientSecret(), accessToken, refreshToken)));
     }
 
 
-    private JsonNode post(String action, Map<String, Object> body) {
+    /** 대시보드 OAuth 경로에 보내는 본문이다. 앱 비밀값과 토큰이 실리므로 문자열 표현에 값을 넣지 않는다. */
+    private sealed interface OAuthBody {
+    }
+
+    private record AuthorizeBody(
+        @NonNull String connector, @NonNull String mode, @NonNull @JsonProperty(CLIENT_ID) String clientId,
+        @NonNull @JsonProperty(REDIRECT_URI) String redirectUri, @NonNull String state,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("app_slug") String appSlug,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("code_challenge") String codeChallenge) implements OAuthBody {
+        @Override
+        public String toString() {
+            return "AuthorizeBody[값 생략]";
+        }
+    }
+
+    private record ExchangeBody(
+        @NonNull String vault, @NonNull String connector, @NonNull @JsonProperty(CLIENT_ID) String clientId,
+        @NonNull @JsonProperty(CLIENT_SECRET) String clientSecret, String nonce, String code,
+        @JsonProperty(REDIRECT_URI) String redirectUri, @JsonProperty("token_url") String tokenUrl,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("code_verifier") String codeVerifier,
+        boolean stateless) implements OAuthBody {
+        @Override
+        public String toString() {
+            return "ExchangeBody[값 생략]";
+        }
+    }
+
+    private record DiscardBody(
+        @NonNull String vault, @NonNull String connector, @NonNull @JsonProperty(CLIENT_ID) String clientId,
+        @NonNull @JsonProperty(CLIENT_SECRET) String clientSecret, String nonce,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty(ACCESS_TOKEN) String accessToken) implements OAuthBody {
+        @Override
+        public String toString() {
+            return "DiscardBody[값 생략]";
+        }
+    }
+
+    /** 갱신과 허락 취소의 본문이다. {@code access_token} 은 취소가 알 때만 싣는다. */
+    private record TokenBody(
+        @NonNull String vault, @NonNull String connector, @NonNull @JsonProperty(CLIENT_ID) String clientId,
+        @NonNull @JsonProperty(CLIENT_SECRET) String clientSecret,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty(ACCESS_TOKEN) String accessToken,
+        @JsonProperty(REFRESH_TOKEN) String refreshToken) implements OAuthBody {
+        @Override
+        public String toString() {
+            return "TokenBody[값 생략]";
+        }
+    }
+
+
+    private JsonNode post(String action, OAuthBody body) {
         try {
             ResponseEntity<JsonNode> response = client.post()
                 .uri(baseUrl + "/api/connector-oauth/" + action)
@@ -138,19 +165,6 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
         } catch (RestClientException ex) {
             log.warn("dashboard OAuth request failed action={} exception={}", action, ex.getClass().getSimpleName());
             return null;
-        }
-    }
-
-
-    private static Map<String, Object> appBody(String vault, String connectorId, Credentials credentials) {
-        return new LinkedHashMap<>(Map.of(
-            VAULT, vault, CONNECTOR, connectorId, CLIENT_ID, credentials.clientId(), "client_secret", credentials.clientSecret()));
-    }
-
-
-    private static void optional(Map<String, Object> body, String field, String value) {
-        if (value != null) {
-            body.put(field, value);
         }
     }
 
@@ -211,14 +225,7 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
 
 
     private static Outcome outcome(JsonNode body) {
-        return switch (text(body, "outcome")) {
-            case "ok" -> Outcome.OK;
-            case "grant_revoked" -> Outcome.GRANT_REVOKED;
-            case "app_rejected" -> Outcome.APP_REJECTED;
-            case "scope_denied" -> Outcome.SCOPE_DENIED;
-            case "missing" -> Outcome.MISSING;
-            case null, default -> Outcome.UNAVAILABLE;
-        };
+        return Outcome.fromWord(text(body, "outcome"));
     }
 
 

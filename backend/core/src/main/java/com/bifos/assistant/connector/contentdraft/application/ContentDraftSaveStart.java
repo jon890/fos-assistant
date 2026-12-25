@@ -154,8 +154,8 @@ public class ContentDraftSaveStart implements ContentDraftSaveRequests {
         var stamp = attempt(() -> bindings.prepare(user, snapshot.agentId(), snapshot.bindingId()));
         var manifest = catalog.find(action.connectorId()).orElse(null);
         boolean supported = manifest != null && manifest.snapshot() != null
-            && Boolean.TRUE.equals(manifest.snapshot().capabilities().get("start"))
-            && Boolean.TRUE.equals(manifest.snapshot().capabilities().get("status"))
+            && manifest.snapshot().capabilities().start()
+            && manifest.snapshot().capabilities().status()
             && starters.getIfAvailable() != null;
         return new PreparedContentDraftApproval(actionId, snapshot.id(), snapshot.publicId(),
             snapshot.conversationId(), snapshot.agentId(), executionIds, stamp, manifest, supported);

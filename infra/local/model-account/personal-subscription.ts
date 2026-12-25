@@ -54,7 +54,7 @@ export const listedSonnet = (personal: PersonalCategory[] | undefined) =>
       (it) => it.source === "LISTED" && it.id.startsWith("claude-sonnet-"),
     )?.id;
 
-/** 첫 관리자의 profile 이다(application-real.yml). 사용자가 web 에 넣은 토큰을 제품이 이 profile 에 쓴다. */
+/** 첫 관리자의 profile 이다(application-local.yml). 사용자가 web 에 넣은 토큰을 제품이 이 profile 에 쓴다. */
 const ADMIN_PROFILE = "local-admin";
 /** 답 중에 보낸 글을 판단하는 profile 이다(application.yml 의 judge-profile). 주인이 없어 제품이 토큰을 넣지 않는다. */
 const JUDGE_PROFILE = "fos-mid-turn-judge";

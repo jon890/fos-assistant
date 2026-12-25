@@ -2,13 +2,12 @@ package com.bifos.assistant.memory.domain;
 
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,21 +23,24 @@ public class MemoryProvenanceConverter implements AttributeConverter<MemoryProve
     private static final int VERSION = 1;
 
 
+    @JsonPropertyOrder({"version", "marks"})
+    private record StoredMarks(int version, List<StoredMark> marks) {
+    }
+
+    @JsonPropertyOrder({"kind", "conversationId", "executionId", "at"})
+    private record StoredMark(Kind kind, Long conversationId, Long executionId, String at) {
+    }
+
+
     @Override
     public String convertToDatabaseColumn(MemoryProvenance provenance) {
         if (provenance == null || provenance.isEmpty()) {
             return null;
         }
-        List<Map<String, Object>> marks = new ArrayList<>();
-        for (Mark mark : provenance.marks()) {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("kind", mark.kind().name());
-            value.put("conversationId", mark.conversationId());
-            value.put("executionId", mark.executionId());
-            value.put("at", mark.at().toString());
-            marks.add(value);
-        }
-        return JSON.writeValueAsString(Map.of("version", VERSION, "marks", marks));
+        List<StoredMark> marks = provenance.marks().stream()
+            .map(mark -> new StoredMark(mark.kind(), mark.conversationId(), mark.executionId(), mark.at().toString()))
+            .toList();
+        return JSON.writeValueAsString(new StoredMarks(VERSION, marks));
     }
 
 

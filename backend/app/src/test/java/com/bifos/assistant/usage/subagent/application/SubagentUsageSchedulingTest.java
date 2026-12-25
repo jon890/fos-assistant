@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.subagent.application;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUnconfirmedReason;
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,7 +120,7 @@ class SubagentUsageSchedulingTest {
         tick(TICK.plusSeconds(10));
 
         verify(hermes, times(2)).readSubagentUsage(any(), any(), any());
-        assertThat(job().status()).isEqualTo("DONE");
+        assertThat(job().status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(job().attempts()).isOne();
         assertThat(job().estimatedCostMicros()).isEqualTo(450L);
         assertThat(completions()).hasSize(1);
@@ -258,7 +260,7 @@ class SubagentUsageSchedulingTest {
             return usage(null, "anthropic");
         });
         tick(deadline.minusMillis(100));
-        assertThat(job().status()).isEqualTo("EXPIRED");
+        assertThat(job().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
         assertThat(job().expiresAt()).isEqualTo(deadline);
         assertThat(job().attempts()).isZero();
         assertThat(completions()).isEmpty();
@@ -272,7 +274,7 @@ class SubagentUsageSchedulingTest {
         Instant deadline = job().expiresAt();
         launchDelay = Duration.ofSeconds(2);
         tick(deadline.minusSeconds(1));
-        assertThat(job().status()).isEqualTo("EXPIRED");
+        assertThat(job().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
         verify(hermes, never()).readSubagentUsage(any(), any(), any());
     }
 
@@ -287,8 +289,8 @@ class SubagentUsageSchedulingTest {
             return SubagentProviderLookup.unreachable();
         });
         tick(TICK);
-        assertThat(job().status()).isEqualTo("DONE");
-        assertThat(job().unconfirmedReason()).isEqualTo("PROVIDER_UNKNOWN");
+        assertThat(job().status()).isEqualTo(SubagentUsageStatus.DONE);
+        assertThat(job().unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PROVIDER_UNKNOWN);
         assertThat(job().estimatedCostMicros()).isNull();
         assertThat(job().recordedAt()).isEqualTo(TICK.plusSeconds(2).plusMillis(3));
         assertThat(completions()).hasSize(1);
@@ -307,7 +309,7 @@ class SubagentUsageSchedulingTest {
             return SubagentProviderLookup.unreachable();
         });
         tick(deadline.minusMillis(100));
-        assertThat(job().status()).isEqualTo("EXPIRED");
+        assertThat(job().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
         assertThat(job().attempts()).isZero();
         assertThat(completions()).isEmpty();
     }

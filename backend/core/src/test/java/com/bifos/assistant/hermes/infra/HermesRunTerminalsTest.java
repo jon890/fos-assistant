@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class HermesRunTerminalsTest {
 
-    private static final HermesRunTerminal COMPLETED = new HermesRunTerminal("run.completed", null, null, true, null, null);
+    private static final HermesRunTerminal COMPLETED = new HermesRunTerminal(HermesRunEventType.RUN_COMPLETED, null, null, true, null, null);
 
 
     @Test
