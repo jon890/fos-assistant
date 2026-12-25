@@ -215,18 +215,24 @@ public class HandoffButtons {
         boolean loginDone = outcome == HandoffCloseOutcome.DONE && need == HandoffNeed.LOGIN;
         LoginProof proof = !loginDone ? null : known != null ? known
             : logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
+        String cardSite = LoginReopens.siteOf(action).orElse(null);
         if (proof == LoginProof.TRUSTED && LoginCardDispatch.BLOCKED.equals(actions.loginDispatch(action.id()))
-            && logins.confirmBlocked(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId())) {
+            && logins.confirmBlocked(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), cardSite)) {
             // 사람의 말만으로는 막힘을 풀지 않는다. 막힌 뒤 실제로 로그인했으면 화면을 보고 풀 수 있게 한다
             proof = LoginProof.CONFIRMED;
         }
+        // 비서가 보던 탭의 다른 사이트에 로그인돼 있던 것으로는 이 카드 사이트의 막힘을 풀지 않는다. 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
+        boolean siteConfirmed = proof == LoginProof.CONFIRMED
+            && (known != null || logins.doneOnSite(keys.of(action), handoffId, cardSite));
         if (loginDone && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
             // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다
             // 로그인 잠금이 남아 있으면 확인 도구의 브라우저 접근이 거절되므로 먼저 로그인 기록을 끝내 탭과 잠금을 놓는다
             logins.release(handoffId, true);
-            proof = reverify(user, ServiceConnectArgs.connectorOf(action), proof);
+            Optional<LoginProof> verified = reverify(user, ServiceConnectArgs.connectorOf(action));
+            proof = verified.orElse(proof);
+            siteConfirmed = verified.map(LoginProof.CONFIRMED::equals).orElse(siteConfirmed);
         }
-        if (proof == LoginProof.CONFIRMED) {
+        if (siteConfirmed) {
             // 닫고 나면 확인한 성공인지 사용자의 말인지 구분할 수 없다. 앞 카드의 막힘은 확인한 성공으로만 푼다(LoginReopens)
             loginTurns.confirmed(handoffId, user.id());
         }
@@ -340,16 +346,16 @@ public class HandoffButtons {
     /**
      * 로그인을 마친 플러그인의 연결을 빈 값으로 다시 확인한다. 통과하지 못하면 연결 상태를 바꾸지 않는다.
      *
-     * @return 로그인됐는지의 근거. 도구가 분명히 답했으면 그 답이고, 아니면 앞서 안 {@code proof} 그대로다
+     * @return 로그인됐는지의 근거. 도구가 분명히 답하지 않았으면 빈 값이고 앞서 안 근거를 그대로 쓴다
      */
-    private LoginProof reverify(CurrentUser user, String connectorId, LoginProof proof) {
+    private Optional<LoginProof> reverify(CurrentUser user, String connectorId) {
         try {
             if (connectionService.register(user, connectorId, Map.of()).status() == ConnectionStatus.READY) {
                 // 연결 화면의 등록과 같이 붙은 곳이 없으면 전문 에이전트를 붙이고 정기 작업을 켠다
                 readyFollowUps.afterReady(user, connectorId);
-                return LoginProof.CONFIRMED;
+                return Optional.of(LoginProof.CONFIRMED);
             }
-            return proof;
+            return Optional.empty();
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.CONNECTOR_LOGIN_REQUIRED && ex.code() != ErrorCode.CONNECTOR_CREDENTIAL_REJECTED) {
                 // 확인 인프라 장애다. 연결 없이 닫히지 않게 알린다
@@ -357,7 +363,7 @@ public class HandoffButtons {
             }
             // 아직 로그인 전이다. 연결 상태는 그대로이고 닫기가 이어 간다
             log.info("로그인 뒤 연결 확인이 통과하지 못했다 connector={} code={}", connectorId, ex.code());
-            return LoginProof.UNCONFIRMED;
+            return Optional.of(LoginProof.UNCONFIRMED);
         }
     }
 

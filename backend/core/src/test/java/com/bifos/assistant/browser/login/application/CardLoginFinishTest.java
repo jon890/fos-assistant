@@ -170,6 +170,21 @@ class CardLoginFinishTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 탭이 있는 막힌 카드는 카드의 사이트와 도메인이 달라도 로그인된 화면이면 성공으로 확인하고, 화면이 없는 카드는 확인하지 않는다")
+    void loginTabIsNotComparedWithSite() {
+        viewed(LoginStep.CREDENTIALS, false);
+        judged(JudgeStatus.DONE);
+        entry(Screen.LOGIN_TAB, LoginStep.CREDENTIALS);
+        assertThat(finish.confirmBlocked(browser(OWNER), KEY, STUCK, ORIGIN, "coupang.com")).isTrue();
+        assertThat(finish.doneOnSite(browser(OWNER), KEY, "coupang.com")).isTrue();
+
+        entry(Screen.STUCK_TAB, LoginStep.CREDENTIALS);
+        assertThat(finish.confirmBlocked(browser(OWNER), KEY, STUCK, ORIGIN, "coupang.com")).isFalse();
+        assertThat(finish.doneOnSite(browser(OWNER), KEY, "coupang.com")).isFalse();
+    }
+
+
     static Stream<Object[]> verdicts() {
         return Stream.of(Screen.LOGIN_TAB, Screen.STUCK_TAB).flatMap(screen -> Stream.of(
             new Object[] {screen, JudgeStatus.DONE, false, null},

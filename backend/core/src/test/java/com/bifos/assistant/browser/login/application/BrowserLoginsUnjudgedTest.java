@@ -59,6 +59,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -236,9 +238,14 @@ class BrowserLoginsUnjudgedTest {
     }
 
 
-    /** 비서가 보던 탭의 지금 화면과 그 화면의 판단이다. */
     private void stuckTabShows(String text, String answer) {
-        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginScreenDigest("https://www.coupang.com/", "", 1,
+        stuckTabShows("https://www.coupang.com/", text, answer);
+    }
+
+
+    /** 비서가 보던 탭의 지금 화면과 그 화면의 판단이다. */
+    private void stuckTabShows(String url, String text, String answer) {
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginScreenDigest(url, "", 1,
             List.of(new LoginScreenDigest.Text(0, text)), List.of(), List.of())));
         judge.answer.set(answer);
     }
@@ -254,12 +261,33 @@ class BrowserLoginsUnjudgedTest {
         assertThat(judge.runs).isEmpty();
 
         stuckTabShows("마이쿠팡 로그아웃", "{\"login\": false, \"done\": true}");
-        assertThat(finish.confirmBlocked(browser(OWNER), loggedIn, STUCK, ORIGIN)).isTrue();
+        assertThat(finish.confirmBlocked(browser(OWNER), loggedIn, STUCK, ORIGIN, "coupang.com")).isTrue();
         assertThat(judge.runs).as("같은 화면을 두 번 묻지 않는다").hasSize(1);
 
         logins.unjudged(blocked, browser(OWNER), "coupang.com");
         stuckTabShows("비정상적인 접근이 감지되었습니다", "{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
-        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN)).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN, "coupang.com")).isFalse();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+        "coupang.com, https://my.coupang.com/orders, true",
+        "wanted.jobs, https://www.wanted.co.kr/, true",
+        "coupang.com, https://mail.example.org/, false",
+        "coupang.com, about:blank, false",
+        "-, https://www.coupang.com/, false"
+    })
+    @DisplayName("비서가 보던 탭이 로그인된 화면이어도 카드의 사이트가 아니거나 카드의 사이트를 모르면 막힌 사이트에 로그인했다고 답하지 않는다")
+    void loggedInElsewhereDoesNotConfirm(String site, String url, boolean confirmed) {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        stuckTabShows(url, "내 정보 로그아웃", "{\"login\": false, \"done\": true}");
+
+        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN, site)).isEqualTo(confirmed);
+        // 새로 판단해 확인한 카드도 같은 화면을 본다
+        assertThat(finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.CONFIRMED);
+        assertThat(finish.doneOnSite(browser(OWNER), key, site)).isEqualTo(confirmed);
     }
 
 
@@ -270,8 +298,8 @@ class BrowserLoginsUnjudgedTest {
         logins.unjudged(key, browser(OWNER), "coupang.com");
         when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.empty());
 
-        assertThat(finish.confirmBlocked(browser(OWNER), key, null, ORIGIN)).isFalse();
-        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN)).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), key, null, ORIGIN, "coupang.com")).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN, "coupang.com")).isFalse();
     }
 
 
