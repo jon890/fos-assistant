@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.registry.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Instant;

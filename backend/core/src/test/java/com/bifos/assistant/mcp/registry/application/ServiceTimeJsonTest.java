@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.registry.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
