@@ -124,7 +124,7 @@ flowchart TD
 ## 에이전트
 
 페르소나 본문과 도구 목록은 Hermes profile 이 갖고, Control Plane 은 그것을 읽고 쓰는 권한과 순서를 갖는다. 경로와 요청, 응답의 모양은 `agent/presentation` 의 컨트롤러와 `AgentDtos` 가 갖는다.
-**`agent` 가 순서를 알고 `hermes` 는 부르는 방법만 안다.** 사람을 더할 때 `people` 과 `hermes` 를 나눈 것과 같은 규칙이다.
+**`agent` 가 순서를 알고 `hermes` 는 부르는 방법만 안다.** profile 을 만들 때 `HermesProfileProvisioner` 와 `hermes` 를 나눈 것과 같은 규칙이다.
 
 ### 페르소나
 
@@ -209,7 +209,7 @@ flowchart TD
 **만들기는 한 요청 안에서 끝낸다.**
 주인 행을 잠가 개수 상한을 세고, 사용자 이름과 무관한 무작위 `code` 와 profile 이름으로 profile 을 만들고, profile 에 묶인 MCP 토큰과 API server key 를 넣고, 에이전트 행을 `profile_managed = true` 로 저장한다.
 plugin 이 profile 을 만들며 안전한 기본 도구, Control Plane MCP 등록, 서명 plugin 을 붙인다. 만든 뒤 도구 목록에 셸, 파일 등급이 켜져 있으면 plugin 틀이 적용되지 않은 것으로 보고 거둔다.
-중간에 실패하면 만든 것을 역순으로 거두고(`people.application.HermesProfileProvisioner` 와 같은 규칙), 토큰을 먼저 폐기한다. 토큰 발급과 폐기는 잠금을 쥔 트랜잭션과 떼어 곧바로 커밋한다.
+중간에 실패하면 만든 것을 역순으로 거두고(`agent.application.HermesProfileProvisioner` 와 같은 규칙), 토큰을 먼저 폐기한다. 토큰 발급과 폐기는 잠금을 쥔 트랜잭션과 떼어 곧바로 커밋한다.
 profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 올린다.
 새 profile 은 그룹 공용 credential 로 돈다([ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)).
 

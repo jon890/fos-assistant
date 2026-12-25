@@ -69,10 +69,10 @@ Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`
 | `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
 | `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
 | `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
-| `user` | 사용자와 첫 로그인 처리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
+| `user` | 사용자와 첫 로그인 처리, 로그인 허용 목록과 사람을 더하고 끄는 흐름, 사용자 정리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
 | `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
 | `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
-| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 공개 범위, Hermes profile 연결, 페르소나, 도구, 에이전트가 받는 Memory collection |
+| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, 공개 범위, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구, 에이전트가 받는 Memory collection |
 | `hermes` | Runs API 호출과 profile key 조회, 대시보드 호출 |
 | `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
 | `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 기다림, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
@@ -80,7 +80,6 @@ Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`
 | `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
-| `people` | 로그인 허용 목록과 사람을 더하는 흐름, 첫 로그인에 그 사람의 에이전트 만들기 |
 | `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 에이전트 session 등록 |
 | `skill` | 올린 스킬의 읽기와 쓰기, 스킬 zip 묶음의 받기와 검사, 미리보기와 올리기, 버전 디렉터리, Hermes 에 게시, 스킬 목록과 호출 이력 조회 |
 | `connector` | 플러그인 카탈로그, 사용자별 연결, 에이전트에 연결을 붙이는 바인딩, 플러그인 도구 호출의 판정과 기록 |
@@ -154,16 +153,18 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 `shared` 는 순서 밖이고 어느 패키지도 쓰지 않는다.
 `runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
 `acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
-`crypto` 는 맨 아래다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
+`user` 는 맨 아래다. 거의 모든 기능이 사용자와 허용 목록을 읽으므로 `shared` 밖의 어느 기능도 쓰지 않는다. 위 기능의 일은 `user.application.port` 에 port 를 두고 그 기능이 구현한다. 첫 로그인(`FirstSignInListener`)은 `agent` 와 `task`, 사람을 더할 때의 profile(`PersonProfiles`)은 `agent`, 마지막 대화 시각(`LastUserMessages`)은 `chat` 이 구현한다. 검사: `ArchitectureRules.USER_USES_ONLY_SHARED`
+`crypto` 는 `user` 바로 위다. 사용자 정리의 데이터 key 지우기(`UserPurgeKeys`)를 구현하는 것 말고는 `user` 를 쓰지 않는다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
 `task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
-`subscription` 은 `people` 과 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `people` 에 두고 `subscription` 이 구현한다.
+`subscription` 은 `mcp` 와 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `user` 에 두고 `subscription` 이 구현한다.
 `followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 작업 트리(`worktree`)가 `followup` 을 쓴다.
-`browser`는 `user` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user`를 쓰고 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 넘기기와 구매 허락이 지키는 창을 확인하려고 `browser`에 `BrowserKeptTabs`를 두고 `connector`가 구현한다.
-`notification` 은 `user` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
+`browser`는 `worklog` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user`를 쓰고 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 넘기기와 구매 허락이 지키는 창을 확인하려고 `browser`에 `BrowserKeptTabs`를 두고 `connector`가 구현한다.
+`notification` 은 `browser` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
+`agent` 는 profile 에 묶는 MCP 토큰의 발급과 폐기를 port(`ProfileTokens`)로 부르고 `mcp` 가 구현한다.
 `agent` 는 지운 에이전트의 행을 정리할 때 위 패키지 표의 딸린 줄을 직접 지우지 않는다. `agent.application.port`에 port(`AgentPurgeParticipant`)를 두고 `chat`, `proactive`, `connector` 가 구현해, 기다릴지 답하고 자기 표의 줄을 지우거나 비운다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
-`people` 은 사용자 정리 때 위 패키지 표의 줄을 직접 지우지 않는다. `people.application.port`에 port(`UserPurgeParticipant`)를 두고 `connector`, `task` 가 구현한다. 아래 패키지의 표는 그 패키지의 정리 빈을 부른다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
+`user` 는 사용자 정리 때 다른 기능의 표를 직접 지우지 않는다. 개인 데이터를 가진 기능은 port(`UserPurgeParticipant`)를 구현하고 `@Order` 로 차례를 정한다. 에이전트, 대화, 보관본, 데이터 key 는 단계와 결과가 달라 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 로 나눈다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
 `finishedwork` 는 `worktree` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, `worktree` 만 그 응답 모양(`ChatPlace`)을 쓴다.
 `worktree` 는 `taskcatalog` 바로 아래다. 대기와 진행 중 작업을 읽으려고 `connector`, `followup`, `usage`, `chat` 의 `application` 과 `finishedwork` 의 응답 모양을 부르고, 어느 패키지도 `worktree` 를 import 하지 않는다.
 `taskcatalog` 는 `worktree` 와 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 제목 없이 맡긴 일의 이름을 찾으려고 `orchestration` 을, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.

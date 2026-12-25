@@ -71,7 +71,7 @@
 | [rule-9](rule-9.md) | 폐지했다. 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. 정리 실행이 참여 기능을 모르는 것은 rule-3 이, port 와 dto 의 역할은 rule-70 이 본다. |
 | [rule-10](rule-10.md) | 폐지했다. rule-3 의 순서표에서 mcp 가 orchestration 위에 있다. |
 | [rule-12](rule-12.md) | [rule-11](rule-11.md)로 합쳤다. |
-| [rule-13](rule-13.md) | 폐지했다. rule-3 의 순서표에서 people 이 hermes 위에 있다. |
+| [rule-13](rule-13.md) | 폐지했다. profile 을 만드는 agent 가 rule-3 의 순서표에서 hermes 위에 있다. |
 | [rule-17](rule-17.md) | [rule-16](rule-16.md)로 합쳤다. |
 | [rule-18](rule-18.md) | [rule-5](rule-5.md)로 합쳤다. |
 | [rule-19](rule-19.md) | [rule-1](rule-1.md)로 합쳤다. |

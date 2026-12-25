@@ -19,7 +19,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `people` | 로그인 판정(`SignInPolicy.admit`, `recordCompletion`)과 접근 판정(`AllowedUserAccessPolicy`)을 따로 답한다. 평가 사용자 거절은 로그인 판정에만 남는다 |
+| `user` | 로그인 판정(`SignInPolicy.admit`, `recordCompletion`)과 접근 판정(`AllowedUserAccessPolicy`)을 따로 답한다. 평가 사용자 거절은 로그인 판정에만 남는다 |
 | `user` | 매 요청 인증(`AllowedUserResolver`). 꺼진 줄만 막고 평가 사용자를 막지 않는다 |
 | `connector` | 구매와 금융 승인의 평가 사용자 거절. 판정 하나를 두고 승인 카드 승인, 판매처 고르기, 최종 결제 승인이 같은 판정을 부른다 |
 | `quality` | 실행기가 승인 카드를 누르기 전에 `connector` 의 판정을 물어 구매와 금융 카드를 건너뛴다. 정리의 거절은 그대로다 |

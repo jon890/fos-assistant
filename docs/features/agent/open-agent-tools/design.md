@@ -39,7 +39,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | 비밀값 꺼내기 | `SavedLogins`, `ConnectorCredentials` | 꺼내기 전에 작업 기록을 쓴다(PR5) |
 | 셸 명령 원문 전달 | fos-ctx `tool_guard.py` | 셸 계열 호출의 인자를 판정 질의에 함께 보낸다(PR5) |
 
-`worklog` 는 `crypto`(데이터 key 봉인)만 쓰고 다른 도메인을 모른다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `user` 와 `browser` 사이에 넣는다. 쓰는 쪽(`browser`, `usage`, `orchestration`, `connector`)과 대화 정리(`chat.purge`), 사용자 정리(`people`)가 모두 그 위라 `worklog` 를 부를 수 있고 새 순환이 생기지 않는다.
+`worklog` 는 `crypto`(데이터 key 봉인)와 `user` 의 정리 port(`UserPurgeParticipant`)만 쓰고 다른 도메인을 모른다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `hermes` 와 `browser` 사이에 넣는다. 쓰는 쪽(`browser`, `usage`, `orchestration`, `connector`)과 대화 정리(`chat.purge`)가 모두 그 위라 `worklog` 를 부를 수 있고 새 순환이 생기지 않는다.
 그 자리에서는 `chat` 과 `usage` 를 부르지 못하므로, 대화의 공개 번호와 가린 원문은 부르는 쪽이 만들어 넘긴다.
 새 서비스는 만들지 않는다. 새 테이블은 `work_log` 하나다. 바뀌지 않아야 하는 감사 기록이라 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 "테이블을 추가하는 기준" 에 맞는다.
 
