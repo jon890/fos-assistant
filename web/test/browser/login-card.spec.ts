@@ -952,3 +952,101 @@ test("끝난 로그인은 까닭 한 줄만 남기고 마친 로그인의 줄과
     await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   });
 });
+
+test("시간이 지난 로그인 카드의 「다시 열기」는 보내는 동안 막히고, 누른 뒤에는 서버가 준 상태를 보인다 @both", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "주문 내역 정리해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  let reopen: string | null = "AVAILABLE";
+  let answer = { status: 502, json: { code: "INTERNAL_ERROR", message: "" } };
+  let sent = 0;
+  let release = () => {};
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            ...HANDOFF,
+            tab: null,
+            closedReason: "LOGIN_EXPIRED",
+            siteName: "네이버",
+            originExecutionId: executionId,
+            reopen,
+          },
+        ],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/login/reopen`, async (route) => {
+    sent += 1;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await (answer.status === 204
+      ? route.fulfill({ status: 204 })
+      : route.fulfill(answer));
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const line = page.getByTestId("closed-login");
+  const button = line.getByRole("button", { name: "네이버 로그인 다시 열기" });
+
+  await test.step("보내는 동안 다시 누를 수 없고, 실패하면 다시 누르라고 알린다", async () => {
+    await expect(line).toContainText("네이버 로그인 시간이 지났어요.");
+    await button.click();
+    await expect(button).toBeDisabled();
+    await expect.poll(() => sent).toBe(1);
+    release();
+    await expect(line.getByRole("alert")).toHaveText(
+      "다시 열지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+    );
+    await expect(button).toBeEnabled();
+    const box = await line.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await touchProblems(page, '[data-testid="closed-login"]')).toEqual(
+      [],
+    );
+  });
+
+  await test.step("대화가 답하는 중이면 다시 여는 중이라고 보인다", async () => {
+    answer = { ...answer, status: 204 };
+    await button.click();
+    await expect.poll(() => sent).toBe(2);
+    reopen = "OPENING";
+    release();
+    await expect(line).toHaveText("네이버 로그인을 다시 여는 중이에요.");
+    await expect(line.getByRole("button")).toHaveCount(0);
+  });
+
+  await test.step("새로 열어도 서버의 상태대로 글만 보인다", async () => {
+    for (const [state, text] of [
+      ["REOPENED", "네이버 로그인을 다시 열었어요."],
+      ["BLOCKED", "네이버 사이트가 로그인을 막아 다시 열지 않아요."],
+      [null, "네이버 로그인 시간이 지났어요. 대화에서 다시 요청해 주세요."],
+    ] as const) {
+      reopen = state;
+      await page.reload();
+      await expect(line).toHaveText(text);
+      await expect(line.getByRole("button")).toHaveCount(0);
+    }
+  });
+
+  await test.step("이어 갈 일이 없다는 거절이면 오류 대신 지금 상태를 다시 읽는다", async () => {
+    reopen = "AVAILABLE";
+    await page.reload();
+    answer = {
+      status: 409,
+      json: { code: "BROWSER_LOGIN_NOT_REOPENABLE", message: "" },
+    };
+    await button.click();
+    await expect.poll(() => sent).toBe(3);
+    reopen = null;
+    release();
+    await expect(line).toHaveText(
+      "네이버 로그인 시간이 지났어요. 대화에서 다시 요청해 주세요.",
+    );
+    await expect(line.getByRole("alert")).toHaveCount(0);
+  });
+});

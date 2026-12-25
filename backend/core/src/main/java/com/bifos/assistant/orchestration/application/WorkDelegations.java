@@ -110,7 +110,7 @@ public class WorkDelegations {
      * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32). 일 이름 {@code title} 은 새 일에만 적고, 더한 줄은 그 일의 이름을 잇는다.
      *
      * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
-     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다
+     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다. 다시 시도할 때도 보내도록 지시와 함께 저장한다
      */
     public WorkCreated create(
         CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, String title, Map<String, String> handovers) {

@@ -35,8 +35,8 @@ import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutio
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
-import com.bifos.assistant.connector.handoff.application.EndedWaitHandoffSweep;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.workloop.application.EndedWaitHandoffSweep;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;

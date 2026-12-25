@@ -1,6 +1,6 @@
 "use client";
 
-import { loginExpiredText } from "@/lib/closed-login";
+import { ExpiredLogin } from "./expired-login";
 import { BrowserWaitRow } from "./browser-wait-row";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -142,7 +142,7 @@ export function WorkSubtaskRow({
           </div>
         ) : null}
       </div>
-      {!summaryFirst && <RowState line={line} />}
+      {!summaryFirst && <RowState line={line} actions={actions} />}
       <div className="pl-7">
         <RecentSteps card={card} line={line} actions={actions} />
       </div>
@@ -187,7 +187,13 @@ export function WorkSubtaskRow({
   );
 }
 
-function RowState({ line }: { line: SubtaskLine }) {
+function RowState({
+  line,
+  actions,
+}: {
+  line: SubtaskLine;
+  actions: TaskCardActions;
+}) {
   return (
     <>
       <p
@@ -197,7 +203,12 @@ function RowState({ line }: { line: SubtaskLine }) {
         {subtaskStateText(line)}
       </p>
       {line.timedOut === "LOGIN" && (
-        <p className="mt-1 pl-7 text-muted-foreground">{loginExpiredText}</p>
+        <p className="mt-1 pl-7 text-muted-foreground">
+          <ExpiredLogin
+            login={line.expiredLogin}
+            onReopen={actions.onReopenLogin}
+          />
+        </p>
       )}
       <BrowserWaitRow line={line} className="mt-1 pl-7" />
     </>

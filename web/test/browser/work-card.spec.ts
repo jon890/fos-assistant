@@ -8,6 +8,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { touchProblems } from "./touch-targets.ts";
 
 /**
  * 큰 작업 카드(하위 작업이 둘 이상인 일 카드)를 본다(docs/features/agent/multi-task-card/spec.md 의 REQ2, REQ5, REQ6, REQ7, REQ9).
@@ -1302,6 +1303,68 @@ test("실패로 끝난 카드와 확인 필요 카드는 접지 않고, 움직�
     inline.getByRole("button", { name: "작업 목록 보기" }),
   ).toHaveCount(0);
   await expect(inline.getByRole("button", { name: "접기" })).toHaveCount(0);
+});
+
+test("로그인 만료로 끝난 단계에서 「다시 열기」를 누르면 그 줄과 뒤 작업이 다시 기다린다 @both", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    "주문별 금액 정리",
+  );
+  const handoffId = "0190f5b4-0000-7000-8000-0000000000aa";
+  let reopened = false;
+  const lines = () =>
+    reopened
+      ? [
+          line(1, "쿠팡 주문 내역 찾기", "BROWSER_WAIT"),
+          line(2, "주문별 금액 정리", "WAITING_PREVIOUS"),
+        ]
+      : [
+          line(1, "쿠팡 주문 내역 찾기", "TIMED_OUT", {
+            timedOut: "LOGIN",
+            loginExpiredSubtaskId: 1,
+            expiredLogin: {
+              handoffId,
+              siteName: "쿠팡",
+              reopen: "AVAILABLE",
+            },
+          }),
+          line(2, "주문별 금액 정리", "SKIPPED", { loginExpiredSubtaskId: 1 }),
+        ];
+  await routeTasks(page, conversationId, () => [
+    workCard(executionId, reopened ? "RUNNING" : "TIMED_OUT", lines()),
+    workCard(
+      executionId,
+      reopened ? "RUNNING" : "TIMED_OUT",
+      lines().slice(0, 1),
+      { workId: 89 },
+    ),
+  ]);
+  await page.route(`**/handoffs/${handoffId}/login/reopen`, (route) => {
+    reopened = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.locator('[data-task-key="work:88"]');
+  const single = page.locator('[data-task-key="work:89"]');
+  await expect(single).toContainText("쿠팡 로그인 시간이 지났어요.");
+  await expect(
+    single.getByRole("button", { name: "쿠팡 로그인 다시 열기" }),
+  ).toBeEnabled();
+  const expired = row(card, "쿠팡 주문 내역 찾기");
+  await expect(expired).toContainText("쿠팡 로그인 시간이 지났어요.");
+  for (const key of ["work:88", "work:89"]) {
+    expect(await touchProblems(page, `[data-task-key="${key}"]`)).toEqual([]);
+  }
+  await expired.getByRole("button", { name: "쿠팡 로그인 다시 열기" }).click();
+  await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
+  await expect(expired).toHaveAttribute("data-state", "BROWSER_WAIT");
+  await expect(row(card, "주문별 금액 정리")).toHaveAttribute(
+    "data-state",
+    "WAITING_PREVIOUS",
+  );
+  await expect(page.getByTestId("login-reopen")).toHaveCount(0);
 });
 
 test("로그인 만료와 뒤 작업을 따로 세고 성공과 실패 여부에 맞게 카드 머리를 표시한다", async ({
