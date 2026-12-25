@@ -347,6 +347,18 @@ test("투자 가설 스킬은 공시 읽기 실패를 보고서가 없는 것과
   expect(lines).toContain("`답 기다림(<오늘> 찾지 못함)`");
 });
 
+test("투자 가설 스킬은 기록하지 않은 판정을 날짜를 미뤄도 괄호에 남기고, 주문을 제안하기 전에 그 판정을 보게 한다", () => {
+  const lines = watchSection("목록 줄");
+  expect(lines).toContain("날짜를 미뤄도 괄호에 남긴다");
+  expect(lines).toContain("`2030-05-22(2026-12-01 틀림)`");
+  expect(recordSection("사용자가 답하면")).toContain(
+    "기록하지 않은 판정은 괄호에 남긴다",
+  );
+  const order = orderSection("제안할 수 있는지 보기");
+  expect(order).toContain("날짜 뒤 괄호에 적힌 판정도 본다");
+  expect(order).toContain("확인일이 아직 오지 않았어도 여기서는 판정한다");
+});
+
 test("투자 가설 스킬은 대화에서 목록을 고칠 때 지금 지시문을 읽어 그 가설의 줄만 바꾸게 한다", () => {
   const steps = recordSection("대화에서 목록 고치기");
   for (const rule of [
