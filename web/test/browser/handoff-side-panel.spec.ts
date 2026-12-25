@@ -57,6 +57,18 @@ async function openSavedConversation(page: Page) {
   return conversationId;
 }
 
+/**
+ * 덮은 화면을 접은 뒤 뒤로 가기용 이력 칸이 빠지기를 기다린다. 칸은 한 박자 뒤 `history.back()` 으로 빠지므로, 기다리지 않고 주소를 옮기면
+ * 그 뒤로 가기가 새 이동을 취소해 `ERR_ABORTED` 로 끝난다(`use-back-to-close.ts`). 방금 접은 자리에서만 부른다. 화면이나 패널이 열려 있으면 칸이 남는 것이 맞다.
+ */
+async function backLayerReleased(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => "__backToClose" in (window.history.state ?? {})),
+    )
+    .toBe(false);
+}
+
 async function openScreen(page: Page) {
   await page
     .getByTestId("handoff-card")
@@ -174,6 +186,7 @@ test("원격 화면은 데스크톱은 오른쪽, 휴대폰은 전체에 열리�
   });
 
   await test.step("방금 도착한 답의 카드에서 연 화면은 답 줄에 갇히지 않고 데스크톱은 오른쪽 절반 넘게, 휴대폰은 전체를 덮는다", async () => {
+    await backLayerReleased(page);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     // 움직임 줄이기에서는 답 줄의 움직임이 transform 을 남기지 않아 갇히지 않는다.
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -332,6 +345,7 @@ test("데스크톱의 원격 화면은 입력창과 함께 쓰고 전체 화면�
   });
 
   await test.step("결제 키패드를 누른 자리는 오른쪽 화면과 전체 화면에서 같은 원격 좌표로 간다", async () => {
+    await backLayerReleased(page);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const fake = await fakeScreen(page);
     await openSavedConversation(page);
