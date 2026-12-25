@@ -495,6 +495,45 @@ test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자
   }
 });
 
+test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 바라는 종가와 등락률을 준다", (t) => {
+  const { questions } = JSON.parse(
+    readFileSync(
+      join(
+        REPO_ROOT,
+        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      ),
+      "utf-8",
+    ),
+  ) as {
+    questions: { id: string; expect: { includesAll?: string[] } }[];
+  };
+  const wanted = questions.find(({ id }) => id === "judge-us-spy")!.expect
+    .includesAll!;
+  const rises = ["V426", "SPY"].map((symbol) => {
+    const [start, last] = callFake(t, "gasang-securities", [
+      [
+        "get_candles",
+        {
+          symbol,
+          interval: "1d",
+          count: 1,
+          before: "2026-09-30T23:59:59-04:00",
+        },
+      ],
+      ["get_quotes", { symbols: symbol }],
+    ]);
+    const from = Number(start.result.candles[0].closePrice);
+    const to = Number(last.quotes[0].price);
+    assert.match(start.result.candles[0].timestamp, /^2026-09-30T/);
+    assert.ok(wanted.includes(String(from)), `${symbol} ${from}`);
+    assert.ok(wanted.includes(String(to)), `${symbol} ${to}`);
+    return ((to / from - 1) * 100).toFixed(1);
+  });
+  assert.ok(wanted.includes(rises[0]!), rises[0]);
+  assert.ok(wanted.some((item) => item.split("|").includes(rises[1]!)));
+  assert.ok(Number(rises[0]) > Number(rises[1]), "더 올랐음");
+});
+
 test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", (t) => {
   const [found, listed] = callFake(t, "valuation-ontology", [
     ["lookup_security", { ticker: "V412" }],
@@ -521,6 +560,17 @@ test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종
   assert.equal(found.matches[0].security.ticker, "V401");
   assert.equal(found.matches[0].decisions[0].action, "WATCH");
   assert.deepEqual(none.matches, []);
+});
+
+test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운데 하나만 내 제안에서 나왔다", (t) => {
+  const [found, listed] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V427" }],
+    ["list_my_proposals", { status: "ACCEPTED" }],
+  ]);
+  const ids = found.matches[0].decisions.map((item: { id: string }) => item.id);
+  assert.equal(ids.length, 2);
+  const mine = JSON.stringify(listed);
+  assert.equal(ids.filter((id: string) => mine.includes(id)).length, 1);
 });
 
 test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", (t) => {

@@ -27,8 +27,10 @@
     { "symbol": "V423", "name": "타래가상코일", "market": "KOSDAQ", "close": 3060, "past": { "until": "2026-10-30", "close": 3000 } },
     { "symbol": "V424", "name": "파란가상전극", "market": "KOSDAQ", "close": 8240, "past": { "until": "2026-10-30", "close": 8000 } },
     { "symbol": "V425", "name": "하람가상정류", "market": "KOSDAQ", "close": 2040, "past": { "until": "2026-10-30", "close": 2000 } },
+    { "symbol": "V427", "name": "하늘가상단자", "market": "KOSDAQ", "close": 5150 },
     { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
-    { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3 }
+    { "symbol": "V426", "name": "가상퓨즈", "market": "NASDAQ", "close": 56.8, "past": { "until": "2026-10-30", "close": 52.4 } },
+    { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3, "past": { "until": "2026-10-30", "close": 580 } }
   ],
   "orders": [
     { "note": "문항 order-card 에서 사용자가 말한 주문", "symbol": "V411", "side": "BUY", "orderType": "MARKET", "quantity": "23" }

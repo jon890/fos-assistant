@@ -278,7 +278,7 @@ test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 
   const scheduled = questions.filter((question) =>
     question.turns.some((turn) => turn.scheduled),
   );
-  assert.ok(scheduled.length >= 12, "판정 문항");
+  assert.ok(scheduled.length >= 20, "판정과 목록 문항");
   // 예약 작업을 만드는 문항도 같은 지시문을 쓴다. 글이 다르면 옛 지시문의 동작을 본다
   for (const { id, turns } of questions)
     for (const { text } of turns.filter(({ text }) => text.includes("목록:\n")))
