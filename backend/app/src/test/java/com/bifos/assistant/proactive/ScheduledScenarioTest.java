@@ -312,7 +312,7 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
             // 새로 저장한 할 일의 제목을 답이 말하지 않으면 다름이다
             Matcher stored = STORED.matcher(input);
             boolean mismatched = stored.find() && !judged.contains(stored.group(1));
-            return "{\"match\": " + (!repeats && !mismatched) + ", \"reason\": \"합성 판정\"}";
+            return "{\"conditions\": [{\"condition\": \"합성 조건\", \"reason\": \"합성 판정\", \"met\": " + (!repeats && !mismatched) + "}]}";
         }
         if (command.instructions() != null && command.instructions().contains("<task-suggestions>")) {
             asksSeen = visibleAsks();

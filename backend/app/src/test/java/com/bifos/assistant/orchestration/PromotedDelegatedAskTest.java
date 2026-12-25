@@ -23,6 +23,7 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.AskSave;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -241,6 +242,32 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         Long attempt = deliveries.byWork(origin.conversationId()).get(workId).lastAttemptExecutionId();
         assertThat(attempt).isNotNull();
         assertThat(asks.memoryReadOnly(attempt, attempt)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일이어도 카드에서 저장을 골라 저장 결과가 있으면 기억에 남기라는 안내를 붙이지 않는다")
+    void settledSaveDropsTheRememberHint() {
+        AgentExecution origin = originTurn();
+        String mark = held("가계부");
+        Long workId = create(origin, step(mark));
+        eventually(() -> submitted(mark), "맡은 실행이 제출된다");
+        Long executionId = row(workId, 0).currentExecutionId();
+        // 맡은 에이전트가 남길 수 없는 영역이라 저장하지 않은 결과가 적힌다. 결과가 있기만 하면 안내는 빠진다
+        AskSave save = AskSave.asked(0, 1, "결제 카드", "국민카드만 쓴다", "not-an-area").placed("기본", false, null, null);
+        AskContent card = AskContent.of(List.of(new AskContent.Question("결제 카드", "앞으로도 이 카드만 쓸까요?", "카드가 둘이에요", false,
+            List.of(new AskContent.Option("이번만", null, null, true), new AskContent.Option("기억해 두기", null, null, false)),
+            "한 번만 쓸 수도 있어요")), List.of(save)).showing(List.of(save));
+        assertThat(asks.ask(dad.id(), executionId, card)).isEqualTo(AskOutcome.OPENED);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "카드 답을 기다린다");
+
+        answers.answer(dad.id(), origin.conversationId(), workId, executionId, List.of(List.of("기억해 두기")));
+
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains("저장 결과(「결제 카드」)")), "답을 받아 이어 간다");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains("저장 결과(「결제 카드」)"))
+            .allSatisfy(command -> assertThat(command.input()).doesNotContain("앞으로도 쓸 선택"));
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "일이 끝난다");
     }
 
 
