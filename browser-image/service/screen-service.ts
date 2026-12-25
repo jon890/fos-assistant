@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { submittableAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
@@ -7,7 +8,11 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
-import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
+import {
+  cutStalled,
+  guardedNavigationFailure,
+  navigateDocument,
+} from "./navigation.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
   STEP_MARGIN_MS,
@@ -57,6 +62,13 @@ const NO_DIALOGS: OpenDialogs = {
   dismiss: () => Promise.resolve(false),
   reply: () => Promise.resolve(false),
 };
+/**
+ * 탭 목록에 주소가 적히기를 기다리는 상한과 다시 볼 때까지의 시간이다.
+ * 이동이 끝났다고 답한 직후에도 Chromium 의 목록에는 약 10ms 동안 주소가 빈 글자다(2026-12-25 실측).
+ */
+const ADDRESS_MS = 500;
+const ADDRESS_AGAIN_MS = 10;
+
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -280,6 +292,27 @@ export class ScreenService {
         leads: op !== "screen.frame",
       });
     };
+    // 창에 멈춘 이동은 답하면 이어지므로 끊지 않는다. 다른 탭의 창은 판단한 뒤에야 남긴 창이 되는데, 이동의 기다림이
+    // 마감 직전의 판단보다 먼저 끝날 수 있어 여기서 먼저 판단한다. 판단은 이미 아는 값만 보고 기다리지 않는다
+    const waiting = () => {
+      dialogs.judge();
+      return dialogs.left !== undefined;
+    };
+    // 목록에 주소가 적히기를 짧게 기다려 실제 주소로 판정한다. 끝내 비어 있으면 빈 채로 돌려주어 빈 화면처럼 blocked_site 로 끝난다.
+    // Control Plane 은 그 code 에서만 빈 화면인지 묻고 주소를 열라고 안내한다. 그사이 탭이 닫히면 화면이 바뀐 것이다
+    const settledUrl = async (tab: { id: string; url: string }) => {
+      const end = this.clock() + ADDRESS_MS;
+      let url: string | undefined = tab.url;
+      while (!url) {
+        if (url === undefined) throw new ScreenFailure("page_changed");
+        if (this.clock() >= end) break;
+        await pause(ADDRESS_AGAIN_MS);
+        signal.throwIfAborted();
+        const pages = await windows.cdp.pages(signal);
+        url = pages.find((each) => each.id === tab.id)?.url;
+      }
+      return url;
+    };
     // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
     const ended = AbortSignal.any([signal, dialogs.signal]);
     switch (op) {
@@ -434,8 +467,9 @@ export class ScreenService {
         const tab = pages.find((each) => each.id === tabId);
         if (!tab || windows.hiddenPages(pages).has(tabId))
           throw new ScreenFailure("page_changed");
-        inspected?.(tab.url);
-        allowSite(tab.url, siteRules);
+        const tabUrl = await settledUrl(tab);
+        inspected?.(tabUrl);
+        allowSite(tabUrl, siteRules);
         await watchDialogs(tabId);
         const crashed = () => windows.crashed.has(tabId);
         if (crashed() || !windows.connection.known(tabId)) {
@@ -459,7 +493,7 @@ export class ScreenService {
             readScreen(
               selected.page,
               selected.session,
-              tab.url,
+              tabUrl,
               siteRules,
               { engine: selected.engine, frame: FRAME },
               signal,
@@ -542,7 +576,12 @@ export class ScreenService {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await dialogs.race(
             navigateDocument(
-              selected.page,
+              {
+                goto: (...args) =>
+                  cutStalled(selected.session, signal, waiting, () =>
+                    selected.page.goto(...args),
+                  ),
+              },
               body.url,
               Math.max(
                 1,
@@ -603,10 +642,11 @@ export class ScreenService {
         )
           throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
-        inspected?.(page.url);
         // 다른 탭의 창에 막혀 이동을 끝내지 못한 탭과 갓 열린 탭은 주소가 비어 있다. 답하지 않으면 마감에 창을 알린다
         if (!page.url && !changing) await watchDialogs(id, "answer");
-        allowSite(page.url, siteRules);
+        const pageUrl = await dialogs.race(settledUrl(page));
+        inspected?.(pageUrl);
+        allowSite(pageUrl, siteRules);
         if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");
         await watchDialogs(id);
@@ -658,6 +698,9 @@ export class ScreenService {
               ),
               () => ended.aborted,
             );
+            const goto = driver.goto;
+            driver.goto = (url, timeout) =>
+              cutStalled(session, ended, waiting, () => goto(url, timeout));
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",
@@ -816,7 +859,7 @@ export class ScreenService {
             readScreen(
               selected.page,
               session,
-              page.url,
+              pageUrl,
               siteRules,
               op === "screen.screenshot" ? { engine: selected.engine } : null,
               signal,

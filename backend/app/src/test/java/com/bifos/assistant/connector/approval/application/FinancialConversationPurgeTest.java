@@ -51,7 +51,8 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
         var pending = request();
         var origin = action(pending);
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", origin.originExecutionId());
-        chat.delete(user, origin.conversationId());
+        // 대화를 지우면 승인 대기를 바로 거절한다. 거절하기 전에 정리와 승인이 먼저 닿은 순서를 보려고 지운 시각만 적는다
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", now, origin.conversationId());
         purger.purgeDue(now);
         assertThat(action(pending).status()).as("열린 승인 줄은 대화 정리가 남긴다").isEqualTo(ActionStatus.PENDING);
 

@@ -1943,6 +1943,85 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("구매를 맡기고 고르는 시간이 지난 뒤 로그인 카드를 다시 열면, 로그인을 다시 띄우지 않고 까닭을 알리고 상품을 다시 고르게 하라고 한다")
+    void reopenedLoginOfExpiredChoiceChoosesAgain() {
+        var caller = withChoice("BUY");
+        committedChoice(caller);
+        clock.set(clock.instant().plusSeconds(5));
+        UUID login = openLogin(caller, "example.com");
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThat(reopenedInput(login)).contains("30분이 지나").contains("purchase_candidates")
+            .contains("로그인을 요청하지 않는다").doesNotContain("browser_login_needed");
+    }
+
+
+    @Test
+    @DisplayName("고른 값의 주문 조건을 읽다 로그인에서 멈추고 고르는 시간이 지났어도 상품을 다시 고르게 하라고 한다")
+    void reopenedLoginOfExpiredReadingChoosesAgain() {
+        var caller = withChoice("BUY");
+        preview(openChoice(caller), 1);
+        clock.set(clock.instant().plusSeconds(5));
+        UUID login = openLogin(caller, "example.com");
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThat(reopenedInput(login)).contains("30분이 지나").contains("purchase_candidates");
+    }
+
+
+    @Test
+    @DisplayName("고르는 시간이 남은 구매의 로그인 카드를 다시 열면 로그인부터 이어 가라고 한다")
+    void reopenedLoginOfLiveChoiceLogsInAgain() {
+        var caller = withChoice("BUY");
+        committedChoice(caller);
+        clock.set(clock.instant().plusSeconds(5));
+        UUID login = openLogin(caller, "example.com");
+        clock.set(clock.instant().plus(Duration.ofMinutes(20)));
+
+        assertThat(reopenedInput(login)).contains("browser_login_needed").doesNotContain("30분이 지나");
+    }
+
+
+    @Test
+    @DisplayName("고르지 않은 채 시간이 지난 선택 카드는 로그인 카드와 관계없어, 다시 열면 로그인부터 이어 가라고 한다")
+    void reopenedLoginIgnoresUnchosenOffer() {
+        var caller = withChoice("BUY");
+        openChoice(caller);
+        clock.set(clock.instant().plusSeconds(5));
+        UUID login = openLogin(caller, "example.com");
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThat(reopenedInput(login)).contains("browser_login_needed").doesNotContain("30분이 지나");
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드보다 뒤에 뜬 선택 카드의 시간이 지났으면 그 로그인이 이어 갈 구매가 아니라, 다시 열면 로그인부터 이어 가라고 한다")
+    void reopenedLoginIgnoresLaterOffer() {
+        var caller = withChoice("BUY");
+        UUID login = openLogin(caller, "example.com");
+        clock.set(clock.instant().plusSeconds(5));
+        committedChoice(caller);
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThat(reopenedInput(login)).contains("browser_login_needed").doesNotContain("30분이 지나");
+    }
+
+
+    /** 그 로그인 카드가 지금 만료된 뒤 사용자가 다시 열었을 때 하위 작업의 다시 실행이 받는 글이다. */
+    private String reopenedInput(UUID login) {
+        Instant closed = clock.instant();
+        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = 'LOGIN_EXPIRED', login_dispatch = 'REOPENED' where public_id = ?",
+            Timestamp.from(closed), bytes(login));
+        clock.set(closed.plusSeconds(1));
+        jdbc.update("update delegated_subtask set resumed_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+        var inputs = waits.of(subtaskId, closed).inputs();
+        assertThat(inputs).hasSize(1);
+        return inputs.getFirst();
+    }
+
+
     /** 카드의 기한이 지나 하위 작업이 멈춘 뒤 다시 찾기를 누르고, 뒤따르는 일이 끝나기를 기다린다. */
     private void retryAfterExpiry(UUID offerId) throws Exception {
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
@@ -2048,7 +2127,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("하위 작업의 구매 준비가 낸 로그인 카드가 만료된 뒤 다시 열면 다시 실행 입력에 카드 번호가 있고 상품 탭부터 다시 준비하며, 30분이 지났으면 상품을 다시 고르라고 한다")
+    @DisplayName("구매 준비가 낸 로그인 카드를 다시 연 뒤 준비를 이어 가면 상품 탭부터 다시 열고 새 로그인 카드를 띄우며, 30분이 지났으면 상품을 다시 고르라고 한다")
     void reopenExpiredPreparationLogin() throws Exception {
         useFinalPurchase();
         showCard(UUID.randomUUID().toString());
@@ -2069,10 +2148,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.set(since.plusSeconds(2));
         jdbc.update("update delegated_subtask set resumed_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
 
-        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString()
-            .contains("다시 열기").contains("상품 카드 " + offerId).contains("approval_resume");
         clock.set(since.plus(Duration.ofMinutes(31)));
-        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString().contains("30분이 지나").contains("prepare_offer");
         assertThat(resumes.resume(user, caller, null, false, offerId)).contains("30분이 지나");
         clock.set(since.plusSeconds(3));
 

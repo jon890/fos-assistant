@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.workloop.application;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -8,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,9 +18,6 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
-import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
-import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -35,7 +30,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -55,9 +49,8 @@ class LoginCardReopensTest {
     private final Subtasks subtasks = mock(Subtasks.class);
     private final SubtaskScheduler scheduler = mock(SubtaskScheduler.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final SubtaskOfferWaits preparations = mock(SubtaskOfferWaits.class);
     private final LoginCardReopens reopens = new LoginCardReopens(handoffs, mock(ConnectorHandoffs.class), states, continuation, subtasks, scheduler,
-        transactions, preparations);
+        transactions);
     private final ConnectorAction card = mock(ConnectorAction.class);
 
 
@@ -103,23 +96,6 @@ class LoginCardReopensTest {
         assertThatThrownBy(() -> reopens.reopen(OWNER, CONVERSATION, HANDOFF)).isInstanceOf(IllegalStateException.class);
 
         verify(handoffs).moveReopen(CARD, "REOPENING", "REOPENABLE");
-    }
-
-
-    @Test
-    @DisplayName("구매 준비가 낸 카드를 다시 열면 비서가 상품 카드 번호로 준비를 이어 가라는 글을 받고, 상품을 고른 지 30분이 지났으면 다시 고르라는 글을 받는다")
-    void tellsAssistantHowToContinuePreparation() {
-        UUID offer = UUID.randomUUID();
-        when(preparations.preparationOf(OWNER.id(), CARD)).thenReturn(Optional.of(new PreparationHandoff(offer, true, null)),
-            Optional.of(new PreparationHandoff(offer, false, null)));
-
-        reopens.reopen(OWNER, CONVERSATION, HANDOFF);
-        reopens.reopen(OWNER, CONVERSATION, HANDOFF);
-
-        var sent = ArgumentCaptor.forClass(LoginContinuationRequest.class);
-        verify(continuation, times(2)).resumeWhenIdle(sent.capture(), any());
-        assertThat(sent.getAllValues().getFirst().text()).contains("상품 카드 " + offer).contains("approval_resume").doesNotContain("browser_login_needed");
-        assertThat(sent.getAllValues().getLast().text()).contains("30분이 지나").contains("prepare_offer").doesNotContain("approval_resume");
     }
 
 

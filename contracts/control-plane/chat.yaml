@@ -4652,6 +4652,9 @@ components:
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
         name:
           type: string
+        confirmSite:
+          type: boolean
+          description: 열린 제공자 화면의 도메인(site)이 고른 단추의 서비스인지 확인하지 못했으면 true 다. 웹은 실제 도메인을 보이고 확인해 달라고 한다. 확인했으면 필드를 생략한다.
     HandoffCloseRequest:
       type: object
       properties:

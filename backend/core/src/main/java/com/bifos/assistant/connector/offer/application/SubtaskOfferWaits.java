@@ -242,19 +242,25 @@ public class SubtaskOfferWaits {
     }
 
 
-    /** 비서가 낸 로그인 카드를 기억한 주문서 준비다. 구매 준비가 낸 카드가 아니면 비어 있다. */
+    /**
+     * 그 시각에 뜬 로그인 카드가 이어 갈 구매의 고르는 시간이 지났는가. 하위 작업의 가장 새 카드가 로그인 카드보다 먼저 뜬 마지막 선택 카드이고, 고른 값을 읽거나
+     * 주문을 맡긴 채 수명이 지났을 때만 참이다. 고르지 않고 지난 카드와 로그인 카드 뒤에 뜬 카드는 그 로그인으로 이어 갈 구매가 아니다. 읽지 못한 카드는 거짓이다.
+     */
     @Transactional(readOnly = true)
-    public Optional<PreparationHandoff> preparationOf(Long userId, Long actionId) {
-        for (ProductOffer offer : offers.findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(userId)) {
-            var found = draft(offer).filter(read -> offer.status() == OfferStatus.CHOSEN && Objects.equals(read.handoffId(), actionId));
-            if (found.isPresent()) {
-                Long assistant = executions.findById(found.get().rootId()).map(AgentExecution::agentId).orElse(null);
-                Long cardAgent = executions.findById(offer.originExecutionId()).map(AgentExecution::agentId).orElse(null);
-                String code = cardAgent == null || cardAgent.equals(assistant) ? null : agents.findById(cardAgent).map(Agent::code).orElse(null);
-                return Optional.of(new PreparationHandoff(offer.publicId(), clock.instant().isBefore(found.get().expiry()), code));
-            }
+    public boolean choiceExpiredBeforeLogin(Long subtaskId, Instant loginAt) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        ProductOffer newest = found.isEmpty() ? null : found.getLast();
+        if (newest == null || !newest.lastChoice() || !newest.createdAt().isBefore(loginAt)) {
+            return false;
         }
-        return Optional.empty();
+        try {
+            var choice = choices.read(newest);
+            return (choice.lookupId() != null || choice.intent() != null)
+                && ChoiceCards.stage(newest, choice, clock.instant()) == ChoiceStage.EXPIRED;
+        } catch (RuntimeException ex) {
+            log.warn("선택 카드를 읽지 못해 다시 연 로그인부터 이어 간다 offerId={}", newest.publicId());
+            return false;
+        }
     }
 
 
