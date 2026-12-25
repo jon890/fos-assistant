@@ -37,10 +37,17 @@ export type ConnectionState = {
   name: string;
   id: string;
   /**
-   * `unchecked` 는 값 확인이 끝나지 않은 연결이고 이어지면 멈춘 것으로 본다. `detached` 는 어느 에이전트에도 붙어 있지 않은
-   * 연결이다. 일부러 떼고 확인할 때가 있어, 이름을 주어 기다린 연결만 실패로 센다.
+   * `unchecked` 는 값 확인이 끝나지 않은 연결이고 이어지면 멈춘 것으로 본다. `unattached` 는 서버가 저절로
+   * 붙이는 연결이 아직 붙지 않은 것이고 이어지면 붙이기가 실패한 것으로 본다. `detached` 는 사용자가 뗄 수 있는 연결이 붙어 있지
+   * 않은 것이다. 일부러 뗐을 수 있어, 이름을 주어 기다린 연결만 실패로 센다.
    */
-  state: "ready" | "waiting" | "unchecked" | "detached" | "stopped";
+  state:
+    | "ready"
+    | "waiting"
+    | "unchecked"
+    | "unattached"
+    | "detached"
+    | "stopped";
   detail: string;
 };
 
@@ -88,10 +95,10 @@ export function connectionStates(
         ? {
             id,
             name,
-            state: "detached",
+            state: connector.needsShell ? "detached" : "unattached",
             detail: connector.needsShell
               ? "에이전트에 붙어 있지 않다"
-              : "에이전트에 붙어 있지 않다. 저절로 붙는 연결이라, 일부러 떼지 않았으면 붙이기가 실패한 것이다",
+              : "저절로 붙는 연결인데 에이전트에 붙어 있지 않다. 일부러 뗐으면 wait-connections <연결 id>... 로 필요한 연결만 기다린다",
           }
         : {
             id,
@@ -142,10 +149,18 @@ async function readStates(
   return states;
 }
 
+/** 잠깐 이런 것은 정상이고 {@link UNSETTLED_LIMIT_MS} 동안 이어지면 더 기다리지 않는 상태다. */
+const UNSETTLED: ConnectionState["state"][] = [
+  "unchecked",
+  "unattached",
+  "detached",
+];
+
 const LABELS = {
   ready: "준비됨",
   waiting: "준비 안 됨",
   unchecked: "준비 안 됨",
+  unattached: "준비 안 됨",
   detached: "붙지 않음",
   stopped: "멈춤",
 };
@@ -180,7 +195,7 @@ export function parseWaitArgs(args: string[]): {
  * 멈춘 연결은 기다리지 않고 알게 된 때 바로 한 번 알린다. 나머지는 계속 기다린다.
  *
  * @param only 기다릴 연결 id 다. 비우면 모든 연결이다. 적은 연결이 없거나 붙어 있지 않으면 실패다
- * @return 준비되지 않은 연결이 없으면 참. `only` 를 비웠으면 붙어 있지 않은 연결은 세지 않고, 연결이 하나도 없어도 참이다
+ * @return 준비되지 않은 연결이 없으면 참. `only` 를 비웠으면 사용자가 뗄 수 있는 연결이 붙어 있지 않은 것은 세지 않고, 연결이 하나도 없어도 참이다
  */
 export async function waitConnections(
   { minutes, only }: ReturnType<typeof parseWaitArgs>,
@@ -211,7 +226,7 @@ export async function waitConnections(
     }
     const left = new Set<ConnectionState>();
     for (const it of states) {
-      if (it.state !== "unchecked" && it.state !== "detached") {
+      if (!UNSETTLED.includes(it.state)) {
         unsettledSince.delete(it.name);
         if (it.state === "waiting") left.add(it);
         continue;
@@ -219,8 +234,7 @@ export async function waitConnections(
       const since = unsettledSince.get(it.name) ?? now();
       unsettledSince.set(it.name, since);
       if (now() - since < UNSETTLED_LIMIT_MS) left.add(it);
-      else if (it.state === "unchecked" || only.length > 0)
-        it.state = "stopped";
+      else if (it.state !== "detached" || only.length > 0) it.state = "stopped";
     }
     const done = left.size === 0 && unread.length === 0;
     if (done || now() >= deadline) {

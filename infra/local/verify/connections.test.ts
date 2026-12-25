@@ -130,10 +130,20 @@ test("떼어 둔 연결은 60초만 기다리고 실패로 세지 않은 채 따
   ]);
 });
 
-test("저절로 붙는 연결이 붙어 있지 않으면 붙이기 실패일 수 있다고 알린다", async () => {
-  const it = server([[{ ...connector("a"), needsShell: false }]]);
-  assert.equal(await it.run(), true);
-  assert.match(it.lines[0], /^붙지 않음 {2}관리자 a: .*붙이기가 실패한 것이다/);
+test("저절로 붙는 연결이 60초 동안 붙지 않으면 실패이고, 필요한 연결만 이름을 주면 된다", async () => {
+  const connectors = [
+    { ...connector("a"), needsShell: false },
+    connector("b", ready),
+    connector("c", ready),
+  ];
+  const it = server([connectors]);
+  assert.equal(await it.run(), false);
+  assert.equal(it.clock(), 60_000);
+  assert.match(it.lines[0], /^멈춤 {2}관리자 a: .*wait-connections <연결 id>/);
+  const named = server([connectors]);
+  assert.equal(await named.run(10, ["b", "c"]), true);
+  assert.equal(named.clock(), 0);
+  assert.equal(named.lines.length, 2);
 });
 
 test("붙어 있지 않다가 60초 안에 붙으면 이어서 기다린다", async () => {
