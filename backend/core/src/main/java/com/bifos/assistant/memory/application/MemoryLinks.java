@@ -32,14 +32,14 @@ public class MemoryLinks {
     private final MemoryExecutionReads executionReads;
 
 
-    /** 그 사용자의 그 영역들의 쓰는 중 개인 주제 문서 가운데 깨진 연결이 있는 것을 번호 순으로 낸다. 풀리지 않는 본문과 가림이 있는 기억, 습관 문서는 뺀다. */
+    /** 그 사용자의 그 영역들의 쓰는 중 개인 주제 문서 가운데 깨진 연결이 있는 것을 번호 순으로 낸다. 풀리지 않는 본문과 가림이 있는 기억, 습관 문서와 묶음은 뺀다. */
     public List<BrokenLink> brokenIn(Long userId, Set<String> collections) {
         if (collections.isEmpty()) {
             return List.of();
         }
         // 프로필로 옮기는 중인 기억(가림)은 정리의 다른 재료처럼 통째로 뺀다. 원래 제목과 key 가 모델 입력에 나가지 않게 한다
         return executionReads.withoutHeld(memories.findAll(MemoryQueries.activePersonalTopics(userId, collections)).stream()
-            .filter(memory -> memory.readable() && !MemoryTopics.nextStepHabit(memory.documentKey()))
+            .filter(memory -> memory.readable() && !MemoryTopics.guarded(memory.documentKey()))
             .sorted((left, right) -> Long.compare(left.id(), right.id()))
             .toList()).stream()
             .map(memory -> new BrokenLink(memory.id(), memory.title(), brokenKeysOf(memory)))
@@ -48,12 +48,12 @@ public class MemoryLinks {
     }
 
 
-    /** 그 번호가 그 사용자의 그 영역들 안 쓰는 중 개인 주제 문서이고 습관 문서가 아니고 가림이 없으며 깨진 연결이 있는가. 하루 정리의 고치기 판정이 쓴다. 부르는 쪽이 주인을 잠근 뒤 부른다. */
+    /** 그 번호가 그 사용자의 그 영역들 안 쓰는 중 개인 주제 문서이고 습관 문서나 묶음이 아니고 가림이 없으며 깨진 연결이 있는가. 하루 정리의 고치기 판정이 쓴다. 부르는 쪽이 주인을 잠근 뒤 부른다. */
     public boolean fixable(Long userId, Collection<String> collections, Long memoryId) {
         return memories.findById(memoryId)
             .filter(memory -> memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), userId))
             .filter(memory -> MemoryTopics.personal(memory) && memory.readable() && collections.contains(memory.collection()))
-            .filter(memory -> !executionReads.held(memory) && !MemoryTopics.nextStepHabit(memory.documentKey()))
+            .filter(memory -> !executionReads.held(memory) && !MemoryTopics.guarded(memory.documentKey()))
             .map(memory -> !brokenKeysOf(memory).isEmpty())
             .orElse(false);
     }

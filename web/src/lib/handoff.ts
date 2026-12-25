@@ -141,7 +141,7 @@ export const HANDOFF_TEXT: Record<
   // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
   SIMPLE_AUTH: {
     title: "간편인증이 필요해요",
-    done: "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
+    done: "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
     title: "결제 차례예요",

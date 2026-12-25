@@ -264,6 +264,8 @@ public class LoginCards {
         if (!LoginSites.belongs(entry.shown.digest().host(), entry.workingSite())) {
             log.info("card login first values dropped reason=site_changed site={}", entry.site);
             entry.dropHeld();
+            // 기록의 사이트는 원래 사이트 그대로라, 카드에 알릴 옮겨 간 사이트를 화면에서 정한다
+            movedTo(entry.shown.digest().host(), entry.workingSite()).ifPresent(moved -> entry.strayedSite = moved);
             return logins.refuse(entry, browserKey);
         }
         if (!judgment.login() || judgment.stage() == JudgeStage.HUMAN) {
@@ -692,10 +694,12 @@ public class LoginCards {
         }
         Optional<String> moved = movedTo(host, entry.workingSite());
         if (host != null && LoginSites.belongs(host, entry.workingSite())) {
-            entry.strayed = false;
+            entry.strayedSite = null;
         }
-        entry.strayed |= entry.refusedReason != null && moved.isPresent();
-        if (!entry.strayed || entry.refusedReason == null && state.fields().isEmpty()) {
+        if (moved.isPresent() && (entry.strayedSite != null || entry.refusedReason != null)) {
+            entry.strayedSite = moved.get();
+        }
+        if (entry.strayedSite == null || entry.refusedReason == null && state.fields().isEmpty()) {
             return state;
         }
         return moved

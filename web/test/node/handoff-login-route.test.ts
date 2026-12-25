@@ -20,6 +20,7 @@ const STATE = {
   unpressed: null,
   hint: null,
   refusedReason: null,
+  refusedSite: null,
   tab: "ABC123",
   approval: null,
   providers: [],

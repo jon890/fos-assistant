@@ -26,7 +26,7 @@ import {
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
-/** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
+/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
 export type FormText = { text: string; tone: "error" | "info" } | null;
 
 /**
@@ -60,7 +60,7 @@ export function LoginForm({
   onOpenField?: (field: LoginField) => void;
 }) {
   const { state, settled, sending, reenter, approval, expired } = login;
-  // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸과 선택지는 숨긴다
+  // 기억한 간편 로그인은 고르지 않고 바로 간다(다른 사이트라 값을 넣지 않은 카드만 단추로 둔다). 그동안 사이트 칸과 선택지는 숨긴다
   const remembered = state?.method ?? null;
   const fields = remembered ? [] : (state?.fields ?? []);
   const options = remembered ? [] : (state?.providers ?? []);
@@ -101,11 +101,9 @@ export function LoginForm({
         <RememberedMethod
           option={remembered}
           busy={sending}
-          retry={
-            login.failure && !sending
-              ? () => login.chooseProvider(remembered)
-              : null
-          }
+          asks={login.asksMethod}
+          failed={login.failure !== null}
+          onChoose={() => login.chooseProvider(remembered)}
         />
       ) : null}
       {provider ? <ProviderHead provider={provider} /> : null}
@@ -239,7 +237,7 @@ function FormNotice({ text }: { text: FormText }) {
       role={text.tone === "error" ? "alert" : undefined}
       className={
         text.tone === "error"
-          ? "text-sm font-semibold text-destructive"
+          ? "text-sm font-semibold break-words text-destructive"
           : "text-sm text-foreground-soft"
       }
     >

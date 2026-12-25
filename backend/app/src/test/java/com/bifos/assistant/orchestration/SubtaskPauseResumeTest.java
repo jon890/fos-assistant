@@ -84,6 +84,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(row(workId, 0).movedAt()).isEqualTo(row(workId, 0).pausedAt());
         var movedAt = row(workId, 0).movedAt();
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
@@ -112,6 +113,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         scheduler.sweepOnce();
         assertThat(row(workId, 1).status()).as("로그인을 기다리는 동안의 뒤 단계").isEqualTo(SubtaskStatus.WAITING);
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         eventually(() -> subtaskRuns(running).size() == 2, "로그인 뒤 앞 단계가 이어 간다");
         scheduler.sweepOnce();
@@ -147,6 +149,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(cards.cards(dad, origin.conversationId()).cards()).filteredOn(card -> workId.equals(card.workId()))
             .singleElement().satisfies(card -> assertThat(card.movedAfterMessageId()).isEqualTo(lastMessage));
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
         assertThat(cards.work(dad, origin.conversationId(), workId).orElseThrow().movedAfterMessageId()).isEqualTo(lastMessage);
@@ -169,6 +172,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "열린 넘기기를 남긴 하위 작업이 멈춘다");
         assertThat(cards.work(dad, origin.conversationId(), workId)).hasValueSatisfying(card -> assertThat(card.subtasks().getFirst().report().summary()).isEqualTo("로그인을 기다려요"));
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         eventually(() -> {
             DelegatedSubtask line = row(workId, 0);

@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -123,7 +124,7 @@ class LoginReopensTest {
         ConnectorAction known = expired(1L, "example.org");
         ConnectorAction unknown = expired(2L, "");
         when(executions.findSubtaskId(any())).thenReturn(null);
-        when(handoffs.findReopenable(any())).thenReturn(Set.of(1L, 2L));
+        when(handoffs.findReopenable(any())).thenAnswer(call -> Set.copyOf(call.<Collection<Long>>getArgument(0)));
 
         assertThat(reopens.of(known)).isEqualTo(LoginReopen.AVAILABLE);
         assertThat(reopens.of(unknown)).isNull();

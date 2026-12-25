@@ -26,6 +26,10 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<TaskRun> findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus status);
 
 
+    /** 그 루트 실행으로 도는 발화다. 상태 색인으로 도는 줄만 훑는다. */
+    Optional<TaskRun> findFirstByStatusAndExecutionId(TaskRunStatus status, Long executionId);
+
+
     /** 그 상태의 발화 수다. 배포 전에 끊길 일을 셀 때 쓴다. */
     long countByStatus(TaskRunStatus status);
 
@@ -67,6 +71,18 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     /** 그 번호들 가운데 발화의 루트 실행인 번호를 읽는다. 예약 작업이 연 turn 을 가릴 때 쓴다. */
     @Query("select r.executionId from TaskRun r where r.executionId in :executionIds")
     List<Long> findExecutionIdsIn(@Param("executionIds") Collection<Long> executionIds);
+
+
+    /** 그 루트 실행이 사용자가 만든 그 종류 작업의 발화인가. 플러그인 선언으로 만든 작업과 살펴보기를 연 발화는 뺀다. */
+    @Query("select count(r) > 0 from TaskRun r join Task t on t.id = r.taskId where r.executionId = :executionId"
+        + " and r.proactiveCheckId is null and t.kind = :kind and t.connectorOrigin.connectorId is null")
+    boolean existsUserTurn(@Param("executionId") Long executionId, @Param("kind") TaskKind kind);
+
+
+    /** 도는 발화에 그 turn 의 루트 실행을 적는다. 이미 끝난 줄은 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update TaskRun r set r.executionId = :executionId where r.id = :id and r.status = :running")
+    int recordExecution(@Param("id") Long id, @Param("executionId") Long executionId, @Param("running") TaskRunStatus running);
 
 
     /**

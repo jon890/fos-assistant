@@ -22,7 +22,7 @@ class McpRetryLoggingTest {
         var requests = mock(TaskRequests.class);
         when(requests.list(caller.user())).thenThrow(new IllegalStateException("private-data"));
         when(requests.setPaused(caller.user(), "task", true)).thenThrow(new IllegalStateException("private-data"));
-        var tools = new McpTaskTools(requests, null);
+        var tools = new McpTaskTools(requests, null, null);
 
         try (var logs = LogCapture.of(McpTaskTools.class)) {
             assertThat(tools.list(caller).toString()).contains("remaining_attempts");

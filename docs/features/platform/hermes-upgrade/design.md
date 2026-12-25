@@ -118,7 +118,7 @@ v0.21.6 응답에서는 지금처럼 조회 응답만 읽는다.
 `pre_tool_call` 의 맨 앞(스킬 관리 차단 다음)에 위험 명령 판정을 둔다.
 `tool_name == "terminal"` 이고 `args["command"]` 가 문자열이면 `detect_dangerous_command(command)[0]` 이 참일 때 막는다. 글은 「이 명령은 위험 명령으로 분류돼 실행하지 않는다. 다시 부르지 말고 다른 방법을 찾는다.」 다.
 import 나 판정이 예외를 던지면 막는다(닫힌 쪽). `command_allowlist` 는 보지 않는다(스펙 DECISION18).
-`detect_dangerous_command` 는 새 내부 의존이다. `hermes_contract.py` 에 두 버전의 위치(`tools/approval_detection.py`)와 시그니처를 선언한다([rule-64](../../../code-rules/rule-64.md)).
+`detect_dangerous_command` 는 새 내부 의존이다. `hermes_contract.py` 에 두 버전의 위치(`tools/approval_detection.py`)와 시그니처를 선언한다([rule-63](../../../code-rules/rule-63.md)).
 같은 hook 이 Hermes 의 승인 관문(`_run_approval_gate`)을 쓰는 나머지 두 동작도 막는다(스펙 DECISION8).
 
 | 도구 | 막는 조건 | Hermes 내부 지점 |
