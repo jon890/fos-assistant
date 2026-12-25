@@ -7,7 +7,7 @@ import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeArchiveArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 

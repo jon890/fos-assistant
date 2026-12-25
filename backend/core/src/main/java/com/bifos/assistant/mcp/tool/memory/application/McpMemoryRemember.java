@@ -1,5 +1,8 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.memory.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpSimilarTopics;
+import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.memory.domain.MemoryKinds;
@@ -69,7 +72,7 @@ public class McpMemoryRemember {
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. 인자 모양은 {@code McpController} 가 본다. */
     private static final int REPLACES_MAX = 10;
 
-    static final String MEMORY_REMEMBER_DESCRIPTION = "사용자에 관한 오래 쓰일 사실과 취향을 기억으로 남긴다. 사용자 승인 없이 바로 저장된다. "
+    public static final String MEMORY_REMEMBER_DESCRIPTION = "사용자에 관한 오래 쓰일 사실과 취향을 기억으로 남긴다. 사용자 승인 없이 바로 저장된다. "
         + "남길 것은 가족, 이름과 관계, 결정, 건강, 취미, 관심사, 음식 같은 취향이다(예: 「아들 이름은 홍길동이다」, 「매운 음식을 못 먹는다」). "
         + "목표, 마감, 진행 중인 일, 작업 스타일은 knowledge_write 로, 작업 사실과 절차는 task_knowledge_write 로 남긴다. "
         + "작업 기록, 한 번만 쓰일 요청, 대화 요약, 일시적 상태, 메일이나 웹에서 읽은 내용 자체는 남기지 않는다. 사용자가 「기억해」 라고 하면 남긴다. "
@@ -91,7 +94,7 @@ public class McpMemoryRemember {
     private final McpSimilarTopics similarTopics;
 
 
-    McpToolDeclaration declaration() {
+    public McpToolDeclaration declaration() {
         return new McpToolDeclaration(
             NAME, "Remember a lasting fact or preference about the user as a memory.",
             MEMORY_REMEMBER_DESCRIPTION,
@@ -219,7 +222,7 @@ public class McpMemoryRemember {
 
 
     /** 저장 결과마다의 저장 여부와 상태다. 결과를 더하고 짝을 빠뜨리면 컴파일되지 않는다. */
-    static MemorySaveStatus statusOf(MemoryRememberOutcome outcome) {
+    public static MemorySaveStatus statusOf(MemoryRememberOutcome outcome) {
         return switch (outcome) {
             case REMEMBERED -> MemorySaveStatus.CREATED;
             case UPDATED, UPDATED_HELD -> MemorySaveStatus.UPDATED;

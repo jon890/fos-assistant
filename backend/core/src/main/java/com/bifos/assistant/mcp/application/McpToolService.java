@@ -702,7 +702,7 @@ public class McpToolService {
 
 
     /** 글 하나로 된 도구 결과의 글이다. */
-    static String textOf(Map<String, Object> result) {
+    public static String textOf(Map<String, Object> result) {
         return String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
     }
 

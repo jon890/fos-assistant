@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
