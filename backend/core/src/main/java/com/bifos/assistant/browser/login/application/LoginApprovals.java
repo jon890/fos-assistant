@@ -235,6 +235,8 @@ public class LoginApprovals {
      */
     private LoginCardState restartProvider(LoginEntry entry) {
         boolean rejected = entry.step == LoginStep.REJECTED;
+        // 다시 연 화면에 단추가 없어 누르지 않고 끝나도 앞 요청의 응답 없음 안내가 남지 않게 한다
+        entry.unanswered = false;
         entry.forgetApproval();
         entry.forgetValues();
         Optional<Judged> again = steps.again(entry);

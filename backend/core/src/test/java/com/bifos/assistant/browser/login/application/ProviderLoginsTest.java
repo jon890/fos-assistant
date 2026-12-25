@@ -2157,6 +2157,32 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("응답이 없던 간편 로그인 카드를 사이트가 살아난 뒤 다시 눌렀는데 같은 글의 단추가 없으면, 응답 없음 안내를 지우고 다음 읽기에도 선택지를 보인다")
+    void unansweredHintClearsWhenButtonIsGone() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        reopenFails = true;
+        assertThat(approvals.retry(browser(OWNER), KEY, "STUCK").hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+
+        reopenFails = false;
+        logins.entry(browser(OWNER), KEY).orElseThrow().retriedAt = null;
+        pages.put("STUCK", page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
+        approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        LoginCardState read = card();
+        assertThat(read.hint()).isNull();
+        assertThat(read.step()).isNotEqualTo(LoginStep.REJECTED);
+        assertThat(read.providers()).extracting(LoginCardState.Choice::label).contains("Continue with Zeta");
+    }
+
+
     /** 계정 팝업의 다음 제출부터 인증번호 화면이 되고, 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다. 그 뒤로 눌린 횟수를 센다. */
     private long requestsAfterNextSubmit(LoginValues next) {
         onFormSubmit = () -> {
