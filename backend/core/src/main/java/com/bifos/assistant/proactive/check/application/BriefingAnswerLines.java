@@ -24,6 +24,8 @@ import java.util.stream.Collectors;
 /** 모델이 정한 줄의 위치를 살리고, 입력에서 확인한 멈춘 일과 웹 서비스 안내가 빠지면 끝에 보완한다. */
 final class BriefingAnswerLines {
 
+    /** 고를 것이 없을 때 모델이 답하는 표시다. 예약 작업의 「보고할 것 없음」 과 같은 글이다. */
+    static final String SILENT = "[SILENT]";
     static final String EMPTY_LEAD = "어제 멈춘 일이 있어요.";
     private static final String STOP_TITLE = "멈춘 일";
     private static final String WEB_TITLE = "웹 서비스";
@@ -71,7 +73,7 @@ final class BriefingAnswerLines {
 
     private Applied apply(String output, String pluginFallback) {
         String answer = withoutDone(output);
-        boolean empty = answer.isBlank() || ProactiveCheckResults.SILENT.equals(answer.strip());
+        boolean empty = answer.isBlank() || SILENT.equals(answer.strip());
         if (!empty) {
             read(answer);
         }
