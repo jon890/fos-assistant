@@ -3,6 +3,7 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -161,7 +162,7 @@ class ConnectorGuardBindingRoundTripTest {
         remote.delegate(hermes);
         concurrent = new ConnectorConnectionService(connections, bindings, users, bindingService, new ConnectorManifests(hermes), manager,
             new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
-            Mockito.mock(ConnectionOAuth.class), secretStore, clock);
+            Mockito.mock(ConnectionOAuth.class), secretStore, clock, Mockito.mock(ConnectorAttachRetries.class));
         target = new TransactionTemplate(manager).execute(status -> {
             String email = UUID.randomUUID() + "@example.test";
             var user = users.saveAndFlush(AppUser.of(email, "검사 주인", 1L, UserRole.MEMBER));
