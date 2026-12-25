@@ -96,7 +96,7 @@ class CheckSpotAnswerResults implements CheckSpotAnswers {
     /** 블록의 제안을 이어진 turn 의 실행 번호로 저장한다. 저장 실패가 결과 메시지를 막지 않게 로그만 남긴다. */
     private void saveSuggestions(Long rootExecutionId, CheckResultBlock block) {
         List<SuggestedItem> items = block.suggestions().stream()
-            .map(each -> new SuggestedItem(each.id(), each.title(), each.detailJson()))
+            .map(each -> new SuggestedItem(each.id(), each.title(), each.text()))
             .toList();
         if (items.isEmpty() || rootExecutionId == null) {
             return;

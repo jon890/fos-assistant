@@ -11,6 +11,7 @@ import com.bifos.assistant.agent.application.AgentSandboxSweep;
 import com.bifos.assistant.agent.config.AgentProperties;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,7 +44,7 @@ class AgentSandboxSweepStartTest {
         return new AgentSandboxSweep(
             mock(AgentRepository.class),
             mock(AgentDefaultToolsets.class),
-            new AgentProperties(null, null, enabled),
+            new AgentProperties(5, Duration.ofDays(7), enabled),
             backgroundTasks,
             mock(TransactionTemplate.class));
     }

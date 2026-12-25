@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat.attachment.config;
 
+import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -23,14 +23,8 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.attachment")
 public record AttachmentProperties(
-    String root, String agentRoot, Integer maxFiles, Long maxBytes, Integer retentionDays) {
+    String root, String agentRoot, @NotNull Integer maxFiles, @NotNull Long maxBytes, @NotNull Integer retentionDays) {
 
-
-    private static final int DEFAULT_MAX_FILES = 30;
-    private static final long DEFAULT_MAX_BYTES = 20L * 1024 * 1024;
-    private static final int DEFAULT_RETENTION_DAYS = 30;
-
-    @ConstructorBinding
     public AttachmentProperties {
         // 설정의 자리표시자는 환경 변수가 아예 없을 때만 기동을 멈춘다. 빈 문자열은 여기서 막는다.
         if (root == null || root.isBlank()) {
@@ -39,8 +33,5 @@ public record AttachmentProperties(
         if (agentRoot == null || agentRoot.isBlank()) {
             throw new IllegalStateException("assistant.attachment.agent-root is required");
         }
-        maxFiles = maxFiles == null ? DEFAULT_MAX_FILES : maxFiles;
-        maxBytes = maxBytes == null ? DEFAULT_MAX_BYTES : maxBytes;
-        retentionDays = retentionDays == null ? DEFAULT_RETENTION_DAYS : retentionDays;
     }
 }

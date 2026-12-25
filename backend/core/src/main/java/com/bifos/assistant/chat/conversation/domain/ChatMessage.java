@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Getter;
 import lombok.experimental.Accessors;
@@ -175,6 +176,19 @@ public class ChatMessage {
             return List.of();
         }
         return (sentParts == null ? List.of(text) : sentParts.typed(text)).stream().filter(part -> !part.isBlank()).toList();
+    }
+
+
+    /**
+     * 사용자의 말로 보아도 되는 본문이다. 비서가 쓴 제안의 시작 글은 사용자가 눌러 보냈어도 뺀다. 그 글은 메일이나 웹을 읽은 실행이 썼을 수 있어, 사용자가 말했는지를 근거로
+     * 허락하는 곳이 본문 대신 이것을 본다. 남는 글이 없으면 비어 있다.
+     */
+    public Optional<String> saidByUser() {
+        if (role != MessageRole.USER) {
+            return Optional.empty();
+        }
+        String text = content();
+        return Optional.ofNullable(sentParts == null || text == null ? text : sentParts.withoutAssistantText(text)).filter(said -> !said.isBlank());
     }
 
 

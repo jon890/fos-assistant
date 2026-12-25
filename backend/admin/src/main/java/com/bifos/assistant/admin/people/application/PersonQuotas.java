@@ -1,7 +1,7 @@
 package com.bifos.assistant.admin.people.application;
 
-import com.bifos.assistant.people.application.PersonAccessService;
-import com.bifos.assistant.people.application.dto.PersonAccess;
+import com.bifos.assistant.user.application.PersonAccessService;
+import com.bifos.assistant.user.application.dto.PersonAccess;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;

@@ -49,7 +49,7 @@ class AgentDefaultToolsetsTest {
     private final AgentRepository agents = mock(AgentRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final AgentDefaultToolsets service = new AgentDefaultToolsets(
-        toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(null, null, null), agents,
+        toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, List.of()), agents,
         transactions);
     private final Agent agent = agent(AgentVisibility.PRIVATE);
 

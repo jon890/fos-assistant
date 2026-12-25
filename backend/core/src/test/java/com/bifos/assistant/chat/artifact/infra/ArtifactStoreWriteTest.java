@@ -128,7 +128,7 @@ class ArtifactStoreWriteTest {
 
 
     private static ArtifactStore store(Path root) {
-        return new ArtifactStore(new ArtifactProperties(root.toString(), "/agent/artifacts", 30, null));
+        return new ArtifactStore(new ArtifactProperties(root.toString(), "/agent/artifacts", 30, 20_971_520L));
     }
 
 
