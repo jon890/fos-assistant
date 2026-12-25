@@ -1,0 +1,95 @@
+package com.bifos.assistant.proactive.check.application;
+
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.port.CheckReportErasure;
+import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
+import com.bifos.assistant.proactive.check.domain.CheckReportJsonConverter;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+
+/**
+ * 살펴보기 보고를 봉인해 적고, 풀어 읽고, 사용자가 대화를 지울 때 지운다.
+ *
+ * <p>보고의 알린 사실에는 메일에서 읽은 글이 들 수 있어 사용자 데이터 key 로 봉인한다(ADR-20261008 / data-encryption). KEK 가 없는 설치는
+ * 평문이다. 보고 본문은 로그에 남기지 않는다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class CheckReports implements CheckReportErasure {
+
+    private final ProactiveCheckRepository checks;
+    private final ConversationRepository conversations;
+    private final TextCipher cipher;
+    private final TransactionTemplate transactions;
+
+
+    /**
+     * 이미 저장한 살펴보기 줄에 보고를 적는다. {@code report} 가 null 이면 아무것도 하지 않는다.
+     *
+     * <p>살펴보기가 도는 동안 사용자가 그 대화를 지웠으면 적지 않는다. 대화 줄을 공유 잠금으로 읽어 삭제와 차례를 맞춘다. 봉인하거나 적지 못해도 던지지
+     * 않는다. 던지면 살펴보기 줄이 도는 상태로 남는다. 봉인하지 못한 보고를 평문으로 적지 않는다.
+     */
+    public void record(ProactiveCheck check, CheckReport report) {
+        if (report == null) {
+            return;
+        }
+        try {
+            String plain = CheckReportJsonConverter.write(report);
+            SealedText stored = cipher.seal(check.userId(), aad(check), plain).orElseGet(() -> new SealedText(plain, null));
+            transactions.executeWithoutResult(status -> {
+                boolean deleted = conversations.findByIdForShare(check.conversationId())
+                    .filter(conversation -> conversation.deletedAt() != null)
+                    .isPresent();
+                if (!deleted) {
+                    checks.recordReport(check.id(), stored.content(), stored.keyId());
+                }
+            });
+        } catch (RuntimeException ex) {
+            log.warn("살펴보기 보고를 적지 못했다 checkId={} error={}", check.id(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 그 줄에 적은 보고다. 없거나 풀지 못하거나 읽지 못하면 비어 있다. 까닭은 번호만 로그에 남긴다. */
+    public Optional<CheckReport> of(ProactiveCheck check) {
+        if (!check.hasReport()) {
+            return Optional.empty();
+        }
+        Optional<String> plain = check.reportKeyId() == null
+            ? Optional.of(check.reportText())
+            : cipher.open(check.reportKeyId(), check.userId(), aad(check), check.reportText());
+        if (plain.isEmpty()) {
+            log.warn("살펴보기 보고를 풀지 못했다 checkId={}", check.id());
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(CheckReportJsonConverter.read(plain.get()));
+        } catch (JacksonException ex) {
+            log.warn("살펴보기 보고를 읽지 못했다 checkId={} error={}", check.id(), ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseReports(Long userId, Long conversationId) {
+        checks.eraseReports(userId, conversationId);
+    }
+
+
+    private static String aad(ProactiveCheck check) {
+        return "proactive_check:" + check.id() + ":report:user:" + check.userId();
+    }
+}

@@ -145,6 +145,7 @@ class ProactiveCheckRun implements CheckTurn {
         CheckResultParser parser,
         CheckAnswerRenderer renderer,
         CheckReportFactory reportFactory,
+        CheckReports reports,
         ChatService chat,
         Clock clock,
         BackgroundTasks backgroundTasks,
@@ -478,7 +479,8 @@ class ProactiveCheckRun implements CheckTurn {
         } else if (results.outcome() == CheckOutcome.INVALID_RESULT) {
             check.succeedInvalid(results.invalidReason(), limits.toolCalls(), delegations, now);
         } else {
-            check.succeed(results.outcome(), results.pendingReport(), limits.toolCalls(), delegations, now);
+            deps.reports().record(check, results.pendingReport());
+            check.succeed(results.outcome(), limits.toolCalls(), delegations, now);
         }
         markWebLogins();
         List<ResumeItems.Item> webItems = stopped ? List.<ResumeItems.Item>of() : results.webLogins().stream()

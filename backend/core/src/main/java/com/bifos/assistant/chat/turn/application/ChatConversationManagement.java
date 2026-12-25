@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.turn.application.port.CheckReportErasure;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
@@ -43,6 +44,7 @@ class ChatConversationManagement {
     private final PendingMessageStore pendingMessages;
     private final FoundLinks foundLinks;
     private final DecisionFeedbackRecorder feedback;
+    private final CheckReportErasure checkReports;
     private final ConversationEntry entry;
     private final RoomConversations rooms;
 
@@ -114,6 +116,8 @@ class ChatConversationManagement {
         foundLinks.clear(conversationId);
         // 판단 피드백은 사용자의 기록이다. 대화를 지우면 그 대화에서 나온 제안의 사건도 함께 지운다.
         feedback.forgetConversation(user.id(), conversationId);
+        // 살펴보기 보고에는 메일에서 읽은 사실이 들 수 있다. 사용자가 점검 자리를 지우면 그 보고도 함께 지운다
+        checkReports.eraseReports(user.id(), conversationId);
     }
 
 

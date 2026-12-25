@@ -18,7 +18,7 @@ public class CheckReportReadMarker implements CheckReportReads {
     @Override
     @Transactional
     public void markRead(Long userId, Long conversationId, Instant now) {
-        checks.findByUserIdAndConversationIdAndReportIsNotNullAndReportOpenedAtIsNull(userId, conversationId)
+        checks.findByUserIdAndConversationIdAndReportTextIsNotNullAndReportOpenedAtIsNull(userId, conversationId)
             .forEach(check -> check.openReport(now));
     }
 
@@ -26,7 +26,7 @@ public class CheckReportReadMarker implements CheckReportReads {
     @Override
     @Transactional
     public void markAllRead(Long userId, Instant now) {
-        checks.findByUserIdAndReportIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(userId).stream()
+        checks.findByUserIdAndReportTextIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(userId).stream()
             .filter(check -> check.finishedAt() != null && check.finishedAt().isBefore(now))
             .forEach(check -> check.openReport(now));
     }

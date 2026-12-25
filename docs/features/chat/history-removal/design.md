@@ -243,7 +243,7 @@ PR1 이 운영 코드 변경 줄 상한을 넘으면 웹 절을 먼저 떼어 PR
 | [먼저 살펴보기 README](../../proactive/proactive/flow.md) | PR1 | "요구" 의 점검 대화 줄, "점검 대화", "Control Plane 지시", "대화에 남는 것", "끝날 때", "매일 깨우기" 의 열지 않은 보고 |
 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) | PR2 | REQ2 와 DECISION22 를 이 기능이 대체한다는 줄 |
 | [`docs/features/chat/chat/README.md`](../chat/README.md) | PR2 | "대화 목록" 과 지난 대화 화면의 절 |
-| [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 보고 본문을 남기는 공백은 다음 살펴보기의 중복 판정이 그 본문을 읽으므로 그대로 둔다 |
+| [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 시스템이 닫은 `CHECK_RUN` 자리의 보고 본문은 다음 살펴보기의 중복 판정이 읽으므로 암호문으로 남긴다. 사용자가 대화를 지우면 그 보고 본문은 함께 지운다 |
 
 ## 결정
 
