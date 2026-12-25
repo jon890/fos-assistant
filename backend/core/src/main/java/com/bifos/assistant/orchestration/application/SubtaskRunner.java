@@ -381,7 +381,7 @@ public class SubtaskRunner {
                     .append('\n')
                     .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
                         : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
-                views.endedPayment(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
+                views.paymentFacts(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
             });
         return input.toString();
     }

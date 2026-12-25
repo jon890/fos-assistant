@@ -32,11 +32,7 @@ export function excluded(file) {
   return (
     generated(file) ||
     /(^|\/)config\/archunit\/store\//.test(file) ||
-    [
-      "backend/config/checkstyle/baseline.xml",
-      "oxlint-suppressions.json",
-      "test/repo/migration-checksums.json",
-    ].includes(file)
+    file === "test/repo/migration-checksums.json"
   );
 }
 

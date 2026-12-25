@@ -156,7 +156,7 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("이 동작이 없는 옛 이미지의 브라우저가 모르는 동작이라고 답하거나 서비스가 아무것도 하지 않고 거절하면 누르지 않은 것으로 답한다")
     void oldImageOrRefusalIsNotPressed() {
-        for (String code : List.of("unknown_operation", "page_changed", "tab_in_use", "owned_site", "blocked_site", "page_unreachable")) {
+        for (String code : List.of("unknown_operation", "page_changed", "tab_in_use", "owned_site", "blocked_site", "page_unreachable", "page_waiting")) {
             service.entering = entry -> new Refused<>(code, "", "", "");
             assertThat(press()).as(code).isEqualTo(EntryPress.NOT_PRESSED);
         }

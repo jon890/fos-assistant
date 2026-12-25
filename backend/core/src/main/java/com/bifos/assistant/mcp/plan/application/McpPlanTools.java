@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.plan.application;
 
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -41,8 +42,6 @@ public class McpPlanTools {
     static final String PLANNED_NOTE = "계획 카드를 보였다. 카드의 조건 질문에 답하면 바로 시작한다고 짧게 안내하고 답을 마친다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WORK_ID = "work_id";
-    private static final String DESCRIPTION = "description";
-    private static final String INPUT_SCHEMA = "inputSchema";
     private static final String PROPERTIES = "properties";
     private static final String TYPE = "type";
     private static final String STRING = "string";
@@ -75,7 +74,7 @@ public class McpPlanTools {
     static final String DELEGATE_PURCHASE = "이 도구로 맡긴 일은 주문서를 준비하지 못한다. 주문서 준비나 구매는 agent_delegate_steps 의 "
         + (AgentExecution.LAST_CHOICE_INTAKE ? "purchase_scope 로 맡긴다." : "preview 와 purchase_scope 로 맡긴다.");
     /** 계획 인자가 켜져 있을 때 {@code agent_delegate_steps} 설명 맨 앞에 두는 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
-    public static final String STEPS_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
+    private static final String STEPS_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */
     static final String STOP_PLAN = "work_id 를 주면 그 일 전체를 그만두고, 시작하지 않은 계획이면 계획을 접는다.";
 
@@ -146,24 +145,22 @@ public class McpPlanTools {
 
 
     /**
-     * 맡기기 도구 정의에 계획 카드의 인자와 지시를 더한 사본이다. 설정이 꺼져 있으면 받은 목록 그대로다. {@code agent_delegate_steps} 의 단계는
+     * 맡기기 도구 선언에 계획 카드의 인자와 지시를 더한 사본이다. 설정이 꺼져 있으면 받은 목록 그대로다. {@code agent_delegate_steps} 의 단계는
      * {@code summary} 를 더하고 {@code agent_code} 를 필수에서 뺀다. 비서는 자기 code 를 몰라 비워야 자기에게 맡길 수 있다(설계 DECISION10).
      */
-    public static List<Map<String, Object>> withPlanPreview(List<Map<String, Object>> definitions, DelegationProperties delegation) {
+    public static List<McpToolDeclaration> withPlanPreview(List<McpToolDeclaration> declarations, DelegationProperties delegation) {
         if (!delegation.planPreview()) {
-            return definitions;
+            return declarations;
         }
-        List<Map<String, Object>> changed = new ArrayList<>();
-        for (Map<String, Object> tool : definitions) {
-            Object name = tool.get("name");
+        List<McpToolDeclaration> changed = new ArrayList<>();
+        for (McpToolDeclaration tool : declarations) {
+            String name = tool.name();
             if (McpWorkTools.DELEGATE_STEPS.equals(name)) {
                 changed.add(stepsWithPlan(tool));
             } else if (McpWorkTools.DELEGATE.equals(name)) {
-                changed.add(withDescription(tool, DELEGATE_PURCHASE));
+                changed.add(changed(tool, tool.lead(), DELEGATE_PURCHASE, tool.inputSchema()));
             } else if (McpWorkTools.STOP.equals(name)) {
-                Map<String, Object> stop = withDescription(tool, STOP_PLAN);
-                stop.put(INPUT_SCHEMA, withProperties(schemaOf(tool), Map.of(WORK_ID, Map.of(TYPE, "integer"))));
-                changed.add(stop);
+                changed.add(changed(tool, tool.lead(), STOP_PLAN, withProperties(new LinkedHashMap<>(tool.inputSchema()), Map.of(WORK_ID, Map.of(TYPE, "integer")))));
             } else {
                 changed.add(tool);
             }
@@ -172,8 +169,8 @@ public class McpPlanTools {
     }
 
 
-    private static Map<String, Object> stepsWithPlan(Map<String, Object> tool) {
-        Map<String, Object> schema = schemaOf(tool);
+    private static McpToolDeclaration stepsWithPlan(McpToolDeclaration tool) {
+        Map<String, Object> schema = new LinkedHashMap<>(tool.inputSchema());
         @SuppressWarnings("unchecked")
         Map<String, Object> steps = new LinkedHashMap<>((Map<String, Object>)((Map<String, Object>)schema.get(PROPERTIES)).get("steps"));
         @SuppressWarnings("unchecked")
@@ -196,15 +193,7 @@ public class McpPlanTools {
         added.put("questions", Map.of(TYPE, ARRAY, "maxItems", WorkPlan.MAX_QUESTIONS, "items", question));
         added.put("known", Map.of(TYPE, ARRAY, "maxItems", WorkPlan.MAX_KNOWN,
             "items", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_KNOWN_TEXT)));
-        Map<String, Object> definition = withDescription(tool, STEPS_PLAN);
-        definition.put(INPUT_SCHEMA, withProperties(schema, added));
-        return definition;
-    }
-
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> schemaOf(Map<String, Object> tool) {
-        return new LinkedHashMap<>((Map<String, Object>)tool.get(INPUT_SCHEMA));
+        return changed(tool, STEPS_LEAD, STEPS_PLAN, withProperties(schema, added));
     }
 
 
@@ -217,10 +206,9 @@ public class McpPlanTools {
     }
 
 
-    private static Map<String, Object> withDescription(Map<String, Object> tool, String added) {
-        Map<String, Object> definition = new LinkedHashMap<>(tool);
-        definition.put(DESCRIPTION, tool.get(DESCRIPTION) + " " + added);
-        return definition;
+    /** 설명 끝에 글을 붙이고 요지와 인자를 바꾼 선언이다. 이름과 부를 수 있는 조건은 그대로다. */
+    private static McpToolDeclaration changed(McpToolDeclaration tool, String lead, String added, Map<String, Object> schema) {
+        return new McpToolDeclaration(tool.name(), lead, tool.description() + " " + added, schema, tool.rules());
     }
 
 

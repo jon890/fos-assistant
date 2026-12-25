@@ -112,6 +112,8 @@ export const ERROR_CODES = {
   tab_in_use: 409,
   page_changed: 409,
   page_unreachable: 502,
+  // 앞 화면이 보낸 이동이 아직 응답을 기다려 이번 동작은 아무것도 하지 못했다
+  page_waiting: 504,
   navigation_retryable: 502,
   site_refused: 403,
   site_refused_screen: 403,

@@ -11,6 +11,7 @@ import { selectorEngine } from "./page-read.ts";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
 import { ScreenFailure } from "./sites.ts";
+import { ScreenCdp } from "./stream-cdp.ts";
 
 interface Command {
   id: number;
@@ -247,6 +248,14 @@ export class BrowserConnection {
   async answered(id: string, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     await this.ask(id, ["Page.getFrameTree", "Inspector.enable"], signal);
+  }
+
+  /** Playwright 를 거치지 않는 탭의 연결이다. 요청이 끝나도 남고 부른 쪽이 닫는다. 막힌 탭에도 붙는다. */
+  page(id: string): Promise<ScreenCdp> {
+    return ScreenCdp.connect(
+      `ws://127.0.0.1:${this.port}/devtools/page/${id}`,
+      new AbortController().signal,
+    );
   }
 
   /** 첫 명령의 답이 오면 false, 렌더러가 죽었으면 true 다. */
