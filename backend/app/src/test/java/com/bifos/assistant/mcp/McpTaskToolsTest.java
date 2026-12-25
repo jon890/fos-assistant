@@ -198,7 +198,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 처음 부탁을 그대로 인용해야 만들고, 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지도 고치지도 못한다")
+    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 사용자가 직접 쓴 글로 시작한 실행이 아니면 앞선 부탁을 그대로 인용해야 만들고, 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지도 고치지도 못한다")
     void createsWatchAndKeepsBlockedOneStopped() throws Exception {
         ObjectNode once = json.createObjectNode().put("title", "가상극장 표").put("instruction", "표를 본다").put("fire_at", "2027-01-02T07:00").put("watch", true);
         assertThat(McpInvalidParams.is(call("task_create", once))).isTrue();
@@ -206,7 +206,7 @@ class McpTaskToolsTest {
         assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", "true")))).isTrue();
 
         ObjectNode quoted = create("가상극장 표", "0 * * * *").put("watch", true);
-        assertThat(text(call("task_create", quoted))).contains("request_quotes", "직접 다시 써 달라고");
+        assertThat(text(call("task_create", quoted))).contains("request_quotes", "그런 글이 없을 때만 무엇을 지켜볼지 묻는다").doesNotContain("다시 써 달라");
         quoted.putArray("request_quotes").add("표가 나오면");
         assertThat(isError(call("task_create", quoted))).as("이 대화의 사용자 메시지에 없다").isTrue();
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "가상극장 표가 나오면 알려 줘", Instant.now()));

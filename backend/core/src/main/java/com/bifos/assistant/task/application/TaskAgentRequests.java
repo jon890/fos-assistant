@@ -249,12 +249,12 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     /**
-     * 이번 부탁이 담긴 메시지다. 인용을 주지 않으면 이 실행을 시작한 사용자의 글이다. 인용을 주면 그 글들만이고, 하나라도 찾지 못하면 빈 목록이다. 단추가 대신 넣은 글은
+     * 이번 부탁이 담긴 메시지다. 인용을 주지 않으면 이 turn 을 연 사용자의 글과 답이 도는 중에 끼워 넣은 글이다. 인용을 주면 그 글들만이고, 하나라도 찾지 못하면 빈 목록이다. 단추가 대신 넣은 글은
      * 어느 쪽으로도 들지 않는다.
      */
     private List<Long> requested(CurrentUser user, AgentExecution origin, TaskToolInput input) {
         return input.requestQuotes().isEmpty()
-            ? questions.messageIdOf(origin.id()).map(id -> List.copyOf(typed.originals(user.id(), List.of(id)).keySet())).orElse(List.of())
+            ? typed.ofTurn(user.id(), questions.messageIdOf(origin.treeRootId()).orElse(null), origin.treeRootId())
             : typed.quoted(user.id(), origin.conversationId(), input.requestQuotes());
     }
 

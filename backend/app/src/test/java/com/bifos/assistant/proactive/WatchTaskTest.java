@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
@@ -677,6 +678,24 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("답이 도는 중에 끼워 넣은 글도 이번 글로 함께 붙이고, 전달하지 못한 글은 붙이지 않는다")
+    void attachesSteeredMessagesOfTheTurn() {
+        Long ask = say(ASK);
+        Long turn = originOf(ask);
+        Long steered = steer(turn, "두 자리 말고 세 자리로", SteerState.DELIVERED);
+        steer(turn, "네 자리로", SteerState.NOT_DELIVERED);
+
+        assertThat(requests.create(user, turn, watchInput()).body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered);
+
+        Long later = steer(turn, "다섯 자리로", SteerState.DELIVERED);
+        assertThat(requests.update(user, turn, TITLE, based(changed("다섯 자리를 본다", List.of(), List.of()), TITLE), false).body())
+            .containsEntry("status", "updated");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered, later);
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 대화나 다른 대화의 글은 인용으로 인정하지 않는다")
     void refusesQuotesFromElsewhere() {
         say("이 대화의 말");
@@ -930,6 +949,11 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     private static TaskToolInput watchInput() {
         return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null);
+    }
+
+
+    private Long steer(Long execution, String text, SteerState state) {
+        return messages.save(ChatMessage.fromSteer(room(), user.id(), text, execution, state, null, clock.instant())).id();
     }
 
 
