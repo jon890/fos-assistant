@@ -102,6 +102,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -512,12 +513,15 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "WATCH"})
-    @DisplayName("비서 제안과 지켜보기 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
-    void suggestAndWatchRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger) throws Exception {
+    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "WATCH, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
+    @DisplayName("비서 제안, 지켜보기, 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    void quietRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger, String refusal) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, true, Instant.now());
+        if (trigger == CheckTrigger.MEMORY_ORGANIZE) {
+            check.recordTargetCollections(List.of("core"));
+        }
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
@@ -528,7 +532,34 @@ class McpBrowserTabToolsTest {
             assertThat(isError(read)).as(text(read)).isFalse();
             JsonNode login = call("browser_login_needed", json.createObjectNode());
             assertThat(isError(login)).as(text(login)).isTrue();
-            assertThat(text(login)).contains("먼저 살펴보기에서는 쓸 수 없는 도구");
+            assertThat(text(login)).contains(refusal);
+            assertThat(actions.findAll()).isEmpty();
+        } finally {
+            checks.delete(saved);
+        }
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 화면을 읽을 수 있지만, 글자 넣기도 누르기도 browser_page_act 로 보내면 read_only_run 으로 거절하고 브라우저에 조작이 가지 않는다")
+    void organizeRunCannotActOnPage() throws Exception {
+        browsers.create(dad.id());
+        control.setUser(current(dad), true);
+        ProactiveCheck check = ProactiveCheck.started(
+            dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
+        check.recordTargetCollections(List.of("core"));
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        try {
+            assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
+            cdp.pageRead = FREE;
+            readBeforeAction();
+            for (ObjectNode steps : List.of(act("e3", "type", "검색어"), act("e1", "click", null))) {
+                JsonNode refused = call("browser_page_act", steps);
+                assertThat(isError(refused)).as(text(refused)).isTrue();
+                assertThat(text(refused)).contains("read_only_run");
+            }
+            assertThat(service.acts).isEmpty();
             assertThat(actions.findAll()).isEmpty();
         } finally {
             checks.delete(saved);

@@ -121,6 +121,10 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
     @Column(name = "confirm_claimed_at")
     private Instant confirmClaimedAt;
 
+    /** 확정 단추 누르기가 끝난 시각이다. 비어 있으면 누르는 중이거나 끝을 적지 못했다. */
+    @Column(name = "confirm_finished_at")
+    private Instant confirmFinishedAt;
+
 
     /** 검증하고 암호화한 값을 담는다. 원래 action의 인자와 상태를 바꾸지 않는다. */
     public static ConnectorActionExecution stored(
@@ -248,6 +252,14 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
             throw new IllegalStateException("financial execution unavailable");
         }
         confirmClaimedAt = Objects.requireNonNull(now);
+    }
+
+
+    /** 확정 단추 누르기가 끝났다. 눌렀는지는 묻지 않는다. */
+    public void finishConfirm(Instant now) {
+        if (confirmClaimedAt != null && confirmFinishedAt == null) {
+            confirmFinishedAt = Objects.requireNonNull(now);
+        }
     }
 
 
