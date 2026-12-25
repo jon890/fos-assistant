@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -38,6 +39,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -88,8 +90,8 @@ class PaymentScreenTurnsTest {
         when(user.id()).thenReturn(OWNER);
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
-            mock(ServiceTimeProperties.class), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider);
-        turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, events, background);
+            mock(ServiceTimeProperties.class), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, events);
+        turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, background);
     }
 
 
@@ -130,11 +132,14 @@ class PaymentScreenTurnsTest {
 
 
     @Test
-    @DisplayName("만료를 확인했을 때 사람이 이미 화면을 닫았으면 바로 내역을 읽게 하고, 늦게 온 닫힘 알림으로 또 시키지 않는다")
+    @DisplayName("만료를 확인했을 때 사람이 이미 화면을 닫았으면 브라우저 주인을 다시 읽게 한 뒤 바로 내역을 읽게 하고, 늦게 온 닫힘 알림으로 또 시키지 않는다")
     void requestsAtOnceWhenNobodyIsViewing() {
         reading(null);
 
         continuations.request(ROOT, ORDERS);
+        InOrder order = inOrder(events, conversations);
+        order.verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
+        order.verify(conversations).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
         turns.closed(OWNER, CARD);
 
         verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
