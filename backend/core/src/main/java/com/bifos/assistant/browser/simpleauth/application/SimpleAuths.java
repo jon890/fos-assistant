@@ -17,11 +17,15 @@ import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthJudged;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthRefused;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -76,9 +80,16 @@ public class SimpleAuths {
 
     /** 요청이 갔는지 모른다는 카드 안내다. 승인 기다림부터 끝까지 남는다. */
     public static final String UNSURE = "unsure";
+    /** 사이트가 요청을 받지 않아 비서가 까닭을 보고 이어 간다는 카드 안내다. */
+    public static final String REFUSED = "refused";
+
+    /** 요청 뒤의 화면을 판단하는 횟수다. 그래도 모르면 요청이 갔는지 모르는 것으로 둔다. */
+    private static final int MAX_CONFIRMS = 2;
+    private static final int MAX_TERM = 40;
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
+    private final SimpleAuthJudge judge;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
     private final BrowserHumanHold humans;
@@ -90,8 +101,14 @@ public class SimpleAuths {
     /** 사용자와 사이트마다 마지막 요청이 갔는지 모르면 그 요청을 보낸 때다. 카드가 닫혀도 남아, 새 실행이 묻지 않고 다시 보내지 못하게 한다. */
     private final Map<Target, Instant> unconfirmed = new ConcurrentHashMap<>();
 
+    /** 사이트가 요청을 받지 않은 넘기기와 그 까닭이다. 카드가 닫혀도 남아, 비서가 같은 실행에서 고쳐 다시 청하게 한다. */
+    private final Map<UUID, Refusal> refusals = new ConcurrentHashMap<>();
+
 
     private record Target(Long userId, String site) {
+    }
+
+    private record Refusal(String reason, Instant at) {
     }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
@@ -123,6 +140,14 @@ public class SimpleAuths {
         private boolean usedSaved;
         private Long workLogId;
         private String notice;
+        /** 요청 뒤의 화면을 판단하는 데 쓰는, 카드를 낸 실행이다. */
+        private Long originExecutionId;
+        private boolean child;
+        /** 요청이 나갔는지 화면으로 확인했거나 더 확인하지 않기로 했는가. */
+        private boolean confirmed;
+        private int confirms;
+        /** 판단에 보낼 화면 글에서 가릴 값이다. 확인이 끝나면 지운다. */
+        private SimpleAuthValues held;
 
 
         private Entry(BrowserKey browserKey, String site, SimpleAuthPlan plan, Instant now) {
@@ -138,6 +163,15 @@ public class SimpleAuths {
             if (pending != null) {
                 pending.wipe();
                 pending = null;
+            }
+            forgetHeld();
+        }
+
+
+        private void forgetHeld() {
+            if (held != null) {
+                held.wipe();
+                held = null;
             }
         }
     }
@@ -179,10 +213,12 @@ public class SimpleAuths {
      *
      * @param stuckTab 넘기기가 남긴 탭. 그 주소로 인증 탭을 연다
      * @param executionId 꺼내기를 부른 실행. 사람이 카드에서 누른 요청은 null 이다
+     * @param originExecutionId 카드를 낸 실행. 요청 뒤의 화면을 그 실행의 에이전트로 판단한다
      * @throws ApiException 닫힌 카드면 {@code CONVERSATION_NOT_FOUND}, 같은 카드에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 고를 칸의 값이 선택지에
      * 없으면 {@code VALIDATION_FAILED}
      */
-    public SimpleAuthCardState submit(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId) {
+    public SimpleAuthCardState submit(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, SimpleAuthValues values, Long executionId,
+        Long originExecutionId) {
         try {
             if (closed.containsKey(key)) {
                 throw closedCard();
@@ -208,6 +244,8 @@ public class SimpleAuths {
                 if (entry.step != Step.FORM) {
                     return state(entry);
                 }
+                entry.originExecutionId = originExecutionId;
+                entry.child = executionId != null;
                 return request(entry, stuckTab, values, executionId);
             } finally {
                 entry.lock.unlock();
@@ -228,10 +266,15 @@ public class SimpleAuths {
             return SimpleAuthAuto.NOT_SENT;
         }
         try {
-            if (submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId).step() != Step.APPROVAL) {
+            if (submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId, executionId).step() != Step.APPROVAL) {
                 return SimpleAuthAuto.NOT_SENT;
             }
             Entry entry = entries.get(key);
+            confirmNow(key, entry);
+            if (refusals.containsKey(key)) {
+                events.publishEvent(new SimpleAuthRefused(key));
+                return SimpleAuthAuto.REFUSED;
+            }
             return entry != null && entry.requested.unsure() ? SimpleAuthAuto.UNSURE : SimpleAuthAuto.REQUESTED;
         } catch (RuntimeException ex) {
             log.warn("saved identity auto request failed kind={}", ex.getClass().getSimpleName());
@@ -302,6 +345,9 @@ public class SimpleAuths {
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
             entry.notice = requested.get().unsure() ? UNSURE : null;
+            entry.held = none.orElse(merged);
+            entry.confirmed = false;
+            entry.confirms = 0;
             // 단계를 마지막에 바꾼다. 잠금 없이 단계를 읽는 쪽이 보낸 때와 안내를 함께 본다
             entry.step = Step.APPROVAL;
             remember(entry);
@@ -313,6 +359,94 @@ public class SimpleAuths {
             }
             merged.wipe();
             saved.wipe();
+        }
+    }
+
+
+    /** 비서가 기다리는 요청이면 도구 결과를 주기 전에 화면으로 확인한다. 카드에서 보낸 요청은 카드가 다시 읽을 때 확인한다. */
+    private void confirmNow(UUID key, Entry entry) {
+        if (entry == null) {
+            return;
+        }
+        entry.lock.lock();
+        try {
+            while (entry.step == Step.APPROVAL && !entry.confirmed) {
+                confirm(key, entry);
+            }
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 요청 뒤의 화면을 한 번 판단한다. 사이트가 까닭을 알리며 받지 않았으면 인증 탭을 닫고 끝낸다. {@link #MAX_CONFIRMS} 번 봐도 모르면 단추를 눌렀어도 요청이
+     * 갔는지 모르는 것으로 둔다. 응답을 잃은 요청은 나간 것으로 보여도 모름을 풀지 않는다. 잠금을 쥔 쪽이 부른다.
+     */
+    private void confirm(UUID key, Entry entry) {
+        entry.confirms++;
+        List<String> held = SimpleAuthAsks.held(entry.held);
+        SimpleAuthJudged judged = screens.after(entry.browserKey, entry.tab, entry.requested, entry.confirms > 1)
+            .map(digest -> judge.judge(entry.userId, entry.originExecutionId, entry.child, entry.site, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
+        if (judged.outcome() == SimpleAuthJudged.Outcome.REFUSED) {
+            refuse(key, entry, judged.reason());
+            return;
+        }
+        if (judged.outcome() == SimpleAuthJudged.Outcome.UNKNOWN) {
+            if (entry.confirms < MAX_CONFIRMS) {
+                return;
+            }
+            if (!entry.requested.unsure()) {
+                entry.requested = entry.requested.asUnsure();
+                entry.notice = UNSURE;
+                remember(entry);
+            }
+        }
+        entry.confirmed = true;
+        entry.forgetHeld();
+        if (!entry.plan.agree().isEmpty()) {
+            publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
+                .flatMap(Optional::stream).toList()));
+        }
+    }
+
+
+    /** 사이트가 요청을 받지 않았다. 넣은 칸을 비우고 인증 탭을 닫은 뒤, 까닭을 비서가 읽게 남긴다. 휴대폰에 온 것이 없으므로 확인하라고 하지 않는다. */
+    private void refuse(UUID key, Entry entry, String reason) {
+        refusals.put(key, new Refusal(reason, clock.instant()));
+        unconfirmed.remove(new Target(entry.userId, entry.site));
+        entry.unclosed = entry.tab;
+        entry.requested = null;
+        entry.notice = REFUSED;
+        entry.step = Step.DONE;
+        entry.wipe();
+        if (entry.usedSaved) {
+            try {
+                identities.record(entry.userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
+                Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, WorkLogResult.FAILED));
+            } catch (RuntimeException ex) {
+                log.warn("saved identity refusal record failed kind={}", ex.getClass().getSimpleName());
+            }
+        }
+        if (release(entry.browserKey, entry.tab, true)) {
+            entry.unclosed = null;
+        }
+        entry.tab = null;
+        log.info("simple auth refused site={}", entry.site);
+    }
+
+
+    /** 사이트가 요청을 받지 않은 넘기기면 그 까닭이다. 까닭에 본인 정보가 섞여 보일 수 없으면 빈 글이다. 사이트가 쓴 글이다. */
+    public Optional<String> refusal(UUID key) {
+        return Optional.ofNullable(refusals.get(key)).map(Refusal::reason);
+    }
+
+
+    private void publish(Object event) {
+        try {
+            events.publishEvent(event);
+        } catch (RuntimeException ex) {
+            log.warn("simple auth event failed event={} kind={}", event.getClass().getSimpleName(), ex.getClass().getSimpleName());
         }
     }
 
@@ -387,12 +521,25 @@ public class SimpleAuths {
      * 읽지 못한 것만으로 끝내지 않고 5분 안에서 다시 읽는다. 잠금을 쥔 쪽이 부른다.
      */
     private void check(UUID key, Entry entry) {
+        if (!entry.confirmed && !lapsed(entry, clock.instant())) {
+            confirm(key, entry);
+            if (entry.step != Step.APPROVAL) {
+                return;
+            }
+        }
         SimpleAuthWatch watch;
         try {
             watch = screens.watch(entry.browserKey, entry.tab, entry.plan, entry.requested);
         } catch (RuntimeException ex) {
             log.warn("simple auth watch failed kind={}", ex.getClass().getSimpleName());
             watch = SimpleAuthWatch.WAITING;
+        }
+        if (watch == SimpleAuthWatch.DONE && !entry.confirmed) {
+            // 화면은 넘어갔지만 오류 화면일 수 있다. 마쳤다고 보기 전에 한 번 더 판단한다
+            confirm(key, entry);
+            if (entry.step != Step.APPROVAL) {
+                return;
+            }
         }
         if (watch == SimpleAuthWatch.DONE) {
             finish(entry);
@@ -594,6 +741,7 @@ public class SimpleAuths {
         // 차례 줄이 브라우저를 부를 수 있어 기록의 잠금을 모두 놓은 뒤에 알린다
         freed.forEach(this::ownerFreed);
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+        refusals.values().removeIf(refusal -> refusal.at().plus(LIFETIME).isBefore(now));
         unconfirmed.values().removeIf(at -> !at.plus(UNCONFIRMED_LIMIT).isAfter(now));
     }
 

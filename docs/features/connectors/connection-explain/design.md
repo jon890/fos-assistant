@@ -11,7 +11,7 @@
 | REQ3 | 연결 카드 응답과 연결 응답의 `secretCopied`. 비밀 칸과 단추 연결의 유무는 지금 있는 칸(`fields`, `oauth`)으로 안다 |
 | REQ4 | 카탈로그 응답이 이미 주는 도구의 위험도와 `guarded` 로 화면이 묶는다 |
 | REQ5 | `GET /api/v1/use-cases` 와 목록 카드의 예시 컴포넌트를 다시 쓴다 |
-| REQ6 | 연결 응답의 상태, 바인딩, `auth.reconnectRequired`, `autoSpecialist` 로 화면이 정한다. 첫 설치 호출이 실패해 멈춘 바인딩은 `installStalled` 로 안다. `autoSpecialist` 의 실패 기록은 Control Plane 을 다시 띄우면 사라지지만 이 칸은 바인딩에서 셈하므로 남는다 |
+| REQ6 | 연결 응답의 상태, 바인딩, `auth.reconnectRequired`, `attachment` 로 화면이 정한다. 첫 설치 호출이 실패해 멈췄고 서버가 다시 할 예정이 아닌 바인딩은 `installStalled` 로, 확인만 실패해 멈춘 바인딩은 `preparing` 이 거짓인 것으로 안다. `attachment` 의 실패 기록은 Control Plane 을 다시 띄우면 사라지지만 이 칸은 바인딩에서 셈하므로 남는다. 기본 비서의 바인딩은 다시 띄우면 처음부터 다시 붙여 보므로 준비하는 중으로 돌아간다 |
 | REQ7, REQ8 | 화면만 바꾼다 |
 | REQ9 | `AgentCapabilities.detachedConnectors`. 지시문의 "맡길 수 있는 에이전트" 줄과 `agent_list` 의 `detached_connectors` 가 같은 값을 쓴다 |
 
@@ -44,10 +44,14 @@
 
 ### 떨어진 연결
 
-`connector_connection.fields` 의 `detachedAgent`(사용자가 직접 떼어 붙은 곳이 없어졌을 때 마지막으로 뗀 에이전트)를 읽는다. 어디에든 다시 붙거나 연결을 끊으면 지워지는 값이라 따로 관리할 상태가 없다([연결한 서비스를 기본 비서가 직접 쓰기 설계](../primary-connections/design.md)).
+`connector_connection.fields` 의 `detachedAgent`(사용자가 직접 떼어 붙은 곳이 없어졌을 때 마지막으로 뗀 에이전트)를 읽는다. 다시 붙이는 설치가 거절되지 않고 끝나거나 연결을 끊으면 지워지는 값이라 따로 관리할 상태가 없다. 설치를 보내는 동안에는 값이 남아 있으므로 붙은 줄이 있는 연결은 뺀다([연결한 서비스를 기본 비서가 직접 쓰기 설계](../primary-connections/design.md)).
 목록에 있는 비공개 에이전트의 주인들로 연결을 한 번 읽고, 독립 기능 플러그인(`needsShell`)의 이름만 남긴다. 에이전트가 비공개이고 주인이 연결의 주인과 같으며 연결이 `READY` 일 때만 싣는다. 뗀 뒤 그룹에 공개하면 주인의 서비스 이름이 다른 사람에게 보이고, `READY` 가 아니면 다시 붙이지 못하기 때문이다. 카탈로그를 읽지 못하면 비운다.
 뜻풀이는 그 서비스의 일을 부탁받으면 다른 방법을 찾거나 되묻기 전에 떨어진 사실과 다시 붙일 화면부터 알리라고 한다. 사실만 적었을 때는 세 번 가운데 한 번은 직무부터 묻고, 한 번은 떨어진 에이전트에게 그대로 맡겼다(2026-12-25, Claude Sonnet 5.6). 어느 일이 그 서비스의 일인지는 모델이 정한다.
 화면의 에이전트 목록 응답에는 이 값을 싣지 않는다. 에이전트 상세가 이미 붙일 수 있는 연결을 보인다.
+
+### 준비하는 중인 연결
+
+떨어졌다가 다시 붙어 준비하는 중인 연결은 `connector_list` 가 `pending` 과 남은 시간으로 알린다([플러그인 연결](../connector/flow.md#준비하는-중임을-알리기)). 맡길 수 있는 에이전트의 줄에는 "연결이 떨어짐" 과 같은 자리에 "준비하는 중: 서비스 이름(남은 분)" 이 붙고, `agent_list` 는 `preparing_connectors` 로 준다. 둘 다 `AgentCapabilities.preparingConnectors` 를 쓴다. 반영이 실패했거나 멈췄거나 서버가 이어 가지 않는 연결은 싣지 않는다. 화면의 에이전트 목록 응답에는 싣지 않는다.
 
 ## 실패와 일관성
 

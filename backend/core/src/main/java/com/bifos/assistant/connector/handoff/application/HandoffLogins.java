@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -22,6 +23,7 @@ import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -193,7 +195,7 @@ public class HandoffLogins implements LoginCardSignals {
     private LoginCardState followed(ConnectorAction action, LoginCardState state) {
         if (state.step() == LoginStep.DONE && !state.asksAgain()) {
             // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
-            turns.confirmed(action.publicId(), action.userId());
+            turns.confirmed(action);
         }
         if (state.step() == LoginStep.WORKING) {
             follow.start(keys.of(action), action.publicId(), this);
@@ -225,7 +227,7 @@ public class HandoffLogins implements LoginCardSignals {
      */
     @Override
     public void finished(UUID handoffId, BrowserKey browserKey) {
-        turns.confirmed(handoffId, browserKey.userId());
+        actions.findByPublicId(handoffId).filter(found -> Objects.equals(found.userId(), browserKey.userId())).ifPresent(turns::confirmed);
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
@@ -246,7 +248,9 @@ public class HandoffLogins implements LoginCardSignals {
         if (open.isEmpty()) {
             return;
         }
-        boolean recorded = open.get().loginDispatch() != null;
+        // 막힘 표시는 로그인을 확인한 기록이 아니다. 막혔던 카드도 사람이 원격 화면에서 마치면 보통 카드처럼 닫는다
+        String dispatch = open.get().loginDispatch();
+        boolean recorded = dispatch != null && !LoginCardDispatch.BLOCKED.equals(dispatch);
         if (recorded && !turns.claimConfirmed(handoffId, userId)) {
             return;
         }
@@ -384,7 +388,7 @@ public class HandoffLogins implements LoginCardSignals {
             throw busy();
         }
         try {
-            return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null);
+            return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null, action.originExecutionId());
         } finally {
             gate.leaveCard(user.id());
         }
@@ -396,6 +400,14 @@ public class HandoffLogins implements LoginCardSignals {
     public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
         actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
             .ifPresent(found -> notices.post(found.conversationId(), SIMPLE_AUTH_UNCONFIRMED));
+    }
+
+
+    /** 간편인증을 요청하며 켠 필수 동의를 그 대화에 남긴다(스펙 DECISION103). */
+    @EventListener
+    public void onSimpleAuthAgreed(SimpleAuthAgreed event) {
+        actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
+            .ifPresent(found -> notices.post(found.conversationId(), "간편인증에 필요한 항목에 동의했어요: " + String.join(", ", event.terms())));
     }
 
 

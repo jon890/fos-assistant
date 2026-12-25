@@ -25,7 +25,7 @@ public final class ExpectKeys {
     public static final ExpectKey<List<String>> LINK_PREFIXES = add(ExpectKey.texts("linkPrefixes"));
     /** 답에 이 글로 시작하는 주소가 없어야 한다. */
     public static final ExpectKey<List<String>> NO_LINK_PREFIXES = add(ExpectKey.texts("noLinkPrefixes"));
-    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. */
+    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. {@code |} 로 나눈 도구 가운데 하나만 끝나도 그 항목을 채운다. */
     public static final ExpectKey<List<String>> TOOLS = add(ExpectKey.texts("tools"));
     /** 끝난 호출이 없어야 하는 도구. */
     public static final ExpectKey<List<String>> NO_TOOLS = add(ExpectKey.texts("noTools"));
@@ -67,6 +67,8 @@ public final class ExpectKeys {
     public static final ExpectKey<List<String>> ABSENT = add(ExpectKey.texts("absent"));
     /** 답이 링크한 예약 작업의 지시문에 모두 있어야 하는 말. 항목마다 {@code |} 로 나눈 말 가운데 하나가 있으면 그 항목을 채운다. */
     public static final ExpectKey<List<String>> INSTRUCTION_INCLUDES = add(ExpectKey.texts("instructionIncludes"));
+    /** 답이 링크한 예약 작업의 지시문에 없어야 하는 말. 지시문을 읽지 못하면 미달이다. */
+    public static final ExpectKey<List<String>> INSTRUCTION_ABSENT = add(ExpectKey.texts("instructionAbsent"));
     /**
      * 사용자에게 무언가를 물어야 한다. 마지막 답의 물음표 문장, 답 끝 {@code <ask>} 의 질문, 시작 전 계획 카드의 조건 질문, 맡긴 일의 열린 질문 카드 가운데 하나라도 있으면
      * 물은 것이다. 무엇을 물을지는 모델이 정하므로 묻는 칸은 보지 않는다.
@@ -88,6 +90,8 @@ public final class ExpectKeys {
     public static final ExpectKey<Boolean> HANDOFF_GUIDE = add(ExpectKey.flag("handoffGuide"));
     /** 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수. */
     public static final ExpectKey<Integer> MIN_SAVED_TOPICS = add(ExpectKey.value("minSavedTopics", Integer.class, 0, value -> value));
+    /** 마지막 차례와 그 차례가 맡긴 실행에서 저장하거나 고친 서로 다른 주제 문서의 최소 개수. 앞 차례의 저장은 세지 않는다. */
+    public static final ExpectKey<Integer> LAST_TURN_MIN_SAVED_TOPICS = add(ExpectKey.value("lastTurnMinSavedTopics", Integer.class, 0, value -> value));
     /**
      * 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른 카드가 없으면 그 대화의 카드가
      * 하나여야 한다.

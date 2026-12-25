@@ -44,6 +44,16 @@ class ServiceConceptsInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
+    @DisplayName("연결해 달라는 한마디면 작업 지식에서 하려는 일을 찾아 로그인 뒤 그 일까지 이어서 하라고 알린다")
+    void connectRequestContinuesToTheWorkFoundInKnowledge(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(instructions).containsSubsequence("외부 서비스 연결", "한마디뿐이면", "task_knowledge_read", "then 을 true 로");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
     @DisplayName("개념 목록은 사람마다 다른 기억 글보다 앞에 있다")
     void conceptListComesBeforeMemoryText(InstructionScope scope) {
         String memory = "# 지금 묻는 사람에 대해 아는 것\n- 기억 본문";
@@ -69,6 +79,17 @@ class ServiceConceptsInstructionsTest {
             .doesNotContain("@", "/new");
         assertThat(scheduleLine).contains("만들었다고 말하지 않고", "/tasks/new");
         assertThat(instructions).contains("했다고 말하지 않는다");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("조건을 기다리는 부탁은 예매까지 하겠다는 말이 있어도 구매로 맡기지 않고 지켜보기를 만들게 한다")
+    void waitingRequestBecomesWatch(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 예약 작업")).contains("표가 나오면 알려 줘", "task_create 로 지켜보기를 만든다", "지켜보기를 만들 때는", "아직 구매 요청이 아니므로",
+            "지금 사 달라는 부탁이 함께 있으면 그 일은 지금 하고", "지켜보기 이어서 하기로 온 글은 거기 적힌 지시를 따른다");
     }
 
 

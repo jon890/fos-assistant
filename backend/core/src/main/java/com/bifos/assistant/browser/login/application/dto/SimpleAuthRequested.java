@@ -6,7 +6,19 @@ package com.bifos.assistant.browser.login.application.dto;
  * @param origin 요청 단추를 누른 문서의 시각. 보냈는지 모르면 보내기 직전에 읽은 문서의 시각이다
  * @param url 그 문서의 주소. 진행 기록만 갖고 응답과 로그에 넣지 않는다
  * @param frameId 요청 단추가 있던 문서의 프레임 번호
+ * @param alert 요청 단추를 누른 뒤 사이트가 띄운 알림 창의 글. 없으면 null 이다. 사이트가 쓴 글이라 판단에만 쓰고 로그에 넣지 않는다
  * @param unsure 응답을 잃어 요청이 갔는지 모르는가. 다시 누르지 않고 화면을 읽어 확인한다
  */
-public record SimpleAuthRequested(double origin, String url, String frameId, boolean unsure) {
+public record SimpleAuthRequested(double origin, String url, String frameId, boolean unsure, String alert) {
+
+    /** 알림 창이 없던 요청이다. */
+    public SimpleAuthRequested(double origin, String url, String frameId, boolean unsure) {
+        this(origin, url, frameId, unsure, null);
+    }
+
+
+    /** 요청이 갔는지 확인하지 못한 문서로 바꾼다. */
+    public SimpleAuthRequested asUnsure() {
+        return new SimpleAuthRequested(origin, url, frameId, true, alert);
+    }
 }

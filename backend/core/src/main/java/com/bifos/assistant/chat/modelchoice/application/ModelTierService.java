@@ -17,6 +17,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
+import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -34,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>칸은 ChatGPT 의 Thinking 슬라이더 다섯 칸이다(ADR-20261101 / model-setting). 칸 정의는 그룹 설정 줄
  * ({@link ModelSettingStore})에서 읽는다. 에이전트는 모델을 갖지 않으므로 모든 에이전트가 같은 칸을 따른다. 고르지 않은
- * 대화는 사용자 기본 칸, 그룹 기본 칸 차례로 정하고, 둘 다 없거나 고른 칸이 비었으면 개인 구독 범주와 같은 기본 단계
+ * 대화는 사용자 기본, 그룹 기본 차례로 범주와 칸을 정하고({@link #startingChoice}), 둘 다 없거나 고른 칸이 비었으면 개인 구독 범주와 같은 기본 단계
  * ({@link ModelCategoryChoices#defaultTierOf})로 돈다. 칸이 모두 비었으면 profile 의 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고
  * 거절한다. 모델을 비운 채로는 보내지 않는다. 대화 없이 도는 실행({@link #detachedChoice})도 같은 차례다. 이 차례는 고르지 않은 실행의
  * 기본값일 뿐이고, 실패한 실행을 다른 단계나 provider 로 넘기지 않는다.
@@ -47,9 +48,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>실행 직전의 숨김 판정은 이렇게 채운 모델에도 적용한다.
  *
  * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 사람 없는
- * 실행({@link #resolveAutomatic}, {@link #ownerDetachedChoice})은 그 사용자의 기본 범주를 읽고, 기본 범주가 없거나 쓸 수 없으면 공용
- * 범주다(2026-12-20 사용자 결정). 맡긴 실행({@link #resolveDelegated})은 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다.
- * 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다. 품질 평가의 채점({@link #ownerDetachedChoice})은 평가 사용자의 기본 범주다.
+ * 실행({@link #resolveAutomatic}, {@link #ownerDetachedChoice})은 그 사용자의 기본 범주, 고른 적이 없으면 그룹 기본 범주를 읽고, 그
+ * 범주를 쓸 수 없으면 공용 범주다(2026-12-20, 2026-12-25 사용자 결정). 맡긴 실행({@link #resolveDelegated})은 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다.
+ * 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다. 품질 평가의 채점({@link #ownerDetachedChoice})은 평가 계정이 고른 범주이고,
+ * 고르지 않았으면 그룹 기본을 따르지 않고 공용 범주다.
  *
  * <p>평가가 모델을 고정한 대화({@link EvaluationModelPins})는 실행 종류와 상관없이 그 모델로 돈다.
  */
@@ -83,7 +85,10 @@ public class ModelTierService {
     }
 
 
-    /** 그 대화에서 고를 수 있는 범주와 지금 도는 범주를 더한다. 대화가 아직 없으면 null 이고 사용자 기본 범주에서 시작한다. */
+    /**
+     * 그 대화에서 고를 수 있는 범주와 지금 도는 범주를 더한다. 대화가 아직 없으면 null 이고 {@link #startingChoice} 의 범주에서 시작한다. 오늘
+     * 공용 사용량은 {@link SharedQuotaReader} 가 채운다.
+     */
     @Transactional(readOnly = true)
     public ModelTierOptions optionsFor(CurrentUser user, Agent agent, Conversation conversation) {
         ModelSetting setting = settings.read(user.groupId());
@@ -98,24 +103,52 @@ public class ModelTierService {
             .map(stop -> internal ? ModelCategoryChoices.view(stop, defaultProvider) : ModelCategoryChoices.withoutProvider(stop))
             .toList();
         CategoryChoice userDefault = userDefaultOf(user);
-        CategoryListing listing = categoryChoices.listing(user, agent, setting, conversation, userDefault, sharedTiers, internal);
+        String starting = startingChoice(user, setting).category();
+        CategoryListing listing = categoryChoices.listing(user, agent, setting, conversation, starting, sharedTiers, internal);
         return new ModelTierOptions(
             sharedTiers,
             userDefault.tier(),
             setting.defaultTier(),
             user.isAdmin(),
             listing.categories(),
-            listing.selected());
+            listing.selected(),
+            null);
+    }
+
+
+    /**
+     * 범주와 칸을 고르지 않은 대화와 사람 없는 실행이 시작하는 쌍이다. 사용자가 고른 기본이 먼저고, 한 번도 고르지 않았으면 그룹 기본이다.
+     * 사용자가 공용 범주를 골랐으면 칸만 저장돼 있으므로 그룹 기본 범주로 바꾸지 않는다. 고른 범주에 칸이 없으면 그룹 기본 칸을 채운다.
+     *
+     * <p>품질 평가 계정은 그룹 기본 범주를 따르지 않는다. 묶음 평가와 모델을 정하지 않은 배포 뒤 확인은 공용 범주다(Claude 구독 스펙 REQ18).
+     */
+    @Transactional(readOnly = true)
+    public CategoryChoice startingChoice(CurrentUser user) {
+        return startingChoice(user, settings.read(user.groupId()));
+    }
+
+
+    private CategoryChoice startingChoice(CurrentUser user, ModelSetting setting) {
+        CategoryChoice own = userDefaultOf(user);
+        if (own.tier() != null) {
+            return own;
+        }
+        boolean followsGroup = own.category() == null && !users.findById(user.id()).map(AppUser::evaluation).orElse(false);
+        return followsGroup ? setting.groupDefault() : new CategoryChoice(own.category(), setting.defaultTier());
     }
 
 
     /**
      * 요청자의 기본 범주와 칸을 한 쌍으로 바꾼다. 대화에서 칸이나 범주를 고를 때 같은 트랜잭션에서 불린다. 따로 정하는 설정 창은 없다.
+     *
+     * <p>모두 빈 공용 범주로 바꾸면 고른 칸이 없다. 그대로 두 값을 비우면 고른 적 없는 사용자와 구별되지 않아 다음 실행이 그룹 기본 범주로
+     * 돌아가므로, 그룹 기본 칸(없으면 첫 칸)의 이름을 남긴다. 그 칸이 비어 있어 도는 모델은 바뀌지 않는다(Claude 구독 스펙 DECISION38).
      */
     @Transactional
     public void saveUserDefault(CurrentUser user, CategoryChoice choice) {
-        String tier = choice.tier() == null ? null : choice.tier().name();
-        if (users.updateModelDefault(user.id(), tier, choice.category(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
+        ModelTier tier = choice.tier() != null ? choice.tier() : settings.read(user.groupId()).defaultTier();
+        String stored = (tier != null ? tier : ModelTier.INSTANT).name();
+        if (users.updateModelDefault(user.id(), stored, choice.category(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
             && !users.existsById(user.id())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "the signed-in user does not exist");
         }
@@ -222,7 +255,7 @@ public class ModelTierService {
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
         CategoryChoice selected = chosen
             ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
-            : withGroupDefault(user, userDefaultOf(user));
+            : startingChoice(user);
         if (selected.category() != null) {
             ModelSetting setting = settings.read(user.groupId());
             CategoryUse use = availability.judge(user, agent, setting, selected.category());
@@ -242,7 +275,7 @@ public class ModelTierService {
 
     /**
      * 사람 없는 실행(예약 작업, 아침 브리핑, 먼저 살펴보기, 하루 정리, 비서 제안)과 대화 밖 요약이 돌 값이다. 그 사용자의 기본 범주와
-     * 단계로 돌고 대화의 선택은 읽지 않는다. 기본 범주가 없거나 지금 쓸 수 없으면 {@link #resolveShared} 다(Claude 구독 스펙 DECISION28).
+     * 단계로 돌고, 고른 적이 없으면 그룹 기본으로 돈다. 대화의 선택은 읽지 않는다. 기본 범주가 없거나 지금 쓸 수 없으면 {@link #resolveShared} 다(Claude 구독 스펙 DECISION28).
      * 예약 작업의 단계({@code tier})가 있으면 그 단계를 쓰고 대화의 선택은 바꾸지 않는다(single-chat-ui 설계 DECISION27).
      */
     @Transactional(readOnly = true)
@@ -271,7 +304,7 @@ public class ModelTierService {
 
     /**
      * 맡긴 실행이 돌 값이다. 부모의 범주와 단계를 따르고 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다(스펙 REQ18). 공용
-     * 범주의 단계는 {@link #resolveShared} 와 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 사용자 기본을 따른다.
+     * 범주의 단계는 {@link #resolveShared} 와 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 {@link #startingChoice} 를 따른다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
@@ -282,7 +315,7 @@ public class ModelTierService {
         CategoryChoice inherited = parent != null ? parent
             : conversation.modelSelectionMode() == ModelSelectionMode.TIER
                 ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
-                : withGroupDefault(user, userDefaultOf(user));
+                : startingChoice(user);
         if (inherited.category() != null) {
             ModelSetting setting = settings.read(user.groupId());
             if (availability.judge(user, agent, setting, inherited.category()) == CategoryUse.USABLE) {
@@ -309,7 +342,7 @@ public class ModelTierService {
 
 
     /**
-     * 대화 없이 사용자 한 사람의 일을 하는 실행(추천 질문, 품질 평가 채점)이 보낼 값이다. 그 사용자의 기본 범주를 쓸 수 있으면 그 범주이고, 아니면
+     * 대화 없이 사용자 한 사람의 일을 하는 실행(추천 질문, 품질 평가 채점)이 보낼 값이다. 그 사용자의 기본 범주(고른 적이 없으면 그룹 기본 범주)를 쓸 수 있으면 그 범주이고, 아니면
      * {@link #detachedChoice} 다.
      */
     @Transactional(readOnly = true)
@@ -376,16 +409,16 @@ public class ModelTierService {
 
 
     /**
-     * 사용자 기본 범주로 돌 값이다. 판단 실행과 같이 그 범주를 지금 쓸 수 있고 단계 칸이 채워져 있을 때만 준다. 기본 범주가 없거나
+     * 사용자 기본 범주, 고른 적이 없으면 그룹 기본 범주로 돌 값이다. 판단 실행과 같이 그 범주를 지금 쓸 수 있고 단계 칸이 채워져 있을 때만 준다. 기본 범주가 없거나
      * 토큰이 거절됐거나 만료됐으면(다시 넣기 전까지 늘 실패한다) 비어 있다. 단계는 {@code tier}, 사용자 기본 단계, 그룹 기본 단계 차례다.
      */
     private Optional<ResolvedModelTier> ownDefault(CurrentUser user, Agent agent, ModelTier tier) {
-        CategoryChoice own = userDefaultOf(user);
+        ModelSetting setting = settings.read(user.groupId());
+        CategoryChoice own = startingChoice(user, setting);
         if (own.category() == null) {
             return Optional.empty();
         }
-        ModelSetting setting = settings.read(user.groupId());
-        ModelTier selected = tier != null ? tier : withGroupDefault(user, own).tier();
+        ModelTier selected = tier != null ? tier : own.tier();
         if (availability.judge(user, agent, setting, own.category()) != CategoryUse.USABLE
             || availability.rejectedOrExpired(user, own.category())
             || selected != null && setting.personal().get(own.category()).tiers().get(selected.ordinal()).isEmpty()) {
@@ -408,12 +441,6 @@ public class ModelTierService {
         return conversation != null && conversation.modelSelectionMode() == ModelSelectionMode.TIER
             ? conversation.modelTier()
             : defaultTierOf(user);
-    }
-
-
-    /** 저장된 단계가 없으면 그룹 기본 단계를 채운다. */
-    private CategoryChoice withGroupDefault(CurrentUser user, CategoryChoice own) {
-        return own.tier() != null ? own : new CategoryChoice(own.category(), settings.read(user.groupId()).defaultTier());
     }
 
 

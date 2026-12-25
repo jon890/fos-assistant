@@ -170,7 +170,7 @@ flowchart TD
 | 사람만 할 요소(`human_only`), 꺼진 요소, 양식 제출 단추 | 늘 쓰기다(스펙 DECISION62). 위 줄에 맞아도 `free_click` 을 붙이지 않는다 |
 | 그 밖의 누르기(이름 없는 단추, `href="#"` 과 `javascript:` 링크 포함) | 쓰기다. 정할 수 없는 누르기는 쓰기로 본다(스펙 DECISION61) |
 
-- **옮기기**: 링크의 카드 없는 누르기는 요소의 `click()` 을 부르지 않는다. 서버가 읽기에서 받은 그 링크의 `href` 를 지금처럼 공개 웹 주소와 막는 사이트로 판정한 뒤 CDP `Page.navigate` 로 그 탭을 옮긴다. 페이지 스크립트의 클릭 처리(`data-method`, `data-turbo-method`, `onclick`, `addEventListener`)가 돌지 않으므로 POST 나 API 호출이 일어나지 않는다. 그래서 같은 주소를 새 탭으로 여는 것(스펙 DECISION63)과 똑같은 GET 하나다. 「팔로우」 처럼 링크로 만든 쓰기 단추를 눌러도 그 주소의 페이지를 열 뿐이다. `href` 는 모델에 주지 않는 지금 규칙 그대로다.
+- **옮기기**: 링크의 카드 없는 누르기는 요소의 `click()` 을 부르지 않는다. 서버가 읽기에서 받은 그 링크의 `href` 를 지금처럼 공개 웹 주소와 막는 사이트로 판정한 뒤 CDP `Page.navigate` 로 그 탭을 옮긴다. 페이지 스크립트의 클릭 처리(`data-method`, `data-turbo-method`, `onclick`, `addEventListener`)가 돌지 않으므로 POST 나 API 호출이 일어나지 않는다. 그래서 같은 주소를 새 탭으로 여는 것(스펙 DECISION63)과 똑같은 GET 하나다. "팔로우" 처럼 링크로 만든 쓰기 단추를 눌러도 그 주소의 페이지를 열 뿐이다. 원래 `href` 는 모델에 주지 않고, 정리한 공개 주소만 `url` 로 준다([링크 주소](../agent-browser/design.md#링크-주소)).
 - **펼치기**: `aria-expanded` 단추와 `<summary>` 는 요소를 누른다. 펼치기 단추의 클릭 처리가 데이터를 바꾸는 사이트는 그 단추를 승인 없이 누른다. 이 표시를 쓰기 단추에 붙이는 일은 드물다고 보고 감당한다(ADR 의 「감당할 것」).
 - 판정은 읽기 식 안에서 한다. 링크의 목적지가 공개 웹 주소가 아니거나 막는 사이트면 지금처럼 서버가 `human_only`(`blocked`)로 바꾸므로 `free_click` 도 지운다.
 - 이 판정은 사이트가 제 사용자를 속이는 경우를 막지 않는다. 그런 사이트는 페이지를 여는 것만으로 무엇이든 한다. 막으려는 것은 정직한 사이트에서 에이전트가 쓰기 단추를 승인 없이 누르는 것이다.
@@ -423,7 +423,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 | [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" | 승인 결과의 자동 turn 이 "위임 결과와 같은 잠금과 같은 연속 상한을 쓴다" 는 문장에, 범용 "내 브라우저" 카드를 승인해 연 자동 turn 은 연속 상한을 새로 센다는 예외를 더한다 | 사용자 2026-12-01(DECISION44), 작성자(DECISION47) | 이어 가기 PR |
 | [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「브라우저 예외(2026-11-28)」 | 살펴보기 트리에서 실행되는 것을 「승인 카드로 승인한 탭과 화면 동작」 에서, 승인 없는 누르기(펼치기, 화면 옮기기)와 탭 열기·닫기까지 넓힌다. 쓰기 단계는 지금처럼 승인 카드로 승인한 것만 실행된다 | 사용자 2026-12-01(DECISION60, DECISION63, DECISION64) | 두 번째 PR |
 
-두 번째 PR 이 구현과 함께 고친다. 지금 동작을 적은 문서가 구현과 어긋나지 않게 하려는 것이다([rule-53](../../../code-rules/rule-53.md)).
+두 번째 PR 이 구현과 함께 고친다. 지금 동작을 적은 문서가 구현과 어긋나지 않게 하려는 것이다([rule-52](../../../code-rules/rule-52.md)).
 
 - [에이전트의 내 브라우저 조작](../agent-browser/flow.md) 의 "도구", "사람 몫 자동 멈춤", "뒤에 할 것" 과 그 [스펙](../agent-browser/spec.md) 의 REQ3, REQ4, REQ6, DECISION1, DECISION8, DECISION10, DECISION13, [설계](../agent-browser/design.md) 의 "PR1 도구" 와 "PR3 화면 묶음 조작" 에서 쓰기 판정과 승인 없는 동작, 고르기와 문단 나눔에 걸린 부분(위 표의 "두 번째 PR" 줄)
 

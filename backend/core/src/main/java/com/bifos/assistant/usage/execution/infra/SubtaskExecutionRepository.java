@@ -109,7 +109,12 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     long countStartedInSessionSince(@Param("subtaskId") Long subtaskId, @Param("sessionId") String sessionId, @Param("since") Instant since);
 
 
-    /** 브라우저 차례를 기다리는 하위 작업 상태와 같은 트랜잭션에서 손자의 이번 시도를 기록한다. */
+    /** 그 실행이 브라우저 차례에 막힌 채 끝났으면 1 이다. */
+    @Query(value = "select count(*) from agent_execution where id = :id and browser_wait_at is not null", nativeQuery = true)
+    long countBrowserWait(@Param("id") Long executionId);
+
+
+    /** 브라우저 차례에 막힌 채 끝난 실행을 하위 작업의 상태를 옮기는 트랜잭션에서 기록한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update agent_execution set browser_wait_at = :now
@@ -201,4 +206,13 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
             order by e.id
             """, nativeQuery = true)
     List<Long> findReceivedWorkRunIds(@Param("receiverId") Long receiverId);
+
+
+    /** 그 시각에 돌던 하위 작업 자신의 실행이 성공으로 끝났는가. 그 시각 앞에 마지막으로 시작한 그 session 의 실행을 본다. */
+    @Query(value = """
+            select count(*) from agent_execution e
+            where e.status = 'SUCCEEDED' and e.id = (select max(o.id) from agent_execution o
+                where o.subtask_id = :subtaskId and o.hermes_session_id = :sessionId and o.started_at <= :at)
+            """, nativeQuery = true)
+    long countSucceededOwnAt(@Param("subtaskId") Long subtaskId, @Param("sessionId") String sessionId, @Param("at") Instant at);
 }

@@ -319,6 +319,8 @@ subprojects {
         // 모듈이 나란히 돌면 worker 번호가 다시 1부터라, 파일 디렉터리는 프로젝트 이름으로 나눈다.
         workingDir = rootProject.projectDir
         systemProperty("fos.test.project", project.name)
+        // 그림을 다루는 테스트가 AWT 를 올리면 맥은 테스트 JVM 을 앱으로 보고 Dock 에 띄우며 쓰던 창의 포커스를 뺏는다. 화면 없이 띄운다.
+        systemProperty("java.awt.headless", "true")
         // 테스트 JVM 은 C1 컴파일러만 쓴다. 기동 동안 클래스 약 3만 개를 올리며 JIT 가 벽시계 27초에 CPU 41초를 썼고(2026-12-14 JFR),
         // 4 vCPU runner 에서 JVM 두 개의 C2 컴파일이 테스트와 CPU 를 다퉜다. 테스트 코드는 짧게 돌아 C2 의 최적화를 거의 쓰지 못한다.
         jvmArgs("-XX:TieredStopAtLevel=1")
@@ -441,9 +443,9 @@ subprojects {
     }
 
     /**
-     * 코드 규칙은 config/checkstyle 의 설정 파일 셋이 갖는다.
+     * 코드 규칙은 config/checkstyle 의 설정 파일 둘이 갖는다.
      * error 는 태스크를 실패시키고 warning 은 보고서에만 남긴다.
-     * 규칙과 까닭은 checkstyle.xml 의 주석이, 기준 갱신 방법은 backend/docs/code-architecture.md 의 「코드 규칙의 기준 파일」 절이 갖는다.
+     * 규칙과 까닭은 checkstyle.xml 의 주석이, 예외 줄의 모양은 backend/docs/code-architecture.md 의 「코드 규칙의 예외」 절이 갖는다.
      */
     configure<CheckstyleExtension> {
         toolVersion = catalog.versions.checkstyle.get()
@@ -637,6 +639,8 @@ project(":core") {
         extendsFrom(configurations.named("runtimeOnly").get())
     }
     dependencies {
+        // 로그인 사이트의 SVG 아이콘을 PNG 로 그린다. 다른 라이브러리를 끌어오지 않는다(docs/features/browser/in-chat-login/design.md 의 "그림 처리").
+        add("implementation", catalog.jsvg)
         add("testFixturesCompileOnly", catalog.lombok)
         add("testFixturesAnnotationProcessor", catalog.lombok)
         add("testFixturesImplementation", catalog.bundles.spring.test)

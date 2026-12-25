@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.summary.application;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.summary.application.dto.BreakdownLine;
 import com.bifos.assistant.usage.summary.application.dto.MonthlyUsageSummary;
 import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
@@ -86,9 +87,9 @@ public class UsageSummaryService {
                 priced++;
             } else if (row.recorded()) {
                 unpriced++;
-            } else if ("WAITING".equals(row.status())) {
+            } else if (row.status() == SubagentUsageStatus.WAITING) {
                 pending++;
-            } else if ("EXPIRED".equals(row.status())) {
+            } else if (row.status() == SubagentUsageStatus.EXPIRED) {
                 unconfirmed++;
             }
         }

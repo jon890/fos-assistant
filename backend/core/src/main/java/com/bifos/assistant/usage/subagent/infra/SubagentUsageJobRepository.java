@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.subagent.infra;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.subagent.domain.SubagentLedgerRow;
 import com.bifos.assistant.usage.subagent.domain.SubagentUsageJob;
 import java.time.Instant;
@@ -17,7 +18,7 @@ public interface SubagentUsageJobRepository extends JpaRepository<SubagentUsageJ
 
 
     List<SubagentUsageJob> findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
-        String status, Instant at);
+        SubagentUsageStatus status, Instant at);
 
 
     /**

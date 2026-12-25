@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -106,6 +107,19 @@ class PendingMessagesTest {
         assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글", false)), NOW).questionParts())
             .as("새 질문 글이 없으면 경계도 없다")
             .isNull();
+    }
+
+
+    @Test
+    @DisplayName("사람의 말풍선과 함께 가는 카드 글은 새 부탁이라 앞 일을 잇지 않지만, 카드를 띄운 실행 번호는 저장한 뒤에도 남는다")
+    void carriedCardKeepsOriginWithoutContinuing() {
+        PendingMessages card = PendingMessages.EMPTY.append("다 했어요", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false);
+        assertThat(card.questionParts().continuedExecutionIds()).containsExactly(7L);
+
+        SentParts mixed = SentParts.decode(card.prependCarried(List.of(new PendingMessages.Carried(10L, "그건 빼 줘", false)), NOW).questionParts().encode());
+
+        assertThat(mixed.continuedExecutionIds()).isEmpty();
+        assertThat(mixed.parts().getFirst().originExecutionId()).isEqualTo(7L);
     }
 
 
@@ -239,7 +253,7 @@ class PendingMessagesTest {
     @Test
     @DisplayName("이번에 보낼 글이 모두 품질 평가의 글일 때만 그 turn 이 평가다")
     void evaluatesOnlyWhenWholeBatchIsEvaluation() {
-        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, false, true);
+        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, null, true);
 
         assertThat(evaluation.evaluation()).isTrue();
         assertThat(evaluation.append("사람 글", NOW).evaluation()).isFalse();

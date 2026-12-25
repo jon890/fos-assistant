@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,6 +51,30 @@ class SubtaskPurchaseQuestionTest {
             assertThat(input).contains(original, "실제 이전 구매 품목과 구성은 비교 후보로 확인한다");
         } else {
             assertThat(input).isEmpty();
+        }
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(PurchaseScope.class)
+    @DisplayName("주문서 준비나 구매를 맡으면 후보를 고르기 전에 주문서를 열지 말라고 하고, 조회만 맡으면 후보 카드 없이 비교 결과만 알리라고 한다")
+    void tellsWhenToOpenOrderSheet(PurchaseScope scope) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        Agent agent = mock(Agent.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+        when(row.userId()).thenReturn(5L);
+        when(row.conversationId()).thenReturn(2L);
+        when(row.purchaseScope()).thenReturn(scope);
+        when(agent.acceptsAttachmentsFrom(5L)).thenReturn(true);
+        when(messages.findById(7L)).thenReturn(Optional.of(ChatMessage.fromUser(2L, 5L, "탄산수를 찾아 줘", Instant.now())));
+
+        String input = runner.purchaseQuestion(row, agent);
+
+        if (scope == PurchaseScope.LOOKUP) {
+            assertThat(input).contains("주문서를 열지 않고 비교 결과만 알린다.").doesNotContain("purchase_candidates");
+        } else {
+            assertThat(input).contains("purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다.")
+                .doesNotContain("비교 결과만 알린다");
         }
     }
 

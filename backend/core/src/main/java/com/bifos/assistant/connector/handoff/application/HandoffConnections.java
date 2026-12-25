@@ -63,6 +63,7 @@ public class HandoffConnections {
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
     private final CardBrowserKeys keys;
+    private final HandoffLoginTurns loginTurns;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -135,6 +136,7 @@ public class HandoffConnections {
             relogin.discard(browserKey, result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
+        loginTurns.noteSite(action, login.tab());
         logins.adopt(action.publicId(), browserKey, result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }

@@ -31,6 +31,8 @@ import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { readScreen } from "../service/screenshot.ts";
+import { Openings } from "../service/openings.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const key = randomBytes(32);
 const secret = "synthetic-pw-8xY";
@@ -227,6 +229,7 @@ test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 
       },
     };
     const windows = {
+      openings: idleOpenings,
       exclusive: (_, run) => run(),
       snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
       isLogin: () => true,
@@ -271,6 +274,7 @@ test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다
     },
   };
   const login = new LoginService({
+    openings: idleOpenings,
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
     isLogin: () => false,
@@ -396,6 +400,7 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
     },
   };
   const windows = {
+    openings: idleOpenings,
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [tab] }),
     isLogin: () => false,
@@ -537,6 +542,9 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
               ? { id: 1, kind: "confirm", message: "", urls: [], framed: true }
               : undefined,
           moving: () => false,
+          waiting: () => undefined,
+          sending: () => false,
+          stopped: () => {},
           watch: () => () => {},
           reply: async () => false,
           dismiss: async () => false,
@@ -896,6 +904,7 @@ test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티�
     },
   };
   const service = new LoginService({
+    openings: idleOpenings,
     exclusive: (_, work) => work(),
     temporary: async () => ({ id: "temp" }),
     session: async () => ({ session }),
@@ -1019,6 +1028,7 @@ test(
     const start = baseUrl + "/start";
     const done = baseUrl + "/done";
     const windows = {
+      openings: idleOpenings,
       exclusive: (_, work) => work(),
       isLogin: (id) => id === tabId,
       snapshot: async () => ({ tabs: [{ id: tabId, url: tab.url }] }),
@@ -1127,6 +1137,7 @@ async function watchSubmits(t, html: (path: string) => string) {
   const tabId = (await session.send("Target.getTargetInfo")).targetInfo
     .targetId;
   const windows = {
+    openings: idleOpenings,
     exclusive: (_, work) => work(),
     isLogin: (id) => id === tabId,
     snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
@@ -1319,6 +1330,7 @@ test(
     let dedicated = true;
     let connection = session;
     const windows = {
+      openings: idleOpenings,
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
@@ -1641,6 +1653,18 @@ test(
         } finally {
           dedicated = true;
         }
+      },
+    );
+    await t.test(
+      "로그인 주소가 조각 주소면 로그인 탭을 다시 열 때 새 문서를 읽는다",
+      async () => {
+        html.set("/", form);
+        const url = "https://id.example.test/#/login";
+        await page.goto(url);
+        const before = await page.evaluate(() => performance.timeOrigin);
+        const result = await call("reopen", { ...base, tabId, url });
+        assert.equal(result.documents?.[0].url, url);
+        assert.notEqual(result.documents[0].timeOrigin, before);
       },
     );
     await t.test(
@@ -2203,6 +2227,234 @@ test(
         );
       },
     );
+    // 정부24 의 인증 앱 단추처럼 글이 없어 title 과 그림의 alt 로 이름을 만든다
+    const iconForm = `<form onsubmit="event.preventDefault();window.sent=true">
+      <ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>
+      <input name="name" oninput="window.received=true">
+      <button>인증 요청</button>
+    </form>`;
+    const stops = async (work: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const mocked = t.mock.method(console, "error", (line: string) =>
+        lines.push(line),
+      );
+      try {
+        await work();
+      } finally {
+        mocked.mock.restore();
+      }
+      return lines.filter((line) => line.startsWith("간편인증 멈춤"));
+    };
+    await t.test(
+      "앱을 누르면 title 이 선택됨으로 바뀌는 화면에서도 바로 바뀌든 칸을 채우는 사이에 바뀌든 요청까지 한다",
+      async () => {
+        for (const when of ["click", "input"]) {
+          const request = await authPlan(iconForm);
+          assert.equal(request.app.label, "카카오톡");
+          const frame = page.frames().at(-1)!;
+          await frame.evaluate((when) => {
+            const app = document.querySelector("#apps a")!;
+            app.addEventListener("click", () => {
+              window.chosen = (window.chosen ?? 0) + 1;
+            });
+            (when === "click"
+              ? app
+              : document.querySelector("input")!
+            ).addEventListener(when, () => app.setAttribute("title", "선택됨"));
+          }, when);
+          const lines = await stops(async () => {
+            const response = await call("auth", request);
+            assert.equal(response.submitted, true, when + response.code);
+          });
+          assert.deepEqual(lines, []);
+          assert.deepEqual(
+            await frame.evaluate(() => [
+              window.chosen,
+              window.sent,
+              document.querySelector("#apps a")!.getAttribute("title"),
+            ]),
+            [1, true, "선택됨"],
+          );
+        }
+      },
+    );
+    await t.test(
+      "앱의 이름표가 바뀌고 휴대폰 앞자리를 따로 고르는 화면에서 앱 누르기부터 인증 요청까지 한 번에 한다",
+      async () => {
+        const base = await authPlan(
+          iconForm.replace(
+            "<button>",
+            `<input name="birth"><select name="prefix" title="휴대폰번호 앞자리 선택"><option>010</option><option>011</option></select>
+             <input name="phone" maxlength="8"><button>`,
+          ),
+        );
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const app = document.querySelector("#apps a")!;
+          app.addEventListener("click", () =>
+            app.setAttribute("title", "선택됨"),
+          );
+        });
+        const { elements } = (await read("auth")).frames.at(-1).screen;
+        const field = (name: string, kind: string) => ({
+          ...elements.find((e) => e.name === name),
+          kind,
+        });
+        const request = {
+          ...base,
+          fields: [
+            field("name", "name"),
+            field("birth", "birth"),
+            field("phone", "phone"),
+          ],
+          values: { name: samples[2], birth: "19000101", phone: "01000001234" },
+        };
+        // 앞자리 칸을 빠뜨린 요청은 값을 넣지 않고 멈춘다
+        assert.equal(
+          (await call("auth", structuredClone(request))).code,
+          "page_changed",
+        );
+        await untouched();
+        await frame.evaluate(() =>
+          document.querySelector("#apps a")!.setAttribute("title", ""),
+        );
+        const response = await call("auth", {
+          ...request,
+          fields: [...request.fields, field("prefix", "phone_prefix")],
+        });
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(
+          await frame.evaluate(() => [
+            window.sent,
+            document.querySelector("select")!.value,
+            document.querySelector<HTMLInputElement>("[name=phone]")!.value,
+            document.querySelector<HTMLInputElement>("[name=birth]")!.value,
+          ]),
+          [true, "010", "00001234", "19000101"],
+        );
+      },
+    );
+    await t.test(
+      "간편인증 화면의 동의 칸을 요약에 담고, 비서가 고른 필수 동의만 켠 뒤 요청한다. 동의를 빠뜨려 사이트가 알림 창을 띄우면 그 글을 돌려준다",
+      async () => {
+        const body = iconForm
+          .replace(
+            'onsubmit="event.preventDefault();window.sent=true"',
+            `onsubmit="event.preventDefault();if([...document.querySelectorAll('.need')].every((el)=>el.checked))window.sent=true;else alert('필수항목 동의 하여야 합니다.')"`,
+          )
+          .replace(
+            "<button>",
+            `<label><input type="checkbox" class="need" name="use">[필수] 개인정보 수집 이용</label>
+             <input type="checkbox" class="need" id="third" name="third" style="position:absolute;opacity:0;width:0;height:0"><label for="third">[필수] 제3자 제공</label>
+             <label><input type="checkbox" name="ads">[선택] 소식 받기</label><button>`,
+          );
+        const request = await authPlan(body);
+        const checks = async () =>
+          (await read("auth")).frames
+            .at(-1)
+            .screen.elements.filter((e) => e.type === "checkbox");
+        const terms = await checks();
+        assert.deepEqual(
+          terms.map((e) => e.name),
+          ["use", "third", "ads"],
+        );
+        const frame = page.frames().at(-1)!;
+        const state = () =>
+          frame.evaluate(() => [
+            !!window.sent,
+            ...[...document.querySelectorAll("[type=checkbox]")].map(
+              (el) => (el as HTMLInputElement).checked,
+            ),
+          ]);
+        const refused = await call("auth", structuredClone(request));
+        assert.equal(refused.submitted, true, refused.code);
+        assert.equal(refused.alert, "필수항목 동의 하여야 합니다.");
+        assert.deepEqual(await state(), [false, false, false, false]);
+
+        const again = await authPlan(body);
+        const picked = (await checks()).filter((e) => e.name !== "ads");
+        const fresh = page.frames().at(-1)!;
+        const response = await call("auth", { ...again, agree: picked });
+        assert.equal(response.submitted, true, response.code);
+        assert.equal(response.alert, undefined);
+        assert.deepEqual(
+          await fresh.evaluate(() => [
+            !!window.sent,
+            ...[...document.querySelectorAll("[type=checkbox]")].map(
+              (el) => (el as HTMLInputElement).checked,
+            ),
+          ]),
+          [true, true, true, false],
+        );
+      },
+    );
+    await t.test(
+      "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const list = document.querySelector("#apps")!;
+          const before = list.innerHTML;
+          const input = document.querySelector("input")!;
+          list.querySelector("a")!.addEventListener("click", (event) => {
+            (event.currentTarget as Element).setAttribute("title", "선택됨");
+            input.hidden = true;
+            setTimeout(() => {
+              list.innerHTML = before;
+              input.hidden = false;
+            }, 200);
+          });
+        });
+        assert.equal((await call("auth", request)).submitted, true);
+        assert.equal(await frame.evaluate(() => window.sent), true);
+      },
+    );
+    await t.test(
+      "누른 앱이 사라지고 다른 앱만 남으면 본인 정보를 넣지 않고, 멈춘 단계를 값과 이름표, 주소 없이 기록한다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const app = document.querySelector("#apps a")!;
+          app.addEventListener("click", () => {
+            app.outerHTML = '<a href="javascript:void 0" title="다른 앱">.</a>';
+          });
+        });
+        const lines = await stops(async () => {
+          assert.equal((await call("auth", request)).code, "page_changed");
+        });
+        await untouched();
+        assert.deepEqual(lines, [
+          "간편인증 멈춤 purpose=auth step=find target=app kind=page_changed",
+        ]);
+      },
+    );
+    await t.test(
+      "칸이 사라지거나 요청 단추가 사라지면 각각 칸 종류와 요청 단추에서 멈췄다고 기록한다",
+      async () => {
+        for (const [selector, target] of [
+          ["input", "name"],
+          ["button", "submit"],
+        ]) {
+          const request = await authPlan(iconForm);
+          const frame = page.frames().at(-1)!;
+          await frame.evaluate((selector) => {
+            document
+              .querySelector("#apps a")!
+              .addEventListener("click", () =>
+                document.querySelector(selector)!.remove(),
+              );
+          }, selector);
+          const lines = await stops(async () => {
+            assert.equal((await call("auth", request)).code, "page_changed");
+          });
+          assert.deepEqual(lines, [
+            `간편인증 멈춤 purpose=auth step=find target=${target} kind=page_changed`,
+          ]);
+        }
+      },
+    );
     await t.test(
       "간편인증 요청 단추를 누르는 도중 창이 닫히면 갔는지 모른다고 답하고, 앱을 누르다 닫히면 그렇게 답하지 않는다",
       async () => {
@@ -2540,6 +2792,30 @@ test(
       page
         .locator("input")
         .evaluateAll((list: HTMLInputElement[]) => list.map((el) => el.value));
+    await t.test(
+      "결제 창의 화면을 한 번이라도 읽지 못하면 다시 읽지 않고 값을 넣거나 누르지 않는다",
+      async () => {
+        dedicated = false;
+        const send = session.send;
+        try {
+          const request = await paymentPlan();
+          const before = await inputs();
+          let reads = 0;
+          session.send = (method, params) =>
+            method === "Page.createIsolatedWorld" && ++reads === 1
+              ? Promise.reject(new Error("No frame for given id found"))
+              : send.call(session, method, params);
+          const response = await call("auth", request);
+          assert.equal(reads, 1);
+          assert.equal(response.ok, false);
+          assert.deepEqual(await inputs(), before);
+          assert.ok(await page.evaluate(() => !window.sent));
+        } finally {
+          session.send = send;
+          dedicated = true;
+        }
+      },
+    );
     await t.test(
       "승인한 결제 창의 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누르며 로그인 창 표시는 남기지 않는다",
       async () => {
@@ -2884,5 +3160,203 @@ test(
           assert.equal(labels[ref], omitted.has(label) ? null : label, label);
       },
     );
+  },
+);
+
+test(
+  "실제 Chromium 에서 로그인의 다시 열기와 이어 가기는 응답 없는 앞 이동과 스스로 연 이동을 끊고, 화면이 스스로 한 제출은 끊지 않는다",
+  { skip: !executablePath, timeout: 60_000 },
+  async (t) => {
+    const probe = createServer().listen(0, "127.0.0.1");
+    await once(probe, "listening");
+    const { port } = probe.address();
+    probe.close();
+    await once(probe, "close");
+    const browser = await chromium.launch({
+      executablePath,
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--no-proxy-server",
+        `--remote-debugging-port=${port}`,
+      ],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const at = (path: string) => "https://id.example.test" + path;
+    const form =
+      '<form method="post" action="/saved"></form><script>document.forms[0].submit()</script>';
+    const dead = new Set<string>();
+    const requests: string[] = [];
+    let respond = () => {};
+    await page.route("**/*", async (route) => {
+      const { pathname } = new URL(route.request().url());
+      requests.push(`${route.request().method()} ${pathname}`);
+      if (dead.has(pathname))
+        await new Promise<void>((resolve) => (respond = resolve));
+      await route
+        .fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: pathname === "/submits" ? form : `<p>${pathname}</p>`,
+        })
+        .catch(() => {});
+    });
+    const probing = await page.context().newCDPSession(page);
+    const tabId = (await probing.send("Target.getTargetInfo")).targetInfo
+      .targetId;
+    /** 탭이 렌더러의 명령에 답하는가. */
+    const answers = async () => {
+      const cdp = await ScreenCdp.connect(
+        `ws://127.0.0.1:${port}/devtools/page/${tabId}`,
+        t.signal,
+      );
+      const result = await Promise.race([
+        cdp.send("Page.getFrameTree").then(() => true),
+        new Promise((resolve) => setTimeout(resolve, 1500, false)),
+      ]);
+      cdp.close();
+      return result;
+    };
+    let watching = 0;
+    const openings = new Openings(
+      async (id) => {
+        const cdp = await ScreenCdp.connect(
+          `ws://127.0.0.1:${port}/devtools/page/${id}`,
+          t.signal,
+        );
+        const close = cdp.close.bind(cdp);
+        watching++;
+        cdp.close = () => {
+          watching--;
+          close();
+        };
+        return cdp;
+      },
+      {
+        current: () => undefined,
+        watch: () => () => {},
+        sending: () => false,
+        stopped: () => {},
+      },
+    );
+    let dedicated = true;
+    const service = new LoginService({
+      openings,
+      exclusive: (_, work) => work(),
+      isLogin: () => dedicated,
+      snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
+      session: async () => {
+        const session = await page.context().newCDPSession(page);
+        return { page, session, drop: () => session.detach().catch(() => {}) };
+      },
+    });
+    const run = (
+      op: "login.reopen" | "login.resume",
+      url: string,
+      ms: number | AbortSignal = 7000,
+    ) =>
+      service.run(
+        op,
+        key,
+        sealedRequest(op, {
+          ...base,
+          tabId,
+          purpose: op === "login.resume" ? "work" : "login",
+          url: op === "login.resume" ? page.url() : url,
+          ...(op === "login.resume" ? { originalUrl: url } : {}),
+        }),
+        typeof ms === "number" ? AbortSignal.timeout(ms) : ms,
+      );
+    dead.add("/dead");
+    for (const op of ["login.reopen", "login.resume"] as const) {
+      dedicated = op === "login.reopen";
+      await page.goto(at("/start"));
+      // 사람이 연 주소가 응답하지 않는다
+      const params = { url: at("/dead") };
+      await openings.open(
+        tabId,
+        "Page.navigate",
+        params,
+        undefined,
+        () => true,
+      );
+      assert.equal(await answers(), false, "고치기 전의 막힌 탭이어야 한다");
+      await run(op, at("/work"));
+      assert.equal(page.url(), at("/work"), op);
+      // 로그인이 스스로 연 주소가 응답하지 않는다
+      await assert.rejects(
+        run(op, at("/dead"), 1000),
+        { message: "timeout" },
+        op,
+      );
+      assert.equal(await answers(), true, op);
+      assert.equal(page.url(), at("/work"), op);
+      // 이어 가기의 주소는 비서가 넘긴 원문일 수 있다. 요청에 적히는 모양과 달라도 스스로 연 이동으로 알아보고 끊는다
+      if (op === "login.resume") {
+        dead.add("/");
+        for (const raw of [
+          "https://id.example.test",
+          "https://ID.Example.Test/dead",
+          at("/dead?q=한글"),
+        ]) {
+          await assert.rejects(run(op, raw, 1000), { message: "timeout" }, raw);
+          assert.equal(await answers(), true, raw);
+          assert.equal(page.url(), at("/work"), raw);
+        }
+        dead.delete("/");
+      }
+      // 연 화면이 스스로 양식을 보냈고 그 응답을 기다린다
+      dead.add("/saved");
+      requests.length = 0;
+      await run(op, at("/submits"), 1500).catch(() => {});
+      assert.ok(requests.includes("POST /saved"), op);
+      assert.equal(await answers(), false, op);
+      respond();
+      await page.waitForURL(at("/saved"));
+      dead.delete("/saved");
+      // 이동을 지켜볼 준비를 마친 때 마감이 와도 지켜보는 연결이 남지 않는다
+      await page.goto(at("/start"));
+      const ended = new AbortController();
+      const watch = openings.watch;
+      openings.watch = async (...args) => {
+        const opening = await watch.apply(openings, args);
+        ended.abort();
+        return opening;
+      };
+      await assert.rejects(run(op, at("/work"), ended.signal), {
+        message: "timeout",
+      });
+      openings.watch = watch;
+      assert.equal(watching, 0, op);
+      assert.equal(page.url(), at("/start"), op);
+    }
+    // 앞 화면이 제출의 결과인 조각 주소다. 응답이 없으면 앞 문서를 둔 채 끝나고, 살아나면 제출을 다시 보내지 않고 새 문서를 연다
+    for (const op of ["login.reopen", "login.resume"] as const) {
+      dedicated = op === "login.reopen";
+      await page.goto(at("/submits"));
+      await page.waitForURL(at("/saved"));
+      const origin = () => page.evaluate(() => performance.timeOrigin);
+      const before = await origin();
+      requests.length = 0;
+      dead.add("/saved");
+      for (let i = 0; i < 2; i++) {
+        await assert.rejects(
+          run(op, at("/saved#/login"), 1000),
+          { message: "timeout" },
+          op,
+        );
+        assert.equal(await answers(), true, op);
+        assert.equal(await origin(), before, `${op} 앞 문서가 그대로다`);
+      }
+      dead.delete("/saved");
+      await run(op, at("/saved#/login"));
+      assert.equal(page.url(), at("/saved#/login"), op);
+      assert.notEqual(await origin(), before, op);
+      assert.ok(requests.length > 0, op);
+      assert.ok(
+        requests.every((request) => request === "GET /saved"),
+        op,
+      );
+    }
   },
 );

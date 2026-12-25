@@ -9,7 +9,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 1. 새 버전의 tag 로 `node scripts/checks/check-hermes-contract.ts <tag>` 를 돌린다. 실패마다 파일만 옮겨진 것인지 동작이 달라진 것인지 나눈다.
 2. 아래 "버전을 올릴 때 달라지는 계약" 의 확인 목록과 "플러그인 정책이 기대는 계약" 을 새 소스로 본다.
 3. 실패한 항목을 버전을 올리는 PR 에서 함께 고친다. 앞 버전을 위한 길은 남기지 않고 Hermes, plugin, Control Plane 을 짝을 맞춰 배포한다([rule-66](../../../docs/code-rules/rule-66.md)).
-4. `HERMES_VERSION`, `HERMES_COMMIT` 과 계약 선언, 공유 SSE 표본, 이 폴더의 문서를 새 버전으로 고친다. 새 사건이 있으면 `HermesRunEventStream.WIRE_EVENTS` 도 고친다. provider 플러그인을 다른 commit 으로 받으면 `PROVIDER_PLUGIN_COMMIT` 도 바꾼다.
+4. `HERMES_VERSION`, `HERMES_COMMIT` 과 계약 선언, 공유 SSE 표본, 이 폴더의 문서를 새 버전으로 고친다. 새 사건이 있으면 `HermesRunEventType` 도 고친다. provider 플러그인을 다른 commit 으로 받으면 `PROVIDER_PLUGIN_COMMIT` 도 바꾼다.
 5. CI 가 돌리지 않는 `hermes/tests/live/claude_subscription/registration.py` 를 직접 돌린다. 쓰는 법은 "보조 호출과 하위 에이전트의 provider" 에 있다.
 6. 모든 profile 의 `config.yaml` 과 `state.db` 를 백업하고 이미지를 올린다. Hermes 는 내려가기를 지원하지 않으므로 되돌릴 때 이 백업을 쓴다. 절차는 `fos-home-infra` 가 갖는다.
 7. 배포한 뒤 아래 "배포한 뒤의 왕복" 을 확인한다.
@@ -319,5 +319,6 @@ Hermes 를 올릴 때 아래가 그대로인지 본다. 하나라도 달라지�
 | `mcp_servers.<서버>.tools.exclude` | `approval: always` 인 도구가 모델에게 보인다. 호출은 여전히 Control Plane 이 거절한다 |
 | `PluginContext.call_mcp` 가 `mcp_allowlist` 없는 서버를 부르지 못한다 | plugin 의 직접 호출이 판정 없이 나간다 |
 | `transform_tool_result` hook 은 처음 돌려준 글이 결과를 바꾸고, hook 이 실패하면 원래 결과가 가며, 판정이 막은 호출에는 닿지 않는다 | 바인딩 profile 의 플러그인 결과가 `<external-data>` 없이 들어가거나, 판정이 막은 안내 글까지 외부 글로 감싸져 모델이 승인을 기다리라는 안내를 따르지 않을 수 있다. 결과 hook 이 도는 자리를 다시 확인하고 `fos-ctx` 를 고친다 |
+| 도구 등록부의 `get_entry(<등록 이름>)` 이 입력 스키마를 `schema["parameters"]` 에 담고, 결과 hook 이 모델이 부른 `args` 를 받는다 | 플러그인 도구를 틀린 인자로 불러도 맞는 인자 이름이 붙지 않아 비서가 고쳐 부르지 못한다. 결과는 그대로 간다. `test_argument_names_contract.py` 가 자리를 보고, 바뀌면 `fos-ctx` 의 `argument_names.py` 를 고친다 |
 | [`web_search` 와 `web_extract` 의 결과 모양](settings-api.md#웹-도구의-결과) | `fos-ctx` 가 결과에서 주소를 뽑지 못해 비서가 찾은 사진을 그림에 쓰지 못한다. 오류는 나지 않는다. `hermes/tests/contract/test_found_links_contract.py` 가 먼저 실패한다. `found_links.py` 의 뽑기를 새 모양에 맞춘다 |
 | 막은 호출의 글도 `<untrusted_tool_result>` 로 감싸고 `<external-data>` 는 붙지 않는다 | 공통 실행 지침의 "`<external-data>` 밖의 `[승인 대기]` 는 판정" 설명이 틀린다. 감싸기가 빠지면 지침만 낡고, 막은 글에도 `<external-data>` 가 붙으면 모델이 승인 대기를 판정으로 알아보지 못한다. 지침과 `fos-ctx` 를 함께 고친다 |

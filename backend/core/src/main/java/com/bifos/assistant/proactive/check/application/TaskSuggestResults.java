@@ -227,7 +227,7 @@ public class TaskSuggestResults {
 
     /**
      * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 직접 읽을 서비스, 이미 맡긴 일의 갈래, 최근 끝난 일, 지난 제안, 지난 부탁, 범주를 넣는다. 읽지 못한 구역은 「읽지 못함」 이다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
-     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 반복 예약 작업과 쉬는 예약 제안도 넣는다.
+     * 감싼다(rule-55). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 반복 예약 작업과 쉬는 예약 제안도 넣는다.
      */
     static String input(SuggestContext context, Instant now, ZoneId zone, String zoneName) {
         var today = now.atZone(zone).toLocalDate();
@@ -243,7 +243,7 @@ public class TaskSuggestResults {
         titles(input, "이미 맡긴 일: 열린 할 일", context.entrusted().todos());
         titles(input, "이미 맡긴 일: 예약 작업", context.entrusted().schedules());
         titles(input, "최근 끝난 일", context.finished());
-        past(input, context);
+        past(input, context, zone);
         if (context.asks().readable()) {
             asks(input, context.asks().items(), zone);
         } else {
@@ -277,14 +277,14 @@ public class TaskSuggestResults {
 
 
     /** 지난 제안이다. 지난 부탁이 근거인 카드는 이번 입력의 번호로 바꿔 보이고, 입력에 없는 부탁이거나 예약 카드면 번호를 적지 않는다. */
-    private static void past(StringBuilder input, SuggestContext context) {
+    private static void past(StringBuilder input, SuggestContext context, ZoneId zone) {
         List<SuggestContext.Ask> asks = context.asks().items();
         Map<String, String> shown = IntStream.range(0, asks.size()).boxed().collect(Collectors.toMap(
             index -> SuggestionBlock.askBasis(asks.get(index).messageId()), index -> "ask:" + SuggestContext.askNumber(index), (first, second) -> first));
         List<String> lines = context.past().stream().limit(SECTION_MAX).map(card -> {
             boolean fromAsk = card.repeat() || SuggestionBlock.askNumber(card.basis()).isPresent();
             String basis = fromAsk ? shown.getOrDefault(card.basis(), "지난 부탁") : card.basis();
-            return "- " + card.title() + " (근거 " + basis + ", " + pastState(card.state()) + ")";
+            return "- " + card.title() + " (근거 " + basis + ", " + pastState(card, zone) + ")";
         }).toList();
         if (context.pastComplete()) {
             whole(input, "지난 제안", lines);
@@ -324,11 +324,12 @@ public class TaskSuggestResults {
     }
 
 
-    private static String pastState(String state) {
-        return switch (state) {
+    /** 빼 달라고 한 제안에는 그날을 함께 적는다. 날이 없으면 모델이 "이번 달만" 처럼 기간이 지난 말도 계속 지킨다. */
+    private static String pastState(SuggestContext.PastCard card, ZoneId zone) {
+        return switch (card.state()) {
             case "HIDDEN" -> "사용자가 숨김";
             case "STARTED" -> "사용자가 시작함";
-            case "EXCLUDED" -> "사용자가 빼 달라고 말함";
+            case "EXCLUDED" -> "사용자가 " + card.excludedAt().atZone(zone).toLocalDate() + "에 빼 달라고 말함";
             case "SEEN" -> "보았지만 누르지 않음";
             default -> "보지 않음";
         };

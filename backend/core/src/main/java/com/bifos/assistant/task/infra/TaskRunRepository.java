@@ -22,6 +22,30 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<TaskRun> findByTaskIdOrderByScheduledForDescIdDesc(Long taskId, Pageable pageable);
 
 
+    /** 그 작업의 그 시각 앞 회차를 늦은 것부터 읽는다. 그 까닭으로 끝난 회차는 뺀다. 이어진 실패를 한 번만 알리려고 본다. 개수는 {@code pageable} 이 정한다. */
+    @Query("select r from TaskRun r where r.taskId = :taskId and r.scheduledFor < :before and (r.reason is null or r.reason not in :excluded)"
+        + " order by r.scheduledFor desc, r.id desc")
+    List<TaskRun> findBeforeExcept(
+        @Param("taskId") Long taskId, @Param("before") Instant before, @Param("excluded") Collection<TaskRunReason> excluded, Pageable pageable);
+
+
+    /** 그 작업의 그 상태들 가운데 가장 늦은 발화다. 돌아 본 회차만 볼 때 쓴다. */
+    Optional<TaskRun> findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(Long taskId, Collection<TaskRunStatus> statuses);
+
+
+    /** 그 작업이 살펴보기로 끝까지 본 가장 늦은 회차다. */
+    Optional<TaskRun> findFirstByTaskIdAndStatusAndProactiveCheckIdIsNotNullOrderByScheduledForDescIdDesc(Long taskId, TaskRunStatus status);
+
+
+    /** 그 작업이 새 소식을 알린 가장 늦은 회차다. 조용히 끝낸 회차는 까닭이 있다. */
+    Optional<TaskRun> findFirstByTaskIdAndStatusAndReasonIsNullAndProactiveCheckIdIsNotNullOrderByScheduledForDescIdDesc(
+        Long taskId, TaskRunStatus status);
+
+
+    /** 그 살펴보기 줄로 확인한 발화다. */
+    Optional<TaskRun> findFirstByProactiveCheckId(Long proactiveCheckId);
+
+
     /** 그 상태의 발화를 예정 시각 순으로 읽는다. 같은 시각이면 번호가 작은 쪽이 앞이다. */
     List<TaskRun> findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus status);
 

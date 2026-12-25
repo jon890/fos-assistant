@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
@@ -19,10 +20,12 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.domain.BriefingWebService;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +33,9 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * [이어 하기] 로 보낸 글의 turn 입력에 넣는 「멈춘 일 기록」 구역이다(docs/features/proactive/resume-yesterday/design.md 의 「다시 시키기(PR2)」). 브리핑 답
@@ -56,6 +61,13 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String FOLLOW_UP_HEADER = "[할 일에서 시작한 일]";
     static final String FOLLOW_UP_INSTRUCTION = "사용자가 위 할 일의 「지금 하기」 를 눌러 보낸 메시지다. 이 메시지가 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 위 key 를 그대로 주어 "
         + "그 할 일을 끝낸다. 로그인이나 승인, 사용자의 선택이 남았거나 일을 마치지 못했으면 부르지 않고, 뒤에 이어서 마친 때 부른다.";
+    /** 답이 도는 중에 시작한 할 일은 다른 글과 한 메시지로 합쳐진다. 마친 할 일만 끝내게 글마다 key 를 짝지어 준다. */
+    static final String FOLLOW_UPS_INSTRUCTION = "여러 글이 한 메시지로 합쳐졌다. 위 줄마다 할 일의 key 와 사용자가 그 할 일의 「지금 하기」 를 눌러 보낸 글을 적었다. 글마다 따로 부탁한 일이다. "
+        + "어느 글이 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 그 글과 같은 줄의 key 를 그대로 주어 그 할 일만 끝낸다. 여럿을 마쳤으면 할 일마다 부른다. "
+        + "로그인이나 승인, 사용자의 선택이 남았거나 마치지 못한 글의 할 일에는 부르지 않고, 뒤에 이어서 마친 때 부른다.";
+    /** 시작 글이 든 메시지를 찾을 때 거슬러 보는 사용자 메시지 수다. 이번 질문은 구역을 만들기 전에 저장돼 맨 앞에 있고, 다시 시도한 질문도 가까이 있다. */
+    private static final int START_SCAN = 20;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
     private static final String ASK = "ask:";
     private static final int NAME_LIMIT = 30;
@@ -72,20 +84,25 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
     private final BriefingWebReads webReads;
+    private final WatchResume watches;
+    private final UnattendedOrigins origins;
 
 
     @Override
     public String sectionOf(CurrentUser user, Long conversationId, List<ResumeRef> refs) {
         StringBuilder body = new StringBuilder();
         StringBuilder web = new StringBuilder();
-        StringBuilder followUps = new StringBuilder();
+        List<ResumeRef> followUps = refs.stream().filter(ref -> ref.followUp() != null).toList();
         for (ResumeRef ref : refs) {
             if (ref.followUp() != null) {
-                // 할 일의 시작 글은 멈춘 일이 아니라 기록이 없다. 마친 뒤 끝낼 할 일의 key 만 알린다(card-statement 설계 「할 일에서 시작하기」)
-                followUps.append("follow-up:").append(ref.followUp()).append('\n');
+                // 할 일의 시작 글은 멈춘 일이 아니라 기록이 없다. 마친 뒤 끝낼 할 일은 아래에서 한 구역으로 알린다(card-statement 설계 「할 일에서 시작하기」)
                 continue;
             }
             try {
+                if (ref.watch()) {
+                    web.append(watches.section(user, conversationId, ref));
+                    continue;
+                }
                 Optional<ResumeItems.Item> webItem = ref.briefing() ? briefingItem(user, conversationId, ref).filter(item -> item.web() != null)
                     : Optional.empty();
                 if (webItem.isPresent()) {
@@ -95,16 +112,94 @@ public class BriefingResumeRecords implements ResumeRecords {
                 record(user, conversationId, ref).ifPresent(text -> body.append(body.isEmpty() ? "" : "\n\n").append(text));
             } catch (RuntimeException ex) {
                 log.warn("멈춘 일 기록을 만들지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+                if (ref.watch()) {
+                    // 부탁 없이 「이어서 해 줘」 만 받은 모델이 할 일을 짐작하지 않게 한다
+                    web.append(WatchResume.ASK_AGAIN_SECTION);
+                }
             }
         }
         if (!followUps.isEmpty()) {
-            web.append(FOLLOW_UP_HEADER).append('\n').append(followUps).append(FOLLOW_UP_INSTRUCTION).append("\n\n");
+            web.append(followUpSection(conversationId, followUps));
         }
         if (body.isEmpty()) {
             return web.toString();
         }
         String text = body.length() > LIMIT ? body.substring(0, LIMIT) + "\n(뒤를 잘랐다)" : body.toString();
         return HEADER + "\n" + ExternalData.wrap(text) + "\n" + INSTRUCTION + "\n\n" + web;
+    }
+
+
+    /** 할 일에서 시작한 글의 구역이다. 다른 글과 합쳐졌으면 할 일마다 자기 글을 함께 적는다. */
+    private String followUpSection(Long conversationId, List<ResumeRef> followUps) {
+        Map<ResumeRef, String> texts = mergedTexts(conversationId, followUps);
+        StringBuilder text = new StringBuilder(FOLLOW_UP_HEADER).append('\n');
+        for (ResumeRef ref : followUps) {
+            text.append("follow-up:").append(ref.followUp());
+            if (texts.containsKey(ref)) {
+                // 글의 줄바꿈이 다른 할 일의 줄처럼 보이지 않게 JSON 글로 한 줄에 적는다
+                text.append(" 보낸 글: ").append(JSON.writeValueAsString(texts.get(ref)));
+            }
+            text.append('\n');
+        }
+        return text.append(texts.isEmpty() ? FOLLOW_UP_INSTRUCTION : FOLLOW_UPS_INSTRUCTION).append("\n\n").toString();
+    }
+
+
+    /** 합쳐진 메시지에서 할 일마다 자기 글을 찾는다. 합쳐지지 않았거나 하나라도 찾지 못하면 비어 있어 key 만 알린다. */
+    private Map<ResumeRef, String> mergedTexts(Long conversationId, List<ResumeRef> followUps) {
+        try {
+            ChatMessage sent = messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.USER, PageRequest.of(0, START_SCAN)).stream()
+                .filter(message -> message.sentParts() != null && message.sentParts().resumes().containsAll(followUps))
+                .findFirst()
+                .orElse(null);
+            if (sent == null) {
+                return Map.of();
+            }
+            Map<ResumeRef, String> texts = new HashMap<>();
+            followUps.forEach(ref -> sent.sentParts().mergedTextOf(ref, sent.content()).ifPresent(text -> texts.put(ref, text)));
+            return texts.keySet().containsAll(followUps) ? texts : Map.of();
+        } catch (RuntimeException ex) {
+            log.warn("합친 시작 글을 나누지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            return Map.of();
+        }
+    }
+
+
+    @Override
+    public List<String> requestOf(Long userId, Long conversationId, ResumeRef ref) {
+        return ref.watch() ? watches.requestOf(userId, conversationId, ref) : List.of();
+    }
+
+
+    /**
+     * 로그인 줄에서 다시 읽는 것은 언제나 보기만 한다(briefing-personalization 스펙 DECISION34). 멈춘 일은 멈춘 자리를 낸 실행 가운데 하나라도 보기만 하는 실행이면 보기만 한다.
+     */
+    @Override
+    public boolean viewOnly(CurrentUser user, Long conversationId, ResumeRef ref) {
+        if (ref.followUp() != null || ref.watch()) {
+            return false;
+        }
+        try {
+            List<String> stopped = ref.catalog() != null ? ref.catalog().stops()
+                : briefingItem(user, conversationId, ref).filter(item -> item.web() == null).map(ResumeItems.Item::stops).orElse(List.of());
+            return stopped.isEmpty() || !stopped.stream().allMatch(key -> origins.writable(user.id(), stoppedExecution(user, key)));
+        } catch (RuntimeException ex) {
+            log.warn("이어 하는 일을 처음 연 실행을 찾지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+
+    /** 그 멈춤을 낸 실행의 번호다. 승인과 넘기기는 그 줄을 만든 실행, 선택 카드는 그 답의 실행, 질문은 물은 실행이다. 모르면 null 이다. */
+    private Long stoppedExecution(CurrentUser user, String key) {
+        if (key.startsWith(BriefingResumeJudge.ACTION)) {
+            return works.states(user.id(), BriefingResumeJudge.actionIds(List.of(key))).stream().findFirst()
+                .map(StopActionState::originExecutionId).orElse(null);
+        }
+        if (key.startsWith(ASK)) {
+            return messages.findById(Long.valueOf(key.substring(ASK.length()))).map(ChatMessage::executionId).orElse(null);
+        }
+        return key.startsWith(BriefingResumeJudge.QUESTION) ? Long.valueOf(key.substring(BriefingResumeJudge.QUESTION.length())) : null;
     }
 
 

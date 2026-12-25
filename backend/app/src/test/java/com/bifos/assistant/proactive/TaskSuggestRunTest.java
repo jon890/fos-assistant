@@ -37,6 +37,8 @@ import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -131,7 +133,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(check.writesAllowed()).as("비서 제안은 읽기 경계다").isFalse();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.FINDINGS);
-        assertThat(check.report()).isNull();
+        assertThat(check.hasReport()).isFalse();
         assertThat(check.resultText()).isNotNull();
         if (check.resultKeyId() != null) {
             assertThat(check.resultText()).as("봉인한 칸에는 카드 글이 평문으로 없다").doesNotContain("연말정산");
@@ -255,7 +257,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("빼 달라고 한 제안은 그날만 빠지고, 다음 날 지난 제안에 빼 달라고 말함으로 넘어가며 모델이 같은 근거를 다시 고르면 보인다. 그 뒤 숨기면 다음 날 막는다")
+    @DisplayName("빼 달라고 한 제안은 그날만 빠지고, 다음 날 지난 제안에 빼 달라고 말한 날과 함께 넘어가며 모델이 같은 근거를 다시 고르면 보인다. 그 뒤 숨기면 다음 날 막는다")
     void excludedCardComesBackWhenPickedAgain() throws Exception {
         String twice = suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15"), card(CAR, "money", "mail:m-17"));
         answers(twice);
@@ -264,6 +266,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         String tax = cards.state(user).cards().get(0).id();
         String car = cards.state(user).cards().get(1).id();
 
+        LocalDate excluded = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
         cards.exclude(user, tax);
         cards.exclude(user, tax);
         cards.restore(user, tax);
@@ -274,7 +277,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         clock.set(clock.instant().plus(Duration.ofDays(1)));
         cards.prepare(user);
         awaitIdle();
-        assertThat(stub().received().getLast().input()).contains(TAX + " (근거 knowledge:year-end-tax@2027-01-15, 사용자가 빼 달라고 말함)");
+        assertThat(stub().received().getLast().input()).contains(TAX + " (근거 knowledge:year-end-tax@2027-01-15, 사용자가 " + excluded + "에 빼 달라고 말함)");
         assertThat(cards.state(user).cards()).as("같은 근거의 카드가 남는다").extracting(SuggestedCard::id).containsExactly(tax, car);
 
         cards.exclude(user, tax);

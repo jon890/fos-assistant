@@ -716,7 +716,7 @@ class EvalCleanerTest {
         Long stepTask = transactions.execute(status -> {
             Task task = Task.create(evaluation.id(), agent.id(), "평가 실행 공간 확인", "셸 하나 쓰고 [SILENT]", ConversationMode.SINGLE, NotifyPolicy.NEVER);
             task.presetConversation(room);
-            task.reschedule(TriggerType.CRON, "0 0 7 * * *", null, null);
+            task.reschedule(TriggerType.CRON, "0 7 * * *", null, null);
             task.changeMissedPolicy(MissedPolicy.SKIP);
             return tasks.saveAndFlush(task).id();
         });

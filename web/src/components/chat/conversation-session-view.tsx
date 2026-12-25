@@ -98,7 +98,7 @@ export function ConversationSessionView({
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69).
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-61).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
@@ -123,8 +123,11 @@ export function ConversationSessionView({
     refreshKey: approvalRefresh,
     setPanelTarget,
     // 넘기기 카드의 단추가 만든 이어 가기 글이다. 비서에게는 그대로 보내고 말풍선만 그리지 않는다
-    submit: (text) =>
-      void submit([], text, undefined, undefined, undefined, true),
+    submit: (text, originExecutionId) =>
+      void submit([], text, undefined, undefined, undefined, {
+        card: true,
+        originExecutionId,
+      }),
     turns,
     selectedVersions,
     sending,
@@ -394,7 +397,10 @@ export function ConversationSessionView({
               pending={starters.pending}
               disabled={sending || composerBlocking}
               onPrompt={(text) => {
-                void send([], text);
+                // 추천 질문은 사용자가 쓴 글이 아니라 단추가 넣은 글로 표시한다
+                void send([], text, undefined, undefined, undefined, {
+                  button: true,
+                });
               }}
             />
           ) : null}
@@ -419,6 +425,8 @@ export function ConversationSessionView({
           onClose={() => setPanelTarget(null)}
         />
       ) : null}
+      {/* 카드는 여기서 그려 답 아래나 맡긴 일 카드의 자리에 보인다. 조건 없이 두어 자리가 바뀌어도 넣던 값이 남는다 */}
+      {todo.dockedLogins}
     </section>
   );
 }

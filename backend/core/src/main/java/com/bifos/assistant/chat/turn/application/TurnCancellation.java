@@ -241,6 +241,8 @@ public class TurnCancellation {
 
 
     public void close(TurnHandle handle) {
+        // 잠금을 풀기 전이라, 이 값을 기다리던 쪽이 미뤄 둔 일은 닫기 리스너가 이어서 연다
+        handle.closedStopped.complete(handle.stopped.get());
         boolean removed = byConversation.remove(handle.conversationId, handle);
         if (handle.executionId != null) {
             byExecution.remove(handle.executionId, handle);
@@ -255,7 +257,7 @@ public class TurnCancellation {
         handle.rootReady.complete(null);
         handle.firstStop.complete(handle.cancelled.get() && !handle.finished.get());
         if (removed) {
-            notifyClosed(new TurnClosed(handle.conversationId, handle.stopped.get()));
+            notifyClosed(new TurnClosed(handle.conversationId, handle.closedStopped.join()));
         }
     }
 

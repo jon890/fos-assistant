@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application.dto;
 
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.shared.error.ApiException;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,6 +30,8 @@ public final class SimpleAuthValues {
     public static final String APP = "app";
     /** 화면 칸의 종류다. 도구 인자의 {@code kind} 와 카드 본문의 칸 이름이 같다. */
     public static final List<String> KINDS = List.of("name", "birth", "gender_digit", "rrn_back", "phone", "carrier");
+    /** 비서가 도구 인자로 적는 화면 칸의 종류다. 휴대폰 앞자리 칸은 휴대폰 번호에서 나누므로 카드가 묻거나 저장하지 않는다. */
+    public static final List<String> FIELD_KINDS = Stream.concat(KINDS.stream(), Stream.of(SimpleAuthPlan.PHONE_PREFIX)).toList();
     /** 비밀번호 칸처럼 가리는 칸이다. 화면의 비밀 칸은 이 종류로만 받는다. */
     public static final String SECRET = "rrn_back";
     private static final Set<String> FIELDS = Set.of("app", "name", "birth", "gender_digit", "rrn_back", "phone", "carrier");

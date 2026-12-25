@@ -45,6 +45,11 @@ export const PROFILE_BUSY = 75;
 export const DISPLAY_FAILED = 70;
 // 브라우저 서비스가 10분 안에 3번 죽어 다시 띄우기를 멈췄다. Control Plane 이 이 종료 코드를 보고 줄을 FAILED 로 둔다.
 export const SERVICE_FAILED = 76;
+// Chromium 은 떴는데 CDP 포트를 열지 못했다. Control Plane 은 켜는 중에 끝난 컨테이너를 지우고, 다음에 쓸 때 새로 만든다.
+export const CDP_FAILED = 77;
+// Chromium 이 CDP 포트를 열기를 기다리는 시간과 다시 볼 때까지의 시간이다. Control Plane 이 켜기를 기다리는 시간(start-timeout)보다 짧다.
+export const CDP_TIMEOUT_MS = 20_000;
+export const CDP_POLL_MS = 250;
 // 화면과 창의 크기다. 크기를 정하지 않으면 새 탭이 좁은(모바일) 배치로 열려 구매 단추 같은 요소를 찾지 못했다.
 export const SCREEN_WIDTH = 1920;
 export const SCREEN_HEIGHT = 1080;
@@ -364,6 +369,40 @@ export function chromiumCommand(profile: string, port: number): string[] {
   ];
 }
 
+/**
+ * 그 포트에서 연결을 받는 프로세스가 있는가. 접속해서 확인하지 않고 커널의 소켓 목록(`/proc/net/tcp`)을 본다.
+ * 닫힌 포트에 되풀이해 접속하면 커널이 그 포트를 접속의 출발 포트로 줄 수 있고, 그러면 접속이 자기 자신에게 붙어 Chromium 이 포트를 열지 못한다.
+ * 목록을 읽지 못하면 살아 있는 브라우저를 끄지 않으려고 true 로 본다.
+ */
+export function listening(port: number): boolean {
+  let table: string;
+  try {
+    table = readFileSync("/proc/net/tcp", "utf8");
+  } catch {
+    return true;
+  }
+  const suffix = ":" + port.toString(16).toUpperCase().padStart(4, "0");
+  return table.split("\n").some((line) => {
+    const [, local, , state] = line.trim().split(/\s+/);
+    // 0A 는 LISTEN 이다
+    return state === "0A" && local.endsWith(suffix);
+  });
+}
+
+/** Chromium 이 정한 시간 안에 CDP 포트를 열지 못하면 끝난다. 열었거나 끄는 중이면 끝나지 않는다. */
+async function cdpMissing(
+  host: EntrypointHost,
+  cdpPort: number,
+  ended: () => boolean,
+): Promise<void> {
+  const until = host.now() + CDP_TIMEOUT_MS;
+  while (!ended() && !host.listening(cdpPort)) {
+    if (host.now() >= until) return;
+    await host.sleep(CDP_POLL_MS);
+  }
+  await new Promise(() => {});
+}
+
 /** promise 가 ms 안에 끝나면 true 다. 기다린 타이머는 지워 프로세스가 끝나는 것을 막지 않는다. */
 async function settlesWithin(
   promise: Promise<unknown>,
@@ -591,6 +630,8 @@ export interface EntrypointHost {
   ): Child;
   /** Chromium 에게 닫으라고 요청한다. 요청을 받았다고 답하면 true 다. */
   closeChromium(cdpPort: number): Promise<boolean>;
+  /** 그 포트에서 연결을 받는 프로세스가 있으면 true 다. */
+  listening(port: number): boolean;
   /** loopback 의 살아 있음 확인이 시간 안에 답하면 true 다. */
   serviceHealthy(port: number, timeoutMs: number): Promise<boolean>;
   now(): number;
@@ -605,6 +646,7 @@ export const nodeHost: EntrypointHost = {
   startDisplay,
   holdProfile,
   closeChromium,
+  listening,
   spawn: (command, options) =>
     wrapChild(spawn(command[0], command.slice(1), options)),
   spawnService: (command, options, key) => {
@@ -674,6 +716,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
   let chromium: Child | null = null;
   let supervisor: ServiceSupervisor | null = null;
   let stopping = false;
+  let ended = false;
   let stopRequested = () => {};
   const stopSignal = new Promise<void>((resolve) => {
     stopRequested = resolve;
@@ -704,15 +747,24 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
       port + 2,
     );
     let serviceFailed = false;
+    let cdpFailed = false;
     await Promise.race([
       stopSignal,
       ...named.map(([, child]) => child.exited),
       supervisor.failed.then(() => {
         serviceFailed = true;
       }),
+      // Chromium 은 CDP 포트를 열지 못해도 끝나지 않고 다시 열어 보지도 않는다
+      cdpMissing(host, port + 1, () => ended).then(() => {
+        cdpFailed = true;
+      }),
     ]);
     if (stopping) return 0;
     if (serviceFailed) return SERVICE_FAILED;
+    if (cdpFailed) {
+      console.error("browser cdp port did not open");
+      return CDP_FAILED;
+    }
     // 끝난 자식의 이름과 종료 코드만 남긴다. Chrome 출력은 남기지 않는다
     for (const [name, child] of named) {
       if (child.exitCode !== null)
@@ -724,6 +776,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
         .find((code) => code !== null && code !== 0) ?? 0
     );
   } finally {
+    ended = true;
     // Chromium 을 먼저 끄고, 서비스, 나머지 순서로 끈다
     if (chromium !== null)
       await stopChromium(chromium, () => host.closeChromium(port + 1));

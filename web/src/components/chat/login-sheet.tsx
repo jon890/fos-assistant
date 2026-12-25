@@ -12,6 +12,7 @@ import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { submitLabel } from "./login-form";
+import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { ServiceIcon } from "./service-icon";
 import type { useLoginCard } from "./use-login-card";
@@ -70,7 +71,9 @@ export function LoginSheet({
     >
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
         <ServiceIcon mark={mark} className="size-9" />
-        <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-lg font-bold wrap-anywhere">
+          {title}
+        </h2>
         <Button
           type="button"
           variant="ghost"
@@ -101,6 +104,7 @@ export function LoginSheet({
             {notice}
           </p>
         ) : null}
+        <ProviderAddress provider={login.state?.provider ?? null} />
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">
             <StepHead

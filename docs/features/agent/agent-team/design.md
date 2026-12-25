@@ -275,6 +275,8 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 ## PR3 마법사
 
+2026-12-25 개정: 이 절의 API 와 화면, 떼기는 없앴다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md), 연결한 서비스는 비서가 직접 쓴다는 결정). 독립 기능 플러그인을 연결하면 서버가 만드는 차례만 남았고 [흐름 문서](flow.md#전문-에이전트-만들기)가 갖는다. 아래는 처음 만들 때의 설계다.
+
 REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는 만들기, 성격 쓰기, 붙이기, 떼기를 한 요청이 차례로 부른다.
 
 ### 지금 구조
@@ -291,7 +293,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `agent.application.AgentLifecycleService` | `create(user, introduction, visibility)` 를 더한다. 이름만 받던 만들기와 같은 잠금과 상한이고, 행을 저장하기 전에 소개를 함께 적어 소개 저장이 따로 실패하지 않는다 |
 | `connector.connection.application.SpecialistAgentCreator` (새 빈) | 아래 「순서와 거두기」. 만들기, 성격 틀, 붙이기, 떼기를 부르고 실패하면 역순으로 거둔다. 자기 트랜잭션은 없다. 부르는 단계가 각자 잠그고 커밋한다 |
 | `connector.connection.presentation.SpecialistAgentController` | `POST /api/v1/connections/{connectorId}/specialist` |
-| `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
+| `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 썼다. 그 화면을 지워 2026-12-25 에 응답(`ConnectorView`)에서 뺐고, 서버 안의 `ConnectorSummary` 에만 남는다 |
 | 화면의 만들기 부품 | 2026-12-24 에 지웠다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 아래 「화면」 의 만들기도 없다 |
 
 ### API
@@ -656,7 +658,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `web/src/components/chat-panel.tsx`, `screen-key.ts`, `use-shortcuts.ts`, `app-shell.tsx`, `sidebar.tsx`, `conversation-nav.tsx`, `conversation-session-view.tsx` | 새 대화 화면을 가리키던 `/` 를 `/new` 로 바꾼다. `ChatPanel` 은 주소가 `/new` 로 바뀌면 대화별 상태를 새로 만든다 |
 | `web/src/components/chat/system-message.tsx`, `web/src/lib/room.ts` | 요약 줄 |
 
-대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-75)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. `people` 은 `agent` 보다 위라 port 로 잇는다(지금 `ReservedProfileNames` 와 같은 모양).
+대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-70)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. `people` 은 `agent` 보다 위라 port 로 잇는다(지금 `ReservedProfileNames` 와 같은 모양).
 
 ### 화면
 

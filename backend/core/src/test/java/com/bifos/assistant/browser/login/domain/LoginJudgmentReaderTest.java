@@ -46,6 +46,18 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("저장해도 되는지의 답은 로그인 화면과 아닌 화면에서 모두 읽고, 없거나 모르는 값이면 판단을 버리지 않고 비운다")
+    void readsValueSaving() {
+        assertThat(read("{\"login\": true, \"stage\": \"done\", \"value_saving\": \"never\"}").orElseThrow().valueSaving()).isEqualTo(LoginJudgment.ValueSaving.NEVER);
+        assertThat(read("{\"login\": false, \"done\": true, \"value_saving\": \"allowed\"}").orElseThrow().valueSaving())
+            .isEqualTo(LoginJudgment.ValueSaving.ALLOWED);
+        for (String wrong : List.of("", ", \"value_saving\": null", ", \"value_saving\": true", ", \"value_saving\": \"ALLOWED\"", ", \"value_saving\": \"yes\"")) {
+            assertThat(read("{\"login\": false, \"done\": true" + wrong + "}").orElseThrow().valueSaving()).as(wrong).isNull();
+        }
+    }
+
+
+    @Test
     @DisplayName("답 칸이 비밀번호 칸이거나, 그림 번호가 그림 요소가 아니거나, 질문 번호가 글이 아니면 판단 실패다")
     void rejectsWrongQuestionAndCaptchaKinds() {
         assertThat(read("{\"login\": true, \"stage\": \"question\", \"question\": 2, \"answer\": 2}")).isEmpty();
@@ -506,5 +518,26 @@ class LoginJudgmentReaderTest {
         assertThat(read(answer.formatted(continued)).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted("\"resend\": null, " + continued)).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted(others)).orElseThrow().flow().auto()).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("같은 단추를 이어 가기와 탈퇴, 결제처럼 다른 쓰임으로 함께 답하면 적은 순서와 상관없이 스스로 누르지 않고, 다른 단추의 쓰임이면 누른다")
+    void autoRefusesContinueWithConflictingUse() {
+        String continued = "{\"n\": 3, \"use\": \"continue\"}";
+        String human = "{\"login\": true, \"stage\": \"human\", \"buttons\": [%s, %s], \"auto\": 3}";
+        for (String use : List.of("\"withdraw\"", "\"payment\"", "\"consent\"", "\"secret\"", "\"cancel\"", "\"other_method\"", "\"unknown_use\"", "7")) {
+            String row = "{\"n\": 3, \"use\": " + use + "}";
+            for (String answer : List.of(human.formatted(continued, row), human.formatted(row, continued))) {
+                LoginJudgment judged = read(answer).orElseThrow();
+                assertThat(judged.flow().auto()).as(answer).isNull();
+                assertThat(judged.flow().autoDropped()).as(answer).isTrue();
+            }
+            String other = human.formatted(continued, "{\"n\": 4, \"use\": " + use + "}");
+            assertThat(read(other).orElseThrow().flow().auto()).as(other).isEqualTo(3);
+        }
+        for (String same : List.of(continued, "3", "{\"n\": 3, \"use\": null}")) {
+            assertThat(read(human.formatted(continued, same)).orElseThrow().flow().auto()).as(same).isEqualTo(3);
+        }
     }
 }

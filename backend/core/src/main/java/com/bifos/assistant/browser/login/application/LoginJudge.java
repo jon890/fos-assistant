@@ -6,9 +6,13 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.shared.error.FailureCause;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -17,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,6 +54,8 @@ public class LoginJudge {
     private static final String INSTRUCTIONS = load();
     /** 지시문에서 구간의 처음과 끝을 알리는 줄이다. 구간 이름은 맥락 칸 이름이다. */
     private static final Pattern SECTION = Pattern.compile("\\{\\{([#/])(\\w+)}}");
+    /** 오류 페이지인지 묻는 지시문 구간의 이름이다. 입력의 맥락 칸은 아니다. */
+    private static final String PAGE_ERROR_ASKED = "pageErrorAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
@@ -165,9 +170,15 @@ public class LoginJudge {
     /**
      * 그 물음에 보낼 지시문이다. 한 맥락 칸에만 맞는 규칙은 그 칸이 입력에 있을 때만 남긴다. 없는 칸의 규칙까지 보내면 모델이 조건을 놓치고 그 규칙을 가져다 쓸 수
      * 있다. 로그인 링크만 있는 공개 화면을 {@code loginRequested} 의 규칙대로 답해 비서의 조작을 막은 일이 있다.
+     *
+     * <p>오류 페이지인지({@code pageError})는 비서의 로그인 알림에서만 묻는다. 카드와 다시 로그인의 판단에 넣으면 끝난 로그인을 오류 페이지로 답하거나, 저장한 로그인으로
+     * 이어 갈 로그인 링크를 고르지 않을 수 있다.
      */
     static String instructions(LoginJudgeAsk ask) {
-        Set<String> given = context(ask).keySet();
+        Set<String> given = new HashSet<>(JSON.valueToTree(Context.of(ask)).propertyNames());
+        if (ask.pageErrorAsked()) {
+            given.add(PAGE_ERROR_ASKED);
+        }
         List<String> kept = new ArrayList<>();
         boolean keep = true;
         for (String line : INSTRUCTIONS.split("\n", -1)) {
@@ -184,7 +195,7 @@ public class LoginJudge {
 
     /** 판단 실행에 보낼 입력이다. 물음과 맥락 뒤에 감싼 요약을 둔다. */
     static String input(LoginJudgeAsk ask, LoginScreenDigest digest) {
-        return JSON.writeValueAsString(context(ask)) + "\n" + OPEN + "\n" + wrap(screen(digest)) + "\n" + CLOSE;
+        return JSON.writeValueAsString(Context.of(ask)) + "\n" + OPEN + "\n" + wrap(Screen.of(digest)) + "\n" + CLOSE;
     }
 
 
@@ -193,21 +204,20 @@ public class LoginJudge {
         if (!fields.isArray() || fields.isEmpty()) {
             return Optional.empty();
         }
-        Map<String, Object> screen = screen(digest);
+        Screen screen = Screen.of(digest);
         String input = fieldInput(screen, fields);
         List<LoginScreenDigest.Text> texts = digest.texts();
         if (size(input) > MAX_INPUT) {
             Set<Integer> links = digest.elements().stream().filter(LoginScreenDigest.Element::link).map(LoginScreenDigest.Element::n)
                 .collect(Collectors.toSet());
             texts = texts.stream().filter(text -> text.dialog() || !links.contains(text.within())).toList();
-            screen.put("elements", digest.elements().stream().filter(element -> !element.link()).toList());
-            screen.put("texts", texts);
+            screen = screen.withElements(digest.elements().stream().filter(element -> !element.link()).toList()).withTexts(texts);
             input = fieldInput(screen, fields);
         }
         int minTexts = Math.max(10, (int)texts.stream().filter(LoginScreenDigest.Text::dialog).count());
         for (int count = texts.size(); count > minTexts && size(input) > MAX_INPUT;) {
             count = Math.max(minTexts, count - 10);
-            screen.put("texts", texts.subList(0, count));
+            screen = screen.withTexts(texts.subList(0, count));
             input = fieldInput(screen, fields);
         }
         if (size(input) > MAX_INPUT) {
@@ -218,8 +228,8 @@ public class LoginJudge {
     }
 
 
-    private static String fieldInput(Map<String, Object> screen, JsonNode fields) {
-        String context = wrap(Map.of("screen", screen, "fields", fields));
+    private static String fieldInput(Screen screen, JsonNode fields) {
+        String context = wrap(new FieldScreen(screen, fields));
         return OPEN + "\n" + FIELD_COUNTER.matcher(context).replaceAll("[글자 수]") + "\n" + CLOSE;
     }
 
@@ -268,54 +278,73 @@ public class LoginJudge {
     }
 
 
-    /** 물음과 맥락 칸이다. 해당하지 않는 칸은 넣지 않는다. 칸 이름은 지시문의 구간 이름과 같다. */
-    private static Map<String, Object> context(LoginJudgeAsk ask) {
-        Map<String, Object> context = new LinkedHashMap<>();
-        context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
-        context.put("site", ask.site());
-        context.put("providerSite", ask.providerSite());
-        if (ask.providerReturned()) {
-            context.put("providerReturned", true);
+    /**
+     * 물음과 맥락 칸이다. 칸 이름은 지시문의 구간 이름과 같다. 다른 서비스와 앞 단계는 없어도 null 로 보내고, 나머지는 해당하지 않으면 넣지 않는다.
+     *
+     * @param siteDomains 원래 사이트가 함께 쓰는 도메인이다. 로그인 도메인과 서비스 도메인이 다른 사이트로 돌아온 화면을 엉뚱한 주소로 보지 않게 한다
+     */
+    @JsonPropertyOrder({"question", "site", "providerSite", "pressedProvider", "siteDomains", "providerReturned", "loginRequested", "previousStep", "submitted",
+        "blockedBefore", "savedSiteLogin", "rememberedProvider", "rememberedAccount"})
+    private record Context(String question, String site, String providerSite, @JsonInclude(JsonInclude.Include.NON_NULL) Pressed pressedProvider,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> siteDomains, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean providerReturned,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loginRequested, String previousStep, boolean submitted,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> blockedBefore, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean savedSiteLogin,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String rememberedProvider, @JsonInclude(JsonInclude.Include.NON_NULL) Integer rememberedAccount) {
+
+        static Context of(LoginJudgeAsk ask) {
+            LoginMethod.Option pressed = ask.pressedProvider();
+            return new Context(ask.question().name().toLowerCase(Locale.ROOT), ask.site(), ask.providerSite(),
+                pressed == null ? null : new Pressed(pressed.label(), pressed.site()), pressed == null ? null : LoginSites.serviceDomains(ask.site()),
+                given(ask.providerReturned()), given(ask.loginRequested()), ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT),
+                ask.submitted(), ask.blocked(), given(ask.savedSiteLogin()), ask.remembered(), ask.rememberedAccount());
         }
-        if (ask.loginRequested()) {
-            context.put("loginRequested", true);
+
+
+        private static Boolean given(boolean value) {
+            return value ? true : null;
         }
-        context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
-        context.put("submitted", ask.submitted());
-        if (ask.blocked() != null) {
-            context.put("blockedBefore", ask.blocked());
-        }
-        if (ask.savedSiteLogin()) {
-            context.put("savedSiteLogin", true);
-        }
-        if (ask.remembered() != null) {
-            context.put("rememberedProvider", ask.remembered());
-        }
-        if (ask.rememberedAccount() != null) {
-            context.put("rememberedAccount", ask.rememberedAccount());
-        }
-        return context;
     }
 
+    /** 누른 간편 로그인 단추의 글과 제공자 도메인이다. 도메인을 모르면 null 로 보낸다. */
+    @JsonPropertyOrder({"label", "site"})
+    private record Pressed(String label, String site) {
+    }
 
-    private static Map<String, Object> screen(LoginScreenDigest digest) {
-        Map<String, Object> screen = new LinkedHashMap<>();
-        screen.put("url", digest.url());
-        screen.put("title", digest.title());
-        screen.put("texts", digest.texts());
-        screen.put("elements", digest.elements());
-        screen.put("frames", digest.frames());
-        // 같은 등록 도메인의 끼워진 화면은 번호와 호스트만 보인다. 요소의 frame 이 그 번호다
-        if (!digest.inner().isEmpty()) {
-            screen.put("innerFrames", digest.inner().stream().map(inner -> Map.of("frame", inner.index(), "host", inner.host())).toList());
+    /** 모델에 보일 화면 요약이다. 끼워진 화면이 없으면 {@code innerFrames} 칸을 넣지 않는다. */
+    @JsonPropertyOrder({"url", "title", "texts", "elements", "frames", "innerFrames"})
+    private record Screen(String url, String title, List<LoginScreenDigest.Text> texts, List<LoginScreenDigest.Element> elements, List<LoginScreenDigest.Frame> frames,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<InnerFrame> innerFrames) {
+
+        static Screen of(LoginScreenDigest digest) {
+            return new Screen(digest.url(), digest.title(), digest.texts(), digest.elements(), digest.frames(),
+                digest.inner().stream().map(inner -> new InnerFrame(inner.index(), inner.host())).toList());
         }
-        return screen;
+
+
+        Screen withTexts(List<LoginScreenDigest.Text> kept) {
+            return new Screen(url, title, kept, elements, frames, innerFrames);
+        }
+
+
+        Screen withElements(List<LoginScreenDigest.Element> kept) {
+            return new Screen(url, title, texts, kept, frames, innerFrames);
+        }
+    }
+
+    /** 같은 등록 도메인의 끼워진 화면은 번호와 호스트만 보인다. 요소의 frame 이 그 번호다. */
+    @JsonPropertyOrder({"frame", "host"})
+    private record InnerFrame(int frame, String host) {
+    }
+
+    /** 입력값을 읽어도 되는지 묻는 화면과 칸 목록이다. */
+    @JsonPropertyOrder({"screen", "fields"})
+    private record FieldScreen(Screen screen, JsonNode fields) {
     }
 
 
     /** 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다. */
-    private static String wrap(Object screen) {
-        return JSON.writeValueAsString(screen).replace("</", "<\\/");
+    private static String wrap(Record shown) {
+        return JSON.writeValueAsString(shown).replace("</", "<\\/");
     }
 
 

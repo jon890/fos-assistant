@@ -32,6 +32,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -581,15 +582,16 @@ class LoginApprovalsTest {
 
 
     @Test
-    @DisplayName("다시 보내는 단추가 없으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
+    @DisplayName("다시 보내는 단추가 없고 받은 값이 10분이 지나 지워졌으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
     void retryRestartsLogin() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
+        logins.entry(browser(OWNER), key).orElseThrow().dropCurrent();
         LoginForm login = form(LOGIN, 10, "username", "password");
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
-        when(driver.reopen(browser(OWNER), tab)).thenReturn(true);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.OPENED);
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
         logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
@@ -611,7 +613,7 @@ class LoginApprovalsTest {
     void retryKeepsStateWhenReopenFails() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
-        when(driver.reopen(browser(OWNER), tab)).thenReturn(false);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.FAILED);
 
         LoginCardState state = approvals.retry(browser(OWNER), key, STUCK);
 

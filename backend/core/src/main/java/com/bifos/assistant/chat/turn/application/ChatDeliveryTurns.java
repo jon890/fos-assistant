@@ -33,10 +33,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -63,6 +65,7 @@ class ChatDeliveryTurns {
     private final ChatTurnRunner chatTurnRunner;
     private final ChatTurnRouting chatTurnRouting;
     private final ChatDeliveryInput chatDeliveryInput;
+    private final DeliveredStarts deliveredStarts;
 
 
     /**
@@ -73,14 +76,17 @@ class ChatDeliveryTurns {
      * 있어 여기서 다시 읽는다. 비었으면 아무것도 남기지 않고 돌아간다.
      *
      * <p>위임 결과는 알림 줄을 만들지 않고 결과 답 하나로 전한다(multi-task-card 스펙 DECISION24, 설계 DECISION16). 그 밖의 결과는 결과마다 알림 줄
-     * 한 줄이고, 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그 결과 하나만 이 turn 에 넣는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
+     * 한 줄이고, 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그 결과 하나만 이 turn 에 넣는다. 사람이 시작한 일의
+     * 결과와 사람이 없는 실행의 결과는 한 turn 에 섞지 않는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
      * 증가, 전달 묶음과 항목과 첫 시도 저장은 한 트랜잭션이다(ADR-075). 그 뒤 Hermes 가 실패해도 같은
      * 결과로 다시 깨우지 않는다. 같은 실패를 되풀이하지 않기 위해서다. 실패는 시도에 남기고 예외로 올라간다.
      *
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
+     * @param onDeferred 사람이 시작한 일의 결과를 먼저 전하느라 다음 turn 으로 미룬 결과를 받는다. 이 turn 이 실패해도 부르는 쪽이 알게 전하기 전에 부른다
      */
-    Optional<ChatTurn> runDelegationResults(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
+    Optional<ChatTurn> runDelegationResults(
+        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent, Consumer<Set<DeliveryItemRef>> onDeferred) {
         List<AgentExecution> results = executionRepository.findUndeliveredResults(conversationId);
         List<AutoTurnDelivery> deliveries = new ArrayList<>();
         List<AutoTurnResult> extras = new ArrayList<>();
@@ -93,17 +99,26 @@ class ChatDeliveryTurns {
             workId = separate.get().source().workIdOf(separate.get().keys().getFirst());
         } else {
             // 승인한 동작의 결과처럼 다른 패키지가 가진 결과를 같은 turn 에 모은다. 위임 결과가 없어도 돈다.
-            for (AutoTurnResultSource source : resultSources) {
-                if (source.separate()) {
-                    continue;
+            Map<AutoTurnResultSource, List<AutoTurnResult>> found = new LinkedHashMap<>();
+            resultSources.stream().filter(source -> !source.separate())
+                .forEach(source -> found.put(source, source.undelivered(conversationId)));
+            // 사람이 없는 실행의 결과가 섞이면 이 turn 도 사람이 없는 실행이 되어 할 일 끝내기의 제한과 확인 카드가 빠진다. 사람이 시작한 일의 결과만 먼저
+            // 전하고 나머지는 이 turn 이 닫힌 뒤 다음 turn 이 전한다.
+            List<AgentExecution> attended = results.stream().filter(result -> !fromUnattended(List.of(result), List.of())).toList();
+            if (!attended.isEmpty() || found.values().stream().flatMap(List::stream).anyMatch(extra -> !extra.unattended())) {
+                Set<DeliveryItemRef> deferred = deferredOf(results, attended, found);
+                if (!deferred.isEmpty()) {
+                    onDeferred.accept(deferred);
                 }
-                List<AutoTurnResult> extra = source.undelivered(conversationId);
-                if (extra.isEmpty()) {
-                    continue;
-                }
-                extras.addAll(extra);
-                deliveries.add(new AutoTurnDelivery(source, extra.stream().map(AutoTurnResult::key).toList()));
+                results = attended;
+                found.replaceAll((source, its) -> its.stream().filter(extra -> !extra.unattended()).toList());
             }
+            found.forEach((source, its) -> {
+                if (!its.isEmpty()) {
+                    extras.addAll(its);
+                    deliveries.add(new AutoTurnDelivery(source, its.stream().map(AutoTurnResult::key).toList()));
+                }
+            });
         }
         if (results.isEmpty() && extras.isEmpty()) {
             return Optional.empty();
@@ -118,17 +133,55 @@ class ChatDeliveryTurns {
             extras,
             clock.instant(),
             contextProperties.resultStaleAfter());
-        Routed routed = chatTurnRouting.route(owner, conversationId, delivery.input(), null, List.of());
+        String input = delivery.input() + startsSection(owner, conversationId, itemsOf(results, deliveries));
+        Routed routed = chatTurnRouting.route(owner, conversationId, input, null, List.of());
         DeliveryAttemptRef attempt = recordDelivery(
             routed.conversation(), results, notices, deliveries, extras, workId, onEvent);
         return Optional.of(runDeliveryTurn(
             owner,
             routed,
-            delivery.input(),
+            input,
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
                 delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
             handle,
             onEvent));
+    }
+
+
+    /** 모은 결과 가운데 사람이 없는 실행의 것이라 이번 turn 에 넣지 않는 결과들이다. */
+    private static Set<DeliveryItemRef> deferredOf(
+        List<AgentExecution> results, List<AgentExecution> attended, Map<AutoTurnResultSource, List<AutoTurnResult>> found) {
+        Set<DeliveryItemRef> deferred = new LinkedHashSet<>();
+        results.stream().filter(result -> !attended.contains(result)).map(ChatDeliveryTurns::itemOf).forEach(deferred::add);
+        found.forEach((source, its) -> its.stream().filter(AutoTurnResult::unattended)
+            .forEach(extra -> deferred.add(new DeliveryItemRef(source.source(), extra.key()))));
+        return deferred;
+    }
+
+
+    private static DeliveryItemRef itemOf(AgentExecution result) {
+        return new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()));
+    }
+
+
+    /** 묶음에 넣을 결과들이다. 위임 결과가 먼저이고 그 뒤로 결과를 낸 쪽의 순서대로다. */
+    private static List<DeliveryItemRef> itemsOf(List<AgentExecution> results, List<AutoTurnDelivery> deliveries) {
+        List<DeliveryItemRef> items = new ArrayList<>();
+        results.stream().map(ChatDeliveryTurns::itemOf).forEach(items::add);
+        deliveries.forEach(delivery -> delivery.keys()
+            .forEach(key -> items.add(new DeliveryItemRef(delivery.source().source(), key))));
+        return items;
+    }
+
+
+    /** 할 일에서 시작한 일의 결과면 끝낼 할 일을 알리는 구역이다. 찾지 못해도 결과는 그대로 전한다. */
+    private String startsSection(CurrentUser owner, Long conversationId, List<DeliveryItemRef> items) {
+        try {
+            return deliveredStarts.sectionOf(owner.id(), conversationId, items);
+        } catch (RuntimeException ex) {
+            log.warn("결과를 시작한 할 일을 찾지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            return "";
+        }
     }
 
 
@@ -198,8 +251,10 @@ class ChatDeliveryTurns {
         // 사용자 실행 한도에 닿으면 USER_BUSY 가 그대로 올라간다. 묶음을 바꾸지 않고 다시 시도를 예약하지 않는다.
         TurnHandle handle = turns.open(user.id(), conversation.id());
         try {
-            DeliveryInput delivery = chatDeliveryInput.retryInput(user, conversation.id(), resultDeliveries.itemsOf(deliveryId));
-            Routed routed = chatTurnRouting.route(user, conversation.id(), delivery.input(), null, List.of());
+            List<DeliveryItemRef> items = resultDeliveries.itemsOf(deliveryId);
+            DeliveryInput delivery = chatDeliveryInput.retryInput(user, conversation.id(), items);
+            String input = delivery.input() + startsSection(user, conversation.id(), items);
+            Routed routed = chatTurnRouting.route(user, conversation.id(), input, null, List.of());
             if (!routed.agent().isReadableBy(user.id())) {
                 throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no such agent");
             }
@@ -207,10 +262,10 @@ class ChatDeliveryTurns {
             runDeliveryTurn(
                 user,
                 routed,
-                delivery.input(),
-                // 사용자가 단추로 다시 전하면 그 자리에서 보는 실행이라 보기만 하는 기준을 받지 않는다
+                input,
+                // 다시 전하는 답도 같은 결과를 읽으므로 처음 전한 답과 같이 보기만 한다. 단추는 결과를 다시 보자는 뜻이지 쓰기를 고른 것이 아니다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
-                    false, delivery.evaluation(), inCheckSpot(routed)),
+                    delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
                 handle,
                 onEvent);
         } finally {
@@ -264,10 +319,7 @@ class ChatDeliveryTurns {
         List<AutoTurnResult> extras,
         Long workId,
         Consumer<ChatEvent> onEvent) {
-        List<DeliveryItemRef> items = new ArrayList<>();
-        results.forEach(result -> items.add(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))));
-        deliveries.forEach(delivery -> delivery.keys()
-            .forEach(key -> items.add(new DeliveryItemRef(delivery.source().source(), key))));
+        List<DeliveryItemRef> items = itemsOf(results, deliveries);
         record Saved(List<ChatMessage> lines, DeliveryAttemptRef attempt) {
         }
         Saved saved = transactions.execute(status -> {

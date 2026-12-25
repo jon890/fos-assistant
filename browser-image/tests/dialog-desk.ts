@@ -13,8 +13,8 @@ export const RULES = {
   closeAlerts: true,
 };
 
-export async function desk(t: TestContext) {
-  const live = await LiveBrowser.start();
+export async function desk(t: TestContext, disabled?: string[]) {
+  const live = await LiveBrowser.start(disabled);
   t.after(() => live.stop());
   const ways = {
     alert: `alert('${PRIVATE}')`,

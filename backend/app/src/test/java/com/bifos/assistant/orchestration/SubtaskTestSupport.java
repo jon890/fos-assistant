@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -8,10 +10,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Instant;
 import java.sql.Timestamp;
 import java.nio.ByteBuffer;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -117,6 +129,18 @@ abstract class SubtaskTestSupport {
     JdbcTemplate jdbc;
 
     @Autowired
+    ConnectorPolicyService policies;
+
+    @Autowired
+    ConnectorConnectionRepository connections;
+
+    @Autowired
+    ConnectorBindingRepository bindings;
+
+    @Autowired
+    HermesConnectorClient catalog;
+
+    @Autowired
     BrowserLeftTabs leftTabs;
 
     @Autowired
@@ -151,6 +175,8 @@ abstract class SubtaskTestSupport {
         executions.deleteAll();
         messages.deleteAll();
         conversations.deleteAll();
+        bindings.deleteAll();
+        connections.deleteAll();
         agents.deleteAll();
         memories.deleteAll();
         users.deleteAll();
@@ -178,6 +204,39 @@ abstract class SubtaskTestSupport {
             "마무리한 일의 결과 전달이 끝난다",
             RESULT_DELIVERY_WAIT_LIMIT);
         jdbc.update("DELETE FROM connector_action");
+        bindings.deleteAll();
+        connections.deleteAll();
+    }
+
+
+    /** 메모 읽기와 승인 없는 메모 쓰기가 있는 플러그인을 맡은 에이전트에 붙인다. */
+    void bindNotes() {
+        ConnectorCatalogTimes.expire();
+        when(catalog.readCatalog()).thenReturn(List.of(new ConnectorManifest("subtask-notes", "검사용 메모", "", List.of(), "list_notes", "notes", 2,
+            List.of(new ConnectorTool("list_notes", "READ", "none", null, null), new ConnectorTool("append_note", "WRITE", "none", null, null)))));
+        ConnectorConnection connection = ConnectorConnection.pending(dad.id(), "subtask-notes", Instant.now());
+        connection.ready(Instant.now());
+        ConnectorBinding binding = ConnectorBinding.pending(worker, connections.save(connection), "notes", Instant.now());
+        binding.ready(Instant.now());
+        bindings.save(binding);
+    }
+
+
+    /** 돌고 있는 그 실행이 메모 플러그인의 도구를 부를 때 서버가 내는 판정이다. */
+    ConnectorPolicyAnswer callNotes(Long executionId, String tool) {
+        AgentExecution running = executions.findById(executionId).orElseThrow();
+        return policies.decide(running.profileName(), running.hermesSessionId(), running.hermesSessionId(), "call-" + UUID.randomUUID(),
+            "mcp__notes__" + tool, tool, "{}");
+    }
+
+
+    /** 바깥 서비스를 보기만 하는 실행이다. 쓰기는 할 일로 제안하라고 거절하고 읽기는 그대로 한다. */
+    void assertOnlyViews(Long executionId, String what) {
+        assertThat(executions.findById(executionId).orElseThrow().viewOnly()).as(what + "의 실행 줄").isTrue();
+        ConnectorPolicyAnswer write = callNotes(executionId, "append_note");
+        assertThat(write.allowed()).as(what + "의 플러그인 쓰기").isFalse();
+        assertThat(write.message()).as(what + "의 거절 글").contains("follow_up_propose", "카드로 제안");
+        assertThat(callNotes(executionId, "list_notes").allowed()).as(what + "의 플러그인 읽기").isTrue();
     }
 
 
@@ -188,7 +247,7 @@ abstract class SubtaskTestSupport {
     void answerByMarks() {
         stub().willAnswer(command -> {
             if (command.input().contains(RESULT_ANSWER)) {
-                return result(command.sessionId(), "completed", "결과 답");
+                return result(command.sessionId(), failing.contains(RESULT_ANSWER) ? "failed" : "completed", "결과 답");
             }
             // 앞 결과 단락에는 앞 줄의 표지가 다시 나온다. 그 표지에 걸리지 않게 지시 부분만 본다.
             String instruction = instructionOf(command.input());

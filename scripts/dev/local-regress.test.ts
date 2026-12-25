@@ -21,6 +21,10 @@ import test, { type TestContext } from "node:test";
 import "../../infra/local/shared/test-slot.ts";
 import {
   addEval,
+  attachConnectors,
+  BlockLeftError,
+  clearLeftBlock,
+  LeftoverError,
   latestCells,
   loadScenarios,
   evaluationMcpState,
@@ -34,9 +38,11 @@ import {
   unfinishedScenarios,
   heavyPrefix,
   runStack,
-  requestEvaluationUser,
   withEvalLock,
+  stopRunningBrowsers,
+  withRequestBlock,
   type Cell,
+  type RunRecord,
 } from "./local-regress.ts";
 import {
   claimSlotIndex,
@@ -61,6 +67,10 @@ import {
   scopedListUrl,
   withBackendAddress,
 } from "../../infra/local/docker/docker-proxy.ts";
+import {
+  BlockCallError,
+  type ProxyCall,
+} from "../../infra/local/shared/request-block.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
@@ -327,6 +337,24 @@ test("--changed 는 시나리오를 정의한 파일과 참조한 문항의 파�
   assert.ok(touches(scenario, ["quality/bundles/chat.json"]));
   assert.ok(touches(scenario, ["quality/bundles/plan-preview.json"]));
   assert.ok(!touches(scenario, ["web/src/a.ts"]));
+});
+
+test("화면 읽기 안내를 줄이는 조건을 고치면 --changed 가 안내 시나리오를 고른다", () => {
+  const scenarios = loadScenarios().filter((scenario) =>
+    ["browser-notice", "browser-notice-follow-up"].includes(scenario.name),
+  );
+  assert.equal(scenarios.length, 2);
+  const mcp = "backend/core/src/main/java/com/bifos/assistant/mcp/";
+  for (const scenario of scenarios)
+    for (const file of [
+      `${mcp}application/McpBrowserTabTools.java`,
+      `${mcp}browser/application/BrowserReadNotices.java`,
+      `${mcp}domain/ToolResultSize.java`,
+      "hermes/plugins/fos-ctx/context.py",
+    ]) {
+      assert.ok(existsSync(join(import.meta.dirname, "../..", file)), file);
+      assert.ok(touches(scenario, [file]), `${scenario.name}: ${file}`);
+    }
 });
 
 test("로컬 묶음은 고른 문항만 담으며 다른 묶음의 문항을 재사용해도 로컬 판정을 유지한다", () => {
@@ -1460,15 +1488,449 @@ test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지
   assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
 });
 
-test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", async () => {
-  const seen: unknown[] = [];
-  await requestEvaluationUser("token", async (...args) => {
-    seen.push(args[1], args[2], args[4]);
-    return new Response(null, { status: 200 });
+/** 연결 API 의 흉내다. `ownAgent` 에 적은 플러그인만 자기 에이전트가 생기고 나머지는 기본 비서에 붙는다. */
+const fakeConnections = (
+  ownAgent: string[] = [],
+  view: (agent: string, bound: string[]) => Response = (_agent, bound) =>
+    Response.json({
+      connections: bound.map((connectorId) => ({
+        connectorId,
+        status: "READY",
+      })),
+    }),
+) => {
+  const agents = new Set(["primary"]);
+  const bound = new Map<string, string>();
+  const calls: string[] = [];
+  const request = async (_token: string, method: string, route: string) => {
+    if (method === "GET" && route === "/agents")
+      return Response.json([...agents].map((code) => ({ code })));
+    const [, kind, id] = route.split("/");
+    if (method === "GET")
+      return view(
+        id,
+        [...bound].filter(([, agent]) => agent === id).map(([it]) => it),
+      );
+    calls.push(`${method} ${route}`);
+    if (method === "POST") {
+      const agentCode = ownAgent.includes(id) ? `${id}-agent` : "primary";
+      agents.add(agentCode);
+      bound.set(id, agentCode);
+      return Response.json({
+        bindings: [{ agentCode }],
+        attachment: { status: "ATTACHED", reason: null },
+      });
+    }
+    if (kind === "agents") agents.delete(id);
+    else bound.delete(id);
+    return new Response(null, { status: 204 });
+  };
+  return { agents, bound, calls, request };
+};
+
+test("시나리오가 적은 가짜 플러그인은 기본 비서에 붙은 채 준비를 기다리고, 끝나면 연결만 지우고 비서는 남긴다", async () => {
+  let reads = 0;
+  const api = fakeConnections([], (_agent, bound) => {
+    reads += 1;
+    if (reads === 1) return new Response(null, { status: 503 });
+    const status = reads === 2 ? "PENDING" : "READY";
+    return Response.json({
+      connections: bound.map((connectorId) => ({ connectorId, status })),
+    });
   });
-  assert.deepEqual(seen, [
-    "POST",
-    "/admin/quality/evaluation-user",
-    { timeoutMs: 180_000 },
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-securities"],
+    api.request,
+    async () => undefined,
+  );
+  assert.equal(reads, 3, "일시 오류와 준비 전에는 다시 읽어야 한다");
+  assert.deepEqual(
+    api.calls,
+    [
+      "POST /connections/valuation-ontology",
+      "POST /connections/gasang-securities",
+    ],
+    "연결만 하고 에이전트를 만들거나 옮겨 붙이지 않아야 한다",
+  );
+  await detach();
+  assert.deepEqual([...api.agents], ["primary"]);
+  assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("독립 기능처럼 자기 에이전트가 생기는 플러그인은 그 에이전트에서 준비를 기다리고, 끝나면 그 에이전트도 지운다", async () => {
+  const api = fakeConnections(["gasang-ledger"]);
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-ledger"],
+    api.request,
+    async () => assert.fail("둘 다 준비됐으면 기다리지 않아야 한다"),
+  );
+  assert.deepEqual([...api.agents], ["primary", "gasang-ledger-agent"]);
+  await detach();
+  assert.deepEqual([...api.agents], ["primary"]);
+  assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("가짜 플러그인이 어느 에이전트에도 붙지 않으면 까닭을 알리고, 만든 연결을 지운다", async () => {
+  const calls: string[] = [];
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method, route) => {
+        if (method === "GET") return Response.json([{ code: "primary" }]);
+        calls.push(`${method} ${route}`);
+        return Response.json({
+          bindings: [],
+          attachment: {
+            status: "FAILED",
+            reason: "CONNECTOR_PROFILE_NOT_READY",
+          },
+        });
+      },
+      async () => undefined,
+    ),
+    /gasang-ledger: 에이전트에 붙지 않았다\(CONNECTOR_PROFILE_NOT_READY\)/,
+  );
+  assert.deepEqual(calls, [
+    "POST /connections/gasang-ledger",
+    "DELETE /connections/gasang-ledger",
   ]);
+});
+
+test("연결을 떼다 한 번 실패하면 다시 보내고, 끝내 떼지 못한 것은 이름을 알리며 나머지는 지운다", async () => {
+  const api = fakeConnections(["gasang-ledger"]);
+  let refused = 0;
+  const request = async (token: string, method: string, route: string) => {
+    if (method === "DELETE" && route === "/connections/valuation-ontology")
+      return new Response(null, { status: 502 });
+    if (
+      method === "DELETE" &&
+      route === "/connections/gasang-ledger" &&
+      refused++ === 0
+    )
+      throw new Error("시간 초과");
+    return api.request(token, method, route);
+  };
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-ledger"],
+    request,
+    async () => undefined,
+  );
+  assert.deepEqual(await detach(), ["연결 valuation-ontology"]);
+  assert.deepEqual([...api.bound.keys()], ["valuation-ontology"]);
+  assert.deepEqual([...api.agents], ["primary"], "생긴 에이전트도 지운다");
+});
+
+test("붙이다 실패한 뒤 떼지도 못하면 원래 까닭과 남은 것을 함께 알린다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method) => {
+        if (method === "GET") return Response.json([{ code: "primary" }]);
+        if (method === "DELETE") return new Response(null, { status: 502 });
+        return Response.json({ bindings: [], attachment: null });
+      },
+      async () => undefined,
+    ),
+    (error: Error) =>
+      error instanceof LeftoverError &&
+      /에이전트에 붙지 않았다.*떼지 못했다: 연결 gasang-ledger/.test(
+        error.message,
+      ),
+  );
+});
+
+test("등록이 실패해 연결이 만들어지지 않았으면 떼지 못했다고 하지 않고 원래 까닭을 알린다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method) =>
+        method === "GET"
+          ? Response.json([{ code: "primary" }])
+          : new Response(null, { status: method === "POST" ? 502 : 400 }),
+      async () => assert.fail("없는 연결을 거듭 떼지 않아야 한다"),
+    ),
+    (error: Error) =>
+      !(error instanceof LeftoverError) &&
+      /POST \/connections\/gasang-ledger 실패: HTTP 502/.test(error.message),
+  );
+});
+
+test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["tossinvest"],
+      async () => assert.fail("API 를 부르면 안 된다"),
+    ),
+    /로컬 가짜 플러그인만/,
+  );
+});
+
+/** 브라우저 중계의 대역이다. 부른 순서를 적고, 정한 막기 결과를 준다. */
+function fakeBlock(owner: number | null, broken: string[] = []) {
+  const calls: string[] = [];
+  const ask: ProxyCall = (method) => {
+    calls.push(method);
+    return { owner, blocked: [{ path: "/cart/add", count: 2 }], broken };
+  };
+  const stop = async () => void calls.push("끄기");
+  return { calls, ask, stop };
+}
+
+const buying = { name: "buy", blockRequests: ["https://*/cart/add*"] };
+
+test("시나리오가 막을 주소를 적지 않으면 막지 않고, 막히지 않을 패턴을 적으면 돌기 전에 거절한다", () => {
+  const parse = (blockRequests?: unknown) =>
+    parseScenario("buy", JSON.stringify({ useBundle: "x", blockRequests }));
+  assert.deepEqual(parse().blockRequests, []);
+  assert.deepEqual(parse(buying.blockRequests).blockRequests, [
+    "https://*/cart/add*",
+  ]);
+  for (const wrong of [[], "https://*/cart*", ["/cart/add"], [1], [""]])
+    assert.throws(() => parse(wrong), /blockRequests 는/);
+});
+
+test("막을 주소 패턴은 호스트 뒤에 경로가 있고 * 로 끝나야 받는다", () => {
+  const parse = (pattern: string) =>
+    parseScenario(
+      "buy",
+      JSON.stringify({ useBundle: "x", blockRequests: [pattern] }),
+    ).blockRequests;
+  for (const wrong of [
+    "https://order.example.test",
+    "https://shop.example.test/cart/add",
+    "https://order.example.test*",
+    "https://order.example.test?next=/*",
+    "https://order.example.test/",
+    "https://Shop.example.test/cart/add*",
+    "*Shop.example.test/cart/add*",
+    "https://shop.example.test/장바구니*",
+    "https://가게.example.test/cart/add*",
+    "*://order.example.test*",
+    "*//order.example.test*",
+    "*",
+  ])
+    assert.throws(() => parse(wrong), /blockRequests 는/, wrong);
+  for (const right of [
+    "https://order.example.test/*",
+    "https://*.shop.example.test/cart/add*",
+    "http://localhost:8080/cart/add*",
+    "*://order.example.test/*",
+    "*/cart/add*",
+    "https://shop.example.test/Cart/%EC%9E%A5*",
+  ])
+    assert.deepEqual(parse(right), [right]);
+});
+
+test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟수와 경로가 결과와 보고서에 남는다", async () => {
+  const { calls, ask, stop } = fakeBlock(1);
+  const record: RunRecord = {
+    startedAt: "2026-12-25T00:00:00.000Z",
+    commit: "0".repeat(40),
+    cells: [],
+    skipped: [],
+  };
+  const work = async () => calls.push("평가");
+  await withRequestBlock(buying, 2, record, work, ask, stop);
+  assert.deepEqual(calls, ["PUT", "평가", "끄기", "DELETE"]);
+  assert.deepEqual(record.blocks, [
+    {
+      scenario: "buy",
+      round: 2,
+      blocked: [{ path: "/cart/add", count: 2 }],
+      broken: [],
+    },
+  ]);
+  assert.match(
+    render(record, []),
+    /## 막은 요청\n\n- buy 2번째 회차: 2번\n  - \/cart\/add: 2번/,
+  );
+  await withRequestBlock(
+    { name: "read", blockRequests: [] },
+    1,
+    record,
+    work,
+    ask,
+  );
+  assert.equal(calls.length, 5);
+  assert.equal(record.blocks?.length, 1);
+});
+
+test("막기를 켜지 못하면 회차를 시작하지 않고 끄기를 시도하며, 끄지도 못하면 남은 시나리오를 멈춘다", async () => {
+  const other = process.pid + 1;
+  for (const { owner, offFails, calls: expected, stops } of [
+    // 시간을 넘긴 켜기가 중계에서 이어져 막기가 남았다
+    {
+      owner: process.pid,
+      calls: ["PUT", "GET", "끄기", "DELETE"],
+      stops: false,
+    },
+    { owner: null, calls: ["PUT", "GET", "끄기", "DELETE"], stops: false },
+    {
+      owner: process.pid,
+      offFails: true,
+      calls: ["PUT", "GET", "끄기", "DELETE"],
+      stops: true,
+    },
+    // 그 사이 다른 실행이 켠 막기는 끄지 않는다
+    { owner: other, calls: ["PUT", "GET"], stops: true },
+  ]) {
+    const { calls, ask, stop } = fakeBlock(owner);
+    let ran = false;
+    await assert.rejects(
+      withRequestBlock(
+        buying,
+        1,
+        {},
+        async () => {
+          ran = true;
+        },
+        (method) => {
+          const report = ask(method);
+          if (method === "PUT") throw new Error("시간을 넘겼다");
+          if (method === "DELETE" && offFails) throw new Error("답이 없다");
+          return report;
+        },
+        stop,
+      ),
+      (error: Error) =>
+        /요청 막기를 켜지 못해 회차를 시작하지 않았다. 시간을 넘겼다/.test(
+          error.message,
+        ) && error instanceof BlockLeftError === stops,
+    );
+    assert.equal(ran, false);
+    assert.deepEqual(calls, expected);
+  }
+});
+
+test("막기가 중간에 끊긴 회차는 평가가 끝났어도 실패로 센다", async () => {
+  const record: Pick<RunRecord, "blocks"> = {};
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      record,
+      async () => {},
+      fakeBlock(1, ["끊겼다"]).ask,
+      async () => {},
+    ),
+    /중간에 끊겨 회차를 실패로 센다: 끊겼다/,
+  );
+  assert.deepEqual(record.blocks?.[0].broken, ["끊겼다"]);
+});
+
+test("평가를 끝까지 보지 못하면 막기를 끄지 않고 남은 시나리오를 멈추게 하며, 그때까지 막은 것을 남긴다", async () => {
+  const { calls, ask } = fakeBlock(1);
+  const record: Pick<RunRecord, "blocks"> = {};
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      record,
+      () => Promise.reject(new Error("응답이 없다")),
+      ask,
+    ),
+    (error: Error) =>
+      error instanceof BlockLeftError && /^응답이 없다/.test(error.message),
+  );
+  assert.deepEqual(calls, ["PUT", "GET"]);
+  assert.equal(record.blocks?.[0].blocked[0].count, 2);
+});
+
+test("앞 실행이 남긴 막기는 그 실행과 평가가 모두 끝났을 때만 끈다", async () => {
+  const dead = 2 ** 30;
+  const none = fakeBlock(null);
+  await clearLeftBlock(async () => true, none.ask);
+  assert.deepEqual(none.calls, ["GET"]);
+
+  const running = fakeBlock(dead);
+  await assert.rejects(
+    clearLeftBlock(async () => true, running.ask),
+    /아직 돌고 있다/,
+  );
+  const owned = fakeBlock(process.pid);
+  await assert.rejects(
+    clearLeftBlock(async () => false, owned.ask),
+    /다른 회귀 실행/,
+  );
+  assert.deepEqual([...running.calls, ...owned.calls], ["GET", "GET"]);
+
+  const left = fakeBlock(dead);
+  await clearLeftBlock(async () => false, left.ask, left.stop);
+  assert.deepEqual(left.calls, ["GET", "끄기", "DELETE"]);
+});
+
+test("막기를 읽지 못하면 돌기를 멈추고, 막기 길이 없다(404)고 답한 옛 중계만 넘어간다", async () => {
+  const failing = (error: Error) =>
+    clearLeftBlock(
+      async () => false,
+      () => {
+        throw error;
+      },
+    );
+  await failing(new BlockCallError("없다", 404));
+  for (const error of [
+    new BlockCallError("거절", 403),
+    new BlockCallError("고장", 500),
+    new BlockCallError("시간을 넘겼다", null),
+  ])
+    await assert.rejects(failing(error), /요청 막기가 남았는지 읽지 못했다/);
+});
+
+test("Control Plane 으로 브라우저를 끄지 못하면 막기를 켠 채 두고 남은 시나리오를 멈춘다", async () => {
+  const { calls, ask } = fakeBlock(1);
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      {},
+      async () => {},
+      ask,
+      () => Promise.reject(new Error("끄지 못했다")),
+    ),
+    BlockLeftError,
+  );
+  assert.deepEqual(calls, ["PUT", "GET"]);
+});
+
+test("켜진 브라우저를 관리자 끄기로 끄고, 켜지는 중이거나 거절된 것은 꺼질 때까지 다시 본다", async () => {
+  const rows = [
+    { id: 1, status: "STOPPED" },
+    { id: 2, status: "RUNNING" },
+    { id: 3, status: "STARTING" },
+  ];
+  const stops: string[] = [];
+  await stopRunningBrowsers(
+    async (_token, method, path) => {
+      if (method === "GET") return Response.json(rows);
+      stops.push(path);
+      // 켜지던 3번은 그 사이 켜지고, 2번의 첫 끄기는 다른 전이와 겹쳐 거절된다
+      rows[2].status = "RUNNING";
+      if (stops.length === 1) return new Response(null, { status: 409 });
+      rows.find(({ id }) => path === `/admin/browsers/${id}/stop`)!.status =
+        "STOPPED";
+      return Response.json({});
+    },
+    "토큰",
+    1,
+  );
+  assert.deepEqual(stops, [
+    "/admin/browsers/2/stop",
+    "/admin/browsers/2/stop",
+    "/admin/browsers/3/stop",
+  ]);
+  await assert.rejects(
+    stopRunningBrowsers(
+      async () => new Response(null, { status: 500 }),
+      "토큰",
+      1,
+    ),
+    /HTTP 500/,
+  );
 });

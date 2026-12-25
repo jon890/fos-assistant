@@ -30,7 +30,7 @@ export type LoginRequest = {
   entry?: Picked;
   consent?: Picked;
   approved?: boolean;
-  // 승인한 결제에 필요한 필수 약관의 체크 칸이다. 결제 창(payment)에서만 받는다. 무엇이 필수인지는 비서가 고른다.
+  // 결제 창이나 간편인증 요청에 필요한 필수 약관의 체크 칸이다. 무엇이 필수인지는 비서가 고른다.
   agree?: Picked[];
   target: Picked;
   dialog?: boolean;
@@ -260,7 +260,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     );
   if (r.agree !== undefined) {
     requireLogin(
-      payment &&
+      auth &&
         Array.isArray(r.agree) &&
         r.agree.length > 0 &&
         r.agree.length <= 10,

@@ -12,6 +12,7 @@ import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
+import com.bifos.assistant.proactive.check.domain.CheckReportJsonConverter;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -35,27 +36,24 @@ class ProactiveCheckReportHistoryTest {
 
     private static final Instant NOW = Instant.parse("2026-12-20T00:00:00Z");
     private static final Duration WINDOW = Duration.ofDays(30);
-    private static final String LEGACY_REPORT = """
-        {"changed":["소식"],"done":[],"evidence":[],"needsApproval":[],"next":[],
-         "announced":[{"topicKey":"topic:a","sourceUrl":"https://example.com/a","title":"알린 소식"}],
-         "acceptedProblemKeys":["problem:a"]}
-        """;
 
 
     @Test
-    @DisplayName("사건 살펴보기 입력은 읽지 못한 보고를 건너뛰고 정상인 옛 보고를 사용한다")
+    @DisplayName("사건 살펴보기 입력은 읽지 못한 보고를 건너뛰고 나머지 보고를 사용한다")
     void usesReadableReportsInCheckHistory() {
         ProactiveCheck unreadable = storedReport(2L, "{\"announced\":123}");
-        ProactiveCheck legacy = storedReport(1L, LEGACY_REPORT);
+        ProactiveCheck readable = report(1L, List.of(finding(1)), List.of("problem:a"));
         ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
-        when(checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
-            1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(List.of(unreadable, legacy));
+        when(checks.findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+            1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(List.of(unreadable, readable));
         ProactiveCheckRun.Deps deps = mock(ProactiveCheckRun.Deps.class);
         when(deps.checks()).thenReturn(checks);
+        when(deps.reports()).thenReturn(plainReports());
         when(deps.properties()).thenReturn(LiveProperties.fixed(ProactiveCheckProperties.class,
             new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
         when(deps.followUps()).thenReturn(mock(FollowUpService.class));
+        when(deps.rooms()).thenReturn(mock(RoomConversations.class));
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);
         EventBatch event = new EventBatch(1L, "test", "원천", "항목", "https://example.com/{id}", 1, List.of("a"));
@@ -63,7 +61,7 @@ class ProactiveCheckReportHistoryTest {
 
         String input = new ProactiveCheckInput(owner, 2L, current, event, deps).buildInput(NOW);
 
-        assertThat(input).contains("최근 보고에서 알린 것", "topic:a · 알린 소식 · https://example.com/a · 알린 날 2026-12-19", "받아들인 문제 키 · problem:a");
+        assertThat(input).contains("최근 보고에서 알린 것", "topic:1 · 소식 1 · https://example.com/1 · 알린 날 2026-12-19", "받아들인 문제 키 · problem:a");
     }
 
 
@@ -93,7 +91,7 @@ class ProactiveCheckReportHistoryTest {
 
         assertThat(section.lines().filter(line -> line.startsWith("- topic:"))).hasSize(25);
         assertThat(section.lines().filter(line -> line.startsWith("- topic:1 "))).singleElement()
-            .satisfies(line -> assertThat(line).endsWith("알린 사실: 마감 12월 31일"));
+            .satisfies(line -> assertThat(line).endsWith("알린 사실: (1) 마감 12월 31일"));
         assertThat(section.lines().filter(line -> line.startsWith("- 받아들인 문제 키"))).hasSize(2);
         assertThat(section).endsWith("</external-data>");
     }
@@ -106,7 +104,7 @@ class ProactiveCheckReportHistoryTest {
         int problems = ProactiveCheckInput.REPORTED_PROBLEMS_MAX + 2;
 
         String section = reportedSection(List.of(report(1L,
-            IntStream.rangeClosed(1, findings).mapToObj(i -> finding(i, null)).toList(),
+            IntStream.rangeClosed(1, findings).mapToObj(i -> finding(i)).toList(),
             IntStream.rangeClosed(1, problems).mapToObj(i -> "problem:" + i).toList())));
 
         assertThat(section.lines().filter(line -> line.startsWith("- topic:"))).hasSize(ProactiveCheckInput.REPORTED_FINDINGS_MAX);
@@ -119,7 +117,7 @@ class ProactiveCheckReportHistoryTest {
     @DisplayName("더 최근의 사건 보고가 많아도 살펴보기가 알린 발견은 밀려나지 않고, 사건의 넘친 수를 따로 적는다")
     void eventFindingsDoNotPushOutCheckFindings() {
         List<ReportedFinding> events = IntStream.rangeClosed(1, ProactiveCheckInput.REPORTED_FINDINGS_MAX + 5)
-            .mapToObj(i -> new ReportedFinding("mail:" + i, "https://mail.example.com/" + i, "메일 " + i, null)).toList();
+            .mapToObj(i -> new ReportedFinding("mail:" + i, "https://mail.example.com/" + i, "메일 " + i, List.of(), false)).toList();
 
         String section = reportedSection(List.of(
             report(2L, CheckTrigger.EVENT, events, List.of()),
@@ -131,8 +129,46 @@ class ProactiveCheckReportHistoryTest {
     }
 
 
-    private static ReportedFinding finding(int number, String fact) {
-        return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, fact);
+    @Test
+    @DisplayName("알린 사실이 여럿이면 모두 번호를 붙여 싣고, 잘린 기록에만 잘렸다고 적으며, 사실이 없으면 사실 칸을 두지 않는다")
+    void carriesEveryAnnouncedFact() {
+        ReportedFinding cut = new ReportedFinding("topic:2", "https://example.com/2", "소식 2", List.of("마감 12월 31일"), true);
+
+        String section = reportedSection(List.of(
+            report(1L, List.of(finding(1, "마감 12월 31일", "만 19세 이상", "참가비 1만 원"), cut, finding(3)), List.of())));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:1 "))).singleElement().asString()
+            .endsWith(" · 알린 사실: (1) 마감 12월 31일 (2) 만 19세 이상 (3) 참가비 1만 원");
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:2 "))).singleElement().asString()
+            .endsWith(" · 알린 사실: (1) 마감 12월 31일" + ProactiveCheckInput.FACTS_CUT);
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:3 "))).singleElement().asString()
+            .doesNotContain("알린 사실");
+    }
+
+
+    @Test
+    @DisplayName("같은 소식을 다른 주소로 다시 알려 두 줄이 남으면 계기와 상관없이 가장 최근에 알린 줄을 위에 적는다")
+    void putsLatestLineOfSameNewsFirst() {
+        ReportedFinding old = new ReportedFinding("topic:a", "https://example.com/old", "소식", List.of("마감 12월 1일"), false);
+        ReportedFinding latest = new ReportedFinding("topic:a", "https://example.com/new", "소식", List.of("마감 12월 31일"), false);
+
+        String section = reportedSection(List.of(
+            report(2L, CheckTrigger.EVENT, List.of(latest), List.of()), report(1L, List.of(old), List.of())));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:a "))).satisfiesExactly(
+            line -> assertThat(line).contains("https://example.com/new").endsWith("알린 사실: (1) 마감 12월 31일"),
+            line -> assertThat(line).contains("https://example.com/old").endsWith("알린 사실: (1) 마감 12월 1일"));
+    }
+
+
+    /** 봉인하지 않은 보고를 읽는다. */
+    private static CheckReports plainReports() {
+        return new CheckReports(null, null, null, null);
+    }
+
+
+    private static ReportedFinding finding(int number, String... facts) {
+        return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, List.of(facts), false);
     }
 
 
@@ -144,8 +180,9 @@ class ProactiveCheckReportHistoryTest {
     private static ProactiveCheck report(long id, CheckTrigger trigger, List<ReportedFinding> announced, List<String> problemKeys) {
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, trigger, false, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(check, "id", id);
-        check.succeed(CheckOutcome.FINDINGS,
-            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys), 0, 0, NOW);
+        check.succeed(CheckOutcome.FINDINGS, 0, 0, NOW);
+        ReflectionTestUtils.setField(check, "reportText", CheckReportJsonConverter.write(
+            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys)));
         return check;
     }
 
@@ -170,9 +207,10 @@ class ProactiveCheckReportHistoryTest {
         when(followUps.openAndProposedOf(1L)).thenReturn(open);
         when(deps.followUps()).thenReturn(followUps);
         ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
-        when(checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+        when(checks.findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
             1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(reported);
         when(deps.checks()).thenReturn(checks);
+        when(deps.reports()).thenReturn(plainReports());
         RoomConversations rooms = mock(RoomConversations.class);
         when(rooms.find(1L)).thenReturn(Optional.empty());
         when(deps.rooms()).thenReturn(rooms);
@@ -195,7 +233,7 @@ class ProactiveCheckReportHistoryTest {
     private static ProactiveCheck storedReport(long id, String raw) {
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.EVENT, false, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(check, "id", id);
-        ReflectionTestUtils.setField(check, "report", raw);
+        ReflectionTestUtils.setField(check, "reportText", raw);
         return check;
     }
 }

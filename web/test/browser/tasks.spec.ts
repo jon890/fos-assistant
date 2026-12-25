@@ -9,7 +9,8 @@ test.beforeEach(async ({ page }) => {
   // 검사 사용자의 작업을 모두 지워 목록이 비어 있게 한다.
   const listed = await page.request.get("/api/tasks");
   expect(listed.ok()).toBeTruthy();
-  for (const task of (await listed.json()) as { id: string }[]) {
+  const { tasks } = (await listed.json()) as { tasks: { id: string }[] };
+  for (const task of tasks) {
     const removed = await page.request.delete(`/api/tasks/${task.id}`);
     expect(removed.ok()).toBeTruthy();
   }
@@ -29,11 +30,15 @@ async function openSettingsMenu(page: Page) {
   return page.getByRole("navigation", { name: "설정 메뉴" });
 }
 
-async function createTaskByApi(page: Page, title: string): Promise<string> {
+async function createTaskByApi(
+  page: Page,
+  title: string,
+  instruction = "오늘 할 일을 정리해 줘",
+): Promise<string> {
   const created = await page.request.post("/api/tasks", {
     data: {
       title,
-      instruction: "오늘 할 일을 정리해 줘",
+      instruction,
       schedule: { type: "CRON", cron: "0 9 * * *", timeZone: "Asia/Seoul" },
     },
   });
@@ -196,6 +201,39 @@ test("화면을 연 뒤 다른 곳에서 시각이 바뀌면 이름만 고친 �
   expect(stored.schedule.cron).toBe("0 7 * * *");
 });
 
+test("작업 상세는 저장한 지시를 마크다운으로 보이고 고치는 칸에는 원문을 둔다", async ({
+  page,
+}) => {
+  const id = await createTaskByApi(
+    page,
+    "메일 정리",
+    "## 할 일\n- 새 메일을 읽는다\n- **청구서**를 고른다\n\n## 뺄 것\n- 광고 메일",
+  );
+  await page.goto(`/tasks/${id}`);
+  const view = page.getByTestId("task-instruction-view");
+  const input = page.getByLabel("지시", { exact: true });
+
+  await test.step("제목과 목록, 굵은 글로 보인다", async () => {
+    await expect(
+      view.getByRole("heading", { name: "할 일", exact: true }),
+    ).toBeVisible();
+    await expect(view.getByRole("listitem")).toHaveText([
+      "새 메일을 읽는다",
+      "청구서를 고른다",
+      "광고 메일",
+    ]);
+    await expect(view.locator("strong")).toHaveText("청구서");
+  });
+
+  await test.step("고치는 칸은 원문이고, 저장해야 보이는 글이 바뀐다", async () => {
+    await expect(input).toHaveValue(/^## 할 일\n- 새 메일을 읽는다/);
+    await input.fill("## 할 일\n- 영수증만 고른다");
+    await expect(view.getByRole("listitem")).toHaveCount(3);
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(view.getByRole("listitem")).toHaveText(["영수증만 고른다"]);
+  });
+});
+
 test("이어서 두 번 고쳐 저장할 수 있다", async ({ page }) => {
   const id = await createTaskByApi(page, "아침 요약");
   await page.goto(`/tasks/${id}`);
@@ -229,24 +267,28 @@ test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전�
   await page.route("**/api/tasks", (route: Route) => {
     if (route.request().method() !== "GET") return route.fallback();
     return route.fulfill({
-      json: [
-        {
-          id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-          title: "행 없는 작업",
-          agentCode: null,
-          agentName: null,
-          instruction: "오늘 할 일을 정리해 줘",
-          state: "ACTIVE",
-          schedule: { type: "CRON", cron: "0 9 * * *", fireAt: null },
-          nextFireAt: null,
-          lastFiredAt: null,
-          conversationMode: "NEW_PER_RUN",
-          missedPolicy: "RUN_ONCE",
-          notify: "ALWAYS",
-          modelTier: null,
-          createdAt: "2026-10-01T00:00:00Z",
-        },
-      ],
+      json: {
+        tasks: [
+          {
+            id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            title: "행 없는 작업",
+            agentCode: null,
+            agentName: null,
+            instruction: "오늘 할 일을 정리해 줘",
+            state: "ACTIVE",
+            schedule: { type: "CRON", cron: "0 9 * * *", fireAt: null },
+            nextFireAt: null,
+            lastFiredAt: null,
+            conversationMode: "NEW_PER_RUN",
+            missedPolicy: "RUN_ONCE",
+            notify: "ALWAYS",
+            modelTier: null,
+            createdAt: "2026-10-01T00:00:00Z",
+          },
+        ],
+        dailyUsed: 1,
+        dailyLimit: 48,
+      },
     });
   });
   await page.goto("/tasks");

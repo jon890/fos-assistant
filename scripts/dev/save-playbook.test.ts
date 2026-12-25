@@ -499,3 +499,68 @@ test("충돌과 통신 실패 때 재시도하지 않고 주소, 인증 값, 서
   }
   assert.equal(calls, 4);
 });
+
+test("삭제는 검토한 조회 결과의 모든 버전을 승인한 해시와 함께 한 번만 보낸다", async (t) => {
+  const { dir } = fixture(t);
+  const shown = join(dir, "shown.json");
+  const paths = [
+    "PLAYBOOK.md",
+    "references/access.md",
+    "references/flow.md",
+    "references/blocks.md",
+    "references/handoff.md",
+  ];
+  const show = (site: string, revision: number, count = paths.length) =>
+    writeFileSync(
+      shown,
+      JSON.stringify({
+        site,
+        files: paths.slice(0, count).map((path) => ({
+          path,
+          revision,
+          content,
+        })),
+      }),
+    );
+  const args = ["--delete", "--site", "example-org", "--file", shown];
+  const never = async () => assert.fail();
+
+  show("example-org", 2);
+  const hash = await savePlaybook(args, env, never);
+  let calls = 0;
+  const done = await savePlaybook(
+    [...args, "--apply", hash],
+    env,
+    async (url, init) => {
+      calls++;
+      assert.equal(
+        url,
+        "https://example.invalid/api/v1/admin/task-knowledge/playbooks/example-org/delete",
+      );
+      assert.equal(init?.method, "POST");
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        expectedRevisions: Object.fromEntries(paths.map((path) => [path, 2])),
+      });
+      return new Response(null, { status: 204 });
+    },
+  );
+  assert.equal(calls, 1);
+  assert.match(done, /지웠다/);
+
+  show("example-org", 3);
+  await assert.rejects(
+    savePlaybook([...args, "--apply", hash], env, never),
+    /승인한 요청/,
+    "버전이 바뀌면 다시 승인받는다",
+  );
+  show("other", 2);
+  await assert.rejects(savePlaybook(args, env, never), /사이트, 경로와 버전/);
+  show("example-org", 2, 4);
+  await assert.rejects(savePlaybook(args, env, never), /사이트, 경로와 버전/);
+  for (const invalid of [
+    args.with(2, "browser"),
+    [...args, "--create", "--dir", dir],
+    [...args, "--revision", "2"],
+  ])
+    await assert.rejects(savePlaybook(invalid, env, never), /--site/);
+});

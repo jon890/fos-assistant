@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.action.domain;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.Optional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -70,16 +70,14 @@ public record ServiceConnectArgs(String site, boolean then, String connector, St
 
     /** 줄의 인자 글이다. 넣은 순서가 해시를 정하므로 바꾸지 않는다. 플러그인 번호와 로그인 호스트는 있을 때만 끝에 더해 옛 줄의 해시를 지킨다. */
     public String json() {
-        Map<String, Object> args = new LinkedHashMap<>();
-        args.put("site", site);
-        args.put("then", then);
-        if (forPlugin()) {
-            args.put("connector", connector);
-        }
-        if (!loginHost.isBlank()) {
-            args.put("loginHost", loginHost);
-        }
-        return JSON.writeValueAsString(args);
+        return JSON.writeValueAsString(new Stored(site, then, forPlugin() ? connector : null, loginHost.isBlank() ? null : loginHost));
+    }
+
+
+    /** 줄에 적는 모양이다. 칸의 순서가 해시를 정한다. */
+    @JsonPropertyOrder({"site", "then", "connector", "loginHost"})
+    private record Stored(String site, boolean then, @JsonInclude(JsonInclude.Include.NON_NULL) String connector,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String loginHost) {
     }
 
 

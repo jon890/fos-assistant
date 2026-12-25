@@ -122,10 +122,8 @@ test("다시 붙이기를 멈춘 연결을 열면 까닭을 보이고 「다시 
       json: {
         ...(await response.json()),
         bindings: [],
-        autoSpecialist: {
+        attachment: {
           status: "FAILED",
-          agentCode: null,
-          agentName: null,
           reason: "AGENT_SANDBOX_UNAVAILABLE",
         },
       },
@@ -181,6 +179,52 @@ test("준비됐는데 붙은 곳이 없는 연결을 열면 몇 분 안에 자�
   await expect(notice(page)).toHaveCount(0);
 });
 
+test("다시 확인에서 첫 설치가 실패해도 서버가 다시 할 예정이면 이어서 읽어, 붙은 뒤에는 붙이지 못했다는 안내가 남지 않는다", async ({
+  page,
+}, testInfo) => {
+  await connectDemoConnector(ownerOf(testInfo).email);
+  await page.clock.install();
+  // 확인 응답은 이번 붙이기의 실패를 싣고, 그 줄은 서버가 다시 할 예정이라 준비하는 중이다. 다음 읽기부터는 실패가 없다.
+  let applied = true;
+  await page.route(new RegExp(`${CONNECTOR_PATH}(/check)?$`), async (route) => {
+    const checking = route.request().method() === "POST";
+    if (checking) applied = false;
+    const response = await route.fetch();
+    const connection = await response.json();
+    return route.fulfill({
+      response,
+      json: {
+        ...connection,
+        attachment: checking
+          ? { status: "FAILED", reason: "CONNECTOR_OPERATION_FAILED" }
+          : null,
+        bindings: connection.bindings.map((binding: object) => ({
+          ...binding,
+          status: applied ? "READY" : "PENDING",
+          preparing: !applied,
+        })),
+      },
+    });
+  });
+  await page.goto("/connections/demo-notes");
+  const failed = notice(page).getByRole("heading", {
+    name: "비서에 붙이지 못했어요",
+  });
+  const binding = page.getByTestId("connection-binding");
+  await expect(binding).toContainText(CHIEF);
+  await page.getByRole("button", { name: "연결 다시 확인" }).click();
+  await expect(failed).toBeVisible();
+
+  await page.clock.runFor(BINDING_POLL_MS);
+  await expect(failed).toHaveCount(0);
+  await expect(binding).toContainText("붙이는 중");
+
+  applied = true;
+  await page.clock.runFor(BINDING_POLL_MS);
+  await expect(binding).not.toContainText("붙이는 중");
+  await expect(failed).toHaveCount(0);
+});
+
 test("단추 연결로 돌아온 화면은 결과가 응답에 없어도 비서가 쓴다고 알리고, 다시 열면 안내가 없다", async ({
   page,
 }, testInfo) => {
@@ -206,6 +250,7 @@ test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용
     bindings: connection.bindings.map((binding) => ({
       ...binding,
       status: applied ? "READY" : "PENDING",
+      preparing: !applied,
     })),
   });
   await page.route(`**${CONNECTOR_PATH}`, async (route) => {
@@ -281,6 +326,7 @@ async function shapeShellPlugin(
           status: state.status,
           restartRequired: false,
           applyFailed: false,
+          preparing: state.status === "PENDING",
           skippedSkills: state.skipped,
         })),
       },

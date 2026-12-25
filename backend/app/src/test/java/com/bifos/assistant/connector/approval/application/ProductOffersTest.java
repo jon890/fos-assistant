@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.mockito.Mockito.times;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
@@ -16,6 +17,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -674,7 +679,7 @@ class ProductOffersTest extends ProductOfferTestBase {
             .filteredOn(task -> task.conversationId().equals(conversationId()))
             .singleElement().satisfies(task -> {
                 assertThat(task.actionId()).isEqualTo(confirmed.id());
-                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+                assertThat(task.status()).isEqualTo(PurchaseTaskStatus.PURCHASE_CONFIRMED);
             });
     }
 
@@ -1026,6 +1031,158 @@ class ProductOffersTest extends ProductOfferTestBase {
         assertThat(ended.handoff().outcome()).isEqualTo(HandoffOutcome.DEFERRED);
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
+
+
+    @Test
+    @DisplayName("구매 준비가 로그인 화면에서 멈춰 낸 로그인 카드에는 고른 판매처의 사이트가 적힌다")
+    void loginCardOfPreparationKeepsSellerSite() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}");
+
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, id);
+
+        var site = jdbc.queryForList("select login_site from connector_action where user_id = ? and handoff_need = 'LOGIN'", String.class, user.id());
+        assertThat(site).containsExactly("naver.com");
+    }
+
+
+    @Test
+    @DisplayName("비서의 구매 준비가 낸 로그인 카드가 만료된 뒤 다시 열면 새 실행이 상품 탭부터 다시 준비하고, 그 실행이 상품 탭을 조작해 주문서까지 간다")
+    void reopenedPreparationStartsOver() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+        var next = continuedRun(before, true);
+        answerStart("{\"status\":\"NAVIGATE\",\"tab\":\"TAB9\",\"document\":\"PRODUCTDOC\"}");
+
+        assertThat(resumes.resume(user, next, null, false, id)).contains("상품 탭을 열었어요");
+        assertThat(grants.find(user.id(), next.conversationId(), next.treeRootId(), "TAB9", SELLER_URL)).as("새 실행이 상품 탭을 조작한다")
+            .hasValueSatisfying(grant -> assertThat(grant.writable()).isTrue());
+        assertThat(grants.find(user.id(), before.conversationId(), before.treeRootId(), "TAB9", SELLER_URL)).as("앞 실행은 조작하지 못한다")
+            .hasValueSatisfying(grant -> assertThat(grant.writable()).isFalse());
+
+        resumes.resume(user, next, null, false, id);
+        assertThat(offers.list(user, next.conversationId()).getLast().purchaseApproval()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("다시 연 구매 준비가 또 로그인 화면에서 멈추면 새 로그인 카드가 뜬다")
+    void reopenedPreparationAsksLoginAgain() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+
+        resumes.resume(user, continuedRun(before, true), null, false, id);
+
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and handoff_need = 'LOGIN' and handoff_closed_at is null",
+            Long.class, user.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and handoff_need = 'LOGIN'", Long.class, user.id()))
+            .isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("비서의 구매 준비가 낸 로그인 카드에서 로그인을 마치면 새 실행이 준비를 이어 간다")
+    void finishedPreparationLoginContinues() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("DONE", null);
+        answerStart("{\"status\":\"NAVIGATE\",\"tab\":\"TAB9\",\"document\":\"PRODUCTDOC\"}");
+
+        assertThat(resumes.resume(user, continuedRun(before, true), null, false, id)).contains("상품 탭을 열었어요");
+    }
+
+
+    @Test
+    @DisplayName("상품을 고른 지 30분이 지난 뒤 다시 열면 준비하지 않고 상품을 다시 고르라고 알린다")
+    void reopenedPreparationAfterHalfHourAsksToChooseAgain() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+        var next = continuedRun(before, true);
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        refusePreparation();
+
+        assertThat(resumes.resume(user, next, null, false, id)).contains("30분이 지나").contains("prepare_offer");
+    }
+
+
+    @Test
+    @DisplayName("다시 열지 않은 카드, 사용자가 새로 보낸 글의 실행은 만료된 구매 준비를 이어받지 못하고, 사이트가 막은 카드는 마쳤다고 눌러도 다시 로그인하지 않는다")
+    void refusesPreparationWithoutReopen() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        refusePreparation();
+
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENABLE");
+        assertThat(resumes.resume(user, before, null, false, id)).contains("다시 열기");
+        jdbc.update("update connector_action set login_site = null where user_id = ? and handoff_need = 'LOGIN'", user.id());
+        assertThat(resumes.resume(user, before, null, false, id)).as("단추가 없는 카드").contains("다시 열 수 없어").doesNotContain("누르면");
+        var other = continuedRun(before, false);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+        assertThatThrownBy(() -> resumes.resume(user, other, null, false, id)).as("질문이 다른 실행")
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        closePreparationLogin("DONE", "BLOCKED");
+        assertThat(resumes.resume(user, before, null, false, id)).contains("사이트가 로그인을 막아").contains("다시 로그인하지 말고").contains("상품을 다시 골라");
+    }
+
+
+    /** 구매 준비가 로그인 화면에서 멈춰 로그인 카드가 떠 있게 한다. */
+    private UUID stopAtLogin() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}");
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, id);
+        return id;
+    }
+
+
+    private void closePreparationLogin(String outcome, String dispatch) {
+        assertThat(jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = ?, login_dispatch = ? where user_id = ? and handoff_need = 'LOGIN'",
+            Timestamp.from(clock.instant()), outcome, dispatch, user.id())).isOne();
+    }
+
+
+    /**
+     * 앞 실행이 끝난 뒤 같은 대화에서 새로 도는 실행이다. 로그인 카드를 이어 가는 실행은 앞 실행의 질문을 물려받는다.
+     *
+     * @param sameQuestion 거짓이면 사용자가 새 글을 보내 시작한 실행이다
+     */
+    private AgentExecution continuedRun(AgentExecution before, boolean sameQuestion) {
+        seats.release(user.id(), BrowserTurnKeys.of(before));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), before.id());
+        var next = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(before.agentId()).profileName(profile)
+            .conversationId(before.conversationId()).hermesSessionId("next-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        Long question = sameQuestion ? questions.messageIdOf(before.id()).orElseThrow()
+            : messages.saveAndFlush(ChatMessage.fromUser(before.conversationId(), user.id(), "그 상품 계속 사 줘", clock.instant())).id();
+        assertThat(questions.link(next.id(), question)).isTrue();
+        return runs.findById(next.id()).orElseThrow();
+    }
+
+
+    /** 상품 탭을 처음 여는 단계는 {@code started} 를, 그 뒤 단계는 앞에서 정한 답을 준다. */
+    private void answerStart(String started) {
+        doAnswer(invocation -> JSON.readTree((String)invocation.getArgument(3)).path("stage").asString("").equals("START")
+            ? CallResult.success(JSON.readTree(started))
+            : CallResult.success(JSON.readTree("""
+                {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
+                 "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
+                 "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
+                 "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+                """))).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    private void refusePreparation() {
+        doAnswer(invocation -> {
+            throw new AssertionError("준비 도구를 부르지 않는다");
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    @Autowired
+    PurchasePreparationGrants grants;
+    @Autowired
+    BrowserTurnSeats seats;
 
 
     @Test

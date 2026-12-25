@@ -3,11 +3,15 @@ package com.bifos.assistant.connector.secret;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
+import com.bifos.assistant.connector.secret.application.RelayConnectSignals;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
@@ -39,6 +43,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +60,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -109,6 +117,18 @@ class ConnectorRelayTest {
     PlatformTransactionManager transactionManager;
 
     @Autowired
+    Clock clock;
+
+    @Autowired
+    ConnectorBindingProperties properties;
+
+    @Autowired
+    ConnectorBindingService bindingService;
+
+    @Autowired
+    RelayConnectSignals signals;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -147,7 +167,7 @@ class ConnectorRelayTest {
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
             REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
             "search", "remote", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
-            List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE, declared)));
+            List.of(), null, null, false, ConnectorTransport.REMOTE, declared)));
         owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
@@ -290,6 +310,99 @@ class ConnectorRelayTest {
         assertThat(forged.statusCode()).isEqualTo(404);
         assertThat(redirected.statusCode()).isEqualTo(502);
         assertThat(released.statusCode()).isEqualTo(404);
+    }
+
+
+    @Test
+    @DisplayName("이번 설치 뒤에 gateway 가 중계로 새로 붙어 도구 목록까지 받으면 반영 예정 시각을 지금으로 당긴다")
+    void newConnectionAdvancesApplyDue() throws Exception {
+        Instant installedAt = clock.instant().minusSeconds(5);
+        prepare(installedAt.plus(properties.applyDelay()));
+
+        post(rpc("initialize", "{}"), null);
+        assertThat(due()).as("도구 목록을 받기 전").isAfter(clock.instant());
+        post(rpc("tools/list", "{}"), "s-1");
+
+        assertThat(due()).isBeforeOrEqualTo(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("값 없는 요청을 거절하는 서버라 마지막 목록으로 답한 연결도 반영 예정 시각을 당긴다")
+    void cachedListAlsoAdvancesApplyDue() throws Exception {
+        locked = true;
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+        prepare(clock.instant().minusSeconds(5).plus(properties.applyDelay()));
+
+        String session = post(rpc("initialize", "{}"), null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        post(rpc("tools/list", "{}"), session);
+
+        assertThat(due()).isBeforeOrEqualTo(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("옛 연결이 되풀이하는 목록 요청과 이번 설치보다 먼저 연 연결은 반영 예정 시각을 당기지 않는다")
+    void oldConnectionKeepsApplyDue() throws Exception {
+        Instant dueAt = clock.instant().plusSeconds(10).plus(properties.applyDelay());
+        prepare(dueAt);
+
+        post(rpc("tools/list", "{}"), "s-1");
+        post(rpc("initialize", "{}"), null);
+        post(rpc("tools/list", "{}"), "s-1");
+
+        assertThat(Duration.between(due(), dueAt).abs()).isLessThan(Duration.ofSeconds(1));
+    }
+
+
+    @Test
+    @DisplayName("한 바인딩의 새 연결은 다른 바인딩의 반영 예정 시각을 당기지 않고, 떼면 남은 신호를 지운다")
+    void signalsStayWithTheirBinding() throws Exception {
+        Instant dueAt = clock.instant().minusSeconds(5).plus(properties.applyDelay());
+        Long first = bindingId;
+        prepare(dueAt);
+        Agent other = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", OTHER_PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+        Long second = bindings.save(ConnectorBinding.pending(other, connection, "remote", NOW)).id();
+        bindingId = second;
+        prepare(dueAt);
+
+        bindingId = first;
+        post(rpc("initialize", "{}"), null);
+        bindingId = second;
+        post(rpc("tools/list", "{}"), "s-1");
+        assertThat(due()).as("다른 바인딩이 연 연결").isAfter(clock.instant());
+        bindingId = first;
+        post(rpc("tools/list", "{}"), "s-1");
+        assertThat(due()).isBeforeOrEqualTo(clock.instant());
+        bindingId = second;
+        assertThat(due()).isAfter(clock.instant());
+
+        post(rpc("initialize", "{}"), null);
+        assertThat(openedBindings()).containsKey(second);
+        new TransactionTemplate(transactionManager)
+            .executeWithoutResult(status -> bindingService.detach(bindings.findById(second).orElseThrow()));
+        assertThat(openedBindings()).doesNotContainKey(second);
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private Map<Long, Instant> openedBindings() {
+        RelayConnectSignals target = AopTestUtils.getTargetObject(signals);
+        return (Map<Long, Instant>)ReflectionTestUtils.getField(target, "opened");
+    }
+
+
+    private void prepare(Instant dueAt) {
+        ConnectorBinding binding = bindings.findById(bindingId).orElseThrow();
+        binding.pending(NOW);
+        binding.scheduleApply(dueAt);
+        bindings.saveAndFlush(binding);
+    }
+
+
+    private Instant due() {
+        return bindings.findById(bindingId).orElseThrow().applyDueAt();
     }
 
 

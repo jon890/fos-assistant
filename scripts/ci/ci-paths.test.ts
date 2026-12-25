@@ -107,6 +107,24 @@ test("main 에서만 도는 이미지 게시, 의존성 감사, 캐시 정리 wo
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
+test("손으로 부르는 고른 테스트 workflow 와 스크립트는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([".github/workflows/pick-tests.yml", "scripts/ci/pick-tests.ts"]),
+    [],
+  );
+});
+
+test("사람이 시작하는 실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([
+      ".github/workflows/model-regress.yml",
+      "scripts/ci/model-regress.ts",
+      "scripts/ci/model-regress.test.ts",
+    ]),
+    [],
+  );
+});
+
 test("테스트용 mcp SDK 버전을 적은 파일을 바꾸면 그 버전을 비교하는 hermes 검사를 돌린다", () => {
   assert.deepEqual(running(["scripts/dev/check-local-actions.ts"]), ["hermes"]);
 });
@@ -413,7 +431,6 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
     "browser-image/service/a.ts",
     "web/src/a.tsx",
     "connectors/gmail/src/a.mts",
-    "oxlint-suppressions.json",
     "web/test/browser/fixture/fixture.yaml",
     "web/package.json",
   ]) {
@@ -426,11 +443,7 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
 });
 
 test("저장소 lint 와 포맷 설정은 web 의 규칙 표본 테스트와 quality 를 돌린다", () => {
-  for (const file of [
-    "oxlint.config.ts",
-    "oxlint-suppressions.json",
-    ".oxfmtrc.json",
-  ])
+  for (const file of ["oxlint.config.ts", ".oxfmtrc.json"])
     assert.deepEqual(jobsFor(file), ["web", "quality"], file);
 });
 
@@ -800,6 +813,8 @@ async function simulatePrRequest({
   readyAfterCancel = false,
   // 뒷정리 job 이 runner 를 기다려 보통 취소로는 끝나지 않는다.
   stuckCancel = false,
+  // 취소를 요청하는 사이 실행이 끝나 거절된다. 끝난 상태는 이만큼 기다린 뒤에야 조회된다.
+  finishedBeforeCancel = 0,
   synchronize = false,
   returnedToPrevious = false,
 } = {}) {
@@ -894,8 +909,11 @@ async function simulatePrRequest({
         return { data: { ...run } };
       }
       if (route.endsWith("/force-cancel")) forced += 1;
-      else if (route.endsWith("/cancel")) cancellations.push(input);
-      else {
+      else if (route.endsWith("/cancel")) {
+        cancellations.push(input);
+        if (finishedBeforeCancel > 0)
+          throw Object.assign(new Error("이미 끝난 실행이다"), { status: 409 });
+      } else {
         assert.match(route, /^POST .*\/rerun$/);
         assert.equal(run.status, "completed", "끝나지 않은 실행을 다시 돌렸다");
         if (rerunFailures > 0) {
@@ -925,7 +943,11 @@ async function simulatePrRequest({
     (resume: () => void) => {
       waits += 1;
       // 취소를 요청해야만 끝난다. 요청하지 않고 기다리면 한도까지 가서 실패한다.
-      if (cancellations.length > 0 && (!stuckCancel || forced > 0)) {
+      if (
+        cancellations.length > 0 &&
+        waits >= finishedBeforeCancel &&
+        (!stuckCancel || forced > 0)
+      ) {
         run.status = "completed";
         run.conclusion = "cancelled";
         if (rerunByOther) run.run_attempt = 2;
@@ -946,6 +968,16 @@ test("라벨을 붙이면 끝나기를 기다리지 않고 같은 커밋의 CI �
     failures: [],
     forced: 0,
   });
+});
+
+test("취소하는 사이 끝난 실행이 조회에 잠시 진행 중으로 나와도 실패하지 않고 끝난 것을 확인해 다시 돌린다", async () => {
+  const finished = await simulatePrRequest({ finishedBeforeCancel: 3 });
+  assert.deepEqual([finished.reruns, finished.failures], [[target], []]);
+  // 끝내 끝나지 않으면 거절된 까닭을 그대로 알린다.
+  await assert.rejects(
+    simulatePrRequest({ finishedBeforeCancel: 1000 }),
+    /이미 끝난 실행이다/,
+  );
 });
 
 test("취소한 실행의 뒷정리가 runner 를 오래 기다리면 한 번만 강제로 취소하고 다시 돌린다", async () => {

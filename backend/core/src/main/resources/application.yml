@@ -236,6 +236,10 @@ assistant:
     step-input-max-chars: 20000
     # 비서가 맡기기 전에 계획 카드를 보일 수 있다. 웹이 계획 카드를 그리는 PR 에서 켰다(plan-preview design DECISION8)
     plan-preview: true
+    # 하위 작업 하나가 실패하거나 목표를 이루지 못했을 때 까닭을 받아 다시 하는 횟수의 상한. 0 이면 다시 하지 않는다(multi-task-card design 「실패한 하위 작업 다시 하기」)
+    subtask-max-retries: 1
+    # 실패한 줄이 있는 일의 결과를 받은 비서가 새 일로 다시 맡길 수 있는 횟수의 상한. 0 이면 다시 맡기지 못한다
+    max-redelegations: 1
     # 맡은 에이전트의 보고(agent_report)에 두는 글 길이 상한. 넘는 글은 자르고, 칸 수를 넘으면 거절한다(multi-task-card design 「맡은 에이전트의 결과 보고」)
     report:
       summary-max-chars: 200
@@ -588,3 +592,5 @@ hermes:
 logging:
   level:
     com.bifos.assistant: INFO
+    # 로그인 사이트의 SVG 아이콘을 그리는 라이브러리다. 깨진 그림의 내용과 스택을 로그에 남기지 않는다. 실패는 표시 확인 로그가 적는다
+    com.github.weisj.jsvg: "OFF"

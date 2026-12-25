@@ -135,7 +135,7 @@ public class StartedWorkCards implements StartedWorkStates {
     private static boolean open(TaskCardView card) {
         return switch (card.state()) {
             case NEEDS_ACTION, RUNNING -> true;
-            case PLAN -> card.plan().state() == WorkPlanView.State.PLANNED || card.plan().state() == WorkPlanView.State.STARTING;
+            case PLAN -> card.plan().state() == WorkPlanView.State.PLANNED;
             case SUCCEEDED, FAILED, STOPPED, TIMED_OUT, DEFERRED -> false;
         };
     }

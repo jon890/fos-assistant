@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
@@ -59,6 +60,9 @@ public final class ChatDtos {
      * @param reply 답장으로 집은 것(스펙 chat-reference). 흐르는 보내기만 받는다. 답장이 아니면 null
      * @param planWorkId 계획 카드의 「고칠게요」 로 보낸 글이면 그 계획의 일 번호. 아니면 null
      * @param card 카드 단추가 만든 이어 가기 글이면 참. 흐르는 보내기만 받는다. 화면이 저장한 말풍선을 그리지 않는 데만 쓴다
+     * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참. 흐르는 보내기만 받는다. 사용자가 직접 쓴 글로 세지 않는 데만 쓰고 권한을 늘리지 않는다
+     * @param originExecutionId 카드 글이면 그 카드의 실행 번호. 이어 간 답이 어느 부탁의 일인지와 바깥 서비스에 쓸 수 있는지 정하는 데 쓰고, 읽는 쪽이
+     * 요청자의 이 대화 실행인지 본다. 카드 글에 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
      */
     public record SendMessageRequest(
         UUID conversationId,
@@ -69,7 +73,9 @@ public final class ChatDtos {
         @Valid ReplyRequest reply,
         @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
         Long planWorkId,
-        Boolean card) {
+        Boolean card,
+        Boolean button,
+        Long originExecutionId) {
 
         public SendMessageRequest {
             attachmentIds = attachmentIds == null ? List.of() : attachmentIds;
@@ -81,14 +87,20 @@ public final class ChatDtos {
         }
 
 
+        /** 두 표시로 정한, 이 글을 만든 쪽이다. */
+        public TextSource source() {
+            return TextSource.of(card, button);
+        }
+
+
         public SendMessageRequest(UUID conversationId, String text, String agentCode, List<Long> attachmentIds) {
-            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null, null);
         }
 
 
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null, null);
         }
 
 
@@ -237,6 +249,10 @@ public final class ChatDtos {
      * @param steer 입력창에 쓴 글이다. 참이면 도는 실행에 끼워 넣어 본다(ADR-20261116 / run-steer). 카드 답은 싣지 않는다
      * @param replyMessageId 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호(open-ask-cards 설계). 아니면 null
      * @param planWorkId 계획 카드의 「고칠게요」 로 보낸 글이면 그 계획의 일 번호. 아니면 null
+     * @param card 카드 단추가 만든 이어 가기 글이면 참
+     * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참
+     * @param originExecutionId 카드 글이면 그 카드의 실행 번호. 이어 간 답이 어느 부탁의 일인지와 바깥 서비스에 쓸 수 있는지 정하는 데 쓰고, 읽는 쪽이
+     * 요청자의 이 대화 실행인지 본다. 카드 글에 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
      */
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
@@ -244,20 +260,28 @@ public final class ChatDtos {
         Long replyMessageId,
         @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
         Long planWorkId,
-        Boolean card) {
+        Boolean card,
+        Boolean button,
+        Long originExecutionId) {
 
         public PendingMessageRequest(String text) {
-            this(text, null, null, null, null, null);
+            this(text, null, null, null, null, null, null, null);
         }
 
 
         public PendingMessageRequest(String text, Boolean steer) {
-            this(text, steer, null, null, null, null);
+            this(text, steer, null, null, null, null, null, null);
         }
 
 
         public PlanEdit planEdit() {
             return new PlanEdit(planWorkId, planChoices);
+        }
+
+
+        /** 두 표시로 정한, 이 글을 만든 쪽이다. */
+        public TextSource source() {
+            return TextSource.of(card, button);
         }
     }
 

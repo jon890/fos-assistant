@@ -14,7 +14,8 @@ import { screenParts } from "./screen-parts.ts";
 // 사이트는 흔히 원래 체크 상자를 숨기고 그 label 을 그린다. 숨은 체크 상자라도 보이는 label 이 있으면 요소로 넣고, 맨 위 요소 확인과 좌표는 그 label 로 한다.
 // 보이는지, 요소 번호(e<N>)를 세는 차례, 이름표와 이웃 글은 비서의 읽기와 같은 함수(screen-parts.ts)를 parts 로 받아 쓴다.
 export const loginScreen = (command, parts) => {
-  const visible = (el) => parts.visible(el) && !el.disabled;
+  const { dom } = parts;
+  const visible = (el) => parts.visible(el) && !dom.get(el, "disabled");
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   return page(command || { op: "digest" });
 
@@ -49,8 +50,8 @@ export const loginScreen = (command, parts) => {
           .map(({ el }) => el);
     if (!anchors.length) return [];
     let common = anchors[0];
-    while (common && !anchors.every((el) => common.contains(el)))
-      common = common.parentElement;
+    while (common && !anchors.every((el) => dom.contains(common, el)))
+      common = dom.parent(common);
     const boundary =
       "dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [popover]";
     let scope = common;
@@ -58,17 +59,17 @@ export const loginScreen = (command, parts) => {
     for (
       let node = common;
       node && node !== document.body;
-      node = node.parentElement
+      node = dom.parent(node)
     ) {
       const style = getComputedStyle(node);
-      if (node.matches(boundary) || style.position === "fixed") {
+      if (dom.matches(node, boundary) || style.position === "fixed") {
         scope = node;
         break;
       }
       // 쪽 전체를 감싼 양식 안에도 별도 팝업이 뜬다. 명시적인 창이 없으면 형제 칸까지 담는 레이어를 우선한다.
       if (!layer && (style.position === "absolute" || style.zIndex !== "auto"))
         layer = node;
-      if (node.tagName === "FORM") {
+      if (dom.tag(node) === "FORM") {
         scope = layer || node;
         break;
       }
@@ -76,15 +77,24 @@ export const loginScreen = (command, parts) => {
     }
     return visibleAll
       .filter(([, el]) => {
-        if (!el.matches("input, textarea, select")) return false;
-        if (scope?.tagName === "FORM" && el.form === scope) return true;
-        if (!scope?.contains(el)) return false;
+        if (
+          !dom.matches(
+            el,
+            "input, textarea, select, [role=checkbox], [role=switch]",
+          )
+        )
+          return false;
+        if (!scope) return false;
+        if (dom.tag(scope) === "FORM" && el.form === scope) return true;
+        if (!dom.contains(scope, el)) return false;
         // 단추가 양식 밖에 있어도 인증 창 안의 양식은 검사한다. 창 밖의 별도 양식에 연결된 칸은 제외한다.
         return (
           !el.form ||
-          scope.contains(el.form) ||
+          dom.contains(scope, el.form) ||
           anchors.some(
-            (target) => target.form === el.form || el.form.contains(target),
+            (target) =>
+              dom.get(target, "form") === el.form ||
+              dom.contains(el.form, target),
           )
         );
       })
@@ -99,7 +109,7 @@ export const loginScreen = (command, parts) => {
       el &&
       (!order.identity || identity(el) === order.identity) &&
       performance.timeOrigin === order.origin &&
-      el.tagName.toLowerCase() === order.tag &&
+      dom.tag(el).toLowerCase() === order.tag &&
       labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
       Object.keys(own).every(
         (key) => order[key] === undefined || own[key] === order[key],
@@ -107,13 +117,13 @@ export const loginScreen = (command, parts) => {
       shown(el);
     if (!same) return { top: window === window.top, ok: false };
     if (order.op === "markKeep") {
-      el.setAttribute("data-fos-keep", "");
+      dom.get(el, "setAttribute").call(el, "data-fos-keep", "");
       return { top: window === window.top, ok: true };
     }
     const checked =
       el instanceof HTMLInputElement
         ? el.checked
-        : el.getAttribute("aria-checked") === "true";
+        : dom.attr(el, "aria-checked") === "true";
     // 동의 낱말 확인의 재료다. 그 요소의 이름표, 안 글(단추 모양 input 은 화면에 보이는 value 와 alt), 연결된 label 과 감싼 label 의 글이고,
     // 유지 질문 단추(dialog)면 가장 가까운 대화 상자 안의 보이는 글 전체다. 칸에 넣은 값은 읽지 않는다
     const buttonInput =
@@ -124,24 +134,27 @@ export const loginScreen = (command, parts) => {
         ? buttonInput
           ? `${el.value || ""} ${el.alt || ""}`
           : ""
-        : el.innerText || el.textContent || "";
-    const parts = [el.getAttribute("aria-label") || "", shownText];
-    for (const id of (el.getAttribute("aria-labelledby") || "")
+        : dom.text(el) || dom.content(el) || "";
+    const parts = [dom.attr(el, "aria-label") || "", shownText];
+    for (const id of (dom.attr(el, "aria-labelledby") || "")
       .split(/\s+/)
       .filter(Boolean)) {
       const named = document.getElementById(id);
-      if (named) parts.push(named.innerText || named.textContent || "");
+      if (named) parts.push(dom.text(named) || dom.content(named) || "");
     }
-    const byId = el.id
-      ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+    const id = dom.id(el);
+    const byId = id
+      ? document.querySelector(`label[for="${CSS.escape(id)}"]`)
       : null;
     if (byId) parts.push(byId.innerText || byId.textContent || "");
-    if (el.closest("label")) parts.push(el.closest("label").innerText || "");
+    const wrap = dom.closest(el, "label");
+    if (wrap) parts.push(wrap.innerText || "");
     if (order.dialog) {
-      const box = el.closest(
+      const box = dom.closest(
+        el,
         "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]",
       );
-      if (box) parts.push(box.innerText || "");
+      if (box) parts.push(dom.text(box) || "");
     }
     const consent = clean(parts.join(" ")).slice(0, 4000);
     if (checked)
@@ -149,21 +162,21 @@ export const loginScreen = (command, parts) => {
     // 숨은 체크 상자는 그 label 을 누른다
     const target = visible(el) ? el : labelBox(el);
     if (!target) return { top: window === window.top, ok: false };
-    target.scrollIntoView({ block: "center", behavior: "instant" });
+    dom.scroll(target, { block: "center", behavior: "instant" });
     // 여러 줄로 감긴 label 은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄 상자의 가운데를 누른다
-    const rects = Array.from(target.getClientRects()).filter(
+    const rects = Array.from(dom.rects(target)).filter(
       (rect) => rect.width > 0 && rect.height > 0,
     );
-    const box = rects.length ? rects[0] : target.getBoundingClientRect();
+    const box = rects.length ? rects[0] : dom.box(target);
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
     const top = document.elementFromPoint(x, y);
     const hit =
       Boolean(top) &&
       (top === target ||
-        target.contains(top) ||
+        dom.contains(target, top) ||
         top === el ||
-        el.contains(top));
+        dom.contains(el, top));
     return {
       top: window === window.top,
       ok: hit,
@@ -183,7 +196,7 @@ export const loginScreen = (command, parts) => {
     const pics = Array.from(document.querySelectorAll("img, canvas"));
     const picture = (el) => el.tagName === "IMG" || el.tagName === "CANVAS";
     const pictureFits = (el) => {
-      const box = el.getBoundingClientRect();
+      const box = dom.box(el);
       return (
         box.width >= 60 &&
         box.height >= 20 &&
@@ -205,7 +218,7 @@ export const loginScreen = (command, parts) => {
     };
     // 숨은 체크 상자는 보이는 label 이 있을 때만 요소로 본다. 쓸 수 없는 체크 상자는 넣지 않는다
     const shown = (el) =>
-      !el.closest("[aria-hidden=true]") &&
+      !dom.closest(el, "[aria-hidden=true]") &&
       (el.tagName !== "INPUT" || el.type !== "hidden") &&
       (visible(el) ||
         (checkboxInput(el) && !el.disabled && Boolean(labelBox(el))));
@@ -226,7 +239,7 @@ export const loginScreen = (command, parts) => {
       }
     };
     const labelOf = (el) => {
-      const image = el.querySelector && el.querySelector("img");
+      const image = dom.one(el, "img");
       const typed =
         el.tagName === "INPUT" && ["submit", "button"].includes(el.type)
           ? el.value
@@ -235,16 +248,16 @@ export const loginScreen = (command, parts) => {
         ? typed
         : picture(el)
           ? ""
-          : el.innerText;
+          : dom.text(el);
       return clean(
-        el.getAttribute("aria-label") ||
+        dom.attr(el, "aria-label") ||
           parts.labelText(el) ||
-          el.getAttribute("placeholder") ||
+          dom.attr(el, "placeholder") ||
           clean(text) ||
           parts.caption(el) ||
-          el.getAttribute("title") ||
-          el.getAttribute("alt") ||
-          (el.tagName === "IMG" && fileName(el.getAttribute("src"))) ||
+          dom.attr(el, "title") ||
+          dom.attr(el, "alt") ||
+          (el.tagName === "IMG" && fileName(dom.attr(el, "src"))) ||
           (image &&
             (image.getAttribute("alt") ||
               fileName(image.getAttribute("src")))) ||
@@ -256,12 +269,12 @@ export const loginScreen = (command, parts) => {
     // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
     const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
     const attrs = (el) => ({
-      type: (el.getAttribute("type") || "").toLowerCase(),
-      name: (el.getAttribute("name") || "").slice(0, 40),
-      id: (el.id || "").slice(0, 40),
+      type: (dom.attr(el, "type") || "").toLowerCase(),
+      name: (dom.attr(el, "name") || "").slice(0, 40),
+      id: (dom.id(el) || "").slice(0, 40),
       autocomplete: (
         autocompletes.get(el) ??
-        (el.getAttribute("autocomplete") || "")
+        (dom.attr(el, "autocomplete") || "")
       ).slice(0, 40),
     });
     // 링크가 가는 호스트다. 갈 곳 없이 스크립트로만 움직이는 링크(#none)는 비워 단추처럼 쓰는 것을 알 수 있게 한다
@@ -355,21 +368,21 @@ export const loginScreen = (command, parts) => {
         el &&
         (!order.identity || identity(el) === order.identity) &&
         performance.timeOrigin === order.origin &&
-        el.tagName.toLowerCase() === order.tag &&
+        dom.tag(el).toLowerCase() === order.tag &&
         labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
         Object.keys(own).every(
           (key) => order[key] === undefined || own[key] === order[key],
         ) &&
         shown(el);
       if (!same) return { top: window === window.top, ok: false };
-      el.scrollIntoView({ block: "center", behavior: "instant" });
+      dom.scroll(el, { block: "center", behavior: "instant" });
       if (order.op === "focused") {
-        const box = el.getBoundingClientRect();
+        const box = dom.box(el);
         return {
           ok:
             document.hasFocus() &&
             document.activeElement === el &&
-            !el.matches(":disabled,input[readonly]") &&
+            !dom.matches(el, ":disabled,input[readonly]") &&
             document.elementFromPoint(
               box.left + box.width / 2,
               box.top + box.height / 2,
@@ -378,7 +391,7 @@ export const loginScreen = (command, parts) => {
       }
       if (order.op === "box") {
         if (!pictureFits(el)) return { ok: false };
-        const box = el.getBoundingClientRect();
+        const box = dom.box(el);
         return {
           top: window === window.top,
           ok: picture(el),
@@ -391,7 +404,7 @@ export const loginScreen = (command, parts) => {
         };
       }
       if (order.op === "choose" || order.op === "focus" || order.op === "box") {
-        const rect = el.getBoundingClientRect();
+        const rect = dom.box(el);
         if (
           document.elementFromPoint(
             rect.left + rect.width / 2,
@@ -439,47 +452,52 @@ export const loginScreen = (command, parts) => {
           why:
             active === el
               ? ""
-              : `active_${active ? active.tagName.toLowerCase() : "none"}`,
+              : `active_${active ? dom.tag(active).toLowerCase() : "none"}`,
         };
       }
-      const box = el.getBoundingClientRect();
+      const box = dom.box(el);
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
       const top = document.elementFromPoint(x, y);
       return {
         top: window === window.top,
-        ok: Boolean(top) && (top === el || el.contains(top)),
+        ok: Boolean(top) && (top === el || dom.contains(el, top)),
         x,
         y,
       };
     }
     const elements = [];
-    const entry = (n, el) => ({
-      n,
-      ...(order.pin
-        ? {
-            identity: identity(el),
-            formIdentity: el.form ? identity(el.form) : null,
-            readOnly: !!el.readOnly,
-          }
-        : {}),
-      tag: el.tagName.toLowerCase(),
-      ...attrs(el),
-      role: el.getAttribute("role") || "",
-      label: labelOf(el),
-      form: el.form ? forms.indexOf(el.form) : -1,
-      href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
-      disabled:
-        Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
-      // 숨은 체크 상자는 누르기가 그 label 을 누른다
-      pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
-    });
+    const entry = (n, el) => {
+      const form = dom.get(el, "form");
+      return {
+        n,
+        ...(order.pin
+          ? {
+              identity: identity(el),
+              formIdentity: form ? identity(form) : null,
+              readOnly: !!dom.get(el, "readOnly"),
+            }
+          : {}),
+        tag: dom.tag(el).toLowerCase(),
+        ...attrs(el),
+        role: dom.attr(el, "role") || "",
+        label: labelOf(el),
+        form: form ? forms.indexOf(form) : -1,
+        href: el.tagName === "A" ? host(dom.attr(el, "href")) : "",
+        disabled:
+          Boolean(dom.get(el, "disabled")) ||
+          dom.attr(el, "aria-disabled") === "true",
+        // 숨은 체크 상자는 누르기가 그 label 을 누른다
+        pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
+      };
+    };
     // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
     // 링크가 많은 화면 끝에 붙은 로그인 창도 판단에 보이게 하려는 것이다. 번호는 문서 차례 그대로다
     const visibleAll = Array.from(all.entries()).filter(([, el]) => shown(el));
     const floating = (el) => {
       if (
-        el.closest(
+        dom.closest(
+          el,
           "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]",
         )
       )
@@ -487,7 +505,7 @@ export const loginScreen = (command, parts) => {
       for (
         let node = el;
         node && node !== document.body;
-        node = node.parentElement
+        node = dom.parent(node)
       ) {
         const position = getComputedStyle(node).position;
         if (position === "fixed" || position === "sticky") return true;
@@ -497,9 +515,9 @@ export const loginScreen = (command, parts) => {
     // 체크 상자와 스위치는 입력 칸과 같은 차례다. 링크가 많은 로그인 화면에서 유지 선택이 링크보다 먼저 빠지지 않게 하려는 것이다
     const kind = (el) =>
       ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) ||
-      ["checkbox", "switch"].includes(el.getAttribute("role"))
+      ["checkbox", "switch"].includes(dom.attr(el, "role"))
         ? 0
-        : el.tagName === "BUTTON" || el.getAttribute("role") === "button"
+        : el.tagName === "BUTTON" || dom.attr(el, "role") === "button"
           ? 1
           : el.tagName === "A"
             ? 2
@@ -511,7 +529,8 @@ export const loginScreen = (command, parts) => {
     const targets = refs.map(({ el }) => el);
     const targeted = (el) =>
       targets.some(
-        (target) => target === el || target.contains(el) || el.contains(target),
+        (target) =>
+          target === el || dom.contains(target, el) || dom.contains(el, target),
       );
     let chosen = visibleAll;
     if (visibleAll.length > 200) {
@@ -550,19 +569,19 @@ export const loginScreen = (command, parts) => {
           "TEMPLATE",
           "TEXTAREA",
           "OPTION",
-        ].includes(el.tagName) ||
-        el.isContentEditable
+        ].includes(dom.tag(el)) ||
+        dom.get(el, "isContentEditable")
       )
         return "";
       if (
-        !Array.from(el.childNodes).some(
+        !Array.from(dom.get(el, "childNodes")).some(
           (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
         )
       )
         return "";
-      if (!visible(el) || el.closest("[aria-hidden=true]")) return "";
+      if (!visible(el) || dom.closest(el, "[aria-hidden=true]")) return "";
       return clean(
-        Array.from(el.childNodes)
+        Array.from(dom.get(el, "childNodes"))
           .filter((node) => node.nodeType === Node.TEXT_NODE)
           .map((node) => node.textContent)
           .join(" "),
@@ -579,12 +598,12 @@ export const loginScreen = (command, parts) => {
     for (const box of document.body
       ? document.body.querySelectorAll(DIALOGS)
       : []) {
-      for (const el of [box, ...box.querySelectorAll("*")]) {
+      for (const el of [box, ...dom.all(box, "*")]) {
         if (texts.length >= 30) break;
         if (taken.has(el)) continue;
         taken.add(el);
         const text = textOf(el);
-        const holder = el.closest(ELEMENTS);
+        const holder = dom.closest(el, ELEMENTS);
         if (text)
           texts.push({
             n: texts.length,
@@ -599,7 +618,7 @@ export const loginScreen = (command, parts) => {
       if (texts.length >= limit) break;
       if (taken.has(el)) continue;
       const text = textOf(el);
-      const holder = el.closest(ELEMENTS);
+      const holder = dom.closest(el, ELEMENTS);
       if (text)
         texts.push({
           n: texts.length,

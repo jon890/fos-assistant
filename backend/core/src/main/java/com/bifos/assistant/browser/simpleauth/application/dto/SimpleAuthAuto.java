@@ -7,5 +7,7 @@ public enum SimpleAuthAuto {
     /** 요청했고 휴대폰 승인을 기다린다. */
     REQUESTED,
     /** 응답을 잃어 요청이 갔는지 모른다. 화면을 다시 읽으며 기다린다. */
-    UNSURE
+    UNSURE,
+    /** 사이트가 까닭을 알리며 요청을 받지 않았다. 비서가 고쳐 다시 청한다. */
+    REFUSED
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
@@ -109,7 +110,7 @@ public class ConnectorBindingInstalls {
         if (!attempt.sealed() || attempt.transport() == null) {
             return null;
         }
-        if (!ConnectorManifest.TRANSPORT_REMOTE.equals(attempt.transport())) {
+        if (attempt.transport() != ConnectorTransport.REMOTE) {
             return new BindValues(valuesUrl().orElseThrow(() -> new IllegalStateException("values url is not configured")), null);
         }
         if (attempt.relayed()) {
@@ -212,8 +213,8 @@ public class ConnectorBindingInstalls {
             boolean failing = attempt.automatic() || attempt.resumedFailure();
             if (failing && FAILED.contains(result.outcome()) && attempt.cycleStep() != CycleStep.ON) {
                 binding.markApplyFailed(now);
-            } else if (attempt.automatic() && result.installed() != null && binding.applyFailedAt() != null
-                && !FAILED.contains(result.outcome())) {
+            } else if (attempt.automatic() && result.installed() != null
+                && (attempt.resumedFailure() || binding.applyFailedAt() != null) && !FAILED.contains(result.outcome())) {
                 // 앞선 자동 시도의 실패 표시가 남으면 재시작 감지와 껐다 켜기가 이 바인딩을 집지 않아, 설치는 됐는데 반영되지 않는다.
                 binding.resumeAfterFailure(now);
             }
@@ -306,7 +307,7 @@ public class ConnectorBindingInstalls {
                 : (int)probe.tools().stream().filter(name -> !attempt.declaredTools().contains(name)).count();
             if (!probe.ok()) {
                 outcome = ResyncOutcome.PROBE_FAILED;
-                log.warn("connector {} failed at {}: probe_failed reason={}", attempt.connectorId(), STEP_PROBE, probe.failure());
+                log.warn("connector {} failed at {}: probe_failed reason={}", attempt.connectorId(), STEP_PROBE, probe.failure().word());
             } else if (probe.tools().isEmpty()) {
                 outcome = ResyncOutcome.NO_TOOLS;
                 log.warn("connector {} failed at {}: no_tools", attempt.connectorId(), STEP_PROBE);

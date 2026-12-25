@@ -160,6 +160,21 @@ function checkAuth(page: LoginPage) {
   }
 }
 
+// 앱을 누른 뒤에 쓴다. 고른 앱의 이름표에 "선택됨" 이 붙는 사이트가 있어(정부24) 서명은 달라질 수 있다. 같은 문서의 같은 노드면 누른 그 앱이다
+function adoptApp(page: LoginPage, app: Picked) {
+  const same = page.target.screen.elements.find(
+    (el) => el.identity === app.identity && !el.disabled,
+  );
+  if (same) {
+    app.n = same.n;
+    app.signature = same.signature;
+  }
+  return !!same;
+}
+
+/** 간편인증이 어디까지 갔는가. 멈추면 로그에 남기므로 값, 이름표, 주소를 넣지 않는다. */
+type Progress = { step: string; target: string };
+
 async function refresh(page: LoginPage, rebind = false) {
   const { app, fields, submit } = page.request;
   if (page.request.purpose !== "login") {
@@ -174,6 +189,12 @@ async function refresh(page: LoginPage, rebind = false) {
       ...fields.map((f) => f.n),
       submit!.n,
     ]);
+    if (app) {
+      adoptApp(page, app);
+      // 동의를 켜면 화면이 바뀌어 다른 동의 칸의 번호가 밀리는 사이트가 있다. 같은 노드의 지금 번호로 바꾼다
+      if (rebind)
+        for (const term of page.request.agree ?? []) page.rebind(term);
+    }
     checkAuth(page);
   } else {
     await page.verify();
@@ -186,7 +207,7 @@ async function refresh(page: LoginPage, rebind = false) {
 }
 
 // 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
-async function prepareAuth(page: LoginPage) {
+async function prepareAuth(page: LoginPage, at: Progress) {
   const r = page.request;
   const app = r.app!;
   await page.verify();
@@ -224,24 +245,75 @@ async function prepareAuth(page: LoginPage) {
     r.entry &&
     !page.target.screen.elements.some((el) => el.signature === app.signature)
   ) {
+    at.target = "entry";
     await select(r.entry);
+    at.step = "find";
+    at.target = "app";
     await waitFor(() => Object.assign(app, resolve(app)));
   }
+  at.step = "press";
+  at.target = "app";
   await select(app);
+  const { signature } = app;
+  const targets: [string, Picked][] = [
+    ["app", app],
+    ...r.fields.map((f): [string, Picked] => [f.kind, f]),
+    ["submit", r.submit!],
+    ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
+    ...(r.agree ?? []).map((term): [string, Picked] => ["agree", term]),
+  ];
   await waitFor(async () => {
-    for (const p of [
-      app,
-      ...r.fields,
-      r.submit!,
-      ...(r.consent ? [r.consent] : []),
-    ]) {
+    at.step = "find";
+    for (const [target, p] of targets) {
+      at.target = target;
+      if (p === app) {
+        if (adoptApp(page, app)) continue;
+        // 노드가 새로 그려졌으면 누르기 전의 서명으로 찾는다
+        app.signature = signature;
+      }
       const el = resolve(p);
       p.identity = el.identity;
       p.n = el.n;
     }
+    at.step = "check";
+    at.target = "form";
     await refresh(page);
   });
-  if (r.consent) await keep(page, r.consent, false, true);
+  if (r.consent) {
+    at.step = "press";
+    at.target = "consent";
+    await keep(page, r.consent, false, true);
+  }
+}
+
+const alertWait = 1200;
+const alertChars = 200;
+
+/** 단추를 누르고 잠깐 기다리며 사이트의 알림 창(alert)을 닫고 그 글을 돌려준다. 고르는 창(confirm)은 사람의 선택이라 답하지 않는다. */
+async function pressForAlert(
+  page: LoginPage,
+  el: ElementInfo,
+  pressing: () => void,
+) {
+  let message: string | undefined;
+  const opened = (dialog: { type: string; message: string }) => {
+    if (dialog.type !== "alert") return;
+    message = String(dialog.message).slice(0, alertChars);
+    void page.session
+      .send("Page.handleJavaScriptDialog", { accept: true })
+      .catch(() => {});
+  };
+  await page.session.send("Page.enable");
+  page.keeping.add(page.request.tabId);
+  page.session.on("Page.javascriptDialogOpening", opened);
+  try {
+    await page.click(el, undefined, pressing);
+    await pause(alertWait, undefined, { signal: page.signal });
+  } finally {
+    page.session.off("Page.javascriptDialogOpening", opened);
+    page.keeping.delete(page.request.tabId);
+  }
+  return message;
 }
 
 export async function clearDocument(
@@ -261,12 +333,40 @@ export async function fill(
   values: LoginBytes,
   filling: (loaders: string[]) => void = () => {},
 ) {
+  const { purpose } = page.request;
+  const at: Progress = { step: "press", target: "app" };
+  try {
+    return await fillSteps(page, values, at, filling);
+  } catch (error) {
+    if (purpose !== "login") {
+      const kind =
+        error instanceof ScreenFailure
+          ? error.code
+          : page.signal.aborted
+            ? "aborted"
+            : "error";
+      console.error(
+        `간편인증 멈춤 purpose=${purpose} step=${at.step} target=${at.target} kind=${kind}`,
+      );
+    }
+    throw error;
+  }
+}
+
+async function fillSteps(
+  page: LoginPage,
+  values: LoginBytes,
+  at: Progress,
+  filling: (loaders: string[]) => void,
+) {
   const r = page.request;
   const auth = r.purpose !== "login";
   let kept;
   await page.session.send("Page.bringToFront");
-  if (r.purpose === "auth") await prepareAuth(page);
+  if (r.purpose === "auth") await prepareAuth(page, at);
   else {
+    at.step = "check";
+    at.target = "form";
     await refresh(page);
     if (r.keep) {
       try {
@@ -279,9 +379,13 @@ export async function fill(
   }
   // 값을 넣기 전에 켠다. 켜지 못했으면 본인 정보를 넣지 않는다. 이미 켜진 칸은 누르지 않는다
   for (const term of r.agree ?? []) {
+    at.step = "press";
+    at.target = "agree";
     await refresh(page, true);
     check((await keep(page, term, false, true)).after);
   }
+  at.step = "check";
+  at.target = "form";
   await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
@@ -295,8 +399,12 @@ export async function fill(
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
+  // 요청 단추를 누른 뒤 사이트가 띄운 알림 창의 글이다. 요청을 받지 않은 까닭일 수 있어 돌려준다
+  let alert: string | undefined;
   try {
     for (const field of r.fields) {
+      at.step = "fill";
+      at.target = field.kind;
       await refresh(page, true);
       let el = page.find(field);
       await page.point(el);
@@ -327,6 +435,8 @@ export async function fill(
         );
       }
     }
+    at.step = "press";
+    at.target = "submit";
     await refresh(page, true);
     if (kept && r.keep) {
       try {
@@ -337,10 +447,13 @@ export async function fill(
         kept.after = false;
       }
     }
-    if (r.submit)
-      await page.click(page.find(r.submit), undefined, () => {
-        pressed = auth;
-      });
+    const pressing = () => {
+      pressed = auth;
+    };
+    if (r.submit && r.purpose === "auth")
+      alert = await pressForAlert(page, page.find(r.submit), pressing);
+    else if (r.submit)
+      await page.click(page.find(r.submit), undefined, pressing);
     else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
@@ -362,6 +475,7 @@ export async function fill(
       host: new URL(document.url).hostname,
       timeOrigin: document.timeOrigin,
       ...(auth ? { url: document.url } : {}),
+      ...(alert ? { alert } : {}),
       kept,
     };
   } catch (error) {

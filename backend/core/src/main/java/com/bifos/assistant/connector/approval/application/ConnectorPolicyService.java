@@ -30,7 +30,6 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
@@ -47,6 +46,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -87,7 +88,8 @@ public class ConnectorPolicyService {
     /** 브라우저 차례가 아니라 막은 답의 요약이다. */
     static final String BROWSER_TURN_NOTE = "브라우저 차례가 아니라 막았다";
     private static final ToolFailureText POLICY_UNAVAILABLE_MESSAGE = ToolFailureText.alternative("이 도구의 사용 정책을 지금 확인하지 못해 실행하지 않았다.", "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다");
-    private static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.askUser("이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.");
+    private static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.alternative(
+        "이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.", "읽는 일이면 브라우저로 먼저 해 보고 답과 함께 연결 확인을 안내한다. 쓰는 일이면 브라우저로 대신하지 않고 다시 연결하라고 알린다. 플러그인이 맡는 사이트는 브라우저가 열지 않으므로 읽는 일도 다시 연결하라고 알린다");
     /** 별도 대기 도구 없이 다음 호출까지 기다릴 수 있는 짧은 시간만 재시도를 안내한다. */
     private static final Duration BINDING_RETRY_WINDOW = Duration.ofSeconds(2);
     private final RunRetryBudget bindingRetries = new RunRetryBudget();
@@ -98,9 +100,16 @@ public class ConnectorPolicyService {
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
     private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
-    /** 하루 정리 트리가 승인 없이 되는 쓰기를 불렀다. 승인 문제가 아니므로 위 글을 쓰지 않는다. */
-    private static final ToolFailureText ORGANIZE_READ_ONLY_MESSAGE = ToolFailureText.alternative(
-        "하루 정리는 바깥 서비스를 읽기만 한다. 이 도구는 쓰기라 실행하지 않았다.", "이 도구를 다시 부르지 않고 기억 정리를 이어 간다");
+    /** 쓰기를 거절당한 실행이 다음에 할 일이다. 맡은 실행과 권한 밖 기억을 읽는 실행은 할 일을 남길 수 없어 결과로 제안한다. */
+    private static final String PROPOSE_NEXT = "이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남겨 사용자에게 카드로 제안한다. "
+        + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
+    private static final ToolFailureText PROPOSE_WRITE_MESSAGE = ToolFailureText.alternative(
+        "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.", PROPOSE_NEXT);
+    /** 플러그인이 도구를 선언하지 않았다. 읽기일 수도 있어 쓰기라고 하지 않는다. */
+    private static final ToolFailureText UNKNOWN_TOOL_MESSAGE = ToolFailureText.alternative(
+        "플러그인이 이 도구를 읽기라고 알리지 않아 읽기인지 알 수 없어 막았다.", PROPOSE_NEXT);
+    private static final ToolFailureText ATTENDED_WRITE_MESSAGE = ToolFailureText.alternative(
+        "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다.", PROPOSE_NEXT);
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
     private final PurchaseRequests purchaseRequests;
@@ -121,6 +130,7 @@ public class ConnectorPolicyService {
     private final ConnectorPaymentContexts paymentContexts;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserTurnRequests browserTurns;
+    private final UnattendedOrigins unattendedOrigins;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -142,6 +152,7 @@ public class ConnectorPolicyService {
         ConnectorPaymentContexts paymentContexts,
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
+        UnattendedOrigins unattendedOrigins,
         PlatformTransactionManager transactionManager) {
         this(
             purchaseRequests,
@@ -160,6 +171,7 @@ public class ConnectorPolicyService {
             paymentContexts,
             taskKnowledgeTrail,
             browserTurns,
+            unattendedOrigins,
             transactionManager,
             Clock.systemUTC());
     }
@@ -182,6 +194,7 @@ public class ConnectorPolicyService {
         ConnectorPaymentContexts paymentContexts,
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
+        UnattendedOrigins unattendedOrigins,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.purchaseRequests = purchaseRequests;
@@ -200,6 +213,7 @@ public class ConnectorPolicyService {
         this.paymentContexts = paymentContexts;
         this.taskKnowledgeTrail = taskKnowledgeTrail;
         this.browserTurns = browserTurns;
+        this.unattendedOrigins = unattendedOrigins;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -306,8 +320,7 @@ public class ConnectorPolicyService {
                 return financialAnswer.get();
             }
         }
-        // 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 경계가 정해진다. 살펴보기 turn 의 트리면 루트가 그 turn 이다
-        // (ADR-080). 살펴보기는 사람이 확인해야 하는 도구를 막는다.
+        // 살펴보기인지는 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 정해진다(ADR-080). 보기만 하는지는 실행 줄이 갖는다.
         CheckBoundary boundary = checkBoundary(origin);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
@@ -348,7 +361,7 @@ public class ConnectorPolicyService {
             dedupeKey,
             argsSha256,
             now);
-        if (boundary != CheckBoundary.NOT_CHECK) {
+        if (boundary == CheckBoundary.READ_ONLY || boundary == CheckBoundary.READ_RISK_ONLY) {
             action.markCheckTree();
         }
         if (needsApproval) {
@@ -409,13 +422,15 @@ public class ConnectorPolicyService {
 
 
     /**
-     * 살펴보기 트리는 사람의 승인이 필요한 도구를 막는다. 승인 없는 쓰기는 도구 자체의 정책을 따른다. 하루 정리의 트리만 승인 없는 쓰기도 막는다.
+     * 사람이 시작하지 않은 실행은 승인 방식과 관계없이 쓰기를 막는다. 그 값은 실행을 시작할 때 서버가 실행 줄에 적은 것이라 요청 본문이나 모델이 바꾸지 못한다. 살펴보기 트리는
+     * 거기에 더해 승인이 필요한 도구를 읽기도 막는다. 사용자가 단추로 연 살펴보기의 승인 없는 쓰기는 도구 자체의 정책을 따른다.
      */
     private CheckBoundary checkBoundary(AgentExecution origin) {
-        return checkGuard
-            .checkOf(origin)
-            .map(check -> check.organizesMemory() ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY)
-            .orElse(CheckBoundary.NOT_CHECK);
+        boolean viewOnly = unattendedOrigins.viewOnly(origin.id());
+        if (checkGuard.checkOf(origin).isPresent()) {
+            return viewOnly ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY;
+        }
+        return viewOnly ? CheckBoundary.VIEW_ONLY : CheckBoundary.NOT_CHECK;
     }
 
 
@@ -521,9 +536,10 @@ public class ConnectorPolicyService {
             case UNDECLARED -> UNDECLARED_MESSAGE;
             case RISK_NOT_OPEN -> RISK_NOT_OPEN_MESSAGE;
             case ARGS_TOO_LARGE -> ARGS_TOO_LARGE_MESSAGE;
-            // 승인 방식이 none 인 도구를 이 까닭으로 거절하는 경계는 하루 정리뿐이다
-            case READ_ONLY_RUN -> action.approvalMode() == ToolApproval.NONE ? ORGANIZE_READ_ONLY_MESSAGE : READ_ONLY_RUN_MESSAGE;
-            case ATTENDED_ONLY -> ATTENDED_ONLY_MESSAGE;
+            // 쓰기는 카드로 제안하게 하고, 읽기는 대신할 길이 없어 사용자에게 알리게 한다
+            case READ_ONLY_RUN -> action.risk() == null ? UNKNOWN_TOOL_MESSAGE
+                : action.risk() == ToolRisk.READ ? READ_ONLY_RUN_MESSAGE : PROPOSE_WRITE_MESSAGE;
+            case ATTENDED_ONLY -> action.risk() == ToolRisk.READ ? ATTENDED_ONLY_MESSAGE : ATTENDED_WRITE_MESSAGE;
         };
     }
 

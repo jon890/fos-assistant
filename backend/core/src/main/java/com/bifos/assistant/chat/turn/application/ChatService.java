@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
@@ -19,6 +20,7 @@ import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
@@ -140,30 +142,31 @@ public class ChatService {
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, false, onEvent);
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, onEvent);
     }
 
 
-    /** {@code card} 가 참이면 카드 단추가 만든 이어 가기 글이라 저장하는 질문에 그 표시를 남긴다. 실행 입력은 같다. */
+    /** {@code source} 가 단추면 저장하는 질문에 그 표시와 카드 글이 온 실행을 남긴다. 실행 입력은 같다. */
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, boolean card, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, card, false, onEvent);
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, originExecutionId, false, onEvent);
     }
 
 
     /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
     public void streamEvaluation(
         CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, false, true, onEvent);
+        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, true, onEvent);
     }
 
 
     private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, boolean card, boolean evaluation, Consumer<ChatEvent> onEvent) {
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
         TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
-        TurnIntent intent = card ? fresh.withParts(SentParts.ofCard(text, clock.instant())) : fresh;
+        SentParts pressed = SentParts.of(source, originExecutionId, text, clock.instant());
+        TurnIntent intent = pressed == null ? fresh : fresh.withParts(pressed);
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
@@ -181,10 +184,12 @@ public class ChatService {
      * 대화 잠금은 부르는 쪽에서 잡고, 잠금 전에 본 목록은 여기서 다시 읽는다.
      * 알림 줄과 전달 표시, 자동 turn 수, 전달 묶음과 첫 시도는 한 트랜잭션에 적는다.
      * Hermes 가 실패하면 시도에 남기고 같은 결과로 다시 깨우지 않는다.
+     *
+     * @param onDeferred 사람이 시작한 일의 결과를 먼저 전하느라 일부러 다음 turn 으로 미룬 결과를 받는다. 미룬 것이 없으면 부르지 않는다
      */
     public Optional<ChatTurn> runDelegationResults(
-        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
-        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
+        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent, Consumer<Set<DeliveryItemRef>> onDeferred) {
+        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent, onDeferred);
     }
 
 

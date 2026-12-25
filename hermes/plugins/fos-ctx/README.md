@@ -186,7 +186,15 @@ profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있
 **바인딩 profile 의 플러그인 도구 결과는 `<external-data>` 로 감싼다.**
 fos-ctx 의 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과가 글이면 Control Plane 의 `ExternalData` 와 같은 모양으로 바꾼다.
 안내 문장 한 줄, `<external-data>` 줄, 본문, `</external-data>` 줄이다. 본문 안의 닫는 표시는 대소문자와 안쪽 공백에 상관없이 `<\/external-data>` 로 바꾼다.
-오류 글도 감싼다. 조회 재시도를 소진한 것으로 확인된 오류에는 닫는 표시 뒤에 다음 방법을 한 줄로 덧붙인다. 격리 profile 은 오류 JSON 의 `message` 만 이 안내로 바꾼다. 판정이 막은 호출은 이 hook 에 닿지 않으므로 여기 닿은 오류 글은 플러그인 서버가 낸 것이다.
+오류 글도 감싼다. 조회 재시도를 소진한 것으로 확인된 오류에는 닫는 표시 뒤에 다음 방법을 한 줄로 덧붙인다. 격리 profile 은 오류 JSON 의 `message` 만 이 안내로 바꾼다.
+**플러그인 도구를 틀린 인자로 불렀으면 닫는 표시 뒤에 맞는 인자 이름을 덧붙인다.** 도구가 Hermes 에 등록한 입력 스키마의 이름과 비교한다. 플러그인 서버는 모르는 인자를 버리고 입력 오류 코드만 돌려주고, Hermes 는 내장 도구에만 맞는 이름을 알려 주기 때문이다(`argument_names.py`).
+
+- 스키마에 없는 인자가 있거나 플러그인이 `_INVALID_INPUT` 으로 끝나는 코드로 거절했을 때만 붙인다. 인자를 비워 부른 호출도 거절되면 이름을 받는다.
+- 고쳐서 다시 부르라는 말은 `_INVALID_INPUT` 코드로 거절된 호출에만 붙인다. 다른 결과는 이미 실행됐을 수 있어 이름만 알린다. `strictObject` 스키마라 SDK 가 먼저 거절한 결과에도 이 코드가 없어 이름만 붙는다.
+- 인자의 값은 적지 않는다. fos-ctx 가 넣은 `_fos_` 인자는 이름도 적지 않는다. 이름으로 보기 어려운 긴 글은 개수만 적는다.
+- 스키마가 다른 이름을 받는다고 했거나 도구의 등록을 찾지 못하면 붙이지 않는다. 안내를 만들다 예외가 나도 결과는 감싸서 보낸다.
+
+판정이 막은 호출은 이 hook 을 거치지 않으므로 여기 온 오류 글은 플러그인 서버가 낸 것이다.
 글이 아닌 결과, 다른 도구, 옛 설치 profile 은 바꾸지 않는다. 대응 파일을 읽지 못하거나 예외가 나면 바꾸지 않고, Hermes 의 `<untrusted_tool_result>` 감싸기만 남는다.
 Hermes 가 이 hook 을 언제 부르는지는 [`hermes/docs/contract/tool-hooks.md`](../../docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook) 의 "도구 결과를 바꾸는 hook" 이 갖는다.
 
@@ -319,7 +327,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 `_fos_ctx` 는 도구 이름 `found_links` 로 서명한다. 검색 결과처럼 기준 주소가 없으면 `base` 는 null 이다. `typed` 는 적어 넣은 주소가 있을 때만 붙는다.
 
-1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과에 담지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 "상품 페이지에서 대표 사진 고르기"에 있다.
+1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 1.45.0부터 사진 주소는 https 전체 주소로 준다. 상대 주소는 페이지의 첫 `<base href>`로 풀고, 없으면 최종 페이지 주소로 푼다. 모델이 결과 카드의 `image`에 그대로 쓴다([결과 항목 사진](../../../docs/features/chat/result-photo/spec.md)의 DECISION9). http 사진 주소는 https로 바꾸고, https로 받을 수 없는 주소는 뺀다. 인자로 받은 http 상품 주소도 https로 바꿔 읽는다. 검색 결과가 http 주소를 주기도 한다. 원본 HTML은 도구 결과에 담지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 "상품 페이지에서 대표 사진 고르기"에 있다.
 
 무료 읽기 공급자의 순서와 실패 시 넘기는 조건, 공급자 사용량을 확인하는 방법은 [상품 페이지 읽기](../../../docs/features/chat/agent-found-image/flow.md#상품-페이지-읽기)에 있다.
 

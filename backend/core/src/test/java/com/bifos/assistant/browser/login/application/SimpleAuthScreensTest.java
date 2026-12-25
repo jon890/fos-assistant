@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -36,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
@@ -160,7 +162,7 @@ class SimpleAuthScreensTest {
                 "label", element.label(), "form", element.form(), "name", element.name(), "signature", signature(element),
                 "identity", String.format("00000000-0000-4000-8000-%012d", element.n())));
             if (element.tag().equals("select")) {
-                row.put("options", List.of(CARRIER, "다른통신"));
+                row.put("options", element.label().contains("앞자리") ? List.of("010", "011") : List.of(CARRIER, "다른통신"));
             }
             rows.add(row);
         }
@@ -195,6 +197,9 @@ class SimpleAuthScreensTest {
         Map<?, ?> values = (Map<?, ?>)request.get("values");
         for (Object field : fields) {
             Map<?, ?> picked = (Map<?, ?>)field;
+            if ("phone_prefix".equals(picked.get("kind"))) {
+                continue;
+            }
             String value = new String((char[])values.get(picked.get("kind")));
             (picked.containsKey("options") ? chosen : typed).add(value);
         }
@@ -419,6 +424,108 @@ class SimpleAuthScreensTest {
         assertThat(typed).containsExactly(NAME, PHONE, SECRET_BACK);
         assertThat(chosen).containsExactly(CARRIER);
         assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
+    }
+
+
+    /** 이름, 생년월일, 휴대폰 앞자리 고르는 칸, 나머지 번호 칸이 있는 화면이다. */
+    private static List<LoginScreenDigest.Element> splitPhonePage() {
+        return List.of(button(0, "가짜톡"), input(1, "text", "이름", 0), input(2, "text", "생년월일", 0), select(3, "휴대폰번호 앞자리 선택", 0),
+            input(4, "text", "휴대폰 번호", 0), button(5, "인증 요청"));
+    }
+
+
+    private static SimpleAuthRequest splitPhoneRequest(boolean prefix) {
+        List<SimpleAuthRequest.Field> fields = new ArrayList<>(List.of(new SimpleAuthRequest.Field("e2", "name"), new SimpleAuthRequest.Field("e3", "birth"),
+            new SimpleAuthRequest.Field("e5", "phone")));
+        if (prefix) {
+            fields.add(new SimpleAuthRequest.Field("e4", "phone_prefix"));
+        }
+        return new SimpleAuthRequest(List.of("e1"), fields, "e6", null);
+    }
+
+
+    private static SimpleAuthValues splitPhoneValues(String phone) {
+        return new SimpleAuthValues(new LinkedHashMap<>(Map.of("name", NAME.getBytes(StandardCharsets.UTF_8), "birth", "19000101".getBytes(StandardCharsets.UTF_8),
+            "phone", phone.getBytes(StandardCharsets.UTF_8))));
+    }
+
+
+    @Test
+    @DisplayName("휴대폰 앞자리를 고르는 칸이 있으면 카드는 이름, 생년월일, 휴대폰 번호만 묻고 요청에는 앞자리 칸을 선택지와 함께 넣는다")
+    void splitsPhonePrefix() {
+        elements = splitPhonePage();
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(true));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        assertThat(verdict.plan().fields()).extracting(SimpleAuthPlan.Field::kind).containsExactly("name", "birth", "phone");
+        assertThat(verdict.plan().kinds()).doesNotContain("phone_prefix");
+        SimpleAuthPlan sealed = SimpleAuthPlan.parse(verdict.plan().json()).orElseThrow();
+        assertThat(sealed).isEqualTo(verdict.plan());
+
+        assertThat(screens.request(browser(OWNER), tab(), sealed, "가짜톡", splitPhoneValues("010-0000-1234"))).isPresent();
+
+        Map<String, Object> sent = service.requests(BrowserLoginLink.Action.AUTH).getFirst();
+        assertThat((List<?>)sent.get("fields")).extracting(field -> String.valueOf(((Map<?, ?>)field).get("kind"))).containsExactly("name", "birth", "phone", "phone_prefix");
+        assertThat(((Map<?, ?>)((List<?>)sent.get("fields")).get(3)).get("options")).isEqualTo(List.of("010", "011"));
+        assertThat(((Map<?, ?>)sent.get("values")).keySet()).isEqualTo(Set.of("name", "birth", "phone"));
+        assertThat(typed).as("구분 기호를 뺀 번호 하나를 보낸다").contains(PHONE);
+    }
+
+
+    @Test
+    @DisplayName("휴대폰 앞자리 칸을 빠뜨리면 카드로 받지 않고 그 칸의 이름표를 짧게 알린다")
+    void tellsMissingSelect() {
+        elements = splitPhonePage();
+
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(false));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.MISSING_SELECT);
+        assertThat(verdict.plan()).isNull();
+        assertThat(verdict.reason()).isEqualTo("휴대폰번호 앞자리 선택");
+
+        List<LoginScreenDigest.Element> longLabel = new ArrayList<>(splitPhonePage());
+        longLabel.set(3, select(3, "앞자리\n<b>" + "가".repeat(70), 0));
+        elements = longLabel;
+        assertThat(screens.judge(browser(OWNER), TAB, splitPhoneRequest(false)).reason()).hasSize(40).doesNotContain("\n", "<");
+    }
+
+
+    @Test
+    @DisplayName("빠진 고를 칸이 꺼져 있으면 비서에게 더하라고 하지 않고 사람이 화면에서 하게 넘긴다")
+    void handsOffDisabledSelect() {
+        List<LoginScreenDigest.Element> disabled = new ArrayList<>(splitPhonePage());
+        disabled.set(3, new LoginScreenDigest.Element(3, "select", "", "", "휴대폰번호 앞자리 선택", "", "", "", 0, "", true));
+        elements = disabled;
+
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(false));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(verdict.reason()).isEqualTo("disabled_select");
+    }
+
+
+    @Test
+    @DisplayName("앞자리로 적은 요소가 고를 칸이 아니거나 나머지 번호 칸이 없으면 잘못된 요소로 거절한다")
+    void rejectsPrefixThatDoesNotFit() {
+        elements = splitPhonePage();
+        SimpleAuthRequest noPhone = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e4", "phone_prefix")), "e6", null);
+        SimpleAuthRequest textPrefix = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e5", "phone_prefix")), "e6", null);
+
+        assertThat(screens.judge(browser(OWNER), TAB, noPhone).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        assertThat(screens.judge(browser(OWNER), TAB, textPrefix).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+    }
+
+
+    @Test
+    @DisplayName("휴대폰 번호가 11자리가 아니거나 앞자리가 선택지에 없으면 요청을 보내지 않는다")
+    void doesNotSendPhoneThatCannotBeSplit() {
+        elements = splitPhonePage();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, splitPhoneRequest(true)).plan();
+
+        for (String phone : List.of("0100001234", "01900001234")) {
+            assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", splitPhoneValues(phone))).as(phone).isEmpty();
+        }
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).isEmpty();
     }
 
 
@@ -685,5 +792,33 @@ class SimpleAuthScreensTest {
         assertThat(plan.json()).doesNotContain(SECRET_BACK, NAME, PHONE);
         assertThat(plan.toString()).doesNotContain("가짜톡");
         assertThat(values().toString()).doesNotContain(SECRET_BACK);
+    }
+
+
+    @Test
+    @DisplayName("화면에 동의 칸이 있는데 비서가 고르지 않았으면 카드 대신 칸을 알리고, 고른 필수 동의만 계획과 요청에 담는다")
+    void asksWhichTogglesAreRequired() {
+        elements = new ArrayList<>(simpleAuthPage());
+        elements.add(input(20, "checkbox", "[필수] 개인정보 수집 이용", 0));
+        elements.add(input(21, "checkbox", "[선택] 소식 받기", 0));
+        SimpleAuthRequest first = request();
+
+        SimpleAuthVerdict asked = screens.judge(browser(OWNER), TAB, first);
+        assertThat(asked.kind()).isEqualTo(SimpleAuthVerdict.Kind.MISSING_AGREE);
+        assertThat(asked.toggles()).extracting(SimpleAuthToggle::label).containsExactly("[필수] 개인정보 수집 이용", "[선택] 소식 받기");
+
+        assertThat(judged(first, List.of()).plan().agree()).as("켤 것이 없음").isEmpty();
+        assertThat(judged(first, List.of("c000000000000")).kind()).as("화면에 없는 번호").isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        SimpleAuthPlan plan = judged(first, List.of(asked.toggles().getFirst().id())).plan();
+        assertThat(plan.agree()).extracting(SimpleAuthPlan.Target::label).containsExactly("[필수] 개인정보 수집 이용");
+        assertThat(SimpleAuthPlan.parse(plan.json())).contains(plan);
+
+        assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values())).isPresent();
+        assertThat((List<?>)service.requests(BrowserLoginLink.Action.AUTH).getFirst().get("agree")).hasSize(1);
+    }
+
+
+    private SimpleAuthVerdict judged(SimpleAuthRequest first, List<String> agree) {
+        return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), agree));
     }
 }

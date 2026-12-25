@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,9 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
@@ -41,7 +40,6 @@ public final class LoginJudgmentReader {
     static final int MAX_SECONDS = 1800;
     /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
     static final int MAX_LINE = 120;
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
@@ -90,15 +88,8 @@ public final class LoginJudgmentReader {
         if (answer == null || answer.length() > MAX_ANSWER) {
             return Reading.rejected("length");
         }
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end < start) {
-            return Reading.rejected("json");
-        }
-        JsonNode root;
-        try {
-            root = JSON.readTree(answer.substring(start, end + 1));
-        } catch (JacksonException ex) {
+        JsonNode root = ModelAnswerJson.object(answer).orElse(null);
+        if (root == null) {
             return Reading.rejected("json");
         }
         try {
@@ -123,7 +114,8 @@ public final class LoginJudgmentReader {
             throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
+            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")))
+                .withValueSaving(valueSaving(root.path("value_saving")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
@@ -167,13 +159,13 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, stage));
+            flow(root, buttons, stage), valueSaving(root.path("value_saving")));
     }
 
 
     /**
      * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
-     * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다. 답의 번호가 어긋나 다시 보내기일 수 있어도 비운다({@link #clear}).
+     * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다. 답이 어긋나 다시 보내기나 다른 쓰임의 단추일 수 있어도 비운다({@link #clear}).
      * 간편 로그인 단추로도 고른 번호면 비운다({@link #provider}).
      */
     private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
@@ -181,13 +173,15 @@ public final class LoginJudgmentReader {
         Integer pressed = auto.isInt() && clear(root, auto.asInt()) && !provider(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
-            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
+            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode(),
+            root.path("pageError").isBoolean() && root.path("pageError").asBoolean());
     }
 
 
     /**
-     * {@code n} 이 다시 보내기가 아닌 것이 답에서 분명한가. {@code buttons} 의 줄과 {@code codeRequests} 의 번호가 모두 정수이고, {@code resend} 와 쓰임이
-     * 다시 보내기인 줄은 다른 번호일 때다. 정수가 아닌 꼴의 번호는 그 단추일 수 있어, 문자가 뜻하지 않게 다시 가지 않도록 누르지 않는 쪽으로 본다.
+     * {@code n} 이 이어 가기 말고 다른 쓰임이 아닌 것이 답에서 분명한가. {@code buttons} 의 줄과 {@code codeRequests} 의 번호가 모두 정수이고,
+     * {@code resend} 와 쓰임이 이어 가기가 아닌 줄(탈퇴, 결제, 다시 보내기, 모르는 쓰임)은 다른 번호일 때다. 같은 단추를 이어 가기와 탈퇴로 함께 적은 답은
+     * 어느 쪽이 맞는지 알 수 없어 누르지 않는다. 정수가 아닌 꼴의 번호는 그 단추일 수 있어, 문자가 뜻하지 않게 다시 가지 않도록 누르지 않는 쪽으로 본다.
      */
     private static boolean clear(JsonNode root, int n) {
         JsonNode resend = root.path("resend");
@@ -201,7 +195,7 @@ public final class LoginJudgmentReader {
         }
         for (JsonNode row : root.path("buttons")) {
             JsonNode number = row.isObject() ? row.path("n") : row;
-            if (!number.isInt() || (number.asInt() == n && use(row.path("use")) == ButtonUse.RESEND)) {
+            if (!number.isInt() || (number.asInt() == n && !empty(row.path("use")) && use(row.path("use")) != ButtonUse.CONTINUE)) {
                 return false;
             }
         }
@@ -250,6 +244,19 @@ public final class LoginJudgmentReader {
     /** 정수로 읽은 번호가 {@code n} 이 아닌가. */
     private static boolean otherNumber(JsonNode value, int n) {
         return value.isInt() && value.asInt() != n;
+    }
+
+
+    /** 저장해도 되는지의 답이다. 모양이 틀리거나 모르는 값이면 판단을 버리지 않고 답이 없는 것으로 본다. */
+    private static LoginJudgment.ValueSaving valueSaving(JsonNode value) {
+        if (!value.isString()) {
+            return null;
+        }
+        return switch (value.asString()) {
+            case "allowed" -> LoginJudgment.ValueSaving.ALLOWED;
+            case "never" -> LoginJudgment.ValueSaving.NEVER;
+            default -> null;
+        };
     }
 
 

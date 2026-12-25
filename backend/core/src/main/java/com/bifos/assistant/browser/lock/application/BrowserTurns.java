@@ -77,7 +77,7 @@ public class BrowserTurns {
             granted = Optional.empty();
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
@@ -256,6 +256,12 @@ public class BrowserTurns {
         synchronized (line) {
             line.lastHumanInput = clock.instant();
         }
+    }
+
+
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
+    Optional<Instant> lastHumanInput(Long userId) {
+        return read(userId, Optional.empty(), line -> Optional.ofNullable(line.lastHumanInput));
     }
 
 
@@ -460,7 +466,7 @@ public class BrowserTurns {
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());

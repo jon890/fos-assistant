@@ -5,6 +5,7 @@
  */
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
+import { safeLoginReopen, type LoginReopen } from "./closed-login.ts";
 export type HandoffNeed =
   | "LOGIN"
   | "CAPTCHA"
@@ -76,6 +77,8 @@ export type Handoff = {
   /** 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드면 null 이거나 칸이 없다. */
   closedReason?: LoginClosedReason | null;
   replacementId?: string | null;
+  /** 시간이 지나 닫힌 로그인 카드의 다시 열기 상태다. 다시 열 수 없으면 null 이거나 칸이 없다. */
+  reopen?: LoginReopen | null;
 };
 
 /** 만든 차례로 놓은 넘기기다. 서버는 최신 것부터 주는데, 대화에서는 오래된 카드가 위에 온다. */
@@ -311,6 +314,7 @@ function loginClosure(row: Record<string, unknown>): Partial<Handoff> {
       /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.replacementId)
         ? row.replacementId
         : null;
+  if ("reopen" in row) result.reopen = safeLoginReopen(row.reopen);
   return result;
 }
 

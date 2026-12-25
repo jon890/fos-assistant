@@ -1,6 +1,10 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthRefused;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthJudged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -103,7 +107,8 @@ class SimpleAuthsTest {
         }
     };
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, humans, clock, events);
+    private final SimpleAuthJudge judge = mock(SimpleAuthJudge.class);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, judge, identities, workLogs, humans, clock, events);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -119,10 +124,17 @@ class SimpleAuthsTest {
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
         when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
+        when(screens.after(eq(browser(OWNER)), any(), any(), anyBoolean())).thenReturn(Optional.of(new LoginScreenDigest(List.of(), List.of())));
+        judged(SimpleAuthJudged.Outcome.SENT, "");
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
         when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), eq(HOST), any())).thenReturn(SaveOutcome.SAVED);
+    }
+
+
+    private void judged(SimpleAuthJudged.Outcome outcome, String reason) {
+        when(judge.judge(eq(OWNER), any(), anyBoolean(), eq(SITE), any(), any())).thenReturn(new SimpleAuthJudged(outcome, reason));
     }
 
 
@@ -141,7 +153,7 @@ class SimpleAuthsTest {
 
 
     private SimpleAuthCardState submit(SimpleAuthValues values) {
-        return auths.submit(browser(OWNER), key, SITE, plan, STUCK, values, null);
+        return auths.submit(browser(OWNER), key, SITE, plan, STUCK, values, null, 40L);
     }
 
 
@@ -334,7 +346,7 @@ class SimpleAuthsTest {
         assertThat(view().step()).as("보낸 뒤 탭을 읽지 못함").isEqualTo(Step.EXPIRED);
 
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
-        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
 
         verify(events, never()).publishEvent(any(Object.class));
     }
@@ -378,12 +390,12 @@ class SimpleAuthsTest {
         auths.end(key, false);
 
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
-        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).isEqualTo(Step.SCREEN);
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).isEqualTo(Step.SCREEN);
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보내지 못함").isPresent();
 
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1002, "https://" + HOST + "/simple", "F1", false)));
-        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).isEqualTo(Step.APPROVAL);
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).isEqualTo(Step.APPROVAL);
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보냄").isEmpty();
     }
 
@@ -800,5 +812,66 @@ class SimpleAuthsTest {
         assertThat(state.step()).isEqualTo(Step.FORM);
         verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(identities, never()).open(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("요청 단추를 눌렀어도 사이트가 필수 동의를 하라며 받지 않았으면 승인을 기다리지 않고, 까닭을 남긴 채 인증 탭을 닫아 비서가 이어 가게 한다")
+    void endsRefusedRequestWithReason() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submit(full());
+
+        SimpleAuthCardState state = view();
+
+        assertThat(state.step()).isEqualTo(Step.DONE);
+        assertThat(state.notice()).isEqualTo("refused");
+        assertThat(auths.refusal(key)).contains("필수항목 동의 하여야 합니다");
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("휴대폰을 확인하라고 하지 않는다").isEmpty();
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        verify(identities, never()).save(any(), any(), any(), any());
+        assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("요청 뒤의 화면을 두 번 봐도 요청이 나갔는지 모르면 요청했다고 하지 않고, 화면이 넘어가도 본인 정보를 저장하지 않는다")
+    void treatsUnprovenRequestAsUnsure() {
+        judged(SimpleAuthJudged.Outcome.UNKNOWN, "");
+        submit(full());
+
+        assertThat(view().notice()).as("한 번은 더 본다").isNull();
+        assertThat(view().notice()).isEqualTo("unsure");
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        assertThat(view().notice()).isEqualTo("unsure");
+        verify(judge, times(2)).judge(any(), any(), anyBoolean(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("판단에 보낼 화면에서 가릴 값에 이름과 주민등록번호 뒷자리를 넣고, 확인이 끝나면 다시 묻지 않는다")
+    void masksValuesAndAsksOnce() {
+        submit(full());
+        view();
+        view();
+
+        ArgumentCaptor<List<String>> held = ArgumentCaptor.captor();
+        verify(judge).judge(any(), any(), eq(false), any(), any(), held.capture());
+        assertThat(held.getValue()).contains("가짜이름", SECRET_BACK).doesNotContain("가짜통신", "a1");
+    }
+
+
+    @Test
+    @DisplayName("비서가 바로 보낸 요청을 사이트가 받지 않았으면 도구 결과를 주기 전에 알고 카드를 닫게 한다")
+    void tellsAssistantWhenAutoRequestIsRefused() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 5L)));
+
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.REFUSED);
+
+        verify(events).publishEvent(new SimpleAuthRefused(key));
+        verify(identities).record(OWNER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
     }
 }

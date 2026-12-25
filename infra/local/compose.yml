@@ -1,7 +1,7 @@
 # 로컬 실제 검증 스택이다. 이름과 포트는 이 맥에서만 쓰는 로컬 값이다. 쓰는 법은 같은 폴더의 README.md 가 갖는다.
 # 값은 infra/local/local-stack.ts 가 만드는 compose.env(--env-file)와 서비스별 비밀값 env 파일에서 받는다.
 # 프로젝트, 컨테이너, 망, 볼륨 이름은 슬롯마다 다르다(FOS_LOCAL_*). 망 안에서 서로 부르는 이름(fos-local-backend 등)은
-# 망 별칭으로 모든 슬롯에서 같게 두어 Control Plane real profile 과 Hermes plugin 묶음의 주소가 슬롯을 몰라도 된다.
+# 망 별칭으로 모든 슬롯에서 같게 두어 Control Plane local profile 과 Hermes plugin 묶음의 주소가 슬롯을 몰라도 된다.
 name: ${FOS_LOCAL_PROJECT}
 
 networks:
@@ -66,6 +66,8 @@ services:
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - ./docker/docker-proxy.ts:/proxy/docker-proxy.ts:ro
       - ./docker/sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
+      - ./docker/request-block.ts:/proxy/request-block.ts:ro
+      - ./docker/request-guard.ts:/proxy/request-guard.ts:ro
       - sandbox-proxy:/sandbox-proxy
       - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces:ro
       - ${FOS_LOCAL_STACK_HOME}/attachments:${FOS_LOCAL_STACK_HOME}/attachments:ro
@@ -148,7 +150,7 @@ services:
       # 대시보드 plugin 묶음은 기동 때만 읽힌다. 바뀌면 값이 바뀌어 compose 가 다시 만든다
       fos-local.bundle: ${HERMES_BUNDLE_TAG}
       # 플러그인 묶음도 붙인 채 내용만 바뀐다. 바뀌면 Hermes 를 다시 만들어 도는 MCP 프로세스가 새 설치본을 쓰게 한다
-      fos-local.connectors: ${CONNECTORS_TAG}
+      fos-local.connectors: ${CONNECTORS_TAG}-${FAKE_PLUGINS_TAG}
     volumes:
       - ${FOS_LOCAL_STACK_HOME}/hermes-home:/opt/data
       - ${FOS_LOCAL_STACK_HOME}/attachments:/data/attachments:ro
@@ -234,23 +236,26 @@ services:
       mysql: { condition: service_healthy }
       hermes: { condition: service_healthy }
     env_file: ${FOS_LOCAL_STACK_HOME}/run/backend.env
-    # 로컬 망 안의 주소와 컨테이너 안 경로는 Control Plane 의 real profile(application-real.yml)이 갖는다.
+    # 로컬 망 안의 주소와 컨테이너 안 경로는 Control Plane 의 local profile(application-local.yml)이 갖는다.
     # 여기에는 띄울 때마다 정해지는 값만 둔다. 비밀값은 위 env_file 이 준다
     environment:
-      SPRING_PROFILES_ACTIVE: real
+      SPRING_PROFILES_ACTIVE: local
       ASSISTANT_AGENTS_PENDINGSANDBOXDEFAULTSENABLED: "true"
       ASSISTANT_SANDBOX_WORKSPACE_ROOT: ${FOS_LOCAL_STACK_HOME}/workspaces
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
       # 스택이 만든 로컬 키다. 주문은 허용 계좌까지 있어야 열린다(README 의 "주문 승인 카드 돌려 보기")
       ASSISTANT_FINANCIAL_DIGEST_KEY_FILE: /data/secrets/financial-digest-key
-      # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 real profile 과 application.yml 의 값과 같다
+      # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 local profile 과 application.yml 의 값과 같다
       ASSISTANT_TASKCATALOG_SUGGESTIONS_ENABLED: ${FOS_LOCAL_TASK_SUGGEST:-false}
       ASSISTANT_TASKCATALOG_SUGGESTIONS_DAYSTART: ${FOS_LOCAL_TASK_SUGGEST_DAY_START:-04:00}
       ASSISTANT_CHAT_PURGECRON: ${FOS_LOCAL_CHAT_PURGE_CRON:-20 * * * * *}
       # models.dev 가격표 파일이다. Control Plane 이 기동한 뒤 받아 채운다. 받지 못해도 기동하고 금액만 비워 둔다
       ASSISTANT_PRICING_CATALOG: /data/pricing/models-dev.json
-      # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 real profile 대신 여기서 준다
+      # 로컬에는 되돌아올 운영 서버가 없어 링크 사진을 금지 목록 없이 받는다. 비워 두면 결과 카드의 사진이 모두 막힌다.
+      # 내부망으로 풀리는 주소는 이 값과 상관없이 막는다
+      ASSISTANT_ARTIFACT_LINKIMAGE_ALLOWWITHOUTBLOCKLIST: "true"
+      # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 local profile 대신 여기서 준다
       ASSISTANT_BROWSER_NETWORK: ${FOS_LOCAL_NETWORK}
     labels:
       # 시나리오 묶음은 기동 때만 읽힌다. 바뀌면 다시 만든다. jar 는 이름에 원본 내용 값이 들어 있어 명령이 바뀐다

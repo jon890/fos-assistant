@@ -21,14 +21,20 @@ import org.springframework.data.repository.query.Param;
  * 않으므로 부르는 쪽이 준 시각을 적는다(rule-1).
  */
 public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long> {
-    List<DelegatedSubtask> findByStatusAndStartRequestedAtIsNotNull(SubtaskStatus status);
-
-
     @Query("""
         select s from DelegatedSubtask s where s.userId = :userId and s.status = PAUSED
         and s.loginWaitHandoffId = :handoffId and s.loginWaitExecutionId = :executionId
         """)
     List<DelegatedSubtask> loginFollowers(@Param("userId") Long userId, @Param("handoffId") UUID handoffId,
+        @Param("executionId") Long executionId);
+
+
+    /** 다른 실행이 띄운 그 로그인 카드를 기다리다 만료로 끝난 줄이다. */
+    @Query("""
+        select s from DelegatedSubtask s where s.userId = :userId and s.status = LOGIN_EXPIRED
+        and s.loginWaitHandoffId = :handoffId and s.loginWaitExecutionId = :executionId
+        """)
+    List<DelegatedSubtask> loginExpiredFollowers(@Param("userId") Long userId, @Param("handoffId") UUID handoffId,
         @Param("executionId") Long executionId);
 
 
@@ -214,6 +220,37 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("expiredSubtaskId") Long expiredSubtaskId, @Param("now") Instant now);
 
 
+    /**
+     * 로그인 만료로 끝난 줄을 앞에 다시 줄 세운다. 세션과 보고, 구매를 맡긴 범위, 기다리던 로그인 카드 번호는 둔다. 카드 번호는 이어 가는 글을 찾는 데 쓰고 새 실행이
+     * 붙을 때 비운다. 일을 그만뒀으면 바꾸지 않는다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now, s.endedAt = null,
+                s.loginExpiredSubtaskId = null
+            where s.id = :id and s.userId = :userId and s.status = 'LOGIN_EXPIRED' and s.workStoppedAt is null
+            """)
+    int reopenLoginExpired(@Param("id") Long id, @Param("userId") Long userId, @Param("now") Instant now);
+
+
+    /** 그 줄의 로그인 만료 때문에 못 함으로 끝난 뒤 줄만 다시 기다리게 한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.updatedAt = :now, s.endedAt = null, s.loginExpiredSubtaskId = null
+            where s.workId = :workId and s.status = 'SKIPPED' and s.loginExpiredSubtaskId = :expiredSubtaskId
+            """)
+    int restoreSkippedByLoginExpiry(@Param("workId") Long workId, @Param("expiredSubtaskId") Long expiredSubtaskId, @Param("now") Instant now);
+
+
+    /** 되살린 줄이 있는 일의 마무리를 지운다. 모두 끝나면 마무리와 결과 답을 다시 정한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.workFinishedAt = null, s.workFinishReason = null, s.startFailurePending = false
+            where s.workId = :workId and s.workFinishedAt is not null
+            """)
+    int clearWorkFinished(@Param("workId") Long workId);
+
+
     /** 같은 사이트의 새 로그인 카드가 현재 기다림을 이어 받을 때만 참조를 옮긴다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -241,42 +278,21 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);
 
 
-    /** 현재 버전의 계획에 시작 요청을 한 번만 기록한다. */
+    /** 현재 버전의 계획을 한 번만 대기 상태로 바꾼다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.startRequestedAt = :now, s.updatedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED' and s.startRequestedAt is null
-              and s.plannedAt = :plannedAt and s.plannedAt > :cutoff
+            update DelegatedSubtask s set s.status = 'WAITING', s.startRequestedAt = :now, s.queuedAt = :now, s.updatedAt = :now
+            where s.workId = :workId and s.status = 'PLANNED' and s.plannedAt = :plannedAt and s.plannedAt > :cutoff
             """)
-    int requestPlanStart(@Param("workId") Long workId, @Param("plannedAt") Instant plannedAt,
+    int startPlan(@Param("workId") Long workId, @Param("plannedAt") Instant plannedAt,
         @Param("cutoff") Instant cutoff, @Param("now") Instant now);
 
 
-    /** 같은 시작 요청이 남아 있는 줄만 함께 대기 상태로 바꾼다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.updatedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED'
-              and s.startRequestedAt = :requestedAt and s.startRequestedAt > :cutoff
-            """)
-    int queuePlan(@Param("workId") Long workId, @Param("requestedAt") Instant requestedAt,
-        @Param("cutoff") Instant cutoff, @Param("now") Instant now);
-
-
-    /** 시작한 turn 이 끝났는데 작업이 아직 시작되지 않았으면 다시 누를 수 있게 한다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update DelegatedSubtask s set s.startRequestedAt = null, s.updatedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED' and s.startRequestedAt = :requestedAt
-            """)
-    int resetPlanStart(@Param("workId") Long workId, @Param("requestedAt") Instant requestedAt, @Param("now") Instant now);
-
-
-    /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작을 누른 계획은 바꾸지 않는다(설계 「계획 고치기」). */
+    /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작한 계획은 바꾸지 않는다(설계 「계획 고치기」). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.plannedAt = :now, s.updatedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED' and s.startRequestedAt is null
+            where s.workId = :workId and s.status = 'PLANNED'
             """)
     int replan(@Param("workId") Long workId, @Param("now") Instant now);
 
@@ -291,14 +307,13 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
 
 
     /**
-     * 기한이 지난 그 사용자의 계획을 접는다. 「시작 중」 이면 누른 때, 아니면 마지막으로 만들거나 고친 때가 {@code cutoff} 이전이다. 그 사이 시작한 줄은
+     * 기한이 지난 그 사용자의 계획을 접는다. 마지막으로 만들거나 고친 때가 {@code cutoff} 이전이다. 그 사이 시작한 줄은
      * {@code PLANNED} 가 아니라 바뀌지 않는다(설계 「기한」).
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.status = 'UNSTARTED', s.updatedAt = :now, s.endedAt = :now, s.workFinishedAt = :now
-            where s.userId = :userId and s.status = 'PLANNED'
-              and (s.startRequestedAt is null and s.plannedAt <= :cutoff or s.startRequestedAt <= :cutoff)
+            where s.userId = :userId and s.status = 'PLANNED' and s.plannedAt <= :cutoff
             """)
     int expirePlans(@Param("userId") Long userId, @Param("cutoff") Instant cutoff, @Param("now") Instant now);
 
@@ -310,7 +325,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     @Query("""
             select count(s) > 0 from DelegatedSubtask s
             where s.userId = :userId and s.conversationId = :conversationId and s.status = 'PLANNED'
-              and s.plannedAt >= :since and coalesce(s.startRequestedAt, s.plannedAt) > :cutoff
+              and s.plannedAt >= :since and s.plannedAt > :cutoff
             """)
     boolean existsOpenPlan(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("since") Instant since,
         @Param("cutoff") Instant cutoff);

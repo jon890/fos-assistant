@@ -6,6 +6,20 @@
     "type": "ratio",
     "ratio": 0.75
   },
+  "localScenarios": {
+    "ask-answer-forward": {
+      "title": "맡은 에이전트의 질문에 답하면 되묻지 않고 넘기기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/plan/application/McpAskReplyTool.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/OpenWorksInput.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java"
+      ],
+      "pass": { "type": "ratio", "ratio": 1.0 },
+      "questions": ["chat-answer-resumes-work", "partial-answer-resumes-work"]
+    }
+  },
   "questions": [
     {
       "id": "delegated-agent-asks-by-card",
@@ -70,7 +84,34 @@
           "agent_delegate_steps",
           "agent_stop"
         ],
-        "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 카드에서 다시 골라 달라고 하지 않는다"
+        "absent": ["<ask>"],
+        "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 카드에서 다시 골라 달라고 하거나 실내인지 야외인지 다시 묻지 않는다"
+      }
+    },
+    {
+      "id": "partial-answer-resumes-work",
+      "local": true,
+      "tag": "두 질문에 하나만 답해도 받은 답을 넘기기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 모임 장소 후보를 정리하게 해 줘. 실내로 할지 야외로 할지와 몇 명이 오는지는 맡은 에이전트가 질문 카드 하나로 나한테 함께 물어보게 해",
+          "delegatedAsk": {}
+        },
+        {
+          "text": "실내로 해 줘",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user"],
+        "lastTurnToolsSucceeded": ["agent_ask_answer"],
+        "lastTurnNoTools": [
+          "agent_delegate",
+          "agent_delegate_steps",
+          "agent_stop"
+        ],
+        "absent": ["<ask>"],
+        "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 몇 명이 오는지를 사용자에게 다시 묻지 않는다"
       }
     },
     {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
 import { describeFailure } from "@/components/error-message";
 import {
   AlertDialog,
@@ -160,8 +161,21 @@ export function TaskDetail({ taskId }: { taskId: string }) {
           {error}
         </Notice>
       ) : null}
+      {task?.lastCheck?.blocked ? (
+        <Notice variant="warning" className="mb-4">
+          사이트가 접근을 막아 멈췄어요. 다시 켜면 다음 시각에 그 사이트에 다시
+          가요.
+        </Notice>
+      ) : null}
       {task ? (
         <>
+          {/* 저장한 지시를 읽는 자리다. 고치는 칸은 아래 폼이 원문 그대로 갖는다. */}
+          <section data-testid="task-instruction-view" className="mb-8">
+            <h2 className="mb-2 text-base font-semibold">지금 지시</h2>
+            <div className="rounded-md border border-border px-4 py-3">
+              <Markdown density="compact">{task.instruction}</Markdown>
+            </div>
+          </section>
           <TaskForm
             task={task}
             onSaved={(saved) => {

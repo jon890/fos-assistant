@@ -1,11 +1,13 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
@@ -115,8 +117,9 @@ public class SkillDelegations {
      * @param conversationId 이어 쓸 대화. 없으면 기본 대화
      * @param agentCode 맡을 에이전트. 글의 에이전트 이름이 그사이 바뀌어도 이 코드로 정한다
      * @param text {@code /<에이전트 이름> · <스킬> [나머지]}
+     * @param source 글을 누가 만들었는가
      */
-    public SkillDelegationStarted delegate(CurrentUser user, Long conversationId, String agentCode, String text) {
+    public SkillDelegationStarted delegate(CurrentUser user, Long conversationId, String agentCode, String text, TextSource source) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
             .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the text must start with /<agent> · <skill>"));
         if (conversationId != null) {
@@ -128,7 +131,7 @@ public class SkillDelegations {
         }
         requireSkill(agent, command);
         // 자리가 없어도 거절하지 않고 하위 작업 하나인 일로 줄을 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」)
-        SkillDelegationQuestion question = questions.ask(user, conversationId, text);
+        SkillDelegationQuestion question = questions.ask(user, conversationId, text, source);
         Long workId;
         try {
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
@@ -181,7 +184,7 @@ public class SkillDelegations {
         }
         Agent agent = named.getFirst();
         requireSkill(agent, command);
-        return runScheduledFor(user, conversationId, notice, agent, text, command.command().hermesInput(), tier, evaluation);
+        return runScheduledFor(user, conversationId, notice, agent, text, command.command().rest(), command.command().hermesInput(), tier, evaluation);
     }
 
 
@@ -198,12 +201,13 @@ public class SkillDelegations {
         if (!skillCommands.enabledNames(agent).contains(skill)) {
             throw new ApiException(ErrorCode.SKILL_COMMAND_UNKNOWN, "this agent has no enabled skill with that name");
         }
-        return runScheduledFor(user, conversationId, notice, agent, question, hermesInput, tier, evaluation);
+        return runScheduledFor(user, conversationId, notice, agent, question, question, hermesInput, tier, evaluation);
     }
 
 
+    /** @param instruction 스킬 이름과 서버가 붙인 글을 뺀 사용자의 지시. 관련 기억을 이 글로 고른다. 없으면 빈 글이다 */
     private SkillDelegationRun runScheduledFor(
-        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String hermesInput, ModelTier tier,
+        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String instruction, String hermesInput, ModelTier tier,
         boolean evaluation) {
         DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
@@ -217,7 +221,9 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
+        // 이 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다. 필요 없는 카드를 스스로 닫게 한다
+        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE).askedAs(instruction);
+        runs.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }

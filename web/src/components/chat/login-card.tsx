@@ -23,6 +23,7 @@ import {
 } from "@/lib/handoff";
 import {
   hintText,
+  doneSavingText,
   loginCardText,
   refusedText,
   rejectedText,
@@ -174,7 +175,7 @@ export function LoginCard({
         <LoginDone
           mark={mark}
           title={doneTitle(siteName, Boolean(shown))}
-          sub={state ? doneNotice(state) : null}
+          sub={state ? doneSavingText(state) : null}
           error={shown}
           doneLabel={done.label}
           stopLabel={stop.label}
@@ -185,7 +186,7 @@ export function LoginCard({
     );
 
   // 카드에서 누른 뒤와 서버가 누른 일을 하는 동안(WORKING)은 칸을 치우고 누른 종류의 글 한 줄만 보인다. 누를 단추가 없다(스펙 REQ37)
-  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-69)
+  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-61)
   const sheetView = sheet.typing ? (
     <LoginSheet
       open={sheet.open}
@@ -578,13 +579,6 @@ function sheetNotice(
 ): string | null {
   const text = formText(state, reenter);
   return text?.tone === "error" ? text.text : null;
-}
-
-/** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */
-function doneNotice(state: LoginCardState): string | null {
-  if (state.notice !== "saved" && state.notice !== "save_unavailable")
-    return null;
-  return loginCardText(state);
 }
 
 /** 처음 상태 읽기가 계속 실패했을 때의 오류와 「다시 읽기」 다. 접힌 카드에서도 보인다. */
