@@ -27,6 +27,9 @@ public final class TurnHandle {
     final AtomicBoolean stopConfirmed = new AtomicBoolean();
     final AtomicBoolean finished = new AtomicBoolean();
     final AtomicBoolean stopped = new AtomicBoolean();
+    /** 이 turn 이 닫혔고 중지로 끝났는지다. 대화 잠금을 풀기 직전에 {@link #stopped} 를 한 번 옮겨 적고 그 뒤로 바뀌지 않는다. */
+    @Getter(AccessLevel.NONE)
+    final CompletableFuture<Boolean> closedStopped = new CompletableFuture<>();
     final List<TurnRunRef> runs = new CopyOnWriteArrayList<>();
     volatile Long executionId;
     volatile Closeable stream;

@@ -156,6 +156,37 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("서버가 다시 뜬 뒤 다시 붙은 답에서 중지 요청 중 그만두면, 정상으로 닫힐 때만 마무리 답을 한 번 낸다")
+    void decidesAtCloseForReattachedAnswer() throws Exception {
+        ConnectorAction first = openSheet("TAB7");
+        ConnectorAction second = openSheet("TAB8", "김치");
+        reattachAnswer();
+        turns.cancel(running);
+        stop(first);
+        assertThat(stub().received()).as("닫히기 전에는 열지 않는다").isEmpty();
+        turns.markStopped(running);
+        closeAnswer();
+        assertThat(stub().received()).as("멈춘 답에는 마무리 답을 열지 않는다").isEmpty();
+
+        reattachAnswer();
+        turns.cancel(running);
+        stop(second);
+        messages.saveAndFlush(ChatMessage.fromAssistant(conversationId(), "주문서를 띄웠어요.", null, clock.instant()));
+        closeAnswer();
+
+        assertThat(stub().steered()).isEmpty();
+        assertThat(stub().received()).as("마무리 답은 한 번이다").singleElement()
+            .satisfies(command -> assertThat(command.input()).contains(STOP_FACT));
+    }
+
+
+    private void reattachAnswer() {
+        running = turns.openRecovered(user.id(), conversationId());
+        turns.rekey(running, origin());
+    }
+
+
+    @Test
     @DisplayName("한 답이 주문서를 둘 띄웠으면 몇 번째 것을 그만뒀는지 전하고 다른 주문서는 그대로 둔다")
     void tellsWhichSheetStopped() throws Exception {
         startAnswer(conversationId(), origin());

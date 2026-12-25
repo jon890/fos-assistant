@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,10 +34,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** turn 하나에서 끼운 글의 수명을 run 조합마다 본다. Spring 없이 {@link TurnSteers} 의 사건만 부른다. */
@@ -422,6 +428,7 @@ class TurnSteersTest {
         steers.tellCardFact(handle, ROOT, "카드 사실", undelivered::incrementAndGet);
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
+        turns.close(handle);
 
         verify(runtime).steer(TARGET, "run-1", "카드 사실");
         assertThat(ledger.events).containsExactly("settle root=300 COMPLETED pending=null");
@@ -445,6 +452,7 @@ class TurnSteersTest {
 
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
+        turns.close(handle);
 
         verify(runtime).steer(any(), anyString(), anyString());
         verify(runtime).steer(TARGET, "run-1", "도구 중 사실");
@@ -470,6 +478,7 @@ class TurnSteersTest {
         }
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
+        turns.close(handle);
 
         verify(runtime, never()).steer(any(), anyString(), anyString());
         assertThat(undelivered).hasValue(lost.size());
@@ -492,6 +501,7 @@ class TurnSteersTest {
         steers.runEnded(handle, succeeded("답", "최근 3개월만\n카드 사실"));
         steers.turnEnded(handle, CONVERSATION);
         steers.turnEnded(handle, CONVERSATION);
+        turns.close(handle);
 
         assertThat(ledger.settlements).containsExactly(SteerSettlement.completed("최근 3개월만"));
         assertThat(undelivered).hasValue(1);
@@ -512,6 +522,7 @@ class TurnSteersTest {
 
         steers.runEnded(handle, succeeded("다시 물은 답", null));
         steers.turnEnded(handle, CONVERSATION);
+        turns.close(handle);
 
         verify(runtime, never()).steer(TARGET, "run-1", "늦은 사실");
         assertThat(undelivered).hasValue(2);
@@ -535,79 +546,117 @@ class TurnSteersTest {
         confirmStop(stopped);
         steers.tellCardFact(stopped, ROOT, "멈춘 뒤 사실", undelivered::incrementAndGet);
         steers.runEnded(stopped, result(RunOutcome.CANCELLED, null, null, true));
+        turns.markStopped(stopped);
         steers.turnEnded(stopped, CONVERSATION);
+        turns.close(stopped);
 
         assertThat(undelivered).hasValue(0);
     }
 
 
     @Test
-    @DisplayName("받을 답이 이미 끝났으면 보내지 않고 바로 알리며, 다른 답에는 보내지 않는다")
-    void cardFactAfterEndIsReportedAtOnce() {
+    @DisplayName("받을 답을 이미 정리했거나 다른 답이면 보내지 않고, turn 이 닫힐 때 알린다")
+    void cardFactAfterEndIsReportedAtClose() {
         TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
         steers.tellCardFact(handle, ROOT + 1, "다른 답의 카드", undelivered::incrementAndGet);
         steers.turnEnded(handle, CONVERSATION);
         steers.tellCardFact(handle, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
+        assertThat(undelivered).as("닫히기 전에는 부르지 않는다").hasValue(0);
+        turns.close(handle);
 
         verify(runtime, never()).steer(any(), anyString(), anyString());
         assertThat(undelivered).hasValue(2);
     }
 
 
-    @Test
-    @DisplayName("중지를 요청한 사이 알린 카드 사실은 보내지 않고, 중지가 실패해 정상으로 끝나면 한 번 알린다")
-    void cardFactDuringFailedStopIsReportedOnce() {
-        TurnHandle handle = turnRunningTool();
-        AtomicInteger undelivered = new AtomicInteger();
-        turns.cancel(handle);
-        steers.tellCardFact(handle, ROOT, "중지 요청 중 사실", undelivered::incrementAndGet);
-        turns.endStop(handle, true);
-        assertThat(handle.cancelled().get()).as("중지가 실패해 답이 계속 돈다").isFalse();
-        assertThat(undelivered).as("답이 도는 동안에는 부르지 않는다").hasValue(0);
+    /** 카드 사실을 알린 때다. */
+    private enum Told {
+        TOOL_RUNNING,
+        WRITING,
+        STOP_REQUESTED,
+        SETTLED,
+        CLOSED
+    }
 
-        steers.runEnded(handle, succeeded("답", null));
-        steers.turnEnded(handle, CONVERSATION);
-        turns.close(handle);
+    /** 답이 끝난 모양이다. */
+    private enum Ended {
+        NORMAL,
+        STOP_CONFIRMED,
+        /** 결과를 정리한 뒤에야 중지가 확정됐다. */
+        STOP_CONFIRMED_LATE,
+        STOP_FAILED_THEN_NORMAL,
+        /** 결과는 취소인데 중지 응답을 잃어 확정하지 못했다. */
+        CANCELLED_WITHOUT_CONFIRM;
 
-        verify(runtime, never()).steer(any(), anyString(), anyString());
-        assertThat(undelivered).hasValue(1);
+
+        private boolean stopped() {
+            return this != NORMAL && this != STOP_FAILED_THEN_NORMAL;
+        }
     }
 
 
-    @Test
-    @DisplayName("중지를 요청한 사이 알린 카드 사실은 중지가 확정되면 알리지 않는다")
-    void cardFactDuringConfirmedStopIsNotReported() {
-        TurnHandle handle = turnRunningTool();
-        AtomicInteger undelivered = new AtomicInteger();
-        turns.cancel(handle);
-        steers.tellCardFact(handle, ROOT, "중지 요청 중 사실", undelivered::incrementAndGet);
-        turns.confirmStop(handle);
-        turns.endStop(handle, false);
-
-        steers.runEnded(handle, result(RunOutcome.CANCELLED, null, null, true));
-        steers.turnEnded(handle, CONVERSATION);
-        steers.tellCardFact(handle, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
-        turns.close(handle);
-        steers.tellCardFact(handle, ROOT, "turn 이 지워진 뒤의 사실", undelivered::incrementAndGet);
-
-        verify(runtime, never()).steer(any(), anyString(), anyString());
-        assertThat(undelivered).hasValue(0);
+    static Stream<Arguments> cardFactCases() {
+        return Stream.of(Told.values()).flatMap(told -> Stream.of(Ended.values())
+            .flatMap(ended -> Stream.of(false, true).map(reattached -> Arguments.of(told, ended, reattached))));
     }
 
 
-    @Test
-    @DisplayName("답을 정리한 뒤 중지 요청만 걸려 있으면 멈춘 답으로 보지 않고 카드 사실을 바로 알린다")
-    void cardFactAfterEndWithUnconfirmedStopIsReported() {
-        TurnHandle handle = turnRunningTool();
+    @ParameterizedTest(name = "알린 때 {0}, 끝난 모양 {1}, 다시 붙음 {2}")
+    @MethodSource("cardFactCases")
+    @DisplayName("전하지 못한 카드 사실은 언제 알렸든 답이 닫힐 때 한 번 정하고, 중지로 닫힌 답이면 알리지 않는다")
+    void undeliveredCardFactIsDecidedOnceAtClose(Told told, Ended ended, boolean reattached) {
+        TurnHandle handle = reattached ? reattachedTurn() : turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
-        steers.runEnded(handle, succeeded("답", null));
-        steers.turnEnded(handle, CONVERSATION);
-        turns.cancel(handle);
+        Consumer<Told> tellAt = now -> {
+            if (told == now) {
+                steers.tellCardFact(handle, ROOT, "카드 사실", undelivered::incrementAndGet);
+            }
+        };
+        tellAt.accept(Told.TOOL_RUNNING);
+        steers.observed(handle, event(RunEventKind.MESSAGE_DELTA, null));
+        tellAt.accept(Told.WRITING);
+        if (ended != Ended.NORMAL || told == Told.STOP_REQUESTED) {
+            turns.cancel(handle);
+        }
+        tellAt.accept(Told.STOP_REQUESTED);
+        if (ended == Ended.STOP_CONFIRMED) {
+            turns.confirmStop(handle);
+            turns.endStop(handle, false);
+        } else if (ended == Ended.STOP_FAILED_THEN_NORMAL || ended == Ended.CANCELLED_WITHOUT_CONFIRM) {
+            turns.endStop(handle, true);
+            assertThat(handle.cancelled().get()).as("중지 응답을 받지 못해 표시가 내려간다").isFalse();
+        }
+        // ChatTurnRunner 와 RestartReconciler 는 결과가 취소면 확정되지 않았어도 정리와 닫기 전에 멈췄다고 적는다
+        if (ended.stopped()) {
+            turns.markStopped(handle);
+        }
+        if (!reattached) {
+            steers.runEnded(handle, ended.stopped() ? result(RunOutcome.CANCELLED, null, null, true) : succeeded("답", null));
+            steers.turnEnded(handle, CONVERSATION);
+        }
+        tellAt.accept(Told.SETTLED);
+        if (ended == Ended.STOP_CONFIRMED_LATE) {
+            turns.confirmStop(handle);
+            turns.endStop(handle, false);
+        }
+        assertThat(undelivered).as("닫히기 전에는 정하지 않는다").hasValue(0);
+        turns.close(handle);
+        tellAt.accept(Told.CLOSED);
+        turns.close(handle);
 
-        steers.tellCardFact(handle, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
+        boolean delivered = told == Told.TOOL_RUNNING && !reattached;
+        verify(runtime, times(delivered ? 1 : 0)).steer(any(), anyString(), anyString());
+        assertThat(undelivered).hasValue(delivered || ended.stopped() ? 0 : 1);
+    }
 
-        assertThat(undelivered).hasValue(1);
+
+    /** 서버가 다시 뜬 뒤 다시 붙은 turn 이다. 끼우기를 시작하지 않아 루트 run 도 종류도 없다. */
+    private TurnHandle reattachedTurn() {
+        TurnHandle handle = turns.openRecovered(USER, CONVERSATION);
+        turns.rekey(handle, ROOT);
+        turns.trackRun(ROOT, TARGET, "run-1");
+        return handle;
     }
 
 

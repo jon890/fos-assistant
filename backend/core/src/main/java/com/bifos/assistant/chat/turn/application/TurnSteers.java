@@ -141,18 +141,15 @@ public class TurnSteers {
                 SteerSettlement ended = settlementOf(handle, turns.isStopConfirmed(handle));
                 List<CardFact> returned = new ArrayList<>();
                 SteerSettlement ofUser = withoutCardFacts(ended, handle.cardFacts, returned);
-                // 다시 묻는 run 을 연 turn 은 중지로 끝나도 완료로 정리하므로 중지 표시를 따로 본다
-                if (ended.kind() != SteerSettlement.Kind.STOPPED && !turns.isStopConfirmed(handle)) {
-                    undelivered = handle.cardFacts.stream()
-                        .filter(fact -> fact.outcome() == SteerOutcome.REJECTED || returned.contains(fact)).toList();
-                }
+                undelivered = handle.cardFacts.stream()
+                    .filter(fact -> fact.outcome() == SteerOutcome.REJECTED || returned.contains(fact)).toList();
                 handle.cardFacts.clear();
                 settle(root, conversationId, ofUser);
             } catch (RuntimeException ex) {
                 log.warn("steer 말풍선을 정리하지 못했다 conversationId={}", conversationId, ex);
             }
         }
-        undelivered.forEach(fact -> runUndelivered(fact.undelivered(), conversationId));
+        reportUndelivered(handle, undelivered.stream().map(CardFact::undelivered).toList());
     }
 
 
@@ -165,7 +162,7 @@ public class TurnSteers {
      * <p>{@code undelivered} 는 모델이 이 글을 받지 못한 것이 확실할 때만 한 번 부른다. 보내지 않았거나, 런타임이 거절했거나 돌려줬거나, 받을 실행이 이미 끝난
      * 때다. 받았는지 모르면 부르지 않는다. 부르면 같은 일에 답이 두 번 나올 수 있다. 사용자가 멈춘 turn 도 부르지 않는다.
      *
-     * <p>중지를 요청만 한 turn 에는 보내지 않고 적어 둔다. 중지가 실패하면 답이 계속 돌기 때문이다. 멈췄는지는 turn 이 끝날 때 정한다.
+     * <p>중지를 요청만 한 turn 에는 보내지 않는다. 멈춘 turn 인지는 여기서 정하지 않고 닫힐 때 정한다({@link #reportUndelivered}).
      *
      * @param handle 카드를 닫기 전에 {@link #answering} 으로 얻은 turn. 그 사이 닫혔어도 멈춰서 닫혔는지 읽는다
      * @param rootExecutionId 그 카드를 띄운 답의 루트 실행
@@ -177,11 +174,8 @@ public class TurnSteers {
                 handle.cardFacts.add(new CardFact(text, sendCardFact(handle, text), undelivered));
                 return;
             }
-            if (turns.isStopConfirmed(handle)) {
-                return;
-            }
         }
-        runUndelivered(undelivered, handle.conversationId);
+        reportUndelivered(handle, List.of(undelivered));
     }
 
 
@@ -217,6 +211,23 @@ public class TurnSteers {
         }
         String rest = String.join("\n", lines);
         return new SteerSettlement(ended.kind(), rest.isBlank() ? null : rest);
+    }
+
+
+    /**
+     * 전하지 못한 카드 사실을 turn 이 닫힐 때 한 번 알린다. 중지로 닫혔으면 알리지 않는다. 이미 닫혔으면 그때 정해진 값으로 바로 정한다.
+     *
+     * <p>닫히기 전에는 중지가 실패하거나 뒤늦게 확정될 수 있어 멈춘 답인지 알 수 없다. 그래서 판단하는 자리를 여기 하나로 둔다.
+     */
+    private static void reportUndelivered(TurnHandle handle, List<Runnable> undelivered) {
+        if (undelivered.isEmpty()) {
+            return;
+        }
+        handle.closedStopped.thenAccept(stopped -> {
+            if (!stopped) {
+                undelivered.forEach(report -> runUndelivered(report, handle.conversationId));
+            }
+        });
     }
 
 
