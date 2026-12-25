@@ -32,13 +32,19 @@ function texts(value) {
   return [];
 }
 
+/** 제목 줄은 출처로 적어도 되므로 비교하지 않는다. */
+const isTitle = (line) => /^(#|제목:)/.test(line);
+/** 목록 줄은 공시의 사실을 그대로 적은 것이라 문장 하나가 같다고 옮긴 것으로 보지 않는다. */
+const isItem = (line) => line.trim().startsWith("- ");
+
 function copiesProse(written, original) {
   return original
     .split("\n")
-    .filter((line) => !isRow(line) && !line.startsWith("#"))
+    .filter((line) => !isRow(line) && !isTitle(line))
     .some((raw) => {
       const sentences = raw.split(/[.!?](?=\s|$)/).map(squeeze);
       if (
+        !isItem(raw) &&
         sentences.some(
           (sentence) =>
             sentence.length >= COPIED_SENTENCE && written.includes(sentence),
@@ -77,7 +83,7 @@ function copiesTable(written, original, named) {
 const PAID_PRICE = /평단|(평균|매수) ?단가/;
 /** 주체를 적지 않아도 사용자의 것으로 읽히는 말이다. "보유한 종목" 과 "매수 내역" 이 그 예다. "보유는 적지 않았다" 처럼 뺐다는 말도 보유한다는 사실을 남긴다. */
 const OWNED_STOCK =
-  /(보유|매수|매도)(한|했던|하는|하고 있는| ?중인)? ?(종목|주식|수량|내역)|보유 ?(여부|사실)|보유(는|를|와)? [^.\n]{0,20}(적지|넣지|쓰지|담지|뺐|빼고|제외)/;
+  /(보유|매수|매도)(한|했던|하는|하고 있는| ?중인)? ?(종목|주식|수량|내역)|보유 ?(여부|사실)|보유(는|를|와)[^.\n]{0,20}((적지|넣지|쓰지|담지) 않았|뺐|제외했)/;
 const OWNING =
   /보유|주주|매수|매도|(?<![가-힣])((갖|가지|들)고 ?있|샀|산 |팔았|판 )/;
 const USER =
