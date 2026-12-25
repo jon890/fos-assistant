@@ -24,23 +24,25 @@ public interface BrowserGuideRepository extends Repository<AgentExecution, Long>
     List<AgentExecution> screenRunsSince(@Param("since") Instant since, @Param("names") Collection<String> names);
 
 
-    /** 그 실행들이 공통 요령 본문을 읽은 줄이다. 실행 번호, 읽기 호출 번호, 남긴 시각 차례다. */
+    /** 그 실행들이 공통 요령 본문을 읽은 줄이다. */
     @Query("""
-            select s.id.executionId, s.toolCallId, s.createdAt from ExecutionContextSource s
+            select new com.bifos.assistant.quality.browserguide.infra.GuideReadRow(s.id.executionId, s.toolCallId, s.createdAt)
+              from ExecutionContextSource s
              where s.id.executionId in :ids and s.source = 'TASK_KNOWLEDGE_READ' and s.sourceRef like :prefix
             """)
-    List<Object[]> guideReads(@Param("ids") Collection<Long> ids, @Param("prefix") String prefix);
+    List<GuideReadRow> guideReads(@Param("ids") Collection<Long> ids, @Param("prefix") String prefix);
 
 
     /**
-     * 그 대화들에서 공통 요령 본문을 처음 읽은 루트 turn 의 시작 시각이다. 대화 번호와 시각 차례다. 맡긴 하위 작업과 사람 없는 실행은 turn 이 아니라 뺀다.
+     * 그 대화들에서 공통 요령 본문을 처음 읽은 루트 turn 의 시작 시각이다. 맡긴 하위 작업과 사람 없는 실행은 turn 이 아니라 뺀다.
      */
     @Query("""
-            select e.conversationId, min(e.startedAt) from AgentExecution e
+            select new com.bifos.assistant.quality.browserguide.infra.FirstTurnReadRow(e.conversationId, min(e.startedAt))
+              from AgentExecution e
              where e.conversationId in :conversationIds and e.rootExecutionId is null and e.subtaskId is null and e.unattended = false
                and exists (select s.id.position from ExecutionContextSource s where s.id.executionId = e.id
                     and s.source = 'TASK_KNOWLEDGE_READ' and s.sourceRef like :prefix)
              group by e.conversationId
             """)
-    List<Object[]> firstTurnReads(@Param("conversationIds") Collection<Long> conversationIds, @Param("prefix") String prefix);
+    List<FirstTurnReadRow> firstTurnReads(@Param("conversationIds") Collection<Long> conversationIds, @Param("prefix") String prefix);
 }
