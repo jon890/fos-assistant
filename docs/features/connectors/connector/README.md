@@ -10,7 +10,7 @@ covers: `connectors/`, `backend/core/src/main/java/com/bifos/assistant/connector
 
 처음 볼 곳은 이렇다.
 
-- 연결과 바인딩: `backend/core/src/main/java/com/bifos/assistant/connector/` 의 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorBindingApplier`
+- 연결과 바인딩: `backend/core/src/main/java/com/bifos/assistant/connector/` 의 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorDetachments`, `ConnectorBindingApplier`
 - 연결 뒤 붙이기: `ConnectionAttachments`, 독립 기능의 에이전트는 `SpecialistAgentCreator`, 화면은 `web/src/components/connector/connector-connected-notice.tsx`
 - 화면: `web/src/app/connections/`, `web/src/components/connector/`, 관리자는 `web/src/app/admin/connections/`
 - 대시보드 plugin: `hermes/plugins/dashboard-profile-api/`
