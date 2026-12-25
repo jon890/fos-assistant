@@ -502,7 +502,7 @@ class LoginCardFollowTest {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             banner++;
             return answers.get();
         }), cards, deferred, JudgeDoubles.accountPicks(), driver, clock);
