@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 
@@ -32,6 +33,7 @@ import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,7 +75,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
     void readsFrameRefs() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
         SimpleAuthCall call = call("""
             {"apps": ["f12e3"], "fields": [{"ref": "f12e7", "kind": "name"}], "submit": "f12e9", "entry": "e2"}
             """).orElseThrow();
@@ -137,12 +139,12 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
             when(requests.openEntry(user, 99L, "T1", null)).thenReturn(SimpleAuthRequests.REMOTE);
-            tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details);
+            tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details, new ServiceTimeProperties("Asia/Seoul"));
         }
 
 
         private Map<String, Object> run() {
-            return tool.request(caller, new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, "e5"), null));
+            return tool.request(caller, new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, "e5"), null, false));
         }
     }
 
@@ -234,14 +236,91 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("요청이 갔는지 모르면 비서에게 요청했다고 하지 않고, 확인하지 못했으니 휴대폰을 봐 달라고 알리고 다시 요청하지 말라고 한다")
+    void tellsUnconfirmedRequest() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false)).thenReturn(new SimpleAuthResult("approval_unconfirmed"));
+
+        Map<String, Object> result = call.tool.request(call.caller, new SimpleAuthCall(request, null, false));
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(String.valueOf(result.get("content"))).contains("approval_unconfirmed", "확인하지 못했다", "휴대폰", "다시 요청하지 않는다")
+            .doesNotContain("인증을 요청했고");
+        verify(call.details).recordSimpleAuth(99L, "call", "approval_unconfirmed");
+    }
+
+
+    @Test
+    @DisplayName("요청이 갔는지 모른 채 끝난 카드로 다시 부르면 이어 갈 카드가 있다고 하지 않고, 휴대폰을 먼저 확인하고 온 요청이 없으면 다시 부탁해 달라고 알린다")
+    void tellsUnconfirmedEndedCard() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false)).thenReturn(new SimpleAuthResult("approval_unconfirmed_ended"));
+
+        assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null, false)).toString())
+            .contains("isError=false", "카드가 끝났다", "휴대폰을 먼저 확인", "다시 부탁해 달라고", "요청했다고 말하지 않고")
+            .doesNotContain("이어 가라는 메시지가 온다", "카드를 띄웠다");
+        verify(call.details).recordSimpleAuth(99L, "call", "approval_unconfirmed_ended");
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 갔는지 몰라 보내지 않았으면, 온 게 없다고 이미 들었거나 앞 인증이 끝난 것을 화면에서 봤으면 묻지 말고 다시 부르고 아니면 휴대폰을 한 번 물으라고 한국 시간과 함께 알린다")
+    void tellsPreviousUnconfirmed() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false))
+            .thenReturn(new SimpleAuthResult("previous_unconfirmed", null, Instant.parse("2026-12-25T01:02:03.456Z")));
+
+        assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null, false)).toString())
+            .contains("isError=false", "previous_unconfirmed", "2026-12-25T10:02:03+09:00", "보내지 않았고 카드도 띄우지 않았다", "previous_settled 를 true", "로그인된 화면이나 인증이 끝났다는 표시를 화면에서 봤거나", "승인 대기 화면과 오류 화면은 아니다", "더 앞선 요청을 두고 한 말은 세지 않는다", "한 번 묻고")
+            .doesNotContain("카드를 띄웠다", "이어 가라는 메시지가 온다");
+        verify(call.details).recordSimpleAuth(99L, "call", "previous_unconfirmed");
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 정리됐다는 표시는 참과 거짓만 받고, 적지 않으면 정리되지 않은 것이며, 요청에 그대로 넘긴다")
+    void readsPreviousSettled() {
+        String base = "{\"apps\": [\"e1\"], \"fields\": [], \"submit\": \"e2\"";
+        assertThat(call(base + "}").orElseThrow().previousSettled()).isFalse();
+        assertThat(call(base + ", \"previous_settled\": null}").orElseThrow().previousSettled()).isFalse();
+        assertThat(call(base + ", \"previous_settled\": false}").orElseThrow().previousSettled()).isFalse();
+        SimpleAuthCall checked = call(base + ", \"previous_settled\": true}").orElseThrow();
+        assertThat(checked.previousSettled()).isTrue();
+        assertThat(call(base + ", \"previous_settled\": \"true\"}")).as("글은 거절").isEmpty();
+
+        EntryCall call = new EntryCall();
+        when(call.requests.request(call.user, 99L, "T1", checked.request(), null, true)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.APPROVAL));
+        assertThat(call.tool.request(call.caller, checked).toString()).contains("approval_requested");
+    }
+
+
+    @Test
+    @DisplayName("이미 끝난 카드로 다시 부르면 실패가 아니라 카드의 상태를 알리고, 마쳤다고 하거나 다시 요청하게 하지 않는다")
+    void tellsEndedCard() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false))
+            .thenReturn(new SimpleAuthResult("approval_expired"), new SimpleAuthResult("simple_auth_ended"), new SimpleAuthResult("remote_screen"));
+        var args = new SimpleAuthCall(request, null, false);
+
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "승인을 받지 못했다고 알리고", "다시 요청하지 않는다");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "끝났다고 말하지 않는다");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "remote_screen").doesNotContain("reason");
+    }
+
+
+    @Test
     @DisplayName("간편인증 도구 응답과 실행 기록에 카드 상태와 원격 판정만 남기고 안내 원문을 빼둔다")
     void recordsOnlyCardDecision() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
         String reason = "unlisted_field type=password name=other";
-        when(call.requests.request(call.user, 99L, "T1", request, "비공개 안내"))
+        when(call.requests.request(call.user, 99L, "T1", request, "비공개 안내", false))
             .thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE, reason), new SimpleAuthResult(SimpleAuthRequests.REQUESTED));
-        var args = new SimpleAuthCall(request, "비공개 안내");
+        var args = new SimpleAuthCall(request, "비공개 안내", false);
 
         assertThat(call.tool.request(call.caller, args).toString()).contains(reason).doesNotContain("비공개 안내");
         verify(call.details).recordSimpleAuth(99L, "call", "remote_screen " + reason);
@@ -254,10 +333,10 @@ class McpBrowserSimpleAuthRequestToolTest {
     @DisplayName("설정으로 꺼 둔 동안에는 도구를 내보이지 않고, 불러도 화면을 읽지 않고 거절한다")
     void refusesWhileSwitchedOff() {
         SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         Map<String, Object> result = tool.request(mock(McpCaller.class),
-            new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null));
+            new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null, false));
 
         assertThat(tool.enabled()).isFalse();
         assertThat(tool.definitions()).isEmpty();
@@ -269,19 +348,20 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("도구 정의는 값 인자를 받지 않고 종류를 정해진 목록으로 묶는다")
     void definesNoValueArguments() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         String definition = JSON.writeValueAsString(tool.definitions().get(0));
 
         assertThat(tool.enabled()).isTrue();
         assertThat(definition).contains("\"additionalProperties\":false", "rrn_back", "carrier").doesNotContain("\"value\"");
+        assertThat(definition).as("앞 요청이 정리된 세 경우").contains("previous_settled", "온 요청이 없다고 말했거나", "새로 보내 달라고 했거나", "로그인된 화면이나 인증이 끝났다는 표시를 화면에서 보고", "승인 대기나 오류로 넘어간 것은 끝난 것이 아니다");
     }
 
 
     @Test
     @DisplayName("간편인증으로 로그인해 달라는 일이면 로그인 알림 도구 대신 화면을 열어 읽고 이 도구를 부르라고 하고, 로그인 화면에서 막히는 탭과 앱 단추는 누르지 말고 여는 탭을 entry 에 적으라고 도구 설명이 알린다. 빠지면 비서가 아이디 로그인 카드 길로 가 간편인증 카드를 띄우지 않는다")
     void descriptionRoutesSimpleAuthLogin() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
 
@@ -295,8 +375,8 @@ class McpBrowserSimpleAuthRequestToolTest {
     void retriesCardOnce() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
-        when(call.requests.request(call.user, 99L, "T1", request, null)).thenThrow(new IllegalStateException("private-data"));
-        var args = new SimpleAuthCall(request, null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false)).thenThrow(new IllegalStateException("private-data"));
+        var args = new SimpleAuthCall(request, null, false);
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");

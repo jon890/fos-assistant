@@ -137,7 +137,10 @@ export function ConversationSessionView({
     setReplyTo,
   });
   // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
-  useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
+  useChatPlaceEntry({
+    ready: !messagesLoading && todo.tasksReady,
+    paging,
+  });
   const retryError = useRetryEntry({
     conversationId,
     room,
@@ -189,7 +192,12 @@ export function ConversationSessionView({
         )}
         {room ? <RoomTopBar line={line} /> : null}
         {startScreen ? null : (
-          <AnswerRowContexts todos={todo.resultTodos} resume={resume}>
+          <AnswerRowContexts
+            todos={todo.resultTodos}
+            resume={resume}
+            conversationId={conversationId}
+            onOpenPlace={(messageId) => void paging.moveTo({ messageId })}
+          >
             <MessageList
               {...todo.messageCards}
               paging={paging}

@@ -12,6 +12,7 @@ import {
   seedConversation,
   step,
   upload,
+  usePrimary,
   type Scenario,
 } from "../harness.ts";
 import {
@@ -399,16 +400,22 @@ export const contentSnapshotSaveScenario: Scenario = {
       step(
         "EXECUTING 동안 바인딩 해제는 CONNECTOR_ACTION_EXECUTING 으로 거절된다",
       );
-      const unbind = await call(
+      // 기본 비서의 연결은 떼지 못하므로 떼는 동안만 다른 에이전트를 기본 비서로 둔다. 처음 값으로 되돌리면 이 대화까지 접혀 뒤 단계가
+      // 이어 쓸 수 없다.
+      const other = await setup.createAgent("자리 비서");
+      await usePrimary(context, owner, other.code);
+      const unbound = await call(
         context,
         `/agents/${agent.code}/connections/${SNAPSHOT_CONNECTOR.id}`,
         { method: "DELETE", token: owner },
       );
-      errors.push(unbind.body);
+      await usePrimary(context, owner, agent.code);
+      errors.push(unbound.body);
       expect(
-        unbind.status === 409 &&
-          unbind.json<{ code: string }>().code === "CONNECTOR_ACTION_EXECUTING",
-        `EXECUTING 중 해제가 거절되지 않았다: ${unbind.status}`,
+        unbound.status === 409 &&
+          unbound.json<{ code: string }>().code ===
+            "CONNECTOR_ACTION_EXECUTING",
+        `EXECUTING 중 해제가 거절되지 않았다: ${unbound.status}`,
       );
 
       step(

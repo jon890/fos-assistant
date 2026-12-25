@@ -235,7 +235,7 @@ export function usePageAnchors({
   useLayoutEffect(() => {
     if (jumpTarget === null) return;
     if (!turns.some((turn) => turn.id === jumpTarget)) return;
-    paging.jumpTo(null);
+    paging.clearJump();
     const askIndex = takeJumpAsk?.(jumpTarget, turns) ?? null;
     jumpToMessage(
       jumpTarget,
