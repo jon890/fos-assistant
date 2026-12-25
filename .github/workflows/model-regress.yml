@@ -13,6 +13,10 @@ on:
         description: 돌릴 PR 번호
         required: true
         type: string
+      commit:
+        description: 바뀐 코드를 읽은 커밋의 SHA 40자리. PR 의 지금 커밋과 다르면 거절한다
+        required: true
+        type: string
       scenario:
         description: 시나리오 이름
         required: true
@@ -57,6 +61,7 @@ jobs:
         id: pull
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
+          READ_COMMIT: ${{ inputs.commit }}
           GH_TOKEN: ${{ github.token }}
         run: node tool/scripts/ci/model-regress.ts pull
       - name: 고정한 커밋 받기

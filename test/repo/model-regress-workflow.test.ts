@@ -21,7 +21,7 @@ const indexOf = (part: string) => {
   return found[0];
 };
 
-test("실제 모델 회귀는 사람이 PR 번호와 시나리오를 적어 시작할 때만 돈다", () => {
+test("실제 모델 회귀는 사람이 PR 번호와 읽은 커밋, 시나리오를 적어 시작할 때만 돈다", () => {
   const on = /^on:\n((?: .*\n)+)/m.exec(workflow)?.[1] ?? "";
   assert.deepEqual(
     [...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]),
@@ -29,8 +29,9 @@ test("실제 모델 회귀는 사람이 PR 번호와 시나리오를 적어 시�
   );
   assert.deepEqual(
     [...on.matchAll(/^ {6}(\w+):/gm)].map((match) => match[1]),
-    ["pr_number", "scenario"],
+    ["pr_number", "commit", "scenario"],
   );
+  assert.equal([...on.matchAll(/^ {8}required: true$/gm)].length, 3);
   assert.ok(!workflow.includes("pull_request_target"));
   assert.match(
     workflow,
@@ -80,7 +81,11 @@ test("입력은 셸에 끼워 넣지 않고 환경 변수로만 넘긴다", () =
   assert.doesNotMatch(workflow, /run: [|>]/);
   assert.deepEqual(
     [...workflow.matchAll(/^.*\$\{\{ inputs\..*$/gm)].map((m) => m[0].trim()),
-    ["SCENARIO: ${{ inputs.scenario }}", "PR_NUMBER: ${{ inputs.pr_number }}"],
+    [
+      "SCENARIO: ${{ inputs.scenario }}",
+      "PR_NUMBER: ${{ inputs.pr_number }}",
+      "READ_COMMIT: ${{ inputs.commit }}",
+    ],
   );
 });
 

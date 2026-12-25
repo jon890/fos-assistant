@@ -2,7 +2,7 @@
 // 사람이 시작한 `실제 모델 회귀` workflow(.github/workflows/model-regress.yml)의 단계들이다. CI 만 부른다.
 // 설계와 토큰을 쓰는 범위는 infra/local/README.md 의 "GitHub Actions 에서 한 번 돌리기" 가 갖는다.
 //
-//   pull       PR 이 이 저장소의 열린 PR 인지 보고, 돌릴 커밋을 고정한다
+//   pull       이 저장소의 열린 PR 이고 head 가 사람이 읽은 커밋인지 보고, 그 커밋으로 고정한다
 //   scenario   시나리오 이름을 저장소의 목록, 허용 목록과 대조한다
 //   up         스택을 띄운다. 토큰은 없다
 //   token      Claude 구독 토큰을 스택의 "AI 구독" 에 넣는다. 토큰을 받는 유일한 단계다
@@ -45,14 +45,27 @@ export function pullNumber(text: string): string {
   return text;
 }
 
-/** 돌려도 되는 PR 의 커밋이다. 다른 저장소의 PR 은 코드를 받기 전에 거절한다. 원본 저장소가 지워진 PR 도 거절한다. */
-export function pinnedCommit(pull: PullView, repository: string): string {
+/**
+ * 돌려도 되는 PR 의 커밋이다. 다른 저장소의 PR 은 코드를 받기 전에 거절한다. 원본 저장소가 지워진 PR 도 거절한다.
+ * `read` 는 시작한 사람이 읽은 커밋이다. 읽은 뒤에 push 된 코드가 토큰을 받지 않게, 지금 head 와 다르면 거절한다.
+ */
+export function pinnedCommit(
+  pull: PullView,
+  repository: string,
+  read: string,
+): string {
+  if (!SHA.test(read))
+    throw new PublicError("읽은 커밋은 소문자 SHA 40자리로 적는다");
   if (pull.head?.repo?.full_name !== repository)
     throw new PublicError("이 저장소의 브랜치가 아닌 PR 은 돌리지 않는다");
   if (pull.state !== "open") throw new PublicError("열린 PR 만 돌린다");
   const sha = pull.head.sha;
   if (typeof sha !== "string" || !SHA.test(sha))
     throw new PublicError("PR 의 커밋을 읽지 못했다");
+  if (sha !== read)
+    throw new PublicError(
+      "PR 의 지금 커밋이 읽은 커밋과 다르다. 바뀐 코드를 읽고 다시 시작한다",
+    );
   return sha;
 }
 
@@ -150,24 +163,37 @@ export const FAILURE_KINDS = [
   "판정 실행 실패",
   "기준 미달",
   "환경 문제",
+  "못 돌림",
   "판정한 문항 없음",
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
 const LIMIT = /\b(?:PROVIDER_BLOCKED|MODEL_QUOTA_EXHAUSTED)\b/;
 
-/** 회귀 실행기가 적은 실패 글을 정해진 종류로 바꾼다. 글 자체는 버린다. */
+/** 판정까지 가지 못한 문항의 까닭 코드다(`EvalRunner`, `CheckReason`). 여기 없는 까닭은 답이 기준에 못 미친 것으로 본다. */
+const UNJUDGED: Record<string, FailureKind> = {
+  TIMED_OUT: "시간 초과",
+  JUDGE_FAILED: "판정 실행 실패",
+  ENVIRONMENT: "환경 문제",
+  NOT_RUN: "못 돌림",
+  CARD_FAILED: "실행 실패",
+};
+
+/**
+ * 회귀 실행기가 적은 실패 글을 정해진 종류로 바꾼다. 글 자체는 버린다.
+ * 실행 오류가 있어도 서버가 답을 판정했으면(`판정`) 기준 미달이다. 한도에 가려 멈춤이 되지 않게 한다.
+ */
 export function failureKind(question: string, failure: string): FailureKind {
   if (question === "(실행)") return "환경 문제";
   if (question === "(칸 없음)") return "판정한 문항 없음";
   const codes = /^실행 실패\(([^)]*)\)/.exec(failure)?.[1];
   if (codes !== undefined) {
+    if (failure.includes("), 판정 ")) return "기준 미달";
     if (LIMIT.test(codes)) return "모델 한도";
     return /\bTIMED_OUT\b/.test(codes) ? "시간 초과" : "실행 실패";
   }
-  if (failure.startsWith("TIMED_OUT")) return "시간 초과";
-  if (failure.startsWith("JUDGE_FAILED")) return "판정 실행 실패";
-  return "기준 미달";
+  const reason = /^([A-Z_]+)(?:, 실행 오류\(|$)/.exec(failure)?.[1] ?? "";
+  return Object.hasOwn(UNJUDGED, reason) ? UNJUDGED[reason] : "기준 미달";
 }
 
 /** 스택은 Claude 구독으로만 돈다. 그 이름의 꼴이 아니면 적지 않는다. */
@@ -197,14 +223,15 @@ export type PublicResult = {
   outcome: "통과" | "실패" | "멈춤";
   /** 표 밖의 까닭이다. 정해진 글만 담는다 */
   reason?: string;
+  /** 정한 반복만큼 돌지 않은 문항과 실제 횟수다 */
+  missing: string[];
   cells: PublicCell[];
 };
 
 /** 회귀 결과(`result.json`)에서 공개할 칸만 골라 새로 만든다. 모르는 칸 이름과 자유로운 글은 옮기지 않는다. */
 export function publicResult(
   record: unknown,
-  scenario: string,
-  questions: string[],
+  { scenario, questions, repeat }: CheckedScenario & { scenario: string },
   commit: string,
 ): PublicResult {
   const raw = record as {
@@ -213,7 +240,12 @@ export function publicResult(
     stopped?: { reason?: unknown };
   };
   if (raw?.commit !== commit || !Array.isArray(raw.cells))
-    return { outcome: "실패", reason: "이 커밋의 결과가 없다", cells: [] };
+    return {
+      outcome: "실패",
+      reason: "이 커밋의 결과가 없다",
+      missing: [],
+      cells: [],
+    };
   const cells = raw.cells.map((cell): PublicCell => {
     const question = String(cell.question);
     const known =
@@ -236,24 +268,43 @@ export function publicResult(
       failures,
     };
   });
+  // 회귀 실행기는 건너뛴 문항을 세지 않는다. 정한 문항이 정한 횟수만큼 돌았는지는 여기서 본다
+  const missing = questions.flatMap((question) => {
+    const name = `${scenario}/${question}`;
+    const runs = cells.find((cell) => cell.name === name)?.runs ?? 0;
+    return runs === repeat ? [] : [`${name}: ${runs}/${repeat}`];
+  });
   const limited =
     LIMIT.test(String(raw.stopped?.reason ?? "")) ||
     cells.some((cell) => cell.failures["모델 한도"]);
-  // 한도에 걸린 반복에서는 함께 돌던 문항도 실행 실패로 끝난다. 판정까지 간 실패와 환경 실패만 한도와 상관없이 실패다
+  // 한도에 걸린 반복에서는 함께 돌던 문항의 실행과 판정 모델도 실패한다. 판정까지 간 실패와 환경 실패는 한도와 상관없이 실패다
+  const byLimit: string[] = ["모델 한도", "실행 실패", "판정 실행 실패"];
   const failed = cells.some((cell) =>
     Object.keys(cell.failures).some(
-      (kind) => kind !== "모델 한도" && !(limited && kind === "실행 실패"),
+      (kind) => !(limited && byLimit.includes(kind)),
     ),
   );
-  if (failed) return { outcome: "실패", cells };
   if (limited)
-    return { outcome: "멈춤", reason: "모델 한도에 걸려 멈췄다", cells };
-  // 합격 기준은 회귀 실행기와 같다. 칸이 없으면 확인한 것이 없으므로 통과가 아니다
+    return failed
+      ? {
+          outcome: "실패",
+          reason: "떨어진 칸이 있다. 모델 한도에도 걸려 끝까지 돌지 못했다",
+          missing,
+          cells,
+        }
+      : {
+          outcome: "멈춤",
+          reason: "모델 한도에 걸려 멈췄다",
+          missing,
+          cells,
+        };
   const passed =
+    !failed &&
     !raw.stopped &&
     cells.length > 0 &&
+    missing.length === 0 &&
     cells.every((cell) => cell.passed === cell.runs);
-  return { outcome: passed ? "통과" : "실패", cells };
+  return { outcome: passed ? "통과" : "실패", missing, cells };
 }
 
 export function renderPublic(
@@ -262,13 +313,16 @@ export function renderPublic(
 ): string {
   const models = [...new Set(result.cells.flatMap((cell) => cell.models))];
   const lines = [
-    `## 실제 모델 회귀: ${result.outcome}`,
+    `## 실제 모델 회귀: ${result.outcome}${result.outcome === "멈춤" ? "(통과가 아니다. 끝까지 돌지 못했다)" : ""}`,
     "",
     `- 시나리오: \`${about.scenario}\``,
     `- 커밋: \`${about.commit}\``,
     `- 모델: ${models.join(", ") || "모름"}`,
     `- 정한 반복: ${about.repeat}번`,
     ...(result.reason ? [`- 까닭: ${result.reason}`] : []),
+    ...(result.missing.length > 0
+      ? [`- 못 돌린 문항: ${result.missing.join(", ")}`]
+      : []),
   ];
   if (result.cells.length > 0)
     lines.push(
@@ -311,6 +365,33 @@ export function stackFailure(log: string): string {
   return `스택을 띄우지 못했다(${stage ?? "단계 모름"}${disk ? ", 디스크 부족" : ""})`;
 }
 
+const STEP_MINUTES = { up: 70, run: 90 } as const;
+const overTime = (name: keyof typeof STEP_MINUTES) =>
+  `${name} 단계가 시간 상한 ${STEP_MINUTES[name]}분을 넘었다`;
+const NO_ANSWER = "토큰을 저장하지 못했다(스택이 답하지 않음)";
+const NOT_REFLECTED = "저장한 토큰이 스택에 반영되지 않았다";
+const RUNNER_FAILED = "회귀 실행기가 돌지 못했다";
+
+/** 앞 단계가 파일에 남긴 까닭 가운데 정해 둔 글만 돌려준다. PR 의 코드도 그 파일을 고칠 수 있어 그대로 옮기지 않는다. */
+export function publicStop(reason: string): string {
+  const fixed = [
+    overTime("up"),
+    overTime("run"),
+    NO_ANSWER,
+    NOT_REFLECTED,
+    RUNNER_FAILED,
+    ...["", ...STACK_STAGES].flatMap((stage) =>
+      ["", "no space left on device"].map((disk) =>
+        stackFailure(`${stage} 실패 (exit 1) ${disk}`),
+      ),
+    ),
+  ];
+  return fixed.includes(reason) ||
+    /^토큰을 저장하지 못했다 \(HTTP \d{3}\)$/.test(reason)
+    ? reason
+    : "앞 단계가 멈췄다(까닭 모름)";
+}
+
 /** 스택과 회귀 실행기에 줄 환경이다. PR 의 코드이므로 workflow 의 토큰과 명령 파일 자리를 넘기지 않는다. */
 export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(
@@ -343,9 +424,8 @@ function stop(reason: string): never {
 
 /** PR checkout 의 스크립트를 돌린다. 출력은 파일로만 받는다. */
 function runTarget(
-  name: string,
+  name: keyof typeof STEP_MINUTES,
   args: string[],
-  minutes: number,
 ): { status: number | null; log: string } {
   const file = workFile(`${name}.log`);
   const out = openSync(file, "w", 0o600);
@@ -353,11 +433,11 @@ function runTarget(
     cwd: required("MODEL_REGRESS_TARGET"),
     env: childEnv(process.env),
     stdio: ["ignore", out, out],
-    timeout: minutes * 60_000,
+    timeout: STEP_MINUTES[name] * 60_000,
   });
   closeSync(out);
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT")
-    stop(`${name} 단계가 시간 상한 ${minutes}분을 넘었다`);
+    stop(overTime(name));
   return { status: result.status, log: readFileSync(file, "utf-8") };
 }
 
@@ -369,6 +449,7 @@ const target = () =>
 
 async function pull(): Promise<void> {
   const number = pullNumber(process.env.PR_NUMBER ?? "");
+  const read = process.env.READ_COMMIT ?? "";
   const repository = required("GITHUB_REPOSITORY");
   const response = await fetch(
     `https://api.github.com/repos/${repository}/pulls/${number}`,
@@ -382,7 +463,11 @@ async function pull(): Promise<void> {
   );
   if (!response.ok)
     throw new PublicError(`PR 을 읽지 못했다 (HTTP ${response.status})`);
-  const sha = pinnedCommit((await response.json()) as PullView, repository);
+  const sha = pinnedCommit(
+    (await response.json()) as PullView,
+    repository,
+    read,
+  );
   appendFileSync(required("GITHUB_OUTPUT"), `sha=${sha}\n`);
   console.log(`PR ${number} 의 커밋 ${sha} 로 고정했다`);
 }
@@ -395,11 +480,7 @@ function up(): void {
     "ASSISTANT_FIRST_ADMIN_EMAIL=regress@quality.invalid\n",
     { mode: 0o600 },
   );
-  const { status, log } = runTarget(
-    "up",
-    ["infra/local/local-stack.ts", "up"],
-    70,
-  );
+  const { status, log } = runTarget("up", ["infra/local/local-stack.ts", "up"]);
   if (status !== 0) stop(stackFailure(log));
   console.log("스택을 띄웠다");
 }
@@ -449,30 +530,25 @@ async function token(): Promise<void> {
   try {
     await saveToken(value, SUBSCRIPTION.id, adminToken, call);
   } catch (error) {
-    stop(
-      error instanceof PublicError
-        ? error.message
-        : "토큰을 저장하지 못했다(스택이 답하지 않음)",
-    );
+    stop(error instanceof PublicError ? error.message : NO_ANSWER);
   }
   // 회귀 실행기는 관리자 profile 에 토큰이 있을 때 모델을 Claude 로 맞춘다. 반영이 늦으면 여기서 기다린다
   const home = dataPaths(DATA_ROOT).hermesHome;
   for (let i = 0; i < 24 && sourceToken(home) === undefined; i += 1)
     await sleep(5_000);
-  if (sourceToken(home) === undefined)
-    stop("저장한 토큰이 스택에 반영되지 않았다");
+  if (sourceToken(home) === undefined) stop(NOT_REFLECTED);
   console.log("토큰을 스택에 넣었다");
 }
 
 function run(): void {
   const scenario = required("SCENARIO");
-  const { status } = runTarget(
-    "run",
-    ["scripts/dev/local-regress.ts", "--scenario", scenario],
-    90,
-  );
+  const { status } = runTarget("run", [
+    "scripts/dev/local-regress.ts",
+    "--scenario",
+    scenario,
+  ]);
   // 1 은 통과하지 못한 칸이 있다는 뜻이다. 결론은 report 가 낸다
-  if (status !== 0 && status !== 1) stop("회귀 실행기가 돌지 못했다");
+  if (status !== 0 && status !== 1) stop(RUNNER_FAILED);
   console.log("시나리오를 돌렸다");
 }
 
@@ -492,17 +568,22 @@ function readRecord(): unknown {
 function report(): number {
   const commit = required("TARGET_SHA");
   if (!SHA.test(commit)) throw new PublicError("커밋이 틀렸다");
-  const { repeat, questions } = target();
+  const checked = target();
   const scenario = required("SCENARIO");
   const stopped = workFile("stopped.txt");
   const result: PublicResult = existsSync(stopped)
     ? {
         outcome: "실패",
-        reason: readFileSync(stopped, "utf-8"),
+        reason: publicStop(readFileSync(stopped, "utf-8")),
+        missing: [],
         cells: [],
       }
-    : publicResult(readRecord(), scenario, questions, commit);
-  const text = renderPublic(result, { commit, scenario, repeat });
+    : publicResult(readRecord(), { ...checked, scenario }, commit);
+  const text = renderPublic(result, {
+    commit,
+    scenario,
+    repeat: checked.repeat,
+  });
   console.log(text);
   appendFileSync(required("GITHUB_STEP_SUMMARY"), text);
   if (result.outcome === "멈춤")

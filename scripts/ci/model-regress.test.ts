@@ -15,6 +15,7 @@ import {
   failureKind,
   pinnedCommit,
   publicResult,
+  publicStop,
   pullNumber,
   renderPublic,
   saveToken,
@@ -34,12 +35,22 @@ test("PR 번호는 숫자만 받는다", () => {
     assert.throws(() => pullNumber(bad), /숫자만/);
 });
 
-test("이 저장소의 열린 PR 이면 확인한 커밋을 돌려주고, 포크와 닫힌 PR 은 거절한다", () => {
-  assert.equal(pinnedCommit(pull(REPO), REPO), SHA);
-  assert.throws(() => pinnedCommit(pull("other/repo"), REPO), /이 저장소의/);
-  assert.throws(() => pinnedCommit(pull(null), REPO), /이 저장소의/);
-  assert.throws(() => pinnedCommit(pull(REPO, "closed"), REPO), /열린 PR/);
-  assert.throws(() => pinnedCommit(pull(REPO, "open", "main"), REPO), /커밋/);
+test("이 저장소의 열린 PR 이면 사람이 읽은 커밋을 돌려주고, 포크와 닫힌 PR 은 거절한다", () => {
+  const pin = (view: ReturnType<typeof pull>) => pinnedCommit(view, REPO, SHA);
+  assert.equal(pin(pull(REPO)), SHA);
+  assert.throws(() => pin(pull("other/repo")), /이 저장소의/);
+  assert.throws(() => pin(pull(null)), /이 저장소의/);
+  assert.throws(() => pin(pull(REPO, "closed")), /열린 PR/);
+  assert.throws(() => pin(pull(REPO, "open", "main")), /커밋/);
+});
+
+test("사람이 읽은 커밋을 40자리로 적지 않았거나 PR 이 그 뒤에 바뀌었으면 거절한다", () => {
+  for (const bad of ["", "main", SHA.slice(0, 7), `${SHA}\n`, "A".repeat(40)])
+    assert.throws(() => pinnedCommit(pull(REPO), REPO, bad), /40자리/);
+  assert.throws(
+    () => pinnedCommit(pull(REPO, "open", "b".repeat(40)), REPO, SHA),
+    /읽은 커밋과 다르다/,
+  );
 });
 
 const bundles = readQualityBundles();
@@ -144,8 +155,8 @@ function record(items: object[], stop?: string) {
     ...(reason ? { stopped: { reason, unfinished: [PRIVATE] } } : {}),
   };
 }
-const view = (raw: unknown) =>
-  publicResult(raw, "chat-today-date", ["today-date"], SHA);
+const view = (raw: unknown, repeat = 3, questions = ["today-date"]) =>
+  publicResult(raw, { scenario: "chat-today-date", questions, repeat }, SHA);
 const text = (raw: unknown) =>
   renderPublic(view(raw), {
     commit: SHA,
@@ -187,11 +198,18 @@ test("실패 글과 답, 도구와 토큰 수는 표에 나가지 않고 정해�
 test("실패 글마다 정해진 종류 하나로 바꾼다", () => {
   const cases: [string, string, (typeof FAILURE_KINDS)[number]][] = [
     ["q", "실행 실패(PROVIDER_BLOCKED)", "모델 한도"],
-    ["q", "실행 실패(MODEL_QUOTA_EXHAUSTED), 판정 X", "모델 한도"],
+    ["q", "실행 실패(MODEL_QUOTA_EXHAUSTED), 판정 X", "기준 미달"],
+    ["q", "실행 실패(FAILED), 판정 X", "기준 미달"],
     ["q", "실행 실패(FAILED)", "실행 실패"],
     ["q", "실행 실패(TIMED_OUT)", "시간 초과"],
     ["q", "TIMED_OUT", "시간 초과"],
     ["q", "JUDGE_FAILED", "판정 실행 실패"],
+    ["q", "ENVIRONMENT", "환경 문제"],
+    ["q", "ENVIRONMENT, 실행 오류(TOOL_FAILED)", "환경 문제"],
+    ["q", "NOT_RUN", "못 돌림"],
+    ["q", "CARD_FAILED", "실행 실패"],
+    ["q", "NO_ANSWER", "기준 미달"],
+    ["q", "NOT_RUNNING 이라고 답했다", "기준 미달"],
     ["q", "PROVIDER_BLOCKED 라고 답했다", "기준 미달"],
     ["(실행)", "connect ECONNREFUSED", "환경 문제"],
     ["(칸 없음)", "판정한 문항이 없다", "판정한 문항 없음"],
@@ -216,6 +234,83 @@ test("모델 한도에 걸리면 실패가 아니라 멈춤이다", () => {
     ).outcome,
     "멈춤",
   );
+});
+
+test("평가 환경이 끊겨 실패한 문항과 보내지 못한 문항은 기준 미달로 적지 않는다", () => {
+  const raw = record([
+    { status: "FAILED", reasonCode: "ENVIRONMENT" },
+    { status: "FAILED", reasonCode: "NOT_RUN" },
+    { status: "PASSED" },
+  ]);
+  assert.equal(view(raw).outcome, "실패");
+  assert.match(text(raw), /\| 1\/3 \| 환경 문제 1번, 못 돌림 1번 \|/);
+});
+
+test("건너뛴 문항이 있으면 통과가 아니고 못 돌린 문항을 적는다", () => {
+  const passed = { status: "PASSED" };
+  const skipped = { status: "SKIPPED", question: "other" };
+  const raw = record([passed, skipped, passed, skipped, passed, skipped]);
+  const result = view(raw, 3, ["today-date", "other"]);
+  assert.equal(result.outcome, "실패");
+  assert.deepEqual(result.missing, ["chat-today-date/other: 0/3"]);
+  assert.match(
+    renderPublic(result, { commit: SHA, scenario: "s", repeat: 3 }),
+    /- 못 돌린 문항: chat-today-date\/other: 0\/3\n/,
+  );
+});
+
+test("실제 횟수가 정한 반복과 다르면 모두 통과했어도 통과가 아니다", () => {
+  const passed = { status: "PASSED" };
+  const short = view(record([passed, passed]));
+  assert.equal(short.outcome, "실패");
+  assert.deepEqual(short.missing, ["chat-today-date/today-date: 2/3"]);
+  assert.equal(view(record([passed, passed, passed, passed])).outcome, "실패");
+  assert.equal(view(record([passed, passed, passed])).outcome, "통과");
+});
+
+test("멈춤은 요약 첫 줄에 통과가 아니라고 적고 못 돌린 반복을 보인다", () => {
+  const out = text(
+    record([
+      { status: "PASSED" },
+      {
+        status: "FAILED",
+        reasonCode: "RUN_FAILED",
+        usage: usage(["PROVIDER_BLOCKED"]),
+      },
+    ]),
+  );
+  assert.equal(
+    out.split("\n")[0],
+    "## 실제 모델 회귀: 멈춤(통과가 아니다. 끝까지 돌지 못했다)",
+  );
+  assert.match(out, /못 돌린 문항: chat-today-date\/today-date: 2\/3/);
+});
+
+test("한도에 걸린 반복에서도 판정까지 간 실패는 멈춤으로 바꾸지 않는다", () => {
+  const raw = record([
+    {
+      status: "FAILED",
+      failures: ["EXPECTED_TEXT"],
+      usage: usage(["PROVIDER_BLOCKED"]),
+    },
+  ]);
+  assert.equal(view(raw).outcome, "실패");
+  assert.match(text(raw), /기준 미달 1번/);
+  assert.match(text(raw), /모델 한도에도 걸려/);
+});
+
+test("멈춘 까닭은 정해 둔 글만 공개한다", () => {
+  for (const reason of [
+    stackFailure("build-images 실패 (exit 1)\nno space left on device"),
+    stackFailure(""),
+    "토큰을 저장하지 못했다 (HTTP 409)",
+    "저장한 토큰이 스택에 반영되지 않았다",
+    "run 단계가 시간 상한 90분을 넘었다",
+    "회귀 실행기가 돌지 못했다",
+  ])
+    assert.equal(publicStop(reason), reason);
+  for (const forged of [PRIVATE, "", `회귀 실행기가 돌지 못했다\n${PRIVATE}`])
+    assert.equal(publicStop(forged), "앞 단계가 멈췄다(까닭 모름)");
 });
 
 test("한도 전에 판정에서 떨어졌으면 멈춤으로 가리지 않고 실패로 적는다", () => {
