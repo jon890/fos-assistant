@@ -30,7 +30,7 @@ description: 읽을거리를 수집하고 공부 추천 리포트를 HTML 로 �
 `context/` 의 파일은 실행기에 넘기는 사본이고 원본은 기억이다.
 
 그다음 `<CAREER_LOCAL> study --doctor` 를 실행한다.
-실행기가 `CAREER_STORE_BUSY` 나 `CAREER_STORE_CORRUPT` 로 끝나면 이어 가지 않고 표준 오류 첫 줄을 최종 답변 첫 줄에 적는다.
+실행기가 `CAREER_STORE_BUSY` 나 `CAREER_STORE_CORRUPT` 로 끝나면 실행기를 더 부르지 않고 표준 오류 첫 줄(`--doctor` 는 `checks[].message` 의 code)을 최종 답변 첫 줄에 적은 뒤, 2번의 실행기 실패 안내대로 웹 검색으로 찾은 글을 보인다.
 
 ## 2. 수집과 리포트
 
