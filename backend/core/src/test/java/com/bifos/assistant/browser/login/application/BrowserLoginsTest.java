@@ -67,6 +67,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -168,6 +170,7 @@ class BrowserLoginsTest {
         when(elements.digest(eq(browser(OWNER)), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 9, List.of(),
             List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
         judge.answer.set("{\"login\": false, \"done\": true}");
+        when(saved.savesFor(any(), any())).thenAnswer(call -> saved.available());
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
@@ -1718,13 +1721,19 @@ class BrowserLoginsTest {
 
     /** 카드로 값을 내 {@code step} 단계가 된 뒤, 제출을 감지하지 못하는 방법으로 로그인하려고 원격 화면을 연다. */
     private UUID screenWithoutCapture(LoginStep step, String answer, String... kinds) {
+        return screenAfterCard(null, step, answer, kinds);
+    }
+
+
+    /** 브라우저 서비스가 카드의 비밀번호 칸을 {@code field} 로 알린 제출 뒤에 원격 화면을 연 카드다. */
+    private UUID screenAfterCard(String field, LoginStep step, String answer, String... kinds) {
         UUID key = UUID.randomUUID();
         LoginValues first = values("username", USER, "password", "card-pass");
         when(watcher.watch(eq(browser(OWNER)), eq(tab), any())).thenReturn(() -> {
         });
         when(saved.available()).thenReturn(true);
         when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(first), any()))
-            .thenReturn(submittedJudged(step, form("https://nid.naver.com/after", 2, kinds), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(new Judged(step, form("https://nid.naver.com/after", 2, kinds), submitted(LoginStep.CREDENTIALS), true, field));
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
         judge.answer.set(answer);
@@ -1741,6 +1750,53 @@ class BrowserLoginsTest {
             .isEqualTo(step == LoginStep.CREDENTIALS ? LoginStep.WRONG : step);
         logins.screen(browser(OWNER), key, STUCK, ORIGIN);
         return key;
+    }
+
+
+    /** 원격 화면에서 아이디 없이 비밀번호 칸 하나만 제출했다. */
+    private void typedOnScreen(UUID key, String password, String field) {
+        logins.entry(browser(OWNER), key).orElseThrow().capture(values("password", password).fromPasswordField(field), now, "naver.com", "nid.naver.com");
+    }
+
+
+    private static final String SECOND_PASSWORD = "{\"login\": true, \"stage\": \"%s\", \"passwordField\": 1, \"secondPassword\": true}";
+
+
+    @ParameterizedTest
+    @CsvSource({"human, pin-field", "credentials, pin-field", "wrong, pin-field", "human, "})
+    @DisplayName("카드로 아이디와 비밀번호를 낸 뒤 2차 비밀번호를 원격 화면에서 내고 끝나면, 칸을 알든 모르든 카드로 낸 값을 그대로 저장한다")
+    void secondPasswordOnScreenKeepsCardValues(String stage, String field) {
+        UUID key = screenAfterCard("login-field", LoginStep.HUMAN, SECOND_PASSWORD.formatted(stage));
+
+        typedOnScreen(key, "482913", field);
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/card-pass");
+    }
+
+
+    @Test
+    @DisplayName("카드로 낸 비밀번호가 틀린 뒤 원격 화면의 같은 칸에 비밀번호만 다시 내고 끝나면 카드로 낸 아이디와 새 비밀번호를 저장한다")
+    void sameFieldOnScreenReplacesCardPassword() {
+        UUID key = screenAfterCard("login-field", LoginStep.CREDENTIALS, WRONG, "username", "password");
+
+        typedOnScreen(key, SECRET, "login-field");
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"login-field, other-field", "login-field, ", ", login-field"})
+    @DisplayName("카드로 낸 비밀번호가 틀린 뒤 원격 화면에서 낸 비밀번호가 같은 칸의 것인지 확인하지 못하면 저장하지 않고 값을 다시 묻는다")
+    void unknownFieldOnScreenAsksAgain(String cardField, String screenField) {
+        UUID key = screenAfterCard(cardField, LoginStep.CREDENTIALS, WRONG, "username", "password");
+
+        typedOnScreen(key, SECRET, screenField);
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
     }
 
 

@@ -163,6 +163,13 @@ final class ProviderStage {
     }
 
 
+    /** 그 계정 사이트의 자리에 있는 값이다. 없으면 null 이다. */
+    ReceivedLogin received(String site) {
+        AccountRow row = accounts.get(site);
+        return row == null ? null : row.login;
+    }
+
+
     /** 그 값을 낸 아이디까지 붙인 사본이다. 비밀번호만 냈으면 그 계정 사이트의 자리에 있는 아이디를 잇는다. */
     ReceivedLogin withAccountUsername(ReceivedLogin submitted) {
         AccountRow row = accounts.get(submitted.site());

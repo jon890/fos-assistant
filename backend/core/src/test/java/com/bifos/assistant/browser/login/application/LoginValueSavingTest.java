@@ -42,6 +42,7 @@ import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
@@ -190,6 +191,47 @@ class LoginValueSavingTest {
     }
 
 
+    @Test
+    @DisplayName("사용자가 저장 스위치를 끈 사이트에 화면 열기로 로그인하면 저장할 값을 묻지 않고 바로 끝난다")
+    void switchedOffSiteDoesNotAskValues() {
+        when(saved.savesFor(OWNER, SITE)).thenReturn(false);
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        UUID key = UUID.randomUUID();
+        logins.screen(BROWSER, key, STUCK, ORIGIN);
+
+        LoginCardState done = logins.done(BROWSER, key);
+
+        assertThat(done.asksAgain()).isFalse();
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(logins.entry(BROWSER, key).orElseThrow().unsaved).isTrue();
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cert-field", ""})
+    @DisplayName("사이트에 넣지 못한 카드의 아이디와 비밀번호를 쥔 채 원격 화면에서 인증서 암호를 내고 끝나면, 인증서 암호가 아니라 쥔 값을 확인 안 됨으로 저장한다")
+    void certificatePasswordIsNotJoinedToHeldUsername(String field) {
+        UUID key = submitted(BOT);
+        logins.screen(BROWSER, key, STUCK, ORIGIN);
+        logins.entry(BROWSER, key).orElseThrow().capture(
+            new LoginValues(new HashMap<>(Map.of("password", bytes("cert-secret")))).fromPasswordField(field.isEmpty() ? null : field), NOW.plusSeconds(5), SITE,
+            HOST);
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        List<String> stored = new ArrayList<>();
+        when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenAnswer(call -> {
+            LoginCredentials credentials = call.getArgument(3);
+            stored.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8) + "/"
+                + call.getArgument(4));
+            return SaveOutcome.SAVED;
+        });
+
+        logins.done(BROWSER, key);
+
+        assertThat(stored).containsExactly("test-user/test-secret/UNVERIFIED");
+    }
+
+
     private static final String BOT = "{\"login\": true, \"stage\": \"human\"}";
     private static final String HOME = "{\"login\": false, \"done\": false}";
 
@@ -224,7 +266,8 @@ class LoginValueSavingTest {
         UUID key = submitted(BOT);
         LoginEntry entry = logins.entry(BROWSER, key).orElseThrow();
         ReceivedLogin old = entry.unfinished().iterator().next();
-        entry.keepUnfinished(new ReceivedLogin(SITE, HOST, old.username().clone(), old.password().clone(), old.sent(), NOW.minus(Duration.ofMinutes(11)), old.state()));
+        entry.keepUnfinished(new ReceivedLogin(SITE, HOST, old.username().clone(), old.password().clone(), old.sent(), NOW.minus(Duration.ofMinutes(11)), old.state(),
+            null));
         entry.keepUnfinished(JudgeDoubles.sent("later.example.org", "login.later.example.org", "later-user", "later-secret", NOW));
 
         logins.expire();

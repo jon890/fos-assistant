@@ -230,6 +230,7 @@ class ProviderLoginsTest {
 
     @BeforeEach
     void setUp() {
+        when(saved.savesFor(any(), any())).thenAnswer(call -> saved.available());
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
@@ -3049,7 +3050,7 @@ class ProviderLoginsTest {
         assertThat(ProviderSteps.seen(entry, LOGIN_TAB, result)).isTrue();
         verify(watcher).watch(eq(browser(OWNER)), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
         captured.accept(values("username", USER, "password", SECRET));
-        assertThat(entry.captured.get().login().site()).isEqualTo("example.com");
+        assertThat(entry.captured.get().site()).isEqualTo("example.com");
         entry.wipe();
     }
 

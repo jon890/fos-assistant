@@ -279,6 +279,7 @@ class LoginApprovalsTest {
     /** 원격 화면에서 휴대폰 승인을 기다리는 카드를 본 뒤 로그인을 마쳐, 저장할 값을 다시 받는 카드가 뜬 기록을 만든다. 앞 카드의 단추 번호를 돌려준다. */
     private String reentering(UUID key) {
         when(saved.available()).thenReturn(true);
+        when(saved.savesFor(any(), any())).thenReturn(true);
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH));
         logins.screen(browser(OWNER), key, STUCK, ORIGIN);

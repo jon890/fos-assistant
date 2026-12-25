@@ -622,7 +622,7 @@ public class BrowserLogins {
             }
             // 실제로 칸에 넣고 제출한 값만 둔다. 앞서 낸 값이 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
             if (hold && credentials) {
-                entry.submitted(received(filledSite, filledHost, values, at));
+                entry.submitted(received(filledSite, filledHost, values, at).inPasswordField(filled.passwordField()));
             }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
@@ -898,7 +898,7 @@ public class BrowserLogins {
             }
             // 끝이 아니다. 받은 값은 끝 판단 뒤에만 저장한다. 틀린 값이면 버리고, 남은 인증을 마친 뒤 다시 누를 수 있게 그 밖에는 둔다
             if (status.get() == JudgeStatus.WRONG_VALUES) {
-                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(LoginEntry.Captured::wipe);
+                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(ReceivedLogin::wipe);
             }
             entry.step = judged.step();
             // 사람이 화면을 돌려줬다. 이어 가는 단계에서는 판단이 고른 이어 가기 단추를 다시 누른다

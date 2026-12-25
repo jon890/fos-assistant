@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -22,8 +23,10 @@ import java.util.Set;
  * @param sent 이번에 사이트에 낸 칸의 종류. 아이디를 먼저 받는 사이트에서 비밀번호를 이어 내면 둘 다 든다
  * @param at 사람이 그 비밀번호(없으면 아이디)를 낸 때. 서버가 다시 넣은 때는 아니다. 저장값과 앞뒤를 견주고 10분 수명을 센다
  * @param state 그 값에 대한 사이트의 답
+ * @param passwordField 비밀번호를 낸 칸의 해시. 같은 칸인지 비교하는 데만 쓴다. 사이트에 아직 내지 않았거나 어느 칸인지 모르면 null 이다
  */
-public record ReceivedLogin(String site, String host, byte[] username, byte[] password, Set<String> sent, Instant at, State state) {
+public record ReceivedLogin(String site, String host, byte[] username, byte[] password, Set<String> sent, Instant at, State state,
+    String passwordField) {
 
 
     public static final String USERNAME = "username";
@@ -64,7 +67,19 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
         if (state != State.HELD && password != null) {
             sent.add(PASSWORD);
         }
-        return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, state);
+        return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, state, null);
+    }
+
+
+    /** 같은 값에 비밀번호를 낸 칸의 해시를 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
+    public ReceivedLogin inPasswordField(String field) {
+        return new ReceivedLogin(site, host, username, password, sent, at, state, field);
+    }
+
+
+    /** 같은 화면의 같은 비밀번호 칸에 낸 값인가. 어느 칸인지 모르면 같다고 보지 않는다. */
+    public boolean samePasswordField(String otherSite, String otherHost, Optional<String> field) {
+        return field.isPresent() && field.get().equals(passwordField) && site.equals(otherSite) && Objects.equals(host, otherHost);
     }
 
 
@@ -84,7 +99,7 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
         }
         Set<String> together = new HashSet<>(sent);
         together.addAll(before.sent);
-        return new ReceivedLogin(site, host, copy(before.username), copy(password), together, at, state);
+        return new ReceivedLogin(site, host, copy(before.username), copy(password), together, at, state, passwordField);
     }
 
 
@@ -102,13 +117,13 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
 
     /** 값 바이트를 따로 갖는 같은 묶음이다. */
     public ReceivedLogin copy() {
-        return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, state);
+        return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, state, passwordField);
     }
 
 
     /** 같은 값에 사이트의 답을 새로 적은 사본이다. */
     public ReceivedLogin answered(State answer) {
-        return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, answer);
+        return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, answer, passwordField);
     }
 
 

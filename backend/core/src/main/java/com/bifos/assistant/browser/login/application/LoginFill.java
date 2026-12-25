@@ -287,7 +287,7 @@ public class LoginFill {
         if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == screen.form().timeOrigin()) {
             clearAfterSubmit(target, entry, tab, frameId);
         }
-        return new Attempt(new Judged(judged.step(), judged.form(), judged.progress(), true), null);
+        return new Attempt(new Judged(judged.step(), judged.form(), judged.progress(), true, Judged.passwordField(answer)), null);
     }
 
 

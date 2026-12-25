@@ -113,6 +113,7 @@ class BrowserLoginsUnjudgedTest {
         when(driver.close(any(), anyString(), anySet())).thenReturn(true);
         when(driver.resumeWork(any(), any())).thenReturn(true);
         when(saved.available()).thenReturn(true);
+        when(saved.savesFor(any(), any())).thenReturn(true);
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));

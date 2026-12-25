@@ -769,6 +769,8 @@ public class LoginJudging {
             keep(entry, tab, result);
             approval = entry.approval(tab, result, clock.instant());
         }
+        // 로그인 비밀번호를 낸 뒤 다른 비밀번호를 묻는 화면이면 사이트가 낸 값을 받아들였다
+        entry.secondPasswordSeen |= judgment.flow() != null && judgment.flow().secondPassword() && entry.hasPassword();
         String message = siteMessage(entry, result, judgment.message());
         // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)

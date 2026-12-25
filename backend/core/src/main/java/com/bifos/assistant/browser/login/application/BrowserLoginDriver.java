@@ -395,9 +395,13 @@ public class BrowserLoginDriver {
             }
             request.put("fields", picked);
             request.put("values", sent);
+            JsonNode answer;
             try {
-                if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())
-                    || !service.call(target, BrowserLoginLink.Action.FILL, request).path("submitted").asBoolean(false)) {
+                if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
+                    return new Judged(step, form, progress);
+                }
+                answer = service.call(target, BrowserLoginLink.Action.FILL, request);
+                if (!answer.path("submitted").asBoolean(false)) {
                     return new Judged(step, form, progress);
                 }
             } catch (BrowserLoginLink.Refused refusal) {
@@ -416,7 +420,7 @@ public class BrowserLoginDriver {
             if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
                 clear(browserKey, target, tab.tab(), site);
             }
-            return new Judged(judged.step(), judged.form(), judged.progress(), true);
+            return new Judged(judged.step(), judged.form(), judged.progress(), true, Judged.passwordField(answer));
         }).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, before));
     }
 

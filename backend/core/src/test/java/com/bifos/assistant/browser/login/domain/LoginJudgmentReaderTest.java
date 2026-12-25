@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** 모델의 판단 답을 화면 요약과 맞춰 확인하는 규칙을 본다(in-chat-login 설계 「PR8 판단 호출」 의 결과 확인). */
 class LoginJudgmentReaderTest {
@@ -53,6 +55,30 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 6}}")).isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 3}}")).isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": 100000}")).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"credentials", "wrong", "rejected", "human"})
+    @DisplayName("2차 비밀번호를 묻는다는 답이면 단계와 칸을 어떻게 골랐든 비밀번호 칸 없이 사람이 할 화면으로 읽는다")
+    void secondPasswordIsHuman(String stage) {
+        LoginJudgment judged = read("{\"login\": true, \"stage\": \"" + stage + "\", \"passwordField\": 2, \"secondPassword\": true}").orElseThrow();
+
+        assertThat(judged.stage()).isEqualTo(JudgeStage.HUMAN);
+        assertThat(judged.password()).isNull();
+        assertThat(judged.flow().secondPassword()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("2차 비밀번호가 아니라고 했거나 답하지 않았으면 고른 로그인 비밀번호 칸을 그대로 받고, 인증번호 단계는 바꾸지 않는다")
+    void loginPasswordStays() {
+        for (String second : List.of("", ", \"secondPassword\": false", ", \"secondPassword\": \"true\"")) {
+            LoginJudgment judged = read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2" + second + "}").orElseThrow();
+            assertThat(judged.stage()).as(second).isEqualTo(JudgeStage.CREDENTIALS);
+            assertThat(judged.password()).as(second).isEqualTo(2);
+        }
+        assertThat(read("{\"login\": true, \"stage\": \"code\", \"code\": 6, \"secondPassword\": true}").orElseThrow().stage()).isEqualTo(JudgeStage.CODE);
     }
 
 

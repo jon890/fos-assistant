@@ -42,6 +42,8 @@ public final class LoginJudgmentReader {
     /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
     static final int MAX_LINE = 120;
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 화면이 묻는 비밀번호가 로그인 비밀번호인지 가르는 단계다. */
+    private static final Set<JudgeStage> SECOND_PASSWORD_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.HUMAN);
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
@@ -125,7 +127,9 @@ public final class LoginJudgmentReader {
         if (!root.path("login").asBoolean()) {
             return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
         }
-        JudgeStage stage = stage(root.path("stage"));
+        boolean secondPassword = secondPassword(root);
+        // 2차 비밀번호 칸은 카드로 받지 않는다. 답이 로그인 칸 단계여도 사람이 화면에서 넣을 단계로 본다
+        JudgeStage stage = secondPassword ? JudgeStage.HUMAN : stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
         for (JsonNode row : array(root.path("providers"), "providers")) {
             if (screen.candidate(row.path("n"), "providers")) {
@@ -154,7 +158,7 @@ public final class LoginJudgmentReader {
         List<Integer> codeRequests = screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS);
         Integer username = screen.optionalElement(root.path("username"), Use.USERNAME, "username");
         // Hermes 가 마지막 답의 `password` 값을 비밀값으로 보고 `***` 로 바꾸므로 다른 이름을 쓴다(hermes/docs/contract/runs-api.md)
-        Integer password = screen.optionalElement(root.path("passwordField"), Use.PASSWORD, "passwordField");
+        Integer password = secondPassword ? null : screen.optionalElement(root.path("passwordField"), Use.PASSWORD, "passwordField");
         // 입력 전 비활성인 제출 단추는 화면 요약에 없다. 검증한 로그인 칸은 살리고 마지막 칸에서 Enter 로 제출한다.
         boolean credentials = (stage == JudgeStage.CREDENTIALS || stage == JudgeStage.WRONG) && (username != null || password != null);
         Integer submit = credentials ? screen.optionalCandidate(root.path("submit"), "submit")
@@ -182,7 +186,14 @@ public final class LoginJudgmentReader {
             || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode(),
-            root.path("pageError").isBoolean() && root.path("pageError").asBoolean());
+            root.path("pageError").isBoolean() && root.path("pageError").asBoolean(), secondPassword(root));
+    }
+
+
+    /** 로그인 비밀번호가 아닌 비밀번호를 묻는 화면이라는 답인가. 비밀번호 칸을 받을 수 있는 단계와 사람이 풀 단계의 답에만 본다. */
+    private static boolean secondPassword(JsonNode root) {
+        return root.path("login").asBoolean(false) && root.path("secondPassword").isBoolean() && root.path("secondPassword").asBoolean()
+            && SECOND_PASSWORD_STAGES.contains(stage(root.path("stage")));
     }
 
 

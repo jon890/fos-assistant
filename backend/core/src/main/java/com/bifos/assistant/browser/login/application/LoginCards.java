@@ -514,11 +514,11 @@ public class LoginCards {
 
 
     /** 원격 제출도 카드 제출과 같은 줄에만 합친다. 비밀번호만 제출했으면 같은 줄에서 먼저 받은 아이디를 유지한다. */
-    void holdCaptured(LoginEntry entry, LoginEntry.Captured got) {
+    void holdCaptured(LoginEntry entry, ReceivedLogin got) {
         try {
-            String site = got.login().site();
+            String site = got.site();
             entry.credentialsSite = site;
-            entry.submitted(got.login());
+            entry.submitted(got);
             entry.valuesRenewed();
             if (entry.provider != null && entry.provider.returned != null && !entry.provider.isAccount(site)) {
                 entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
@@ -817,16 +817,15 @@ public class LoginCards {
             // 간편 로그인은 계정 단계가 끝나고 원래 사이트로 돌아와 그 화면의 판단이 끝을 봐야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
             throw BrowserLogins.busy();
         }
-        boolean saveable = savedLogins.available();
         entry.dropDoubted();
-        LoginEntry.Captured got = entry.captured.getAndSet(null);
+        ReceivedLogin got = entry.captured.getAndSet(null);
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();
         entry.newPassword |= form != null && form.newPassword();
         // 간편 로그인이 아직 사이트로 돌아오지 않았으면 끝이 아니다
         boolean login = !ended;
         if (entry.newPassword) {
-            Optional.ofNullable(got).ifPresent(LoginEntry.Captured::wipe);
+            Optional.ofNullable(got).ifPresent(ReceivedLogin::wipe);
             return unsaved(entry);
         }
         if (got != null && !login) {
@@ -834,7 +833,7 @@ public class LoginCards {
             finish.accept(entry);
             return state(entry, null);
         }
-        Optional.ofNullable(got).ifPresent(LoginEntry.Captured::wipe);
+        Optional.ofNullable(got).ifPresent(ReceivedLogin::wipe);
         if (!login && entry.provider != null && entry.provider.viaAccount()) {
             // 원래 사이트 화면의 판단이 간편 로그인의 끝을 봤다. 받은 값이 없어도 방식을 기억하고, 카드로 넣은 계정 값이 있으면 그 값을 저장한다
             finish.accept(entry);
@@ -851,8 +850,8 @@ public class LoginCards {
             finish.accept(entry);
             return state(entry, null);
         }
-        // 카드가 넣을 칸을 찾지 못한 화면(보안 키패드)은 저장할 값이 처음부터 없다. 다시 넣어 달라고 하지 않는다
-        if (login || !saveable || entry.screenWithoutFields) {
+        // 카드가 넣을 칸을 찾지 못한 화면(보안 키패드)은 저장할 값이 처음부터 없다. 사용자가 저장을 끈 사이트는 값을 받아도 저장하지 않는다. 다시 넣어 달라고 하지 않는다
+        if (login || entry.screenWithoutFields || !savedLogins.savesFor(entry.userId, entry.workingSite())) {
             return unsaved(entry);
         }
         entry.reenter = true;
