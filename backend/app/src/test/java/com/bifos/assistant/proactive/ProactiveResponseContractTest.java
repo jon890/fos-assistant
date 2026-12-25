@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
@@ -74,7 +75,7 @@ class ProactiveResponseContractTest {
     void followUpResponsesIncludeNullableDates() throws Exception {
         UUID id = UUID.randomUUID();
         var snapshot = new FollowUpSnapshot(id, null, null, "장보기", null, false, FollowUpStatus.OPEN, false,
-            null, NOW, NOW, null, null, false, null);
+            null, NOW, NOW, null, null, false, null, null);
         when(followUps.list(USER)).thenReturn(List.of(snapshot));
         when(followUps.update(USER, id, new FollowUpPatch(null, true, null, null))).thenReturn(snapshot);
 
@@ -87,18 +88,35 @@ class ProactiveResponseContractTest {
 
 
     @Test
+    @DisplayName("비서가 스스로 낸 제안의 까닭, 출처, 할 일과 시작 글이 계약에 맞는다")
+    void proposalResponseMatchesContract() throws Exception {
+        when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(UUID.randomUUID(), null, null, "책 반납을 다시 알려 드릴까요?", null, false,
+            FollowUpStatus.PROPOSED, true, 5L, NOW, null, null, null, false, "목요일 저녁 7시에 책 반납을 알려 줘",
+            new StartDetail.Proposal("반납일이 금요일이에요.", "Gmail", "목요일 저녁 7시에 알림을 보내 드려요."))));
+
+        mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].startText").value("목요일 저녁 7시에 책 반납을 알려 줘"))
+            .andExpect(jsonPath("$[0].proposal.reason").value("반납일이 금요일이에요."))
+            .andExpect(jsonPath("$[0].proposal.source").value("Gmail"))
+            .andExpect(jsonPath("$[0].proposal.offer").value("목요일 저녁 7시에 알림을 보내 드려요."));
+    }
+
+
+    @Test
     @DisplayName("시작 글이 있는 할 일 목록과 「지금 하기」 의 시작함, 이미 시작함 응답이 계약에 맞는다")
     void followUpStartResponsesMatchContract() throws Exception {
         UUID id = UUID.randomUUID();
         when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(id, null, null, "명세서 확인", null, false, FollowUpStatus.OPEN,
-            true, 5L, NOW, NOW, null, null, false, "이번 달 명세서를 정리해 줘")));
-        when(starts.start(USER, id)).thenReturn(new FollowUpStart(true, id), new FollowUpStart(false, id));
+            true, 5L, NOW, NOW, null, null, false, "이번 달 명세서를 정리해 줘", null)));
+        when(starts.start(USER, id, false)).thenReturn(new FollowUpStart(true, id), new FollowUpStart(false, id));
 
         mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())
             .andExpect(jsonPath("$[0].startText").value("이번 달 명세서를 정리해 줘"));
-        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)).andExpect(status().isOk())
+        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("STARTED"));
-        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)).andExpect(status().isOk())
+        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("ALREADY_STARTED"));
     }
 

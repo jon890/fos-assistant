@@ -45,7 +45,7 @@ class BrowserTurnRequestsTest {
     private final LiveProperties<HermesProperties> hermes = hermes();
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
-            Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15))),
+            Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5))),
         notices, new BrowserLoginHold(), charge, seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 

@@ -23,6 +23,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionCompletionRecord
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.ExecutionStarter;
 import com.bifos.assistant.usage.tree.application.ExecutionTreeService;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -208,13 +209,16 @@ class ExecutionContextSourceTest {
         ExecutionRecorder swapped = new ExecutionRecorder(
             clock,
             executions,
-            limiter,
-            new ExecutionContextSourceWriter(failing, transactionManager),
+            new ExecutionStarter(
+                clock,
+                executions,
+                limiter,
+                new ExecutionContextSourceWriter(failing, transactionManager),
+                mock(SubtaskExecutionRepository.class),
+                (userId, subtaskId) -> false,
+                new TransactionTemplate(transactionManager)),
             completion,
-            mock(ExecutionObservationRepository.class),
-            mock(SubtaskExecutionRepository.class),
-            (userId, subtaskId) -> false,
-            new TransactionTemplate(transactionManager));
+            mock(ExecutionObservationRepository.class));
 
         AgentExecution execution = start(swapped, adminUser());
 

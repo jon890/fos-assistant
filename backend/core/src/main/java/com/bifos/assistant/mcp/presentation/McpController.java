@@ -28,17 +28,14 @@ import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
-import com.bifos.assistant.mcp.application.McpReportTool;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -88,7 +85,8 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
-    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
+    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
+        "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
@@ -96,10 +94,8 @@ public class McpController {
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
-    private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
-    private final McpFileSpaceCalls fileSpaceCalls;
     private final McpCallerResolver callers;
     private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
@@ -113,10 +109,8 @@ public class McpController {
     private final McpKnowledgeCalls knowledgeCalls;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
-    private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
-    private final McpWorkTreeTools workTree;
     private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
@@ -132,21 +126,15 @@ public class McpController {
         Map<String, ToolHandler> common = Map.ofEntries(
             Map.entry(McpToolService.MEMORY_READ, this::readMemory),
             Map.entry(McpToolService.MEMORY_SEARCH, this::searchMemory),
-            Map.entry(McpTaskKnowledgeRead.NAME, (caller, id, args) -> McpTaskKnowledgeRead.accepts(args)
-                ? response(id, taskKnowledge.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.WRITE, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsWrite(args)
                 ? response(id, taskKnowledgeWrites.write(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
                 ? response(id, taskKnowledgeWrites.record(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpToolService.ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
-            Map.entry(McpFileSpaceCalls.PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
-            Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
-            Map.entry(McpFileSpaceCalls.READ, (caller, id, args) -> fileSpaceCalls.read(caller, id, args)),
             Map.entry(McpToolService.AGENT_LIST, this::listAgents),
             Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
-            Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
             Map.entry(McpAskReplyTool.NAME, (caller, id, args) -> askCalls.answer(caller, id, args)),
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
@@ -180,8 +168,6 @@ public class McpController {
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
-            Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
-            Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
@@ -342,7 +328,7 @@ public class McpController {
             }
             boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (rules.contains(McpToolRule.ASKS_USER) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
@@ -414,8 +400,8 @@ public class McpController {
 
 
     /** 살펴보기의 결과물은 해당 점검 대화에만 쓴다. 다른 사용자나 대화의 파일을 바꾸지 못한다. */
-    private boolean artifactAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
-        if (McpFileSpaceCalls.PUT.equals(toolName)) {
+    private boolean artifactAllowedInCheck(String toolName, Set<McpToolRule> rules, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
+        if (rules.contains(McpToolRule.CHECK_CONVERSATION_ONLY)) {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
@@ -501,14 +487,19 @@ public class McpController {
             || !text(arguments, "title")
             || !nullOr(arguments, "due_at", JsonNode::isString)
             || !nullOr(arguments, "waiting", JsonNode::isBoolean)
-            || !nullOr(arguments, "requested", JsonNode::isBoolean)) {
+            || !nullOr(arguments, "requested", JsonNode::isBoolean)
+            || !nullOr(arguments, "reason", JsonNode::isString)
+            || !nullOr(arguments, "source", JsonNode::isString)
+            || !nullOr(arguments, "offer", JsonNode::isString)
+            || !nullOr(arguments, "start_text", JsonNode::isString)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         FollowUpProposeArguments value = FollowUpProposeArguments.from(arguments);
         return response(
             id,
             tools.proposeFollowUp(
-                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested())));
+                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested()),
+                value.text()));
     }
 
 

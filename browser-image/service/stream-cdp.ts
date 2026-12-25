@@ -12,7 +12,10 @@ type Target = {
   url: string;
   openerId?: string;
 };
+type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
 type Reply = {
+  frameTree?: FrameTree;
+  executionContextId?: number;
   targetInfos: Target[];
   entries: { id: number; url: string }[];
   currentIndex: number;

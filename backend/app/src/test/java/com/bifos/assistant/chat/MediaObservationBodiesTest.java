@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.attachment.domain.MediaObservation;
 import com.bifos.assistant.chat.attachment.infra.MediaObservationBodies;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.crypto.application.DataKeyWriter;
+import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
@@ -14,6 +15,7 @@ import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.infra.FileKeyEncryptionKeys;
 import com.bifos.assistant.crypto.infra.UserDataKeyRepository;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -84,7 +86,7 @@ class MediaObservationBodiesTest extends ObservationFixture {
             }
         };
         assertThat(new MediaObservationBodies(disabled).open(row, owner.id())).contains(expected);
-        var missingProperties = new DataEncryptionProperties("", "", false, null, 100, null, 0);
+        var missingProperties = new DataEncryptionProperties("", "", false, Duration.ofMinutes(10), 100, BackfillDirection.SEAL, 200);
         var missing = new DataKeyService(
             new FileKeyEncryptionKeys(missingProperties), keyWriter, keys, missingProperties, clock);
         missing.forgetCachedKeys();
