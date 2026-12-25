@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArguments;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,8 +32,6 @@ import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,9 +110,9 @@ class McpProfileFieldSimilarityTest {
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics);
 
-        Map<String, Object> result = remember.remember(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, List.of(), null);
+        McpToolResult result = remember.remember(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null));
 
-        assertThat(textOf(result)).contains("status=profile_field");
+        assertThat(result.text()).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());
     }
 
@@ -130,11 +129,5 @@ class McpProfileFieldSimilarityTest {
 
         assertThat(result.text()).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());
-    }
-
-
-    @SuppressWarnings("unchecked")
-    private static String textOf(Map<String, Object> result) {
-        return String.valueOf(((List<Map<String, Object>>)result.get("content")).getFirst().get("text"));
     }
 }

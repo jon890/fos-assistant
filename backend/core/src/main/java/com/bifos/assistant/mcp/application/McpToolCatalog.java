@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -57,7 +56,6 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
     private final LiveProperties<DelegationProperties> delegationProperties;
-    private final McpMemoryRemember memoryRemember;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
@@ -123,7 +121,7 @@ public class McpToolCatalog {
                 keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
                 List.of(McpFollowUpTools.proposeDeclaration()))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
+            new KeptBlock(290, List.of(McpToolService.memorySearchDeclaration())),
             new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
