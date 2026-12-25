@@ -473,7 +473,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
-                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null,
+                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null, a.loginSite = null,
                 a.paymentFlow = null, a.paymentFlowKeyId = null, a.paymentWaitSince = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)
@@ -559,6 +559,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ConnectorAction a where a.userId = :userId")
     int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /** 그 하위 작업의 실행(그 안에서 맡긴 실행 포함)이 띄운 로그인 카드가 아직 열려 있는가. 승인한 실행이 로그인에서 멈춘 줄은 세지 않는다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.status is null and a.handoff.need = LOGIN and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    boolean existsOpenLoginOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
 
 
     /**
