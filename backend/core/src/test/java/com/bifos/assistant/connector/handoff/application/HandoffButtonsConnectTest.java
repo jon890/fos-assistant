@@ -13,9 +13,11 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
@@ -52,10 +54,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -73,10 +76,11 @@ class HandoffButtonsConnectTest {
     private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
     private final ConnectorConnectionService connectionService = mock(ConnectorConnectionService.class);
     private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
+    private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
-        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
+        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns, mock(BrowserHandovers.class),
         mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
@@ -118,6 +122,23 @@ class HandoffButtonsConnectTest {
 
 
     @Test
+    @DisplayName("마침 단추로 닫을 때 서버가 로그인을 확인했으면 카드에 성공을 남기고, 사용자의 말만 믿었으면 남기지 않는다")
+    void recordsOnlyConfirmedLogin() {
+        UUID confirmed = card(false);
+        UUID claimed = card(false);
+        when(logins.confirmApproval(eq(browser(7L)), eq(confirmed), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        when(logins.confirmApproval(eq(browser(7L)), eq(claimed), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
+        when(turns.onCardSite(any())).thenReturn(true);
+
+        buttons.close(OWNER, 40L, confirmed, HandoffCloseOutcome.DONE);
+        buttons.close(OWNER, 40L, claimed, HandoffCloseOutcome.DONE);
+
+        verify(turns).confirmedOnSite(repository.findByPublicId(confirmed).orElseThrow());
+        verify(turns, never()).confirmedOnSite(repository.findByPublicId(claimed).orElseThrow());
+    }
+
+
+    @Test
     @DisplayName("로그인됐는지 확인하지 못한 채 이어서 하기를 고르면 다시 판단하지 않고 카드를 닫아 이어 가며, 연결됐다고 알리지 않고 비서에게 확인하지 못했다고 전한다")
     void continueUnconfirmedResumesWithoutConnectedNotice() {
         UUID id = card(false);
@@ -134,6 +155,62 @@ class HandoffButtonsConnectTest {
         assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_UNCONFIRMED).doesNotContain(HandoffNeed.LOGIN.done());
         request.getValue().close().getAsBoolean();
         verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE_UNCONFIRMED));
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("사이트가 막은 카드를 로그인 확인 없이 마치면 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 알리라는 글로 비서가 이어 간다")
+    void blockedCardDoesNotAskToLoginAgain(HandoffCloseOutcome outcome) {
+        UUID id = card(false);
+        when(repository.loginDispatch(any())).thenReturn(LoginCardDispatch.BLOCKED);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+
+        assertThat(buttons.close(OWNER, 40L, id, outcome)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
+        verify(continuation).resume(request.capture());
+        assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_BLOCKED)
+            .doesNotContain(HandoffButtons.LOGIN_UNCONFIRMED, HandoffNeed.LOGIN.done());
+    }
+
+
+    @Test
+    @DisplayName("새로 판단한 화면이 로그인됐어도 다른 사이트의 화면이면 막힌 카드에 성공을 남기지 않고, 비서에게 막힌 사이트에 다시 로그인하지 말라고 전한다")
+    void otherSiteScreenKeepsBlock() {
+        UUID id = card(false);
+        when(repository.loginDispatch(any())).thenReturn(LoginCardDispatch.BLOCKED);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        when(turns.onCardSite(any())).thenReturn(false);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(turns, never()).confirmedOnSite(any());
+        ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
+        verify(continuation).resume(request.capture());
+        assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_BLOCKED);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true"})
+    @DisplayName("사용자의 말을 믿는 카드를 마치면 사이트가 막은 카드일 때만 지금 화면을 보고, 로그인돼 있을 때만 카드에 성공을 남긴다")
+    void blockedCardIsConfirmedOnScreen(boolean blocked, boolean loggedIn) {
+        UUID id = card(false);
+        when(repository.loginDispatch(any())).thenReturn(blocked ? LoginCardDispatch.BLOCKED : null);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
+        when(logins.confirmBlocked(any(), any(), any(), any())).thenReturn(loggedIn);
+        when(turns.onCardSite(any())).thenReturn(true);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(logins, times(blocked ? 1 : 0)).confirmBlocked(eq(browser(7L)), eq(id), any(), any());
+        verify(turns, times(blocked && loggedIn ? 1 : 0)).confirmedOnSite(any());
     }
 
 
@@ -248,6 +325,8 @@ class HandoffButtonsConnectTest {
         order.verify(connectionService).register(OWNER, "gmail", Map.of());
         // 연결 화면의 등록과 같이 붙은 곳이 없으면 전문 에이전트를 만들어 붙인다(chat-service-connection 스펙 REQ2)
         order.verify(readyFollowUps).afterReady(OWNER, "gmail");
+        // 확인 도구가 로그인을 확인한 것도 확인한 성공이다
+        verify(turns).confirmedOnSite(any());
     }
 
 

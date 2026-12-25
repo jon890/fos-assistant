@@ -117,6 +117,12 @@ public class CatalogBasisLedger implements SuggestBases {
     }
 
 
+    /** 빼 달라고 한 시각이다. 그 상태가 아니면 null 이다. */
+    static Instant excludedAt(ReactionRecord control) {
+        return EXCLUDED.equals(state(control)) ? control.occurredAt() : null;
+    }
+
+
     /**
      * 지난 제안을 입력에 넣을 때의 상태다. 숨기거나 시작하거나 빼 달라고 했으면 {@link #state} 와 같고, 아니면 봤는지에 따라 {@code SEEN} 이나 {@code UNSEEN} 이다. 숨겼다가 되돌린 근거는
      * 본 기록이 없어도 사용자가 본 것이다.
