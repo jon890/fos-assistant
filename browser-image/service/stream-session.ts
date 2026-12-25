@@ -166,7 +166,12 @@ export class ScreenSession {
           : { type: "dialog", generation, open: false },
       );
     });
-    const inputs = new TabInputs(cdp.send, this.sizes, dialogs.answer);
+    const inputs = new TabInputs(
+      cdp.send,
+      this.sizes,
+      dialogs.answer,
+      (...move) => this.windows.openings.open(info.tabId, ...move),
+    );
     const lost = () => {
       if (this.tab?.cdp !== cdp) return;
       this.detach();
