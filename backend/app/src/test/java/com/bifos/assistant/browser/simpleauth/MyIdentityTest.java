@@ -289,6 +289,46 @@ class MyIdentityTest {
 
 
     @Test
+    @DisplayName("승인을 기다리는 동안 프로필에서 고친 칸은 늦은 카드 저장이 덮지 않고, 고치지 않은 칸만 더한다")
+    void lateSaveKeepsProfileEdit() {
+        save("first.example", values("name", "가짜이름", "phone", "01000001234"));
+        Instant received = clock.instant();
+        assertThat(identities.save(owner, null, values("phone", "01000005678"), EVERY, null).stored()).isTrue();
+
+        assertThat(identities.save(owner, "other.example", values("phone", "01000001234", "birth", BIRTH), EVERY, received).stored()).isTrue();
+        assertThat(identities.save(owner, "other.example", values("phone", "01000001234"), EVERY, received)).isEqualTo(SaveOutcome.CHANGED);
+
+        assertThat(identities.view(owner)).satisfies(view -> {
+            assertThat(view.phoneLast4()).isEqualTo("5678");
+            assertThat(view.saved()).hasSize(3);
+        });
+        assertThat(save("other.example", values("phone", "01000001234")).stored()).as("고친 뒤 새로 받은 값은 저장한다").isTrue();
+        assertThat(identities.view(owner).phoneLast4()).isEqualTo("1234");
+    }
+
+
+    @Test
+    @DisplayName("이름표가 너무 긴 인증 앱은 저장하지 않아, 함께 저장한 나머지 본인 정보를 계속 꺼낼 수 있다")
+    void longAppNameDoesNotBreakTheRest() {
+        assertThat(save("first.example", values("app", "가".repeat(80), "name", "가짜이름", "phone", "01000001234")).stored()).isTrue();
+
+        assertThat(identities.open(owner, null, "other.example").orElseThrow().values().fields()).containsExactlyInAnyOrder("name", "phone");
+    }
+
+
+    @Test
+    @DisplayName("카드는 스위치가 켜졌을 때만 넣은 값을 저장한다고 알린다")
+    void cardTellsWhetherItSaves() {
+        SimpleAuthPlan plan = plan("cert.other.example", field("name"));
+        SimpleAuths auths = screen("cert.other.example", plan);
+
+        assertThat(auths.view(browser(owner), UUID.randomUUID(), "other.example", plan).saving()).isTrue();
+        identities.setEnabled(owner, false);
+        assertThat(auths.view(browser(owner), UUID.randomUUID(), "other.example", plan).saving()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("시도 상한은 사이트마다 따로 세어, 한 사이트가 상한에 닿아도 다른 사이트에는 쓸 수 있다")
     void limitsAttemptsPerSite() {
         save("first.example", full());

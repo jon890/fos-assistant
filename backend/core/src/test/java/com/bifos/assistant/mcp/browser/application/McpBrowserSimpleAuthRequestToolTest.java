@@ -32,6 +32,7 @@ import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
+import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthRefusal;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -92,7 +93,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
     void readsFrameRefs() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, null, new ServiceTimeProperties("Asia/Seoul"));
         SimpleAuthCall call = call("""
             {"apps": ["f12e3"], "fields": [{"ref": "f12e7", "kind": "name"}], "submit": "f12e9", "entry": "e2"}
             """).orElseThrow();
@@ -129,6 +130,7 @@ class McpBrowserSimpleAuthRequestToolTest {
         private final SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
         private final SimpleAuthEntryCheck entryCheck = mock(SimpleAuthEntryCheck.class);
         private final SimpleAuthEntryOpener entryOpener = mock(SimpleAuthEntryOpener.class);
+        private final SimpleAuthPaymentCheck paymentCheck = mock(SimpleAuthPaymentCheck.class);
         private final BrowserToolSites details = mock(BrowserToolSites.class);
         private final McpCaller caller = mock(McpCaller.class);
         private final CurrentUser user = new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER);
@@ -158,7 +160,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
             when(requests.openEntry(user, 99L, "T1", null)).thenReturn(SimpleAuthRequests.REMOTE);
-            tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details, new ServiceTimeProperties("Asia/Seoul"));
+            tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, paymentCheck, details, new ServiceTimeProperties("Asia/Seoul"));
         }
 
 
@@ -354,7 +356,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @DisplayName("설정으로 꺼 둔 동안에는 도구를 내보이지 않고, 불러도 화면을 읽지 않고 거절한다")
     void refusesWhileSwitchedOff() {
         SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         Map<String, Object> result = tool.request(mock(McpCaller.class),
             new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null, false));
@@ -369,7 +371,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("도구 정의는 값 인자를 받지 않고 종류를 정해진 목록으로 묶는다")
     void definesNoValueArguments() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         String definition = JSON.writeValueAsString(tool.definitions().get(0));
 
@@ -382,7 +384,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("간편인증으로 로그인해 달라는 일이면 로그인 알림 도구 대신 화면을 열어 읽고 이 도구를 부르라고 하고, 로그인 화면에서 막히는 탭과 앱 단추는 누르지 말고 여는 탭을 entry 에 적으라고 도구 설명이 알린다. 빠지면 비서가 아이디 로그인 카드 길로 가 간편인증 카드를 띄우지 않는다")
     void descriptionRoutesSimpleAuthLogin() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
 
@@ -401,5 +403,30 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");
+    }
+
+
+    @Test
+    @DisplayName("결제 화면이거나 화면을 읽지 못하면 간편인증 요청을 받지 않아 저장한 본인 정보를 넣지 않고, 결제 화면은 결제 넘기기로 보낸다")
+    void refusesPaymentScreen() {
+        EntryCall call = new EntryCall();
+        var args = new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null, false);
+        when(call.paymentCheck.refusal(call.caller, "T1")).thenReturn(Optional.of(SimpleAuthRefusal.PAYMENT),
+            Optional.of(SimpleAuthRefusal.UNREADABLE));
+
+        assertThat(call.tool.request(call.caller, args).toString()).contains("payment_screen", "browser_handoff", "type payment");
+        assertThat(call.tool.request(call.caller, args).get("isError")).isEqualTo(true);
+        verifyNoInteractions(call.requests);
+    }
+
+
+    @Test
+    @DisplayName("도구 설명은 회원 가입, 상담 신청, 이벤트 응모와 문자 번호를 받는 본인확인, 결제 화면에는 쓰지 말라고 알린다. 빠지면 본인 확인이 아닌 양식에 저장한 본인 정보가 들어간다")
+    void descriptionExcludesOtherForms() {
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+
+        String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
+
+        assertThat(description).contains("회원 가입, 상담 신청, 이벤트 응모", "문자로 받은 번호를 넣는 휴대폰 본인확인", "결제 화면에는 부르지 않는다", "type identity", "type payment");
     }
 }

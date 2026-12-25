@@ -83,20 +83,25 @@ final class IdentityValues {
 
     /**
      * 있던 한 벌에 새 값을 더한 새 값이다. 새로 받은 칸이 이긴다. 여섯 자리로 받은 생년월일이 있던 여덟 자리와 같은 날이면 여덟 자리를 남기고, 있던 통신사가 그 화면의
-     * 선택지에 없었으면 거기서 고른 통신사는 그때만 쓴 것이라 있던 것을 남긴다(chat-service-connection 스펙 REQ17).
+     * 선택지에 없었으면 거기서 고른 통신사는 그때만 쓴 것이라 있던 것을 남긴다. 있던 통신사가 없고 화면이 알뜰폰을 구분하지 않으면 고른 것이 내 통신사인지 몰라 저장하지
+     * 않는다(chat-service-connection 스펙 REQ17).
      *
      * @param offered 새 값을 받은 화면의 통신사. 사용자가 프로필에서 고쳤으면 모든 통신사다
+     * @param newer 새 값을 받은 뒤 사용자가 직접 고친 칸. 있던 것을 남긴다
      */
-    static SimpleAuthValues merged(SimpleAuthValues before, SimpleAuthValues added, Set<IdentityCarrier> offered) {
+    static SimpleAuthValues merged(SimpleAuthValues before, SimpleAuthValues added, Set<IdentityCarrier> offered, Set<String> newer) {
         Map<String, byte[]> kept = new LinkedHashMap<>();
         for (IdentityKind kind : IdentityKind.values()) {
             Optional<byte[]> old = before.get(kind.field());
             Optional<byte[]> fresh = added.get(kind.field());
-            boolean keepOld = fresh.isEmpty() || old.isPresent() && switch (kind) {
+            boolean keepOld = fresh.isEmpty() || newer.contains(kind.field()) || old.isPresent() && switch (kind) {
                 case BIRTH -> sameDay(old.get(), fresh.get());
                 case CARRIER -> carrier(old.get()).filter(offered::contains).isEmpty();
                 case NAME, GENDER_DIGIT, PHONE, APP -> false;
             };
+            if (kind == IdentityKind.CARRIER && old.isEmpty()) {
+                fresh = fresh.filter(value -> carrier(value).filter(chosen -> chosen.distinctIn(offered)).isPresent());
+            }
             (keepOld ? old : fresh).ifPresent(value -> kept.put(kind.field(), value.clone()));
         }
         return new SimpleAuthValues(kept);
@@ -108,10 +113,11 @@ final class IdentityValues {
     }
 
 
+    /** 저장할 모양으로 바꾼 새 값이다. 다시 읽을 때의 상한을 넘는 이름과 앱은 한 벌 전체를 못 읽게 하므로 뺀다. */
     private static Optional<byte[]> normalized(IdentityKind kind, SimpleAuthValues given) {
         Optional<byte[]> value = given.get(kind.field());
         return switch (kind) {
-            case NAME, APP -> value.filter(IdentityValues::written).map(byte[]::clone);
+            case NAME, APP -> value.filter(IdentityValues::written).filter(found -> found.length <= SimpleAuthValues.MAX_VALUE_BYTES).map(byte[]::clone);
             case BIRTH -> digits(value, IdentityValues::birthday);
             case GENDER_DIGIT -> digits(value, found -> found.length == 1);
             case PHONE -> digits(value, found -> (found.length == 10 || found.length == 11) && found[0] == '0' && found[1] == '1');

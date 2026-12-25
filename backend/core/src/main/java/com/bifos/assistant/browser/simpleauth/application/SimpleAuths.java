@@ -160,7 +160,8 @@ public class SimpleAuths {
         }
         Entry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
-            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).isPresent(), null);
+            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).isPresent(),
+                identities.saving(browserKey.userId()), null);
         }
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 마지막으로 알던 단계를 돌려준다
@@ -689,9 +690,10 @@ public class SimpleAuths {
 
     private SimpleAuthCardState state(Entry entry) {
         if (entry.step == Step.FORM) {
-            return SimpleAuthAsks.form(entry.site, entry.plan, entry.missing, entry.appMissing, entry.savedSeen, entry.notice);
+            return SimpleAuthAsks.form(entry.site, entry.plan, entry.missing, entry.appMissing, entry.savedSeen, identities.saving(entry.userId),
+                entry.notice);
         }
-        return new SimpleAuthCardState(entry.site, LoginSites.name(entry.site), entry.step, List.of(), List.of(), entry.app, entry.usedSaved, entry.notice,
+        return new SimpleAuthCardState(entry.site, LoginSites.name(entry.site), entry.step, List.of(), List.of(), entry.app, entry.usedSaved, false, entry.notice,
             entry.step == Step.SCREEN ? entry.stuckTab : null);
     }
 

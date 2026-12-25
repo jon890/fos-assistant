@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
+import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthRefusal;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -67,6 +68,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SavedLoginProperties properties;
     private final SimpleAuthEntryCheck entryCheck;
     private final SimpleAuthEntryOpener entryOpener;
+    private final SimpleAuthPaymentCheck paymentCheck;
     private final BrowserToolSites details;
     private final ServiceTimeProperties serviceTime;
 
@@ -163,7 +165,7 @@ public class McpBrowserSimpleAuthRequestTool {
         try {
             return tabs.current(caller.browserKey())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
-                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.previousSettled())))
+                    : paymentCheck.refusal(caller, page.id()).map(why -> refused(caller, why)).orElseGet(() -> answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.previousSettled()))))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -178,6 +180,16 @@ public class McpBrowserSimpleAuthRequestTool {
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable(caller);
         }
+    }
+
+
+    /** 결제 화면이거나 결제 화면이 아닌지 확인하지 못해 본인 정보를 넣지 않는다. */
+    private Map<String, Object> refused(McpCaller caller, SimpleAuthRefusal why) {
+        return switch (why) {
+            case PAYMENT -> McpToolService.jsonFailure(Map.of("status", "payment_screen", "message", "결제 화면이라 저장한 본인 정보를 넣지 않고 간편인증 카드도 띄우지 않았다."),
+                ToolFailureText.alternative("payment_screen", "browser_handoff 에 type payment 로 지금 화면을 넘겨 사용자가 직접 하게 한다"));
+            case UNREADABLE -> unavailable(caller);
+        };
     }
 
 
@@ -320,7 +332,9 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 entry 만 적어 부른다. "
                 + "서버가 그 항목을 한 번 대신 누르면(entry_opened) 화면을 다시 읽고 이 도구를 다시 부른다. "
                 + "브라우저에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
-                + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
+                + "이 도구로 알린다. 로그인이나 본인 확인을 간편인증으로 하는 화면에만 쓴다. 저장한 본인 정보가 묻지 않고 들어가므로, 이름과 휴대폰 번호를 묻더라도 "
+                + "회원 가입, 상담 신청, 이벤트 응모처럼 본인 확인이 목적이 아닌 양식, 문자로 받은 번호를 넣는 휴대폰 본인확인, 결제 화면에는 부르지 않는다. "
+                + "문자 번호를 받는 본인확인은 browser_handoff 에 type identity, 결제 화면은 type payment 로 넘긴다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
                 + "하고 approval_requested 를 준다. 요청이 갔는지 모르면 approval_unconfirmed 를 준다. 앞서 보낸 요청이 갔는지 모르면 보내지 않고 previous_unconfirmed 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
                 + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 next 를 따르고, 재시도가 끝나면 message 의 까닭을 알린다.",

@@ -51,6 +51,12 @@ public enum IdentityCarrier {
     }
 
 
+    /** 이 통신사를 고를 수 있는 화면이 그 알뜰폰도 따로 보이는가. 보이지 않으면 알뜰폰 사용자도 이 통신사를 고른다. 알뜰폰 자신은 언제나 참이다. */
+    public boolean distinctIn(Set<IdentityCarrier> offered) {
+        return name().endsWith("_MVNO") || offered.contains(valueOf(name() + "_MVNO"));
+    }
+
+
     /** 저장한 이름을 읽는다. 모르는 이름이면 빈 값이다. */
     public static Optional<IdentityCarrier> fromName(String name) {
         return Arrays.stream(values()).filter(carrier -> carrier.name().equals(name)).findFirst();

@@ -13,6 +13,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -108,9 +109,9 @@ class IdentityValuesTest {
     void mergesOnlyGivenFields() {
         SimpleAuthValues before = values("name", "가짜이름", "birth", "19990102", "app", "가짜톡");
 
-        assertThat(texts(IdentityValues.merged(before, values("birth", "990102", "phone", "01000001234", "app", "가짜패스"), EnumSet.noneOf(IdentityCarrier.class))))
+        assertThat(texts(IdentityValues.merged(before, values("birth", "990102", "phone", "01000001234", "app", "가짜패스"), EnumSet.noneOf(IdentityCarrier.class), Set.of())))
             .containsOnly(Map.entry("name", "가짜이름"), Map.entry("birth", "19990102"), Map.entry("phone", "01000001234"), Map.entry("app", "가짜패스"));
-        assertThat(texts(IdentityValues.merged(before, values("birth", "990103"), EnumSet.noneOf(IdentityCarrier.class)))).containsEntry("birth", "990103");
+        assertThat(texts(IdentityValues.merged(before, values("birth", "990103"), EnumSet.noneOf(IdentityCarrier.class), Set.of()))).containsEntry("birth", "990103");
     }
 
 
@@ -120,9 +121,19 @@ class IdentityValuesTest {
         SimpleAuthValues before = values("carrier", "SKT_MVNO");
         SimpleAuthValues chosen = values("carrier", "SKT");
 
-        assertThat(texts(IdentityValues.merged(before, chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT)))).containsEntry("carrier", "SKT_MVNO");
-        assertThat(texts(IdentityValues.merged(before, chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.SKT_MVNO)))).containsEntry("carrier", "SKT");
-        assertThat(texts(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT)))).containsEntry("carrier", "SKT");
+        assertThat(texts(IdentityValues.merged(before, chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of()))).containsEntry("carrier", "SKT_MVNO");
+        assertThat(texts(IdentityValues.merged(before, chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT");
+    }
+
+
+    @Test
+    @DisplayName("저장한 통신사가 없을 때 알뜰폰을 구분하지 않는 화면에서 고른 통신사는 저장하지 않고, 구분하는 화면에서 고르거나 알뜰폰을 골랐으면 저장한다")
+    void doesNotKeepAmbiguousFirstCarrier() {
+        SimpleAuthValues chosen = values("carrier", "SKT");
+
+        assertThat(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of()).fields()).isEmpty();
+        assertThat(texts(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT");
+        assertThat(texts(IdentityValues.merged(values(), values("carrier", "SKT_MVNO"), EnumSet.of(IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT_MVNO");
     }
 
 

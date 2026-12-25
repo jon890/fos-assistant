@@ -13,6 +13,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.Set;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,6 +38,8 @@ public final class SavedLoginHistory {
     private final List<Instant> attempts;
     /** 여러 사이트에 쓰는 줄(본인 정보)의 시도다. 상한을 사이트마다 센다. */
     private final List<SiteAttempt> siteAttempts;
+    /** 사용자가 직접 고친 본인 정보 칸과 때다. 그 전에 카드로 받은 값의 늦은 저장이 덮지 않게 한다. 값은 없다. */
+    private final List<FieldEdit> fieldEdits;
 
 
     /**
@@ -65,8 +69,15 @@ public final class SavedLoginHistory {
     private record SiteAttempt(String site, Instant at) {
     }
 
+    /** 사용자가 칸 하나를 고친 때다. */
+    private record FieldEdit(String field, Instant at) {
+    }
+
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸지 않는다. */
-    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredSiteAttempt> siteAttempts) {
+    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredSiteAttempt> siteAttempts, List<StoredFieldEdit> fieldEdits) {
+    }
+
+    private record StoredFieldEdit(String field, String at) {
     }
 
     private record StoredSiteAttempt(String site, String at) {
@@ -76,15 +87,16 @@ public final class SavedLoginHistory {
     }
 
 
-    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<SiteAttempt> siteAttempts) {
+    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<SiteAttempt> siteAttempts, List<FieldEdit> fieldEdits) {
         this.days = List.copyOf(days);
         this.attempts = List.copyOf(attempts);
         this.siteAttempts = List.copyOf(siteAttempts);
+        this.fieldEdits = List.copyOf(fieldEdits);
     }
 
 
     public static SavedLoginHistory empty() {
-        return new SavedLoginHistory(List.of(), List.of(), List.of());
+        return new SavedLoginHistory(List.of(), List.of(), List.of(), List.of());
     }
 
 
@@ -113,7 +125,13 @@ public final class SavedLoginHistory {
                 readInstant(item.at()).ifPresent(at -> siteAttempts.add(new SiteAttempt(item.site(), at)));
             }
         }
-        return new SavedLoginHistory(days, attempts, siteAttempts);
+        List<FieldEdit> fieldEdits = new ArrayList<>();
+        for (StoredFieldEdit item : Optional.ofNullable(stored.fieldEdits()).orElse(List.of())) {
+            if (item != null && item.field() != null) {
+                readInstant(item.at()).ifPresent(at -> fieldEdits.add(new FieldEdit(item.field(), at)));
+            }
+        }
+        return new SavedLoginHistory(days, attempts, siteAttempts, fieldEdits);
     }
 
 
@@ -134,7 +152,7 @@ public final class SavedLoginHistory {
         if (!merged) {
             next.add(new Day(day, kind, result, 1, now));
         }
-        return new SavedLoginHistory(next, attempts, siteAttempts).pruned(now);
+        return new SavedLoginHistory(next, attempts, siteAttempts, fieldEdits).pruned(now);
     }
 
 
@@ -142,7 +160,7 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(Instant now) {
         List<Instant> next = new ArrayList<>(attempts);
         next.add(now);
-        return new SavedLoginHistory(days, next, siteAttempts).pruned(now);
+        return new SavedLoginHistory(days, next, siteAttempts, fieldEdits).pruned(now);
     }
 
 
@@ -150,7 +168,21 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(String site, Instant now) {
         List<SiteAttempt> next = new ArrayList<>(siteAttempts);
         next.add(new SiteAttempt(site, now));
-        return new SavedLoginHistory(days, attempts, next).pruned(now);
+        return new SavedLoginHistory(days, attempts, next, fieldEdits).pruned(now);
+    }
+
+
+    /** 사용자가 직접 고친 칸을 더한다. 카드의 승인 기다림보다 긴 1시간 동안만 남긴다. */
+    public SavedLoginHistory edited(Set<String> fields, Instant now) {
+        List<FieldEdit> next = new ArrayList<>(fieldEdits);
+        fields.forEach(field -> next.add(new FieldEdit(field, now)));
+        return new SavedLoginHistory(days, attempts, siteAttempts, next).pruned(now);
+    }
+
+
+    /** 그때나 그 뒤에 사용자가 직접 고친 칸이다. */
+    public Set<String> editedSince(Instant since) {
+        return fieldEdits.stream().filter(edit -> !edit.at().isBefore(since)).map(FieldEdit::field).collect(Collectors.toSet());
     }
 
 
@@ -171,12 +203,12 @@ public final class SavedLoginHistory {
         Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
         List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
         List<SiteAttempt> keptSiteAttempts = siteAttempts.stream().filter(attempt -> attempt.at().isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(days, keptAttempts, keptSiteAttempts);
+        return new SavedLoginHistory(days, keptAttempts, keptSiteAttempts, fieldEdits.stream().filter(edit -> edit.at().isAfter(attemptFrom)).toList());
     }
 
 
     public boolean isEmpty() {
-        return days.isEmpty() && attempts.isEmpty() && siteAttempts.isEmpty();
+        return days.isEmpty() && attempts.isEmpty() && siteAttempts.isEmpty() && fieldEdits.isEmpty();
     }
 
 
@@ -210,7 +242,8 @@ public final class SavedLoginHistory {
             .toList();
         List<String> storedAttempts = attempts.stream().map(Instant::toString).toList();
         return JSON.writeValueAsString(new Stored(storedDays, storedAttempts,
-            siteAttempts.stream().map(attempt -> new StoredSiteAttempt(attempt.site(), attempt.at().toString())).toList()));
+            siteAttempts.stream().map(attempt -> new StoredSiteAttempt(attempt.site(), attempt.at().toString())).toList(),
+            fieldEdits.stream().map(edit -> new StoredFieldEdit(edit.field(), edit.at().toString())).toList()));
     }
 
 

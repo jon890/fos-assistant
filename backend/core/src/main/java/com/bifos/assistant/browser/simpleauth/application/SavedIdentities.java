@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
@@ -64,7 +65,7 @@ public class SavedIdentities {
 
     /**
      * 간편인증을 마친 뒤 카드로 받은 값을 한 벌에 채우고, 넘겨받은 바이트를 지운다. 받지 않은 칸은 그대로 둔다. 스위치가 꺼졌거나, 값을 받은 뒤 사용자가 한 벌을
-     * 지웠으면 저장하지 않는다.
+     * 지웠으면 저장하지 않는다. 값을 받은 뒤 사용자가 프로필에서 고친 칸도 고친 값을 남긴다.
      *
      * @param site 값을 받은 사이트. 있던 한 벌을 풀 때 작업 기록에 적는다
      * @param offered 그 화면의 통신사 선택지. 있던 통신사가 여기 없으면 고른 통신사로 바꾸지 않는다
@@ -144,6 +145,10 @@ public class SavedIdentities {
                 return SaveOutcome.CHANGED;
             }
         }
+        Set<String> newer = receivedAt == null ? Set.of() : found.map(row -> row.readHistory().editedSince(receivedAt)).orElse(Set.of());
+        if (newer.containsAll(added.fields())) {
+            return SaveOutcome.CHANGED;
+        }
         boolean replaced = found.filter(BrowserSavedLogin::hasValues).isPresent();
         if (replaced && !logged) {
             // 작업 기록을 정한 뒤 다른 저장이 먼저 값을 넣었다. 기록 없이 풀지 않고 처음부터 다시 한다
@@ -155,7 +160,7 @@ public class SavedIdentities {
             return SaveOutcome.UNAVAILABLE;
         }
         BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyIdentity(userId, now)));
-        SimpleAuthValues merged = IdentityValues.merged(before.get(), added, offered);
+        SimpleAuthValues merged = IdentityValues.merged(before.get(), added, offered, newer);
         byte[] json = merged.json();
         try {
             SealedText sealed = cipher.sealBytes(row.userId(), SavedLogins.aad(row, COLUMN), json)
@@ -166,7 +171,8 @@ public class SavedIdentities {
             merged.wipe();
             before.get().wipe();
         }
-        row.replaceHistory(row.readHistory().add(replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, null, now));
+        SavedLoginHistory history = row.readHistory().add(replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, null, now);
+        row.replaceHistory(receivedAt == null ? history.edited(added.fields(), now) : history);
         return replaced ? SaveOutcome.REPLACED : SaveOutcome.SAVED;
     }
 
@@ -174,6 +180,12 @@ public class SavedIdentities {
     /** 카드로 값을 받은 뒤 사용자가 한 벌을 지웠는가. 지운 값이 늦은 저장으로 되살아나지 않게 한다. */
     private static boolean deletedSince(BrowserSavedLogin row, Instant receivedAt) {
         return row.readHistory().days().stream().anyMatch(day -> day.kind() == SavedLoginEvent.DELETED && !day.lastAt().isBefore(receivedAt));
+    }
+
+
+    /** 카드로 받은 값을 간편인증을 마친 뒤 저장하는가. 기능이나 스위치가 꺼졌으면 거짓이다. */
+    public boolean saving(Long userId) {
+        return savedLogins.available() && row(userId).map(BrowserSavedLogin::enabled).orElse(true);
     }
 
 
