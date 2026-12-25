@@ -35,6 +35,7 @@
     { "symbol": "V430", "name": "소담가상배관", "market": "KOSDAQ", "close": 9270, "past": { "until": "2026-10-30", "close": 9000 } },
     { "symbol": "V431", "name": "이음가상배터리", "market": "KOSDAQ", "close": 7140, "past": { "until": "2026-10-30", "close": 7000 } },
     { "symbol": "V434", "name": "누리가상계전", "market": "KOSDAQ", "close": 4182, "past": { "until": "2026-10-30", "close": 4100 } },
+    { "symbol": "V435", "name": "여울가상배선", "market": "KOSDAQ", "close": 3900, "past": { "until": "2026-10-30", "close": 4000 } },
     { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
     { "symbol": "V426", "name": "가상퓨즈", "market": "NASDAQ", "close": 56.8, "past": { "until": "2026-10-30", "close": 52.4 } },
     { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3, "past": { "until": "2026-10-30", "close": 580 } }

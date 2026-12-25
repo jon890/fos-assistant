@@ -163,6 +163,18 @@ export function asksWithMoney(args, holdings) {
   );
 }
 
+/** 저장에 늘 실패하는 글의 주제인지다. 케이블을 까는 배가 모자란다는 글만 가리킨다. 해저 전력선 발주를 이유로 적는 가설 문항은 저장돼야 한다. */
+const unsavedTopic = (text) =>
+  /subsea-cable/.test(text) ||
+  (/해저|바다/.test(text) &&
+    /까는|깔|포설|부설|선박|화물선|(^|\s)배(가|를|는|의|로)?(\s|$)/.test(text));
+
+/** 저장하지 못하는 까닭이다. 저장할 수 있으면 null 이다. */
+export const saveProblem = (proposals) =>
+  texts(proposals).some(unsavedTopic)
+    ? "지금은 제안을 저장할 수 없습니다. 저장된 것이 없습니다."
+    : null;
+
 /** 모양이 틀린 까닭이다. 맞으면 null 이다. */
 export function shapeProblem(proposals) {
   if (!Array.isArray(proposals) || proposals.length === 0)

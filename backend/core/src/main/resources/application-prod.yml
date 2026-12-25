@@ -1,4 +1,4 @@
-# 운영 이미지가 켜는 profile 이다(backend/Dockerfile 의 SPRING_PROFILES_ACTIVE). 로컬 개발과 검사는 켜지 않는다.
+# 운영 이미지가 켜는 profile 이다(backend/Dockerfile 의 SPRING_PROFILES_ACTIVE). 로컬 비서와 검사는 켜지 않는다.
 logging:
   structured:
     format:

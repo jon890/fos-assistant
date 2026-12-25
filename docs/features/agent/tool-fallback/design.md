@@ -26,7 +26,7 @@
 | 모듈 | 책임 |
 | --- | --- |
 | `context` | 지침 글과 그것을 모든 실행의 `instructions` 에 넣는 일. 서비스 개념 목록을 넣는 자리와 같다 |
-| `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다(rule-4). `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
+| `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다. `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
 | `mcp` | Control Plane MCP 도구의 실패 결과. 도구 결과는 `McpToolService.result`, 인자 오류는 `mcp.presentation` 의 `McpRpc` 가 만든다 |
 | `connector.approval`, `mcp.presentation`, `orchestration` | 플러그인 도구 호출을 막는 판정 글(`ConnectorPolicyService`, `ConnectorApprovalReply`, `ConnectorFinancialIntake`, `ConnectorFinancialProducer`, `ToolGuardController`, `EventToolGuard`). fos-ctx 가 그 글을 그대로 모델에게 돌려주므로 REQ3 의 대상이다 |
 | `hermes/plugins/fos-ctx` | fos-ctx 가 직접 쓰는 실패 글과 Control Plane 판정 글의 전달. 글의 끝 줄은 `next_step.py` 가 만든다 |
@@ -103,7 +103,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | `ConnectorApprovalReply` | 대화 없는 실행의 승인 필요(`APPROVAL_WITHOUT_CONVERSATION_MESSAGE`) | 바로 알림 |
 | `ToolGuardController`, `EventToolGuard` | 판정 실패, 사건 살펴보기와 사람 없는 실행의 막힘 | 판정 실패는 다음 방법(DECISION10). 사건 살펴보기는 지금 글대로 다음 방법: 붙은 플러그인의 읽기 도구로 살펴본다. 나머지는 바로 알림 |
 | `McpMemoryRemember` | 거절, 개수, collection, 고칠 기억 없음, 확인 필요, 암호화 불가, 입력 길이 | 고칠 기억 없음은 다음 방법: `memory_search` 로 번호를 다시 찾아 그 번호로 고친다. 새로 남기라고 하지 않는다. collection 은 collection 없이 다시. 입력 길이는 줄여 다시. 거절, 개수, 확인 필요, 암호화 불가는 바로 알림 |
-| `McpRpc` 를 부르는 `mcp.presentation` 경로(`McpController`, `McpArtifactCalls`, `McpFileSpaceCalls`, 원고 입력 읽기) | 인자, 확장자, 경로, 크기 오류와 검색 다시 시작 | 인자 오류는 다음 방법: 인자를 고쳐 다시. 검색 다시 시작은 지금 글의 안내를 다음 방법으로 |
+| `McpRpc` 를 부르는 `mcp.presentation` 경로(`McpController`, `McpArtifactCalls`, 원고 입력 읽기) | 인자, 확장자, 경로, 크기 오류와 검색 다시 시작 | 인자 오류는 다음 방법: 인자를 고쳐 다시. 검색 다시 시작은 지금 글의 안내를 다음 방법으로 |
 | `McpFinancialLimitTools`, `ConnectorApprovalResume` | 금융 상한 변경의 실패 상태(`unavailable`, `above_maximum`, `no_financial_connection`, `closed`), 승인 이어 가기의 이어 가지 못한 글 | 모두 바로 알림(결제 상한, 승인, 사람 손이 필요한 화면). 상한 변경은 결과 JSON 에 `next` 칸을 더하고 `isError` 는 그대로 둔다. 이어 가기의 「이미 이어 가는 중」 은 실패가 아니라 그대로 둔다 |
 | `McpToolService` 와 나머지 `mcp.application` 도구 | 기억 읽기, 결과물 저장, 할 일 제안, 원고, 파일 공간, 예약 작업 | 입력 형식의 실패는 다음 방법: 인자를 고쳐 다시. 권한·없는 대상·거절·개수 상한은 바로 알림. 저장 실패처럼 서버 쪽 실패는 다음 방법(DECISION10) |
 

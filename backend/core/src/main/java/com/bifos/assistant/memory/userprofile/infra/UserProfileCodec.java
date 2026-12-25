@@ -9,17 +9,18 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfile.Tone;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code app_user.user_profile_text} 와 {@code user_profile_progress} 의 JSON 글을 바꾼다. 모양은
@@ -33,6 +34,25 @@ public final class UserProfileCodec {
 
     private static final int VERSION = 1;
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+
+    /** 칸 하나의 저장 모양이다. 칸의 값은 칸마다 타입이 달라 JSON 으로 바꾼 뒤 담는다. */
+    @JsonPropertyOrder({"value", "state", "memoryIds", "sourceUpdatedAt"})
+    private record StoredSlot(JsonNode value, SlotState state, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Long> memoryIds,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String sourceUpdatedAt) {
+    }
+
+    @JsonPropertyOrder({"version", "seed", "onboarding", "asked"})
+    private record StoredProgress(int version, @JsonInclude(JsonInclude.Include.NON_NULL) StoredSeed seed,
+        UserProfileProgress.Onboarding onboarding, List<String> asked) {
+    }
+
+    /** 처음 나누기 상태의 저장 모양이다. 시작 시각, 다시 볼 기억, 다시 보기 번호는 없으면 적지 않는다. */
+    @JsonPropertyOrder({"state", "attempts", "cursor", "startedAt", "retry", "recheckCursor"})
+    private record StoredSeed(String state, Integer attempts, Long cursor, @JsonInclude(JsonInclude.Include.NON_NULL) String startedAt,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UserProfileProgress.Retry> retry,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Long recheckCursor) {
+    }
 
 
     public static UserProfile decodeProfile(String value) {
@@ -60,20 +80,9 @@ public final class UserProfileCodec {
         if (profile.slots().isEmpty()) {
             return null;
         }
-        Map<String, Object> root = new LinkedHashMap<>();
-        root.put("version", VERSION);
-        profile.slots().forEach((field, slot) -> {
-            Map<String, Object> stored = new LinkedHashMap<>();
-            stored.put("value", slot.value());
-            stored.put("state", slot.state().name());
-            if (!slot.memoryIds().isEmpty()) {
-                stored.put("memoryIds", slot.memoryIds());
-            }
-            if (slot.sourceUpdatedAt() != null) {
-                stored.put("sourceUpdatedAt", slot.sourceUpdatedAt().toString());
-            }
-            root.put(field.key(), stored);
-        });
+        ObjectNode root = JSON.createObjectNode().put("version", VERSION);
+        profile.slots().forEach((field, slot) -> root.set(field.key(), JSON.valueToTree(new StoredSlot(
+            JSON.valueToTree(slot.value()), slot.state(), slot.memoryIds(), textOf(slot.sourceUpdatedAt())))));
         return JSON.writeValueAsString(root);
     }
 
@@ -95,33 +104,16 @@ public final class UserProfileCodec {
 
 
     public static String encodeProgress(UserProfileProgress progress) {
-        Map<String, Object> root = new LinkedHashMap<>();
-        root.put("version", VERSION);
-        if (progress.seed() != null) {
-            root.put("seed", seedOf(progress.seed()));
-        }
-        root.put("onboarding", progress.onboarding());
-        root.put("asked", progress.asked());
-        return JSON.writeValueAsString(root);
+        UserProfileProgress.Seed seed = progress.seed();
+        return JSON.writeValueAsString(new StoredProgress(VERSION,
+            seed == null ? null : new StoredSeed(
+                seed.state(), seed.attempts(), seed.cursor(), textOf(seed.startedAt()), seed.retry(), seed.recheckCursor()),
+            progress.onboarding(), progress.asked()));
     }
 
 
-    /** 처음 나누기 상태다. 비었거나 없는 칸은 적지 않는다. */
-    private static Map<String, Object> seedOf(UserProfileProgress.Seed seed) {
-        Map<String, Object> stored = new LinkedHashMap<>();
-        stored.put("state", seed.state());
-        stored.put("attempts", seed.attempts());
-        stored.put("cursor", seed.cursor());
-        if (seed.startedAt() != null) {
-            stored.put("startedAt", seed.startedAt().toString());
-        }
-        if (!seed.retry().isEmpty()) {
-            stored.put("retry", seed.retry());
-        }
-        if (seed.recheckCursor() != null) {
-            stored.put("recheckCursor", seed.recheckCursor());
-        }
-        return stored;
+    private static String textOf(Instant at) {
+        return at == null ? null : at.toString();
     }
 
 

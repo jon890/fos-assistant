@@ -47,6 +47,21 @@ class ExecutionQuestionsTest {
 
         assertThat(questions.continuedFrom(continued.id())).contains(origin.id());
         assertThat(questions.continuedFrom(origin.id())).isEmpty();
+        assertThat(questions.stopped(continued.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드를 그만둔 뒤의 실행도 앞 실행의 번호를 읽되, 이어 간 실행과 구별된다")
+    void tellsStoppedExecution() {
+        AgentExecution origin = execution();
+        AgentExecution closing = execution();
+
+        questions.stopFrom(closing.id(), origin.id());
+
+        assertThat(questions.continuedFrom(closing.id())).contains(origin.id());
+        assertThat(questions.stopped(closing.id())).isTrue();
+        assertThat(questions.stopped(origin.id())).isFalse();
     }
 
 

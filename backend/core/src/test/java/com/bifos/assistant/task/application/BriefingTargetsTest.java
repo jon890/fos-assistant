@@ -39,7 +39,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** 평가 가상 소식이 있는 아침 브리핑은 쌓인 멈춘 일을 넣지 않고, 소식이 없는 사용자는 지금처럼 앞에 둔다. */
+/** 평가 가상 소식이 있는 아침 브리핑은 쌓인 멈춘 일을 넣지 않고, 소식이 없는 사용자는 브리핑 입력에 넣는다. */
 class BriefingTargetsTest {
 
     private static final Instant NOW = Instant.parse("2026-12-09T00:00:00Z");
@@ -96,7 +96,7 @@ class BriefingTargetsTest {
 
 
     @Test
-    @DisplayName("가상 소식이 없는 사용자는 멈춘 일을 모아 브리핑 앞에 둔다")
+    @DisplayName("가상 소식이 없는 사용자는 멈춘 일을 모아 브리핑 입력에 넣는다")
     void keepsStopsWhenThereIsNoEvaluationNews() {
         when(evaluationNews.lines(owner.id())).thenReturn(List.of());
 

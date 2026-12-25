@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
-import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -8,7 +8,6 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
-import com.bifos.assistant.connector.connection.application.port.ConnectorRelayConnections;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
@@ -23,7 +22,6 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -49,7 +47,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 연결을 에이전트에 붙이고 떼고, 붙인 바인딩을 그 profile 의 설치와 맞춘다(ADR-20261204 / connector-binding).
+ * 에이전트의 연결을 붙이고 떼고 다시 확인하는 요청을 받아, 권한을 확인하고 잠근 뒤 단계를 차례로 부른다(ADR-20261204 / connector-binding).
+ *
+ * <p>설치를 시작하고 결과를 적는 일은 {@link ConnectorInstallAttempts}, 떼는 일은 {@link ConnectorDetachments} 가 갖는다.
  *
  * <p>붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에는 붙이거나 떼지 못한다.
  * 재시작 없이 반영될 설치는 반영 예정 시각이 지나면 {@link ConnectorBindingApplier#applyDue()} 가 스스로
@@ -60,28 +60,23 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>설치 외부 호출은 시작 상태를 커밋한 뒤 트랜잭션 밖에서 한다. 순서와 실패 처리는
  * {@code docs/features/connectors/connector/flow.md}가 갖는다.
  *
- * <p>{@link #reinstall}, {@link #detach}, {@link #resync} 는 연결 서비스가 자기 트랜잭션 안에서 부르는 단계다. 프록시를
+ * <p>{@link #reinstall}, {@link #resync} 는 연결 서비스가 자기 트랜잭션 안에서 부르는 단계다. 프록시를
  * 거쳐 부르므로 public 으로 둔다.
  */
 @Slf4j
 @Service
 public class ConnectorBindingService implements AgentConnectorDetacher {
-    private static final String STEP_DETACH = "detach";
-
     private final ConnectorBindingRepository bindings;
     private final ConnectorConnectionRepository connections;
     private final AgentRepository agents;
     private final AppUserRepository users;
     private final ConnectorManifests connectorManifests;
-    private final HermesConnectorClient connector;
     private final SkillPublisher skills;
-    private final ConnectionApprovals approvals;
     private final ConnectorInstallAttempts attempts;
     private final ConnectorGatewayRestarts restarts;
-    private final HomeAgents homeAgents;
     private final Clock clock;
     private final ConnectorBindingProperties properties;
-    private final ConnectorRelayConnections relayConnections;
+    private final ConnectorDetachments detachments;
     private final ConnectorAttachRetries retries;
 
 
@@ -107,30 +102,24 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         AgentRepository agents,
         AppUserRepository users,
         ConnectorManifests connectorManifests,
-        HermesConnectorClient connector,
         SkillPublisher skills,
-        ConnectionApprovals approvals,
         ConnectorInstallAttempts attempts,
         ConnectorGatewayRestarts restarts,
-        HomeAgents homeAgents,
         Clock clock,
         ConnectorBindingProperties properties,
-        ConnectorRelayConnections relayConnections,
+        ConnectorDetachments detachments,
         ConnectorAttachRetries retries) {
         this.bindings = bindings;
         this.connections = connections;
         this.agents = agents;
         this.users = users;
         this.connectorManifests = connectorManifests;
-        this.connector = connector;
         this.skills = skills;
-        this.approvals = approvals;
         this.attempts = attempts;
         this.restarts = restarts;
-        this.homeAgents = homeAgents;
         this.clock = clock;
         this.properties = properties;
-        this.relayConnections = relayConnections;
+        this.detachments = detachments;
         this.retries = retries;
     }
 
@@ -274,9 +263,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     /**
      * 내 에이전트에서 연결을 뗀다. 붙어 있지 않으면 아무것도 하지 않는다.
      *
-     * <p>그 에이전트가 판정한 승인 줄만 끝낸다. 상시 허락은 사용자와 커넥터에 묶여 다른 에이전트의 바인딩에도 걸리므로 두고,
-     * 떼기는 도구 목록에서 이름을 빼므로 재시작을 기다리지 않는다. 일부러 뗀 것이라, 이렇게 떼어 붙은 곳이 없어지면 연결을 끊거나 다시 붙일 때까지
-     * 저절로 붙이지 않는다.
+     * <p>여기서 주인을 확인하고 잠근 뒤, 떼는 일은 {@link ConnectorDetachments#detachByOwner} 가 한다.
      */
     @Transactional
     public void unbind(CurrentUser user, String agentCode, String connectorId) {
@@ -287,17 +274,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         if (binding.isEmpty()) {
             return;
         }
-        approvals.rejectPendingFor(connection.get(), agent.id(), now());
-        try {
-            detach(binding.get());
-        } catch (RuntimeException ex) {
-            ConnectorBindingInstalls.warn(STEP_DETACH, connectorId, ex);
-            throw new ConnectorOperationFailure();
-        }
-        if (bindings.findByConnectionId(connection.get().id()).isEmpty()) {
-            homeAgents.left(user, connection.get(), agent);
-            connection.get().detachedByOwner(agent.id());
-        }
+        detachments.detachByOwner(user, agent, connection.get(), binding.get());
     }
 
 
@@ -379,27 +356,11 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
-    /**
-     * 그 에이전트의 바인딩을 모두 뗀다.
-     *
-     * <p>profile 에서 떼고 행을 지운다. 뒤의 삭제가 실패해 트랜잭션이 되돌려지면 행은 남고 profile 에서는 떼어진 상태다.
-     * 다음 연결 확인이 설치가 configured 가 아닌 것을 보고 그 바인딩을 {@code PENDING} 으로 둔다.
-     */
+    /** 에이전트를 지우는 트랜잭션에서 그 에이전트의 바인딩을 모두 뗀다. 떼는 일은 {@link ConnectorDetachments#detachAll} 이 한다. */
     @Override
     @Transactional
     public void detachAll(Agent agent) {
-        for (ConnectorBinding binding : bindings.findByAgentId(agent.id())) {
-            ConnectorConnection connection = binding.connection();
-            String connectorId = connection.connectorId();
-            approvals.rejectPendingFor(connection, agent.id(), now());
-            try {
-                detach(binding);
-            } catch (RuntimeException ex) {
-                ConnectorBindingInstalls.warn(STEP_DETACH, connectorId, ex);
-                throw new ConnectorOperationFailure();
-            }
-            connection.agentDeleted(agent.id());
-        }
+        detachments.detachAll(agent);
     }
 
 
@@ -425,25 +386,9 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
-    /** 연결을 끊으면서 바인딩을 떼고, 다시 연결할 때 붙일 원래 에이전트를 적는다. 외부 호출이 실패하면 {@link #detach} 와 같다. */
+    /** 연결 서비스가 연결을 끊으면서 바인딩을 뗀다. 떼는 일은 {@link ConnectorDetachments#detachForDisconnect} 가 한다. */
     void detachForDisconnect(CurrentUser user, ConnectorBinding binding) {
-        detach(binding);
-        homeAgents.left(user, binding.connection(), binding.agent());
-    }
-
-
-    /**
-     * 바인딩을 profile 에서 떼고 행을 지운다. 외부 호출이 실패하면 예외를 그대로 던지고 행은 남는다.
-     *
-     * <p>카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
-     */
-    public void detach(ConnectorBinding binding) {
-        Agent agent = binding.agent();
-        String profile = agent.hermesProfile();
-        String connectorId = binding.connection().connectorId();
-        connector.unbindConnector(profile, connectorId, agent.sandboxOwner());
-        bindings.delete(binding);
-        relayConnections.forget(binding.id());
+        detachments.detachForDisconnect(user, binding);
     }
 
 
@@ -538,28 +483,12 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
-    /**
-     * 카탈로그에서 빠진 커넥터는 이름 대신 번호를 쓰고 도구와 스킬을 모른다. 빠진 스킬은 바인딩의 기록이라 카탈로그와 상관없다. 잠근 채 부르는
-     * 곳이 있어 카탈로그를 다시 읽지 않고 받은 선언만 본다.
-     */
+    /** 잠근 채 부르는 곳이 있어 카탈로그를 다시 읽지 않고, 다시 할 예정인지를 받은 선언만으로 정한다. */
     private AgentConnectionView view(
         ConnectorConnection connection, ConnectorBinding binding, ConnectorManifest manifest) {
         Instant now = now();
         boolean retrying = binding != null && retries.scheduled(binding, now, connectorId -> ConnectorAttachRetries.kept(manifest));
-        return new AgentConnectionView(
-            connection.connectorId(),
-            manifest == null ? connection.connectorId() : manifest.title(),
-            connection.status(),
-            binding != null,
-            binding == null ? null : binding.status(),
-            binding != null && binding.restartRequired(),
-            binding != null && binding.applyFailedAt() != null && !retrying,
-            ConnectorManifests.unavailable(connection.connectorId()),
-            manifest == null ? 0 : manifest.tools().size(),
-            manifest == null ? List.of() : manifest.skills(),
-            binding == null ? List.of() : binding.skippedSkills(),
-            binding != null && binding.installStalled(now) && !retrying,
-            binding != null && (binding.preparing(now) || retrying));
+        return AgentConnectionView.from(connection, binding, manifest, retrying, now);
     }
 
 

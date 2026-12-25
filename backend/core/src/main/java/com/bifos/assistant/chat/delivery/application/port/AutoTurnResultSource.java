@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.delivery.application.port;
 
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,17 @@ public interface AutoTurnResultSource {
      * 답이 맡긴 하위 작업의 결과가 여기 든다(ADR-20261117 / native-delegation-wake). 기본은 없다.
      */
     default List<AutoTurnResult> carriedIntoUserTurn(Long conversationId) {
+        return List.of();
+    }
+
+
+    /**
+     * 그 결과들을 맡긴 실행이나 메시지와 성공 여부다. 그 대화와 그 사용자의 결과만 낸다. 결과 하나가 여러 줄이면 줄마다 낸다. 할 일에서 시작한 일의 결과인지
+     * 거슬러 찾을 때 쓴다. 밝히지 않는 출처는 비어 있고, 그 결과로는 할 일을 끝내지 못한다.
+     *
+     * @param keys 전달 묶음의 항목에 적힌 결과 이름들
+     */
+    default List<ResultOrigin> originsOf(Long conversationId, Long userId, List<String> keys) {
         return List.of();
     }
 

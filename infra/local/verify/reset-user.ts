@@ -16,10 +16,10 @@ import type { Slot } from "../shared/config.ts";
 import type { Connector } from "./connections.ts";
 import { type SlotPerson, slotPeople } from "./people.ts";
 
-/** compose 의 망 안에서만 풀리는 로컬 DB 의 주소다. application-real.yml 의 datasource 와 같다. */
+/** compose 의 망 안에서만 풀리는 로컬 DB 의 주소다. application-local.yml 의 datasource 와 같다. */
 const LOCAL_DATASOURCE =
   /^jdbc:mysql:\/\/fos-local-mysql:3306\/assistant(\?|$)/;
-/** 이 칸이 있으면 real profile 의 DB 주소를 덮는다. */
+/** 이 칸이 있으면 local profile 의 DB 주소를 덮는다. */
 const DATASOURCE_KEYS = ["SPRING_DATASOURCE_URL", "DB_URL"];
 /** 값 안에 어떤 설정이든 넣을 수 있어 DB 주소를 확인할 수 없게 하는 칸이다. */
 const OPAQUE_KEYS = [
@@ -79,8 +79,8 @@ export function targetProblem(
       return [line.slice(0, at), line.slice(at + 1)] as const;
     }),
   );
-  if (env.get("SPRING_PROFILES_ACTIVE") !== "real")
-    return "Control Plane 이 로컬 스택의 설정(real profile)으로 뜨지 않았다";
+  if (env.get("SPRING_PROFILES_ACTIVE") !== "local")
+    return "Control Plane 이 로컬 스택의 설정(local profile)으로 뜨지 않았다";
   const opaque = OPAQUE_KEYS.find((key) => env.has(key));
   if (opaque)
     return `Control Plane 에 ${opaque} 가 있어 어느 DB 를 쓰는지 확인할 수 없다`;

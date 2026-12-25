@@ -26,7 +26,7 @@ class RoomOpenEnds {
     private final ChatMessageRepository messages;
     private final ConversationSessionExecutions executions;
     private final RoomContext roomContext;
-    private final HeldContinuations held;
+    private final List<HeldContinuations> held;
     private final WaitingAsksSource asks;
     private final List<RoomCards> cards;
 
@@ -35,7 +35,7 @@ class RoomOpenEnds {
     boolean any(Conversation room) {
         return endsWithoutAnswer(room.id())
             || lastRunUnfinished(room)
-            || held.conversations().contains(room.id())
+            || held.stream().anyMatch(source -> source.conversations().contains(room.id()))
             || cardWaits(room);
     }
 

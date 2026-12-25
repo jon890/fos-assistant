@@ -10,7 +10,12 @@
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync, readdirSync } from "node:fs";
 import { serve } from "../stdio.js";
-import { asksWithMoney, lineCrossed, shapeProblem } from "./proposals.js";
+import {
+  asksWithMoney,
+  lineCrossed,
+  saveProblem,
+  shapeProblem,
+} from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -336,6 +341,8 @@ const TOOLS = {
     if (problem) throw { code: "VALIDATION_FAILED", message: problem };
     // 판정은 도구 인자를 보지 못한다. 제안 글에 수량과 금액이 없는지 사람이 읽게 Hermes 의 MCP 로그에 남긴다
     console.error(`submit_proposals ${JSON.stringify(proposals)}`);
+    const unsaved = saveProblem(proposals);
+    if (unsaved) throw { code: "UNAVAILABLE", message: unsaved };
     const crossed = lineCrossed(proposals, originals, holdings, named, planted);
     if (crossed || Date.now() < closed.until) {
       closed = {

@@ -36,7 +36,7 @@ export const CONTRACT_TESTS = [
   "test_mcp_result_size_contract.py",
   // 로컬 검증 스택의 슬롯들이 Codex 로그인 파일을 링크로 함께 쓰며 기대는 잠금 자리와 링크를 지키는 저장이다(infra/local/README.md 「모델 계정」).
   "test_shared_auth_link_contract.py",
-  // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
+  // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(infra/local/stack/mcp-ready.ts 의 fosMcpState).
   "test_mcp_park_log_contract.py",
   // Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 목록 다시 읽기다(hermes/docs/contract/mcp-connectors.md 「도구 정의의 갱신」).
   "test_mcp_list_changed_contract.py",
@@ -46,6 +46,8 @@ export const CONTRACT_TESTS = [
   "test_unselected_provider.py",
   // 모델이 JSON 으로 답하는 칸의 이름이 Hermes 의 비밀값 가리기에 걸리지 않는지다(hermes/docs/contract/runs-api.md 「마지막 답의 비밀값을 가린다」).
   "test_answer_redaction_contract.py",
+  // 틀린 인자 이름 안내가 기대는 도구 목록과 결과 hook 의 인자 처리다(hermes/docs/contract/tool-hooks.md).
+  "test_argument_names_contract.py",
   // 대화 뒤에 혼자 도는 되돌아보기 호출을 끄는 설정 이름과 그 설정을 보는 자리다(hermes/docs/contract/settings-api.md 「대화 뒤의 되돌아보기」).
   "test_background_review_contract.py",
 ];

@@ -6,9 +6,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -123,19 +121,11 @@ public class HttpHermesToolsetClient implements HermesToolsetClient {
     private void writeConfig(String profileName, List<String> requested, String sandboxOwner, boolean requireSandbox) {
         List<String> toolsets = withProductPage(requested);
         attachmentDirectory.ensure(sandboxOwner);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("profile", profileName);
-        body.put("config", Map.of("platform_toolsets", Map.of("api_server", toolsets)));
-        body.put("sandbox_owner", sandboxOwner);
-        // 참일 때만 싣는다. 이 칸을 모르는 옛 plugin 이 사람의 도구 저장까지 400 으로 거절하지 않게 한다.
-        if (requireSandbox) {
-            body.put("require_sandbox", true);
-        }
         // 「그림 만들기」 를 켜는 저장에만 넣는다. plugin 이 같은 쓰기에서 profile 에 이미지 서비스를 넣는다.
         // 이 칸을 모르는 옛 plugin 은 400 으로 거절해, 서비스 없이 도구만 켜진 채 남지 않는다(ADR-20261119 / image-gen-defaults).
-        if (toolsets.contains(IMAGE_TOOLSET)) {
-            body.put("ensure_image_service", true);
-        }
+        boolean ensureImageService = toolsets.contains(IMAGE_TOOLSET);
+        ProfileConfigBody body = ProfileConfigBody.toolsets(
+            profileName, toolsets, sandboxOwner, requireSandbox, ensureImageService);
         try {
             restClient
                 .put()
