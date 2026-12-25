@@ -6,7 +6,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
-import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
+import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Ask;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;

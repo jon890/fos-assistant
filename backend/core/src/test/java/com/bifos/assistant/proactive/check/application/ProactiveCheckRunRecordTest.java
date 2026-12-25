@@ -6,8 +6,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
-import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
+import com.bifos.assistant.proactive.check.application.port.CheckKind;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -20,7 +21,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class ProactiveCheckRunRecordTest {
 
@@ -43,10 +43,11 @@ class ProactiveCheckRunRecordTest {
         });
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.MANUAL, true, NOW.minusSeconds(60));
         CheckReport report = new CheckReport(List.of("소식"), List.of(), List.of(), List.of(), List.of());
-        ProactiveCheckRun run = new ProactiveCheckRun(null, 2L, check, false, false, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, null, deps);
-        Object results = ReflectionTestUtils.getField(run, "results");
-        ReflectionTestUtils.setField(results, "outcome", CheckOutcome.FINDINGS);
-        ReflectionTestUtils.setField(results, "pendingReport", report);
+        CheckKind kind = mock(CheckKind.class);
+        when(kind.answer(check, 1L, "답")).thenReturn(
+            new CheckKindAnswer(new CheckAnswer("답", false, false), CheckOutcome.FINDINGS, null, report, null, null));
+        ProactiveCheckRun run = new ProactiveCheckRun(null, check, false, false, kind, deps);
+        run.answer(1L, "답");
 
         run.record(0);
 

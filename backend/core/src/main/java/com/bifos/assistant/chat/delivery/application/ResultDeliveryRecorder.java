@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.delivery.application.dto.DelegationTurn;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
+import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
@@ -12,7 +13,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,7 +21,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +28,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 결과 전달의 묶음과 시도를 적는 자리다(ADR-075). 전달 기록을 쓰는 곳은 이 클래스 하나다.
@@ -38,8 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>묶음 줄 하나가 항목({@code items_json})과 마지막 시도({@code last_attempt_*})를 함께 갖는다
  * (ADR-20261202 / table-drop-steps). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
  *
- * <p>{@code items_json} 의 모양은 버전 1 의 {@code {"version":1,"items":[{"source":..,"resultKey":..}],"earlierRuns":[..]}} 이고 항목은 넣은
- * 순서다. {@code earlierRuns} 는 다시 전달하기 전 시도들의 실행 번호이고, 다시 전달한 적이 없으면 비어 있다. 옛 항목 표에서 옮긴 마이그레이션도 같은 모양을 썼다. 그 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다
+ * <p>{@code items_json} 의 모양은 {@code DeliveryItemsConverter} 가 갖는다. 옛 항목 표에서 옮긴 마이그레이션도 같은 모양을 썼다. 그 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다
  * (backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 @Slf4j
@@ -57,11 +53,6 @@ public class ResultDeliveryRecorder {
     private static final Set<DeliveryStatus> RETRYABLE = Arrays.stream(DeliveryStatus.values())
         .filter(DeliveryStatus::retryable)
         .collect(Collectors.toUnmodifiableSet());
-
-    /** {@code items_json} 의 버전이다. */
-    private static final int ITEMS_VERSION = 1;
-
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ResultDeliveryRepository deliveries;
     private final AgentExecutionRepository executions;
@@ -102,7 +93,7 @@ public class ResultDeliveryRecorder {
         Instant now) {
         requireItems(items);
         ResultDelivery delivery = deliveries.save(
-            ResultDelivery.opened(conversationId, itemsJson(items), noticeMessageId, delegationNoticeMessageId, now));
+            ResultDelivery.opened(conversationId, stored(items), noticeMessageId, delegationNoticeMessageId, now));
         return new DeliveryAttemptRef(delivery.id(), delivery.attemptCount());
     }
 
@@ -118,7 +109,7 @@ public class ResultDeliveryRecorder {
         Long conversationId, List<DeliveryItemRef> items, Long noticeMessageId, Long workId, Instant now) {
         requireItems(items);
         ResultDelivery delivery = deliveries.save(
-            ResultDelivery.openedForWork(conversationId, itemsJson(items), noticeMessageId, workId, now));
+            ResultDelivery.openedForWork(conversationId, stored(items), noticeMessageId, workId, now));
         return new DeliveryAttemptRef(delivery.id(), delivery.attemptCount());
     }
 
@@ -131,7 +122,7 @@ public class ResultDeliveryRecorder {
     @Transactional
     public void openFailed(Long conversationId, List<DeliveryItemRef> items, Long workId, String errorCode, Instant now) {
         requireItems(items);
-        deliveries.save(ResultDelivery.failedWithoutRun(conversationId, itemsJson(items), workId, errorCode, now));
+        deliveries.save(ResultDelivery.failedWithoutRun(conversationId, stored(items), workId, errorCode, now));
     }
 
 
@@ -160,8 +151,9 @@ public class ResultDeliveryRecorder {
      * <p>{@code items_json} 을 읽지 못하면 빈 목록이다. 다시 전달은 남은 항목이 없어 거절한다.
      */
     public List<DeliveryItemRef> itemsOf(Long deliveryId) {
-        return deliveries.findById(deliveryId).map(ResultDelivery::itemsJson).map(json -> readItems(deliveryId, json))
-            .orElse(List.of());
+        return deliveries.findById(deliveryId).map(ResultDelivery::items).orElse(List.of()).stream()
+            .map(item -> new DeliveryItemRef(item.source(), item.resultKey()))
+            .toList();
     }
 
 
@@ -178,7 +170,7 @@ public class ResultDeliveryRecorder {
     @Transactional
     public DeliveryAttemptRef claimRetry(Long deliveryId, Long noticeMessageId, Instant now) {
         ResultDelivery before = deliveries.findById(deliveryId).orElseThrow(ResultDeliveryRecorder::notRetryable);
-        if (deliveries.claimRetry(deliveryId, RETRYABLE, before.attemptCount(), withEarlierRun(before), noticeMessageId, now) == 0) {
+        if (deliveries.claimRetry(deliveryId, RETRYABLE, before.attemptCount(), before.itemsForRetry(), noticeMessageId, now) == 0) {
             throw notRetryable();
         }
         return deliveries
@@ -274,14 +266,14 @@ public class ResultDeliveryRecorder {
 
     /** 읽어 둔 묶음의 항목이다. 넣은 순서다. */
     static List<DeliveryItemRef> itemsOf(ResultDelivery delivery) {
-        return readItems(delivery.id(), delivery.itemsJson());
+        return delivery.items().stream().map(item -> new DeliveryItemRef(item.source(), item.resultKey())).toList();
     }
 
 
     /** 묶음 항목 가운데 위임 결과의 실행 번호다. 항목 순서다. 실행 번호로 읽지 못하는 항목은 뺀다. */
     static List<Long> delegationExecutionIds(ResultDelivery delivery) {
         List<Long> executionIds = new ArrayList<>();
-        for (DeliveryItemRef item : readItems(delivery.id(), delivery.itemsJson())) {
+        for (DeliveryItem item : delivery.items()) {
             if (!DELEGATION_SOURCE.equals(item.source())) {
                 continue;
             }
@@ -381,52 +373,8 @@ public class ResultDeliveryRecorder {
     }
 
 
-    /** 항목을 {@code items_json} 버전 1 로 쓴다. */
-    private static String itemsJson(List<DeliveryItemRef> items) {
-        return JSON.writeValueAsString(new StoredItems(
-            ITEMS_VERSION, items.stream().map(item -> new StoredItem(item.source(), item.resultKey())).toList(), null));
-    }
-
-
-    /** 지금 시도의 실행 번호를 더한 {@code items_json} 이다. 실행 줄이 없는 시도거나 읽지 못하는 값이면 그대로다. */
-    private static String withEarlierRun(ResultDelivery delivery) {
-        StoredItems stored = delivery.lastAttemptExecutionId() == null ? null : read(delivery.id(), delivery.itemsJson()).orElse(null);
-        if (stored == null) {
-            return delivery.itemsJson();
-        }
-        List<Long> runs = new ArrayList<>(stored.earlierRuns() == null ? List.of() : stored.earlierRuns());
-        runs.add(delivery.lastAttemptExecutionId());
-        return JSON.writeValueAsString(new StoredItems(ITEMS_VERSION, stored.items(), runs));
-    }
-
-
-    /** 그 실행이 다시 전달하기 전의 시도였는가. */
-    static boolean attemptedBy(ResultDelivery delivery, Long executionId) {
-        return read(delivery.id(), delivery.itemsJson()).map(StoredItems::earlierRuns).filter(runs -> runs.contains(executionId)).isPresent();
-    }
-
-
-    /** 버전이 다르거나 모양이 깨졌으면 경고 로그를 남기고 빈 목록이다. */
-    private static List<DeliveryItemRef> readItems(Long deliveryId, String json) {
-        return read(deliveryId, json).map(StoredItems::items).orElse(List.of()).stream()
-            .filter(item -> item != null && item.source() != null && item.resultKey() != null)
-            .map(item -> new DeliveryItemRef(item.source(), item.resultKey()))
-            .toList();
-    }
-
-
-    private static Optional<StoredItems> read(Long deliveryId, String json) {
-        try {
-            StoredItems stored = JSON.readValue(json, StoredItems.class);
-            if (stored == null || stored.version() != ITEMS_VERSION || stored.items() == null) {
-                log.warn("전달 묶음의 항목을 읽지 못했다 deliveryId={}", deliveryId);
-                return Optional.empty();
-            }
-            return Optional.of(stored);
-        } catch (JacksonException ex) {
-            log.warn("전달 묶음의 항목을 읽지 못했다 deliveryId={}", deliveryId, ex);
-            return Optional.empty();
-        }
+    private static List<DeliveryItem> stored(List<DeliveryItemRef> items) {
+        return items.stream().map(item -> new DeliveryItem(item.source(), item.resultKey())).toList();
     }
 
 
@@ -449,15 +397,5 @@ public class ResultDeliveryRecorder {
     /** 다시 전달할 수 없는 묶음의 거절이다. 다시 전달을 판정하는 자리가 함께 쓴다. */
     public static ApiException notRetryable() {
         return new ApiException(ErrorCode.DELIVERY_NOT_RETRYABLE, "this result delivery cannot be retried now");
-    }
-
-
-    /** {@code items_json} 의 저장 모양이다. */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredItems(int version, List<StoredItem> items, List<Long> earlierRuns) {
-    }
-
-    /** {@code items_json} 의 항목 하나다. */
-    private record StoredItem(String source, String resultKey) {
     }
 }
