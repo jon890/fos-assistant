@@ -31,6 +31,7 @@ import com.bifos.assistant.orchestration.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.domain.type.AskSaveResult;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.application.port.PromotedWorkMemory;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -74,7 +75,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class DelegatedAsks implements WaitingAsksSource {
+public class DelegatedAsks implements WaitingAsksSource, PromotedWorkMemory {
 
     /** 사람이 답한 질문을 다시 실행 입력에 넣을 때 앞에 둔다. 답하지 않은 질문을 어떻게 정할지는 맡은 에이전트가 판단한다. */
     static final String ANSWERED_HEADER = "사람이 질문 카드에 답했다. 답에 맞춰 멈춘 단계부터 이어 간다. 이미 조회한 것은 다시 조회하지 않는다. "
@@ -188,6 +189,7 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /** 별도로 올라온 일과 그 결과 답의 실행에서는 기억을 읽기만 한다. */
+    @Override
     public boolean memoryReadOnly(Long executionId, Long rootId) {
         return inPromotedWork(executionId) || resultDeliveries.workOfAttempt(rootId)
             .flatMap(subtasks::findById).map(DelegatedSubtask::promoted).orElse(false);

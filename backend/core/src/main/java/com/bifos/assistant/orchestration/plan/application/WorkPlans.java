@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.application.port.SubtaskPlans;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -41,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class WorkPlans implements PlanEditTargets {
+public class WorkPlans implements PlanEditTargets, SubtaskPlans {
 
     static final String STARTED = "이미 시작한 계획이다. 진행 중인 일은 preview 없이 work_id 로 고친다";
     static final String EXPIRED = "24시간이 지나 접힌 계획이다. work_id 없이 새 계획으로 보인다";
@@ -71,6 +72,7 @@ public class WorkPlans implements PlanEditTargets {
 
 
     /** 그 줄의 계획이다. 계획 없이 만든 일이거나 읽지 못하면 비어 있다. */
+    @Override
     public Optional<WorkPlan> read(DelegatedSubtask row) {
         return texts.plan(row).flatMap(json -> {
             try {

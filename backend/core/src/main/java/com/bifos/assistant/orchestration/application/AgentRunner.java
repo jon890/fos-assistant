@@ -10,6 +10,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
+import com.bifos.assistant.orchestration.application.port.PromotedWorkMemory;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
@@ -97,7 +98,7 @@ public class AgentRunner {
     private final DeployIntake intake;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
-    private final DelegatedAsks delegatedAsks;
+    private final PromotedWorkMemory promotedWorks;
     private final UnattendedOrigins origins;
 
 
@@ -160,7 +161,7 @@ public class AgentRunner {
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         boolean fromUnattendedWork = known.fromUnattendedWork() || parentExecutionId != null && origins.fromUnattendedWork(parentExecutionId);
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : input.task(), fromUnattendedWork);
-        boolean promotedTree = parentExecutionId != null && delegatedAsks.memoryReadOnly(parentExecutionId, rootExecutionId);
+        boolean promotedTree = parentExecutionId != null && promotedWorks.memoryReadOnly(parentExecutionId, rootExecutionId);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         context = contextAssembler.withResponseInstructions(context, user, scope);
         // 바깥 서비스를 보기만 하는 실행이 맡긴 일도 보기만 한다. 사용자가 단추로 연 살펴보기는 그 실행 줄의 값이 거짓이라 받지 않는다

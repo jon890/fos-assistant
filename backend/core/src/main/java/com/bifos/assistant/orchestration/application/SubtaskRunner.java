@@ -41,7 +41,7 @@ import java.util.function.Consumer;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
-import com.bifos.assistant.orchestration.plan.application.WorkPlans;
+import com.bifos.assistant.orchestration.application.port.SubtaskPlans;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
@@ -81,7 +81,7 @@ public class SubtaskRunner {
     private final ExecutionOutputs outputs;
     private final ExecutionQuestions executionQuestions;
     private final SubtaskTexts texts;
-    private final WorkPlans plans;
+    private final SubtaskPlans plans;
     private final SentTextAttachments sentTexts;
     private final AttachmentService attachments;
     private final WorkViews views;

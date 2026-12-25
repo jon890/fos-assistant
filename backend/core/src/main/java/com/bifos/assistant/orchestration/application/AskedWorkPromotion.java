@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -61,7 +62,7 @@ class AskedWorkPromotion {
         String task = runs.taskOf(top.id());
         String name = agents.findById(top.agentId()).map(Agent::name).orElse("맡은 에이전트");
         if (!task.isBlank()) {
-            name = WorkViews.clip(name + " · " + SentTextHandover.withoutNotice(task).lines().findFirst().orElse(""), WorkDelegations.NAME_MAX_CHARS);
+            name = WorkViews.clip(name + " · " + SentTextHandover.withoutNotice(task).lines().findFirst().orElse(""), WorkStepOrder.NAME_MAX_CHARS);
         }
         DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(top.userId(), top.conversationId(), top.agentId(),
             top.id(), name, task, top.hermesSessionId(), top.startedAt()).inEvaluation(top.quotaScope() == QuotaScope.EVALUATION));
