@@ -128,7 +128,7 @@ flowchart TD
 
 - 후보는 그 에이전트가 받는 항목뿐이다. `MemoryService.alwaysInjectedFor` 와 `indexedFor` 가 낸 목록이라 요청자의 읽기 권한, collection, 승인, 대체되지 않음을 이미 지났다
 - 바뀐 항목은 받아들인 시각과 고친 시각 가운데 늦은 쪽이 마지막으로 성공한 살펴보기의 시작 시각 뒤인 항목이다. 앞 살펴보기가 도는 동안 바뀐 항목도 다음에 실린다. 실패하거나 멈춘 살펴보기는 경계를 옮기지 않는다. 성공한 살펴보기가 없으면 7일 앞부터 본다. 늦게 바뀐 것부터 싣는다
-- 번호와 제목만 싣고 본문은 싣지 않는다. 색인 항목은 모델이 번호로 `memory_read` 를 불러 읽는다. 항상 싣는 항목은 `memory_read` 로 읽히지 않는다. 본문이 Memory 문맥에 실렸으면 줄 끝에 「본문은 문맥에 있음」 을, 문맥 예산이 모자라 빠졌으면 「본문은 싣지 못함」 을 붙인다. 제목은 `<external-data>` 로 감싼다
+- 번호와 제목만 싣고 본문은 싣지 않는다. 색인 항목은 모델이 번호로 `memory_read` 를 불러 읽는다. 항상 싣는 항목은 `memory_read` 로 읽지 말라고 안내한다. 본문이 Memory 문맥에 실렸으면 줄 끝에 「본문은 문맥에 있음」 을, 문맥 예산이 모자라 빠졌으면 「본문은 싣지 못함」 을 붙인다. 제목은 `<external-data>` 로 감싼다
 - 무엇이 목표인지는 Control Plane 이 정하지 않는다. 모델이 바뀐 항목의 제목을 보고 정한다
 
 건수 상한은 `WakeMemoryRead` 의 상수가 갖는다.
@@ -335,7 +335,8 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 ### 상한
 
-키와 기본값은 `ProactiveCheckProperties` 가 갖는다.
+키와 허용 범위는 `ProactiveCheckProperties` 가, 기본값은 `application.yml` 의 `assistant.proactive-check` 가 갖는다.
+브리핑에는 아래 시간, 도구 호출, 위임 상한을 걸지 않는다(`CheckTrigger.limited`).
 시간 `max-duration` 이나 도구 호출 `max-tool-calls` 를 넘으면 `ChatService.stop` 으로 그 turn 과 자식을 멈추고 `CHECK_TIME_LIMIT`, `CHECK_TOOL_LIMIT` 을 적는다.
 위임 `max-delegations` 를 넘으면 도구 결과 `CHECK_LIMIT` 을 주고, 모델이 직접 하거나 그만둔다.
 도구 호출은 살펴보기 turn 자신의 `tool.started` 만 센다.

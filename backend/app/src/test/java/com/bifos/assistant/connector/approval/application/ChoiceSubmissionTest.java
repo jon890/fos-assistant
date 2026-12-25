@@ -69,9 +69,9 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActLog;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
@@ -86,6 +86,9 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -1564,6 +1567,100 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(lookup);
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("날짜만 온 첫 내역 보고는 닫지 않고 시각을 한 번 되묻고, 같은 번호로 시각을 넣어 다시 보고하면 결제 완료로 닫으며 다시 결제하지 않는다")
+    void asksTimeOnceForDateOnlyReport() {
+        choose(2000);
+        assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
+        var lookup = flow().lookup();
+        judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(dated()), false, true)))
+            .contains("아직 닫지 않았다", "orderedAt", "같은 lookupId", "지어내지 말고");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().lookup()).isEqualTo(lookup.askedTime());
+
+        var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
+            PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(timed), false, true)))
+            .contains("결제는 완료됐고");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
+        assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("시각을 되물은 뒤에도 날짜만 오면 두 번 묻지 않고 결과 모름으로 닫는다")
+    void secondDateOnlyReportCloses() {
+        choose(2000);
+        click(order("컵", 2000, 18900, false), false);
+        var lookup = flow().lookup().lookupId();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        var report = new PaymentOrderReport(false, List.of(dated()), false, true);
+
+        flows.report(user.id(), conversationId(), caller.id(), lookup, report);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, report)).contains("결제가 됐는지 확인하지 못했다").doesNotContain("아직 닫지 않았다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("인증 만료 뒤 시각을 되물었는데 다음 보고가 비었으면 결제가 없다고 보지 않고 다시 제출하지 않는다")
+    void emptyReportAfterAskingTimeDoesNotResubmit() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var lookup = expired();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(dated()), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(), true, true)))
+            .contains("결제되지 않았다고 전하지 않는다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출보다 앞선 날의 날짜만 온 보고는 시각을 되묻지 않는다")
+    void earlierDateIsNotAsked() {
+        choose(2000);
+        click(order("컵", 2000, 18900, false), false);
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        var line = new PaymentOrderReport.Line("컵", 16900L, 1, null, today().minusDays(1),
+            PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(line), false, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("주문 확인 지시는 첫 제출 시각을 UTC 가 아니라 한국 시간으로 적는다")
+    void lookupInstructionUsesServiceTime() {
+        choose(2000);
+        click(order("컵", 2000, 18900, false), false);
+        var since = flow().orderSince();
+        assertThat(continuations.of(subtaskId).orElseThrow().input())
+            .contains("+09:00부터", since.atZone(ZoneId.of("Asia/Seoul")).toLocalDateTime().truncatedTo(ChronoUnit.SECONDS).toString())
+            .doesNotContain(since.toString());
+    }
+
+
+    private PaymentOrderReport.Line dated() {
+        return new PaymentOrderReport.Line("컵", 16900L, 1, null, today(), PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+    }
+
+
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
     }
 
 

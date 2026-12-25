@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.report.application.dto;
 
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

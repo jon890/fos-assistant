@@ -33,6 +33,25 @@ public @interface ToolField {
     long min() default Long.MIN_VALUE;
 
 
+    /** 정수의 가장 큰 값이다. 기본값이면 한도가 없고 스키마에 넣지 않는다. */
+    long max() default Long.MAX_VALUE;
+
+
+    /** 글이나 UUID 전체가 맞아야 하는 정규식이다. 앞뒤 공백을 떼기 전의 글로 본다. 비우면 보지 않고 스키마에 넣지 않는다. */
+    String pattern() default "";
+
+
+    /**
+     * {@code JsonNode} 칸의 JSON Schema 파일 이름이다. {@code resources/mcp/schemas/<이름>.json} 을 스키마에 그대로 넣는다. 본문을 읽고 검사하는 클래스가 따로
+     * 있는 칸에만 쓴다. 등록부는 칸이 있는지만 본다.
+     */
+    String schema() default "";
+
+
+    /** 필수가 아닌 칸이 받은 {@code null} 을 다루는 법이다. */
+    Nulls nulls() default Nulls.ABSENT;
+
+
     /** 목록의 가장 많은 개수다. 0 이면 한도가 없다. */
     int maxItems() default 0;
 
@@ -56,4 +75,18 @@ public @interface ToolField {
      * 스키마에만 나온다.
      */
     boolean asGiven() default false;
+
+
+    /** 소문자로 적은 UUID 만 받는 {@link #pattern} 이다. */
+    String LOWER_UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
+
+    enum Nulls {
+        /** 주지 않은 것으로 본다. 스키마에는 알리지 않는다. */
+        ABSENT,
+        /** 주지 않은 것으로 보고 스키마의 타입에도 {@code null} 을 적는다. */
+        SHOWN,
+        /** 인자 오류다. */
+        REJECTED
+    }
 }

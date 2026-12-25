@@ -50,14 +50,14 @@ import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
-import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -72,6 +72,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -129,6 +130,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
     static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
         + "사용자에게 주문 상태와 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_ASK_TIME = "날짜만 있는 주문이 있어 이번 결제인지 정하지 못했다. 아직 닫지 않았다. 화면에 주문이나 결제 시각이 보이면 그 줄의 orderedAt 에 넣어 같은 lookupId 로 "
+        + "모든 줄을 한 번 더 보고한다. 목록에 날짜만 보이면 그 주문의 상세에서 시각을 찾아본다. 그래도 보이지 않으면 시각을 지어내지 말고 orderedOn 만 넣어 그대로 다시 보고한다. 결제 단추와 주문 단추는 누르지 않는다.";
+    static final String REPORT_NOT_RULED_OUT = "처음 보고에 이번 결제일 수 있는 주문이 있어 결제가 없다고 정하지 않았다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_MAYBE_PAID = "제출한 뒤의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어 이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
@@ -985,7 +989,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), EnumSet.allOf(PaymentOrderReport.Source.class), PaymentEntry.FINISH, now, false);
                 var requested = locked.flow().lookingUp(lookup);
                 seal(locked.first(), requested, now);
-                return ReportTarget.reply(PaymentContinuations.instruction(requested));
+                return ReportTarget.reply(PaymentContinuations.instruction(requested, serviceTime.zone()));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
             PaymentSites sites = choice ? sites(userId, locked.flow().choice(), subtaskId, locked.flow().lookup().startedAt()) : PaymentSites.NONE;
@@ -1015,12 +1019,28 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
                 verdict.matchedLine(), verdict.matchedOrder(), receivedAt);
             boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
+            PaymentFlow.Lookup lookup = lookupId == null ? null : locked.flow().lookup();
+            if (lookup != null && !lookup.timeAsked() && target.settled() == null && !limited && result == PaymentOrderMatch.Result.AMBIGUOUS
+                && report.dateOnlySince(LocalDate.ofInstant(locked.flow().orderSince(), serviceTime.zone()))) {
+                // 같은 번호로 계속 기다린다. 되묻기는 이 내역 읽기에서 한 번뿐이다
+                seal(locked.first(), locked.flow().lookingUp(lookup.askedTime()), now);
+                log.info("결제 내역의 시각을 되묻는다 userId={} rootId={}", userId, target.rootId());
+                return REPORT_ASK_TIME;
+            }
+            // 앞 보고에서 이번 결제일 수 있던 주문이다. 고쳐 적은 보고만으로 없다고 보고 다시 결제하는 길로 가지 않는다
+            boolean notRuledOut = lookup != null && lookup.timeAsked() && result == PaymentOrderMatch.Result.NONE;
+            if (notRuledOut) {
+                result = PaymentOrderMatch.Result.AMBIGUOUS;
+            }
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
             String text = lookupId == null ? searchAgain(locked, result, now)
                 : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
+            }
+            if (notRuledOut) {
+                return text + "\n" + REPORT_NOT_RULED_OUT;
             }
             if (verdict.result() == PaymentOrderMatch.Result.NONE && result == PaymentOrderMatch.Result.AMBIGUOUS) {
                 // 서버가 뒤집은 판정이다. 모델이 적은 "없다" 는 이유를 주면 비서가 결제되지 않았다고 전할 수 있다
@@ -1093,7 +1113,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
         return retry ? "인증이 만료됐고 두 내역에 주문이 없다. 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다."
-            : PaymentContinuations.instruction(next);
+            : PaymentContinuations.instruction(next, serviceTime.zone());
     }
 
 
@@ -1223,7 +1243,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_RESUBMITTING;
             }
             seal(locked.first(), flow.reapproving(), now);
-            return PaymentContinuations.instruction(flow.reapproving());
+            return PaymentContinuations.instruction(flow.reapproving(), serviceTime.zone());
         }
         if (answeredSheet(rootId)) {
             // "결제했어요" 뒤에 넘긴 추가 인증이 만료됐다. 이미 결제됐을 수 있어 다시 열지 않는다(스펙 DECISION4)
@@ -1244,7 +1264,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
-        return PaymentContinuations.instruction(reopening);
+        return PaymentContinuations.instruction(reopening, serviceTime.zone());
     }
 
 
@@ -1265,11 +1285,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.kind() == PaymentKind.AUTH) {
             PaymentFlow next = flow.reapproving();
             seal(locked.first(), next, now);
-            return PaymentContinuations.instruction(next);
+            return PaymentContinuations.instruction(next, serviceTime.zone());
         }
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
-        return PaymentContinuations.instruction(reopening);
+        return PaymentContinuations.instruction(reopening, serviceTime.zone());
     }
 
 
@@ -1283,7 +1303,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 대화의 "다시 찾기" 로 다시 연 묶음은 "지금 하기" 의 시도가 아니다. 시간 제한은 할 일로 돌리지 않고 결과 모름으로 닫는다
             PaymentFlow next = locked.flow().reapproving().notResumed();
             seal(locked.first(), next, now);
-            return PaymentContinuations.instruction(next);
+            return PaymentContinuations.instruction(next, serviceTime.zone());
         }
         return REPORT_UNKNOWN;
     }

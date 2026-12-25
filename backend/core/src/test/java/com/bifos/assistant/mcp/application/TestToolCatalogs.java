@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import java.util.ArrayList;
 import java.util.List;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
@@ -8,6 +12,7 @@ import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
@@ -22,12 +27,12 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Duration;
@@ -46,19 +51,15 @@ public final class TestToolCatalogs {
         var resources = new McpBrowserTabDefinitions();
         return new McpToolCatalog(properties,
             new McpMemoryRemember(null, null, null, null),
-            new McpMediaObservationTools(null, null, null, null, null),
-            new McpContentDraftTools(null, null, null, null, null),
-            new McpContentDraftSnapshots(null, null, null, null),
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
-            new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
-            new McpUserProfileTools(null, null), registry(), resources);
+            registry(), resources);
     }
 
 
@@ -68,9 +69,13 @@ public final class TestToolCatalogs {
      * @param stubs 부른 것을 확인할 가짜 도구. 같은 클래스의 도구 자리에 들어간다
      */
     public static McpToolRegistry registry(Object... stubs) {
-        List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null),
+        List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
+            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null),
+            new McpReportTool(null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null)));
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
+            new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),
+            new McpContentDraftSnapshots(null, null, null, null)));
         for (Object stub : stubs) {
             tools.replaceAll(tool -> tool.getClass().isInstance(stub) ? stub : tool);
         }

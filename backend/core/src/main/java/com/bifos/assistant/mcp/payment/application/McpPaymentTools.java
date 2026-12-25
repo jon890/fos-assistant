@@ -71,7 +71,8 @@ public class McpPaymentTools {
         + "아직 잡지 않았으면 purchase_candidates 로 선택부터 받는다. 사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
         + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
         + "주문서 상태를 알린다. 주문 조건 조회 중 일반 화면 비교 거절은 browser_page_read 로 현재 화면과 대상을 다시 확인해 이어 간다.";
-    private static final String ORDERED_AT_DESCRIPTION = "2026-12-26T04:23 모양의 날짜와 시각. 시간대가 화면에 보일 때만 붙이고, 없으면 한국 시각으로 읽는다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.";
+    private static final String ORDERED_AT_DESCRIPTION = "화면에 주문이나 결제 시각이 보이면 반드시 넣는다. 2026-12-26T04:23 모양의 날짜와 시각이다. 시간대는 화면에 보일 때만 붙이고, 없으면 한국 시각으로 읽는다. "
+        + "같은 날의 다른 주문과 가르는 값이다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.";
     private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
@@ -212,7 +213,7 @@ public class McpPaymentTools {
             "amountKrw", Map.of("type", "integer", "minimum", 0),
             "quantity", Map.of("type", "integer", "minimum", 1),
             "orderedAt", Map.of("type", "string", "maxLength", TEXT_MAX, "description", ORDERED_AT_DESCRIPTION),
-            "orderedOn", Map.of("type", "string", "format", "date"),
+            "orderedOn", Map.of("type", "string", "format", "date", "description", "화면에 날짜만 보이고 시각이 없을 때만 넣는다."),
             "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
             "status", text));
         if (choice) {
