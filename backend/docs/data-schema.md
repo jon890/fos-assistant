@@ -1289,9 +1289,9 @@ action을 지우면 실행 내용도 지운다.
 - `dedupe_key` 는 실행 번호와 결과 블록 안의 항목 식별자(없으면 순번)의 SHA-256 16진수다. `(user_id, dedupe_key)` 가 유일해 같은 실행의 같은 결과를 다시 받아도 제안이 하나다. 모델이 정한 topic 값으로 날짜를 넘는 중복을 막지 않는다.
 - `expires_at` 은 받아들이지 않은 제안이 할 일 목록에서 빠지는 시각이다. 받아들이면 비운다.
 
-옛 발견과 문제 후보를 옮긴 줄의 `dedupe_key` 는 `legacy:<옛 테이블>:<옛 번호>`(예: `legacy:proactive_check_finding:<번호>`)이고, 옛 분류 원문은 `detail_json` 의 `legacy` 필드에 있다. 그 옛 표와 옮기던 기동 이관 코드는 지웠고, 옮긴 줄은 다른 제안 줄과 같게 다룬다. 옮기는 방법은 [`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "옛 발견과 문제 후보 옮기기" 가 갖는다.
+옛 발견과 문제 후보를 옮긴 줄의 `dedupe_key` 는 `legacy:<옛 테이블>:<옛 번호>`(예: `legacy:proactive_check_finding:<번호>`)이고, 옛 분류 원문이 들었던 `detail_json` 은 제안 카드의 모양을 바꿀 때 다른 옛 살펴보기 제안의 본문과 함께 비웠다. 그 옛 표와 옮기던 기동 이관 코드는 지웠고, 옮긴 줄은 다른 제안 줄과 같게 다룬다. 옮기는 방법은 [`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "옛 발견과 문제 후보 옮기기" 가 갖는다.
 
-**`dedupe_key` 가 있는 줄이 제안 줄이다.** 대화를 지우면(정리 작업이 대화 본문을 지울 때) 받아들이지 않았거나 거절한 제안 줄은 본문과 함께 지우고, 받아들여 `OPEN` 이 된 줄은 할 일이라 남기되 `detail_json` 과 `detail_key_id` 를 비운다.
+**`dedupe_key` 가 있거나 본문에 `proposal` 이 있는 줄이 비서가 낸 제안에서 온 줄이다.** 앞은 살펴보기의 제안이고 뒤는 대화 중 비서가 스스로 낸 제안이다. 대화를 지우면(정리 작업이 대화 본문을 지울 때) 받아들이지 않았거나 거절한 제안 줄은 본문과 함께 지우고, 받아들여 `OPEN` 이 된 줄은 할 일이라 남기되 `detail_json` 과 `detail_key_id` 를 비운다. 받아들인 줄의 본문을 풀지 못하면 제안인지 알 수 없어 함께 비운다. 사용자가 시킨 할 일과 예약 작업의 시작 글은 그대로 둔다.
 같은 제목의 열린 줄이 있으면 `uk_follow_up_open_title` 때문에 새 제안 줄을 만들지 않는다.
 
 **`payment_action_id` 가 없고 `detail_json` 이 있는 줄은 카드에서 바로 시작할 수 있다.** 본문은 `{"startText","started":{"conversationId","afterMessageId"},"proposal":{"reason","source","offer"}}` 이다. `proposal` 은 비서가 스스로 낸 제안에만 있고 받아들인 뒤에도 남는다. `started` 는 시작 글을 대기 줄에 넣었을 때만 있다. `afterMessageId` 는 넣을 때 그 대화의 마지막 메시지 번호라, 보낸 메시지를 그 뒤에서만 찾는다. 대기 글을 취소하면 `started` 를 지운다. 뜻은 [카드 내역 설계](../../docs/features/connectors/card-statement/design.md) 의 "할 일에서 시작하기" 가 갖는다.

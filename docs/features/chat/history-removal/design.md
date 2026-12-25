@@ -172,7 +172,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 
 1. 대상 대화를 고른다. `purpose` 가 `ROOM`, `CHECK_RUN` 이 아니고, `deleted_at IS NULL` 이고, 주인이 평가 전용 사용자가 아닌 대화다. 옛 점검 대화(`CHECK`)는 PR1 이 다시 쓰지 않으므로 모두 여기 든다.
 2. 그 대화의 판단 피드백 사건을 지운다. `DecisionFeedbackRecorder.forgetConversation` 과 같은 범위를 SQL 로 옮긴다. 그 대화의 사건, 그 사건이 가리키는 제안의 다른 사건이고, 기억 정리 사건(`deleteOfSubjectsKeepingMaintenance` 가 남기는 종류)은 남긴다.
-3. 그 대화의 할 일 줄 가운데 `PROPOSED`, `REJECTED` 를 중복 열쇠와 상관없이 지운다. 정리 작업(`FollowUpSuggestionPurge`)은 중복 열쇠가 있는 줄만 지우므로 `follow_up_propose` 로 낸 제안이 남아 제안 카드에 계속 보이기 때문이다. 받아들인 할 일은 남긴다.
+3. 그 대화의 할 일 줄 가운데 `PROPOSED`, `REJECTED` 를 중복 열쇠와 상관없이 지운다. 이 마이그레이션을 만들 때의 정리 작업(`FollowUpSuggestionPurge`)은 중복 열쇠가 있는 줄만 지워 `follow_up_propose` 로 낸 제안이 남고 제안 카드에 계속 보였기 때문이다. 지금의 정리 작업은 비서가 스스로 낸 제안도 지운다. 받아들인 할 일은 남긴다.
 4. 그 대화를 `conversation_id` 로 가리키는 살펴보기 줄의 `report_json` 을 비운다. 그 줄 가운데 열지 않은 것은 `report_opened_at` 도 적는다. 비우기만 하면 PR1 의 열지 않은 보고 질의(사용자와 에이전트 기준)에 계속 잡혀 매일 깨우기가 `UNREAD_REPORT` 로 건너뛰기 때문이다. 열지 않은 보고 질의가 본문이 빈 줄을 빼도록 해도 같으며, 어느 쪽으로 할지는 구현 계획에서 정함.
 5. 그 대화에 `deleted_at` 을 적는다. 대기 메시지와 찾은 주소 기록은 정리 작업이 지운다(`ConversationPurgeWriter`).
 

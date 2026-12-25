@@ -174,6 +174,46 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("대화 중 비서가 낸 제안도 대화를 지우면 줄과 까닭, 출처, 시작 글이 지워지고, 사용자가 시킨 할 일과 예약 작업의 시작 글은 그대로 남는다")
+    void deletingConversationErasesProposalsOfChat() throws InterruptedException {
+        CurrentUser user = owner();
+        wake(user, newAgent(user), singleSuggestionOutput("살펴보기 제안"));
+        Long conversationId = rowsOf(user).getFirst().conversationId();
+        StartDetail proposal = StartDetail.of(TEXT);
+        chatRow(user, conversationId, "기다리는 제안", proposal);
+        FollowUp rejected = chatRow(user, conversationId, "거절한 제안", proposal);
+        followUps.reject(user, rejected.publicId());
+        FollowUp accepted = chatRow(user, conversationId, "받아들인 제안", proposal);
+        followUps.accept(user, accepted.publicId());
+        chatRow(user, conversationId, "바로 적지 못한 부탁", null);
+        FollowUp scheduled = chatRow(user, conversationId, "예약한 할 일", null);
+        followUps.accept(user, scheduled.publicId());
+        FollowUp opened = followUpRows.findById(scheduled.id()).orElseThrow();
+        startDetails.write(opened, new StartDetail("예약한 글", null, null));
+        followUpRows.save(opened);
+
+        conversationWriter.deleteIfActive(conversationId, user.id(), clock.instant().minusSeconds(60));
+        assertThat(purger.purgeDue(clock.instant())).isGreaterThanOrEqualTo(1);
+
+        List<FollowUp> left = rowsOf(user);
+        assertThat(left).extracting(FollowUp::title).containsExactlyInAnyOrder("받아들인 제안", "바로 적지 못한 부탁", "예약한 할 일");
+        assertThat(left).filteredOn(row -> row.detailJson() != null).singleElement()
+            .satisfies(row -> assertThat(startDetails.read(row)).get().extracting(StartDetail::startText).isEqualTo("예약한 글"));
+    }
+
+
+    private FollowUp chatRow(CurrentUser user, Long conversationId, String title, StartDetail detail) {
+        FollowUp row = FollowUp.proposed(user.id(), conversationId, null, title, "%064x".formatted(title.hashCode() & 0xffffffffL), null, false, clock.instant());
+        followUpRows.saveAndFlush(row);
+        if (detail != null) {
+            startDetails.write(row, detail);
+            followUpRows.saveAndFlush(row);
+        }
+        return row;
+    }
+
+
+    @Test
     @DisplayName("받아들이면 같은 줄이 OPEN 이 되고 할 일이 하나 더 생기지 않으며 만료 시각을 비운다")
     void acceptKeepsSameRow() throws InterruptedException {
         CurrentUser user = owner();

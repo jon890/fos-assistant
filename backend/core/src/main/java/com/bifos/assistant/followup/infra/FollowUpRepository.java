@@ -94,8 +94,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     Optional<FollowUp> findByUserIdAndDedupeKey(Long userId, String dedupeKey);
 
 
-    /** 그 대화에서 먼저 살펴보기가 낸 제안 줄이다(중복 열쇠가 있는 줄). 대화를 지울 때 제안의 줄과 본문을 지우려고 읽는다. */
-    List<FollowUp> findByConversationIdAndDedupeKeyIsNotNull(Long conversationId);
+    /** 그 대화의 줄 가운데 제안일 수 있는 것이다. 중복 열쇠나 본문이 있다. 결제 할 일은 뺀다. 대화를 지울 때 제안의 줄과 본문을 지우려고 읽는다. */
+    @Query("select f from FollowUp f where f.conversationId = :conversationId and f.paymentActionId is null"
+        + " and (f.dedupeKey is not null or f.detailJson is not null)")
+    List<FollowUp> findSuggestionCandidates(@Param("conversationId") Long conversationId);
 
 
     /**
