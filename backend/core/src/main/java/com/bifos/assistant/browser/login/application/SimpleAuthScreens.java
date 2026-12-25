@@ -289,6 +289,10 @@ public class SimpleAuthScreens {
         if (text.isPresent() || selects.isEmpty()) {
             return text;
         }
+        if (selects.stream().anyMatch(LoginScreenDigest.Element::disabled)) {
+            // 꺼진 칸은 비서가 더해도 받지 못한다. 앞 단계를 마쳐야 켜지는 칸일 수 있어 사람이 화면에서 한다
+            return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "disabled_select"));
+        }
         log.info("simple auth card stopped stage=missing_select count={}", selects.size());
         return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_SELECT, null, site,
             selects.stream().limit(MAX_MISSING).map(SimpleAuthScreens::shortLabel).collect(Collectors.joining(", "))));

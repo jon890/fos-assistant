@@ -490,6 +490,20 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("빠진 고를 칸이 꺼져 있으면 비서에게 더하라고 하지 않고 사람이 화면에서 하게 넘긴다")
+    void handsOffDisabledSelect() {
+        List<LoginScreenDigest.Element> disabled = new ArrayList<>(splitPhonePage());
+        disabled.set(3, new LoginScreenDigest.Element(3, "select", "", "", "휴대폰번호 앞자리 선택", "", "", "", 0, "", true));
+        elements = disabled;
+
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(false));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(verdict.reason()).isEqualTo("disabled_select");
+    }
+
+
+    @Test
     @DisplayName("앞자리로 적은 요소가 고를 칸이 아니거나 나머지 번호 칸이 없으면 잘못된 요소로 거절한다")
     void rejectsPrefixThatDoesNotFit() {
         elements = splitPhonePage();
