@@ -70,7 +70,8 @@ class ConnectorHandoffsLoginEndTest {
             scheduler, events, Clock.fixed(NOW, ZoneOffset.UTC),
             mock(CardPlaceMessages.class), mock(ExecutionAgentQuery.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
             mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class),
-            mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), mock(DelegatedSubtaskRepository.class));
+            mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), mock(LoginReopens.class),
+            cardKeys(), mock(DelegatedSubtaskRepository.class));
     }
 
 
