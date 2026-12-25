@@ -209,6 +209,7 @@ test("크기 변경을 합치고 차지와 탭 종료 때 예약을 취소한다
     }) as Command,
     {},
     async () => assert.fail("확인 창 응답이 없어야 한다"),
+    async () => assert.fail("이동이 없어야 한다"),
   );
   const resize = (width: number) =>
     inputs.run({ type: "resize", width, height: 500 });
@@ -245,11 +246,16 @@ test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 �
     async () => {
       methods.push("Page.handleJavaScriptDialog");
     },
+    async () => assert.fail("이동을 보내지 않아야 한다"),
   );
   const back = input.run({ type: "back" });
   assert.equal(await input.run({ type: "dialog", action: "accept" }), "done");
   input.close();
-  history.resolve({ targetInfos: [], currentIndex: 1, entries: [{ id: 1 }] });
+  history.resolve({
+    targetInfos: [],
+    currentIndex: 1,
+    entries: [{ id: 1, url: "" }],
+  });
   assert.equal(await back, "discarded");
   assert.deepEqual(methods, [
     "Page.getNavigationHistory",
