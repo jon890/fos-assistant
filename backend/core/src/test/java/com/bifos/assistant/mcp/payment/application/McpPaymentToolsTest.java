@@ -48,10 +48,12 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면을 안내한다")
+    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면과 먼저 잡은 좌석의 주문서만 안내한다")
     void handoffDescriptionFollowsIntake() {
         assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("결제 단추 앞").doesNotContain("마지막 선택");
-        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY");
+        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY",
+            "이미 좌석이나 자리를 잡았을 때만 type payment, stage ORDER_SHEET");
+        assertThat(McpPaymentTools.handoffDefinition(true).toString()).as("칸 설명도 언제나 주문서를 넘기라고 하지 않는다").doesNotContain("화면 조작으로 멈추지 말고 ORDER_SHEET");
     }
 
 
@@ -236,16 +238,17 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("마지막 선택 방식의 구매에서 주문서를 넘기려 하면 화면을 다시 읽으라고 하지 않고 승인 카드를 띄우거나 이어 가라고 알린다")
+    @DisplayName("마지막 선택 방식의 구매에서 결제를 보내기 전의 주문서를 넘기려 하면, 넘길 수 없을 때 지금 단계에서 할 일을 알리며 거절한다")
     void choiceOrderSheetPointsToCard() {
         McpCaller caller = caller(false, null);
         when(browser.usesChoice(caller)).thenReturn(true);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, "지금 단계에서 할 일"));
+        when(browser.paymentScreenNext(caller)).thenReturn(Optional.of("지금 단계에서 할 일"));
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString())
-            .contains("refused", "purchase_candidates", "이미 승인받았으면");
+            .contains("refused", "지금 단계에서 할 일");
         assertThat(tools.screen(caller, "user_asked", "current", null, null).toString())
-            .as("다시 거절될 주문서 넘기기를 권하지 않는다").contains("purchase_candidates", "handoff_reason=payment").doesNotContain("ORDER_SHEET");
-        verify(browser, never()).paymentTab(any(), any());
+            .as("다시 거절될 주문서 넘기기를 권하지 않는다").contains("refused", "지금 단계에서 할 일").doesNotContain("ORDER_SHEET");
         verifyNoInteractions(handoffs);
     }
 
