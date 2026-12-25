@@ -32,6 +32,8 @@ oxlint의 `--suppress-all`은 저장소 root에 위반 목록 파일을 만들�
 백엔드 main 코드만 본다. 세는 것은 `Map<String, Object>` 와 그것을 돌려주는 메서드, `Map<?, ?>`, `"글자".equals(...)`, `"status"` 칸에 직접 넣은 글자다.
 외부 JSON 을 우리 타입으로 바꾸는 경계 파일은 기준 파일의 `exceptions` 에 까닭과 함께 적는다. 예외 파일은 수를 견주지 않는다.
 이 기준은 위 「구조 규칙의 기준 파일」 과 달리 고친 커밋마다 줄이지 않는다. 줄어든 것은 알리기만 하고, 정리가 끝난 뒤 `check-untyped-code.ts fix` 로 한 번에 낮춘다.
+기준 전체를 지금 수로 새로 쓰는 `check-untyped-code.ts rebuild` 는 이 검사를 처음 넣을 때와 여러 PR 을 한 묶음으로 합칠 때만 쓴다.
+파일을 나누거나 옮기면 기준에 없는 새 파일이 다른 파일에서 줄어든 수를 이어받는다. 종류마다 전체 합이 늘지 않으면 통과한다.
 갱신 방법은 [code-architecture.md](../../backend/docs/code-architecture.md)의 「타입 없는 코드의 기준 파일」 이 갖는다.
 
 ### 클래스의 단순 이름
@@ -61,5 +63,5 @@ ClassNameViolationLineMatcher가 이 유일성에 기대어 패키지를 지우�
 
 ### 타입 없는 코드
 
-도구는 `Map<String, ?>`, `LinkedHashMap<String, Object>`, `값.equals("글자")`, `switch` 의 글자처럼 모양을 바꾼 것을 세지 않는다.
-리뷰는 수를 줄이려고 모양만 바꾸지 않았는지, 새로 적은 예외가 외부 JSON 을 바꾸는 경계인지 본다.
+도구는 `Map<String, ?>`, `Map<String, @Nullable Object>`, `LinkedHashMap<String, Object>`, `값.equals("글자")`, `Objects.equals("글자", 값)`, `"글자".equalsIgnoreCase(값)`, `switch` 의 글자처럼 모양을 바꾼 것을 세지 않는다.
+리뷰는 수를 줄이려고 모양만 바꾸지 않았는지, 검사가 이어받았다고 알린 파일이 실제로 옮긴 코드인지, `rebuild` 를 묶음이 아닌 PR 에서 쓰지 않았는지, 새로 적은 예외가 외부 JSON 을 바꾸는 경계인지 본다.

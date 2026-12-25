@@ -167,14 +167,95 @@ test("줄어든 것은 알리기만 하고 fix 가 숫자를 낮춘다", (t) => 
   assert.doesNotMatch(repo.check().output, /알림/);
 });
 
-test("fix 는 늘어난 수와 새 파일을 기준에 넣지 않고 실패한다", (t) => {
+test("fix 는 늘어난 것이 있으면 기준을 쓰지 않고 실패한다", (t) => {
+  const counts = { [OLD]: { literalEquals: 1, wildcardMap: 1 } };
   const repo = repository(
     t,
     { [OLD]: EQUALS(2), [`${JAVA}/New.java`]: EQUALS(1) },
-    { counts: { [OLD]: { literalEquals: 1, wildcardMap: 1 } } },
+    { counts },
   );
-  assert.equal(repo.fix().status, 1);
-  assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 1 } });
+  const { status, output } = repo.fix();
+  assert.equal(status, 1);
+  assert.match(output, /기준의 수를 올리지 않고/);
+  assert.doesNotMatch(output, /rebuild/, "평소에는 rebuild 를 권하지 않는다");
+  assert.deepEqual(repo.baseline().counts, counts);
+});
+
+test("rebuild 는 늘어난 수와 새 파일까지 지금 수로 새로 쓰고 예외는 남긴다", (t) => {
+  const added = `${JAVA}/New.java`;
+  const edge = `${JAVA}/Edge.java`;
+  const exceptions = { [edge]: "외부 응답 JSON 을 우리 타입으로 바꾼다" };
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(3), [added]: EQUALS(2), [edge]: EQUALS(5) },
+    { exceptions, counts: { [OLD]: { literalEquals: 1, wildcardMap: 4 } } },
+  );
+  assert.equal(repo.check().status, 1);
+  const { status, output } = repo.run("check-untyped-code.ts", ["rebuild"]);
+  assert.equal(status, 0, output);
+  assert.deepEqual(repo.baseline(), {
+    exceptions,
+    counts: { [added]: { literalEquals: 2 }, [OLD]: { literalEquals: 3 } },
+  });
+  assert.equal(repo.check().status, 0);
+});
+
+test("파일을 나누면 새 파일들이 옛 파일에서 줄어든 수를 이어받는다", (t) => {
+  const first = `${JAVA}/task/First.java`;
+  const second = OLD.replace("backend/core/", "backend/task/").replace(
+    "Old",
+    "Second",
+  );
+  const counts = { [OLD]: { literalEquals: 5 } };
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(1), [first]: EQUALS(2), [second]: EQUALS(2) },
+    { counts },
+  );
+  const passed = repo.check();
+  assert.equal(passed.status, 0, passed.output);
+  assert.match(
+    passed.output,
+    /^알림: 기준에 없는 파일 2개가 .*First\.java, Second\.java/m,
+  );
+  repo.write(second, EQUALS(3));
+  const over = repo.check();
+  assert.equal(over.status, 1, "나누며 전체 합이 늘면 실패한다");
+  assert.match(over.output, /줄어든 수는 4, 새 파일들의 수는 5/);
+  repo.write(second, EQUALS(2));
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().counts, {
+    [OLD]: { literalEquals: 1 },
+    [first]: { literalEquals: 2 },
+    [second]: { literalEquals: 2 },
+  });
+});
+
+test("이름까지 바꿔 옮긴 파일도 옛 파일의 수를 이어받는다", (t) => {
+  const repo = repository(
+    t,
+    { [`${JAVA}/task/Renamed.java`]: EQUALS(2) },
+    { counts: { [OLD]: { literalEquals: 2 } } },
+  );
+  assert.equal(repo.check().status, 0);
+});
+
+test("다른 종류에서 줄어든 수와 기준에 있던 파일은 이어받지 못한다", (t) => {
+  const other = `${JAVA}/Other.java`;
+  const repo = repository(
+    t,
+    { [OLD]: "class A {}", [other]: EQUALS(1) },
+    { counts: { [OLD]: { wildcardMap: 3 } } },
+  );
+  assert.equal(repo.check().status, 1, "Map 이 줄어도 글자 비교는 늘지 못한다");
+  repo.write(
+    BASELINE,
+    JSON.stringify({
+      exceptions: {},
+      counts: { [OLD]: { literalEquals: 3 }, [other]: { wildcardMap: 1 } },
+    }),
+  );
+  assert.equal(repo.check().status, 1, "있던 파일이 늘면 실패한다");
 });
 
 for (const [where, moved] of [
@@ -196,19 +277,21 @@ for (const [where, moved] of [
     const grown = repo.check();
     assert.equal(grown.status, 1, "옮기며 늘린 것은 실패한다");
     assert.match(grown.output, /2 -> 3/);
-    assert.equal(repo.fix().status, 1);
+    repo.write(moved, EQUALS(2));
+    assert.equal(repo.fix().status, 0);
     assert.deepEqual(repo.baseline().counts, { [moved]: { literalEquals: 2 } });
   });
 
-test("옛 파일이 남아 있으면 같은 이름의 새 파일은 수를 이어받지 않는다", (t) => {
+test("옛 파일이 남아 있으면 같은 이름의 파일로 기준의 경로를 옮기지 않는다", (t) => {
   const copy = `${JAVA}/task/Old.java`;
   const repo = repository(
     t,
     { [OLD]: "class A {}", [copy]: EQUALS(1) },
-    { counts: { [OLD]: { literalEquals: 2 } } },
+    { counts: { [OLD]: { wildcardMap: 1 } } },
   );
-  assert.match(repo.check().output, /0 -> 1/);
-  assert.equal(repo.check().status, 1);
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /0 -> 1/);
 });
 
 test("옮긴 경계 파일은 예외도 이어받는다", (t) => {
