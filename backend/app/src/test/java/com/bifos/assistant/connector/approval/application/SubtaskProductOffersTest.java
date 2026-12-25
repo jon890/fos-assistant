@@ -41,6 +41,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -144,6 +145,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     LastChoiceOffers lastChoices;
     @Autowired
     McpWorkTools workTools;
+    @Autowired
+    LoginCardReopens loginReopens;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
 
 
@@ -1944,81 +1947,125 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("구매를 맡기고 고르는 시간이 지난 뒤 로그인 카드를 다시 열면, 로그인을 다시 띄우지 않고 까닭을 알리고 상품을 다시 고르게 하라고 한다")
-    void reopenedLoginOfExpiredChoiceChoosesAgain() {
+    @DisplayName("구매를 맡기고 고르는 시간이 지난 뒤 로그인 카드를 다시 열면, 로그인 대신 상품을 다시 고르게 하고 새 후보 카드가 떠 사람의 선택을 기다린다")
+    void reopenedLoginOfExpiredChoiceChoosesAgain() throws Exception {
         var caller = withChoice("BUY");
-        committedChoice(caller);
+        UUID id = committedChoice(caller);
         clock.set(clock.instant().plusSeconds(5));
         UUID login = openLogin(caller, "example.com");
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
 
         assertThat(reopenedInput(login)).contains("30분이 지나").contains("purchase_candidates")
             .contains("로그인을 요청하지 않는다").doesNotContain("browser_login_needed");
+        assertChoosesAgain(id);
     }
 
 
     @Test
-    @DisplayName("고른 값의 주문 조건을 읽다 로그인에서 멈추고 고르는 시간이 지났어도 상품을 다시 고르게 하라고 한다")
-    void reopenedLoginOfExpiredReadingChoosesAgain() {
+    @DisplayName("고른 값의 주문 조건을 읽다 로그인에서 멈추고 고르는 시간이 지났어도, 다시 열면 새 후보 카드가 떠 사람의 선택을 기다린다")
+    void reopenedLoginOfExpiredReadingChoosesAgain() throws Exception {
         var caller = withChoice("BUY");
-        preview(openChoice(caller), 1);
+        UUID id = openChoice(caller);
+        preview(id, 1);
         clock.set(clock.instant().plusSeconds(5));
         UUID login = openLogin(caller, "example.com");
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
 
         assertThat(reopenedInput(login)).contains("30분이 지나").contains("purchase_candidates");
+        assertChoosesAgain(id);
     }
 
 
     @Test
-    @DisplayName("고르는 시간이 남은 구매의 로그인 카드를 다시 열면 로그인부터 이어 가라고 한다")
-    void reopenedLoginOfLiveChoiceLogsInAgain() {
+    @DisplayName("고르는 시간이 남은 구매의 로그인 카드를 다시 열면 고른 카드를 그대로 두고 로그인부터 이어 가라고 한다")
+    void reopenedLoginOfLiveChoiceLogsInAgain() throws Exception {
         var caller = withChoice("BUY");
-        committedChoice(caller);
+        UUID id = committedChoice(caller);
         clock.set(clock.instant().plusSeconds(5));
         UUID login = openLogin(caller, "example.com");
         clock.set(clock.instant().plus(Duration.ofMinutes(20)));
 
         assertThat(reopenedInput(login)).contains("browser_login_needed").doesNotContain("30분이 지나");
+        assertThat(storedStatus(id)).isEqualTo("CHOSEN");
     }
 
 
     @Test
-    @DisplayName("고르지 않은 채 시간이 지난 선택 카드는 로그인 카드와 관계없어, 다시 열면 로그인부터 이어 가라고 한다")
-    void reopenedLoginIgnoresUnchosenOffer() {
+    @DisplayName("고르지 않은 채 시간이 지난 선택 카드는 로그인 카드와 관계없어, 다시 열어도 그대로 두고 로그인부터 이어 가라고 한다")
+    void reopenedLoginIgnoresUnchosenOffer() throws Exception {
         var caller = withChoice("BUY");
-        openChoice(caller);
+        UUID id = openChoice(caller);
         clock.set(clock.instant().plusSeconds(5));
         UUID login = openLogin(caller, "example.com");
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
 
         assertThat(reopenedInput(login)).contains("browser_login_needed").doesNotContain("30분이 지나");
+        assertThat(storedStatus(id)).isEqualTo("OPEN");
     }
 
 
     @Test
-    @DisplayName("로그인 카드보다 뒤에 뜬 선택 카드의 시간이 지났으면 그 로그인이 이어 갈 구매가 아니라, 다시 열면 로그인부터 이어 가라고 한다")
-    void reopenedLoginIgnoresLaterOffer() {
+    @DisplayName("로그인 카드보다 뒤에 뜬 선택 카드의 시간이 지났으면 그 로그인이 이어 갈 구매가 아니라, 다시 열어도 그대로 두고 로그인부터 이어 가라고 한다")
+    void reopenedLoginIgnoresLaterOffer() throws Exception {
         var caller = withChoice("BUY");
         UUID login = openLogin(caller, "example.com");
         clock.set(clock.instant().plusSeconds(5));
-        committedChoice(caller);
+        UUID id = committedChoice(caller);
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
 
         assertThat(reopenedInput(login)).contains("browser_login_needed").doesNotContain("30분이 지나");
+        assertThat(storedStatus(id)).isEqualTo("CHOSEN");
+    }
+
+
+    @Test
+    @DisplayName("결제 시도가 붙은 선택 카드는 시간이 지났어도 로그인 카드를 다시 열 때 끝내지 않아, 같은 구매를 새로 고르게 하지 않는다")
+    void reopenedLoginKeepsChoiceWithPayment() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        clock.set(clock.instant().plusSeconds(5));
+        UUID login = openLogin(caller, "example.com");
+        jdbc.update("update product_offer set action_id = ? where public_id = ?", actions.findByPublicId(login).orElseThrow().id(), bytes(id));
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThat(reopenedInput(login)).doesNotContain("30분이 지나");
+        assertThat(storedStatus(id)).isEqualTo("CHOSEN");
     }
 
 
     /** 그 로그인 카드가 지금 만료된 뒤 사용자가 다시 열었을 때 하위 작업의 다시 실행이 받는 글이다. */
-    private String reopenedInput(UUID login) {
+    private String reopenedInput(UUID login) throws Exception {
         Instant closed = clock.instant();
-        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = 'LOGIN_EXPIRED', login_dispatch = 'REOPENED' where public_id = ?",
+        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = 'LOGIN_EXPIRED', login_dispatch = 'REOPENABLE' where public_id = ?",
             Timestamp.from(closed), bytes(login));
+        jdbc.update("update delegated_subtask set status = 'LOGIN_EXPIRED', login_expired_subtask_id = id, ended_at = ? where id = ?",
+            Timestamp.from(closed), subtaskId);
         clock.set(closed.plusSeconds(1));
-        jdbc.update("update delegated_subtask set resumed_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+        loginReopens.reopen(user, conversationId(), login);
+        background.awaitIdle(Duration.ofSeconds(10));
         var inputs = waits.of(subtaskId, closed).inputs();
         assertThat(inputs).hasSize(1);
         return inputs.getFirst();
+    }
+
+
+    /** 다시 실행한 하위 작업이 후보를 보고하면 앞 카드와 다른 열린 카드가 생기고 사람을 기다린다. */
+    private void assertChoosesAgain(UUID before) {
+        assertThat(storedStatus(before)).isEqualTo("RETRIED");
+        clock.set(clock.instant().plusSeconds(5));
+        String next = sessionIn(subtaskId);
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", next);
+        var caller = owners.resolve(profile, next, next);
+        jdbc.update("update delegated_subtask set status = 'RUNNING', purchase_question_id = ? where id = ?", caller.questionMessageId(), subtaskId);
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain(before.toString());
+
+        var latest = offers.list(user, conversationId()).getLast();
+        assertThat(latest.offerId()).isNotEqualTo(before);
+        assertThat(latest.status()).isEqualTo("OPEN");
+        var state = waits.of(subtaskId, clock.instant());
+        assertThat(state.human()).as("새 카드의 선택을 기다린다").isTrue();
+        assertThat(state.timedOut()).isFalse();
     }
 
 
