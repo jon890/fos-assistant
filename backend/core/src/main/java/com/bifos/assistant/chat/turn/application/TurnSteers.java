@@ -3,14 +3,18 @@ package com.bifos.assistant.chat.turn.application;
 import com.bifos.assistant.chat.turn.domain.TurnRunRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.SteerChild;
+import com.bifos.assistant.chat.turn.application.dto.CardFact;
 import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,6 +62,7 @@ public class TurnSteers {
     /** turn 이 실행 줄을 만들었다. 이 실행 번호로 끼운 글을 묶고 turn 끝에 정리한다. */
     public void turnStarted(TurnHandle handle, Long executionId) {
         handle.steerRuns.clear();
+        handle.runningTools.clear();
         handle.steerRoot = executionId;
         handle.rootReady.complete(executionId);
     }
@@ -77,6 +82,30 @@ public class TurnSteers {
             judgments = CompletableFuture.allOf(handle.earlyJudgments.toArray(CompletableFuture[]::new));
         }
         CompletableFuture.anyOf(handle.stopRequested, judgments).join();
+    }
+
+
+    /**
+     * 도는 run 의 사건을 보고 지금 실행 중인 도구를 적는다. 짝을 알 수 없는 끝 사건, 답 글, run 의 끝이 오면 모두 비운다. 놓친 끝 사건 때문에 도구가 도는 것으로
+     * 남지 않게 한다. 사건을 읽는 스레드를 막지 않게 {@code steerLock} 을 잡지 않는다.
+     */
+    public void observed(TurnHandle handle, RunEvent event) {
+        RunEventKind kind = event.kind();
+        if (kind == RunEventKind.TOOL_STARTED && event.toolCallId() != null) {
+            handle.runningTools.add(event.toolCallId());
+        } else if (kind == RunEventKind.TOOL_COMPLETED) {
+            if (event.toolCallId() == null || !handle.runningTools.remove(event.toolCallId())) {
+                handle.runningTools.clear();
+            }
+        } else if (kind == RunEventKind.MESSAGE_DELTA || kind.terminal()) {
+            handle.runningTools.clear();
+        }
+    }
+
+
+    /** 사건 스트림이 닫혔거나 끊겼다. 이 뒤로는 도구가 도는지 알 수 없다. */
+    public void observationEnded(TurnHandle handle) {
+        handle.runningTools.clear();
     }
 
 
@@ -104,11 +133,109 @@ public class TurnSteers {
         if (root == null) {
             return;
         }
-        handle.steerRoot = null;
+        List<CardFact> undelivered = List.of();
+        synchronized (handle.steerLock) {
+            // 알리는 중인 카드 사실이 먼저 적히고, 이 뒤에 온 것은 받을 실행이 없는 것으로 본다
+            handle.steerRoot = null;
+            try {
+                SteerSettlement ended = settlementOf(handle, turns.isStopConfirmed(handle));
+                List<CardFact> returned = new ArrayList<>();
+                SteerSettlement ofUser = withoutCardFacts(ended, handle.cardFacts, returned);
+                undelivered = handle.cardFacts.stream()
+                    .filter(fact -> fact.outcome() == SteerOutcome.REJECTED || returned.contains(fact)).toList();
+                handle.cardFacts.clear();
+                settle(root, conversationId, ofUser);
+            } catch (RuntimeException ex) {
+                log.warn("steer 말풍선을 정리하지 못했다 conversationId={}", conversationId, ex);
+            }
+        }
+        reportUndelivered(handle, undelivered.stream().map(CardFact::undelivered).toList());
+    }
+
+
+    /**
+     * 사용자가 카드에서 한 일을 그 카드를 띄운 도는 답에 알린다(mid-turn-message 설계 「카드에서 그만둔 일 알리기」). 말풍선과 대기 줄은 만들지 않는다.
+     *
+     * <p>도구가 실행 중인 것이 확인될 때만 보낸다. 도구가 끝난 뒤 다음 모델 호출에 들어가는 것은 그때뿐이다. 모델이 생각하거나 글을 쓰는 중에 넣은 글은 Hermes 가
+     * 받았다고 답하고도 원래 답을 지우거나 다음 run 에 넣는다(hermes/docs/contract/runs-api.md 「넣지 못한 글의 실측」). 그 밖의 때와 모르는 때는 거절과 같이 다룬다.
+     *
+     * <p>{@code undelivered} 는 모델이 이 글을 받지 못한 것이 확실할 때만 한 번 부른다. 보내지 않았거나, 런타임이 거절했거나 돌려줬거나, 받을 실행이 이미 끝난
+     * 때다. 받았는지 모르면 부르지 않는다. 부르면 같은 일에 답이 두 번 나올 수 있다. 사용자가 멈춘 turn 도 부르지 않는다.
+     *
+     * <p>중지를 요청만 한 turn 에는 보내지 않는다. 멈춘 turn 인지는 여기서 정하지 않고 닫힐 때 정한다({@link #reportUndelivered}).
+     *
+     * @param handle 카드를 닫기 전에 {@link #answering} 으로 얻은 turn. 그 사이 닫혔어도 멈춰서 닫혔는지 읽는다
+     * @param rootExecutionId 그 카드를 띄운 답의 루트 실행
+     * @param text 서버가 정한 한 줄 글. 외부에서 읽은 글을 넣지 않는다. 원래 요청과 같은 사용자 권한으로 들어간다
+     */
+    public void tellCardFact(TurnHandle handle, Long rootExecutionId, String text, Runnable undelivered) {
+        synchronized (handle.steerLock) {
+            if (Objects.equals(handle.steerRoot, rootExecutionId)) {
+                handle.cardFacts.add(new CardFact(text, sendCardFact(handle, text), undelivered));
+                return;
+            }
+        }
+        reportUndelivered(handle, List.of(undelivered));
+    }
+
+
+    private SteerOutcome sendCardFact(TurnHandle handle, String text) {
+        if (handle.cancelled().get() || !steerable(handle) || handle.runningTools.isEmpty()) {
+            return SteerOutcome.REJECTED;
+        }
+        TurnRunRef run = handle.getRootRun();
         try {
-            settle(root, conversationId, settlementOf(handle, turns.isStopConfirmed(handle)));
+            return runtimes.of(run.getTarget()).steer(run.getTarget(), run.getRunId(), text);
         } catch (RuntimeException ex) {
-            log.warn("steer 말풍선을 정리하지 못했다 conversationId={}", conversationId, ex);
+            // 보내기 전에 실패했다(profile key 를 읽지 못함 등)
+            log.warn("카드에서 한 일을 도는 답에 보내지 못했다 conversationId={}", handle.conversationId, ex);
+            return SteerOutcome.REJECTED;
+        }
+    }
+
+
+    /**
+     * 돌아온 글에서 카드 사실의 줄을 뺀다. 런타임은 넣지 못한 글을 줄바꿈으로 이어 돌려주므로, 그대로 두면 사용자 말풍선의 글과 맞지 않아 이미 넣은 글까지 다음
+     * 차례로 다시 간다.
+     *
+     * @param returned 돌아온 카드 사실을 여기에 더한다
+     */
+    private static SteerSettlement withoutCardFacts(SteerSettlement ended, List<CardFact> facts, List<CardFact> returned) {
+        if (ended.pendingSteer() == null || facts.isEmpty()) {
+            return ended;
+        }
+        List<String> lines = new ArrayList<>(ended.pendingSteer().lines().toList());
+        facts.stream().filter(fact -> fact.outcome() != SteerOutcome.REJECTED && lines.remove(fact.text())).forEach(returned::add);
+        if (returned.isEmpty()) {
+            return ended;
+        }
+        String rest = String.join("\n", lines);
+        return new SteerSettlement(ended.kind(), rest.isBlank() ? null : rest);
+    }
+
+
+    /**
+     * 전하지 못한 카드 사실을 turn 이 닫힐 때 한 번 알린다. 중지로 닫혔으면 알리지 않는다. 이미 닫혔으면 그때 정해진 값으로 바로 정한다.
+     *
+     * <p>닫히기 전에는 중지가 실패하거나 뒤늦게 확정될 수 있어 멈춘 답인지 알 수 없다. 그래서 판단하는 자리를 여기 하나로 둔다.
+     */
+    private static void reportUndelivered(TurnHandle handle, List<Runnable> undelivered) {
+        if (undelivered.isEmpty()) {
+            return;
+        }
+        handle.closedStopped.thenAccept(stopped -> {
+            if (!stopped) {
+                undelivered.forEach(report -> runUndelivered(report, handle.conversationId));
+            }
+        });
+    }
+
+
+    private static void runUndelivered(Runnable undelivered, Long conversationId) {
+        try {
+            undelivered.run();
+        } catch (RuntimeException ex) {
+            log.warn("전하지 못한 카드 사실을 이어 가지 못했다 conversationId={}", conversationId, ex);
         }
     }
 
@@ -152,6 +279,12 @@ public class TurnSteers {
     /** 그 루트 실행의 turn 이 지금 그 대화에서 돌고 아직 받기를 닫지 않았다. turn 의 종류는 보지 않는다. */
     public boolean isOpen(Long conversationId, Long rootExecutionId) {
         return liveTurn(conversationId, rootExecutionId).filter(handle -> !handle.steerClosed).isPresent();
+    }
+
+
+    /** 아직 닫히지 않은 그 루트 실행의 turn 이다. {@link #isOpen} 과 달리 받기를 닫은 뒤에도 준다. */
+    public Optional<TurnHandle> answering(Long conversationId, Long rootExecutionId) {
+        return liveTurn(conversationId, rootExecutionId);
     }
 
 

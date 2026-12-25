@@ -35,7 +35,7 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 
 의존 방향은 지금 그대로다. `mcp` 가 `followup` 을 부르고, `followup` 은 이미 `feedback` 을 쓴다(`FollowUpAgentRequests` 의 `DecisionFeedbackRecorder`). 카드 사건은 `ReactionLedger.append` 로 남긴다(아래 "카드 저장"). `followup` 이 `mcp` 나 `worktree` 를 부르지 않는다.
 
-카드는 할 일의 일이라 `followup` 이 갖는다. 새 하위 기능을 만들지 않는다. 새 클래스 하나라 `followup.application` 의 클래스 수 상한(rule-75)에 닿지 않는다.
+카드는 할 일의 일이라 `followup` 이 갖는다. 새 하위 기능을 만들지 않는다. 새 클래스 하나라 `followup.application` 의 클래스 수 상한(rule-70)에 닿지 않는다.
 
 ## 인터페이스와 데이터
 

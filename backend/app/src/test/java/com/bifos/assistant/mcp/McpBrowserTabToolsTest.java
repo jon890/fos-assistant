@@ -1150,7 +1150,7 @@ class McpBrowserTabToolsTest {
             };
             return FakeBrowserScreens.allDone(act);
         };
-        ObjectNode submit = act("e1", "click", null).put("purchase", true);
+        ObjectNode submit = act("e1", "click", null).put("purchase", true).put("confirms_payment", true);
         var order = submit.putObject("submission").put("offerId", offer.offerId().toString())
             .put("revision", offer.lastChoice().revision().longValue()).put("product", "컵").put("store", "가게").put("quantity", 1)
             .put("pointsKrw", 0).put("orderTotalKrw", 18900).put("chargeKrw", 18900).put("humanConfirms", false);

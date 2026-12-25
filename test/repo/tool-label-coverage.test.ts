@@ -2,7 +2,7 @@
  * 비서가 받을 수 있는 도구마다 작업 과정의 한국어 이름과 종류가 있는지 본다(docs/features/chat/app-shell/spec.md REQ14).
  *
  * <p>도구 이름은 도구를 등록하는 곳에서 읽는다.
- * - Control Plane MCP 도구: `McpToolCatalog.tools()` 와 그것이 부르는 정의 메서드
+ * - Control Plane MCP 도구: `McpToolCatalog.declarations()` 와 그것이 부르는 선언 메서드
  * - Hermes 내장 도구: 에이전트에 켤 수 있는 toolset(`AgentToolPolicy`)과 profile 틀의 `platform_toolsets.api_server`
  * - fos-ctx 가 등록하는 도구: `hermes/plugins/fos-ctx/__init__.py` 의 `register_tool`
  * - MCP 도구 찾기 중계: `hermes/tests/hermes_contract.py` 의 `TOOL_GUARD_BRIDGE`
@@ -109,11 +109,14 @@ function methodBody(source: string, method: string, params = ""): string {
   return block(source, match.index + match[0].length - 1);
 }
 
-/** 정의 메서드 본문의 도구 이름이다. `Map.of("name", 이름` 과 `definition(이름` 꼴을 읽고 상수는 같은 파일에서 푼다. */
+/**
+ * 선언 메서드 본문의 도구 이름이다. `new McpToolDeclaration(이름`, `declaration(이름` 꼴을 읽고 상수는 같은 파일에서 푼다.
+ * 아직 선언으로 옮기지 않은 브라우저와 결제 도구는 `Map.of("name", 이름`, `definition(이름` 꼴이다.
+ */
 function definedNames(body: string, source: string): string[] {
   return [
     ...body.matchAll(
-      /(?:Map\.of\(\s*"name",\s*|\bdefinition\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
+      /(?:Map\.of\(\s*"name",\s*|\b(?:McpToolDeclaration|declaration|definition)\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
     ),
   ].map(([, literal, constant]) => {
     if (literal) return literal;
@@ -130,7 +133,7 @@ const CATALOG_NON_TOOL_FIELDS = new Set(["delegationProperties"]);
 
 function controlPlaneTools(): string[] {
   const catalog = read(join(MCP_DIR, "McpToolCatalog.java"));
-  const body = methodBody(catalog, "tools");
+  const body = methodBody(catalog, "declarations", "[^)]*");
   const fields = new Map(
     [...catalog.matchAll(/private final (\w+) (\w+);/g)].map(
       ([, type, field]) => [field!, type!],
@@ -149,7 +152,7 @@ function controlPlaneTools(): string[] {
   const names = definedNames(body, catalog);
   assert.equal(
     names.length,
-    (body.match(/Map\.of\(\s*"name"/g) ?? []).length,
+    (body.match(/Map\.of\(\s*"name"|new McpToolDeclaration\(/g) ?? []).length,
     "McpToolCatalog 안에 직접 쓴 정의의 이름을 모두 읽지 못했다",
   );
   for (const [call, field, method, args] of body.matchAll(
@@ -171,7 +174,7 @@ function controlPlaneTools(): string[] {
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }
-  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.definitions(delegation)`). 인자는 설정 값이다
+  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.declarations(delegation)`). 인자는 설정 값이다
   for (const [call, type, method] of body.matchAll(
     /\b(Mcp\w+)\.(\w+)\([^)]*\)/g,
   )) {

@@ -73,7 +73,7 @@ public class BrowserPurchaseGrant {
      * {@code TAKEN_BEFORE} 는 비서가 누르지 않았지만 화면을 가져간 사람이 그 주문을 직접 결제했을 수 있어 보낸 것으로 본다.
      */
     private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
-        PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED);
+        PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED, PageActStatus.PAGE_WAITING);
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -1186,7 +1186,7 @@ public class BrowserPurchaseGrant {
             body.put("status", "dialog_open");
             body.put("done", result.done());
             body.put("grant", "purchase");
-            body.put("message", resources.text(result.status() == PageActStatus.SCREEN_CHANGED
+            body.put("message", resources.text(result.status() == PageActStatus.SCREEN_CHANGED || result.status() == PageActStatus.PAGE_WAITING
                 ? BrowserToolText.DIALOG_OPEN_MESSAGE : BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE));
             return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources, body, result.dialogs())));
         }
@@ -1203,6 +1203,7 @@ public class BrowserPurchaseGrant {
         body.put("message", switch (result.status()) {
             case NOT_LOGGED -> resources.text(BrowserToolText.PURCHASE_NOT_LOGGED_MESSAGE);
             case DONE, HANDED_OFF -> resources.text(BrowserToolText.PURCHASE_DONE_MESSAGE);
+            case PAGE_WAITING -> resources.text(BrowserToolText.PAGE_WAITING_MESSAGE);
             default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
         return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs())));

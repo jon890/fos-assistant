@@ -28,7 +28,7 @@
 | `backend` 의 `context` | "# 작업 지식" 절의 고정 줄, `AnswerFormatInstructions` 와 `TaskKnowledgeInstructions` 의 기본값에서 빼는 줄. 그룹이 고친 글은 덮지 않는다 |
 | 서버의 승인 실행과 네이버 쇼핑 플러그인 | [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)에 따라 우회 절과 브라우저 공통 요령으로 안내한다 |
 | `backend` 의 `quality` 새 하위 기능 `quality.browserguide` | 실행 하나가 공통 요령을 먼저 읽었는지의 판정 함수, 주별 집계. 평가의 `browserGuideFirst` 판정도 같은 함수를 부른다 |
-| 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-84) |
+| 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-79) |
 | Flyway 마이그레이션 | 겹침 표시 칸을 더하는 SQL 하나, 공통 항목 넣기와 사이트 파일 정리를 하는 Java 데이터 마이그레이션 하나(DDL 과 DML 을 나눈다) |
 | 원문 폴더(지금은 기준 스냅샷) | 공통 항목의 첫 본문과 정리한 사이트 파일 본문을 배포 시점 이름의 폴더로 두었다. 지금은 그 결과가 기준 스냅샷의 공용 playbook 파일에 있다 |
 | `backend/core/src/main/resources/quality/bundles/browser-playbook.json` | 품질 묶음 |

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import {
   type ActDriver,
   type ActRequest,
@@ -20,6 +21,7 @@ import {
   selectorEngine,
   submittableAddress,
 } from "../service/page-read.ts";
+import type { OpenDialogs } from "../service/dialogs.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { readScreen } from "../service/screenshot.ts";
@@ -32,6 +34,7 @@ import {
   unchanged,
 } from "../service/targets.ts";
 import { BrowserWindows } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -884,15 +887,19 @@ function fakeWindows(
   hooks: {
     onClick?: () => void;
     hang?: () => boolean;
+    /** 읽기가 답하기 전에 기다릴 것이다. */
+    held?: () => Promise<void> | undefined;
     events?: EventEmitter;
     onBinding?: (name: string) => void;
   } = {},
 ) {
   // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
-  const read = async () =>
-    hooks.hang?.()
+  const read = async () => {
+    await hooks.held?.();
+    return hooks.hang?.()
       ? new Promise<never>(() => {})
       : { result: { value: { elements, url: URL_NOW, document: DOCUMENT } } };
+  };
   const events = hooks.events ?? new EventEmitter();
   const session = {
     send: async (
@@ -937,6 +944,7 @@ function fakeWindows(
     order: { order: ["A"], ancestors: () => [] },
     crashed: new Set<string>(),
     connection: { isCrashed: async () => false, known: () => true },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: "A",
@@ -1033,6 +1041,67 @@ test("도는 조작에 멈춤이 닿으면 하던 단계까지만 하고 taken �
     [result.done, result.stopped, calls],
     [1, "taken", ["click"]],
   );
+});
+
+/** 탭이 늘 같은 이동의 응답을 기다린다고 알리는 시작 프로세스의 대역이다. */
+const waitingTab: OpenDialogs = {
+  current: () => undefined,
+  moving: () => false,
+  waiting: () => 7,
+  sending: () => false,
+  stopped: () => {},
+  watch: () => () => {},
+  dismiss: async () => false,
+  reply: async () => false,
+};
+
+test("단계를 시작한 뒤 화면이 멈추면 이동을 기다린다고 알려 와도 하지 않았다고 답하지 않는다", async () => {
+  const calls: string[] = [];
+  let hang = false;
+  const service = new ScreenService(
+    fakeWindows(two, calls, {
+      onClick: () => (hang = true),
+      hang: () => hang,
+    }),
+    undefined,
+    waitingTab,
+  );
+  await assert.rejects(
+    service.run(
+      "screen.act",
+      actBody(),
+      "tool",
+      AbortSignal.timeout(900),
+      undefined,
+      900,
+    ),
+    DeadlineExceeded,
+  );
+  assert.equal(calls.filter((each) => each === "click").length, 1);
+});
+
+test("아무것도 하지 못했다고 답한 조작은 그 뒤에 화면이 풀려도 누르지 않는다", async () => {
+  const calls: string[] = [];
+  const held = Promise.withResolvers<void>();
+  const service = new ScreenService(
+    fakeWindows(two, calls, { held: () => held.promise }),
+    undefined,
+    waitingTab,
+  );
+  await assert.rejects(
+    service.run(
+      "screen.act",
+      actBody(),
+      "tool",
+      AbortSignal.timeout(900),
+      undefined,
+      900,
+    ),
+    { code: "page_waiting" },
+  );
+  held.resolve();
+  await pause(300);
+  assert.ok(!calls.includes("click"));
 });
 
 test("렌더러가 답하지 않아 조작이 끝나지 않으면 마감에 세션을 떼고 끝내서 다음 요청이 돈다", async () => {

@@ -468,7 +468,7 @@ async function main(): Promise<void> {
   const connection = new BrowserConnection(cdpPort);
   // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
   if (key !== null) connection.keep();
-  const windows = new BrowserWindows(cdp, connection);
+  const windows = new BrowserWindows(cdp, connection, undefined, dialogs);
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
   const server = createService({

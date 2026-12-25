@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.application.CardMemories;
 import com.bifos.assistant.memory.application.dto.CardMemoryPlace;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -147,7 +149,7 @@ public class McpAskTool {
 
 
     /** 도구 정의다. 길이 상한은 질문 카드({@link AskContent})와 같다. */
-    public static Map<String, Object> definition() {
+    public static McpToolDeclaration declaration() {
         Map<String, Object> save = Map.of(
             "type", "object",
             "additionalProperties", false,
@@ -177,14 +179,15 @@ public class McpAskTool {
                 "options", Map.of("type", "array", "maxItems", AskContent.MAX_OPTIONS, "items", option),
                 "reason", Map.of("type", "string", "maxLength", AskContent.MAX_DESCRIPTION)),
             "required", List.of("text", "why"));
-        return Map.of(
-            "name", NAME,
-            "description", DESCRIPTION,
-            "inputSchema", Map.of(
+        return new McpToolDeclaration(
+            NAME, "Ask the user with a question card while doing delegated work.",
+            DESCRIPTION,
+            Map.of(
                 "type", "object",
                 "additionalProperties", false,
                 "properties", Map.of(
                     "questions", Map.of("type", "array", "minItems", 1, "maxItems", AskContent.MAX_QUESTIONS, "items", question)),
-                "required", List.of("questions")));
+                "required", List.of("questions")),
+            McpToolRule.ASKS_USER);
     }
 }
