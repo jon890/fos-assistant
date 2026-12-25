@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
@@ -94,6 +95,7 @@ class ChatWorkEnumContractTest {
             Map.entry("WorkTreeColumnView", WorkTreeColumn.class),
             Map.entry("WorkTreeWaitView", WorkTreeWait.class),
             Map.entry("WorkTreeStepKindView", WorkTreeStepKind.class),
+            Map.entry("ConnectionActionSummary", ConnectionActionSummary.class),
             Map.entry("ToolsetTier", AgentToolPolicy.Tier.class)).entrySet().stream()
             .map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
     }
@@ -105,6 +107,7 @@ class ChatWorkEnumContractTest {
             Arguments.of("DeliveryView", "status", "DeliveryStatus"),
             Arguments.of("SubtaskResultView", "status", "SubtaskStatus"),
             Arguments.of("ConnectionCardView", "status", "ConnectionStatusView"),
+            Arguments.of("ConnectionCardView", "actionSummary", "ConnectionActionSummary"),
             Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),
             Arguments.of("LoginCardState", "screen", "LoginScreenWeight"),
             Arguments.of("SubtaskReportField", "state", "SubtaskReportFieldState"),

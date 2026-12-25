@@ -10,18 +10,21 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionValuesStored;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -52,6 +55,7 @@ public class HandoffConnections {
     private final ConnectorCatalogCache catalog;
     private final ConnectionOAuth oauth;
     private final ConnectorConnectionRepository connections;
+    private final ConnectionSecretCopies secretCopies;
     private final ConnectorConnectionService connectionService;
     private final ConnectorHandoffs handoffs;
     private final ConnectionReadyFollowUps readyFollowUps;
@@ -74,14 +78,16 @@ public class HandoffConnections {
         boolean saved = connection.filter(found -> savedSince(found, action.handoff().at())).isPresent();
         Optional<ConnectorManifest> found = manifest(connectorId);
         if (found.isEmpty()) {
-            return new ConnectionCardView(connectorId, connectorId, status, saved, false, null, List.of());
+            return new ConnectionCardView(connectorId, connectorId, status, saved, false, null, List.of(), List.of(), null, false);
         }
         ConnectorManifest manifest = found.get();
         ConnectionCardView.OAuth button = manifest.oauth() == null ? null
             : new ConnectionCardView.OAuth(manifest.oauth().provider(), oauth.ready(manifest), manifest.oauth().fields());
         return new ConnectionCardView(
             connectorId, manifest.title(), status, saved, true, button,
-            manifest.fields().stream().map(ConnectionCardView.Field::from).toList());
+            manifest.fields().stream().map(ConnectionCardView.Field::from).toList(),
+            manifest.useCases().stream().map(ConnectorUseCase::title).limit(ConnectionCardView.MAX_EXAMPLES).toList(),
+            ConnectorToolPolicies.actionSummary(manifest), secretCopies.copied(user, connectorId));
     }
 
 

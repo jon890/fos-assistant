@@ -116,6 +116,11 @@ test("붙이기 라우트는 빠진 스킬의 이름과 까닭을 그대로 옮�
   assert.deepEqual((await response.json()).skippedSkills, skippedSkills);
 });
 
+test("붙이기 라우트는 멈춘 설치 표시를 옮긴다", async () => {
+  const response = await bind(view({ installStalled: true }));
+  assert.equal((await response.json()).installStalled, true);
+});
+
 test("빠진 스킬 칸이 없는 응답은 계약과 달라 붙이기 실패로 응답한다", async () => {
   const response = await bind(view({ skippedSkills: undefined }));
   assert.equal(response.status, 502);
@@ -179,7 +184,7 @@ test("기본 비서에서 연결을 뗀 뒤 다시 읽으면 기본 비서 안�
   assert.equal(data.blockedReason, "PRIMARY_AGENT");
   assert.match(
     connectionBlock.AGENT_CONNECTION_BLOCK_MESSAGES[data.blockedReason],
-    /^비서에는 연결을 붙이지 않아요\./,
+    /^연결한 서비스는 비서가 직접 써요\./,
   );
 });
 
