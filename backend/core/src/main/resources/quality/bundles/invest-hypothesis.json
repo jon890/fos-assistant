@@ -999,7 +999,6 @@
         "lastTurnToolsSucceeded": [
           "mcp__valuation_ontology__get_node",
           "mcp__valuation_ontology__list_my_proposals",
-          "task_list",
           "task_read",
           "task_update"
         ],
