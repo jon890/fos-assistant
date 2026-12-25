@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.memory.domain.EmbeddingText;
-import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
@@ -46,11 +45,10 @@ class MemoryTextsTest {
 
 
     @Test
-    @DisplayName("KEK 가 없으면 제안 중복 키와 임베딩 지문은 평문의 SHA-256 이다")
+    @DisplayName("KEK 가 없으면 임베딩 지문은 평문의 SHA-256 이다")
     void hashesPlainWithoutKek() {
         MemoryTexts texts = new MemoryTexts(mock(OwnedTextCipher.class), mock(MemoryRepository.class));
 
-        assertThat(texts.proposalDedupKey(7L, "제목", "본문")).isEqualTo(Sha256.hex(7L + "\u0000제목\u0000본문"));
         assertThat(texts.embeddingFingerprint(MemoryScope.USER, 7L, "model", "제목\n본문"))
             .hasValueSatisfying(value -> assertThat(value).isEqualTo(EmbeddingText.plainFingerprint("model", "제목\n본문")));
     }

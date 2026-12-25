@@ -411,6 +411,11 @@ class PurgeCoverageMysqlTest {
                         bodies.forEach(column -> assertCleared(table.table(), column));
                         assertPreservedExcept(table, bodies);
                     }
+                    case "proactive_check" -> {
+                        List<String> bodies = List.of("report_json", "report_key_id");
+                        bodies.forEach(column -> assertCleared(table.table(), column));
+                        assertPreservedExcept(table, bodies);
+                    }
                     case "work_log" -> {
                         List<String> bodies = List.of("raw_sealed", "raw_key_id");
                         bodies.forEach(column -> assertCleared(table.table(), column));

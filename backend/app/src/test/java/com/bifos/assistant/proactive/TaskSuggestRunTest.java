@@ -131,7 +131,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(check.writesAllowed()).as("비서 제안은 읽기 경계다").isFalse();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.FINDINGS);
-        assertThat(check.report()).isNull();
+        assertThat(check.hasReport()).isFalse();
         assertThat(check.resultText()).isNotNull();
         if (check.resultKeyId() != null) {
             assertThat(check.resultText()).as("봉인한 칸에는 카드 글이 평문으로 없다").doesNotContain("연말정산");

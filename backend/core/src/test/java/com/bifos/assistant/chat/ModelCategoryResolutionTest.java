@@ -489,6 +489,110 @@ class ModelCategoryResolutionTest {
     }
 
 
+    @Test
+    @DisplayName("고른 적이 없는 사용자는 새 대화, 사람 없는 실행, 부모 없는 맡김, 추천 질문이 모두 그룹 기본 범주와 단계로 돈다")
+    void unchosenUserRunsOnGroupDefaultCategory() {
+        use(CategoryUse.USABLE);
+        groupDefault(PERSONAL, ModelTier.PRO);
+        userDefault(null, null);
+        Conversation fresh = mock(Conversation.class);
+
+        ResolvedModelTier turn = service.resolve(USER, fresh, agent);
+
+        assertThat(turn.category()).isEqualTo(PERSONAL);
+        assertThat(turn.choice()).isEqualTo(ModelChoice.of(PERSONAL_PROVIDER, "personal-top", "high"));
+        assertThat(service.resolveAutomatic(USER, fresh, agent, null)).isEqualTo(turn);
+        assertThat(service.resolveAutomatic(USER, null, agent, ModelTier.MEDIUM).choice().model()).isEqualTo("personal-mid");
+        assertThat(service.resolveDelegated(USER, fresh, agent, null)).isEqualTo(turn);
+        assertThat(service.ownerDetachedChoice(USER, agent)).isEqualTo(turn);
+        ModelTierOptions listed = service.optionsFor(USER, agent, null);
+        assertThat(listed.selectedCategory()).isEqualTo(PERSONAL);
+        assertThat(listed.userDefaultTier()).isNull();
+        assertThat(listed.categories().get(1).defaultTier()).isEqualTo(ModelTier.PRO);
+    }
+
+
+    @Test
+    @DisplayName("공용 범주를 골랐거나 다른 단계를 고른 사용자와 대화에서 고른 값은 그룹 기본 범주로 바뀌지 않는다")
+    void groupDefaultNeverReplacesChosenValues() {
+        use(CategoryUse.USABLE);
+        groupDefault(PERSONAL, ModelTier.MEDIUM);
+        userDefault(null, ModelTier.HIGH);
+
+        assertThat(service.resolve(USER, mock(Conversation.class), agent).choice().model()).isEqualTo("shared-deep");
+        assertThat(service.resolveAutomatic(USER, null, agent, null).choice().model()).isEqualTo("shared-deep");
+        assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
+        assertThat(service.optionsFor(USER, agent, null).selectedCategory()).isNull();
+
+        userDefault(PERSONAL, ModelTier.PRO);
+        assertThat(service.resolveAutomatic(USER, null, agent, null).choice().model()).isEqualTo("personal-top");
+
+        userDefault(null, null);
+        assertThat(service.resolve(USER, chosen(null, ModelTier.INSTANT), agent).choice().model()).isEqualTo("shared-fast");
+    }
+
+
+    @Test
+    @DisplayName("그룹 기본 범주를 쓸 수 없는 사용자는 실패하지 않고 공용 범주로 돌고, 거절된 토큰은 사람 없는 실행만 공용으로 돌린다")
+    void unusableGroupDefaultRunsShared() {
+        groupDefault(PERSONAL, ModelTier.MEDIUM);
+        userDefault(null, null);
+        for (CategoryUse use : List.of(CategoryUse.NO_CREDENTIAL, CategoryUse.NOT_AUTHENTICATED, CategoryUse.NOT_OFFERED,
+            CategoryUse.UNREADABLE)) {
+            use(use);
+
+            assertThat(service.resolve(USER, mock(Conversation.class), agent).category()).as("%s", use).isNull();
+            assertThat(service.resolveAutomatic(USER, null, agent, null).category()).as("%s", use).isNull();
+            assertThat(service.optionsFor(USER, agent, null).selectedCategory()).as("%s", use).isNull();
+        }
+        use(CategoryUse.USABLE);
+        when(availability.rejectedOrExpired(any(), eq(PERSONAL))).thenReturn(true);
+
+        assertThat(service.resolveAutomatic(USER, null, agent, null).category()).isNull();
+        assertThat(service.resolve(USER, mock(Conversation.class), agent).category()).isEqualTo(PERSONAL);
+    }
+
+
+    @Test
+    @DisplayName("그룹 기본 범주를 끄거나 그 단계를 비우면 사람이 보낸 turn 과 사람 없는 실행이 함께 공용 범주로 돈다")
+    void disabledGroupDefaultRunsShared() {
+        use(CategoryUse.USABLE);
+        userDefault(null, null);
+        groupDefault(PERSONAL, ModelTier.HIGH);
+        assertThat(service.resolve(USER, mock(Conversation.class), agent).choice().model()).isEqualTo("shared-deep");
+        assertThat(service.resolveAutomatic(USER, null, agent, null).choice().model()).isEqualTo("shared-deep");
+
+        groupDefault(PERSONAL, ModelTier.MEDIUM);
+        store.setting(store.current().withPersonal(PERSONAL,
+            new ModelSetting.PersonalCategory(false, store.current().personal().get(PERSONAL).tiers())));
+        assertThat(service.startingChoice(USER)).isEqualTo(new CategoryChoice(null, ModelTier.MEDIUM));
+    }
+
+
+    @Test
+    @DisplayName("품질 평가 계정은 토큰이 있어도 그룹 기본 범주를 따르지 않고 공용 범주로 돌고, 스스로 고른 범주가 있으면 채점을 그 범주로 돌린다")
+    void evaluationUserIgnoresGroupDefaultCategory() {
+        use(CategoryUse.USABLE);
+        groupDefault(PERSONAL, ModelTier.MEDIUM);
+        AppUser evaluation = mock(AppUser.class);
+        when(evaluation.evaluation()).thenReturn(true);
+        when(users.findById(1L)).thenReturn(Optional.of(evaluation));
+
+        assertThat(service.resolve(USER, mock(Conversation.class), agent).category()).isNull();
+        assertThat(service.resolveAutomatic(USER, null, agent, null).category()).isNull();
+        assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
+
+        when(evaluation.modelDefaultCategory()).thenReturn(PERSONAL);
+        when(evaluation.modelDefaultTier()).thenReturn(ModelTier.PRO.name());
+        assertThat(service.ownerDetachedChoice(USER, agent).choice().model()).isEqualTo("personal-top");
+    }
+
+
+    private void groupDefault(String category, ModelTier tier) {
+        store.setting(store.current().withGroupDefault(new CategoryChoice(category, tier)));
+    }
+
+
     private static Agent privateAgentOf(CurrentUser owner) {
         Agent owned = mock(Agent.class);
         when(owned.visibility()).thenReturn(AgentVisibility.PRIVATE);
