@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
@@ -220,13 +221,15 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
-    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제와 같은 화면에서 앞서 넘긴 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. */
+    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제와 같은 화면에서 앞서 넘긴 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. 이름은 몇 건만 적으므로 화면에 남아 있기 쉬운 방금 넘긴 결제와 결과를 모르는 결제를 앞에 둔다. */
     private void noteClosed(ConnectorAction row, AgentExecution origin, List<PaymentFlow> earlier) {
-        List<PaymentFlow> closed = Stream.of(flows.closedPayments(origin), flows.confirmedPayments(origin), earlier).flatMap(List::stream).distinct().toList();
+        List<PaymentFlow> latest = earlier.reversed();
+        List<PaymentFlow> closed = Stream.of(latest.stream().limit(1), latest.stream().filter(flow -> unsettled(flow.phase())), flows.closedPayments(origin).stream(),
+            flows.confirmedPayments(origin).stream(), latest.stream()).flatMap(found -> found).distinct().toList();
         if (closed.isEmpty()) {
             return;
         }
-        String others = closed.size() > CLOSED_NOTE_LIMIT ? " 외 " + (closed.size() - CLOSED_NOTE_LIMIT) + "건도 닫으셨어요." : "";
+        String others = closed.size() > CLOSED_NOTE_LIMIT ? " 외 " + (closed.size() - CLOSED_NOTE_LIMIT) + "건이 더 있어요." : "";
         bodies.noteHandoff(row, closed.stream().limit(CLOSED_NOTE_LIMIT)
             .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + switch (flow.phase()) {
                 case TODO_DONE -> "를 마쳤다고 하셨어요.";
@@ -236,6 +239,15 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 default -> " 결과를 아직 확인하지 못했어요.";
             })
             .collect(Collectors.joining(" ")) + others + CLOSED_NOTE_END);
+    }
+
+
+    /** 결제 결과를 아직 모르는가. */
+    private static boolean unsettled(PaymentPhase phase) {
+        return switch (phase) {
+            case DONE, PAYMENT_CONFIRMED, TODO_DONE, STOPPED, DEFERRED -> false;
+            default -> true;
+        };
     }
 
 
