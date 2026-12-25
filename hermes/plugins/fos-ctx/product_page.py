@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 from .context import _read_token, logger
 from .moved_modules import moved_module
 from .next_step import alternative
-from .product_page_photos import MAX_URL_CHARS, photos, valid_https_url
+from .product_page_photos import MAX_URL_CHARS, as_https, photos, valid_https_url
 from .tool_guard import guard_url
 
 TOOL = "product_page_read"
@@ -260,6 +260,8 @@ async def handle(args, **_):
     attempts = []
     code = None
     try:
+        # 검색 결과는 https 상품 페이지를 http 주소로 주기도 한다. 읽기는 https 로만 한다.
+        url = as_https(url)
         if not valid_https_url(url):
             code = "product_page_invalid_url"
             return _failure("상품 페이지 주소가 올바르지 않다", "검색 결과에 나온 상품 페이지의 전체 주소를 넣는다",

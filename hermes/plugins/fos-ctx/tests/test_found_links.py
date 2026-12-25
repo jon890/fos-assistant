@@ -303,7 +303,7 @@ class ReportTest(FoundLinksFixture):
         product_page = sys.modules[self.plugin.__name__ + ".product_page"]
         args = {"url": "https://shop.example.com/boots"}
 
-        invalid = json.loads(asyncio.run(product_page.handle({"url": "http://shop.example.com/boots"})))
+        invalid = json.loads(asyncio.run(product_page.handle({"url": "ftp://shop.example.com/boots"})))
         self.assertEqual(invalid["error_type"], "product_page_invalid_url")
         self.assertIn("다음 방법: 검색 결과에 나온 상품 페이지의 전체 주소를 넣는다", invalid["error"])
 

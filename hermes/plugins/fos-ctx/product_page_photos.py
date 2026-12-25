@@ -31,17 +31,20 @@ def valid_https_url(url):
         return False
 
 
+def as_https(url):
+    """http 주소를 https 로 바꾼다. 다른 값은 그대로 돌려준다."""
+    return "https://" + url[7:] if isinstance(url, str) and url[:7].lower() == "http://" else url
+
+
 def _photo_address(url, base):
     """페이지에 적힌 주소를 모델이 그대로 쓸 https 전체 주소로 푼다. 그렇게 쓸 수 없으면 None 이다.
 
     http 는 https 로 바꾼다. Control Plane 도 같은 주소로 보고 https 로만 받는다.
     """
     try:
-        address = urljoin(base, url)
+        address = as_https(urljoin(base, url))
     except ValueError:
         return None
-    if address[:7].lower() == "http://":
-        address = "https://" + address[7:]
     return address if valid_https_url(address) else None
 
 
