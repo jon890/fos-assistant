@@ -10,6 +10,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
  * 쪽이 먼저 잠갔으면 여기서 기다렸다가 {@code EXECUTING} 이 된 줄을 보지 않고, 여기가 먼저면 승인하는 쪽이 닫힌 줄을 읽는다.
  */
 @Component
+@RequiredArgsConstructor
 public class ConnectorApprovalRows {
     /** 새 승인 줄이 생겨 닫은 앞선 승인 대기 줄의 {@code errorCode} 다. */
     public static final String REPLACED = "replaced";
@@ -30,20 +32,6 @@ public class ConnectorApprovalRows {
     private final ConnectorActionBodies bodies;
     private final ConnectorActionSignals signals;
     private final ConnectorWorkLogs workLogs;
-
-
-    public ConnectorApprovalRows(
-        ConnectorActionRepository actions,
-        AppUserRepository users,
-        ConnectorActionBodies bodies,
-        ConnectorActionSignals signals,
-        ConnectorWorkLogs workLogs) {
-        this.actions = actions;
-        this.users = users;
-        this.bodies = bodies;
-        this.signals = signals;
-        this.workLogs = workLogs;
-    }
 
 
     /**
