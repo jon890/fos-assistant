@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;

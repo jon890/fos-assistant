@@ -1,5 +1,8 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.memory.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
 
