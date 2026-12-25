@@ -1,11 +1,13 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -36,7 +38,9 @@ import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
+import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
+import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -47,13 +51,14 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult.Status;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment.Status;
 import com.bifos.assistant.usecase.application.UseCases;
 import com.bifos.assistant.usecase.application.dto.UseCaseCard;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
@@ -64,6 +69,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -214,14 +220,14 @@ class ConnectionAttachmentsTest {
         Agent primary = primary(owner);
         connect(owner, DEMO);
 
-        AutoSpecialistResult result = attachments.attachReady(owner, DEMO);
+        ConnectionAttachment result = attachments.attachReady(owner, DEMO);
 
-        assertThat(result).isEqualTo(AutoSpecialistResult.attached(primary.code(), "비서"));
+        assertThat(result).isEqualTo(ConnectionAttachment.attached(primary.code(), "비서"));
         assertThat(bindingsOf(primary)).hasSize(1);
         assertThat(agentCount(owner)).isEqualTo(1);
         assertThat(attachments.attachReady(owner, DEMO))
             .as("다시 확인해도 또 붙이지 않는다")
-            .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
+            .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND));
         assertThat(bindingsOf(primary)).hasSize(1);
     }
 
@@ -233,7 +239,7 @@ class ConnectionAttachmentsTest {
         Agent primary = primary(owner);
         connect(owner, SHELL);
 
-        AutoSpecialistResult result = attachments.attachReady(owner, SHELL);
+        ConnectionAttachment result = attachments.attachReady(owner, SHELL);
 
         assertThat(result.status()).isEqualTo(Status.ATTACHED);
         assertThat(result.agentName()).isEqualTo("셸 메모 담당");
@@ -262,7 +268,7 @@ class ConnectionAttachmentsTest {
         for (int i = 0; i < 3; i++) {
             connectionService.disconnect(owner, SHELL);
             connect(owner, SHELL);
-            assertThat(attachments.attachReady(owner, SHELL)).isEqualTo(AutoSpecialistResult.attached(first, "바꾼 이름"));
+            assertThat(attachments.attachReady(owner, SHELL)).isEqualTo(ConnectionAttachment.attached(first, "바꾼 이름"));
         }
         assertThat(agentCount(owner)).isEqualTo(2);
     }
@@ -305,7 +311,7 @@ class ConnectionAttachmentsTest {
         bindingService.unbind(owner, made, SHELL);
         for (int i = 0; i < 2; i++) {
             assertThat(attachments.attachReady(owner, SHELL))
-                .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.DETACHED_BY_OWNER));
+                .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.DETACHED_BY_OWNER));
         }
         assertThat(agentCount(owner)).isEqualTo(2);
         assertThat(attachments.stopped(owner, SHELL)).as("멈춘 것이 아니다").isEmpty();
@@ -371,7 +377,7 @@ class ConnectionAttachmentsTest {
         bindingService.unbind(owner, made, SHELL);
 
         assertThat(attachments.attachReady(owner, SHELL)).as("다른 에이전트가 쓰고 있다")
-            .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
+            .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND));
         connectionService.disconnect(owner, SHELL);
         connect(owner, SHELL);
         assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(made);
@@ -393,9 +399,87 @@ class ConnectionAttachmentsTest {
 
         bindingService.unbind(owner, made, SHELL);
         lifecycle.delete(owner, made);
-        AutoSpecialistResult replaced = attachments.attachReady(owner, SHELL);
+        ConnectionAttachment replaced = attachments.attachReady(owner, SHELL);
         assertThat(replaced.status()).isEqualTo(Status.ATTACHED);
         assertThat(replaced.agentCode()).isNotEqualTo(made);
+    }
+
+
+    @Test
+    @DisplayName("직접 뗀 뒤 다시 붙이기가 거절되면 뗀 기록이 남아, 연결을 다시 확인해도 저절로 붙이지 않는다")
+    void rejectedReattachKeepsDetachRecord() {
+        CurrentUser owner = member();
+        primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+
+        for (RuntimeException rejected : List.of(
+            new ConnectorProfileRejected(), new ConnectorInstallConflict(), new ConnectorSandboxUnavailable())) {
+            for (String target : List.of(made, mine.code())) {
+                doThrow(rejected).when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
+                assertThatThrownBy(() -> bindingService.bind(owner, target, SHELL)).isInstanceOf(ApiException.class);
+                doReturn(new InstallResult(false, false, true)).when(connector)
+                    .bindConnector(anyString(), anyString(), anyString(), anyString());
+
+                assertThat(attachments.attachReady(owner, SHELL)).as(rejected.getClass().getSimpleName())
+                    .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.DETACHED_BY_OWNER));
+                assertThat(detachedNames(made)).containsExactly("셸 메모");
+            }
+        }
+        assertThat(agentCount(owner)).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("직접 뗀 뒤 두 에이전트에 겹쳐 붙이다 모두 거절돼도 뗀 기록이 남아 저절로 붙이지 않고, 붙이는 동안에는 떨어진 연결로 보이지 않는다")
+    void overlappingRejectedReattachesKeepDetachRecord() throws Exception {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+        String madeProfile = agents.findByCode(made).orElseThrow().hermesProfile();
+        CountDownLatch firstSent = new CountDownLatch(1);
+        CountDownLatch rejectFirst = new CountDownLatch(1);
+        doAnswer(call -> {
+            firstSent.countDown();
+            assertThat(rejectFirst.await(30, TimeUnit.SECONDS)).isTrue();
+            throw new ConnectorProfileRejected();
+        }).when(connector).bindConnector(eq(madeProfile), anyString(), anyString(), anyString());
+        CompletableFuture<Void> first = new CompletableFuture<>();
+        List<String> detachedWhileAttaching = new ArrayList<>();
+        List<ConnectionAttachment> checkedWhileAttaching = new ArrayList<>();
+        List<Object> reasonsWhileAttaching = new ArrayList<>();
+        // 뒤에 시작한 붙이기가 설치를 보내는 동안 먼저 시작한 붙이기가 거절된다.
+        doAnswer(call -> {
+            rejectFirst.countDown();
+            assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
+            detachedWhileAttaching.addAll(detachedNames(made));
+            checkedWhileAttaching.add(attachments.attachReady(owner, SHELL));
+            listings.list(owner, primary.id()).stream().filter(item -> SHELL.equals(item.get("id")))
+                .map(item -> item.get("reason")).filter(Objects::nonNull).forEach(reasonsWhileAttaching::add);
+            throw new ConnectorProfileRejected();
+        }).when(connector).bindConnector(eq(mine.hermesProfile()), anyString(), anyString(), anyString());
+
+        // 대역 설정과 호출이 스레드 사이에서 섞이지 않게 설정을 모두 마친 뒤 시작한다.
+        CompletableFuture.runAsync(() -> bindingService.bind(owner, made, SHELL))
+            .whenComplete((done, failure) -> first.completeExceptionally(failure == null ? new IllegalStateException("붙었다") : failure.getCause()));
+        assertThat(firstSent.await(30, TimeUnit.SECONDS)).isTrue();
+        assertThatThrownBy(() -> bindingService.bind(owner, mine.code(), SHELL)).isInstanceOf(ApiException.class);
+
+        assertThat(checkedWhileAttaching).containsExactly(ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND));
+        assertThat(detachedWhileAttaching).as("붙이는 동안").isEmpty();
+        assertThat(reasonsWhileAttaching).as("붙이는 동안에는 직접 뗀 까닭이 아니라 준비하는 중이라고 준다").singleElement()
+            .satisfies(reason -> assertThat((String)reason).contains("준비하는 중").doesNotContain("직접 뗐다"));
+        doReturn(new InstallResult(false, false, true)).when(connector)
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
+        assertThat(attachments.attachReady(owner, SHELL))
+            .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.DETACHED_BY_OWNER));
+        assertThat(detachedNames(made)).containsExactly("셸 메모");
+        assertThat(bindingsOf(mine)).isEmpty();
     }
 
 
@@ -486,11 +570,11 @@ class ConnectionAttachmentsTest {
         when(connector.bindConnector(eq(profile), anyString(), anyString(), anyString())).thenThrow(new ConnectorProfileRejected());
 
         assertThat(attachments.attachReady(owner, SHELL))
-            .isEqualTo(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_PROFILE_NOT_READY.name()));
+            .isEqualTo(ConnectionAttachment.failed(ErrorCode.CONNECTOR_PROFILE_NOT_READY.name()));
         assertThat(agentCount(owner)).isEqualTo(2);
 
         lifecycle.delete(owner, first);
-        AutoSpecialistResult replaced = attachments.attachReady(owner, SHELL);
+        ConnectionAttachment replaced = attachments.attachReady(owner, SHELL);
         assertThat(replaced.status()).isEqualTo(Status.ATTACHED);
         assertThat(replaced.agentCode()).isNotEqualTo(first);
         assertThat(agentCount(owner)).isEqualTo(2);
@@ -502,14 +586,14 @@ class ConnectionAttachmentsTest {
     void skipsNotReadyAndReportsLimit() {
         CurrentUser owner = member();
         assertThat(attachments.attachReady(owner, SHELL))
-            .isEqualTo(AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY));
+            .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.NOT_READY));
         connect(owner, SHELL);
         for (int i = 0; i < 5; i++) {
             plainAgent(owner, "에이전트 " + i);
         }
 
         assertThat(attachments.attachReady(owner, SHELL))
-            .isEqualTo(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
+            .isEqualTo(ConnectionAttachment.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
         assertThat(connectionService.read(owner, SHELL).status()).isEqualTo(ConnectionStatus.READY);
         assertThat(agentCount(owner)).isEqualTo(5);
     }
@@ -523,8 +607,8 @@ class ConnectionAttachmentsTest {
         for (String connectorId : List.of(DEMO, SHELL)) {
             connect(owner, connectorId);
             CountDownLatch start = new CountDownLatch(1);
-            CompletableFuture<AutoSpecialistResult> first = CompletableFuture.supplyAsync(() -> await(start, owner, connectorId));
-            CompletableFuture<AutoSpecialistResult> second = CompletableFuture.supplyAsync(() -> await(start, owner, connectorId));
+            CompletableFuture<ConnectionAttachment> first = CompletableFuture.supplyAsync(() -> await(start, owner, connectorId));
+            CompletableFuture<ConnectionAttachment> second = CompletableFuture.supplyAsync(() -> await(start, owner, connectorId));
             start.countDown();
             assertThat(List.of(first.get(30, TimeUnit.SECONDS).status(), second.get(30, TimeUnit.SECONDS).status()))
                 .containsExactlyInAnyOrder(Status.ATTACHED, Status.SKIPPED);
@@ -582,11 +666,11 @@ class ConnectionAttachmentsTest {
             .thenThrow(new ConnectorProfileRejected());
         String reason = ErrorCode.CONNECTOR_PROFILE_NOT_READY.name();
 
-        assertThat(attachments.attachReady(owner, DEMO)).isEqualTo(AutoSpecialistResult.failed(reason));
+        assertThat(attachments.attachReady(owner, DEMO)).isEqualTo(ConnectionAttachment.failed(reason));
         attachments.retryMissing();
         assertThat(attachments.stopped(owner, DEMO)).as("두 번까지는 이어서 다시 붙인다").isEmpty();
         attachments.retryMissing();
-        assertThat(attachments.stopped(owner, DEMO)).contains(AutoSpecialistResult.failed(reason));
+        assertThat(attachments.stopped(owner, DEMO)).contains(ConnectionAttachment.failed(reason));
         attachments.retryMissing();
         verify(connector, times(3)).bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
 
@@ -657,7 +741,7 @@ class ConnectionAttachmentsTest {
 
         attachments.attachReady(owner, SHELL);
         assertThat(attachments.stopped(owner, SHELL))
-            .contains(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
+            .contains(ConnectionAttachment.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
 
         bindingService.bind(owner, plainAgent(owner, "내가 만든 에이전트").code(), SHELL);
         assertThat(attachments.stopped(owner, SHELL)).isEmpty();
@@ -700,7 +784,7 @@ class ConnectionAttachmentsTest {
         when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
             .thenThrow(new IllegalStateException("응답이 끊겼다"));
         assertThat(attachments.attachReady(owner, DEMO))
-            .isEqualTo(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name()));
+            .isEqualTo(ConnectionAttachment.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name()));
         assertThat(bindingsOf(primary)).as("반쯤 반영됐을 수 있어 줄은 남는다").hasSize(1);
 
         doReturn(new InstallResult(false, false, true)).when(connector)
@@ -716,11 +800,33 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("앞선 시도의 실패 표시가 남은 연결도 설치를 다시 보내는 동안에는 멈춤이 아니라 준비 중으로 보이고, 또 실패하면 멈춘다")
+    void resendingInstallShowsPendingNotStopped() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        failInstallTwice(owner, primary);
+        List<Object> during = new ArrayList<>();
+        doAnswer(call -> {
+            during.add(standing(owner, primary));
+            during.add(connectionService.read(owner, DEMO).bindings().getFirst().applyFailed());
+            throw new IllegalStateException("응답이 끊겼다");
+        }).when(connector).bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
+
+        attachments.retryMissing();
+
+        assertThat(during).containsExactly("pending", false);
+        assertThat(standing(owner, primary)).isEqualTo("stopped");
+        assertThat(bindingsOf(primary).getFirst().applyFailedAt()).as("또 실패하면 실패 표시를 다시 남긴다").isNotNull();
+    }
+
+
+    @Test
     @DisplayName("설치가 두 번 끊긴 뒤 재시작이 필요하다는 답으로 성공하면 실패 표시가 지워져 재시작 감지가 그 연결을 이어받는다")
     void restartRequiredAfterTwoFailuresIsPickedUp() {
         CurrentUser owner = member();
         Agent primary = primary(owner);
         failInstallTwice(owner, primary);
+        jdbc.update("UPDATE agent_connector_binding SET admin_notified_at = waiting_since WHERE agent_id = ?", primary.id());
 
         doReturn(new InstallResult(true, false)).when(connector)
             .bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString());
@@ -730,6 +836,7 @@ class ConnectionAttachmentsTest {
         assertThat(resumed.applyFailedAt()).as("성공한 뒤에는 실패 표시가 없다").isNull();
         assertThat(resumed.restartRequired()).isTrue();
         assertThat(resumed.waitingSince()).as("새 대기로 다시 센다").isNotNull();
+        assertThat(resumed.adminNotifiedAt()).as("새 대기가 길어지면 다시 알릴 수 있다").isNull();
         assertThat(bindings.findRestartWaiting(Instant.now().plusSeconds(60))).extracting(DueBinding::bindingId).containsExactly(resumed.id());
     }
 
@@ -794,7 +901,7 @@ class ConnectionAttachmentsTest {
     }
 
 
-    private AutoSpecialistResult await(CountDownLatch start, CurrentUser owner, String connectorId) {
+    private ConnectionAttachment await(CountDownLatch start, CurrentUser owner, String connectorId) {
         try {
             start.await();
         } catch (InterruptedException ex) {
@@ -813,6 +920,13 @@ class ConnectionAttachmentsTest {
         attachments.attachReady(owner, DEMO);
         attachments.retryMissing();
         assertThat(bindingsOf(primary)).singleElement().satisfies(binding -> assertThat(binding.applyFailedAt()).isNotNull());
+    }
+
+
+    /** 비서의 {@code connector_list} 가 주는 붙은 상태다. */
+    private Object standing(CurrentUser owner, Agent agent) {
+        return listings.list(owner, agent.id()).stream()
+            .filter(item -> DEMO.equals(item.get("id"))).findFirst().orElseThrow().get("thisAgent");
     }
 
 

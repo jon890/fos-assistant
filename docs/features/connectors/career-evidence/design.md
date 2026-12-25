@@ -21,7 +21,7 @@
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
 | REQ11 | 대시보드 plugin 의 정책 env 허용 목록은 PR1 부터 PR4 까지 그대로 둔다. 플러그인이 준 `CLAUDE_PLUGIN_ROOT` 가 정책 값보다 앞선다. 운영이 옛 설정을 걷은 뒤 마지막 PR 이 허용 목록에서 옛 이름을 뺀다. 스킬은 `CAREER_EVIDENCE_DIR` 을 읽지 않으므로 옛 근거를 쓰지 않는다 |
 | REQ12 | `assistant.json` 에 `start_use_case`(사용 사례 `id` 하나)를 더한다. 연결 완료 안내가 그 사례의 제목으로 단추를 그리고, 누르면 사용 사례 탭의 「시작하기」 와 같은 길로 그 `prompt` 를 기본 대화에 보낸다. 바인딩이 준비되고 스킬이 빠지지 않았을 때만 누를 수 있다 |
-| REQ13 | `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 있는 플러그인을 셸이 필요한 플러그인으로 본다(새 manifest 칸 없음). `SpecialistAgentCreator.create` 가 붙이기 전에 셸·파일·코드 실행을 실행 공간 필수로 켜 보고, 409 면 셸 없이 만든다. 연결 완료 안내가 그 바인딩의 빠진 스킬로 경고나 제한을 보인다(새 ADR [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md)) |
+| REQ13 | `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 있는 플러그인을 셸이 필요한 플러그인으로 본다(새 manifest 칸 없음). 연결 뒤 `SpecialistAgentCreator` 가 새 에이전트를 만들면 붙이기 전에 운영 설정의 기본 도구를 켠다. 셸·파일·코드 실행은 실행 공간에서만 켜고, 409 면 셸 없이 만든다. 연결 완료 안내가 그 바인딩의 빠진 스킬로 경고나 제한을 보인다(새 ADR [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md)) |
 
 ## 책임과 경계
 
@@ -123,9 +123,9 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 ### 전문 에이전트의 셸
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
-- `SpecialistAgentCreator.create` 의 순서는 「만들기, 성격 틀, 셸 켜기, 붙이기, 떼기」 다. 셸 켜기는 `AgentDefaultToolsets` 와 같은 쓰기(`require_sandbox: true`)로 `terminal`, `file`, `code_execution` 을 켠다. 409 면 켜지 않고 이어 간다. 그 밖의 실패도 셸 없이 이어 간다.
-- 처음 연결의 자동 만들기와 연결 화면의 「다시 붙이기」 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다. `create` 는 셸을 실제로 켰는지 돌려준다.
-- 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다.
+- `SpecialistAgentCreator` 가 새로 만드는 순서는 「만들기, 성격 틀, 기본 도구 켜기, 붙이기, 원래 에이전트로 적기」 다. 셸만 따로 켜지 않고, 모든 새 에이전트와 같이 `AgentDefaultToolsets.apply` 가 운영 설정의 기본 도구를 켠다([ADR-20261203 / open-tool-tiers](../../../adr/ADR-20261203-open-tool-tiers.md) 가 정한 새 에이전트의 기본 도구). 기본 도구에 든 `terminal`, `file`, `code_execution` 은 실행 공간 필수(`require_sandbox: true`)로 쓴다. 409 면 셸 계열과 사진 도구를 빼고 나머지만 켠다. 그 밖의 실패는 로그만 남기고 이어 간다.
+- 만드는 길은 연결 뒤 붙이기(`SpecialistAgentCreator.createIfUnbound`) 하나다. 처음 연결과 「연결 다시 확인」, 연결 화면의 「다시 붙이기」 가 모두 이 길을 지난다. 원래 에이전트가 남아 있으면 새로 만들지 않고 거기에 붙이며, 이미 있는 에이전트의 도구는 건드리지 않는다. 사용자가 직접 뗀 연결은 만들지도 붙이지도 않는다([연결한 서비스를 기본 비서가 직접 쓰기 설계](../primary-connections/design.md)).
+- 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 붙이기 결과(`attachment`)가 없어도 같은 안내가 보이게 하려는 것이다.
 - 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
 - 기능 제한은 바인딩의 빠진 스킬(`skippedSkills`)로 안내한다. 셸이 꺼졌으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」, 셸은 켜졌는데 스킬이 빠졌으면 지금의 `skippedSkillMessages` 문구를 보인다.
 - 바인딩의 `skippedSkills` 와 셸이 필요한 플러그인인지(`needsShell`)는 연결 응답에 더한다. 전문 에이전트의 도구 상태는 연결 응답에 넣지 않고 화면이 이미 있는 에이전트 도구 조회(`GET /api/v1/agents/{code}/tools`)로 한 번 읽는다. 연결 화면은 반영을 기다리며 연결을 다시 읽으므로, 연결 응답에 넣으면 그때마다 바인딩 수만큼 Hermes 를 부른다.
@@ -175,7 +175,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | REQ9, REQ11 | 대시보드 plugin 테스트(`connector_root` 검사, 마운트와 env, 플러그인 둘 이상 또는 링크가 든 설치본의 경로 검사 실패 때 정책 값이 남아 있어도 마운트와 최종 env 가 빠지고 스킬이 `sandbox_env_missing` 으로 건너뛰어지는지, `connector_root` 가 없는 운영 profile 의 정책 값 호환, 옛 마운트가 남은 경우, 주인 값 없는 떼기). 묶음 검사의 금지 파일 확인. 배포 뒤 두 번째 사용자의 실제 연결 한 번 |
 | REQ10 | 지금의 작업 폴더 테스트로 충분하다. 배포 뒤 묶음 실행에서 근거 파일이 그 사용자 폴더에만 생기는지 본다 |
 | REQ12 | 화면 단위 테스트(준비 전 비활성, 누르면 사용 사례 글 자리에 넣음), 대시보드 plugin 의 manifest 검사 |
-| REQ13 | `SpecialistAgentCreator` 테스트(409 일 때 셸 없이 만들기, 세 경로가 같은 결과), 화면 테스트(셸이 켜졌는데 `sandbox_env_missing` 인 경우, 셸이 꺼진 경우, 단추 연결로 돌아온 경우) |
+| REQ13 | `SpecialistAgentCreatorTest`(붙이기 전에 기본 도구 켜기, 409 일 때 셸 없이 만들기), 화면 테스트(셸이 켜졌는데 `sandbox_env_missing` 인 경우, 셸이 꺼진 경우, 단추 연결로 돌아온 경우) |
 
 사람 계정이 필요한 확인은 GitHub 연결(REQ6)과 두 번째 사용자의 연결부터 시작 단추까지(REQ9, REQ12, REQ13)다. 묶음으로는 연결과 화면 단추를 지나지 못한다.
 

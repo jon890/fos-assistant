@@ -20,7 +20,7 @@ class FindingJudgementTest {
 
     private static Finding finding(String topicKey, String sourceUrl, String checkedAt) {
         return new Finding(
-            "study", topicKey, "Kafka 정확히 한 번 처리", sourceUrl, checkedAt, null, null, List.of(), List.of(), List.of(), null, null);
+            "study", topicKey, "Kafka 정확히 한 번 처리", sourceUrl, checkedAt, null, null, List.of(), false, List.of(), List.of(), null, null);
     }
 
 
