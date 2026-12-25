@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -1293,6 +1294,8 @@ class ConnectorHandoffEndpointTest {
             return Optional.of(new LeftTabUrls(NOW.minusSeconds(60), Map.of("TAB8", "https://nid.naver.com/nidlogin.login", "TAB7", "http://192.168.0.10/login")));
         }).when(tabs).urls(any());
         asOwner();
+        // 플러그인 카드를 낼 때 사이트를 적으려고 탭 주소를 읽은 것은 세지 않는다
+        clearInvocations(tabs);
 
         List<HandoffView> views = controller.open(conversation.publicId());
 
