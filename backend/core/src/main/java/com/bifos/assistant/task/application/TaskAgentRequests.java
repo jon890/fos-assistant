@@ -22,6 +22,7 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -63,6 +64,7 @@ public class TaskAgentRequests implements TaskRequests {
     private final TaskAgentLookup lookup;
     private final AgentExecutionRepository executions;
     private final TypedMessages typed;
+    private final ExecutionQuestions questions;
     private final TaskProperties properties;
     private final Clock clock;
 
@@ -100,7 +102,7 @@ public class TaskAgentRequests implements TaskRequests {
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
             if (input.watch()) {
-                List<Long> request = typed.quoted(user.id(), origin.get().conversationId(), input.requestQuotes());
+                List<Long> request = requested(user, origin.get(), input);
                 return request.isEmpty() ? unquoted("만들지")
                     : done("created", user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request).task().publicId());
             }
@@ -120,8 +122,8 @@ public class TaskAgentRequests implements TaskRequests {
 
     /**
      * 받은 칸만 바꾼다. 모델 단계, 시간대, 대화 방식, 놓친 실행 처리는 저장된 값 그대로다(스펙 DECISION23). 에이전트는 화면에서
-     * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 지켜보기는 사용자가 있는 실행만 고치고, 지시문을 바꾸면 바꿔 달라는 글을 인용으로
-     * 확인해 저장한 부탁에 더한다(condition-watch 설계 「만들기」, 「이어서 하기」).
+     * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 지켜보기는 사용자가 있는 실행만 고치고, 지시문을 바꾸면 바꿔 달라는 글을
+     * 저장한 부탁에 더한다(condition-watch 설계 「만들기」, 「이어서 하기」).
      *
      * <p>지시문은 통째로 바뀌므로 부르는 쪽이 읽은 지문이 지금 값과 같을 때만 바꾼다. 앞에서 읽은 옛 지시문으로 그사이 화면에서 고친 내용을 덮지 않게 한다. 여기서 본 뒤
      * 바뀐 것은 {@link TaskService} 가 잠금 안에서 다시 견준다.
@@ -148,14 +150,17 @@ public class TaskAgentRequests implements TaskRequests {
             if (!stored.containsAll(changes.dropRequestIds())) {
                 return TaskToolResult.failed("request_ids", "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");
             }
-            List<Long> quoted = watch && changes.instruction() != null ? quoted(user, originExecutionId, changes) : List.of();
-            if (watch && changes.instruction() != null && stored.containsAll(quoted)) {
+            List<Long> added = watch && changes.instruction() != null
+                ? executions.findById(originExecutionId).map(origin -> requested(user, origin, changes)).orElse(List.of())
+                : List.of();
+            // 인용은 새 글을 하나는 담아야 한다. 서버가 붙인 이번 글은 같은 turn 에서 두 번 고치면 이미 저장돼 있을 수 있다
+            if (watch && changes.instruction() != null && (added.isEmpty() || !changes.requestQuotes().isEmpty() && stored.containsAll(added))) {
                 return unquoted("고치지");
             }
-            List<Long> request = Stream.concat(stored.stream().filter(id -> !changes.dropRequestIds().contains(id)), quoted.stream()).distinct().toList();
+            List<Long> request = Stream.concat(stored.stream().filter(id -> !changes.dropRequestIds().contains(id)), added.stream()).distinct().toList();
             if (watch && (request.isEmpty() || request.size() > McpTaskTools.REQUESTS_MAX)) {
                 return TaskToolResult.failed("request_ids", "저장하는 부탁은 1개부터 " + McpTaskTools.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
-                    + request.size() + "개라 고치지 않았다. 더는 맞지 않는 글만 빼고, 남는 글이 없으면 사용자의 새 글을 request_quotes 로 함께 준다.");
+                    + request.size() + "개라 고치지 않았다. 더는 맞지 않는 글만 빼고, 남는 글이 없으면 사용자의 새 부탁으로 instruction 도 함께 고친다.");
             }
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
                 ? stored(task)
@@ -243,9 +248,14 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
-    /** 이 실행의 대화에서 찾은 새 인용이다. 하나라도 찾지 못하면 빈 목록이다. */
-    private List<Long> quoted(CurrentUser user, Long originExecutionId, TaskToolInput changes) {
-        return typed.quoted(user.id(), executions.findById(originExecutionId).map(AgentExecution::conversationId).orElse(null), changes.requestQuotes());
+    /**
+     * 이번 부탁이 담긴 메시지다. 인용을 주지 않으면 이 실행을 시작한 사용자의 글이다. 인용을 주면 그 글들만이고, 하나라도 찾지 못하면 빈 목록이다. 단추가 대신 넣은 글은
+     * 어느 쪽으로도 들지 않는다.
+     */
+    private List<Long> requested(CurrentUser user, AgentExecution origin, TaskToolInput input) {
+        return input.requestQuotes().isEmpty()
+            ? questions.messageIdOf(origin.id()).map(id -> List.copyOf(typed.originals(user.id(), List.of(id)).keySet())).orElse(List.of())
+            : typed.quoted(user.id(), origin.conversationId(), input.requestQuotes());
     }
 
 
@@ -263,7 +273,7 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     private static TaskToolResult unquoted(String action) {
-        return TaskToolResult.failed("request_quotes", "새 글을 인용한 request_quotes 가 없거나, 이 대화에서 사용자가 직접 쓴 글에 그대로 들어 있지 않아 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
+        return TaskToolResult.failed("request_quotes", "request_quotes 의 글이 이 대화에서 사용자가 직접 쓴 새 글에 그대로 들어 있지 않거나, 이번 메시지가 사용자가 직접 쓴 글이 아니어서 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
     }
 
 

@@ -60,6 +60,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -146,6 +147,9 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     WorkDelegations works;
@@ -649,6 +653,30 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("인용을 주지 않으면 이번 사용자 글을 서버가 붙여 만들고 고치며, 같은 글로 두 번 고쳐도 한 번만 저장한다. 단추가 넣은 글은 붙이지 않는다")
+    void attachesThisMessageWithoutQuotes() {
+        Long ask = say(ASK);
+        assertThat(requests.create(user, originOf(ask), watchInput()).body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask);
+
+        Long change = say("두 자리 말고 세 자리로");
+        Long turn = originOf(change);
+        for (String instruction : List.of("세 자리를 본다", "토요일의 세 자리를 본다")) {
+            assertThat(requests.update(user, turn, TITLE, based(changed(instruction, List.of(), List.of()), TITLE), false).body())
+                .containsEntry("status", "updated");
+            assertThat(onlyWatch().instruction()).isEqualTo(instruction);
+        }
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
+
+        Long pressed = messages.save(ChatMessage.fromUser(room(), user.id(), "네 자리로 바꿔 줘", clock.instant())
+            .withSentParts(SentParts.of(TextSource.BUTTON, "네 자리로 바꿔 줘", clock.instant()))).id();
+        assertThat(requests.update(user, originOf(pressed), TITLE, based(changed("네 자리를 본다", List.of(), List.of()), TITLE), false).body())
+            .containsEntry("status", "request_quotes");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 대화나 다른 대화의 글은 인용으로 인정하지 않는다")
     void refusesQuotesFromElsewhere() {
         say("이 대화의 말");
@@ -897,6 +925,19 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     private TaskToolResult create(String title, String cron, String... quotes) {
         return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null));
+    }
+
+
+    private static TaskToolInput watchInput() {
+        return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null);
+    }
+
+
+    /** 그 사용자 글로 시작한 실행이다. */
+    private Long originOf(Long messageId) {
+        Long execution = origin();
+        assertThat(questions.link(execution, messageId)).isTrue();
+        return execution;
     }
 
 

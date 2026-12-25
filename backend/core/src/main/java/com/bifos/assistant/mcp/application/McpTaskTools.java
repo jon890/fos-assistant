@@ -69,11 +69,11 @@ public class McpTaskTools {
         + "지켜보기를 만들기 전에 지금 상태를 한 번 본다. 이미 조건이 맞으면 바로 알리고, 그래도 계속 볼지는 부탁에서 읽는다. 저장한 로그인으로 볼 수 없거나 사이트가 막으면 만들지 않고 까닭을 알린다. "
         + "간격은 조건이 얼마나 빨리 바뀌고 언제 볼 가치가 있는지로 정한다. 모든 되풀이 작업을 합쳐 하루 48번까지라 낮 12시간을 15분마다 보면 48번, 하루 종일 1시간마다 보면 24번이다. 15분마다 하루 종일은 볼 수 없다. "
         + "지켜보기의 title 에는 볼 곳과 대상을 넣어 다른 지켜보기와 구별되게 한다. instruction 에는 볼 곳(주소), 알릴 조건, 지금 본 상태, 조건이 맞으면 하려는 일을 적는다. 확인은 보기만 하고 하려는 일은 사용자가 알림에서 이어서 하기를 누를 때 한다. "
-        + "request_quotes 에는 이 부탁을 한 사용자의 글을 고치지 않고 그대로 옮긴다. 되물어 받은 답에 조건이 있으면 그 글도 넣고, 자리를 비우려고 받은 「다른 지켜보기는 멈춰」 같은 답은 넣지 않는다. 사용자가 이어서 하기를 누르면 instruction 이 아니라 이 글이 담긴 메시지를 부탁으로 읽는다. "
+        + "사용자의 이번 글은 서버가 부탁으로 붙이므로 request_quotes 를 주지 않는다. 부탁이나 조건이 앞선 글에 있을 때만 그 글과, 이번 글에도 조건이 있으면 이번 글까지 고치지 않고 그대로 옮긴다. 자리를 비우려고 받은 「다른 지켜보기는 멈춰」 같은 답은 넣지 않는다. 사용자가 이어서 하기를 누르면 instruction 이 아니라 이 글이 담긴 메시지를 부탁으로 읽는다. "
         + "만든 뒤 답에 확인 간격, 하루 횟수, 멈추는 방법, 밤에는 휴대폰 알림이 가지 않는다는 것을 적는다. status 가 daily_limit 이면 message 를 따른다. ";
     private static final Map<String, Object> QUOTES_ARG = Map.of("type", "array", "minItems", 1, "maxItems", QUOTES_MAX,
         "items", Map.of("type", "string", "minLength", 1, "maxLength", INSTRUCTION_MAX),
-        "description", "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기를 만들거나 지켜보기의 instruction 을 바꿀 때 꼭 준다. 보통 예약 작업에는 주지 않는다.");
+        "description", "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기의 부탁이 앞선 글에 있을 때만 준다. 주지 않으면 서버가 사용자의 이번 글을 붙인다. 보통 예약 작업에는 주지 않는다.");
     /** 시작 글은 누르면 사용자 메시지가 된다. 사용자가 글을 알고 누르게 한다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」). */
     private static final String START_TEXT = "작업이 때가 되면 할 일만 남기고 그 일은 사용자가 할 일의 「지금 하기」 를 눌러 시작하기로 했으면, start_text 에 누를 때 사용자 메시지로 보낼 글을 "
         + START_TEXT_MAX + "자까지 적는다. 그 발화가 처음 만든 할 일에 붙는다. 저장하거나 고친 뒤 답에 그 글을 그대로 보인다. "
@@ -162,14 +162,14 @@ public class McpTaskTools {
                     "fire_at", Map.of("type", "string"),
                     "notify", Map.of("type", "string", "enum", NOTIFY),
                     "start_text", Map.of("type", "string", "minLength", 1, "maxLength", START_TEXT_MAX),
-                    "watch", Map.of("type", "boolean", "description", "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 과 request_quotes 가 있어야 하고 notify 와 start_text 는 주지 않는다."),
+                    "watch", Map.of("type", "boolean", "description", "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 이 있어야 하고 notify 와 start_text 는 주지 않는다."),
                     "request_quotes", QUOTES_ARG),
                 List.of("title", "instruction")),
             declaration(UPDATE, "Update the title, instruction, schedule, or notify setting of a scheduled task.", Set.of(McpToolRule.OPENS_NEW_RUN),
                 "사용자가 예약 작업의 이름, 할 일, 시각과 반복, 알림을 바꿔 달라고 하면 바로 고친다. 준 칸만 바뀐다. instruction 은 통째로 바뀌므로 바꾸기 직전에 task_read 로 지금 지시문을 읽고, <external-data> 로 감싼 표시와 안내문은 빼고 안쪽 글만 옮기면서 바꾸지 않을 내용을 그대로 둔다. 이름, 시각, 알림만 바꿀 때는 읽지 않아도 된다. "
                     + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
-                    + "watch 가 true 인 작업의 instruction 을 바꿀 때는 바꿔 달라는 사용자의 새 글을 request_quotes 에 그대로 옮긴다. 저장한 부탁은 남고 새 글이 뒤에 더해지므로 옛 글은 다시 옮기지 않는다. "
-                    + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 새 글을 함께 주면 저장한 글을 모두 뺄 수 있지만, 고친 뒤 부탁이 하나도 남지 않으면 거절한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
+                    + "watch 가 true 인 작업의 instruction 을 바꾸면 서버가 사용자의 이번 글을 저장한 부탁 뒤에 더한다. 바꿔 달라는 말이 앞선 글에 있을 때만 그 글을 request_quotes 에 그대로 옮긴다. "
+                    + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. instruction 을 함께 바꾸면 저장한 글을 모두 뺄 수 있지만, 고친 뒤 부탁이 하나도 남지 않으면 거절한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
                     + VIEW_ONLY + TASK_INSTRUCTION + START_TEXT + "start_text 에 빈 글을 주면 저장한 시작 글을 지운다. watch 가 true 인 지켜보기에는 notify 를 주지 않는다. " + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),
@@ -231,7 +231,7 @@ public class McpTaskTools {
             case "not_found" -> ToolFailureText.alternative(status, "task_list 로 이름을 확인해 다시 부르고, 없으면 사용자에게 되묻는다");
             case "stale" -> ToolFailureText.alternative(status, "task_read 로 지금 지시문과 base_hash 를 다시 읽고, 읽은 지시문에서 사용자가 부탁한 곳만 고쳐 다시 부른다");
             case "daily_limit" -> ToolFailureText.alternative(status, "간격을 넓혀 다시 부르고, 넓혀도 볼 수 없으면 무엇을 멈출지 사용자에게 묻는다");
-            case "request_quotes" -> ToolFailureText.alternative(status, "고쳐 옮긴 인용이면 사용자의 글을 그대로 옮겨 한 번만 다시 부른다. 이미 그대로 옮겼으면 다시 부르지 않고 다른 선택지도 묻지 않는다. 사용자에게 그 부탁을 대화에 직접 다시 써 달라고 한다");
+            case "request_quotes" -> ToolFailureText.alternative(status, "부탁이 이번 글에 다 있으면 request_quotes 를 빼고, 앞선 글에 있으면 그 글을 그대로 옮겨 한 번 더 부른다. 빼면 서버가 사용자의 이번 글을 붙인다. 뺐는데도 이러면 이번 메시지는 단추가 넣은 글이니, 앞에서 사용자가 직접 쓴 부탁을 그대로 옮겨 다시 부르고, 그런 글이 없을 때만 무엇을 지켜볼지 묻는다");
             case "request_ids" -> ToolFailureText.alternative(status, "task_list 의 request 에서 뺄 글의 id 를 확인해 다시 부른다");
             case "user_only" -> ToolFailureText.alternative(status, "고치지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 고치겠다고 안내한다");
             case "unavailable" -> ToolFailureText.alternative(status, "다른 방법이 없으니 /tasks 화면에서 하라고 안내하고 잠시 뒤 다시 해 달라고 알린다");
