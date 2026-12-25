@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.nio.file.Files;
 import java.util.Base64;
@@ -54,7 +55,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -240,7 +240,7 @@ public abstract class ContentDraftJobFixture extends ContentDraftFixture {
     /** {@code saveDeclared} 가 거짓이면 원고 저장이 정책을 빌려 오는 {@code save_draft} 도구를 선언에서 뺀다. */
     protected void catalog(boolean start, boolean saveDeclared) {
         var declaration = new ConnectorSnapshotDeclaration("content-snapshot-v1", "compile_snapshot", "start_snapshot", "status_snapshot",
-            Map.of("compile", true, "start", start, "status", start));
+            new ConnectorSnapshotCapabilities(true, start, start));
         var tools = saveDeclared
             ? List.of(new ConnectorTool("verify", "READ", "none", null, null),
                 new ConnectorTool("save_draft", "WRITE", "required", "임시저장", null))
