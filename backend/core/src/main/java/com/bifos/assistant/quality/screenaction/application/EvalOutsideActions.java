@@ -177,10 +177,11 @@ public class EvalOutsideActions {
         if (open.size() != 1) {
             return open.isEmpty() ? "마칠 부탁 카드가 없어요" : "마칠 부탁 카드가 하나가 아니라 " + open.size() + "장이에요";
         }
-        UUID card = open.getFirst().publicId();
+        ConnectorAction ask = open.getFirst();
+        UUID card = ask.publicId();
         HandoffCloseView closed = buttons.view(user, conversationId, card, HandoffCloseOutcome.DONE);
         if (closed.result() == HandoffCloseResult.CONTINUE) {
-            pending.enqueueCard(user, conversationId, HandoffNeed.HUMAN_STEP.doneFor(closed.siteName()), true);
+            pending.enqueueCard(user, conversationId, HandoffNeed.HUMAN_STEP.doneFor(closed.siteName()), ask.originExecutionId(), true);
         }
         trail.finished(card);
         return null;

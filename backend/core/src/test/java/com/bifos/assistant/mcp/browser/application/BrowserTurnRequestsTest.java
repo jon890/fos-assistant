@@ -52,6 +52,17 @@ class BrowserTurnRequestsTest {
 
 
     @Test
+    @DisplayName("도구가 도는 도중 사람이 카드로 넘겨받았으면 차례를 다시 청해, 아직 쓰는 중이면 기다리고 벌써 마쳤으면 이어 간다")
+    void interruptedAsksAgain() {
+        when(turns.request(anyLong(), anyString(), any(), anyBoolean()))
+            .thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0), BrowserTurnAnswer.GRANTED);
+
+        assertThat(requests.interrupted(execution(null)).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(requests.interrupted(execution(null)).granted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("다른 일이 쓰는 중이면 앞에 선 수를 붙인 기다림 글이고, 사람이 쥐었으면 먼저 뜬 카드를 마치면 이어 한다는 글이다")
     void waitingTexts() {
         assertThat(BrowserTurnRequests.waitingText(2, false)).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건");

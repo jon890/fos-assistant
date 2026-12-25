@@ -84,7 +84,7 @@ export function useConversationHandoffs({
 }: {
   conversationId: string | null;
   refreshKey: string;
-  submit: (text: string) => void;
+  submit: (text: string, originExecutionId?: number) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
@@ -322,7 +322,10 @@ export function useConversationHandoffs({
         const sends = writable && handoffCloseSends(result.data.result);
         if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
         if (sends)
-          submit(handoffDoneText(handoff, result.data.siteName ?? null));
+          submit(
+            handoffDoneText(handoff, result.data.siteName ?? null),
+            handoff.originExecutionId ?? undefined,
+          );
       });
     },
     [cancelResume, conversationId, startResume, submit, writable],

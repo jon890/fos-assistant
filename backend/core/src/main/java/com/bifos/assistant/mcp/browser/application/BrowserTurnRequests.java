@@ -73,6 +73,14 @@ public class BrowserTurnRequests {
     }
 
 
+    /**
+     * 차례를 받은 도구가 도는 도중에 사람이 카드로 브라우저를 넘겨받아 끝났다. 차례를 다시 청한 답을 준다. 사람이 벌써 마쳤으면 그대로 이어 간다.
+     */
+    public BrowserTurnAnswer interrupted(AgentExecution caller) {
+        return request(caller);
+    }
+
+
     /** 사유마다 모델에게 줄 글이다. */
     public static String text(BrowserTurnReason reason, boolean subtask) {
         return switch (reason) {

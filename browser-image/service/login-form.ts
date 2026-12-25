@@ -104,7 +104,8 @@ export const loginForm = (command) => {
       const kept = document.querySelector("[data-fos-keep]");
       const on =
         kept &&
-        (kept.checked === true || kept.getAttribute("aria-checked") === "true");
+        (kept.checked === true ||
+          Element.prototype.getAttribute.call(kept, "aria-checked") === "true");
       const keepLine = kept ? `keep:${on ? 1 : 0}\n` : "";
       const values = JSON.stringify({
         username: user >= 0 ? inputs[user].value : "",
@@ -119,7 +120,8 @@ export const loginForm = (command) => {
       const target = event.target instanceof Element ? event.target : null;
       if (
         target &&
-        target.closest(
+        Element.prototype.closest.call(
+          target,
           "button, input[type=submit], input[type=image], [role=button]",
         )
       )
@@ -212,7 +214,9 @@ export const loginForm = (command) => {
     const scope = el.form || el.closest("form");
     const button = scope
       ? Array.from(
-          scope.querySelectorAll(
+          // 양식 안의 칸 이름이 querySelectorAll 이면 scope.querySelectorAll 이 그 칸이라 원형의 함수를 부른다
+          Element.prototype.querySelectorAll.call(
+            scope,
             "button, input[type=submit], input[type=image]",
           ),
         ).find(

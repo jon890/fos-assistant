@@ -253,6 +253,7 @@ class EvalOutsideActionsTest {
         ConnectorAction login = handoff(HandoffNeed.LOGIN, null);
         ConnectorAction human = handoff(HandoffNeed.HUMAN_BROWSER, null);
         ConnectorAction connection = handoff(HandoffNeed.CONNECTION, null);
+        when(ask.originExecutionId()).thenReturn(41L);
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human, login, ask, connection));
         when(handoffs.findByPublicId(ask.publicId())).thenReturn(Optional.of(ask));
 
@@ -261,7 +262,7 @@ class EvalOutsideActionsTest {
 
         assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail)).isNull();
 
-        verify(pending).enqueueCard(USER, CONVERSATION, HandoffNeed.HUMAN_STEP.doneFor("example.com"), true);
+        verify(pending).enqueueCard(USER, CONVERSATION, HandoffNeed.HUMAN_STEP.doneFor("example.com"), 41L, true);
         assertThat(trail.finishedHandoff()).isEqualTo(ask.publicId());
         assertThat(actions.handoffClosed(trail)).isFalse();
         when(ask.handoff().closedAt()).thenReturn(Instant.EPOCH);

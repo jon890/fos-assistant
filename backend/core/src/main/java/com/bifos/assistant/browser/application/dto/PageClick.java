@@ -23,7 +23,7 @@ public record PageClick(Status status, String site, PageDialogs dialogs, boolean
     }
 
 
-    /** 누른 결과다. {@link #CLICKED} 밖은 누르지 않았다. */
+    /** 누른 결과다. {@link #CLICKED} 와 {@link #TAKEN_OVER} 밖은 누르지 않았다. */
     public enum Status {
         /** 링크면 그 주소로 탭을 옮겼고, 펼치기면 요소를 눌렀다. */
         CLICKED,
@@ -44,7 +44,15 @@ public record PageClick(Status status, String site, PageDialogs dialogs, boolean
         HUMAN_ONLY,
         /** 쓰기일 수 있는 누르기라 카드를 받아야 한다. */
         WRITE_REQUIRED,
-        /** 사람이 카드로 브라우저를 넘겨받아 누르지 않았거나 누르는 도중 멈췄다. */
-        TAKEN_OVER
+        /** 누르기 전에 사람이 카드로 브라우저를 넘겨받아 누르지 않았다. */
+        TAKEN_BEFORE,
+        /** 누르는 도중 사람이 카드로 브라우저를 넘겨받았다. 눌렸을 수 있다. */
+        TAKEN_OVER;
+
+
+        /** 사람이 넘겨받아 끝났는가. */
+        public boolean taken() {
+            return this == TAKEN_BEFORE || this == TAKEN_OVER;
+        }
     }
 }

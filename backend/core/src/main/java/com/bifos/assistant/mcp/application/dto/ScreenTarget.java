@@ -1,12 +1,20 @@
 package com.bifos.assistant.mcp.application.dto;
 
+import java.util.Map;
+
 /**
  * 사람에게 넘길 탭이나 넘기지 않는 까닭이다.
  *
  * @param tab 넘길 탭. 넘기지 않으면 null
- * @param refusal 넘기지 않는 까닭. 넘기면 null
+ * @param refusal 넘기지 않는 까닭. 넘기거나 {@code stopped} 가 있으면 null
+ * @param stopped 넘기기 전에 이미 멈춘 도구 결과. 있으면 그대로 비서에게 준다. 없으면 null
  */
-public record ScreenTarget(String tab, Refusal refusal) {
+public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped) {
+
+    public ScreenTarget(String tab, Refusal refusal) {
+        this(tab, refusal, null);
+    }
+
 
     /** 넘기지 않는 까닭이다. */
     public enum Refusal {

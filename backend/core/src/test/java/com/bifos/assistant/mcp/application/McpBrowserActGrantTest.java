@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -22,6 +23,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -42,6 +45,8 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -73,6 +78,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -97,6 +103,7 @@ class McpBrowserActGrantTest {
     private final List<PageStep> steps = List.of(PageStep.click("e1"));
     private final PageActLog log = new PageActLog(new WorkLogContext(7L, 1L, "아빠", null, 31L),
         "browser:mcp:31:" + Sha256.hex("fos-root\ncall_1"));
+    private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
     private McpBrowserTabTools tools;
 
 
@@ -117,8 +124,9 @@ class McpBrowserActGrantTest {
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-            mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
+            turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices());
@@ -166,7 +174,8 @@ class McpBrowserActGrantTest {
 
         String result = tools.act(caller, "T1", steps).toString();
 
-        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다").doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
+        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다", "browser_page_read")
+            .doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
     }
 
 
@@ -245,6 +254,72 @@ class McpBrowserActGrantTest {
         tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false));
 
         assertThat(met.get().closed()).extracting(PageDialog::message).containsExactly("결제에 실패했습니다");
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 직후 화면을 읽는 도중 사람이 카드로 화면을 써도 주문 내역부터 확인하라는 답만 준다")
+    void takenAfterSubmitIsNotRecorded() {
+        delegatable();
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
+            assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).isNotEqualTo(PageReadStatus.OK);
+            return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
+        });
+
+        assertThat(tools.submit(caller, steps, ORDER).toString()).contains("checking_orders").doesNotContain("human_held");
+        verify(turns, never()).interrupted(any());
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 조작 뒤 화면을 읽는 도중 사람이 카드로 화면을 쓰면 차례를 한 번 다시 청하고, 멈추라는 답에 끝낸 단계 수를 남긴다")
+    void takenAfterDelegatedActIsTold() {
+        delegatable();
+        when(purchase.delegated(eq(caller), any(), eq(steps), eq(log)))
+            .thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1), "T1"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "넘긴 카드", "\"done\":1");
+        verify(turns).interrupted(any());
+    }
+
+
+    @Test
+    @DisplayName("사람에게 넘기기 전에 화면을 확인하는 도중 사람이 카드로 화면을 쓰면 넘기지 않는다")
+    void takenDuringHandoffCheckIsNotRecorded() {
+        delegatable();
+        BrowserKey browserKey = caller.browserKey();
+        when(purchase.attended(caller)).thenReturn(true);
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "상품", "https://shop.example.test/")));
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        assertThat(tools.paymentTab(caller, "current").refusal()).isNotNull();
+        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.choiceVerification(caller, "current").refusal()).isNotNull();
+        verify(tabs, atLeast(3)).readLeavingAlerts(eq(browserKey), any(), any());
+        verify(turns, never()).interrupted(any());
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = BrowserTurnReason.class, names = {"HANDED", "HUMAN", "OTHER", "GRANTED"})
+    @DisplayName("결제 결과를 기다리는 동안 사람이 카드로 화면을 써 멈춘 답에는 마쳤든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
+    void takenWhileCheckingWarnsAboutPaying(BrowserTurnReason reason) {
+        awaitingPayment();
+        when(turns.interrupted(any())).thenReturn(reason == BrowserTurnReason.GRANTED ? BrowserTurnAnswer.GRANTED : BrowserTurnAnswer.refused(reason, 0));
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        for (var result : List.of(tools.act(caller, steps, false), tools.click(caller, "e1"))) {
+            assertThat(result.toString()).contains("결제나 주문 단추를 다시 누르지 않는다");
+        }
     }
 
 

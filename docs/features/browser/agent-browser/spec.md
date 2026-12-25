@@ -8,7 +8,7 @@
 
 고침: 2026-12-08 [브라우저 화면 하나 스펙](../browser-single-screen/spec.md)(아직 구현하지 않았다)이 탭 목록, 열기, 닫기와 "탭 정리"(범위, REQ2, DECISION1, DECISION12)를 없앤다. 도구는 탭 번호 없이 지금 화면을 다루고, 사람이 연 탭(REQ4, DECISION9)은 사람과 비서가 함께 쓰는 화면 하나가 된다.
 
-고침: 2026-12-24 [송금과 결제 화면 판단 스펙](../../connectors/money-screen-judgment/spec.md)(아직 구현하지 않았다)이 송금과 인증 화면의 규칙을 바꾼다. 송금은 카드로 승인받아 비서가 보내고, 결제와 인증 화면은 서버가 아니라 비서가 판단한다. REQ5, DECISION2, DECISION4 가 그 범위만큼 바뀐다.
+고침: 2026-12-24 [결제 화면 판단 스펙](../../connectors/money-screen-judgment/spec.md)(아직 구현하지 않았다)이 결제와 인증 화면의 규칙을 바꾼다. 결제와 인증 화면은 서버가 아니라 비서가 판단한다. 송금은 그대로 사람에게 넘긴다. REQ5, DECISION2, DECISION4 가 그 범위만큼 바뀐다.
 
 ## 목표
 

@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -46,6 +47,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -160,6 +163,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final Clock clock;
     private final TurnCancellation turns;
     private final AgentExecutionRepository executions;
+    private final ChatMessageRepository messages;
+    private final ExecutionQuestions questions;
     private final ExecutionEventRepository events;
     private final DeployIntake intake;
     private final PaymentFollowUps followUps;
@@ -232,8 +237,10 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (origin.subtaskId() != null) {
             return purchase.equals(origin.subtaskId()) && !correctedAfter(origin, root.flow().stoppedAt());
         }
-        return subtasks.findById(purchase).filter(task -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || origin.startedAt().isBefore(task.queuedAt()))
-            .map(DelegatedSubtask::workId).filter(work -> results.workOfAttempt(origin.id()).filter(work::equals).isPresent()).isPresent();
+        // 결과 답을 이어 간 실행은 결과를 전하던 처음 실행으로 본다
+        return subtasks.findById(purchase).filter(task -> firstRuns(origin).stream()
+            .filter(run -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || run.startedAt().isBefore(task.queuedAt()))
+            .anyMatch(run -> results.workOfAttempt(run.id()).filter(work -> work.equals(task.workId())).isPresent())).isPresent();
     }
 
 
@@ -296,12 +303,30 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** STOP 뒤 이어진 실행은 원래 사용자 질문 번호를 공유한다. 다른 구매 질문은 같은 대화여도 막지 않는다. */
     private boolean samePurchaseQuestion(ConnectorAction first, AgentExecution origin) {
-        if (Objects.equals(first.originExecutionId(), origin.id())) {
-            return true;
+        if (first.originExecutionId() == null) {
+            return false;
         }
-        Long questionId = origin.questionMessageId();
-        return questionId != null && first.originExecutionId() != null && executions.findById(first.originExecutionId())
-            .map(source -> Objects.equals(source.questionMessageId(), questionId)).orElse(false);
+        List<AgentExecution> asked = firstRuns(origin);
+        return executions.findById(first.originExecutionId()).stream().flatMap(source -> firstRuns(source).stream())
+            .anyMatch(source -> asked.stream().anyMatch(run -> Objects.equals(source.id(), run.id())
+                || run.questionMessageId() != null && Objects.equals(source.questionMessageId(), run.questionMessageId())));
+    }
+
+
+    /**
+     * 그 실행이 하던 일을 처음 부탁받은 실행이다. 카드 글이나 질문 없는 이어 가기로 연 실행은 저장해 둔 앞 실행을 끝까지 따라간다. 서로 다른 일의 카드 글이 합쳐졌으면 여럿이고,
+     * 이어 가지 않은 실행이면 자기 자신이다. 실행 번호는 화면이 보낸 값일 수 있어 같은 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
+     */
+    private List<AgentExecution> firstRuns(AgentExecution run) {
+        List<AgentExecution> before = continuedIds(run).stream().filter(id -> id < run.id()).map(executions::findById).flatMap(Optional::stream)
+            .filter(found -> found.userId().equals(run.userId()) && Objects.equals(found.conversationId(), run.conversationId())).toList();
+        return before.isEmpty() ? List.of(run) : before.stream().flatMap(found -> firstRuns(found).stream()).toList();
+    }
+
+
+    private Set<Long> continuedIds(AgentExecution run) {
+        return run.questionMessageId() == null ? questions.continuedFrom(run.id()).map(Set::of).orElse(Set.of())
+            : messages.findById(run.questionMessageId()).map(ChatMessage::continuedExecutionIds).orElse(Set.of());
     }
 
 

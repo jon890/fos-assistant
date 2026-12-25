@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
@@ -19,6 +21,8 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** 브라우저를 쓰지 못할 때 비서 도구가 받는 거절 결과다(docs/features/browser/handoff-screen/design.md 의 「"외부 서비스 연결" 화면의 브라우저 칸(2번)」). */
 class BrowserToolAccessTest {
@@ -26,8 +30,9 @@ class BrowserToolAccessTest {
 
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
+    private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
     private final BrowserToolAccess access = new BrowserToolAccess(
-        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
+        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, turns, TestBrowserScopes.none(), RESOURCES);
 
 
     private McpCaller caller() {
@@ -55,5 +60,31 @@ class BrowserToolAccessTest {
 
         assertThat(body).containsEntry("status", "admin_off").doesNotContainKey("link");
         verify(notices).post(31L, 40L, Reason.ADMIN_OFF);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"GRANTED, given_back, 이미 마쳤다", "HANDED, human_held, 넘긴 카드", "HUMAN, human_held, 쓰는 중",
+        "OTHER, not_your_turn, 다른 일이"})
+    @DisplayName("도는 도중 사람이 쥐어 끝난 도구는 까닭마다 상태가 다르고, 어느 까닭이든 같은 호출을 다시 하지 않고 화면을 먼저 읽게 한다")
+    void interruptedToolReadsScreenFirst(BrowserTurnReason reason, String status, String message) {
+        McpCaller caller = caller();
+        when(turns.interrupted(caller.originExecution())).thenReturn(reason == BrowserTurnReason.GRANTED ? BrowserTurnAnswer.GRANTED : BrowserTurnAnswer.refused(reason, 0));
+
+        Map<String, Object> result = access.humanHeld(caller, "눌렀는지 모른다");
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("\"status\":\"" + status + "\"", message, "눌렀는지 모른다", "browser_page_read", "되풀이하지 않는다")
+            .doesNotContain("같은 호출을 다시");
+    }
+
+
+    @Test
+    @DisplayName("사람이 쓰는지 다시 보지 못해도 도구가 터지지 않고 사람이 쓰는 중이라고 답한다")
+    void interruptedCheckFailureStillAnswers() {
+        McpCaller caller = caller();
+        when(turns.interrupted(caller.originExecution())).thenThrow(new IllegalStateException("db"));
+
+        assertThat(access.humanHeld(caller, "읽지 않았다").toString()).contains("human_held", "읽지 않았다");
     }
 }

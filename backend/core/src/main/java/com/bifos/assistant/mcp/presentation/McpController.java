@@ -372,7 +372,13 @@ public class McpController {
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
-            return refused(id, toolName, tools.memoryWriteInPromotedWork());
+            if (!answersPersonStartedWork(caller)) {
+                return refused(id, toolName, tools.memoryWriteInPromotedWork());
+            }
+            // 그 답에서는 예매와 딸린 기록의 묶음을 새로 쓰고 고치는 것만 연다. 보관과 다른 문서는 열지 않는다
+            if (!McpKnowledgeTools.WRITE.equals(toolName) || !knowledgeCalls.writesLinkedRecordOnly(caller, arguments)) {
+                return refused(id, toolName, tools.onlyLinkedRecordInResultAnswer());
+            }
         }
         if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
@@ -416,6 +422,13 @@ public class McpController {
         fields.put("message", fields.get("message") + " memory_search 로 그 글을 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다.");
         fields.putAll(MemorySaveStatus.UNCONFIRMED.fields());
         return response(id, McpToolService.jsonFailure(fields, ToolFailureText.askUser(reason)));
+    }
+
+
+    /** 사람이 시작한 일의 결과를 전하는 답인가(docs/features/proactive/linked-change/design.md 의 「결과 답에서 묶음 쓰기」). */
+    private boolean answersPersonStartedWork(McpCaller caller) {
+        return !caller.fromUnattendedWork()
+            && delegatedAsks.deliversWorkResult(caller.executionId(), caller.originExecution().treeRootId());
     }
 
 
