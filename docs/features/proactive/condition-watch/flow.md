@@ -4,54 +4,9 @@
 
 대조: 2026-12-24 (main 80eecbf5)
 
-요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다. 아직 구현하지 않아 지금 흐름과 바꿀 흐름을 나란히 둔다. 구현 PR 이 지금 흐름을 지우고 그림 하나로 합친다.
+요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
-## 지금 흐름
-
-지켜보기가 따로 없어, 조건을 기다리는 부탁도 보통 예약 작업이 된다.
-
-```mermaid
----
-config:
-  look: handDrawn
----
-flowchart TD
-  ask[1 표가 나오면 알려 줘 라고 부탁한다]:::human
-  make{2 간격과 지시문을 어떻게 쓸까}:::llm
-  one{3 이 작업 하나가 하루 48번을 넘나}:::rule
-  wide[간격을 넓히라고 돌려준다]:::cp
-  fire[4 시각이 되면 발화한다]:::cp
-  limit{5 24시간 안의 발화가 48번인가}:::rule
-  skip[건너뛰고 그때마다 알린다]:::cp
-  room[6 기본 대화에서 확인한다. 시작 줄이 매번 남는다]:::hermes
-  news{7 알릴 것이 있나. 지난 결과는 입력에 없다}:::llm
-  silent[접힌 줄만 남는다]:::web
-  answer[8 답과 알림을 보낸다]:::web
-  again[사용자가 대화에 새로 부탁한다]:::human
-
-  ask --> make
-  make -- "{간격, 지시문}" --> one
-  one -- 예 --> wide --> make
-  one -- 아니오 --> fire --> limit
-  limit -- 예 --> skip --> fire
-  limit -- 아니오 --> room --> news
-  news -- "없음: {조용히}" --> silent --> fire
-  news -- "있음: {답, 알림 한 줄}" --> answer --> fire
-  answer --> again
-
-  classDef web fill:#dbeafe,stroke:#1d4ed8
-  classDef cp fill:#dcfce7,stroke:#15803d
-  classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef rule fill:#e0e7ff,stroke:#4338ca
-  classDef llm fill:#ffedd5,stroke:#c2410c
-  classDef human fill:#f5f5f4,stroke:#44403c
-```
-
-확인할 때마다 기본 대화에 줄이 쌓이고, 지난 결과를 모르니 같은 소식을 되풀이해 알릴 수 있다. 사이트가 막아도 다음 시각에 또 간다.
-
-## 바꿀 흐름
-
-회색 점선이 새로 만들거나 고칠 칸이다.
+## 흐름
 
 ```mermaid
 ---
@@ -62,25 +17,25 @@ flowchart TD
   ask[1 표가 나오면 알려 줘 라고 부탁한다]:::human
   make{2 무엇을 얼마 간격으로 볼까}:::llm
   quoted{3 인용한 처음 부탁이 이 대화의 사용자 메시지에 있나}:::rule
-  unquoted[까닭을 돌려주고 만들지 않는다]:::future
+  unquoted[까닭을 돌려주고 만들지 않는다]:::cp
   room{4 켜진 작업을 합쳐 하루 48번 안인가}:::rule
-  full[남은 횟수와 오래 지켜본 일을 돌려준다]:::future
-  saved[5 지켜보는 일로 저장하고 하루 몇 번 보는지 답한다]:::future
+  full[남은 횟수와 오래 지켜본 일을 돌려준다]:::cp
+  saved[5 지켜보는 일로 저장하고 하루 몇 번 보는지 답한다]:::cp
   fire[6 시각이 되면 발화한다]:::cp
   limit{7 24시간 안의 발화가 48번인가}:::rule
-  skip[건너뛴다. 처음 한 번만 알린다]:::future
-  check[8 기본 대화 밖의 점검 자리에서 지난 결과와 함께 확인한다]:::future
+  skip[건너뛴다. 처음 한 번만 알린다]:::cp
+  check[8 기본 대화 밖의 점검 자리에서 지난 결과와 함께 확인한다]:::hermes
   judge{9 지금 상태를 새로 알릴까. 더 볼 수 있나}:::llm
-  quiet[상태만 남기고 조용히 끝낸다]:::future
-  tell[10 결과 메시지와 알림을 보낸다]:::future
-  halt[11 이 일을 멈추고 까닭을 한 번 알린다]:::future
+  quiet[상태만 남기고 조용히 끝낸다]:::cp
+  tell[10 결과 메시지와 알림을 보낸다]:::web
+  halt[11 이 일을 멈추고 까닭을 한 번 알린다]:::cp
   press{12 무엇을 하나}:::human
-  go[13 기본 대화에서 지금도 맞는지 보고 이어서 한다]:::future
+  go[13 지금도 맞는지 보고 이어서 한다. 구매와 예매는 맡은 에이전트가 본다]:::hermes
   pay{14 예매와 결제를 승인하나}:::human
   buy[지금의 구매 흐름으로 끝낸다]:::web
   nobuy[예매와 결제를 하지 않는다]:::web
-  stop[15 지켜보기를 멈춘다]:::future
-  list[예약 작업 화면의 지켜보는 일 목록]:::future
+  stop[15 지켜보기를 멈춘다]:::cp
+  list[예약 작업 화면의 지켜보는 일 목록]:::web
 
   ask --> make
   make -- "{처음 부탁의 인용, 조건, 간격, 이어서 할 일}" --> quoted
@@ -106,7 +61,6 @@ flowchart TD
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   cancelPending,
   enqueuePending,
+  type PressedText,
   fetchPendingQueue,
   sendPending,
   steerPending,
@@ -32,7 +33,7 @@ export type PendingQueueControl = {
     onAccepted?: () => void,
     replyMessageId?: number | null,
     planEdit?: PlanEdit,
-    card?: boolean,
+    pressed?: PressedText,
   ): Promise<PendingResult<PendingQueue>>;
   /** 성공하면 취소한 글을 돌려준다. 입력창에 되돌릴 글이다. 화면이 그 줄을 모르면 빈 글이다 */
   cancel(pendingId: number): Promise<PendingResult<string>>;
@@ -210,7 +211,7 @@ export function usePendingQueue(
     queue,
     known,
     reload,
-    enqueue: (text, steer, onAccepted, replyMessageId, planEdit, card) =>
+    enqueue: (text, steer, onAccepted, replyMessageId, planEdit, pressed) =>
       replaceWith(
         (id) =>
           enqueuePending(
@@ -219,7 +220,7 @@ export function usePendingQueue(
             steer,
             replyMessageId ?? null,
             planEdit,
-            card,
+            pressed,
           ),
         onAccepted,
       ),

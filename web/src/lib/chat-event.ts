@@ -111,6 +111,8 @@ export type SentPart = {
   line?: "CARRIED_OVER" | "STOPPED" | null;
   /** 카드 단추가 만든 이어 가기 글이다. 말풍선을 그리지 않는다. 바로 보낸 글이면 `pendingId` 는 0 이다 */
   card?: boolean | null;
+  /** 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이다. 말풍선은 다른 글처럼 그린다 */
+  button?: boolean | null;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */

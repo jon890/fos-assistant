@@ -91,11 +91,11 @@ export type OpenTarget = { messageId: number } | { executionId: number };
  */
 export type MoveResult = "moved" | "missing" | "stale";
 
-/** 받은 줄 가운데 그 실행 번호의 답이다. */
+/** 받은 줄 가운데 그 실행 번호의 답이나 그 실행이 남긴 결과 메시지(지켜보기)다. */
 function answerOf(turns: Turn[], executionId: number) {
   return turns.find(
     (turn): turn is Turn & { id: number } =>
-      turn.role === "ASSISTANT" &&
+      turn.role !== "USER" &&
       turn.executionId === executionId &&
       typeof turn.id === "number",
   );

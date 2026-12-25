@@ -159,6 +159,19 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
+    @DisplayName("지금 화면이 사이트의 오류 페이지면 카드를 띄우지 않고, 맞는 주소를 찾아 다시 알리라고 page_error 로 답한다")
+    void errorPageAsksForAnotherAddress() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.PAGE_ERROR));
+
+        Map<String, Object> result = tool.notify(caller, null, null);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("page_error", "같은 주소를 한 번만 다시", "맞는 주소를 찾아").doesNotContain("login_required");
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("판단이 로그인 화면이 아니라 하면 카드를 청하지 않고 not_login 이며 화면 글을 돌려주지 않는다")
     void notLoginWritesNothing() {
         BrowserKey browserKey = caller.browserKey();
@@ -397,11 +410,12 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
-    @Test
-    @DisplayName("계정 화면 판단이 실패하면 지금처럼 로그인 주소를 열어 진행하고, 다른 등록 도메인이나 http 인 account 는 열지 않는다")
-    void accountFallsBackToLoginUrl() {
+    @ParameterizedTest
+    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "PAGE_ERROR"})
+    @DisplayName("계정 화면 판단이 실패하거나 짐작한 계정 주소가 오류 페이지면 로그인 주소를 열어 진행하고, 다른 등록 도메인이나 http 인 account 는 열지 않는다")
+    void accountFallsBackToLoginUrl(ScreenVerdict verdict) {
         BrowserKey browserKey = caller.browserKey();
-        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.FAILED, ORDERS, true, "example-shop.com"));
+        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(verdict, ORDERS, true, "example-shop.com"));
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
@@ -439,6 +453,24 @@ class McpBrowserLoginNeededToolTest {
 
         verify(pageTools).open(caller, LOGIN_URL);
         verify(pageTools, never()).openAccount(caller, ORDERS);
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 연 화면이 사이트의 오류 페이지면 저장한 로그인을 시도하지 않고, 그 서비스를 로그인 필요로 기록하지 않는다")
+    void briefingErrorPageIsNotLoginRequired() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        when(root.briefing()).thenReturn(true);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
+
+        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("page_error");
+
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verify(scope, never()).loginRequired(any());
     }
 
 

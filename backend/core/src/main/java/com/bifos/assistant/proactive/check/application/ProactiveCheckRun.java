@@ -19,6 +19,7 @@ import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -34,6 +35,7 @@ import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
+import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import java.time.Instant;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
@@ -111,6 +113,8 @@ class ProactiveCheckRun implements CheckTurn {
     private final BriefingContext briefingContext;
     /** 비서 제안의 입력 재료다. 다른 계기는 비어 있다. */
     private final SuggestContext suggestContext;
+    /** 지켜보기의 입력 재료다. 다른 계기는 null 이다. */
+    private final WatchContext watchContext;
 
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
@@ -145,6 +149,7 @@ class ProactiveCheckRun implements CheckTurn {
         CheckResultParser parser,
         CheckAnswerRenderer renderer,
         CheckReportFactory reportFactory,
+        CheckReports reports,
         ChatService chat,
         Clock clock,
         BackgroundTasks backgroundTasks,
@@ -153,6 +158,7 @@ class ProactiveCheckRun implements CheckTurn {
         MemoryOrganizing organizing,
         TaskSuggestResults taskSuggests,
         ProfileSeedTurns profileSeeds,
+        WatchResults watchResults,
         BriefingWebOutcomes webOutcomes,
         BriefingWebServices webServices) {
     }
@@ -164,6 +170,7 @@ class ProactiveCheckRun implements CheckTurn {
      * @param renewSession 이번 살펴보기를 새 session 으로 보낼지
      * @param event 사건 실행이 살펴볼 새 항목. 다른 계기는 null
      * @param delegates 아침 브리핑과 비서 제안이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다
+     * @param watchContext 지켜보기의 입력 재료. 다른 계기는 null
      */
     ProactiveCheckRun(
         CurrentUser owner,
@@ -175,10 +182,12 @@ class ProactiveCheckRun implements CheckTurn {
         List<String> delegates,
         BriefingContext briefingContext,
         SuggestContext suggestContext,
+        WatchContext watchContext,
         Deps deps) {
         this.delegates = List.copyOf(delegates);
         this.briefingContext = briefingContext;
         this.suggestContext = suggestContext;
+        this.watchContext = watchContext;
         this.check = check;
         this.evaluation = evaluation;
         this.renewSession = renewSession;
@@ -210,6 +219,9 @@ class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             return ProactiveCheckInstructions.taskSuggest(suggestContext);
         }
+        if (check.trigger() == CheckTrigger.WATCH) {
+            return ProactiveCheckInstructions.WATCH_RULES;
+        }
         String base = ProactiveCheckInstructions.instructions(viewOnly());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
@@ -224,7 +236,8 @@ class ProactiveCheckRun implements CheckTurn {
                 : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now)
                     : check.trigger() == CheckTrigger.PROFILE_SEED ? deps.profileSeeds().input(check)
                         : check.trigger() == CheckTrigger.TASK_SUGGEST ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
-                            : checkInput.buildInput(now);
+                            : check.trigger() == CheckTrigger.WATCH ? WatchResults.input(watchContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
+                                : checkInput.buildInput(now);
         }
         return input;
     }
@@ -378,6 +391,11 @@ class ProactiveCheckRun implements CheckTurn {
             SuggestReceipt receipt = deps.taskSuggests().receive(check, output, suggestContext);
             return results.quietAnswer(receipt.outcome(), receipt.invalid());
         }
+        if (check.trigger() == CheckTrigger.WATCH) {
+            // 지켜보기도 답 대신 봉인 칸에 결과를 남긴다. 알림은 예약 작업이 회차를 닫을 때 정한다
+            SuggestReceipt watched = deps.watchResults().receive(check, output);
+            return results.quietAnswer(watched.outcome(), watched.invalid());
+        }
         if (check.trigger() == CheckTrigger.PROFILE_SEED) {
             SuggestReceipt seeded = deps.profileSeeds().receive(check, output);
             return results.quietAnswer(seeded.outcome(), seeded.invalid());
@@ -473,14 +491,24 @@ class ProactiveCheckRun implements CheckTurn {
      */
     void record(int delegations) {
         Instant now = deps.clock().instant();
+        CheckReport report = null;
         if (stopped || results.outcome() == null) {
             check.stop(limits.stopReason(), limits.toolCalls(), delegations, now);
         } else if (results.outcome() == CheckOutcome.INVALID_RESULT) {
             check.succeedInvalid(results.invalidReason(), limits.toolCalls(), delegations, now);
         } else {
-            check.succeed(results.outcome(), results.pendingReport(), limits.toolCalls(), delegations, now);
+            check.succeed(results.outcome(), limits.toolCalls(), delegations, now);
+            report = results.pendingReport();
         }
         markWebLogins();
+        saveFinished();
+        // 보고는 끝난 상태를 저장한 뒤에 적는다. 먼저 적으면 읽음 표시가 아직 도는 줄을 읽었다가 늦게 저장하며 끝난 상태를 덮는다(rule-68).
+        deps.reports().record(check, report);
+    }
+
+
+    /** 끝난 살펴보기 줄을 저장한다. 끝까지 답한 브리핑은 짚은 일도 함께 적는다. */
+    private void saveFinished() {
         List<ResumeItems.Item> webItems = stopped ? List.<ResumeItems.Item>of() : results.webLogins().stream()
             .map(login -> ResumeItems.Item.ofWeb(login.resumeId(), login.webId(), check.startedAt())).toList();
         if (stopped || !answered(results.outcome()) || !briefing() || (briefingContext.stops().isEmpty() && webItems.isEmpty())) {

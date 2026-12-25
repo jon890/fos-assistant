@@ -13,6 +13,8 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.DelegationFailureText;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -48,6 +50,7 @@ import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -67,6 +70,8 @@ public class SubtaskRunner {
     private final AgentService agents;
     private final ConversationRepository conversations;
     private final ChatMessageRepository messages;
+    /** 구현이 위층({@code task})에 있고 그 구현이 다시 하위 작업을 읽으므로 쓸 때 꺼낸다. */
+    private final ObjectProvider<ResumeRecords> resumeRecords;
     private final AppUserRepository users;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -231,7 +236,8 @@ public class SubtaskRunner {
      * 실패했거나 목표를 이루지 못한 시도 뒤에 다시 하는 시도의 머리다. 뒤에 앞 시도가 못 한 까닭({@link WorkViews#failureOf})을 붙인다(설계 「실패한 하위
      * 작업 다시 하기」).
      */
-    static final String RETRY_HEADER = "앞 시도가 이 일을 끝내지 못해 한 번 더 한다. 아래 까닭을 보고 같은 방법을 그대로 되풀이하지 말고 다른 방법으로 한다. "
+    static final String RETRY_HEADER = "아래에 사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다. 앞 시도가 이 일을 끝내지 못해 한 번 더 한다. "
+        + "아래 까닭이 사용자가 정할 일이면 먼저 ask_user 로 묻는다. 물을 수 없거나 다른 방법으로 해도 같은 것이면 일을 진행하지 않고 같은 까닭으로 다시 보고한다. 아니면 같은 방법을 그대로 되풀이하지 말고 다른 방법으로 한다. "
         + "이번에도 못 하면 agent_report 의 achieved 를 false 로 두고 무엇을 해 봤고 왜 못 했는지 적는다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
@@ -240,10 +246,14 @@ public class SubtaskRunner {
     /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
     static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
         + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
-        + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 두고 이유를 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
+        + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 둔다. "
+        + "사용자가 정할 일이면 먼저 ask_user 로 묻는다. false 면 summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문을 적고, 답해도 할 수 없을 때만 다른 방법으로 해도 같다고 적는다. 까닭은 그 뒤에 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "
         + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 막혔으면 아직 막힌 것이 아니다. 브라우저 도구를 쓸 수 있으면 그것으로 연다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
+    /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
+    private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
+    private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
@@ -307,7 +317,7 @@ public class SubtaskRunner {
         return messages.findById(subtask.purchaseQuestionId())
             .filter(message -> message.role() == MessageRole.USER && subtask.userId().equals(message.senderUserId())
                 && subtask.conversationId().equals(message.conversationId()))
-            .map(ChatMessage::content)
+            .map(this::requestText)
             .map(content -> "이번 사용자의 구매 요청 원문:\n" + content + "\n\n"
                 + "이번 요청 원문과 사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
                 + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
@@ -316,6 +326,20 @@ public class SubtaskRunner {
                 + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
                 + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n")
             .orElse("");
+    }
+
+
+    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾼다(condition-watch 설계 「이어서 하기」). */
+    private String requestText(ChatMessage question) {
+        return question.sentParts() == null ? question.content()
+            : question.sentParts().replacingWatch(question.content(), ref -> watchRequest(question, ref));
+    }
+
+
+    private String watchRequest(ChatMessage question, ResumeRef ref) {
+        ResumeRecords records = resumeRecords.getIfAvailable();
+        List<String> request = records == null ? List.of() : records.requestOf(question.senderUserId(), question.conversationId(), ref);
+        return request.isEmpty() ? WATCH_REQUEST_GONE : WATCH_REQUEST + String.join("\n\n", request);
     }
 
 
@@ -340,11 +364,14 @@ public class SubtaskRunner {
         StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
         subtasks.findAllById(dependsOn).stream()
             .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
-            .forEach(previous -> input.append("\n\n## ")
-                .append(texts.name(previous))
-                .append('\n')
-                .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
-                    : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars))));
+            .forEach(previous -> {
+                input.append("\n\n## ")
+                    .append(texts.name(previous))
+                    .append('\n')
+                    .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
+                        : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
+                views.endedPayment(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
+            });
         return input.toString();
     }
 }

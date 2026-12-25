@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  * <p>KEK 가 없는 설치는 평문으로 저장하고 한 번 경고한다. KEK 가 있는데 데이터 key 를 풀지 못하면 저장을 거절한다. 평문으로 내려 저장하지
  * 않는다. 로그에는 기억 번호만 남긴다.
  *
- * <p>같은 글이 같은 값이어야 하는 칸(제안 중복 키, 임베딩 지문)은 주인 key 에서 뽑은 HMAC 으로 만든다. 평문의 해시를 DB 에 남기지 않는다(ADR-20261103 / memory-sensitivity-removal). KEK 가 없는 설치는 글이 평문이라 SHA-256 을 쓴다.
+ * <p>같은 글이 같은 값이어야 하는 칸(임베딩 지문)은 주인 key 에서 뽑은 HMAC 으로 만든다. 평문의 해시를 DB 에 남기지 않는다(ADR-20261103 / memory-sensitivity-removal). KEK 가 없는 설치는 글이 평문이라 SHA-256 을 쓴다.
  */
 @Slf4j
 @Component
@@ -113,24 +113,6 @@ public class MemoryTexts implements MemoryTextOpener {
             return summary.map(line -> new MemoryText(title.get(), content.get(), line));
         }
         return Optional.of(new MemoryText(stored.title(), stored.content(), stored.summary() == null ? "" : stored.summary()));
-    }
-
-
-    /**
-     * 제안 중복 키다. 같은 사용자가 같은 제목과 본문을 다시 제안하면 같은 값이다.
-     *
-     * @throws ApiException 데이터 key 를 풀지 못할 때. MEMORY_ENCRYPTION_UNAVAILABLE
-     */
-    public String proposalDedupKey(Long ownerUserId, String title, String content) {
-        String text = ownerUserId + "\u0000" + title + "\u0000" + content;
-        try {
-            return cipher.mac(KeyOwner.user(ownerUserId), "memory:proposal_dedup", text)
-                .map(HexFormat.of()::formatHex)
-                .orElseGet(() -> Sha256.hex(text));
-        } catch (IllegalStateException e) {
-            log.warn("제안 중복 키를 만들지 못해 저장을 거절한다 ownerUserId={} reason={}", ownerUserId, e.getMessage());
-            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "memory encryption key is not available");
-        }
     }
 
 

@@ -24,6 +24,15 @@ public interface ResumeRecords {
 
 
     /**
+     * 지켜보기의 [이어서 하기] 로 보낸 글이 대신하는 처음 부탁의 원문이다. 조건을 바꾼 글까지 보낸 순서다. 그 단추 글에는 모델이 지은 작업 이름만 있어, 구매 담당에게 사용자의 요청
+     * 원문으로 이것을 준다.
+     *
+     * @return 지켜보기의 참조가 아니거나, 글이 하나라도 지워졌거나 읽을 수 없으면 빈 목록
+     */
+    List<String> requestOf(Long userId, Long conversationId, ResumeRef ref);
+
+
+    /**
      * 그 글이 든 turn 의 루트 실행이 생겼다. Hermes 로 보내기 전에 부른다. 브리핑의 웹 서비스 로그인 줄에서 온 글이면 그 실행의 브라우저 범위를 그 서비스 하나로
      * 두려고 실행 번호를 항목에 적는다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 던지지 않는다.
      */

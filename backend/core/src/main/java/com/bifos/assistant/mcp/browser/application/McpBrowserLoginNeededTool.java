@@ -240,7 +240,7 @@ public class McpBrowserLoginNeededTool {
     /**
      * 로그인 주소를 열기 전에 그 일의 계정 화면을 사용자 브라우저의 로그인 상태로 연다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」, 사용자 결정 2026-12-16).
      * 로그인 판단이 로그인 화면이 아니라고 보면(계정 내용이 보임) 카드 없이 {@code already_logged_in} 이고 탭은 그 계정 화면에 둔다. 로그인 화면이면 그 화면에서
-     * 저장한 로그인부터 확인하고 안 되면 카드를 띄운다. 주소가 경계 밖이거나 열지 못했거나 판단이 실패하면 빈 값이고, 부르는 쪽이 지금처럼 로그인 주소로 연다.
+     * 저장한 로그인부터 확인하고 안 되면 카드를 띄운다. 주소가 경계 밖이거나 열지 못했거나 사이트의 오류 페이지거나 판단이 실패하면 빈 값이고, 부르는 쪽이 지금처럼 로그인 주소로 연다.
      * 사이트 이름과 계정 화면 주소 목록은 서버에 없다. 판단만 본다.
      */
     private Optional<Map<String, Object>> checkAccount(McpCaller caller, String account, String site, String message) {
@@ -341,6 +341,12 @@ public class McpBrowserLoginNeededTool {
         }
         if (screen.verdict() == ScreenVerdict.NOT_HTTPS) {
             return Optional.of(failure("not_https", "https 가 아닌 화면이라 로그인 카드를 띄우지 않았다. " + ASK_USER));
+        }
+        if (screen.verdict() == ScreenVerdict.PAGE_ERROR) {
+            return Optional.of(McpToolService.jsonFailure(Map.of("status", "page_error", "message",
+                "지금 화면은 그 주소의 화면을 보여 주지 못한다는 사이트의 오류 페이지라 로그인 카드를 띄우지 않았다. 로그인이 필요한지는 아직 모른다."),
+                ToolFailureText.alternative("page_error", "잠깐의 오류라는 안내면 같은 주소를 한 번만 다시 열어 본다. "
+                    + "없는 주소라는 안내면 짐작한 주소를 쓰지 않고 그 사이트의 첫 화면에서 맞는 주소를 찾아 연다. 그 뒤에도 로그인이 필요하면 다시 알린다.")));
         }
         if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "message",

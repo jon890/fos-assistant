@@ -33,6 +33,11 @@ export type ResumeBriefing = (
 
 const BriefingResumeContext = createContext<ResumeBriefing | null>(null);
 
+/** 결과 메시지가 이어서 하기를 부르는 함수다. 기본 대화를 쓸 수 없으면 null 이다 */
+export function useResume(): ResumeBriefing | null {
+  return useContext(BriefingResumeContext);
+}
+
 /** 할 일의 「지금 하기」 가 시작한 대화를 이 화면이 보고 있으면 대기 줄과 답을 받고 참을 준다. 다른 대화면 거짓이다 */
 type StartedInChat = (conversationId: string) => Promise<boolean>;
 
