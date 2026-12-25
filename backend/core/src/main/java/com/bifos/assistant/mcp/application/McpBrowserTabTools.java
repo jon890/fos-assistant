@@ -974,9 +974,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (accountCheck && "page_unreachable".equals(ex.code())) {
                 return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, ex.dialogs());
             }
+            if (McpBrowserActPlan.PAGE_WAITING.equals(ex.code()) || McpBrowserActPlan.DIALOG_OPEN.equals(ex.code())) {
+                // 실패가 아닌 결과로 끝나지만 그 주소는 열지 못했다. 결제 내역 대조가 읽은 사이트로 세지 않게 지운다
+                toolSites.forget(caller.executionId(), caller.context().toolCallId());
+            }
             return actPlan.navigationFailure(caller, url.strip(), ex, root != null);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
+                toolSites.forget(caller.executionId(), caller.context().toolCallId());
                 return actPlan.loginInProgress();
             }
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
@@ -1104,6 +1109,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     @Override
     public Map<String, Object> readFailure(PageReadStatus read, PageDialogs dialogs) {
         return actPlan.readFailure(read, dialogs);
+    }
+
+
+    @Override
+    public Map<String, Object> clickWaiting(PageDialogs dialogs) {
+        return actPlan.pageWaiting(dialogs, true);
     }
 
 

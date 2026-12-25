@@ -23,7 +23,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /** 현재 origin 권한으로 원고를 저장하고 읽는다. */
 @Slf4j
@@ -42,7 +41,7 @@ public class McpContentDraftTools {
     private final ContentDraftImages images;
     private final ContentDraftInputReader reader;
     private final McpCurrentCallerGuard guard;
-    private final ObjectMapper json;
+    private final ServiceTimeJson json;
 
 
     public Map<String, Object> write(McpCaller caller, UUID requestId, UUID draftId, Long expectedRevision, JsonNode body) {
@@ -91,7 +90,7 @@ public class McpContentDraftTools {
             // 오류의 현재 revision도 현재 권한을 확인한 뒤에만 돌려준다.
             guard.requireCurrent(caller);
             if (error == null) {
-                return McpToolService.success(ExternalData.wrap(json.writeValueAsString(result)));
+                return McpToolService.success(ExternalData.wrap(json.write(result)));
             }
             if (error instanceof ContentDraftBindingChoiceException choice) {
                 // 바인딩을 정하지 못한 까닭은 모델이 다음 호출을 고치도록 고정 문구로 싣는다.

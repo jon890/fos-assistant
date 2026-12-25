@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.application.ServiceTimeJson;
 import static org.mockito.ArgumentMatchers.anyLong;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
@@ -253,7 +255,7 @@ class McpContentDraftToolTest {
             jdbc.update("update agent set enabled=false where id=?", origin.agentId());
             return result;
         });
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         var result = json.valueToTree(tools.write(caller, UUID.randomUUID(), null, null, body(MARKER)));
         assertThat(result.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain(MARKER, "currentRevision");
         assertThat(drafts.count()).isEqualTo(1);
@@ -277,7 +279,7 @@ class McpContentDraftToolTest {
         var caller = new McpCaller(user, origin, new McpCallContext(root, root, "call_1"));
         var fake = mock(ContentDraftService.class);
         when(fake.read(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
 
         try (LogCapture logs = LogCapture.of(McpContentDraftTools.class)) {
             var result = json.valueToTree(tools.read(caller, UUID.randomUUID(), null));
@@ -392,7 +394,7 @@ class McpContentDraftToolTest {
         var fake = mock(ContentDraftService.class);
         when(fake.createIdempotent(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
         when(fake.revise(any(), any(), any(), anyLong(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         UUID request = UUID.randomUUID();
 
         assertThat(tools.write(caller, request, null, null, body(MARKER)).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
