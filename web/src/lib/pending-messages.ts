@@ -95,9 +95,24 @@ export function fetchPendingQueue(
 
 /**
  * 단추가 만든 글의 표시다. 사용자가 직접 쓴 글이면 없다. `card` 는 카드가 만든 이어 가기 글이라 말풍선을 그리지 않고, `button` 은 제안의
- * 「시작하기」 처럼 단추가 대신 넣은 글이라 말풍선은 그대로 그린다. 요청 본문의 칸 이름과 같다.
+ * 「시작하기」 처럼 단추가 대신 넣은 글이라 말풍선은 그대로 그린다. 요청 본문에 그대로 싣는다.
+ * `originExecutionId` 는 그 카드를 띄운 실행이다. 서버가 이어 간 답을 그 카드의 일로 본다.
  */
-export type PressedText = "card" | "button";
+export type PressedText =
+  | { card: true; originExecutionId?: number }
+  | { button: true };
+
+/** 보내기와 대기 저장 라우트가 받은 카드 글의 칸만 골라 낸다. 카드 글이 아니면 비어 있고, 실행 번호의 모양이 틀리면 뺀다. */
+export function cardFields(body: {
+  card?: unknown;
+  originExecutionId?: unknown;
+}): { card?: true; originExecutionId?: number } {
+  if (body.card !== true) return {};
+  const origin = body.originExecutionId;
+  return Number.isSafeInteger(origin) && (origin as number) > 0
+    ? { card: true, originExecutionId: origin as number }
+    : { card: true };
+}
 
 /**
  * 글을 대기 줄에 더한다.
@@ -121,7 +136,7 @@ export function enqueuePending(
       ...(replyMessageId === null ? {} : { replyMessageId }),
       // 계획 카드의 「고칠게요」 를 누른 계획의 일 번호와 고르던 조건이다. 실행 입력에만 들어간다(plan-preview design 「계획 고치기」)
       ...planEdit,
-      ...(pressed ? { [pressed]: true } : {}),
+      ...pressed,
     },
   });
 }
