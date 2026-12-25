@@ -197,7 +197,7 @@ public class ContentDraftJobs implements ContentDraftJobQueries {
             return closeChanged(user, snapshot, job, view);
         }
         var declaration = catalog.find(binding.connectorId()).map(manifest -> manifest.snapshot()).orElse(null);
-        if (declaration == null || !Boolean.TRUE.equals(declaration.capabilities().get("status"))) {
+        if (declaration == null || !declaration.capabilities().status()) {
             return view;
         }
         var ticketFields = new ContentDraftSaveTicketPayload(UUID.fromString(job.jobId()), snapshot.publicId(), snapshot.snapshotHash(),

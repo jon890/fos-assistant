@@ -2,7 +2,7 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
-import com.bifos.assistant.mcp.application.port.UserTaskRuns;
+import com.bifos.assistant.mcp.tool.conversation.application.port.UserTaskRuns;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskKind;

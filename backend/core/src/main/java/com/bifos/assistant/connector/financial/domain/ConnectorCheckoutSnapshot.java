@@ -5,6 +5,7 @@ import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionS
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.require;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.text;
 
+import com.bifos.assistant.connector.financial.domain.type.FinancialOperation;
 import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
@@ -38,8 +39,8 @@ final class ConnectorCheckoutSnapshot {
 
 
     /** 저장 scope 는 빈 object 다. 쇼핑 연결에는 계좌 같은 공개 칸이 없다. 동작은 만들기 하나다. */
-    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
-        require("CREATE".equals(operation) && scope.isEmpty());
+    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, FinancialOperation operation) {
+        require(operation == FinancialOperation.CREATE && scope.isEmpty());
         keys(input, INPUT);
         keys(args, EXECUTION);
         keys(summary, SUMMARY);

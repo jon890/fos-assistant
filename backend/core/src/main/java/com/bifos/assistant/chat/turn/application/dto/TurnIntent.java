@@ -45,12 +45,21 @@ public sealed interface TurnIntent {
         + "「추가로 확인한」, 「앞서 제안한」 처럼 앞 답을 가리키는 말로 시작하지 않는다. ";
 
     /**
+     * 맡긴 일의 결과를 전하는 지시와 다시 전달하는 지시가 모두 넣는 글이다. 맡은 에이전트가 답을 받지 못해 정한 것을 결과 끝에서 다시 물으면,
+     * 질문에 일부만 답해도 일을 이어 가게 한 뜻이 없어진다({@code docs/features/agent/delegated-ask/design.md} 의 「대화로 답하기」).
+     */
+    String SETTLED_CHOICE_RULE = "맡은 에이전트가 일을 끝냈으면, 사용자의 답 없이 스스로 정했거나 정하지 않고 둔 조건은 그렇다고 알리는 데서 끝낸다. "
+        + "그 값이 다를 때를 가정해서라도 알려 달라거나 알려 주면 다시 하겠다고 쓰지 않고 선택 카드로도 묻지 않는다. 맡은 에이전트의 글에 그런 말이 있으면 뺀다. "
+        + "다음 행동을 제안하는 카드, 값이 없어 부탁한 일을 하지 못했을 때 그 값을 묻는 질문, 결제, 보내기, 지우기처럼 확인이 필요해 하지 않은 일의 확인은 막지 않는다. ";
+
+    /**
      * 사람이 시작한 일의 결과를 전하는 자동 turn 의 지시다. 「이어서 할 일」 이라고 쓰지 않는다. 개인 지식의 습관을 묻지 않고 실행하라는 뜻으로 읽힌다
      * ({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
      */
     String DELEGATION_RESULTS_INSTRUCTION = "맡긴 일의 결과가 도착했다. 결과를 사용자에게 정리해 전하고, 맡은 요청에 남은 단계가 있으면 진행한다. "
         + "아직 끝나지 않은 맡긴 일은 기다리지 말고 답을 마친다. "
         + FULL_ANSWER_RULE
+        + SETTLED_CHOICE_RULE
         + RESULT_HANDLING_RULES;
 
     /**
@@ -66,6 +75,7 @@ public sealed interface TurnIntent {
     String UNATTENDED_RESULTS_INSTRUCTION = "맡긴 일의 결과가 도착했다. 결과를 사용자에게 정리해 전하고, 이어서 할 일이 있으면 진행한다. "
         + "아직 끝나지 않은 맡긴 일은 기다리지 말고 답을 마친다. "
         + OWN_RESULT_RULE
+        + SETTLED_CHOICE_RULE
         + RESULT_HANDLING_RULES;
 
     /**
@@ -79,6 +89,7 @@ public sealed interface TurnIntent {
         + "딸린 기록 맞추기 절이 있으면 딸린 기록을 읽고, 딸린 기록 문서를 고치고, 그 절의 카드를 둘 수 있다. "
         + "지출과 일정은 이때도 넣거나 고치거나 지우지 않는다. 앞 시도가 이미 썼을 수 있으니 읽어서 확인한 것만 알린다. "
         + FULL_ANSWER_RULE
+        + SETTLED_CHOICE_RULE
         + RESULT_HANDLING_RULES;
 
     /**

@@ -112,6 +112,8 @@ const OUTSIDE_DOCS = [
   /^\.claude\/docs-audit-overlay\.md$/,
   // Claude 를 부르는 workflow 가 그대로 넘기는 지시문이다.
   /^\.github\/prompts\/[a-z0-9-]+\.md$/,
+  // 비서 도구의 설명이다. 도구 등록부가 도구 이름으로 읽고, 테스트의 견본 도구도 같은 자리를 쓴다(ADR-20261225 / mcp-tool-registry).
+  /^backend\/core\/src\/(?:main|test)\/resources\/mcp\/tools\/[a-z][a-z0-9_]*\.md$/,
 ];
 
 /** 한 파일이 둘 수 있는 자리인지 판정한다. ADR 은 `adr-index.test.ts` 가 따로 본다. */
@@ -419,7 +421,7 @@ test("규칙 문서는 루트의 INDEX와 양의 정수 번호 파일만 허용�
   for (const file of [
     "docs/code-rules/INDEX.md",
     "docs/code-rules/rule-1.md",
-    "docs/code-rules/rule-120.md",
+    "docs/code-rules/rule-79.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }

@@ -57,9 +57,16 @@ public class WorkPlans implements PlanEditTargets {
     private final Clock clock;
 
 
-    /** 계획 JSON 글이다. */
+    /** 계획 JSON 글이다. 새 줄에 이름, 지시와 함께 저장할 때 쓴다. 있는 줄의 계획만 바꿀 때는 {@link #replace} 를 쓴다. */
     String write(WorkPlan plan) {
         return mapper.writeValueAsString(plan);
+    }
+
+
+    /** 그 줄들의 계획만 바꾼다. 이름과 지시는 그대로 둔다. */
+    void replace(List<DelegatedSubtask> rows, WorkPlan plan) {
+        String json = write(plan);
+        rows.forEach(row -> texts.replacePlan(row, json));
     }
 
 
@@ -82,10 +89,8 @@ public class WorkPlans implements PlanEditTargets {
             return;
         }
         List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
-        read(rows.getFirst()).ifPresent(plan -> {
-            String json = write(plan.withStepSummaries(summaries));
-            rows.stream().filter(row -> row.plannedAt() != null).forEach(row -> texts.replacePlan(row, json));
-        });
+        read(rows.getFirst()).ifPresent(plan -> replace(
+            rows.stream().filter(row -> row.plannedAt() != null).toList(), plan.withStepSummaries(summaries)));
     }
 
 
