@@ -939,6 +939,45 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 앱에 넣을 코드가 보이면 인증 화면 표시가 없어도 결제 인증으로 보아 비서가 확인을 누르지 않는다")
+    void codeScreenWhileAwaitingResultIsPaymentAuthentication() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var submissions = mock(PurchaseSubmissions.class);
+        var gate = boundGate(execution, mock(BrowserPageActs.class), submissions, new BrowserToolSites(), UUID.randomUUID());
+        var code = clickScreen(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"));
+
+        assertThat(gate.paymentAuthentication(caller, code)).isFalse();
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        assertThat(gate.paymentAuthentication(caller, code)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 주문서에 본인 확인을 마친 인증번호 칸이 남아 있어도 결제 인증으로 보지 않는다")
+    void finishedVerificationOnOrderSheetIsNotPaymentAuthentication() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        var preparation = mock(PurchasePreparationGrants.class);
+        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+        var grants = mock(PurchaseTabGrants.class);
+        when(grants.find(any(), any(), eq("T1"))).thenReturn(Optional.of(GRANT));
+        var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), null, RESOURCES, mock(DelegationOutput.class),
+            mock(PurchaseSubmissions.class), new BrowserToolSites());
+
+        for (var done : List.of("disabled", "readonly")) {
+            var sheet = codeScreen(Map.of("ref", "e1", "kind", "input", "label", "인증번호", done, true, PageRead.SHOWN_CODE, "787878"));
+            assertThat(gate.available(caller, sheet)).isTrue();
+            assertThat(gate.paymentAuthentication(caller, sheet)).as(done).isFalse();
+        }
+    }
+
+
+    private static ScreenRead codeScreen(Map<String, Object> code) {
+        return new ScreenRead("T1", clickScreen(code).read(), null, PRODUCT, "1");
+    }
+
+
+    @Test
     @DisplayName("구매를 맡기기 전에도 제자리 링크의 번호가 밀리면 누르지 않고, 다시 읽은 새 번호로는 누른다")
     void rereadsMovedLinkBeforePurchase() {
         var caller = clickCaller(mock(AgentExecution.class));

@@ -7,6 +7,34 @@ import {
 import type { Command } from "./stream-cdp.ts";
 import { pressCharacter } from "./text-input.ts";
 
+/**
+ * 사람이 글자를 넣는 칸에 표시를 남긴다. 사이트가 뒤에 칸을 잠가도 화면 읽기가 그 값을 사이트가 띄운 코드로 알려 주지 않게 한다(screen-parts.ts 의 wasTyped).
+ * 읽기가 문서를 지켜보기 전에 넣은 값도 막으려고 넣을 때마다 남긴다. 넣자마자 잠그는 칸도 있어 잠겼는지는 보지 않는다.
+ */
+export const MARK_TYPED = `(() => {
+  let el = document.activeElement;
+  for (;;) {
+    let next = el?.shadowRoot?.activeElement;
+    try {
+      next ||= el?.contentDocument?.activeElement;
+    } catch {}
+    if (!next) break;
+    el = next;
+  }
+  if (el?.localName === "input") el.setAttribute("data-fos-filled", "");
+})()`;
+
+/** 화면마다 뒤의 입력을 지켜본다. 누르기만 한 칸에는 표시를 남기지 않아 사이트가 띄운 코드를 눌러 봐도 비서가 읽는다. */
+const WATCH_TYPED = `globalThis.fosTyped ??= (event) => {
+  const el = event.composedPath()[0];
+  if (event.isTrusted && el.localName === "input")
+    el.setAttribute("data-fos-filled", "");
+};
+addEventListener("input", globalThis.fosTyped, true);`;
+/** 하위 도메인의 끼워진 화면은 최상위 문서에서 닿지 않아, 감시를 걸기 전에 넣은 글자는 그 화면 안에서 표시한다. */
+const WATCH_TYPING = `${WATCH_TYPED}
+if (document.hasFocus()) ${MARK_TYPED};`;
+
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
 /** 주소로 여는 이동을 보내고 요청이 나가면 끝난다(openings.ts 의 open). 보내지 않았으면 false 다. */
@@ -23,6 +51,8 @@ export class TabInputs {
   private down = false;
   private claimed?: boolean;
   private closed = false;
+  private watching = false;
+  private rewatch?: string;
   private resize?: { discard: () => void };
   private send: Command;
   private sizes: { last?: Size };
@@ -58,6 +88,44 @@ export class TabInputs {
       this.gone.promise,
     ]);
     return sent ? "done" : "discarded";
+  }
+  /**
+   * 화면이 연결될 때와 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 표시가 남는다. 입력은 이것을 기다리지 않는다.
+   * 화면이 멈춘 동안 명령이 쌓여 글자를 밀어내지 않도록 한 번에 하나만 보내고, 도는 중에 온 부탁은 한 번으로 합친다.
+   */
+  async watch(typing = false) {
+    if (typing || !this.rewatch)
+      this.rewatch = typing ? WATCH_TYPING : WATCH_TYPED;
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      while (this.rewatch && !this.closed) {
+        const expression = this.rewatch;
+        this.rewatch = undefined;
+        const { frameTree } = await this.send("Page.getFrameTree");
+        const frames = frameTree ? [frameTree] : [];
+        for (const { frame, childFrames } of frames) {
+          if (this.closed) return;
+          frames.push(...(childFrames ?? []));
+          // 그 사이 사라진 화면은 건너뛴다
+          await this.send("Page.createIsolatedWorld", {
+            frameId: frame.id,
+            worldName: "fos-typed",
+          })
+            .then(({ executionContextId }) =>
+              this.send("Runtime.evaluate", {
+                expression,
+                contextId: executionContextId,
+              }),
+            )
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // 연결이 끊기면 다음 탭의 입력이 다시 건다
+    } finally {
+      this.watching = false;
+    }
   }
   private metrics({ width, height }: Size) {
     return this.send("Emulation.setDeviceMetricsOverride", {
@@ -129,6 +197,7 @@ export class TabInputs {
             buttons: this.down ? 1 : 0,
             ...(click ? { clickCount: 1 } : {}),
           });
+          if (input.action === "up") void this.watch();
         }
         break;
       }
@@ -152,6 +221,10 @@ export class TabInputs {
         break;
       }
       case "text":
+        void send("Runtime.evaluate", { expression: MARK_TYPED }).catch(
+          () => {},
+        );
+        void this.watch(true);
         // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
         await (pressCharacter(send, input.text) ??
           send("Input.insertText", { text: input.text }));
