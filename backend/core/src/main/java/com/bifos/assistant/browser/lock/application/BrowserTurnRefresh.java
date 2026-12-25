@@ -135,8 +135,17 @@ final class BrowserTurnRefresh {
 
 
     /**
-     * 줄의 잠금 안에서 쓸 사람 차지다. 잠금 밖에서 읽은 뒤 잠금을 기다리는 사이 가져오기가 사람 차지를 적었으면 그 마지막 판정이 앞선다. 사람 차지로만 바꾸므로 차례를
-     * 더 주는 쪽으로는 바뀌지 않는다(docs/features/admin/eval-screen-actions/design.md 의 「동작하는 때와 기다림」).
+     * {@link BrowserHumanCharge#known} 으로 읽은 쪽이 줄의 잠금 안에서 쓸 사람 차지다. 그 값은 앞서 본 마지막 판정이므로, 잠금을 기다리는 사이 사람이 가져갔든
+     * 돌려줬든 지금 마지막 판정이 앞선다. 옛 사람 차지로 방금 받은 차례를 맡아 둔 자리로 옮기지 않게 한다. 마지막 판정이 없으면 읽은 값이다.
+     */
+    static Optional<HumanCharge> current(Optional<HumanCharge> read, Optional<HumanCharge> last) {
+        return last.or(() -> read);
+    }
+
+
+    /**
+     * DB 를 직접 읽은 훑기가 줄의 잠금 안에서 쓸 사람 차지다. 잠금 밖에서 읽은 뒤 잠금을 기다리는 사이 가져오기가 사람 차지를 적었으면 그 마지막 판정이 앞선다.
+     * 사람 차지로만 바꾸므로 차례를 더 주는 쪽으로는 바뀌지 않는다(docs/features/admin/eval-screen-actions/design.md 의 「동작하는 때와 기다림」).
      */
     static Optional<HumanCharge> latest(Optional<HumanCharge> read, Optional<HumanCharge> last) {
         return last.filter(HumanCharge::human).or(() -> read);
