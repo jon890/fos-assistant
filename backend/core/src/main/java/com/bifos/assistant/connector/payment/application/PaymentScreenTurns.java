@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.port.PaymentCardTurns;
@@ -13,7 +12,6 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,18 +28,16 @@ public class PaymentScreenTurns implements PaymentCardTurns, BrowserScreenWatch 
     private final PaymentFlowCodec codec;
     private final PaymentFlows flows;
     private final PaymentContinuations continuations;
-    private final ApplicationEventPublisher events;
     private final BackgroundTasks tasks;
 
 
     public PaymentScreenTurns(BrowserScreens screens, ConnectorActionRepository actions, PaymentFlowCodec codec, PaymentFlows flows,
-        PaymentContinuations continuations, ApplicationEventPublisher events, BackgroundTasks tasks) {
+        PaymentContinuations continuations, BackgroundTasks tasks) {
         this.screens = screens;
         this.actions = actions;
         this.codec = codec;
         this.flows = flows;
         this.continuations = continuations;
-        this.events = events;
         this.tasks = tasks;
         screens.watch(this);
     }
@@ -73,7 +69,6 @@ public class PaymentScreenTurns implements PaymentCardTurns, BrowserScreenWatch 
             if (row == null || row.handoff() == null || row.handoff().closedAt() != null || !assistantTurn(row)) {
                 return;
             }
-            events.publishEvent(new BrowserOwnerChanged(userId));
             continuations.screenClosed(row.paymentRootId());
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 시간 제한이 결과 모름으로 닫는다

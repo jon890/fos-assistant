@@ -6,6 +6,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import java.util.Set;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -87,6 +96,15 @@ class ConnectorBrowserHumanCardsTest {
     AgentExecutionRepository executions;
 
     @Autowired
+    ConnectorActionRepository actions;
+
+    @Autowired
+    PaymentFlowCodec codec;
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -126,6 +144,28 @@ class ConnectorBrowserHumanCardsTest {
 
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
             Timestamp.from(NOW), bytes(card));
+        assertThat(cards.holding(owner.id(), STARTED, null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("만료를 확인해 비서가 주문 내역을 읽는 결제 카드는 사람 차지를 만들지 않지만, 다른 카드가 함께 열려 있으면 그 카드가 닫힐 때까지 사람 차지다")
+    void otherOpenCardKeepsHumanTurnWhileReadingOrders() {
+        UUID expired = card("PAYMENT", NOW.minusSeconds(30), null);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            ConnectorAction first = actions.findByPublicId(expired).orElseThrow();
+            first.joinPayment(null);
+            var sources = Set.of(PaymentOrderReport.Source.ORDERS);
+            codec.seal(first, PaymentFlow.orderSheet(new PaymentFlow.Scope(null, conversation.id()), NOW, null)
+                .lookingUp(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, NOW, false)), NOW);
+        });
+        assertThat(cards.holding(owner.id(), STARTED, null)).isEmpty();
+
+        UUID other = card("CAPTCHA", NOW.minusSeconds(10), null);
+        assertThat(cards.holding(owner.id(), STARTED, null)).isNotEmpty();
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(NOW), bytes(other));
         assertThat(cards.holding(owner.id(), STARTED, null)).isEmpty();
     }
 
