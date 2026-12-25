@@ -202,3 +202,54 @@ test("줄인 안내와 설명에도 외부 글의 지시와 결제 단추의 안
   assert.match(act, /handoff_reason 을 payment/);
   assert.match(act, /purchase_available 이 참이면/);
 });
+
+test("두 누르기 도구가 모두, 사 달라는 부탁이 없으면 구매를 시작하는 단추를 누르지 않고 구매를 맡은 일은 그 일의 지시를 따르라고 안내한다", () => {
+  for (const name of ["browser_page_click", "browser_page_act"]) {
+    const { description } = tool(name);
+    for (const sentence of [
+      /사 달라고 하지 않았으면 구매하기, 바로구매, 주문하기처럼 구매를 시작하는 단추와 링크를 누르지 않는다/,
+      /옵션이나 가격, 배송비를 보려는 목적이어도 누르지 않는다/,
+      /구매를 맡은 일에서는 그 일의 지시와 구매 도구의 설명을 따른다/,
+    ])
+      assert.match(description, sentence, name);
+  }
+});
+
+test("화면을 처음 읽은 안내가, 누르기 도구를 쓰지 않는 조회에도 펼치기만 하는 단추는 눌러서 읽고, 구매를 시작하는 단추를 눌러야만 보이는 값은 확인하지 못했다고 답하며, 따로 알아내거나 구매하기를 권하지 말라고 알린다", () => {
+  const notice = texts["notice.page"];
+  for (const sentence of [
+    /접힌 글, 탭, 더 보기처럼 펼치기만 하는 단추는 눌러서 읽는다/,
+    /구매하기처럼 구매를 시작하는 단추는 옵션 창만 열더라도 펼치기 단추가 아니다/,
+    /사 달라고 하지 않았으면 구매를 시작하는 단추를 눌러야만 보이는 값은 확인하지 못했다고 답하고, 어디까지 확인했는지와 그 화면의 주소를 알린다/,
+    /화면에 없는 값을 사이트의 내부 주소나 화면 코드를 따로 불러 알아내지 않는다/,
+    /사람이 여는 다른 공개 화면은 열어도 된다/,
+    /그 단추를 눌러 보라고 권하지 않는다/,
+  ])
+    assert.match(notice, sentence);
+});
+
+test("주소를 여는 도구가 화면에 없는 값을 알아내려고 사이트의 내부 주소를 열지 말라고 안내한다", () => {
+  assert.match(
+    tool("browser_page_open").description,
+    /화면에 없는 값을 알아내려고 사이트의 내부 주소나 화면 코드를 열지 않는다/,
+  );
+});
+
+test("화면 읽기 설명이 누를 수 있는 요소를 알릴 때, 사 달라는 부탁이 없으면 구매를 시작하는 단추는 빼라고 안내한다", () => {
+  assert.match(
+    tool("browser_page_read").description,
+    /browser_page_click 으로 누를 수 있다\. 사용자가 사 달라고 하지 않았으면 구매를 시작하는 단추와 링크는 free_click 이 참이어도 누르지 않는다/,
+  );
+});
+
+test("이미 있는 정보를 보는 링크와 단추를 그대로 누르라는 문장이 누르기 도구와 화면 안내에서 같다", () => {
+  for (const text of [
+    tool("browser_page_click").description,
+    tool("browser_page_act").description,
+    texts["notice.page"],
+  ])
+    assert.match(
+      text,
+      /주문 내역, 배송 조회, 후기처럼 이미 있는 정보를 보는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다/,
+    );
+});
