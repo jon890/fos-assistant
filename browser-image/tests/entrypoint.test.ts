@@ -17,11 +17,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import type { Readable } from "node:stream";
 import test, { type TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import {
+  CDP_FAILED,
+  CDP_POLL_MS,
+  CDP_TIMEOUT_MS,
   type Child,
   DISPLAY_FAILED,
   RENDERER_PROCESS_LIMIT,
@@ -36,6 +39,7 @@ import {
   closeChromium,
   holdProfile,
   KOREAN_LANGUAGES,
+  listening,
   preferKorean,
   main,
   readServiceKey,
@@ -326,6 +330,8 @@ interface RunOptions {
   stopAfterServices?: number;
   profile?: string;
   beforeChromium?: () => void;
+  /** Chromium 대역이 CDP 포트를 열기까지 확인하는 횟수다. 주지 않으면 바로 연다. */
+  cdpOpensAfter?: number;
   /** Chromium 대역이 닫기 요청에 답하는지다. */
   closeAnswered?: boolean;
 }
@@ -348,6 +354,8 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
   }[] = [];
   const sleeps: number[] = [];
   const closePorts: number[] = [];
+  const cdpPorts: number[] = [];
+  let slept = 0;
   let chromium: FakeChild | undefined;
   let stop = () => {};
   const host: Omit<EntrypointHost, "holdProfile"> = {
@@ -388,10 +396,13 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
       return child;
     },
     serviceHealthy: async () => options.healthy?.(services.length - 1) ?? true,
-    now: () => options.clock?.(services.length) ?? 0,
-    // 살아 있음 확인 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
+    listening: (cdpPort) =>
+      cdpPorts.push(cdpPort) > (options.cdpOpensAfter ?? 0),
+    now: () => options.clock?.(services.length) ?? slept,
+    // 살아 있음 확인과 CDP 포트 확인의 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
     sleep: (ms) => {
-      if (ms !== 2_000) sleeps.push(ms);
+      if (ms === CDP_POLL_MS) slept += ms;
+      else if (ms !== 2_000) sleeps.push(ms);
       return new Promise((resolve) => setImmediate(resolve));
     },
     onStopSignal: (handler) => {
@@ -409,6 +420,7 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
     sleeps,
     profile,
     closePorts,
+    cdpPorts,
     chromium,
   };
 }
@@ -481,6 +493,57 @@ test("Chromium 이 끝나면 그 종료 코드로 끝나고 서비스와 가상 
     stderr.join("\n"),
   );
 });
+
+test("Chromium 이 CDP 포트를 열지 못한 채 돌면 77 로 끝나고 Chromium 과 서비스, 가상 디스플레이를 끈다", async (t) => {
+  const { code, cdpPorts, stopped, stderr } = await runMain(t, {
+    chromiumExit: null,
+    cdpOpensAfter: Infinity,
+  });
+
+  assert.equal(code, CDP_FAILED);
+  assert.equal(cdpPorts[0], 40001);
+  assert.equal(cdpPorts.length, CDP_TIMEOUT_MS / CDP_POLL_MS + 1);
+  assert.ok(stderr.includes("browser cdp port did not open"));
+  assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb"]);
+});
+
+test("CDP 포트가 정한 시간 안에 늦게 열리면 끝내지 않는다", async (t) => {
+  const { code, cdpPorts } = await runMain(t, {
+    chromiumExit: null,
+    cdpOpensAfter: 10,
+    // 포트가 열린 뒤에 서비스가 한 번 죽고 다시 뜨면 종료 신호를 보낸다
+    healthy: () => false,
+    stopAfterServices: 2,
+  });
+
+  assert.equal(code, 0);
+  assert.ok(cdpPorts.length <= 11);
+});
+
+test(
+  "자기 자신에게 붙은 접속이 쥔 포트는 열리지 않은 것으로 보고, 연결을 받기 시작하면 열린 것으로 본다",
+  { skip: process.platform !== "linux" && "/proc/net/tcp 가 없다" },
+  async (t) => {
+    const server = createServer().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    assert.equal(listening(port), true);
+    server.close();
+    await once(server, "close");
+    assert.equal(listening(port), false);
+
+    const own = connect({
+      port,
+      host: "127.0.0.1",
+      localPort: port,
+      localAddress: "127.0.0.1",
+    });
+    t.after(() => own.destroy());
+    await once(own, "connect");
+    assert.equal(own.remotePort, own.localPort);
+    assert.equal(listening(port), false);
+  },
+);
 
 test("다른 컨테이너가 프로필을 쓰고 있으면 자식을 띄우지 않고 75 로 끝난다", async (t) => {
   const profile = tempDir(t);
