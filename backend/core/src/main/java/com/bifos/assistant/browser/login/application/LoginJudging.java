@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -1100,7 +1101,7 @@ public class LoginJudging {
         if (!LoginEntry.pressable(element, digest) && !(judgment.entrance() && sameSiteLink(element, digest))) {
             return "not_pressable";
         }
-        if (mentionsConsent(digest, element)) {
+        if (mentionsConsent(digest, element, judgment.entrance())) {
             return "consent_words";
         }
         return codeRequest(judgment) ? requestBlock(entry, tab.tab(), digest, element) : null;
@@ -1130,10 +1131,13 @@ public class LoginJudging {
     }
 
 
-    /** 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. */
-    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element) {
-        return ConsentWords.mentions(element.label())
-            || digest.texts().stream().anyMatch(text -> text.within() == element.n() && ConsentWords.mentions(text.text()));
+    /**
+     * 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. 로그인 입구({@code entrance})에서는 "광고 닫기" 처럼 가린
+     * 안내 창의 이름일 뿐인 낱말을 보지 않는다.
+     */
+    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element, boolean entrance) {
+        Predicate<String> mentions = entrance ? ConsentWords::mentionsBesidesNotice : ConsentWords::mentions;
+        return mentions.test(element.label()) || digest.texts().stream().anyMatch(text -> text.within() == element.n() && mentions.test(text.text()));
     }
 
 
