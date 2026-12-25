@@ -17,18 +17,16 @@ import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.StubHermesDashboardClient;
 import com.bifos.assistant.hermes.StubHermesDashboardClient.EnvWrite;
-import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.application.dto.AgentTokenView;
-import com.bifos.assistant.mcp.application.dto.IssuedToken;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.agent.application.ProfileKeyFactory;
+import com.bifos.assistant.agent.application.dto.IssuedProfileToken;
+import com.bifos.assistant.agent.application.port.ProfileTokens;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -49,13 +47,12 @@ class HermesProfileProvisionerTest {
     private static final String RAW_TOKEN = "issued-raw-token";
 
     private final StubHermesDashboardClient dashboard = new StubHermesDashboardClient();
-    private final AgentTokenService tokens = mock(AgentTokenService.class);
+    private final ProfileTokens tokens = mock(ProfileTokens.class);
 
 
     @BeforeEach
     void setUp() {
-        when(tokens.issue(anyString(), anyString())).thenReturn(new IssuedToken(
-            new AgentTokenView(1L, PROFILE, "label", Instant.EPOCH, null, null), RAW_TOKEN));
+        when(tokens.issueForProfile(anyString(), anyString())).thenReturn(new IssuedProfileToken(1L, RAW_TOKEN));
     }
 
 
@@ -110,14 +107,14 @@ class HermesProfileProvisionerTest {
     void issuesMcpTokenBeforeCreateAndSendsItWithCreate(@TempDir Path dir) {
         // 발급이 불린 시점에 profile 이 아직 만들어지지 않았는지를 그 자리에서 기록한다.
         List<String> createdWhenIssued = new ArrayList<>();
-        when(tokens.issue(anyString(), anyString())).thenAnswer(call -> {
+        when(tokens.issueForProfile(anyString(), anyString())).thenAnswer(call -> {
             createdWhenIssued.addAll(dashboard.createdProfiles());
-            return new IssuedToken(new AgentTokenView(1L, PROFILE, "label", Instant.EPOCH, null, null), RAW_TOKEN);
+            return new IssuedProfileToken(1L, RAW_TOKEN);
         });
 
         provisionerAt(dir).provision(PROFILE);
 
-        verify(tokens).issue(eq(PROFILE), anyString());
+        verify(tokens).issueForProfile(eq(PROFILE), anyString());
         assertThat(createdWhenIssued).as("토큰을 발급할 때 이미 만든 profile").isEmpty();
         assertThat(dashboard.env(PROFILE).get("MCP_FOS_ASSISTANT_API_KEY")).isEqualTo(RAW_TOKEN);
         assertThat(dashboard.envWrites())
@@ -324,10 +321,10 @@ class HermesProfileProvisionerTest {
     private Set<Long> trackTokens() {
         AtomicLong issued = new AtomicLong();
         Set<Long> live = new HashSet<>();
-        when(tokens.issue(anyString(), anyString())).thenAnswer(call -> {
+        when(tokens.issueForProfile(anyString(), anyString())).thenAnswer(call -> {
             long id = issued.incrementAndGet();
             live.add(id);
-            return new IssuedToken(new AgentTokenView(id, PROFILE, "label", Instant.EPOCH, null, null), RAW_TOKEN);
+            return new IssuedProfileToken(id, RAW_TOKEN);
         });
         doAnswer(call -> live.remove(call.<Long>getArgument(0))).when(tokens).revokeIssued(anyLong());
         doAnswer(call -> {

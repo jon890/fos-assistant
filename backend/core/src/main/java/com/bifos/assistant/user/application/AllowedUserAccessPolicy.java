@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 허용 목록에 켜져 있는 사용자인지 {@link SignInPolicy#enabled} 로 답한다.
  *
- * <p>다른 기능이 {@code people}을 직접 쓰지 않도록 {@code shared.auth}의 접근 판정 인터페이스를 구현한다(ADR-059). 구글 로그인 판정
+ * <p>다른 기능이 허용 목록을 직접 읽지 않도록 {@code shared.auth}의 접근 판정 인터페이스를 구현한다(ADR-059). 구글 로그인 판정
  * {@link SignInPolicy#admit} 과 달리 평가 전용 사용자를 사람처럼 판정한다(docs/features/admin/evaluation-user-access/design.md).
  */
 @Component

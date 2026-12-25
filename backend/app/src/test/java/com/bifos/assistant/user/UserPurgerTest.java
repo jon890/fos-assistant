@@ -9,12 +9,17 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.purge.application.ConversationPurger;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.notification.domain.Notification;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.user.application.UserPurger;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
@@ -68,6 +73,12 @@ class UserPurgerTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    NotificationRepository notifications;
+
+    @Autowired
+    UserBrowserRepository browsers;
 
     @Autowired
     HermesDashboardClient dashboard;
@@ -212,6 +223,36 @@ class UserPurgerTest {
 
 
     @Test
+    @DisplayName("브라우저가 켜지는 중이라 개인 데이터 단계가 실패하면 앞서 지운 알림도 되돌아오고, 이미 끝난 보관본 단계는 남는다")
+    void rollsBackPersonalDataWhenBrowserIsBusy() {
+        Member target = member("busy-browser", UserRole.MEMBER);
+        Long userId = target.user().id();
+        schedule(target, NOW.minus(Duration.ofDays(31)));
+        long root = vault(target, null);
+        // 알림이 제목을 암호화하며 진짜 key 를 만든다. 대역 key 를 먼저 넣으면 암호화하지 못한다.
+        notifications.saveAndFlush(Notification.of(userId, NotificationKind.TASK_SUCCEEDED, "알림", "본문", null));
+        dataKey(target);
+        UserBrowser browser = UserBrowser.create(userId, UUID.randomUUID().toString(), NOW);
+        browser.beginStart(NOW);
+        browser = browsers.saveAndFlush(browser);
+
+        assertThat(purger.purgeDue(NOW)).isZero();
+
+        assertThat(artifacts.findById(root)).as("앞 단계는 이미 커밋됐다").isEmpty();
+        assertThat(notificationRows(userId)).as("실패한 단계에서 지운 알림은 되돌아온다").isEqualTo(1);
+        assertThat(browsers.findByUserId(userId)).isPresent();
+        assertThat(keys(target)).isEqualTo(1);
+        assertThat(users.findById(userId)).isPresent();
+
+        browsers.delete(browser);
+        assertThat(purger.purgeDue(NOW.plusSeconds(61))).isEqualTo(1);
+
+        assertThat(notificationRows(userId)).isZero();
+        assertThat(users.findById(userId)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("대화 정리가 끝나기 전에는 key 와 사용자 줄을 지우지 않고 기다린다")
     void waitsForConversationPurgeBeforeDeletingKey() {
         Member target = member("talker", UserRole.MEMBER);
@@ -288,6 +329,11 @@ class UserPurgerTest {
         }
         jdbc.update("INSERT INTO user_data_key (user_id, kek_id, wrapped_key, created_at) VALUES (?, 'test', 'wrapped', CURRENT_TIMESTAMP)",
             owner.user().id());
+    }
+
+
+    private long notificationRows(Long userId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ?", Long.class, userId);
     }
 
 

@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.user.application.FirstAdminBootstrap;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.user.application.PersonRegistrar;
+import com.bifos.assistant.user.application.port.PersonProfiles;
 import com.bifos.assistant.user.application.dto.PersonSnapshot;
 import com.bifos.assistant.user.config.FirstAdminProperties;
 import com.bifos.assistant.user.domain.AllowedPerson;
@@ -48,6 +49,9 @@ class FirstAdminBootstrapTest {
 
     @Autowired
     AgentRepository agents;
+
+    @Autowired
+    PersonProfiles personProfiles;
 
     @Autowired
     PersonRegistrar registrar;
@@ -183,7 +187,7 @@ class FirstAdminBootstrapTest {
         FirstAdminBootstrap earlier = bootstrapWith(COMPLETE);
         List<Boolean> earlierResult = new ArrayList<>();
         // 뒤 인스턴스가 빈 목록을 읽고 넣기 직전에, 앞 인스턴스가 끝까지 넣는다.
-        PersonRegistrar racing = new PersonRegistrar(people, agents, profiles) {
+        PersonRegistrar racing = new PersonRegistrar(people, personProfiles) {
             @Override
             public PersonSnapshot register(String email, String displayName, String hermesProfile) {
                 earlierResult.add(earlier.bootstrap());
@@ -204,7 +208,7 @@ class FirstAdminBootstrapTest {
     @Test
     @DisplayName("유일 제약에 걸린 인스턴스는 넣지 않고 기동을 이어 간다")
     void instanceHittingUniqueConstraintSkips() {
-        PersonRegistrar collided = new PersonRegistrar(people, agents, profiles) {
+        PersonRegistrar collided = new PersonRegistrar(people, personProfiles) {
             @Override
             public PersonSnapshot register(String email, String displayName, String hermesProfile) {
                 people.saveAndFlush(AllowedPerson.of(email, displayName, hermesProfile));

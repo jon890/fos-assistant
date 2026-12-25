@@ -1,21 +1,15 @@
 package com.bifos.assistant.user.application;
 
-import com.bifos.assistant.worklog.application.WorkLogResults;
-import com.bifos.assistant.agent.application.AgentUserPurge;
-import com.bifos.assistant.browser.application.UserBrowserPurge;
-import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
-import com.bifos.assistant.chat.purge.application.UserConversationPurge;
-import com.bifos.assistant.crypto.application.DataKeyService;
-import com.bifos.assistant.followup.application.FollowUpUserPurge;
-import com.bifos.assistant.memory.maintenance.application.MemoryUserPurge;
-import com.bifos.assistant.notification.application.NotificationUserPurge;
 import com.bifos.assistant.user.application.dto.UserPurgeOutcome;
 import com.bifos.assistant.user.application.dto.UserPurgeStep;
+import com.bifos.assistant.user.application.port.UserPurgeAgents;
+import com.bifos.assistant.user.application.port.UserPurgeConversations;
+import com.bifos.assistant.user.application.port.UserPurgeKeys;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeVault;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.NoAdminToTakeOverException;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
-import com.bifos.assistant.proactive.check.application.ProactiveUserPurge;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -30,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 사용자 정리의 단계 하나를 한 트랜잭션으로 한다(ADR-20261101 / user-purge).
  *
  * <p>단계마다 {@code PersonAccessService} 와 같은 순서로 그 사람의 사용자 행들과 허용 목록 행을 잠근 뒤, 아직 꺼져 있고 예약한 지 30일이
- * 지났는지 다시 본다. 그 사이 다시 켜졌거나 예약이 취소됐으면 아무것도 하지 않는다. 위 패키지의 표는 {@link UserPurgeParticipant} 가
- * 맡고, 아래 패키지의 표는 그 패키지의 정리 빈을 부른다.
+ * 지났는지 다시 본다. 그 사이 다시 켜졌거나 예약이 취소됐으면 아무것도 하지 않는다. 다른 기능의 표는 {@code user} 가 둔
+ * port 의 구현이 지운다. 개인 데이터는 {@link UserPurgeParticipant} 의 구현 모두가 차례로 맡는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -39,17 +33,12 @@ public class UserPurgeWriter {
 
     private final AllowedPersonRepository people;
     private final AppUserRepository users;
-    private final AgentUserPurge agents;
-    private final ArtifactVaultService vault;
-    private final MemoryUserPurge memories;
-    private final FollowUpUserPurge followUps;
-    private final NotificationUserPurge notifications;
-    private final ProactiveUserPurge proactive;
-    private final UserBrowserPurge browsers;
+    private final UserPurgeAgents agents;
+    private final UserPurgeVault vault;
+    /** 개인 데이터를 가진 기능마다 하나다. 각 구현의 {@code @Order} 차례로 들어온다. */
     private final List<UserPurgeParticipant> participants;
-    private final UserConversationPurge conversations;
-    private final DataKeyService keys;
-    private final WorkLogResults workLogs;
+    private final UserPurgeConversations conversations;
+    private final UserPurgeKeys keys;
 
 
     /**
@@ -110,14 +99,7 @@ public class UserPurgeWriter {
 
 
     private void deletePersonalData(Long userId) {
-        memories.purgeUser(userId);
-        followUps.purgeUser(userId);
-        notifications.purgeUser(userId);
-        proactive.purgeUser(userId);
         participants.forEach(participant -> participant.purgeUser(userId));
-        browsers.purgeUser(userId);
-        // 작업 기록은 사용자를 지울 때까지 남는다(ADR-20261203 / work-log). 사용자 줄을 지우기 전 단계에서 한 번 더 불린다.
-        workLogs.purgeUser(userId);
     }
 
 

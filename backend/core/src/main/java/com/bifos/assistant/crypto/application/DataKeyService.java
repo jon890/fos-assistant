@@ -11,6 +11,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.crypto.domain.entity.UserDataKey;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.infra.UserDataKeyRepository;
+import com.bifos.assistant.user.application.port.UserPurgeKeys;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
@@ -37,7 +38,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Component
 @Slf4j
-public class DataKeyService implements TextCipher, BinaryCipher, OwnedTextCipher {
+public class DataKeyService implements TextCipher, BinaryCipher, OwnedTextCipher, UserPurgeKeys {
 
     private static final Duration UNAVAILABLE_TTL = Duration.ofMinutes(1);
 
@@ -167,6 +168,7 @@ public class DataKeyService implements TextCipher, BinaryCipher, OwnedTextCipher
      *
      * @return 지운 줄 수
      */
+    @Override
     public int deleteUserKey(Long userId) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("deleting a data key requires a transaction");

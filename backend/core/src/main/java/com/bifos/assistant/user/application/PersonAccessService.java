@@ -1,8 +1,8 @@
 package com.bifos.assistant.user.application;
 
-import com.bifos.assistant.chat.conversation.application.UserConversationActivity;
 import com.bifos.assistant.user.application.dto.PersonAccess;
 import com.bifos.assistant.user.application.dto.PersonSnapshot;
+import com.bifos.assistant.user.application.port.LastUserMessages;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
@@ -33,7 +33,7 @@ public class PersonAccessService {
 
     private final AllowedPersonRepository people;
     private final AppUserRepository users;
-    private final UserConversationActivity activity;
+    private final LastUserMessages activity;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 

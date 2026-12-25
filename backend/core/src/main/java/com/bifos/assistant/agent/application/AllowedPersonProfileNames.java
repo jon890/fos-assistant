@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 허용 목록이 쥔 profile 이름을 {@code agent} 에 알려 준다.
+ * {@code user} 의 허용 목록이 쥔 profile 이름을 읽는다.
  *
  * <p>트랜잭션을 따로 열지 않는다. 에이전트를 만드는 쪽의 트랜잭션 안에서 돈다.
  */

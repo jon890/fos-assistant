@@ -1,8 +1,7 @@
 package com.bifos.assistant.user.application;
 
-import com.bifos.assistant.agent.application.HermesProfileProvisioner;
-import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.user.application.dto.PersonSnapshot;
+import com.bifos.assistant.user.application.port.PersonProfiles;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
@@ -15,7 +14,7 @@ import org.springframework.stereotype.Service;
  * 사람 하나를 더하는 순서를 안다.
  *
  * <p>허용 목록에 넣고 Hermes profile 을 만드는 차례와, 중간에 실패했을 때 되돌리는 역순이 이 클래스
- * 하나에 있다. {@code hermes} 패키지는 부르는 방법만 알고 순서를 모른다.
+ * 하나에 있다. profile 하나를 만들고 되돌리는 순서는 {@link PersonProfiles} 의 구현이 안다.
  *
  * <p>여기까지가 관리자가 더할 때 일어나는 일이다. 그 사람의 {@code app_user} 와 에이전트는 그 사람이
  * 처음 로그인할 때 생긴다. 자기만 보는 에이전트는 주인이 있어야 하는데, 주인은 그 사람이 로그인하기
@@ -27,8 +26,7 @@ import org.springframework.stereotype.Service;
 public class PersonRegistrar {
 
     private final AllowedPersonRepository people;
-    private final AgentRepository agents;
-    private final HermesProfileProvisioner profiles;
+    private final PersonProfiles profiles;
 
 
     /**
@@ -63,7 +61,7 @@ public class PersonRegistrar {
      * profile 을 만들게 되고, 두 사람이 같은 profile 로 돌아 격리가 깨진다.
      */
     private void requireFreeProfileName(String hermesProfile) {
-        if (people.existsByHermesProfile(hermesProfile) || agents.existsByHermesProfile(hermesProfile)) {
+        if (people.existsByHermesProfile(hermesProfile) || profiles.usedByAgent(hermesProfile)) {
             throw new ApiException(ErrorCode.PERSON_PROFILE_TAKEN, "this Hermes profile name is already used");
         }
     }
@@ -72,7 +70,7 @@ public class PersonRegistrar {
     /**
      * profile 을 만들지 못했으면 허용 목록 행도 되돌린다.
      *
-     * <p>되돌리는 순서가 만드는 순서의 역순이다. Hermes 쪽은 {@link HermesProfileProvisioner} 가 이미
+     * <p>되돌리는 순서가 만드는 순서의 역순이다. Hermes 쪽은 {@link PersonProfiles} 의 구현이 이미
      * 거뒀고 여기서는 우리 표만 거둔다.
      *
      * <p>행을 지우지 못했으면 원래 오류를 그대로 올리고 지우기 실패는 로그로만 남긴다. 지우기 실패가

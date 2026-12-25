@@ -10,6 +10,7 @@ import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 차례에 다시 한다. 사용자 줄이 지워지며 칸도 사라지고, 데이터 key 도 정리가 지우므로 남은 백업의 암호문은 풀리지 않는다.
  */
 @Component
+@Order(70)
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 class ProviderCredentialUserPurge implements UserPurgeParticipant {

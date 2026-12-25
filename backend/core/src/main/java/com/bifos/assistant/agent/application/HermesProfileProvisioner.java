@@ -1,11 +1,11 @@
 package com.bifos.assistant.agent.application;
 
+import com.bifos.assistant.agent.application.dto.IssuedProfileToken;
 import com.bifos.assistant.agent.application.port.ProfileProvisioning;
+import com.bifos.assistant.agent.application.port.ProfileTokens;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
-import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.application.dto.IssuedToken;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +35,7 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     private final HermesDashboardClient dashboard;
     private final HermesProfileKeyStore keyStore;
     private final ProfileKeyFactory keys;
-    private final AgentTokenService tokens;
+    private final ProfileTokens tokens;
 
 
     /**
@@ -61,7 +61,7 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
         if (dashboard.profileExists(profileName)) {
             throw new ApiException(ErrorCode.HERMES_PROFILE_EXISTS, "this Hermes profile name is already taken");
         }
-        IssuedToken token = tokens.issue(profileName, "profile " + profileName);
+        IssuedProfileToken token = tokens.issueForProfile(profileName, "profile " + profileName);
         try {
             dashboard.createProfile(profileName, token.rawToken());
         } catch (HermesRequestRejected refusal) {
@@ -113,7 +113,7 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
      *
      * <p>profile 을 지우지 못했으면 기록을 남겨 다음 시도의 {@link #removeAbandoned} 가 거두게 한다.
      */
-    private RuntimeException rollback(String profileName, IssuedToken token, RuntimeException failure) {
+    private RuntimeException rollback(String profileName, IssuedProfileToken token, RuntimeException failure) {
         boolean tokensRevoked = revokeTokens(profileName);
         boolean keyRemoved = removeKey(profileName);
         boolean profileRemoved = removeProfile(profileName);
@@ -137,9 +137,9 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
      * 생긴 profile 도 지워진다. 지우기 응답까지 늦어 실패로 끝나면 원래 오류를 올리고, 남은 것은 다음 시도의 {@link #removeAbandoned} 가
      * 거둔다.
      */
-    private RuntimeException rollbackUnknownCreate(String profileName, IssuedToken token, RuntimeException failure) {
+    private RuntimeException rollbackUnknownCreate(String profileName, IssuedProfileToken token, RuntimeException failure) {
         try {
-            tokens.revokeUnconfirmed(token.token().id());
+            tokens.revokeUnconfirmed(token.tokenId());
             if (!removeUnconfirmed(profileName)) {
                 return failure;
             }
@@ -183,9 +183,9 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     }
 
 
-    private void recordAbandoned(String profileName, IssuedToken token) {
+    private void recordAbandoned(String profileName, IssuedProfileToken token) {
         try {
-            tokens.revokeUnconfirmed(token.token().id());
+            tokens.revokeUnconfirmed(token.tokenId());
         } catch (RuntimeException recordFailure) {
             log.error("지우지 못한 profile 을 기록하려 했으나 그것도 실패했다. 다음 시도가 거두지 못한다 profile={}",
                 profileName, recordFailure);
@@ -193,9 +193,9 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     }
 
 
-    private void revokeIssued(String profileName, IssuedToken token) {
+    private void revokeIssued(String profileName, IssuedProfileToken token) {
         try {
-            tokens.revokeIssued(token.token().id());
+            tokens.revokeIssued(token.tokenId());
         } catch (RuntimeException revokeFailure) {
             log.error("profile 을 만들지 못해 발급한 MCP 토큰을 폐기하려 했으나 그것도 실패했다. 쓰이지 않을 토큰이 남는다 profile={}",
                 profileName, revokeFailure);
