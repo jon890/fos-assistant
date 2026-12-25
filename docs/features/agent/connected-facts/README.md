@@ -34,6 +34,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Conn
 - `node scripts/dev/local-regress.ts --scenario connected-facts` 로 돌린다. 읽기 실패는 `--with-human --scenario connected-facts-read-failure` 로 돌린다.
 - 절이 없을 때는 로컬 관리자의 [공통 지침](../../admin/shared-instructions/README.md) 화면에서 이 절의 본문을 "이 절은 비어 있다." 로 바꿔 돌리고 기본값으로 되돌린다. main 에는 이 묶음이 없어 main 으로는 비교하지 못한다.
 - 평가 사용자에게는 연결한 서비스가 없어 묶음 문항은 개인 지식 문서를 읽게 한다. 연결을 읽어 구매 추천 이유에 쓰는 것, 읽은 값이 검색어와 맡기는 글로 나가지 않는 것은 묶음 밖에서 3번씩 따로 확인했다.
+- 위 표는 맡기는 글에 적는 범위를 고치기 전의 지침으로 쟀다. 고친 문장이 걸리는 칸은 묶음 밖에서 다시 확인했고 표의 문항은 다시 돌리지 않았다.
 
-연결이 끊긴 서비스를 스스로 읽으면 연결 카드가 뜬다. 맡긴 하위 작업에서는 맡은 에이전트가 필요 없다고 보고하면 카드를 닫고 멈추지 않는다(스펙 DECISION7).
+연결이 끊긴 서비스를 스스로 읽으면 연결 카드가 뜬다. 맡긴 하위 작업에서는 맡은 에이전트가 필요 없다고 보고하면 카드를 닫고 멈추지 않는다. 하위 작업이 다시 맡긴 에이전트도 같다(스펙 DECISION7).
 대화하는 비서가 직접 읽었으면 답은 그대로 끝나고 카드는 사용자가 닫을 때까지 남는다.
