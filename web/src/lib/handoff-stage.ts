@@ -101,11 +101,12 @@ export const PAYMENT_REOPENED_NOTE = "결제 화면이 만료돼 새로 띄웠�
 
 /**
  * 만료된 결제 화면 대신 새로 띄운 넘기기면 참이다. `note` 를 확인 안내나 앞서 닫은 결제의 글이 쓰면 `reopened` 로 안다.
- * 다른 넘기기의 `note` 는 한 줄에 쓰지 않는다.
+ * 비서의 화면 조작이 결제 단추 앞에서 멈춰 넘긴 주문서(`HUMAN_STEP`)는 서버가 준 `reopened` 로만 안다. 다른 넘기기의 `note` 는 한 줄에 쓰지 않는다.
  */
 export function paymentReopened(
   handoff: Pick<Handoff, "need" | "note" | "reopened">,
 ) {
+  if (handoff.need === "HUMAN_STEP") return handoff.reopened === true;
   if (handoff.need !== "PAYMENT" && handoff.need !== "PAYMENT_AUTH")
     return false;
   return (

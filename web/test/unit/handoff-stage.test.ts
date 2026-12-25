@@ -212,6 +212,12 @@ test("결제 화면을 새로 띄운 넘기기는 그 까닭이 정해 둔 글�
     true,
   );
   assert.equal(paymentReopened({ need: "PAYMENT", note: closed }), false);
+  // 비서의 화면 조작이 멈춰 넘긴 주문서도 다시 열면 알린다. 이 넘기기의 글로는 알지 않는다.
+  assert.equal(
+    paymentReopened({ need: "HUMAN_STEP", note: closed, reopened: true }),
+    true,
+  );
+  assert.equal(paymentReopened({ need: "HUMAN_STEP", note: reopened }), false);
   assert.equal(paymentReopened({ need: "CAPTCHA", reopened: true }), false);
   const line = (changed: boolean) =>
     stageLine({
