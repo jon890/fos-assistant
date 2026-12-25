@@ -292,7 +292,9 @@ class LoginPagesTest {
 
         assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.PAGE_ERROR);
         verifyNoInteractions(driver);
+        assertThat(judge.runs.getLast().instructions()).contains("`pageError`");
         assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(judge.runs.getLast().instructions()).doesNotContain("`pageError`");
     }
 
 

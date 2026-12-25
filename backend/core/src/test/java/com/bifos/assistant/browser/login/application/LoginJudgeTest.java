@@ -89,13 +89,15 @@ class LoginJudgeTest {
 
 
     @Test
-    @DisplayName("오류 페이지인지는 비서가 로그인을 요청한 첫 물음에만 묻고, 로그인한 근거나 접근 제한 안내가 보이면 오류 페이지로 답하지 말라고 알린다")
-    void asksPageErrorOnlyOnRequestedFirstQuestion() {
+    @DisplayName("오류 페이지인지는 비서의 로그인 알림에서만 묻고 저장한 로그인으로 다시 로그인하는 물음에는 넣지 않으며, 로그인한 근거나 접근 제한 안내가 보이면 오류 페이지로 답하지 말라고 알린다")
+    void asksPageErrorOnlyWhenAssistantReportsLogin() {
         LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of())
             .withLoginRequested();
 
-        assertThat(LoginJudge.instructions(first(null).withLoginRequested()))
+        assertThat(LoginJudge.instructions(first(null).withLoginRequested().withPageErrorAsked()))
             .contains("답에 `pageError` 칸도 쓴다", "위 `loginRequested` 지침이 먼저다", "글이 함께 있어도 사람이 풀어야 하는 화면이다").doesNotContain("{{");
+        assertThat(LoginJudge.instructions(first(null).withLoginRequested().withSavedSiteLogin(true))).as("다시 로그인")
+            .contains("`savedSiteLogin` 지침을 먼저 따른다").doesNotContain("`pageError`", "{{");
         assertThat(LoginJudge.instructions(submitted)).contains("`loginRequested` 가 true").doesNotContain("`pageError`", "{{");
         assertThat(LoginJudge.instructions(first(null))).doesNotContain("`pageError`");
     }

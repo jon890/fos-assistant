@@ -210,7 +210,7 @@ public class LoginPages {
                 verdict = ScreenVerdict.LIMIT;
             } else {
                 LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
-                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
+                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested().withPageErrorAsked() : ask, digest);
                 if (judgment.isPresent()) {
                     LoginJudgment read = judgment.get();
                     // 로그인했다는 답이면 오류 페이지로 읽지 않는다
