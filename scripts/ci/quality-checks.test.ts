@@ -192,6 +192,52 @@ test("하나가 실패해도 나머지 결과가 모두 나오고, 검사마다 
   );
 });
 
+test("앞 검사를 적은 검사는 앞 검사가 실패해도 그 뒤에 돌고, 포맷 회귀 테스트는 품질 검사와 데몬을 함께 쓰려고 그렇게 돈다", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "quality-checks-test-"));
+  const mark = join(dir, "first-done");
+  try {
+    const { outcomes } = await run([
+      {
+        name: "앞",
+        commands: [
+          script(
+            `setTimeout(() => {
+               require("node:fs").writeFileSync(process.env.MARK, "");
+               process.exit(1);
+             }, 100);`,
+            { MARK: mark },
+          ),
+        ],
+      },
+      {
+        name: "뒤",
+        after: "앞",
+        commands: [
+          script(
+            `process.exit(require("node:fs").existsSync(process.env.MARK) ? 0 : 1);`,
+            { MARK: mark },
+          ),
+        ],
+      },
+    ]);
+    assert.deepEqual(
+      outcomes.map(({ status }) => status),
+      [1, 0],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  await assert.rejects(
+    run([{ name: "뒤", after: "없는 검사", commands: [] }]),
+    /목록 앞쪽에 없다/,
+  );
+  const checks = checksFor({ RUN_QUALITY: "true", RUN_WEB: "true" });
+  assert.deepEqual(
+    checks.filter(({ after }) => after).map(({ name, after }) => [name, after]),
+    [["포맷 회귀 테스트", "품질 검사"]],
+  );
+});
+
 test("한 검사에 준 환경값은 다른 검사에 넘어가지 않는다", async () => {
   const show = "console.log('값=' + process.env.QUALITY_CHECKS_ONLY)";
   const { text } = await run([

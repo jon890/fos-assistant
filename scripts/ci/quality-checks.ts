@@ -28,7 +28,12 @@ type Command = {
   env?: Record<string, string>;
 };
 // commands 는 앞이 성공해야 뒤를 돌린다. 서로 기대지 않는 것은 검사를 나눈다.
-export type Check = { name: string; commands: Command[] };
+export type Check = {
+  name: string;
+  commands: Command[];
+  // 이 이름의 검사가 끝난 뒤 시작한다. 앞 검사가 실패해도 돈다. 목록에서 앞에 있어야 한다.
+  after?: string;
+};
 
 /** ci.yml 이 넘기는 값이다. 판정 값이 "true" 가 아니면 그 검사를 돌리지 않는다. */
 export type Input = {
@@ -186,7 +191,9 @@ function qualityChecks(input: Input): Check[] {
             {
               // 포맷 위반을 넣어 Gradle 을 일부러 실패시키는 테스트다. setup-gradle 은 실패한 빌드가 하나라도 있으면 저장 전 청소를 건너뛰어,
               // 쓰지 않는 빌드 결과까지 push 마다 다시 저장했다(2026-12-24, 826MB). 이 테스트의 결과만 집계에서 뺀다.
+              // 품질 검사와 겹치면 Gradle 데몬을 하나 더 띄워 10여 초이던 것이 84초가 된다. 뒤에 돌려 같은 데몬을 쓴다.
               name: "포맷 회귀 테스트",
+              after: "품질 검사",
               commands: [
                 {
                   ...node("test/spotless-jdt.test.ts"),
@@ -273,7 +280,7 @@ const read = (log: string) => {
   return text === "" || text.endsWith("\n") ? text : `${text}\n`;
 };
 
-/** 검사를 모두 동시에 돌리고, 준 순서대로 결과를 낸다. */
+/** 앞 검사를 적은 것 말고는 모두 동시에 돌리고, 준 순서대로 결과를 낸다. */
 export async function runChecks(
   checks: Check[],
   write: (text: string) => void = (text) => process.stdout.write(text),
@@ -281,11 +288,17 @@ export async function runChecks(
   const dir = mkdtempSync(join(tmpdir(), "quality-checks-"));
   const failures: string[] = [];
   write(`동시에 돌리는 검사: ${checks.map(({ name }) => name).join(", ")}\n`);
-  const outcomes = await Promise.all(
-    checks.map(async ({ name, commands }, index) => {
+  const started = new Map<string, Promise<Outcome>>();
+  for (const [index, check] of checks.entries()) {
+    const { name, commands, after } = check;
+    const previous = after === undefined ? undefined : started.get(after);
+    if (after !== undefined && !previous)
+      throw new Error(`${name} 의 앞 검사 ${after} 가 목록 앞쪽에 없다`);
+    const start = async (): Promise<Outcome> => {
+      await previous;
       const log = join(dir, `${index}.log`);
       const fd = openSync(log, "a");
-      const started = Date.now();
+      const startedAt = Date.now();
       running.set(name, { log });
       let status = 0;
       for (const command of commands) {
@@ -295,7 +308,7 @@ export async function runChecks(
       }
       closeSync(fd);
       running.delete(name);
-      const seconds = Math.round((Date.now() - started) / 1000);
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
       if (status === 0)
         write(
           `::group::통과 ${name} (${seconds}초)\n${read(log)}::endgroup::\n`,
@@ -307,8 +320,10 @@ export async function runChecks(
         );
       }
       return { name, status, seconds };
-    }),
-  );
+    };
+    started.set(name, start());
+  }
+  const outcomes = await Promise.all(started.values());
   for (const failure of failures) write(failure);
   write("\n");
   for (const { name, status, seconds } of outcomes)
