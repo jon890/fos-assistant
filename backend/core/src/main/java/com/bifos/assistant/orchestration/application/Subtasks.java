@@ -445,6 +445,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 DelegatedSubtask subtask = subtasks.findById(subtaskId).orElseThrow();
                 onEnded.accept(subtask);
                 settleWorkLocked(subtask.workId(), now);
+                // 고르기 카드로 이어 가려던 줄에는 답하지 않은 질문이 남아 있을 수 있다
+                asks.resolveClosed(userId, subtaskId);
             }
             return null;
         });

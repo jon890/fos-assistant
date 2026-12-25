@@ -176,9 +176,28 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    /** 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). */
+    /**
+     * 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). 사람이 고르기 카드에서 골라
+     * 지나온 질문은 열려 있어도 줄을 막지 않으므로 세지 않는다.
+     */
     public boolean asking(Collection<DelegatedSubtask> rows) {
-        return rows.stream().anyMatch(row -> !row.status().terminal() && !openIn(row).isEmpty());
+        return rows.stream().filter(row -> !row.status().terminal()).anyMatch(row -> {
+            List<DelegatedAskRow> open = openIn(row);
+            if (open.isEmpty()) {
+                return false;
+            }
+            Instant since = attemptStart(row);
+            return open.stream().anyMatch(ask -> !passed(row, ask, since));
+        });
+    }
+
+
+    /** 도는 시도나 멈춘 시도의 실행이 시작한 시각이다. 다음 실행을 시작하려는 줄이면 지금이다. 그 앞에 올린 질문은 모두 지나온 것인지 본다. */
+    private Instant attemptStart(DelegatedSubtask row) {
+        AgentExecution current = row.currentExecutionId() == null ? null : executions.findById(row.currentExecutionId()).orElse(null);
+        boolean attached = current != null && (row.status() == SubtaskStatus.PAUSED
+            || row.status() == SubtaskStatus.RUNNING && !current.startedAt().isBefore(row.updatedAt()));
+        return attached ? current.startedAt() : clock.instant();
     }
 
 
