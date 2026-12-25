@@ -81,7 +81,9 @@ public class WorkViews {
         if (row.isEmpty() || !row.get().userId().equals(userId) || row.get().status() != SubtaskStatus.RUNNING) {
             return ReportOutcome.notSubtask();
         }
-        if (!executionId.equals(row.get().currentExecutionId())) {
+        // 답을 받아 이어 가는 손자는 줄의 지금 실행으로 적히므로 번호만 보면 하위 작업의 앞 보고를 덮는다
+        if (!executionId.equals(row.get().currentExecutionId())
+            || !executions.findById(executionId).map(execution -> ownRun(execution, row.get())).orElse(false)) {
             // 맡긴 하위 작업은 이 실행보다 먼저 끝날 수 있어 대신 보고하지 못한다. 카드를 띄운 실행이 스스로 닫게 한다
             return connectionNotNeeded && waits.dropUnneededConnectionsOf(userId, subtaskId, executionId)
                 ? ReportOutcome.connectionClosed() : ReportOutcome.notSubtask();
@@ -99,6 +101,14 @@ public class WorkViews {
             waits.dropUnneededConnections(userId, subtaskId);
         }
         return ReportOutcome.saved();
+    }
+
+
+    /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
+    boolean ownRun(AgentExecution execution, DelegatedSubtask subtask) {
+        return execution.parentExecutionId() == null
+            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
+            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 

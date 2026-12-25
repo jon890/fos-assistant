@@ -17,7 +17,9 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,10 +33,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -399,6 +403,49 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     private AgentExecution parentRun(Long workId) {
         eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
         return executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("답을 받아 이어 가는 손자가 연결이 필요 없다고 보고하면 자기 카드만 닫고, 하위 작업이 남긴 앞 보고를 덮지 않는다")
+    void resumedGrandchildReportDoesNotReplaceParentReport() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모8]")));
+        AgentExecution parentRun = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parentRun, "[손자8]");
+        assertThat(works.recordReport(dad.id(), parentRun.id(), report("하위 작업의 보고")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        String before = row(workId, 0).reportText();
+        release("[부모8]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "손자의 질문으로 멈춘다");
+
+        String session = asked.hermesSessionId();
+        List<ReportOutcome.Kind> kinds = new CopyOnWriteArrayList<>();
+        AtomicReference<UUID> card = new AtomicReference<>();
+        AtomicReference<String> during = new AtomicReference<>();
+        stub().willAnswer(command -> {
+            if (session.equals(command.sessionId())) {
+                AgentExecution resumed = executions.findAll().stream()
+                    .filter(e -> session.equals(e.hermesSessionId()) && e.status() == ExecutionStatus.RUNNING)
+                    .findFirst().orElseThrow();
+                kinds.add(works.recordReport(dad.id(), resumed.id(), report("이어 간 손자의 보고")).kind());
+                card.set(insertAction(resumed.id(), origin.conversationId(), null, "CONNECTION", null, null));
+                kinds.add(works.recordReport(dad.id(), resumed.id(), report("이어 간 손자의 보고"), true).kind());
+                during.set(row(workId, 0).reportText());
+            }
+            return result(command.sessionId(), "completed", "이어 간 답");
+        });
+        answer(origin, workId, asked.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 가 끝난다");
+        assertThat(kinds).containsExactly(ReportOutcome.Kind.NOT_SUBTASK, ReportOutcome.Kind.CONNECTION_CLOSED);
+        assertThat(during.get()).as("하위 작업의 앞 보고가 그대로다").isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card.get())))
+            .isEqualTo("NOT_NEEDED");
+    }
+
+
+    private static SubtaskReport report(String summary) {
+        return new SubtaskReport(null, null, summary, List.of(), null, null, null, null);
     }
 
 
