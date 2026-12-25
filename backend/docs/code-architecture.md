@@ -477,10 +477,11 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 
 | 언제 | 어떻게 |
 | --- | --- |
-| 수를 줄였다 | 저장소 root 에서 `node scripts/checks/check-untyped-code.ts fix` 로 기준을 낮추고 같은 커밋에 넣는다. `node scripts/checks/quality.ts fix` 도 같은 일을 한다 |
-| 파일을 다른 패키지나 모듈로 옮겼다 | 같은 명령이 기준의 경로를 옮긴다. 파일 이름도 바꿨으면 기준의 경로를 직접 고친다 |
+| 수를 줄였다 | 기준을 고치지 않는다. 검사는 알리기만 하고 통과한다 |
+| 타입 정리가 모두 끝났다 | 저장소 root 에서 `node scripts/checks/check-untyped-code.ts fix` 로 기준을 한 번에 낮춘다 |
+| 파일을 이름 그대로 다른 패키지나 Gradle 모듈로 옮겼다 | 기준을 고치지 않는다. 앞 경로의 수와 예외를 이어받는다. 파일 이름도 바꿨으면 기준의 경로를 직접 고친다 |
 | 수가 늘었다 | 실패 메시지대로 record 나 enum 으로 바꾼다. 명령은 수를 올리지 않는다 |
-| 외부 JSON 을 우리 타입으로 바꾸는 경계 파일이다 | `exceptions` 에 경로와 까닭을 직접 적고 `fix` 로 `counts` 의 줄을 뺀다 |
+| 외부 JSON 을 우리 타입으로 바꾸는 경계 파일이다 | `exceptions` 에 경로와 까닭을 직접 적는다. `counts` 의 줄은 뒤에 `fix` 가 뺀다 |
 
 ### 파일 길이
 

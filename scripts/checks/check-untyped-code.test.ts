@@ -149,7 +149,7 @@ test("새 파일의 상한은 0 이다", (t) => {
   assert.match(output, /돌려주는 메서드: 0 -> 1.*record/);
 });
 
-test("줄었는데 기준이 그대로면 실패하고 fix 가 숫자를 낮춘다", (t) => {
+test("줄어든 것은 알리기만 하고 fix 가 숫자를 낮춘다", (t) => {
   const gone = `${JAVA}/Gone.java`;
   const repo = repository(
     t,
@@ -157,11 +157,12 @@ test("줄었는데 기준이 그대로면 실패하고 fix 가 숫자를 낮춘�
     { counts: { [OLD]: { literalEquals: 3 }, [gone]: { wildcardMap: 1 } } },
   );
   const { status, output } = repo.check();
-  assert.equal(status, 1);
-  assert.match(output, /check-untyped-code\.ts fix/);
+  assert.equal(status, 0, output);
+  assert.match(output, /^알림: 기준보다 줄어든 파일이 2개다/m);
+  assert.equal(repo.baseline().counts[OLD].literalEquals, 3);
   assert.equal(repo.fix().status, 0);
   assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 1 } });
-  assert.equal(repo.check().status, 0);
+  assert.doesNotMatch(repo.check().output, /알림/);
 });
 
 test("fix 는 늘어난 수와 새 파일을 기준에 넣지 않고 실패한다", (t) => {
@@ -174,24 +175,50 @@ test("fix 는 늘어난 수와 새 파일을 기준에 넣지 않고 실패한�
   assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 1 } });
 });
 
-test("파일을 다른 패키지로 옮기면 fix 가 기준의 경로만 옮긴다", (t) => {
-  const moved = `${JAVA}/task/Old.java`;
+for (const [where, moved] of [
+  ["패키지", `${JAVA}/task/Old.java`],
+  ["Gradle 모듈", OLD.replace("backend/core/", "backend/task/")],
+])
+  test(`이름 그대로 다른 ${where}로 옮긴 파일은 앞 경로의 수를 이어받는다`, (t) => {
+    const repo = repository(
+      t,
+      { [OLD]: EQUALS(2) },
+      { counts: { [OLD]: { literalEquals: 2 } } },
+    );
+    mkdirSync(join(repo.root, dirname(moved)), { recursive: true });
+    renameSync(join(repo.root, OLD), join(repo.root, moved));
+    const passed = repo.check();
+    assert.equal(passed.status, 0, passed.output);
+    assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 2 } });
+    repo.write(moved, EQUALS(3));
+    const grown = repo.check();
+    assert.equal(grown.status, 1, "옮기며 늘린 것은 실패한다");
+    assert.match(grown.output, /2 -> 3/);
+    assert.equal(repo.fix().status, 1);
+    assert.deepEqual(repo.baseline().counts, { [moved]: { literalEquals: 2 } });
+  });
+
+test("옛 파일이 남아 있으면 같은 이름의 새 파일은 수를 이어받지 않는다", (t) => {
+  const copy = `${JAVA}/task/Old.java`;
   const repo = repository(
     t,
-    { [OLD]: EQUALS(2) },
+    { [OLD]: "class A {}", [copy]: EQUALS(1) },
     { counts: { [OLD]: { literalEquals: 2 } } },
   );
-  mkdirSync(join(repo.root, dirname(moved)));
-  renameSync(join(repo.root, OLD), join(repo.root, moved));
-  repo.write(moved, EQUALS(3));
+  assert.match(repo.check().output, /0 -> 1/);
   assert.equal(repo.check().status, 1);
-  assert.equal(repo.fix().status, 1, "옮기며 늘린 것은 그대로 실패한다");
-  assert.deepEqual(repo.baseline().counts, { [moved]: { literalEquals: 2 } });
-  repo.write(moved, EQUALS(2));
+});
+
+test("옮긴 경계 파일은 예외도 이어받는다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD.replace("backend/core/", "backend/task/")]: EQUALS(4) },
+    { exceptions: { [OLD]: "외부 응답 JSON 을 우리 타입으로 바꾼다" } },
+  );
   assert.equal(repo.check().status, 0);
 });
 
-test("예외는 까닭이 있어야 하고 셀 것이 없어지면 남길 수 없다", (t) => {
+test("예외는 까닭이 있어야 하고 셀 것이 없어지면 fix 가 뺀다", (t) => {
   const repo = repository(
     t,
     { [OLD]: EQUALS(4) },
@@ -202,9 +229,10 @@ test("예외는 까닭이 있어야 하고 셀 것이 없어지면 남길 수 �
     BASELINE,
     JSON.stringify({ exceptions: { [OLD]: " " }, counts: {} }),
   );
-  assert.match(repo.check().output, /까닭이 비어 있다/);
+  const empty = repo.check();
+  assert.equal(empty.status, 1);
+  assert.match(empty.output, /까닭이 비어 있다/);
   repo.write(OLD, "class A {}");
-  assert.equal(repo.check().status, 1);
   assert.equal(repo.fix().status, 0);
   assert.deepEqual(repo.baseline().exceptions, {});
 });

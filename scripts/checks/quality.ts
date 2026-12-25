@@ -5,6 +5,7 @@
 //   node scripts/checks/quality.ts check  파일을 바꾸지 않고 검사한다. backend 와 web 을 모두 돌린 뒤 하나라도 실패하면 1 로 끝난다.
 //   node scripts/checks/quality.ts fix    사람이 판단하지 않아도 되는 것만 고친 뒤 check 를 돌린다. 새 위반을 기준 파일에 더하지 않는다.
 //   ArchUnit 구조 규칙은 backend 의 test 가 돌리므로 check 에 들지 않는다. fix 만 archTest 로 기준을 줄인다.
+//   타입 없는 코드의 기준은 fix 도 낮추지 않는다. 정리가 끝난 뒤 check-untyped-code.ts fix 로 한 번에 낮춘다.
 //
 // 규칙은 backend 는 ArchitectureRules.java 와 backend/config/checkstyle/, check-untyped-code.ts 가, JavaScript 와 TypeScript 는 저장소 root 의 oxlint.config.ts 가 갖는다.
 // 기준 파일을 다루는 방법은 backend/docs/code-architecture.md 와 docs/code-rules/rule-45.md 에 있다.
@@ -75,15 +76,15 @@ function describe(name: string, code: number): void {
 const SKIPPED = -1;
 
 /** 백엔드의 타입 없는 Map 과 글자 비교를 기준 파일과 견준다. Gradle 없이 1초 안팎에 끝나 --skip-backend 여도 돈다. */
-function untypedCode(mode: "check" | "fix"): number {
+function untypedCode(): number {
   return run("node", [
     join(ROOT, "scripts/checks/check-untyped-code.ts"),
-    mode,
+    "check",
   ]);
 }
 
 function runCheck(skipBackend = false): number {
-  const untyped = untypedCode("check");
+  const untyped = untypedCode();
   // --continue: 앞 검사가 실패해도 나머지를 돌려 한 번에 모든 위반을 본다.
   const backend = skipBackend
     ? SKIPPED
@@ -137,15 +138,12 @@ function runFix(): number {
     "--prune-suppressions",
   ]);
   const format = run("pnpm", ["format:write"], WEB);
-  // 줄어든 만큼 기준을 낮추기만 한다. 늘어난 것은 그대로 실패한다.
-  const untyped = untypedCode("fix");
 
   console.log("");
   describe("OpenRewrite (rewriteChanged)", rewrite);
   describe("Spotless 와 ArchUnit 기준 줄이기", spotless);
   describe("oxlint --fix --prune-suppressions", lintFix);
   describe("oxfmt (format:write)", format);
-  describe("타입 없는 코드 기준 줄이기", untyped);
   console.log("");
   console.log("남은 위반을 확인하려고 check 를 돌린다.");
   const status = runCheck();

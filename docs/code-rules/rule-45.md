@@ -21,6 +21,7 @@
 
 백엔드 main 코드만 본다. 세는 것은 `Map<String, Object>` 와 그것을 돌려주는 메서드, `Map<?, ?>`, `"글자".equals(...)`, `"status"` 칸에 직접 넣은 글자다.
 외부 JSON 을 우리 타입으로 바꾸는 경계 파일은 기준 파일의 `exceptions` 에 까닭과 함께 적는다. 예외 파일은 수를 견주지 않는다.
+이 기준은 위 「기준 파일」 과 달리 고친 커밋마다 줄이지 않는다. 줄어든 것은 알리기만 하고, 정리가 끝난 뒤 `check-untyped-code.ts fix` 로 한 번에 낮춘다.
 갱신 방법은 [code-architecture.md](../../backend/docs/code-architecture.md)의 「타입 없는 코드의 기준 파일」 이 갖는다.
 
 ### 클래스의 단순 이름
