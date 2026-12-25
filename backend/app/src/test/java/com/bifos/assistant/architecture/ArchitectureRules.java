@@ -110,7 +110,7 @@ public final class ArchitectureRules {
         .should(new TopLevelPackageOrder())
         .as("최상위 패키지는 층 순서의 아래쪽만 쓴다");
 
-    /** rule-4: 까닭과 예외는 docs/code-rules/rule-4.md를 본다. */
+    /** rule-3: 까닭과 예외는 docs/code-rules/rule-3.md를 본다. */
     public static final ArchRule SHARED_DOES_NOT_DEPEND_ON_DOMAINS = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant.shared..")
@@ -122,7 +122,7 @@ public final class ArchitectureRules {
     /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule LAYER_DIRECTION = PackageLayoutRules.layerDirection(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-6: 까닭과 예외는 docs/code-rules/rule-6.md를 본다. */
+    /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule DOMAIN_DOES_NOT_DEPEND_ON_WEB = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant..domain..")
@@ -148,7 +148,7 @@ public final class ArchitectureRules {
                 .and(simpleName("AgentRuntime").or(simpleName("AgentRuntimes")))))
         .as("mcp 는 Hermes 를 부르는 타입에 의존하지 않는다");
 
-    /** rule-89: 까닭과 예외는 docs/code-rules/rule-89.md를 본다. */
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ONLY_HERMES_USES_HERMES_RUN_TYPES = noClasses()
         .that()
         .resideOutsideOfPackage("com.bifos.assistant.hermes..")
@@ -163,7 +163,7 @@ public final class ArchitectureRules {
                 .or(simpleName("HermesRunEvent"))))
         .as("hermes 밖은 Hermes 의 실행 port 와 실행 타입에 의존하지 않는다");
 
-    /** rule-90: 까닭과 예외는 docs/code-rules/rule-90.md를 본다. */
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ONLY_ACP_USES_ACP = noClasses()
         .that()
         .resideOutsideOfPackage("com.bifos.assistant.acp..")
@@ -172,7 +172,7 @@ public final class ArchitectureRules {
         .resideInAPackage("com.bifos.assistant.acp..")
         .as("acp 밖은 ACP 구현에 의존하지 않는다");
 
-    /** rule-12: 까닭과 예외는 docs/code-rules/rule-12.md를 본다. */
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant.orchestration..")
@@ -244,7 +244,7 @@ public final class ArchitectureRules {
     /** 메서드에 붙으면 컨텍스트를 나누거나 닫는 주석의 전체 이름이다. */
     private static final List<String> CONTEXT_SPLITTING_METHOD_ANNOTATIONS = List.of(DynamicPropertySource.class.getName(), DirtiesContext.class.getName());
 
-    /** rule-17: 까닭과 예외는 docs/code-rules/rule-17.md를 본다. */
+    /** rule-16: 까닭과 예외는 docs/code-rules/rule-16.md를 본다. */
     public static final ArchRule TESTS_DO_NOT_SPLIT_CONTEXT = classes()
         .that(resideOutsideOfPackage("com.bifos.assistant.testsupport.."))
         .and(notMysqlTest())
@@ -252,7 +252,7 @@ public final class ArchitectureRules {
         .allowEmptyShould(true)
         .as("검사 클래스는 Spring 컨텍스트를 나누는 선언을 두지 않는다");
 
-    /** rule-18: 까닭과 예외는 docs/code-rules/rule-18.md를 본다. */
+    /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule TRANSACTIONAL_ONLY_IN_APPLICATION = CompositeArchRule.of(noClasses()
         .that()
         .resideOutsideOfPackage("..application..")
@@ -277,10 +277,10 @@ public final class ArchitectureRules {
             .beAnnotatedWith(JAKARTA_TRANSACTIONAL))
         .as("Transactional 은 application 안에서만 쓴다");
 
-    /** rule-19: 까닭과 예외는 docs/code-rules/rule-19.md를 본다. */
+    /** rule-1: 까닭과 예외는 docs/code-rules/rule-1.md를 본다. */
     public static final ArchRule NO_DIRECT_INSTANT_NOW = noClasses().should().callMethod(Instant.class, "now").as("Instant.now() 를 직접 부르지 않는다");
 
-    /** rule-20: 까닭과 예외는 docs/code-rules/rule-20.md를 본다. */
+    /** rule-14: 까닭과 예외는 docs/code-rules/rule-14.md를 본다. */
     public static final ArchRule MESSAGE_DIGEST_ONLY_IN_SHA256 = noClasses()
         .that()
         .doNotHaveFullyQualifiedName("com.bifos.assistant.shared.util.Sha256")
@@ -311,7 +311,7 @@ public final class ArchitectureRules {
             .callMethod(Thread.class, "startVirtualThread", Runnable.class))
         .as("가상 스레드는 BackgroundTasks 와 SSE 연결만 직접 띄운다");
 
-    /** rule-22: 까닭과 예외는 docs/code-rules/rule-22.md를 본다. */
+    /** rule-21: 까닭과 예외는 docs/code-rules/rule-21.md를 본다. */
     public static final ArchRule NO_UNMANAGED_VIRTUAL_THREAD_EXECUTORS = noClasses()
         .should()
         .callMethod(Executors.class, "newVirtualThreadPerTaskExecutor")
@@ -326,7 +326,7 @@ public final class ArchitectureRules {
         .allowEmptyShould(true)
         .as("ConfigurationProperties 클래스에는 Validated 가 붙는다");
 
-    /** rule-25: 까닭과 예외는 docs/code-rules/rule-25.md를 본다. */
+    /** rule-15: 까닭과 예외는 docs/code-rules/rule-15.md를 본다. */
     public static final ArchRule SERVICES_DO_NOT_EXPOSE_NESTED_TYPES = classes()
         .that()
         .areMemberClasses()
@@ -368,7 +368,7 @@ public final class ArchitectureRules {
     /** {@code HermesProperties} 가운데 {@code LiveProperties} 로 읽는 칸이다. */
     private static final Set<String> HERMES_LIVE_ACCESSORS = Set.of("runTimeout", "backgroundRunTimeout", "pollInterval");
 
-    /** rule-28: 까닭과 예외는 docs/code-rules/rule-28.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule LIVE_SETTINGS_ONLY_THROUGH_LIVE_PROPERTIES = classes()
         .that()
         .doNotHaveFullyQualifiedName(LIVE_PROPERTIES_CONFIG)
@@ -377,7 +377,7 @@ public final class ArchitectureRules {
         .should(notHoldAny(LIVE_SETTINGS))
         .as("실행 중에 쓰는 설정 record 는 LivePropertiesConfig 만 주입받는다");
 
-    /** rule-29: 까닭과 예외는 docs/code-rules/rule-29.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule HERMES_TIMEOUTS_ONLY_THROUGH_LIVE_PROPERTIES = classes()
         .that()
         .doNotHaveFullyQualifiedName("com.bifos.assistant.hermes.infra.HermesRunEventStream")
@@ -388,10 +388,10 @@ public final class ArchitectureRules {
         .should(notReadHermesTimeoutsFromInjectedProperties())
         .as("hermes 의 runTimeout 과 pollInterval 은 LiveProperties 로 읽는다");
 
-    /** rule-30: 까닭과 예외는 docs/code-rules/rule-30.md를 본다. */
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
     public static final ArchRule ENTITIES_IN_OWNED_ENTITY_PACKAGE = entitiesInOwnedEntityPackage("com.bifos.assistant");
 
-    /** rule-31: 까닭과 예외는 docs/code-rules/rule-31.md를 본다. */
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
     public static final ArchRule EMBEDDED_IDS_WITH_ENTITIES = embeddedIdsWithEntities("com.bifos.assistant");
 
     /** rule-54: 까닭과 예외는 docs/code-rules/rule-54.md를 본다. */
@@ -405,51 +405,51 @@ public final class ArchitectureRules {
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES = PackageLayoutRules.mcpRootLayersTakeNoNewTypes(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-71: 까닭과 예외는 docs/code-rules/rule-71.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT = PackageLayoutRules.applicationSubpackagesAreDtoAndPort(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-72: 까닭과 예외는 docs/code-rules/rule-72.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule PORT_PACKAGE_HOLDS_ONLY_INTERFACES = PackageLayoutRules.portPackageHoldsOnlyInterfaces(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-73: 까닭과 예외는 docs/code-rules/rule-73.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule DTO_PACKAGE_HOLDS_ONLY_VALUES = PackageLayoutRules.dtoPackageHoldsOnlyValues(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule CONFIGURATION_PROPERTIES_IN_CONFIG = PackageLayoutRules.configurationPropertiesInConfig(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule CONFIG_HOLDS_ONLY_CONFIGURATION = PackageLayoutRules.configHoldsOnlyConfiguration(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule CONFIGURATION_PREFIXES_ARE_UNIQUE = PackageLayoutRules.configurationPrefixesAreUnique(PackageLayoutRules.PRODUCTION_ROOT,
         Map.of("assistant.browser", Set.of(
             "com.bifos.assistant.browser.config.BrowserProperties", "com.bifos.assistant.browser.login.config.SavedLoginProperties")));
 
-    /** rule-75: 까닭과 예외는 docs/code-rules/rule-75.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_PACKAGE_SIZE = PackageLayoutRules.applicationPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-76: 까닭과 예외는 docs/code-rules/rule-76.md를 본다. */
     public static final ArchRule SUB_FEATURES_FOLLOW_ORDER = PackageLayoutRules.subFeaturesFollowOrder(PackageLayoutRules.PRODUCTION_ROOT, SubFeatureOrder.ORDER);
 
-    /** rule-77: 까닭과 예외는 docs/code-rules/rule-77.md를 본다. */
+    /** rule-76: 까닭과 예외는 docs/code-rules/rule-76.md를 본다. */
     public static final ArchRule SPLIT_FEATURES_HAVE_NO_ROOT_ROLES = PackageLayoutRules.splitFeaturesHaveNoRootRoles(PackageLayoutRules.PRODUCTION_ROOT, SubFeatureOrder.ORDER);
 
-    /** rule-78: 까닭과 예외는 docs/code-rules/rule-78.md를 본다. */
+    /** rule-45: 까닭과 예외는 docs/code-rules/rule-45.md를 본다. */
     public static final ArchRule SIMPLE_CLASS_NAMES_ARE_UNIQUE = PackageLayoutRules.simpleClassNamesAreUnique(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_PACKAGE_SHAPE = PackageLayoutRules.adminPackageShape(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-81: 까닭과 예외는 docs/code-rules/rule-81.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_USES_ONLY_FEATURE_APPLICATION = PackageLayoutRules.adminUsesOnlyFeatureApplication(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-82: 까닭과 예외는 docs/code-rules/rule-82.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_ENDPOINTS_REQUIRE_ADMIN = PackageLayoutRules.adminEndpointsRequireAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-82: 까닭과 예외는 docs/code-rules/rule-82.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_PATHS_ONLY_IN_ADMIN = PackageLayoutRules.adminPathsOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-83: 까닭과 예외는 docs/code-rules/rule-83.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule REQUIRE_ADMIN_ONLY_IN_ADMIN = PackageLayoutRules.requireAdminOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
     private static final Map<String, Map<String, String>> OWNED_PERSISTENT_TYPES = Map.of(

@@ -10,7 +10,7 @@ import { useOnboarding } from "./onboarding-provider";
  * 대화 화면 위의 「프로필 채우기 이어 하기」 띠다(스펙 REQ2, DECISION16). 온보딩을 끝내지 않았고 이번 접속에 창을 띄우지 않았을 때
  * 보이고, 누르면 남은 단계부터 창을 연다. 모든 단계를 끝내거나 건너뛰면 사라진다. 화면 고정 문구라 호칭을 넣지 않는다(스펙 DECISION8).
  *
- * <p>띠는 접속 응답 뒤에 생긴다. 대화가 한 번에 띠 높이만큼 밀리지 않게 높이를 0 에서 펼친다(rule-69).
+ * <p>띠는 접속 응답 뒤에 생긴다. 대화가 한 번에 띠 높이만큼 밀리지 않게 높이를 0 에서 펼친다(rule-61).
  */
 export function OnboardingBanner() {
   const { banner, resume } = useOnboarding();
