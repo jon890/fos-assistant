@@ -252,8 +252,8 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("같은 질문을 다시 올린 뒤 질문에 답하지 않고 카드에서만 고르면, 열린 질문과 닫힌 앞 질문을 함께 받고 열린 질문의 답을 기다리라고 안내받는다")
-    void waitsForOpenQuestionInsteadOfAskingAgain() {
+    @DisplayName("같은 질문을 다시 올린 뒤 질문에 답하지 않고 카드에서만 고르면, 열린 질문과 닫힌 앞 질문을 함께 받고, 다시 올려야 멈춰 그 답을 기다린다")
+    void followsOpenQuestionOverClosedOne() {
         DelegatedSubtask line = startPurchase();
         UUID offer = showCandidates(line);
         Long first = open(line, COMPANION);
@@ -271,8 +271,17 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
         eventually(() -> runs(line).size() == 3, "고르면 이어 간다");
         assertThat(runs(line).get(2).input())
-            .contains(UNANSWERED, REPLACED, "지금 열려 있는 질문이 같은 것을 물으면 그 답을 기다리고 다시 묻지 않는다");
+            .contains(UNANSWERED, REPLACED, "이 질문은 따로 묻지 않고 열린 질문의 안내를 따른다", "서버가 그 답을 기다려 멈추지는 않는다",
+                "묻지 않고 끝내면 답을 기다리지 않고 일이 끝난다");
         assertThat(asks.stateOf(second)).contains(AskState.OPEN);
+        endPick(next);
+        Long third = open(line, COMPANION);
+        release("3");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "다시 올린 질문의 답을 기다려 멈춘다");
+        assertThat(asks.stateOf(second)).contains(AskState.CLOSED);
+        answer(third, "김하나");
+        eventually(() -> runs(line).size() == 4, "답으로 이어 간다");
+        assertThat(runs(line).get(3).input()).contains("동승자: 김하나");
         stop(line);
     }
 
