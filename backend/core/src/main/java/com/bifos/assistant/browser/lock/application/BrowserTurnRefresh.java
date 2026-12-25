@@ -38,6 +38,7 @@ final class BrowserTurnRefresh {
         } else {
             line.heldSince.clear();
         }
+        line.keepHeldWhileActive(states, now);
         line.resuming.values().removeIf(mark -> !mark.at().plus(resumeHold).isAfter(now));
         states.keySet().removeIf(line.resuming::containsKey);
         if (line.holder != null) {

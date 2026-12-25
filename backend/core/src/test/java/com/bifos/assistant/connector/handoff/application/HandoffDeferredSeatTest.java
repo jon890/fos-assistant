@@ -75,8 +75,8 @@ class HandoffDeferredSeatTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"그 답이 브라우저를 다시 씀", "3분 지남"})
-    @DisplayName("답이 도는 중에 로그인을 마쳐 미룬 이어 가기는, 그사이 붙잡은 표시가 사라졌어도 답이 끝나면 다른 대화의 일보다 먼저 브라우저를 받는다")
-    void continuationKeepsSeatAfterMarkIsGone(String gone) {
+    @DisplayName("답이 도는 중에 로그인을 마치고 그 답이 브라우저를 더 쓰거나 3분 넘게 돌아도, 답이 끝나면 이어 가는 답이 다른 대화의 일보다 먼저 브라우저를 받는다")
+    void continuationKeepsSeatWhileAnswerRuns(String then) {
         HandoffLoginContinuation continuation = continuation();
         execution(5L);
         execution(42L);
@@ -87,13 +87,15 @@ class HandoffDeferredSeatTest {
         assertThat(continuation.resumeWhenIdle(new LoginContinuationRequest(OWNER, CONVERSATION_ID, 5L, "이어서", () -> true), () -> {
         })).isTrue();
 
-        if (gone.startsWith("그 답")) {
+        if (then.startsWith("그 답")) {
             assertThat(turns.request(OWNER.id(), "turn:5", CONVERSATION_ID, false).granted()).isTrue();
         } else {
             clock.advance(Duration.ofMinutes(3));
             turns.refresh(OWNER.id());
         }
         states.put("turn:5", HolderState.GONE);
+        turns.refresh(OWNER.id());
+        assertThat(turns.holder(OWNER.id())).as("이어 가기를 열기 전에 줄을 다시 봐도 자리를 지킨다").contains("turn:5");
         assertThat(continuation.start(CONVERSATION_ID)).isTrue();
         turns.refresh(OWNER.id());
 
