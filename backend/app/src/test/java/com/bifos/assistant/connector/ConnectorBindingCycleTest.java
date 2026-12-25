@@ -257,7 +257,7 @@ class ConnectorBindingCycleTest {
 
 
     private Integer minutesLeft() {
-        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), clock.instant(), APPLY_DELAY, IDLE_MAX).readyInMinutes());
+        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), false, clock.instant(), APPLY_DELAY, IDLE_MAX).readyInMinutes());
     }
 
 

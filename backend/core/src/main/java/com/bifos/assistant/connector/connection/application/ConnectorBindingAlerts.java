@@ -47,6 +47,7 @@ public class ConnectorBindingAlerts {
     /** Spring Boot 가 transaction manager 로 만든 기본 설정이다. 바인딩마다 트랜잭션을 따로 연다. */
     private final TransactionTemplate transactions;
     private final ConnectorBindingProperties properties;
+    private final ConnectorAttachRetries retries;
     private final Clock clock;
 
 
@@ -88,7 +89,7 @@ public class ConnectorBindingAlerts {
         }
         agents.findByIdForUpdate(due.agentId());
         ConnectorBinding binding = bindings.findById(due.bindingId()).orElse(null);
-        if (binding == null || !due(binding, before)) {
+        if (binding == null || !due(binding, retries.scheduled(binding, now), before)) {
             return false;
         }
         binding.adminNotified(now);
@@ -104,9 +105,12 @@ public class ConnectorBindingAlerts {
     }
 
 
-    /** 저장소 조회와 같은 조건을 잠근 뒤 다시 본다. 없앤 플러그인인지는 도는 동안 바뀌지 않아 조회에서만 본다. */
-    private static boolean due(ConnectorBinding binding, Instant before) {
-        if (binding.status() != BindingStatus.PENDING || binding.adminNotifiedAt() != null) {
+    /**
+     * 저장소 조회와 같은 조건을 잠근 뒤 다시 본다. 없앤 플러그인인지는 도는 동안 바뀌지 않아 조회에서만 본다. 서버가 첫 설치를 다시 할 예정이면
+     * 관리자가 할 일이 없으므로 알리지 않고, 멈춘 뒤의 주기가 알린다.
+     */
+    private static boolean due(ConnectorBinding binding, boolean retrying, Instant before) {
+        if (binding.status() != BindingStatus.PENDING || binding.adminNotifiedAt() != null || retrying) {
             return false;
         }
         return binding.applyFailedAt() != null

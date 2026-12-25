@@ -57,6 +57,10 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingAlerts;
+import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
+import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
+import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment.Status;
 import com.bifos.assistant.usecase.application.UseCases;
@@ -133,6 +137,9 @@ class ConnectionAttachmentsTest {
 
     @Autowired
     ConnectorListings listings;
+
+    @Autowired
+    ConnectorBindingAlerts alerts;
 
     @Autowired
     AgentLifecycleService lifecycle;
@@ -800,6 +807,63 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("기본 비서의 첫 설치가 실패하면 세 번째 실패 전까지 사용자와 관리자 응답, 비서의 목록이 모두 준비하는 중으로 보고, 세 번 실패하면 모두 멈춘 것으로 본다")
+    void failedFirstInstallOnPrimaryIsPreparingUntilRetriesStop() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        attachments.attachReady(owner, DEMO);
+        assertRetrying(owner, primary);
+        attachments.retryMissing();
+        assertThat(bindingsOf(primary).getFirst().applyFailedAt()).as("예약의 재시도는 실패 표시를 남긴다").isNotNull();
+        assertRetrying(owner, primary);
+        assertThat(alerts.notifyDue()).as("다시 할 예정인 동안에는 관리자에게 알리지 않는다").isZero();
+
+        attachments.retryMissing();
+
+        assertStalled(owner, primary);
+        assertThat(alerts.notifyDue()).as("멈추면 알린다").isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 아닌 에이전트의 첫 설치가 실패하면 서버가 다시 하지 않으므로 처음부터 멈춘 것으로 본다")
+    void failedFirstInstallOnOtherAgentIsStalledAtOnce() {
+        CurrentUser owner = member();
+        primary(owner);
+        Agent other = plainAgent(owner, "메모 담당");
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(other.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        assertThatThrownBy(() -> bindingService.bind(owner, other.code(), DEMO)).isInstanceOf(ApiException.class);
+
+        assertStalled(owner, other);
+    }
+
+
+    @Test
+    @DisplayName("접근이 철회된 사용자의 첫 설치 실패는 예약이 건너뛰므로 다시 할 예정으로 보지 않는다")
+    void failedFirstInstallOfRevokedOwnerIsStalled() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        connect(owner, DEMO);
+        when(connector.bindConnector(eq(primary.hermesProfile()), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        attachments.attachReady(owner, DEMO);
+        assertRetrying(owner, primary);
+
+        jdbc.update("UPDATE allowed_person SET enabled = FALSE WHERE email = ?", owner.email());
+
+        assertThat(adminRow(primary).preparing()).isFalse();
+        assertThat(adminRow(primary).installStalled()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("앞선 시도의 실패 표시가 남은 연결도 설치를 다시 보내는 동안에는 멈춤이 아니라 준비 중으로 보이고, 또 실패하면 멈춘다")
     void resendingInstallShowsPendingNotStopped() {
         CurrentUser owner = member();
@@ -920,6 +984,41 @@ class ConnectionAttachmentsTest {
         attachments.attachReady(owner, DEMO);
         attachments.retryMissing();
         assertThat(bindingsOf(primary)).singleElement().satisfies(binding -> assertThat(binding.applyFailedAt()).isNotNull());
+    }
+
+
+    /** 연결 화면, 에이전트 화면, 관리자 목록, 비서의 목록이 모두 서버가 다시 할 예정인 줄로 보는가. */
+    private void assertRetrying(CurrentUser owner, Agent agent) {
+        assertStates(owner, agent, false, false, true);
+        assertThat(adminRow(agent).recheckable(alerts.staleBefore())).as("관리자가 누를 일이 없다").isFalse();
+        assertThat(standing(owner, agent)).isEqualTo("pending");
+    }
+
+
+    /** 같은 네 곳이 모두 멈춘 줄로 보는가. */
+    private void assertStalled(CurrentUser owner, Agent agent) {
+        assertStates(owner, agent, bindingsOf(agent).getFirst().applyFailedAt() != null, true, false);
+        assertThat(adminRow(agent).recheckable(alerts.staleBefore())).isTrue();
+        assertThat(standing(owner, agent)).isEqualTo("stopped");
+    }
+
+
+    private void assertStates(CurrentUser owner, Agent agent, boolean applyFailed, boolean installStalled, boolean preparing) {
+        assertThat(connectionService.read(owner, DEMO).bindings()).as("연결 화면").singleElement()
+            .extracting(BoundAgentSummary::applyFailed, BoundAgentSummary::installStalled, BoundAgentSummary::preparing)
+            .containsExactly(applyFailed, installStalled, preparing);
+        assertThat(bindingService.listForAgent(owner, agent.code()).connections()).as("에이전트 화면").singleElement()
+            .extracting(AgentConnectionView::applyFailed, AgentConnectionView::installStalled, AgentConnectionView::preparing)
+            .containsExactly(applyFailed, installStalled, preparing);
+        assertThat(adminRow(agent)).as("관리자 목록")
+            .extracting(AdminConnectionSnapshot::applyFailed, AdminConnectionSnapshot::installStalled, AdminConnectionSnapshot::preparing)
+            .containsExactly(applyFailed, installStalled, preparing);
+    }
+
+
+    private AdminConnectionSnapshot adminRow(Agent agent) {
+        return connectionService.listForAdmin(admin()).stream()
+            .filter(row -> agent.code().equals(row.agentCode())).findFirst().orElseThrow();
     }
 
 
