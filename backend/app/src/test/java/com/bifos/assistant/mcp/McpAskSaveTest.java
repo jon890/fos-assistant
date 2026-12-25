@@ -46,6 +46,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.McpInvalidParams;
+import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
@@ -64,6 +65,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -357,6 +362,36 @@ class McpAskSaveTest {
 
 
     @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("답을 적는 사이 다른 대화가 같은 제목의 기억을 저장하면, 그 저장이 끝난 뒤의 값을 보고 새로 만들지 않는다")
+    void seesTheMemorySavedWhileTheAnswerWaits() throws Exception {
+        DelegatedSubtask work = opened(card(save(TITLE, CONTENT)));
+        CountDownLatch saved = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        CompletableFuture<Void> other = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            users.findByIdForUpdate(user.id());
+            remembered(TITLE, "제주만 본다");
+            saved.countDown();
+            awaitLatch(commit);
+        }));
+        awaitLatch(saved);
+
+        CompletableFuture<Void> answered = CompletableFuture.runAsync(() -> answer(work, SAVE));
+        try {
+            assertThatThrownBy(() -> answered.get(500, TimeUnit.MILLISECONDS)).as("다른 저장이 끝나기를 기다린다")
+                .isInstanceOf(TimeoutException.class);
+        } finally {
+            commit.countDown();
+        }
+        other.get(10, TimeUnit.SECONDS);
+        answered.get(10, TimeUnit.SECONDS);
+
+        assertThat(onlyMemory().content()).isEqualTo("제주만 본다");
+        assertThat(resumedInput(work)).contains("덮지 않고 저장하지 않았다");
+    }
+
+
+    @Test
     @DisplayName("기본 대화에서 어제 시작한 일이 어제 메일을 읽고 오늘 물었으면, 오늘 대화가 새로 시작했어도 고른 저장에 바깥 글 표시가 남는다")
     void marksWhatTheAskingSessionReadYesterday() throws Exception {
         Instant yesterday = Instant.now().minus(Duration.ofDays(1));
@@ -536,6 +571,16 @@ class McpAskSaveTest {
         return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
             .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(request))).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
 

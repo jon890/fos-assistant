@@ -42,7 +42,6 @@ public class CardMemories {
     private final MemoryCollectionService collections;
     private final MemoryRepository rows;
     private final MemoryProfileHolds holds;
-    private final MemoryCaptureLimit limit;
     private final AppUserRepository users;
     private final Clock clock;
 
@@ -75,16 +74,25 @@ public class CardMemories {
 
 
     /**
-     * 답을 적는 트랜잭션에서 저장한다. 답이 적히지 않으면 저장도 함께 되돌아가 한 번만 남는다.
+     * 답을 적는 트랜잭션의 첫 조회로 부른다. MySQL 의 REPEATABLE READ 는 첫 일반 조회에서 스냅샷을 정하므로, 잠그기 전에 읽으면 기다리는 사이 다른 대화가 저장한 같은
+     * 제목의 기억을 {@link #save} 가 보지 못한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockWrites(Long userId) {
+        users.findByIdForUpdate(userId);
+    }
+
+
+    /**
+     * 답을 적는 트랜잭션에서 저장한다. 부르는 쪽이 {@link #lockWrites} 로 트랜잭션을 시작했다. 답이 적히지 않으면 저장도 함께 되돌아가 한 번만 남는다.
      *
      * @return 저장 결과. 카드를 올린 뒤 제목이 같은 기억이 바뀌거나 없어지거나 새로 생겨 저장하지 않았으면 비어 있다
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<MemoryRememberOutcome> save(CardMemory card) {
-        AppUser owner = users.findById(card.userId()).orElseThrow();
+        AppUser owner = users.findByIdForUpdate(card.userId()).orElseThrow();
         CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         MemoryAccess access = accessOf(card.agentId());
-        limit.lockWrites(user);
         if (!asShown(user, access, card)) {
             return Optional.empty();
         }

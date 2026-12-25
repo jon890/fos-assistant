@@ -393,7 +393,7 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 사용자가 카드에서 직접 고른 답이다. 저장 선택지를 골랐으면 카드에 보인 내용을 답과 한 트랜잭션에서 기억에 남긴다. 그 밖은 {@link #answer} 와 같다. */
     public void answerOnCard(Long userId, DelegatedAskRow row, AskContent answered) {
-        answer(userId, row, answered, RunOrigin.INHERITED, save -> saveShown(row, save));
+        answer(userId, row, answered, RunOrigin.INHERITED, () -> cardMemories.lockWrites(userId), save -> saveShown(row, save));
     }
 
 
@@ -405,13 +405,15 @@ public class DelegatedAsks implements WaitingAsksSource {
      * @throws ApiException 그 하위 작업이 끝났거나 고쳐 다시 줄 섰으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public void answer(Long userId, DelegatedAskRow row, AskContent answered, RunOrigin replier) {
-        answer(userId, row, answered, replier, save -> AskSaveResult.NOT_ON_CARD);
+        answer(userId, row, answered, replier, () -> {
+        }, save -> AskSaveResult.NOT_ON_CARD);
     }
 
 
     private void answer(
-        Long userId, DelegatedAskRow row, AskContent answered, RunOrigin replier, Function<AskSave, AskSaveResult> settle) {
+        Long userId, DelegatedAskRow row, AskContent answered, RunOrigin replier, Runnable lockFirst, Function<AskSave, AskSaveResult> settle) {
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
+            lockFirst.run();
             // 호출자가 질문을 읽고 잠금을 얻는 사이에 실패하거나 이미 답했을 수 있다.
             DelegatedAskRow current = find(row.getSubtaskId(), row.getExecutionId())
                 .filter(question -> Objects.equals(question.getUserId(), userId))
