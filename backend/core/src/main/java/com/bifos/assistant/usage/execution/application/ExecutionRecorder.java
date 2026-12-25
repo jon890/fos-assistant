@@ -8,6 +8,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionStart;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
@@ -169,7 +170,7 @@ public class ExecutionRecorder {
         DelegationKey delegationKey,
         ModelTier modelTier,
         Instant requestReceivedAt) {
-        return starter.record(
+        return starter.start(new ExecutionStart(
             user,
             conversation,
             agent,
@@ -182,9 +183,8 @@ public class ExecutionRecorder {
             delegationKey,
             modelTier,
             requestReceivedAt,
-            ExecutionStarter.effortSource(requested),
             null,
-            null);
+            null));
     }
 
 
@@ -201,19 +201,7 @@ public class ExecutionRecorder {
      * @param quotaScope 하루 한도의 어느 쪽에 드는지. 모델을 정하지 못했으면 null
      */
     public AgentExecution startDetached(CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, QuotaScope quotaScope) {
-        return start(
-            user,
-            null,
-            agent,
-            null,
-            null,
-            detachedContext(quotaScope),
-            requested,
-            null,
-            null,
-            null,
-            modelTier,
-            null);
+        return starter.start(ExecutionStart.detached(user, agent, requested, modelTier, null, null, quotaScope));
     }
 
 
@@ -224,14 +212,7 @@ public class ExecutionRecorder {
     public AgentExecution startDetached(
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission,
         QuotaScope quotaScope) {
-        return starter.record(user, null, agent, null, null, detachedContext(quotaScope), requested, null, hermesSessionId, null, modelTier, null,
-            ExecutionStarter.effortSource(requested), null, admission);
-    }
-
-
-    /** 대화 없이 도는 실행의 상태다. 사람이 시작한 일이 아니라고 적는다. */
-    private static ExecutionContextSnapshot detachedContext(QuotaScope quotaScope) {
-        return ExecutionContextSnapshot.ofChars(0L).withOrigin(true).withQuotaScope(quotaScope);
+        return starter.start(ExecutionStart.detached(user, agent, requested, modelTier, hermesSessionId, admission, quotaScope));
     }
 
 
@@ -247,8 +228,9 @@ public class ExecutionRecorder {
     public AgentExecution resumeUnparentedGrandchild(
         CurrentUser user, ExecutionConversation conversation, Agent agent, ExecutionContextSnapshot context, ModelChoice requested,
         String session, DelegationKey key, ModelTier tier, Instant receivedAt, Long subtaskId) {
-        return starter.record(user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt,
-            ExecutionStarter.effortSource(requested), subtaskId, ExecutionAdmission.SUBTASK_DESCENDANT);
+        return starter.start(new ExecutionStart(
+            user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt, subtaskId,
+            ExecutionAdmission.SUBTASK_DESCENDANT));
     }
 
 
