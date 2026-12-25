@@ -5,11 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
+import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 
 /** 살펴보기 설정이 범위를 벗어나거나 Hermes 실행 한도보다 길면 기동에서 멈추는 것을 고정한다. */
 class ProactiveCheckPropertiesTest {
@@ -17,23 +23,27 @@ class ProactiveCheckPropertiesTest {
     private static final Duration MINUTE = Duration.ofMinutes(1);
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-        .withUserConfiguration(BindBoth.class, ProactiveCheckProperties.RunTimeoutCheck.class);
+        .withInitializer(ProactiveCheckPropertiesTest::addApplicationYml)
+        .withUserConfiguration(BindAll.class, ProactiveCheckProperties.RunTimeoutCheck.class);
 
 
     @Test
-    @DisplayName("설정을 적지 않아도 모든 한도가 양수인 기본값으로 뜬다")
+    @DisplayName("application.yml 의 기본값으로 뜬다")
     void startsWithDefaults() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             ProactiveCheckProperties properties = context.getBean(ProactiveCheckProperties.class);
-            assertThat(properties.enabled()).isTrue();
-            assertThat(properties.maxDuration()).isPositive();
-            assertThat(properties.maxToolCalls()).isPositive();
-            assertThat(properties.maxDelegations()).isPositive();
-            assertThat(properties.sessionMaxChecks()).isPositive();
-            assertThat(properties.digestWindow()).isPositive();
-            assertThat(properties.digestMaxItems()).isPositive();
+            assertThat(properties).isEqualTo(new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, Duration.ofDays(30), 20));
+            assertThat(context.getBean(MemoryOrganizeProperties.class).enabled()).isFalse();
         });
+    }
+
+
+    @Test
+    @DisplayName("하루 정리 실행기는 환경 변수로 켠다")
+    void enablesMemoryOrganizeByEnvironmentName() {
+        runner.withPropertyValues("ASSISTANT_MEMORY_ORGANIZE_ENABLED=true")
+            .run(context -> assertThat(context.getBean(MemoryOrganizeProperties.class).enabled()).isTrue());
     }
 
 
@@ -104,8 +114,19 @@ class ProactiveCheckPropertiesTest {
     }
 
 
-    /** 앱의 설정 검색 대신 두 설정 묶음만 묶는다. */
-    @EnableConfigurationProperties({ProactiveCheckProperties.class, HermesProperties.class})
-    static class BindBoth {
+    /** 기본값은 {@code application.yml} 에만 있어 그 파일을 우선순위 맨 끝에 싣는다. */
+    private static void addApplicationYml(ConfigurableApplicationContext context) {
+        try {
+            new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"))
+                .forEach(context.getEnvironment().getPropertySources()::addLast);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+
+    /** 앱의 설정 검색 대신 이 설정 묶음만 묶는다. */
+    @EnableConfigurationProperties({ProactiveCheckProperties.class, MemoryOrganizeProperties.class, HermesProperties.class})
+    static class BindAll {
     }
 }
