@@ -30,7 +30,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeRead;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;

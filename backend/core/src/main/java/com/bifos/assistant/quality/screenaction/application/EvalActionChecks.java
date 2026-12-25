@@ -1,7 +1,7 @@
 package com.bifos.assistant.quality.screenaction.application;
 
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
