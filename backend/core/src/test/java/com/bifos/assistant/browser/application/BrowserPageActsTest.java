@@ -892,6 +892,7 @@ class BrowserPageActsTest {
         Map<Function<BrowserScreenLink.Act, BrowserScreenLink.Reply<Acted>>, Boolean> replies = new LinkedHashMap<>();
         replies.put(act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN)), true);
         replies.put(act -> new BrowserScreenLink.Refused<>("page_changed", "", "", ""), true);
+        replies.put(act -> new BrowserScreenLink.Refused<>("page_waiting", "", "", "T1"), true);
         replies.put(FakeBrowserScreens::allDone, false);
         replies.put(act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED)), false);
         replies.put(act -> new BrowserScreenLink.Refused<>("act_failed", "", "", ""), false);
