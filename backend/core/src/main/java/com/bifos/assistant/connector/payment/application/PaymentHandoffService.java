@@ -50,8 +50,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
     /** 자리에는 닫은 결제들과, 함께 있으면 내역에서 확인한 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
-    static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫았거나 내역에서 확인된 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 다시 넘기지 않는다. 그 결제의 단추를 누르라고 하거나 결제했는지 묻지 않고, "
-        + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫았거나 내역에서 확인된 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 다시 넘기지 않는다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않고, "
+        + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     /** 자리에는 내역에서 확인한 결제들을 넣는다. 그 전부터 돌던 일이 같은 주문서를 다시 넘기는 것을 막고, 다른 상품이면 밝혀 넘기게 한다. */
     static final String CONFIRMED_PAYMENT = "이 구매 일에서 이미 결제가 확인된 주문이 있다: %s. 넘기려는 것이 같은 주문이면 다시 넘기지 말고 끝낸다. "
         + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
