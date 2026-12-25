@@ -425,7 +425,7 @@ class BriefingBrowserToolsTest {
     @Test
     @DisplayName("저장한 로그인의 최근 다시 로그인이 사람 단계에서 멈춘 사이트는 브리핑이 다시 해 보지 않고 로그인 필요로 둔다")
     void siteStoppedAtHumanStepIsNotRetried() throws Exception {
-        savedLogins.rememberProvider(dad.id(), "example.com", "mail.example.com",
+        savedLogins.rememberMethod(dad.id(), "example.com", "mail.example.com",
             LoginMethod.provider("예시로 로그인", "예시", List.of(new LoginMethod.Option("예시", "예시로 로그인"))).confirmedByUser());
         clock.advance(Duration.ofSeconds(1));
         savedLogins.record(dad.id(), "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);

@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * 확인을 지난 로그인 판단 하나다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 판단 결과와 결과 확인). 번호는 모두 판단한
@@ -37,15 +38,17 @@ import java.util.List;
  * @param message 사람에게 보일 안내 한 줄. 판단이 쓴 글이고 넣은 값으로 가린 뒤 카드에 보인다. 없으면 null 이다
  * @param title 사람이 할 일이 남은 화면(승인, 사람 할 일)의 이름인 글 덩어리. 카드 제목이 "무엇이 떴는지" 를 화면 글 그대로 보인다. 없으면 null 이다
  * @param flow 고리의 경로를 고르는 답(넘어가는 중, 어느 서비스의 화면, 끝, 스스로 누를 단추). docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」
+ * @param ways 고를 로그인 방법과 앱에 옮길 코드, QR. 없으면 {@link JudgedWays#NONE} 이다
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
     Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
-    String method, String message, Integer title, Flow flow, ValueSaving valueSaving) {
+    String method, String message, Integer title, Flow flow, ValueSaving valueSaving, JudgedWays ways) {
 
     public LoginJudgment {
         flow = flow == null ? Flow.NONE : flow;
+        ways = ways == null ? JudgedWays.NONE : ways;
         providers = List.copyOf(providers);
         codeRequests = List.copyOf(codeRequests);
         guide = List.copyOf(guide);
@@ -61,7 +64,7 @@ public record LoginJudgment(
         Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
         String method, String message, Integer title, Flow flow) {
         this(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend, error, consent,
-            accounts, blocked, question, answer, captcha, keep, method, message, title, flow, null);
+            accounts, blocked, question, answer, captcha, keep, method, message, title, flow, null, JudgedWays.NONE);
     }
 
 
@@ -147,7 +150,25 @@ public record LoginJudgment(
     /** 로그인 값을 저장해도 되는지의 답만 바꾼 판단이다. */
     public LoginJudgment withValueSaving(ValueSaving answered) {
         return new LoginJudgment(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend,
-            error, consent, accounts, blocked, question, answer, captcha, keep, method, message, title, flow, answered);
+            error, consent, accounts, blocked, question, answer, captcha, keep, method, message, title, flow, answered, ways);
+    }
+
+
+    /** 고를 로그인 방법만 바꾼 판단이다. */
+    public LoginJudgment withWays(JudgedWays chosen) {
+        return new LoginJudgment(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend,
+            error, consent, accounts, blocked, question, answer, captcha, keep, method, message, title, flow, valueSaving, chosen);
+    }
+
+
+    /** 판단이 쓴 글과 고른 안내, 이름에서 앱에 넣을 코드가 든 것을 뺀 판단이다. {@code kept} 는 코드가 든 글이면 null 을 준다. */
+    LoginJudgment withoutCode(UnaryOperator<String> kept, List<Integer> texts) {
+        List<JudgedWays.Option> options = ways.options().stream()
+            .map(option -> texts.contains(option.text()) ? new JudgedWays.Option(option.kind(), option.press(), null, option.site()) : option).toList();
+        return new LoginJudgment(login, stage, username, password, submit, providers, code, codeRequests,
+            guide.stream().filter(n -> !texts.contains(n)).toList(), remainingSeconds, expired, buttons, resend, error, consent, accounts, blocked, question,
+            answer, captcha, keep, kept.apply(method), kept.apply(message), texts.contains(title) ? null : title, flow, valueSaving,
+            new JudgedWays(options, kept.apply(ways.why()), ways.code(), ways.refresh(), ways.qr()));
     }
 
 

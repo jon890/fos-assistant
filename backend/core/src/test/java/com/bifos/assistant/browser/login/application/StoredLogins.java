@@ -49,9 +49,9 @@ final class StoredLogins {
         doAnswer(call -> stored.real.saveUnfinished(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4)))
             .when(saved).saveUnfinished(any(), any(), any(), any(), any());
         doAnswer(call -> {
-            stored.real.rememberProvider(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3));
+            stored.real.rememberMethod(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3));
             return null;
-        }).when(saved).rememberProvider(any(), any(), any(), any());
+        }).when(saved).rememberMethod(any(), any(), any(), any());
         return stored;
     }
 

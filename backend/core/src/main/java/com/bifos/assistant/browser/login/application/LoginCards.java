@@ -22,11 +22,13 @@ import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +54,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginCards {
 
+    /** "판단 전" 카드가 멈춘 탭의 판단을 기다리는 상한이다. 판단 실행의 상한(20초)과 같다. */
+    static final Duration PEEK_LIMIT = Duration.ofSeconds(20);
+
     private final BrowserLoginDriver driver;
     private final SavedLogins savedLogins;
     private final LoginValueSaving saving;
@@ -66,6 +71,10 @@ public class LoginCards {
 
     private record Unjudged(BrowserKey browserKey, String site) {
     }
+
+
+    /** "판단 전" 카드에서 비서의 멈춘 탭을 먼저 읽기 시작한 때다. 읽기를 마쳤으면 {@link Instant#MIN} 이다(스펙 DECISION132). */
+    private final Map<UUID, Instant> peeked = new ConcurrentHashMap<>();
 
 
     /**
@@ -207,9 +216,44 @@ public class LoginCards {
     }
 
 
+    /**
+     * "판단 전" 카드를 띄우기 전에 멈춘 탭의 로그인 방법을 읽어야 하는가(스펙 DECISION132). 한 번 읽었거나 {@link #PEEK_LIMIT} 이 지났으면 거짓이라, 막힌
+     * 사이트에서도 기본 칸 카드가 뜬다. 이미 사람이 풀 화면으로 알린 카드면 읽지 않는다.
+     */
+    boolean peeks(UUID key, LoginCardState basic, String stuckTab) {
+        if (stuckTab == null || basic.step() != LoginStep.CREDENTIALS) {
+            return false;
+        }
+        Instant now = clock.instant();
+        Instant since = peeked.computeIfAbsent(key, ignored -> now);
+        return !since.equals(Instant.MIN) && Duration.between(since, now).compareTo(PEEK_LIMIT) < 0;
+    }
+
+
+    /**
+     * 멈춘 탭을 읽은 카드로 "판단 전" 카드를 정한다. 같은 사이트의 방법 목록이나 앱에 옮길 코드, QR 이면 그 카드를 쓰고 "판단 전" 표시를 뺀다. 아직 읽는 중이면
+     * 기본 칸 카드의 사이트로 판단 중을 보인다. 그 밖에는 기본 칸 카드이고 다시 읽지 않는다.
+     */
+    LoginCardState peeked(UUID key, BrowserKey browserKey, LoginCardState basic, LoginCardState read, String stuckTab) {
+        if (read.step() == LoginStep.JUDGING) {
+            return new LoginCardState(basic.site(), basic.siteName(), LoginStep.JUDGING, List.of(), null, stuckTab);
+        }
+        boolean ways = read.step() == LoginStep.METHOD || read.ways() != null || read.approval() != null && read.approval().onPhone();
+        if (ways && basic.site().equals(read.site())) {
+            takeUnjudged(key, browserKey);
+            return read;
+        }
+        peeked.put(key, Instant.MIN);
+        // 읽기만 한 판단이다. 이 탭을 사람이 풀 화면으로 알리면 기본 칸 카드가 뜨지 않는다
+        humanTabs.remove(stuckTab);
+        return basic;
+    }
+
+
     /** "판단 전" 이면 그 표시를 빼고 기본 칸 카드에 보인 사이트를 돌려준다. 아니면 빈 값이다. 다른 사용자의 표시는 건드리지 않는다. */
     Optional<String> takeUnjudged(UUID key, BrowserKey browserKey) {
         Unjudged waiting = unjudged.get(key);
+        peeked.remove(key);
         boolean taken = waiting != null && Objects.equals(waiting.browserKey().userId(), browserKey.userId()) && unjudged.remove(key, waiting);
         return taken ? Optional.of(waiting.site()) : Optional.empty();
     }
@@ -218,6 +262,7 @@ public class LoginCards {
     /** 카드가 닫혔다. "판단 전" 표시와 저장 답을 뺀다. */
     void forget(UUID key) {
         unjudged.remove(key);
+        peeked.remove(key);
         answers.remove(key);
     }
 
@@ -534,15 +579,45 @@ public class LoginCards {
      * 자체 아이디이므로 기록하지 않는다. {@link #save} 뒤에 부른다. 기록이 실패해도 던지지 않는다.
      */
     void rememberMethod(LoginEntry entry) {
-        if (entry.provider == null || !entry.provider.viaAccount() || entry.ownLoginStored) {
+        if (entry.provider == null) {
+            rememberWay(entry);
+            return;
+        }
+        if (!entry.provider.viaAccount() || entry.ownLoginStored) {
             return;
         }
         try {
             boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.provider.typed() || entry.submits > 0 || entry.current != null;
-            savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
+            savedLogins.rememberMethod(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
         } catch (RuntimeException ex) {
             log.warn("card login method save failed site={} cause={}", entry.site, FailureCause.trace(ex));
         }
+    }
+
+
+    /**
+     * 방법 목록에서 고르거나 카드에 보인 방법으로 끝났으면 그 방법을 기록한다(스펙 DECISION131). 값을 저장한 로그인은 저장이 방식까지 정했으므로 덮지 않는다. 코드와
+     * QR 은 남기지 않고 종류만 남긴다. 던지지 않는다.
+     */
+    private void rememberWay(LoginEntry entry) {
+        LoginWayStage stage = entry.ways;
+        boolean typed = entry.submits > 0;
+        WayKind used = typed ? stage.chosen == WayKind.ID ? WayKind.ID : null : stage.onPhone;
+        String host = entry.tab == null ? stage.host : entry.tab.loginHost();
+        if (used == null || host == null || entry.ownLoginStored) {
+            return;
+        }
+        try {
+            savedLogins.rememberMethod(entry.userId, entry.site, host, LoginMethod.way(used));
+        } catch (RuntimeException ex) {
+            log.warn("card login way save failed site={} cause={}", entry.site, FailureCause.trace(ex));
+        }
+    }
+
+
+    /** 그 사이트에서 사용자가 골라 기억한 방법이다. 값을 저장할 때 저절로 정해진 사이트 자체 아이디는 고른 것이 아니라 뺀다. */
+    Optional<LoginMethod> rememberedWay(Long userId, String site) {
+        return site == null || site.isEmpty() ? Optional.empty() : savedLogins.method(userId, site).filter(LoginMethod::userSelected);
     }
 
 
@@ -583,14 +658,16 @@ public class LoginCards {
     LoginCardState watched(LoginEntry entry, LoginCardState state) {
         boolean done = entry.shown != null && entry.shown.found().filter(judgment -> LoginJudgment.statusOf(judgment, true) == JudgeStatus.DONE)
             .isPresent();
-        if (!entry.approvalSeen || !done) {
+        if (!entry.approvalSeen && entry.ways.onPhone == null || !done) {
             return state;
         }
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
+        rememberMethod(entry);
         rememberSaving(entry);
         entry.doneScreen = entry.shown.digest();
         entry.step = LoginStep.DONE;
         entry.finished = true;
+        entry.wipe();
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
@@ -634,13 +711,13 @@ public class LoginCards {
         if (BrowserTabControl.nonPublicAddress(url)) {
             return state;
         }
-        Optional<LoginMethod> method = savedLogins.method(browserKey.userId(), site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
+        Optional<LoginMethod> method = savedLogins.method(browserKey.userId(), site).filter(known -> !ignoreMethod || known.kind() != LoginMethod.Kind.PROVIDER);
         if (method.isPresent()) {
             LoginMethod known = method.get();
             if (known.kind() == LoginMethod.Kind.PROVIDER) {
                 return state.withMethod(method(known.name(), known.label(), providerSite(known)));
             }
-            if (!state.fields().isEmpty()) {
+            if (known.kind() == LoginMethod.Kind.SITE && !state.fields().isEmpty()) {
                 return state;
             }
             // 자체 로그인 칸을 열지 못했을 때 선택지까지 숨기면 카드에서 할 수 있는 일이 없다.

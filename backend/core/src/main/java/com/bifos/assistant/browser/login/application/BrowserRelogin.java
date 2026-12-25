@@ -258,7 +258,7 @@ public class BrowserRelogin {
         base.taken = () -> owners.taken(browserKey.userId());
         base.progress = driver.progress(browserKey, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
-        base.savedSiteLogin = siteRow != null && siteRow.valuesUsable() && known != null && known.kind() == LoginMethod.Kind.SITE;
+        base.savedSiteLogin = siteRow != null && siteRow.valuesUsable() && known != null && known.kind() != LoginMethod.Kind.PROVIDER;
         if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected()) {
             // 판단이 같은 제공자 단추를 찾고, 그 단추가 접혀 있으면 여는 탭을 고르게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();

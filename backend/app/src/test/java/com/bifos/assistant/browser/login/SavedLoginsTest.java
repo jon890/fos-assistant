@@ -160,7 +160,7 @@ class SavedLoginsTest {
     void rowSummariesShareProviderAttempts() {
         Long owner = user();
         savedLogins.save(owner, "google.com", "accounts.google.com", credentials(USERNAME, PASSWORD));
-        savedLogins.rememberProvider(owner, "linkedin.com", "www.linkedin.com", KAKAO);
+        savedLogins.rememberMethod(owner, "linkedin.com", "www.linkedin.com", KAKAO);
 
         Map<String, ReloginOrder.Row> rows = savedLogins.rows(owner, List.of("google.com", "linkedin.com", "kakao.com"));
 
@@ -480,7 +480,7 @@ class SavedLoginsTest {
         savedLogins.record(owner, "coupang.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("확실하지 않은 실패는 상태를 바꾸지 않는다")
             .isEqualTo(SavedLoginStatus.UNVERIFIED);
-        savedLogins.rememberProvider(owner, "coupang.com", "login.coupang.com", KAKAO);
+        savedLogins.rememberMethod(owner, "coupang.com", "login.coupang.com", KAKAO);
         savedLogins.record(owner, "coupang.com", SavedLoginEvent.USED, null);
         BrowserSavedLogin viaProvider = repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow();
         assertThat(viaProvider.status()).as("간편 로그인 방식으로 끝난 로그인은 저장한 값을 쓰지 않아 확인 안 됨 그대로").isEqualTo(SavedLoginStatus.UNVERIFIED);
@@ -525,7 +525,7 @@ class SavedLoginsTest {
     void remembersProviderWithoutValues() {
         Long owner = user();
 
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
 
         BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow();
         assertThat(row.hasValues()).isFalse();
@@ -550,14 +550,14 @@ class SavedLoginsTest {
         assertThat(list.deleted()).isEmpty();
 
         // 같은 단추로 다시 마치면 기록을 더하지 않고, 다른 단추면 바꾼 것으로 남는다
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
         assertThat(kinds(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow())).containsExactly(SavedLoginEvent.SAVED);
         // site 가 없던 옛 기록에 같은 글의 단추로 제공자 등록 도메인을 채워도 기록을 더하지 않는다
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr",
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr",
             LoginMethod.provider(KAKAO.label(), KAKAO.name(), "kakao.com", KAKAO.options()));
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr").orElseThrow().providerSite()).isEqualTo("kakao.com");
         assertThat(kinds(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow())).containsExactly(SavedLoginEvent.SAVED);
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO.choose(NAVER_LABEL).orElseThrow());
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO.choose(NAVER_LABEL).orElseThrow());
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr").orElseThrow().name()).isEqualTo("네이버");
         assertThat(kinds(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow()))
             .containsExactlyInAnyOrder(SavedLoginEvent.SAVED, SavedLoginEvent.REPLACED);
@@ -576,16 +576,16 @@ class SavedLoginsTest {
         String site = "oliveyoung.co.kr";
         String host = "www.oliveyoung.co.kr";
         LoginMethod legacy = LoginMethod.provider(KAKAO.label(), KAKAO.name(), KAKAO.options());
-        savedLogins.rememberProvider(owner, site, host, KAKAO);
+        savedLogins.rememberMethod(owner, site, host, KAKAO);
         jdbc.update("UPDATE browser_saved_login SET login_method = ? WHERE user_id = ? AND site = ?", legacy.toJson(), owner, site);
 
         assertThat(savedLogins.method(owner, site)).isEmpty();
         assertThat(savedLogins.anyReady(owner)).isFalse();
         assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> assertThat(item.method()).isEqualTo(legacy));
-        savedLogins.rememberProvider(owner, site, host, legacy);
+        savedLogins.rememberMethod(owner, site, host, legacy);
         assertThat(savedLogins.method(owner, site)).isEmpty();
 
-        savedLogins.rememberProvider(owner, site, host, legacy.confirmedByUser());
+        savedLogins.rememberMethod(owner, site, host, legacy.confirmedByUser());
         assertThat(savedLogins.method(owner, site)).contains(KAKAO);
         assertThat(savedLogins.anyReady(owner)).isTrue();
     }
@@ -598,14 +598,14 @@ class SavedLoginsTest {
         String site = "oliveyoung.co.kr";
         String host = "www.oliveyoung.co.kr";
         LoginMethod oldAttempt = LoginMethod.provider(KAKAO.label(), KAKAO.name(), "kakao.com", KAKAO.options());
-        savedLogins.rememberProvider(owner, site, host, KAKAO);
+        savedLogins.rememberMethod(owner, site, host, KAKAO);
 
         savedLogins.setMethod(owner, site, NAVER_LABEL);
-        savedLogins.rememberProvider(owner, site, host, oldAttempt);
+        savedLogins.rememberMethod(owner, site, host, oldAttempt);
         assertThat(savedLogins.method(owner, site)).contains(KAKAO.choose(NAVER_LABEL).orElseThrow());
 
         savedLogins.setMethod(owner, site, null);
-        savedLogins.rememberProvider(owner, site, host, oldAttempt);
+        savedLogins.rememberMethod(owner, site, host, oldAttempt);
         assertThat(savedLogins.method(owner, site)).isEmpty();
         assertThat(repository.findByUserIdAndSite(owner, site).orElseThrow().loginMethod()).isNull();
     }
@@ -619,7 +619,7 @@ class SavedLoginsTest {
         savedLogins.record(owner, "oliveyoung.co.kr", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
         savedLogins.delete(owner, SavedLoginKind.LOGIN, "oliveyoung.co.kr");
 
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
 
         assertThat(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow().status()).isEqualTo(SavedLoginStatus.READY);
         assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).hasValueSatisfying(target -> assertThat(target.method()).isEqualTo(KAKAO));
@@ -631,10 +631,10 @@ class SavedLoginsTest {
     @DisplayName("스위치를 끈 사이트는 방식을 기록하지 않고 방식을 몰라 선택지가 다시 보이며, 남아 있던 방식은 지우지 않고 목록에 남는다")
     void disabledSiteDoesNotRememberMethod() {
         Long owner = user();
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
         savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "oliveyoung.co.kr", false);
 
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO.choose(NAVER_LABEL).orElseThrow());
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO.choose(NAVER_LABEL).orElseThrow());
 
         BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow();
         assertThat(LoginMethod.parse(row.loginMethod())).contains(KAKAO);
@@ -650,7 +650,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "musinsa.com", "www.musinsa.com", credentials(USERNAME, PASSWORD));
         savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "musinsa.com", false);
         savedLogins.delete(owner, SavedLoginKind.LOGIN, "musinsa.com");
-        savedLogins.rememberProvider(owner, "musinsa.com", "www.musinsa.com", KAKAO);
+        savedLogins.rememberMethod(owner, "musinsa.com", "www.musinsa.com", KAKAO);
         assertThat(repository.findByUserIdAndSite(owner, "musinsa.com").orElseThrow().hasMethod()).isFalse();
         assertThat(savedLogins.method(owner, "musinsa.com")).isEmpty();
 
@@ -670,7 +670,7 @@ class SavedLoginsTest {
     @DisplayName("방식은 고를 거리 안에서만 바꾸고, 사이트 아이디는 값이 있는 줄에만 받으며, 지우면 방식을 몰라 다음에 선택지가 보인다")
     void changesAndClearsMethod() {
         Long owner = user();
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
 
         savedLogins.setMethod(owner, "oliveyoung.co.kr", NAVER_LABEL);
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr").orElseThrow().label()).isEqualTo(NAVER_LABEL);
@@ -687,7 +687,7 @@ class SavedLoginsTest {
         assertThat(kinds(cleared)).contains(SavedLoginEvent.DELETED);
 
         // 자기 아이디로 저장하면 그 사이트의 방식은 사이트 아이디이고, 지우기는 값과 방식을 함께 비운다
-        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.rememberMethod(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
         savedLogins.save(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", credentials(USERNAME, PASSWORD));
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(LoginMethod.site());
         assertThat(savedLogins.target(owner, "oliveyoung.co.kr").orElseThrow().method()).isNull();
@@ -698,7 +698,7 @@ class SavedLoginsTest {
         assertThat(savedLogins.list(owner).items()).isEmpty();
 
         // 방식만 있는 줄도 지우기 하나로 목록에서 빠진다
-        savedLogins.rememberProvider(owner, "musinsa.com", "www.musinsa.com", KAKAO);
+        savedLogins.rememberMethod(owner, "musinsa.com", "www.musinsa.com", KAKAO);
         savedLogins.delete(owner, SavedLoginKind.LOGIN, "musinsa.com");
         assertThat(savedLogins.list(owner).deleted()).extracting(SavedLoginList.Deleted::site).contains("musinsa.com");
     }
@@ -712,10 +712,10 @@ class SavedLoginsTest {
         if ("values".equals(before)) {
             savedLogins.save(owner, "example.com", "login.example.com", credentials("old-id", "old-pw"));
         } else if ("method".equals(before)) {
-            savedLogins.rememberProvider(owner, "example.com", "login.example.com", LoginMethod.provider(NAVER_LABEL, "네이버", KAKAO.options()).confirmedByUser());
+            savedLogins.rememberMethod(owner, "example.com", "login.example.com", LoginMethod.provider(NAVER_LABEL, "네이버", KAKAO.options()).confirmedByUser());
         }
         Instant received = clock.instant();
-        savedLogins.rememberProvider(owner, "example.com", "login.example.com", KAKAO);
+        savedLogins.rememberMethod(owner, "example.com", "login.example.com", KAKAO);
 
         assertThat(savedLogins.changedSince(owner, "example.com", received)).isFalse();
         assertThat(savedLogins.saveUnfinished(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), received))

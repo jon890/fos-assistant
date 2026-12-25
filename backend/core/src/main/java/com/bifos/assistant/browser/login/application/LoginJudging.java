@@ -122,7 +122,12 @@ public class LoginJudging {
             return unjudged(entry, formHost, formState);
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
-        return LoginCards.movedAway(entry, digest.host(), judge.apply(digest));
+        entry.ways.live = digest;
+        try {
+            return LoginCards.movedAway(entry, digest.host(), judge.apply(digest));
+        } finally {
+            entry.ways.live = null;
+        }
     }
 
 
@@ -359,6 +364,9 @@ public class LoginJudging {
             targets.add(judgment.captcha().image());
             targets.add(judgment.captcha().refresh());
         }
+        judgment.ways().options().forEach(option -> targets.add(option.press()));
+        targets.add(judgment.ways().refresh());
+        targets.add(judgment.ways().qr());
         return targets;
     }
 
@@ -606,7 +614,7 @@ public class LoginJudging {
 
     /** 판단이 로그인됐다고 보면 이 흐름을 끝내도 되는가. 무언가 했거나, 판단 전 카드의 첫 제출을 받았을 때다. 물음 종류({@link #question})는 바꾸지 않는다. */
     private static boolean mayEnd(LoginEntry entry) {
-        return acted(entry) || entry.firstReceived;
+        return acted(entry) || entry.firstReceived || entry.ways.onPhone != null;
     }
 
 
@@ -697,7 +705,7 @@ public class LoginJudging {
                 judgment == null ? "" : judgment.login() ? judgment.stage() : "not_login", LoginScreenDigest.pathOnly(result.digest().url()),
                 LoginJudge.logSafe(card.siteMessage()));
         }
-        return card;
+        return LoginWayCards.withBack(entry, card);
     }
 
 
@@ -735,6 +743,15 @@ public class LoginJudging {
                 ? human(entry, tab, result, formState).withChoices(List.of()).withScreen(LoginCardState.PRIMARY) : unknown(entry, formState);
             entry.actions.clear();
             return shown.withProvider(entry.provider.opened(entry.site, result.digest().host()));
+        }
+        if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE) {
+            Optional<LoginCardState> way = LoginWayCards.card(entry, tab, result, formState, elements, cards, clock.instant());
+            if (way.isPresent()) {
+                return way.get();
+            }
+            if (entry.ways.fields) {
+                return credentials(entry, judgment, result, formState);
+            }
         }
         if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(AutoPressResult.NONE) != AutoPressResult.NONE) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다
@@ -928,7 +945,7 @@ public class LoginJudging {
 
 
     /** 판단 중 카드다. 다음 읽기가 바뀐 화면을 판단한다. */
-    private static LoginCardState judgingState(LoginCardState formState) {
+    static LoginCardState judgingState(LoginCardState formState) {
         return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
             formState.provider(), null, LoginCardState.SECONDARY);
     }
@@ -1203,7 +1220,8 @@ public class LoginJudging {
         if (judgment.password() != null) {
             fields.add("password");
         }
-        List<LoginCardState.Choice> providers = providers(entry, result);
+        // 방법 목록에서 아이디를 골랐으면 칸만 보인다. 간편 로그인은 "다른 방법" 의 목록에 있다
+        List<LoginCardState.Choice> providers = entry.ways.fields ? List.of() : providers(entry, result);
         if (fields.isEmpty() && providers.isEmpty()) {
             return unknown(entry, formState);
         }
@@ -1250,7 +1268,7 @@ public class LoginJudging {
                 return state;
             }
         }
-        if (entry.provider != null || entry.progress.submitted().isPresent()) {
+        if (entry.provider != null || entry.progress.submitted().isPresent() || entry.ways.fields) {
             return state;
         }
         LoginCardState offered = cards.offer(entry.browserKey, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers,
@@ -1428,7 +1446,7 @@ public class LoginJudging {
 
 
     /** 판정 식 카드의 사이트, 탭, 계정 사이트를 두고 단계, 칸, 알림, 승인 화면을 바꾼 카드다. 로그인 탭이 있으면 진행 기록의 단계도 바꾼다. */
-    private static LoginCardState step(LoginEntry entry, LoginCardState formState, LoginStep step, List<String> fields, String notice,
+    static LoginCardState step(LoginEntry entry, LoginCardState formState, LoginStep step, List<String> fields, String notice,
         LoginApproval approval) {
         if (entry.tab != null) {
             entry.step = step;

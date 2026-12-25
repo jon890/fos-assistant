@@ -39,5 +39,7 @@ public enum LoginStep {
     /** 사람이 누른 일을 서버가 하는 동안이다. 카드는 한 줄로 접히고 서버가 뒤에서 따라간다(설계 「PR11 접힌 줄과 서버 단계」). */
     WORKING,
     /** 값을 넣고 제출한 뒤 사이트가 오류 창이나 오류 글로 로그인을 받지 않은 화면이다(설계 「PR11 사이트 거부의 판단」). */
-    REJECTED
+    REJECTED,
+    /** 로그인 방법이 둘 이상이라 사람이 카드에서 고를 화면이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 방법 고르기」). */
+    METHOD
 }

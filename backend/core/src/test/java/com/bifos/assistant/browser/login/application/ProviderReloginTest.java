@@ -164,7 +164,7 @@ class ProviderReloginTest {
             assertThat(each.providerName()).isEqualTo("Google");
             assertThat(each.result()).isEqualTo(ReloginTry.Result.DONE);
         });
-        verify(saved).rememberProvider(eq(OWNER), eq("linkedin.com"), eq("www.linkedin.com"), any());
+        verify(saved).rememberMethod(eq(OWNER), eq("linkedin.com"), eq("www.linkedin.com"), any());
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.USED, null);
         var order = inOrder(fill, logins);
         order.verify(fill).reportKept(entry);
@@ -187,7 +187,7 @@ class ProviderReloginTest {
         assertThat(stopped.tab()).isSameAs(loginTab);
         assertThat(stopped.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.STOP);
 
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
         verify(fill, never()).reportKept(any());
     }
 

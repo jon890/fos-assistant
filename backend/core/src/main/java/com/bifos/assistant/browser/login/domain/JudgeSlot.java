@@ -31,6 +31,8 @@ public final class JudgeSlot {
     private final Map<String, Integer> failures = new HashMap<>();
     private String running;
     private int calls;
+    /** 카드가 끝나 결과를 더 두지 않는가. */
+    private boolean closed;
     /** 넘어가는 중이라 상한에서 되돌린 호출 수다. 되돌리기도 {@link #MAX_CALLS} 번까지라 호출이 끝없이 늘지 않는다. */
     private int returned;
     private String seen;
@@ -183,7 +185,9 @@ public final class JudgeSlot {
 
     /** 잡은 자리의 판단을 마친다. 기다리는 쪽을 깨운다. */
     public synchronized void end(String print, Result result) {
-        results.put(print, result);
+        if (!closed) {
+            results.put(print, result);
+        }
         if (result.judgment() == null) {
             failures.merge(print, 1, Integer::sum);
         }
@@ -191,6 +195,13 @@ public final class JudgeSlot {
             running = null;
         }
         notifyAll();
+    }
+
+
+    /** 로그인이 끝났다. 화면 요약이 든 결과를 모두 지우고, 도는 판단이 뒤늦게 끝나도 결과를 두지 않는다. */
+    public synchronized void close() {
+        closed = true;
+        results.clear();
     }
 
 

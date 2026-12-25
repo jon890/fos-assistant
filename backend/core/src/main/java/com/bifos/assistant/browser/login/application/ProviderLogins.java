@@ -36,6 +36,7 @@ public class ProviderLogins {
     private final ProviderSteps steps;
     private final LoginCards cards;
     private final SavedLogins savedLogins;
+    private final LoginWayChoices ways;
     private final Clock clock;
 
 
@@ -43,7 +44,7 @@ public class ProviderLogins {
      * 고른 번호({@code choiceId})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 카드에 보인 판단이 고른 제공자 단추나 기억한 방식의
      * 번호일 때만 그 글의 단추를 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 탭을 열지 못하면 사람이 고른 단추일 때만 누르지 못했다는 안내를
      * 단다. 사람이 고른 단추를 그 탭에서 찾지 못하거나 누르지 못하면 그 안내를 달고 그 탭을 다시 판단한다. 칸과 선택지는 그 판단이 끝난 뒤에만 다시 보인다.
-     * 지금 판단에 없는 번호면 누르지 않고 안내 없이 카드를 돌려준다.
+     * 지금 판단에 없는 번호면 누르지 않고 안내 없이 카드를 돌려준다. 로그인 방법 고르기의 번호는 {@link LoginWayChoices} 가 처리한다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
@@ -60,6 +61,10 @@ public class ProviderLogins {
                 // 저장할 값을 다시 받는 동안은 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
                 entry.refusedReason = null;
                 return LoginCards.reenter(entry);
+            }
+            Optional<LoginCardState> way = ways.choose(entry, stuckTab, choiceId);
+            if (way.isPresent()) {
+                return way.get();
             }
             if (entry.provider != null) {
                 // 이미 간편 로그인을 따라가는 중이다. 다시 누르지 않고 지금 카드를 읽은 것과 같은 카드를 돌려준다

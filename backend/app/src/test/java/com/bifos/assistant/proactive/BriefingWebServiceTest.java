@@ -158,7 +158,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
     @Test
     @DisplayName("저장한 로그인 사이트로 더하면 주소가 없어도 그 사이트 첫 화면이 되고, 주소를 함께 주면 같은 등록 도메인일 때만 받는다")
     void addsFromSavedLoginSite() throws Exception {
-        savedLogins.rememberProvider(user.id(), SITE, "login.example.com", PROVIDER);
+        savedLogins.rememberMethod(user.id(), SITE, "login.example.com", PROVIDER);
 
         add(SITE, null, "오늘 일정").andExpect(status().isOk())
             .andExpect(jsonPath("$.webServices[0].url").value("https://example.com/"))
@@ -174,7 +174,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
     void otherUsersLoginAndServicesAreOutOfReach() throws Exception {
         CurrentUser other = newUser();
         primaries.make(other, newAgent(other));
-        savedLogins.rememberProvider(other.id(), SITE, "login.example.com", PROVIDER);
+        savedLogins.rememberMethod(other.id(), SITE, "login.example.com", PROVIDER);
         try {
             add(SITE, null, "오늘 일정").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SAVED_LOGIN_NOT_FOUND"));
             mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk()).andExpect(jsonPath("$.webServices").isEmpty());

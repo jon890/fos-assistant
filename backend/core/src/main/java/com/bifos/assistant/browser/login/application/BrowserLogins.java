@@ -145,7 +145,7 @@ public class BrowserLogins {
      */
     public LoginCardState view(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
         Optional<LoginCardState> basic = cards.unjudgedCard(browserKey, key, stuckTab, closed.containsKey(key), entries.get(key));
-        if (basic.isPresent()) {
+        if (basic.isPresent() && (origin == null || !cards.peeks(key, basic.get(), stuckTab))) {
             return basic.get();
         }
         LoginEntry entry = origin == null || closed.containsKey(key) ? entries.get(key)
@@ -179,21 +179,36 @@ public class BrowserLogins {
                 return LoginCards.state(entry, null);
             }
             if (entry.tab == null) {
-                LoginCardState card = cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(browserKey, stuckTab), false));
-                entry.stuckStep = card.step();
-                return refusal(entry, unpressed(entry, card));
+                LoginCardState card = current(entry, stuckTab);
+                return basic.isPresent() ? cards.peeked(key, browserKey, basic.get(), card, stuckTab) : card;
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
                 return refusal(entry, LoginCards.reenter(entry));
             }
-            LoginCardState card = viewTab(entry, browserKey);
-            // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
-            entry.viewed = card;
-            return refusal(entry, card);
+            return current(entry, stuckTab);
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 지금 화면의 카드다. 로그인 탭이 없으면 비서가 보던 멈춘 탭을 본다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    LoginCardState current(LoginEntry entry, String stuckTab) {
+        if (entry.finished) {
+            return LoginCards.state(entry, null);
+        }
+        if (entry.tab == null) {
+            LoginCardState card = cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(entry.browserKey, stuckTab), false));
+            entry.stuckStep = card.step();
+            return refusal(entry, unpressed(entry, card));
+        }
+        LoginCardState card = viewTab(entry, entry.browserKey);
+        if (!entry.finished) {
+            // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
+            entry.viewed = card;
+        }
+        return refusal(entry, card);
     }
 
 
@@ -367,7 +382,7 @@ public class BrowserLogins {
             return state;
         }
         boolean reading = state.step() == LoginStep.JUDGING || state.step() == LoginStep.UNKNOWN || state.step() == LoginStep.NOT_LOGIN;
-        if (entry.finished || state.step() == LoginStep.DONE || (!reading && state.fields().isEmpty() && state.providers().isEmpty())) {
+        if (entry.finished || state.step() == LoginStep.DONE || (!reading && state.step() != LoginStep.METHOD && state.fields().isEmpty() && state.providers().isEmpty())) {
             entry.unpressed = null;
             return state;
         }

@@ -111,7 +111,7 @@ public class ProviderRelogin {
         entry.progress = judged.progress();
         if (judged.step() == LoginStep.DONE) {
             // 실제로 쓴 단추와 제공자 등록 도메인으로 사이트 줄의 방식을 갱신한다
-            savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.provider.typed() || entry.submits > 0));
+            savedLogins.rememberMethod(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.provider.typed() || entry.submits > 0));
             fill.reportKept(entry);
             // 판단이 끝을 봤다. 사람이 가져가지 않았으면 일반 다시 로그인처럼 기억한 작업 주소로 돌아간다
             if (!entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {

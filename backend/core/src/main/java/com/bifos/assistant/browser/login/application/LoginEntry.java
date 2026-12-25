@@ -248,6 +248,8 @@ final class LoginEntry {
     final Set<String> autoSkipLogged = ConcurrentHashMap.newKeySet();
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
+    /** 로그인 방법을 고른 진행이다. */
+    final LoginWayStage ways = new LoginWayStage();
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
     volatile ProviderStage provider;
     /** 카드로 받은 아이디나 비밀번호를 칸에 넣고 제출한 횟수다. 인증번호, 보안 질문의 답, 그림 글자만 넣은 제출은 세지 않는다. */
@@ -1001,10 +1003,6 @@ final class LoginEntry {
         LoginScreenDigest digest = result.digest();
         approvalSeen = true;
         approvalOrigin = digest.timeOrigin();
-        List<String> guide = judgment.guide().stream().map(n -> digest.texts().stream().filter(text -> text.n() == n).findFirst())
-            .flatMap(Optional::stream).map(text -> text.text().length() <= 100 ? text.text() : text.text().substring(0, 100)).toList();
-        Integer remaining = judgment.remainingSeconds() == null ? null
-            : (int)Math.max(0, judgment.remainingSeconds() - Duration.between(result.judgedAt(), now).toSeconds());
         List<LoginApproval.Action> shown = new ArrayList<>();
         for (LoginJudgment.Button button : judgment.pressable()) {
             Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
@@ -1017,7 +1015,23 @@ final class LoginEntry {
             actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
             shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
         }
-        return new LoginApproval(guide, remaining, judgment.expired(), shown);
+        LoginApproval approval = new LoginApproval(guide(result), remaining(result, now), judgment.expired(), shown);
+        // 값을 낸 뒤의 승인 화면이 앱에서 고르거나 넣을 번호를 보이면 카드에도 보인다
+        return judgment.expired() ? approval : LoginWayCards.code(this, result).map(approval::withCode).orElse(approval);
+    }
+
+
+    /** 판단이 고른 안내 글이다. 요약의 글 덩어리를 100자에서 자른다. */
+    List<String> guide(JudgeSlot.Result result) {
+        return result.judgment().guide().stream().map(result.digest()::text).flatMap(Optional::stream)
+            .map(text -> text.text().length() <= 100 ? text.text() : text.text().substring(0, 100)).toList();
+    }
+
+
+    /** 화면의 남은 초에서 판단한 뒤 지난 시간을 뺀 값이다. 화면에 없으면 null 이다. */
+    Integer remaining(JudgeSlot.Result result, Instant now) {
+        Integer seconds = result.judgment().remainingSeconds();
+        return seconds == null ? null : (int)Math.max(0, seconds - Duration.between(result.judgedAt(), now).toSeconds());
     }
 
 
@@ -1435,6 +1449,15 @@ final class LoginEntry {
     void wipe() {
         unfinished.keySet().forEach(this::dropUnfinished);
         forgetValues();
+        if (ways.touched()) {
+            // 앱에 옮길 코드와 QR 은 카드가 끝나면 메모리에도 두지 않는다
+            ways.forget();
+            shown = null;
+            viewed = null;
+            folded = null;
+            messageFor = null;
+            judges.close();
+        }
     }
 
 

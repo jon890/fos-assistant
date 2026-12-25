@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -16,8 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>{@code PROVIDER} 는 간편 로그인이고 {@code label} 은 고른 단추의 글, {@code name} 은 그 글에서 뗀 이름, {@code providerSite}(JSON 의 {@code site})는 판단이 그 단추에
  * 정한 제공자의 등록 도메인이다. 다시 로그인은 {@code site} 가 같은 단추를 찾고, {@code site} 가 없는 옛 기록은 같은 글의 단추를 찾는다(설계
- * DECISION41). {@code options} 는 고를 때 화면에 있던 간편 로그인 단추들이고 목록에서 방식을 바꿀 때 고를 거리다. {@code SITE} 는 사이트 자체 아이디이고
- * 다른 칸이 비어 있다. 단추 글은 로그인 화면의 단추 이름이라 계정 정보를 담지 않는다. 그래도 카드 응답과 목록에만 나가고 기록과 로그에는 넣지 않는다.
+ * DECISION41). {@code options} 는 고를 때 화면에 있던 간편 로그인 단추들이고 목록에서 방식을 바꿀 때 고를 거리다. {@code SITE}, {@code CODE}, {@code QR} 는
+ * 사이트 자체 아이디, 앱에 넣는 코드, 앱으로 찍는 QR 이고 다른 칸이 비어 있다. 단추 글은 로그인 화면의 단추 이름이라 계정 정보를 담지 않는다. 그래도 카드 응답과 목록에만 나가고 기록과 로그에는 넣지 않는다.
  *
  * <p>{@code account} 는 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리(앞 3개)마다의 HMAC 이다. 주인의 데이터 key 에서 이 쓰임만의 key 를 뽑아
  * 만들고 원문은 두지 않는다. 다음 계정 고르기에서 이 값을 모두 품은 항목이 하나뿐이면 서버가 고른다(설계 「PR9 동의와 계정 고르기」, DECISION47). 목록
@@ -43,7 +44,11 @@ public record LoginMethod(
         /** 다른 계정 사이트의 단추로 들어가는 간편 로그인이다. */
         PROVIDER,
         /** 사이트 자체 아이디다. */
-        SITE
+        SITE,
+        /** 화면의 코드를 휴대폰 앱에 넣는다. 코드는 담지 않는다. */
+        CODE,
+        /** 화면의 QR 을 휴대폰 앱으로 찍는다. 그림은 담지 않는다. */
+        QR
     }
 
     /** 간편 로그인 단추 하나다. {@code site} 는 제공자의 등록 도메인이고 옛 기록이면 null 이다. */
@@ -57,7 +62,7 @@ public record LoginMethod(
 
         /** 같은 제공자의 단추인가. 둘 다 {@code site} 가 있으면 그것으로, 아니면 글로 본다. */
         public boolean sameProvider(String otherSite, String otherLabel) {
-            return site != null && otherSite != null ? site.equals(otherSite) : label.equals(otherLabel);
+            return site != null && otherSite != null ? site.equals(otherSite) : Objects.equals(label, otherLabel);
         }
     }
 
@@ -111,6 +116,29 @@ public record LoginMethod(
 
     public static LoginMethod site() {
         return new LoginMethod(Kind.SITE, null, null, null, List.of());
+    }
+
+
+    /** 사용자가 고른 방법이다. 간편 로그인은 단추 글이 필요해 {@link #provider} 가 만든다. */
+    public static LoginMethod way(WayKind chosen) {
+        Kind kind = switch (chosen) {
+            case ID -> Kind.SITE;
+            case CODE -> Kind.CODE;
+            case QR -> Kind.QR;
+            case PROVIDER -> throw new IllegalArgumentException("provider");
+        };
+        return new LoginMethod(kind, null, null, null, List.of()).confirmedByUser();
+    }
+
+
+    /** 이 방식에 맞는 방법의 종류다. */
+    public WayKind wayKind() {
+        return switch (kind) {
+            case SITE -> WayKind.ID;
+            case CODE -> WayKind.CODE;
+            case QR -> WayKind.QR;
+            case PROVIDER -> WayKind.PROVIDER;
+        };
     }
 
 
@@ -176,7 +204,7 @@ public record LoginMethod(
         try {
             LoginMethod read = JSON.readValue(json, LoginMethod.class);
             boolean named = read.label() != null && !read.label().isBlank() && read.name() != null && !read.name().isBlank();
-            return read.kind() == Kind.SITE || named ? Optional.of(read) : Optional.empty();
+            return read.kind() != Kind.PROVIDER || named ? Optional.of(read) : Optional.empty();
         } catch (JacksonException | NullPointerException e) {
             return Optional.empty();
         }

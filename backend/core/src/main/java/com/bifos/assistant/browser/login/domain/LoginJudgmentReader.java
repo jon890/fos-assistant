@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,7 +12,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
@@ -39,6 +42,9 @@ public final class LoginJudgmentReader {
     static final int MAX_PROVIDERS = 5;
     static final int MAX_ACCOUNTS = 8;
     static final int MAX_SECONDS = 1800;
+    static final int MAX_WAYS = 8;
+    /** 코드가 글자마다 나뉜 화면에서 받는 글 덩어리 수의 상한이다. */
+    static final int MAX_CODE_TEXTS = 12;
     /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
     static final int MAX_LINE = 120;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -56,6 +62,8 @@ public final class LoginJudgmentReader {
         PASSWORD,
         CODE,
         PRESS,
+        /** 누를 수 있는 요소이거나 탭, 고르기 단추다. */
+        OPEN,
         IMAGE
     }
 
@@ -111,10 +119,31 @@ public final class LoginJudgmentReader {
             if (root.hasNonNull("message") && judgment.message() == null) {
                 screen.dropped.add(root.path("message").isString() ? "message.blank" : "message.type");
             }
-            return new Reading(judgment, null, List.copyOf(screen.dropped));
+            return new Reading(withoutCode(judgment, digest), null, List.copyOf(screen.dropped));
         } catch (Rejected ex) {
             return Reading.rejected(ex.field);
         }
+    }
+
+
+    /**
+     * 앱에 넣을 코드가 든 글을 카드의 다른 글에서 뺀 판단이다. 코드는 카드의 코드 자리에만 보이고, 판단이 쓴 한 줄로 기록이나 알림에 남지 않게 한다. 글자마다
+     * 나뉜 코드는 낱글자로 견주면 보통 글까지 걸리므로 이어 붙인 글로 본다.
+     */
+    private static LoginJudgment withoutCode(LoginJudgment judgment, LoginScreenDigest digest) {
+        JudgedWays ways = judgment.ways();
+        if (ways.code().isEmpty()) {
+            return judgment;
+        }
+        List<String> parts = ways.code().stream().map(digest::text).flatMap(Optional::stream).map(LoginScreenDigest.Text::text).toList();
+        String joined = compact(String.join("", parts));
+        UnaryOperator<String> kept = text -> text == null || compact(text).contains(joined) ? null : text;
+        return judgment.withoutCode(kept, ways.code());
+    }
+
+
+    private static String compact(String text) {
+        return text.replaceAll("[\\s-]", "").toLowerCase(Locale.ROOT);
     }
 
 
@@ -168,7 +197,68 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, stage), valueSaving(root.path("value_saving")));
+            flow(root, buttons, stage), valueSaving(root.path("value_saving")), ways(root, screen, cut(providers, MAX_PROVIDERS),
+                username != null || password != null));
+    }
+
+
+    /**
+     * 고를 로그인 방법과 앱에 옮길 코드, QR 이다. 모양이나 번호가 틀린 칸은 판단을 버리지 않고 그 칸만 뺀다. 판단이 방법을 골랐거나 코드나 QR 을 찾았으면
+     * 화면에 있는데 목록에서 빠진 방법(찾은 코드와 QR, 고른 아이디 칸, 간편 로그인 단추)을 뒤에 채운다. 둘 다 아니면 방법을 묻지 않는 화면이다.
+     */
+    private static JudgedWays ways(JsonNode root, Screen screen, List<LoginJudgment.Provider> providers, boolean fields) {
+        JsonNode appCode = root.path("appCode");
+        List<Integer> code = appCode.path("texts").isArray() ? screen.shownTexts(appCode.path("texts"), "appCode.texts", MAX_CODE_TEXTS) : List.of();
+        Integer refresh = screen.optionalCandidate(appCode.path("refresh"), "appCode.refresh");
+        Integer qr = screen.optionalImage(root.path("qr"), "qr");
+        List<JudgedWays.Option> options = new ArrayList<>();
+        for (JsonNode row : root.path("ways")) {
+            way(row, screen, providers).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
+        }
+        if (options.isEmpty() && code.isEmpty() && qr == null) {
+            return JudgedWays.NONE;
+        }
+        List<JudgedWays.Option> shown = new ArrayList<>();
+        if (!code.isEmpty()) {
+            shown.add(new JudgedWays.Option(WayKind.CODE, null, null, null));
+        }
+        if (qr != null) {
+            shown.add(new JudgedWays.Option(WayKind.QR, null, null, null));
+        }
+        if (fields) {
+            shown.add(new JudgedWays.Option(WayKind.ID, null, null, null));
+        }
+        providers.forEach(provider -> shown.add(new JudgedWays.Option(WayKind.PROVIDER, provider.n(), null, provider.site())));
+        shown.stream().filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).forEach(options::add);
+        return new JudgedWays(cut(options, MAX_WAYS), line(root.path("whyEasy")), code, refresh, qr);
+    }
+
+
+    private static boolean sameWay(JudgedWays.Option one, JudgedWays.Option other) {
+        return one.kind() == other.kind() && (one.kind() != WayKind.PROVIDER || Objects.equals(one.press(), other.press()));
+    }
+
+
+    /** 방법 한 줄이다. 종류를 모르거나, 누를 번호가 화면에 없거나, 간편 로그인인데 확인한 단추가 아니면 그 줄만 뺀다. */
+    private static Optional<JudgedWays.Option> way(JsonNode row, Screen screen, List<LoginJudgment.Provider> providers) {
+        Optional<WayKind> kind = Stream.of(WayKind.values()).filter(value -> value.wire().equals(row.path("kind").asString(""))).findFirst();
+        if (kind.isEmpty()) {
+            screen.dropped.add("ways");
+            return Optional.empty();
+        }
+        JsonNode n = row.path("n");
+        Integer text = screen.shownText(row.path("text"));
+        if (kind.get() == WayKind.PROVIDER) {
+            return providers.stream().filter(provider -> n.isInt() && provider.n() == n.asInt()).findFirst()
+                .map(provider -> new JudgedWays.Option(WayKind.PROVIDER, provider.n(), text, provider.site()));
+        }
+        if (empty(n)) {
+            return Optional.of(new JudgedWays.Option(kind.get(), null, text, null));
+        }
+        if (!screen.opener(n, "ways")) {
+            return Optional.empty();
+        }
+        return Optional.of(new JudgedWays.Option(kind.get(), n.asInt(), text, null));
     }
 
 
@@ -427,6 +517,29 @@ public final class LoginJudgmentReader {
         }
 
 
+        /** 방법을 여는 탭이나 단추의 번호인가. 아니면 그 칸에서 번호를 뺐다고 적는다. */
+        boolean opener(JsonNode value, String field) {
+            boolean fits = value.isInt() && fits(elements.get(value.asInt()), Use.OPEN);
+            if (!fits) {
+                dropped.add(field);
+            }
+            return fits;
+        }
+
+
+        /** 하나만 고르는 그림이다. 고르지 않았거나 그림이 아니면 null 이다. */
+        Integer optionalImage(JsonNode value, String field) {
+            if (value.isMissingNode() || value.isNull()) {
+                return null;
+            }
+            if (!value.isInt() || !fits(elements.get(value.asInt()), Use.IMAGE)) {
+                dropped.add(field);
+                return null;
+            }
+            return value.asInt();
+        }
+
+
         /** 하나만 고르는 누를 후보다. 고르지 않았거나 누를 수 있는 요소가 아니면 null 이다. */
         Integer optionalCandidate(JsonNode value, String field) {
             return value.isMissingNode() || value.isNull() || !candidate(value, field) ? null : Integer.valueOf(value.asInt());
@@ -507,6 +620,7 @@ public final class LoginJudgmentReader {
                 case PASSWORD -> input && element.type().equals("password");
                 case CODE -> input && CODE_INPUTS.contains(element.type());
                 case IMAGE -> element.image();
+                case OPEN -> fits(element, Use.PRESS) || element.role().equals("tab") || element.role().equals("radio") || (input && element.type().equals("radio"));
                 case PRESS -> element.tag().equals("button") || element.tag().equals("a") || (input && BUTTON_INPUTS.contains(element.type()))
                     || element.role().equals("button") || element.role().equals("link");
             };

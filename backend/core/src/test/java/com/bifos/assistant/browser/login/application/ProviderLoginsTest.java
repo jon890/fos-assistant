@@ -1683,7 +1683,7 @@ class ProviderLoginsTest {
         assertThat(judgeInputs).anyMatch(input -> input.contains("\"providerReturned\":true"));
         assertThat(pending.screen()).isEqualTo(LoginCardState.SECONDARY);
         assertThat(savedSites).isEmpty();
-        verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        verify(saved, never()).rememberMethod(eq(OWNER), eq("example.com"), anyString(), any());
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
@@ -1708,7 +1708,7 @@ class ProviderLoginsTest {
         assertThat(pending.provider()).isNull();
         assertThat(pending.fields()).containsExactly("username", "password");
         assertThat(savedSites).isEmpty();
-        verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        verify(saved, never()).rememberMethod(eq(OWNER), eq("example.com"), anyString(), any());
 
         onFormSubmit = this::loginTabReturns;
         LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
@@ -1741,7 +1741,7 @@ class ProviderLoginsTest {
         assertThat(stored.row("example.com").savedAt()).isAfterOrEqualTo(before);
         assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.SITE);
         assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
     }
 
 
@@ -1751,7 +1751,7 @@ class ProviderLoginsTest {
     void unfinishedValuesKeepProviderMethod(boolean pressedByWeb) {
         StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
         LoginMethod.Option momo = new LoginMethod.Option("모모", LABEL, "momo-id.net");
-        stored.real.rememberProvider(OWNER, "example.com", "www.shop.example.com",
+        stored.real.rememberMethod(OWNER, "example.com", "www.shop.example.com",
             LoginMethod.provider(momo.label(), momo.name(), momo.site(), List.of(momo)).confirmedByUser());
         popupReturnedToSite();
         LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
@@ -1924,7 +1924,7 @@ class ProviderLoginsTest {
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
         verify(saved).markAttempt(OWNER, "momo-id.net");
         verify(saved).recordValuesUsed(OWNER, "momo-id.net");
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
             argThat(method -> method.userSelected() && "momo-id.net".equals(method.providerSite())));
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
         verify(saved, never()).record(eq(OWNER), eq("example.com"), any(), any());
@@ -2300,7 +2300,7 @@ class ProviderLoginsTest {
 
         loginTabReturns();
         assertThat(card().step()).isEqualTo(LoginStep.DONE);
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), anyString(), any());
     }
 
 
@@ -2790,7 +2790,7 @@ class ProviderLoginsTest {
         assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
         // 계정 고르기 없이 아이디와 비밀번호를 넣어 로그인했으니 같은 제공자의 지난 계정 기억을 남기지 않는다
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), argThat(LoginMethod::replacesAccount));
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), anyString(), argThat(LoginMethod::replacesAccount));
     }
 
 
@@ -2824,7 +2824,7 @@ class ProviderLoginsTest {
         assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
         // 같은 사이트 팝업은 간편 로그인이 아니라 방식을 기록하지 않는다
-        verify(saved, never()).rememberProvider(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).rememberMethod(anyLong(), anyString(), anyString(), any());
     }
 
 
@@ -2914,7 +2914,7 @@ class ProviderLoginsTest {
 
         assertThat(judgeInputs).as("돌아온 원래 사이트 화면을 판단 모델에 돌아온 화면의 물음으로 넘긴다").anyMatch(input -> input.contains(PROVIDER_RETURN));
 
-        verify(saved).rememberProvider(OWNER, "example.com", "www.shop.example.com",
+        verify(saved).rememberMethod(OWNER, "example.com", "www.shop.example.com",
             LoginMethod.provider(LABEL, "momo-id.net", "momo-id.net", List.of(new LoginMethod.Option("momo-id.net", LABEL, "momo-id.net"),
                 new LoginMethod.Option("zeta-id.net", "Continue with Zeta", "zeta-id.net"))).confirmedByUser());
     }
@@ -3091,13 +3091,13 @@ class ProviderLoginsTest {
         assertThat(state.tab()).as("화면 열기는 돌아온 원래 사이트 탭을 연다").isEqualTo(LOGIN_TAB);
         assertThat(state.provider()).as("원래 사이트의 남은 단계라 계정 사이트 머리줄(Google 계정으로 로그인)을 달지 않는다").isNull();
         assertThat(judgeInputs).anyMatch(input -> input.contains(PROVIDER_RETURN));
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
         assertThat(cdp.closed).doesNotContain(LOGIN_TAB);
         assertThat(loginHold.held(OWNER)).isTrue();
 
         // 카드를 다시 읽어도 같은 사이트 탭의 판단으로 남은 단계를 보인다
         assertThat(logins.view(browser(OWNER), KEY, "STUCK", 41L).step()).isEqualTo(LoginStep.HUMAN);
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
     }
 
 
@@ -3110,13 +3110,13 @@ class ProviderLoginsTest {
 
         loginTabReturnsTo(SITE_LINK);
         assertThat(logins.done(browser(OWNER), KEY).step()).as("아직 남은 단계면 끝내지 않고 남은 단계 카드로 돌아간다").isEqualTo(LoginStep.HUMAN);
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
 
         loginTabReturns();
         LoginCardState state = logins.done(browser(OWNER), KEY);
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"), any());
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), eq("www.shop.example.com"), any());
         assertThat(cdp.closed).contains(LOGIN_TAB);
     }
 
@@ -3165,7 +3165,7 @@ class ProviderLoginsTest {
         LoginCardState state = choose(LABEL);
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), anyString(), any());
     }
 
 
@@ -3186,7 +3186,7 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(providerPresses()).as("간편 로그인 단추와 스스로 누를 이어 가기 단추를 한 번씩 누른다").isEqualTo(2);
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), anyString(), any());
     }
 
 
@@ -3200,7 +3200,7 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(state.choices()).singleElement().satisfies(choice -> assertThat(choice.label()).isEqualTo("계속"));
         assertThat(providerPresses()).as("간편 로그인 단추만 누른다").isEqualTo(1);
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
     }
 
 
@@ -3214,7 +3214,7 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(state.tab()).isEqualTo(LOGIN_TAB);
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
         assertThat(cdp.closed).doesNotContain(LOGIN_TAB);
     }
 
@@ -3232,7 +3232,7 @@ class ProviderLoginsTest {
         assertThat(result.tab()).as("카드가 이어받을 로그인 탭을 남긴다").isNotNull();
         assertThat(judgeInputs).anyMatch(input -> input.contains(PROVIDER_RETURN));
         verify(saved, never()).record(OWNER, "example.com", SavedLoginEvent.USED, null);
-        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(saved, never()).rememberMethod(any(), any(), any(), any());
         assertThat(cdp.closed).doesNotContain(LOGIN_TAB);
     }
 
@@ -3251,7 +3251,7 @@ class ProviderLoginsTest {
 
         assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
         assertThat(service.requests(Action.PRESS)).isNotEmpty();
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
+        verify(saved).rememberMethod(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
             argThat(method -> !method.userSelected() && "momo-id.net".equals(method.providerSite()) && LABEL.equals(method.label())));
     }
 

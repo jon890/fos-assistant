@@ -229,16 +229,16 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     /**
-     * 간편 로그인을 마친 사이트의 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). 줄이 없으면 값 없이 방식만 있는 줄을 만들고, 스위치가
+     * 간편 로그인이나 앱에 넣는 코드, QR 로 로그인을 마친 사이트의 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). 줄이 없으면 값 없이 방식만 있는 줄을 만들고, 스위치가
      * 꺼진 줄에는 기록하지 않는다(스펙 DECISION59, DECISION60). 같은 제공자(둘 다 제공자 등록 도메인이 있으면 그것, 아니면 단추 글)면 고를 거리와
      * 제공자 등록 도메인만 바꾸고 기록을 더하지 않는다. 단추 글은 기록에 넣지 않는다.
      *
      * @param loginHost 사이트 로그인 탭의 최상위 호스트. 다시 로그인은 이 호스트의 화면에서만 단추를 누른다
      */
-    public void rememberProvider(Long userId, String site, String loginHost, LoginMethod method) {
+    public void rememberMethod(Long userId, String site, String loginHost, LoginMethod method) {
         String siteKey = LoginSites.key(site);
         String host = LoginSites.key(loginHost);
-        if (!available() || method.kind() != LoginMethod.Kind.PROVIDER || !LoginSites.belongs(host, siteKey)
+        if (!available() || !LoginSites.belongs(host, siteKey)
             || BrowserTabControl.nonPublicAddress(url(host))) {
             return;
         }

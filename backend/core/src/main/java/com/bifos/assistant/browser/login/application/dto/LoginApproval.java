@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
@@ -10,12 +11,41 @@ import java.util.List;
  * @param remaining 화면의 남은 초. 못 찾았으면 null 이다
  * @param expired 승인 시간이 지났는가
  * @param actions 카드 단추. 사람이 누르면 같은 문서의 같은 단추를 서버가 누른다
+ * @param code 앱에 넣을 코드. 주인의 카드 응답에만 나가고 로그에 남지 않게 {@link #toString} 에서 뺀다. 없으면 null 이다
+ * @param qr 앱으로 찍을 QR 의 PNG data URL. {@code code} 와 같이 다룬다
+ * @param refresh "새 코드 받기" 의 번호. 코드나 QR 카드가 아니면 null 이다
  */
-public record LoginApproval(List<String> guide, Integer remaining, boolean expired, List<Action> actions) {
+public record LoginApproval(List<String> guide, Integer remaining, boolean expired, List<Action> actions,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String code, @JsonInclude(JsonInclude.Include.NON_NULL) String qr,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String refresh) {
 
     public LoginApproval {
         guide = List.copyOf(guide);
         actions = List.copyOf(actions);
+    }
+
+
+    /** 앱에 옮길 코드와 QR 이 없는 승인 화면이다. */
+    public LoginApproval(List<String> guide, Integer remaining, boolean expired, List<Action> actions) {
+        this(guide, remaining, expired, actions, null, null, null);
+    }
+
+
+    /** 앱에 넣을 코드를 더한 승인 화면이다. */
+    public LoginApproval withCode(String shown) {
+        return new LoginApproval(guide, remaining, expired, actions, shown, qr, refresh);
+    }
+
+
+    /** 앱에 옮길 것이 있는가. */
+    public boolean onPhone() {
+        return code != null || qr != null || refresh != null;
+    }
+
+
+    @Override
+    public String toString() {
+        return "LoginApproval[remaining=" + remaining + ", expired=" + expired + ", 글과 코드 숨김]";
     }
 
 
