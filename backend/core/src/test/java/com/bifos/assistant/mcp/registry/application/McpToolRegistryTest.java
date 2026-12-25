@@ -18,10 +18,12 @@ import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 도구를 등록하는 규칙과, 인자 record 하나로 만드는 스키마와 인자 검사가 어긋나지 않는지 확인한다(ADR-20261225 / mcp-tool-registry). */
@@ -142,6 +144,39 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("함께 주는 칸의 묶음은 한 묶음만 온전히 받고, 다른 묶음의 칸이 하나라도 섞이면 인자 오류다")
+    void acceptsExactlyOneGroup() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(GroupArguments.class))).path("oneOf")).isEqualTo(JSON.readTree("""
+            [{"required": ["fresh"], "not": {"anyOf": [{"required": ["old"]}, {"required": ["revision"]}]}},
+             {"required": ["old", "revision"], "not": {"required": ["fresh"]}}]"""));
+        assertThat(ToolArguments.read(GroupArguments.class, JSON.readTree("{\"old\": \"가\", \"revision\": 1}"))).isEqualTo(new GroupArguments(null, "가", 1L));
+        for (String rejected : List.of("{}", "{\"old\": \"가\"}", "{\"fresh\": \"가\", \"revision\": 1}", "{\"fresh\": \"가\", \"old\": \"나\", \"revision\": 1}")) {
+            assertThatThrownBy(() -> ToolArguments.read(GroupArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("정규식과 최댓값, UUID, 파일에 둔 본문 스키마가 목록에 나오고 어긋난 값은 인자 오류다")
+    void limitsPatternMaximumUuidAndBody() {
+        UUID id = UUID.fromString("0f0e0d0c-0b0a-4908-8706-050403020100");
+        JsonNode properties = JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(StrictArguments.class))).path("properties");
+        assertThat(properties).isEqualTo(JSON.readTree("""
+            {"asset": {"type": "string", "pattern": "^[1-9]+$"}, "id": {"type": "string", "format": "uuid"},
+             "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 30}, "page": {"type": "integer"},
+             "note": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}}"""));
+
+        String valid = "{\"asset\": \"12\", \"id\": \"" + id + "\", \"limit\": null, \"note\": {\"text\": \"가\"}}";
+        assertThat(ToolArguments.read(StrictArguments.class, JSON.readTree(valid)))
+            .isEqualTo(new StrictArguments("12", id, null, null, JSON.readTree("{\"text\": \"가\"}")));
+        for (String rejected : List.of(valid.replace("\"12\"", "\"12 \""), valid.replace("\"12\"", "\"12\\n\""), valid.replace(id.toString(), "1-1-1-1-1"),
+            valid.replace("\"limit\": null", "\"limit\": 31"), valid.replace("\"limit\"", "\"page\""), valid.replace("{\"text\": \"가\"}", "null"))) {
+            assertThatThrownBy(() -> ToolArguments.read(StrictArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
     @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
     void refusesValuesWithoutAsGiven() {
         record Arguments(@ToolField(values = "on") String state) {
@@ -189,6 +224,15 @@ class McpToolRegistryTest {
 
     @ToolOneOf({"site", "topic"})
     private record EitherArguments(@Nullable String site, @Nullable String topic) {
+    }
+
+    @ToolOneOf(groups = {@ToolOneOf.Group("fresh"), @ToolOneOf.Group({"old", "revision"})})
+    private record GroupArguments(@Nullable String fresh, @Nullable String old, @Nullable Long revision) {
+    }
+
+    private record StrictArguments(@ToolField(pattern = "^[1-9]+$") String asset, UUID id,
+        @ToolField(min = 1, max = 30, nulls = ToolField.Nulls.SHOWN) @Nullable Integer limit,
+        @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Long page, @ToolField(schema = "sample_note") JsonNode note) {
     }
 
     /** 하나만 받는 칸이 필수다. */

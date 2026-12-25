@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Instant;
 import java.time.ZoneId;
 import org.springframework.stereotype.Component;
@@ -34,6 +36,12 @@ public class ServiceTimeJson {
 
     public String write(Object value) {
         return json.writeValueAsString(value);
+    }
+
+
+    /** 바깥 글이 섞일 수 있는 도구 결과다. {@code <external-data>} 로 감싼다. */
+    public McpToolResult external(Record body) {
+        return new McpToolResult(ExternalData.wrap(write(body)), false);
     }
 
 
