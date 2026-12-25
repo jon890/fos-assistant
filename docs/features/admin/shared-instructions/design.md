@@ -56,6 +56,7 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
 | `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
 | `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `ReportedProblemInstructions.SECTION` | `CONVERSATION` | | |
+| `CONNECTED_FACTS` | 선택을 바꿀 사실 알리기 | `ConnectedFactsInstructions.SECTION` | `CONVERSATION` | | `connected-facts` |
 | `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
 | `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
 | `NEXT_STEP_HABIT` | 이어서 할 일 | `MemoryInstructions.NEXT_STEP_HABIT` | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
