@@ -12,6 +12,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.nio.ByteBuffer;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -1881,6 +1882,47 @@ class McpBrowserTabToolsTest {
         answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), phase);
         // 사람이 응답하면 멈춘 하위 작업이 새 실행으로 깨어난다
         runAgain(caller.subtaskId(), now -> assertThat(tasks.requeue(caller.subtaskId(), tasks.findById(caller.subtaskId()).orElseThrow().updatedAt(), now)).isOne());
+    }
+
+
+    @ParameterizedTest(name = "남은 상태={0}, 화면을 돌려받음={1}")
+    @CsvSource({"WAITING,false", "WAITING,true", "APPROVED,false", "APPROVED,true", "CANCELLED,false", "CANCELLED,true", "LOOKUP,false", "LOOKUP,true"})
+    @DisplayName("카드가 사람을 기다리거나, 승인했거나, 취소했거나, 조회만 맡은 채 주문서를 사람에게 넘겼으면, 돌려받기 전에도 뒤에도 남은 승인이나 카드로 비서가 제출하지 못한다")
+    void neverSubmitsLeftCardAfterHandingSheet(String state, boolean returned) throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        if ("APPROVED".equals(state)) {
+            choosePurchaseInCurrentTask(caller);
+        } else {
+            takeChoicePurchase("LOOKUP".equals(state) ? "LOOKUP" : "BUY");
+            if (!"LOOKUP".equals(state)) {
+                offerCup(caller);
+            }
+        }
+        if ("CANCELLED".equals(state)) {
+            jdbc.update("UPDATE product_offer SET status = 'CANCELLED' WHERE conversation_id = ?", conversation.id());
+        }
+        assertThat(openSheet(caller).opened()).isTrue();
+        if (returned) {
+            answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), PaymentPhase.WRAPPING);
+        }
+
+        // 승인만 남았다면 눌릴 화면이다. 결제 화면 표시가 없고 단추를 비서에게 맡길 수 있다
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
+        call("browser_page_read", json.createObjectNode());
+        var left = jdbc.query("SELECT public_id FROM product_offer WHERE conversation_id = ?", (row, index) -> {
+            var bytes = ByteBuffer.wrap(row.getBytes(1));
+            return new UUID(bytes.getLong(), bytes.getLong());
+        }, conversation.id());
+        for (long revision = 1; revision <= 5; revision++) {
+            var order = submission(left.isEmpty() ? UUID.randomUUID() : left.getFirst());
+            ((ObjectNode)order.path("submission")).put("revision", revision);
+            assertThat(isError(call("browser_page_act", order))).isTrue();
+        }
+        call("browser_page_act", act("e1", "click", null).put("purchase", true));
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRootsOfSubtask(caller.subtaskId())).as("넘긴 주문서의 묶음만 있다").hasSize(1);
     }
 
 
