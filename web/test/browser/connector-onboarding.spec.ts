@@ -122,10 +122,8 @@ test("다시 붙이기를 멈춘 연결을 열면 까닭을 보이고 「다시 
       json: {
         ...(await response.json()),
         bindings: [],
-        autoSpecialist: {
+        attachment: {
           status: "FAILED",
-          agentCode: null,
-          agentName: null,
           reason: "AGENT_SANDBOX_UNAVAILABLE",
         },
       },

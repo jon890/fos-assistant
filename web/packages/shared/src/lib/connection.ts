@@ -18,11 +18,9 @@ export type ConnectionStatus = S["ConnectionStatusView"];
  */
 export type BindingStatus = S["BoundAgentView"]["status"];
 
-/** 연결 뒤 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에 있고, 읽기 응답에는 다시 붙이기를 멈춘 연결에만 있다. */
-export type AutoSpecialist = {
-  status: S["AutoSpecialistView"]["status"];
-  agentCode: string | null;
-  agentName: string | null;
+/** 연결 뒤 에이전트에 붙인 결과다. 붙은 에이전트는 `bindings` 에서 읽는다. */
+export type ConnectionAttachment = {
+  status: S["ConnectionAttachmentView"]["status"];
   reason: string | null;
 };
 
@@ -128,8 +126,8 @@ export type ConnectorConnection = {
   readOnlyTools: number | null;
   auth: ConnectionAuth;
   oauthRevoke: ConnectionOAuthRevoke | null;
-  /** 등록과 「연결 다시 확인」 응답, 다시 붙이기를 멈춘 연결의 읽기 응답에 있고 그 밖에는 null 이다. */
-  autoSpecialist: AutoSpecialist | null;
+  /** 등록과 「연결 다시 확인」 이 방금 붙였거나 붙이지 못했을 때, 다시 붙이기를 멈춘 연결을 읽을 때 있고 그 밖에는 null 이다. */
+  attachment: ConnectionAttachment | null;
   /** 그 플러그인이 선언한 정기 작업의 상태다. */
   scheduledTasks: ScheduledTaskState[];
   /** 저장한 값의 사본이 에이전트 설정에도 남는다. 참이면 암호화해 저장한다고 안내하지 않는다. */

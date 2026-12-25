@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type {
-  AutoSpecialist,
+  ConnectionAttachment,
   BoundAgent,
 } from "../../packages/shared/src/lib/connection.ts";
 import { bindingStateLabel } from "../../packages/shared/src/lib/connection.ts";
@@ -31,14 +31,9 @@ function bound(
   };
 }
 
-function auto(
-  status: AutoSpecialist["status"],
-  agentCode: string | null = null,
-): AutoSpecialist {
+function attach(status: ConnectionAttachment["status"]): ConnectionAttachment {
   return {
     status,
-    agentCode,
-    agentName: agentCode,
     reason: status === "FAILED" ? "AGENT_LIMIT_REACHED" : null,
   };
 }
@@ -54,7 +49,7 @@ const READY = {
 test("붙이지 못했으면 까닭과 함께 알리고, 독립 기능이면 제목이 다르다", () => {
   const failed = {
     ...READY,
-    autoSpecialist: auto("FAILED"),
+    attachment: attach("FAILED"),
     // 옛 담당에 붙어 있어도 비서에 붙이지 못한 것을 알린다.
     bindings: [bound("old")],
   };
@@ -75,7 +70,7 @@ test("비서에 붙었으면 비서가 바로 쓴다고 알리고 사용 시점�
   assert.deepEqual(
     connectedNotice({
       ...READY,
-      autoSpecialist: auto("ATTACHED", "chief"),
+      attachment: attach("ATTACHED"),
       bindings: [bound("old"), chief],
       justConnected: true,
     }),
@@ -92,7 +87,7 @@ test("독립 기능의 에이전트에 붙었으면 그 에이전트에게 맡�
     connectedNotice({
       ...READY,
       needsShell: true,
-      autoSpecialist: auto("ATTACHED", "career"),
+      attachment: attach("ATTACHED"),
       bindings: [bound("career")],
       justConnected: true,
     }),
@@ -105,7 +100,7 @@ test("독립 기능의 에이전트에 붙었으면 그 에이전트에게 맡�
 });
 
 test("붙은 곳이 없으면 곧 붙는다고 알리고, 저절로 붙이지 않는 독립 기능이면 안내가 없다", () => {
-  const empty = { ...READY, autoSpecialist: null, bindings: [] };
+  const empty = { ...READY, attachment: null, bindings: [] };
   assert.deepEqual(connectedNotice(empty), {
     kind: "waiting",
     text: "아직 비서에 붙지 않았어요. 몇 분 안에 자동으로 붙어요.",
@@ -115,13 +110,13 @@ test("붙은 곳이 없으면 곧 붙는다고 알리고, 저절로 붙이지 �
 });
 
 test("붙은 곳이 없어 저절로 붙기를 기다릴 때만 다시 읽는다", () => {
-  const empty = { ...READY, autoSpecialist: null, bindings: [] };
+  const empty = { ...READY, attachment: null, bindings: [] };
   assert.equal(isAwaitingAttach(empty), true);
   assert.equal(isAwaitingAttach({ ...empty, needsShell: true }), false);
   assert.equal(isAwaitingAttach({ ...empty, status: "PENDING" }), false);
   assert.equal(isAwaitingAttach({ ...empty, available: false }), false);
   assert.equal(
-    isAwaitingAttach({ ...empty, autoSpecialist: auto("FAILED") }),
+    isAwaitingAttach({ ...empty, attachment: attach("FAILED") }),
     false,
   );
   assert.equal(
@@ -133,7 +128,7 @@ test("붙은 곳이 없어 저절로 붙기를 기다릴 때만 다시 읽는다
 test("결과 없이 막 연결했으면 비서를 먼저 알리고, 막 연결하지 않았으면 안내가 없다", () => {
   const input = {
     ...READY,
-    autoSpecialist: null,
+    attachment: null,
     bindings: [bound("shop"), bound("chief")],
   };
   assert.deepEqual(connectedNotice({ ...input, justConnected: true }), {
@@ -149,7 +144,7 @@ test("준비되지 않았거나 목록에서 빠진 연결에는 안내가 없�
     connectedNotice({
       ...READY,
       status: "PENDING",
-      autoSpecialist: null,
+      attachment: null,
       bindings: [],
     }),
     null,
@@ -158,7 +153,7 @@ test("준비되지 않았거나 목록에서 빠진 연결에는 안내가 없�
     connectedNotice({
       ...READY,
       available: false,
-      autoSpecialist: null,
+      attachment: null,
       bindings: [],
     }),
     null,
@@ -170,7 +165,7 @@ test("기본 비서를 읽지 못했으면 맡긴다는 말 없이 에이전트 
     connectedNotice({
       ...READY,
       primaryCode: null,
-      autoSpecialist: null,
+      attachment: null,
       bindings: [bound("chief")],
       justConnected: true,
     }),
@@ -282,7 +277,7 @@ test("막 연결했어도 반영이 실패했거나 설치가 멈췄으면 비�
     assert.deepEqual(
       connectedNotice({
         ...READY,
-        autoSpecialist: null,
+        attachment: null,
         bindings,
         justConnected: true,
       }),
@@ -292,7 +287,7 @@ test("막 연결했어도 반영이 실패했거나 설치가 멈췄으면 비�
       connectedNotice({
         ...READY,
         needsShell: true,
-        autoSpecialist: auto("ATTACHED", "chief"),
+        attachment: attach("ATTACHED"),
         bindings,
       }),
       { kind: "stopped", text },

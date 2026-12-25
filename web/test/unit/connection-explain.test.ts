@@ -49,17 +49,15 @@ function view(change: Partial<Parameters<typeof abilities>[0]> = {}) {
     status: "READY",
     reconnectRequired: false,
     bindings: [bound()],
-    autoSpecialist: null,
+    attachment: null,
     needsShell: false,
     ...change,
   });
   return result && [result.state, result.heading, result.reason];
 }
 
-const autoFailed = {
+const attachFailed = {
   status: "FAILED",
-  agentCode: null,
-  agentName: null,
   reason: null,
 } as const;
 
@@ -84,7 +82,7 @@ test("할 수 있는 일의 머리 글은 연결의 지금 상태를 따른다",
 
 test("붙이지 못했거나 반영에 실패하면 지금은 할 수 없는 일과 까닭을 보인다", () => {
   const heading = "지금은 할 수 없는 일";
-  assert.deepEqual(view({ bindings: [], autoSpecialist: autoFailed }), [
+  assert.deepEqual(view({ bindings: [], attachment: attachFailed }), [
     "FAILED",
     heading,
     "비서에 붙이지 못했어요.",
@@ -103,7 +101,7 @@ test("독립 기능은 그 기능의 에이전트에 붙은 상태를 따르고,
     "이 서비스를 쓰는 에이전트가 없어요. 에이전트에 붙여 주세요.",
   ]);
   assert.equal(
-    view({ needsShell: true, bindings: [], autoSpecialist: autoFailed })?.[2],
+    view({ needsShell: true, bindings: [], attachment: attachFailed })?.[2],
     "이 서비스를 쓸 에이전트를 준비하지 못했어요.",
   );
 });
@@ -111,7 +109,7 @@ test("독립 기능은 그 기능의 에이전트에 붙은 상태를 따르고,
 test("붙이기가 실패했으면 반영을 기다리는 바인딩이 함께 와도 기다리라고 하지 않는다", () => {
   const pending = [bound({ status: "PENDING" })];
   assert.deepEqual(
-    view({ needsShell: true, bindings: pending, autoSpecialist: autoFailed }),
+    view({ needsShell: true, bindings: pending, attachment: attachFailed }),
     [
       "FAILED",
       "지금은 할 수 없는 일",
@@ -119,10 +117,10 @@ test("붙이기가 실패했으면 반영을 기다리는 바인딩이 함께 �
     ],
   );
   assert.equal(
-    view({ bindings: pending, autoSpecialist: autoFailed })?.[2],
+    view({ bindings: pending, attachment: attachFailed })?.[2],
     "비서에 붙이지 못했어요.",
   );
-  assert.equal(view({ autoSpecialist: autoFailed })?.[0], "READY");
+  assert.equal(view({ attachment: attachFailed })?.[0], "READY");
 });
 
 test("실패 기록이 없어도 멈춘 설치면 기다리라고 하지 않고, 다른 곳이 반영 중이면 기다린다", () => {

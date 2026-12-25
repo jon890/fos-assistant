@@ -1,5 +1,5 @@
 import type {
-  AutoSpecialist,
+  ConnectionAttachment,
   BindingStatus,
   BoundAgent,
   ConnectionStatus,
@@ -33,21 +33,21 @@ export type ConnectedNotice =
 export function connectedNotice(input: {
   status: ConnectionStatus;
   available: boolean;
-  autoSpecialist: AutoSpecialist | null;
+  attachment: ConnectionAttachment | null;
   bindings: readonly BoundAgent[];
   primaryCode: string | null;
   justConnected: boolean;
   needsShell: boolean;
 }): ConnectedNotice | null {
   if (input.status !== "READY" || !input.available) return null;
-  const auto = input.autoSpecialist;
-  if (auto?.status === "FAILED")
+  const attachment = input.attachment;
+  if (attachment?.status === "FAILED")
     return {
       kind: "failed",
       title: input.needsShell
         ? "이 서비스를 쓸 에이전트를 준비하지 못했어요"
         : "비서에 붙이지 못했어요",
-      reason: auto.reason,
+      reason: attachment.reason,
     };
   if (isAwaitingAttach(input))
     return {
@@ -57,12 +57,8 @@ export function connectedNotice(input: {
     };
   const [first] = input.bindings;
   if (!first) return null;
-  const attached = auto?.status === "ATTACHED";
-  if (!attached && !input.justConnected) return null;
+  if (attachment?.status !== "ATTACHED" && !input.justConnected) return null;
   const binding =
-    (attached
-      ? input.bindings.find((item) => item.agentCode === auto.agentCode)
-      : undefined) ??
     input.bindings.find((item) => item.agentCode === input.primaryCode) ??
     first;
   if (binding.applyFailed || binding.installStalled)
@@ -77,14 +73,14 @@ export function connectedNotice(input: {
 export function isAwaitingAttach(input: {
   status: ConnectionStatus;
   available: boolean;
-  autoSpecialist: AutoSpecialist | null;
+  attachment: ConnectionAttachment | null;
   bindings: readonly BoundAgent[];
   needsShell: boolean;
 }): boolean {
   return (
     input.status === "READY" &&
     input.available &&
-    input.autoSpecialist?.status !== "FAILED" &&
+    input.attachment?.status !== "FAILED" &&
     input.bindings.length === 0 &&
     !input.needsShell
   );
