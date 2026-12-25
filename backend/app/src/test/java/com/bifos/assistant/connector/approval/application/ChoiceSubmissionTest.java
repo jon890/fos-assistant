@@ -1292,7 +1292,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(1));
 
         // 내역에 늦게 나타나는 주문일 수 있어 "없음" 을 확인해도 풀리지 않는다
-        checked(true, List.of());
+        refusal = submissions.checkOrders(caller);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
 
         assertThat(click(order("컵", 0, 19400, false), false)).as("제출").isFalse();
         assertThat(pressWithoutSubmission()).as("제출 표시 없는 조작").isFalse();
