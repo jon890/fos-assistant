@@ -62,7 +62,7 @@ public class WorkResultSource implements AutoTurnResultSource {
 
     /**
      * 실패한 줄이 있는 결과에 머리 뒤로 붙인다. 못 한 까닭을 받은 비서가 다른 방법을 쓰거나 다시 맡기게 하고, 다시 맡기기 상한을 알린다(설계 「실패한 하위 작업
-     * 다시 하기」). 상한은 {@link WorkDelegations} 가 지킨다.
+     * 다시 하기」). 상한은 {@link RedelegationLimit} 이 지킨다.
      */
     static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다.%s 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
         + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭을 사용자에게 말한다.";
