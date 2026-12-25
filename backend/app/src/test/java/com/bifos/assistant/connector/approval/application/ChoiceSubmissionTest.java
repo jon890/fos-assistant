@@ -155,7 +155,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void start() {
         doAnswer(call -> {
             ((Runnable)call.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         linkPurchaseQuestion(session, true);

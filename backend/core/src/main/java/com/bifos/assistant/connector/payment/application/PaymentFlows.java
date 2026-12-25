@@ -1157,7 +1157,12 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     private void confirmLater(Long rootId, Long userId, Long approvalId, Instant until) {
         confirmWaiting.add(rootId);
-        retries.later(userId, approvalId, until, () -> executor.submit(() -> confirmThenWrap(rootId, until)), () -> {
+        retries.later(userId, approvalId, until, () -> {
+            if (!executor.submit(() -> confirmThenWrap(rootId, until))) {
+                // 맡지 못한 확정을 버리지 않고 기한 안에서 다시 기다린다
+                confirmLater(rootId, userId, approvalId, until);
+            }
+        }, () -> {
             log.info("다른 구매의 제출이 끝나지 않아 확정 단추를 누르지 않음 rootId={}", rootId);
             confirmWaiting.remove(rootId);
             executor.submit(() -> wrapWithoutPress(rootId, userId));

@@ -100,7 +100,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         doNothing().when(continuations).wrapUp(any());
@@ -163,6 +163,29 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
         otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    @Test
+    @DisplayName("차례가 났는데 판단 대기열이 가득 차 확정을 맡기지 못하면 버리지 않고 다시 기다렸다가 한 번 누른다")
+    void confirmWaitsAgainWhenQueueIsFull() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        otherPurchaseEnded(other);
+
+        doReturn(false).when(judges).submit(any());
+        lookForSubmissionTurn();
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+
+        runInline();
+        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
         lookForSubmissionTurn();
         verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);

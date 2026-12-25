@@ -1,13 +1,13 @@
-package com.bifos.assistant.connector.payment.application;
+package com.bifos.assistant.connector.offer.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +31,7 @@ class PurchaseSubmissionRetriesTest {
         scheduler.capture();
         clock.set(Instant.parse("2026-12-24T03:00:00Z"));
         Instant until = clock.instant().plusSeconds(120);
-        var executor = new PaymentJudgeExecutor();
+        var executor = Executors.newFixedThreadPool(2);
         var again = new AtomicInteger();
         var gaveUp = new AtomicInteger();
         var pressed = new CountDownLatch(1);
