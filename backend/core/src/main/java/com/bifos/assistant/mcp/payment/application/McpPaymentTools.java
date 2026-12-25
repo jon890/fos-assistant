@@ -63,6 +63,7 @@ public class McpPaymentTools {
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
         + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
+    private static final String OPTIONS_HIDDEN = "옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다";
     private static final String DIFFERENT_ORDER_DESCRIPTION = "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
@@ -196,7 +197,7 @@ public class McpPaymentTools {
             "properties", Map.of(
                 "siteName", text,
                 "product", text,
-                "options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
+                "options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text, "description", OPTIONS_HIDDEN),
                 "quantity", Map.of("type", "integer", "minimum", 1),
                 "amountKrw", Map.of("type", "integer", "minimum", 0),
                 "differentOrder", Map.of("type", "boolean", "description", DIFFERENT_ORDER_DESCRIPTION)));
@@ -231,7 +232,7 @@ public class McpPaymentTools {
             "status", text));
         if (choice) {
             fields.put("orderKey", text);
-            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX));
+            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX, "description", OPTIONS_HIDDEN));
             fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
         }
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));

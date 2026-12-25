@@ -33,7 +33,7 @@ class McpPaymentToolsTest {
     @DisplayName("주문과 결제의 조회 성공 여부와 주문 구별 표식, 옵션, 금액 종류를 함께 받는다")
     void definesChoiceReport() {
         assertThat(McpPaymentTools.reportDefinition(false).toString()).doesNotContain("ordersReadable", "amountKind");
-        assertThat(McpPaymentTools.reportDefinition(true).toString()).contains("ordersReadable", "paymentsReadable", "orderKey", "options", "amountKind");
+        assertThat(McpPaymentTools.reportDefinition(true).toString()).contains("ordersReadable", "paymentsReadable", "orderKey", "options", "amountKind", "보이지 않으면 뺀다");
     }
 
 

@@ -140,11 +140,13 @@ public class McpPaymentCalls {
             return Optional.empty();
         }
         JsonNode options = node.get("options");
-        List<String> values = new ArrayList<>();
+        // 빠졌거나 null 이면 보이지 않은 옵션이다. 빈 배열(옵션 없음)로 바꾸지 않는다
+        List<String> values = null;
         if (options != null && !options.isNull()) {
             if (!options.isArray() || options.size() > McpPaymentTools.OPTIONS_MAX) {
                 return Optional.empty();
             }
+            values = new ArrayList<>();
             for (JsonNode option : options) {
                 if (!option.isString() || option.stringValue().length() > McpPaymentTools.TEXT_MAX) {
                     return Optional.empty();
@@ -168,7 +170,8 @@ public class McpPaymentCalls {
                 return Optional.empty();
             }
             List<String> options = null;
-            if (item.has("options")) {
+            // null 은 칸을 뺀 것과 같이 보이지 않은 옵션이다. 빈 배열은 옵션이 없다는 뜻이라 구분한다
+            if (item.hasNonNull("options")) {
                 var raw = item.path("options");
                 if (!raw.isArray() || raw.size() > McpPaymentTools.OPTIONS_MAX) {
                     return Optional.empty();

@@ -106,12 +106,13 @@ class PaymentOrderJudgeTest {
 
 
     @Test
-    @DisplayName("지시문은 보이는 칸만 견주고, 주문서 넘기기에는 금액을 요구하지 않으며, 같은 상품의 주문이 있으면 없음을 고르지 않게 한다")
+    @DisplayName("지시문은 시각과 상태를 먼저 보고, 보이는 칸만 견주며, 이번 결제일 수 있는 같은 상품의 줄이 있으면 없음을 고르지 않게 한다")
     void instructionsKeepPrinciples() {
-        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("수량이나 옵션이 보이지 않는다는 까닭만으로 `UNSURE` 로 바꾸지 않는다",
-            "`ORDER_SHEET` 는 승인한 금액이 없으므로 금액이 다르거나 비어 있어도 같은 주문이다",
-            "`since` 뒤에 같은 상품의 주문이 있는데 수량, 옵션, 금액이 달라 같은 주문으로 고를 수 없으면 `NONE` 이 아니라 `UNSURE` 다",
-            "`NONE`: 읽은 줄 가운데 `since` 뒤에 주문된 이번 상품의 줄이 하나도 없다고 확신한다");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("아래 시각과 상태의 규칙을 먼저 적용한다",
+            "보이지 않는다는 까닭만으로 `UNSURE` 로 바꾸지 않는다",
+            "`ORDER_SHEET` 는 승인한 금액이 없으므로 금액이 비었거나 할인 정도로 다르면 같은 주문이고, 절반처럼 크게 다르면",
+            "`since` 뒤이거나 앞뒤를 정할 수 없는 같은 상품의 줄(취소, 대기, 같은 날 날짜만 보이는 줄 포함)",
+            "`NONE`: 이번 상품의 줄이 하나도 없거나, 있어도 모두 `since` 보다 5분 넘게 앞섰거나 앞선 날짜라고 확신한다");
     }
 
 
