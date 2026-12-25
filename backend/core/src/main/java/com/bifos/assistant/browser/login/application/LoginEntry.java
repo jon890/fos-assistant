@@ -1088,8 +1088,8 @@ final class LoginEntry {
     synchronized void judgedPassword(LoginJudgment judgment, Instant asked) {
         boolean second = judgment.flow() != null && judgment.flow().secondPassword();
         ReceivedLogin got = captured.get();
-        if (savedValuesSite != null && got == null && !mixed && (second || judgment.login() && PASSED.contains(judgment.stage()))) {
-            // 화면에서 낸 비밀번호가 있으면 어느 값으로 넘어온 단계인지 모른다
+        if (savedValuesSite != null && watch == null && (second || judgment.login() && PASSED.contains(judgment.stage()))) {
+            // 원격 화면을 열었으면 사람이 다른 값이나 방법으로 넘어온 단계일 수 있다
             savedAccepted = true;
         }
         if (second) {
@@ -1099,7 +1099,7 @@ final class LoginEntry {
                 dropCaptured(got);
                 onlySecondPassword = !named || usedUsername(got.site());
             }
-        } else if (judgment.login() && judgment.password() != null) {
+        } else if (judgment.login() && (judgment.password() != null || judgment.username() != null)) {
             onSecondPassword = false;
         }
         if (savedValuesSite != null && judgment.login() && (judgment.stage() == JudgeStage.WRONG || judgment.stage() == JudgeStage.REJECTED)) {
@@ -1308,6 +1308,7 @@ final class LoginEntry {
                 return;
             }
             ReceivedLogin before = captured.get();
+            ReceivedLogin earlier = passwordBefore(site, before).orElse(null);
             if (loginPassword(before, typedName.orElse(null), password.get(), values.passwordField(), site, host)) {
                 onlySecondPassword = false;
                 keptByScreen = values.keep().orElse(null);
@@ -1315,16 +1316,19 @@ final class LoginEntry {
                     // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
                     keptSites.remove(site);
                 }
-                String field = values.passwordField().orElse(null);
+                // 값이 같아서 같은 제출로 본 때는 앞 값의 칸을 그대로 둔다. 다른 칸에 잘못 넣은 것이면 그 칸의 다음 값이 로그인 비밀번호가 된다
+                boolean repeated = earlier != null && !earlier.samePasswordField(site, host, values.passwordField());
+                String field = repeated ? earlier.passwordField() : values.passwordField().orElse(null);
+                String from = repeated ? earlier.host() : host;
                 byte[] typed = typedName.orElse(null);
-                ReceivedLogin next = ReceivedLogin.of(site, host, typed != null ? typed : before == null ? null : before.username(),
+                ReceivedLogin next = ReceivedLogin.of(site, from, typed != null ? typed : before == null ? null : before.username(),
                     password.get(), now, ReceivedLogin.State.SUBMITTED).inPasswordField(field);
                 if (captured.compareAndSet(before, next)) {
                     Optional.ofNullable(before).ifPresent(ReceivedLogin::wipe);
                 } else {
                     // 그사이 다른 스레드가 앞 값을 꺼내 갔다. 이어받은 아이디가 이미 지워진 바이트일 수 있어 이번에 낸 것만 둔다
                     next.wipe();
-                    captured.set(ReceivedLogin.of(site, host, typed, password.get(), now, ReceivedLogin.State.SUBMITTED).inPasswordField(field));
+                    captured.set(ReceivedLogin.of(site, from, typed, password.get(), now, ReceivedLogin.State.SUBMITTED).inPasswordField(field));
                 }
             }
         } finally {
@@ -1335,8 +1339,8 @@ final class LoginEntry {
 
     /**
      * 원격 화면에서 온 비밀번호를 저장할 값으로 두는가. 이 판정은 여기서만 한다. 이번 로그인에서 그 사이트에 처음 낸 비밀번호이고 아이디를 알거나, 앞 비밀번호와 같은 칸에
-     * 다시 낸 것일 때만 그렇다. 2차 비밀번호로 판단한 화면의 값과, 사이트가 받아들인 저장값을 넣은 뒤의 값은 세지 않는다. 그 밖에는 어느 것이 로그인 비밀번호인지 몰라 받은
-     * 값을 모두 버리고 끝에서 다시 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」).
+     * 다시 낸 것일 때만 그렇다. 사이트가 받아들였는지 모르는 저장값을 넣었으면 그 아이디와 함께 낸 것만 그렇다. 2차 비밀번호로
+     * 판단한 화면의 값과, 사이트가 받아들인 저장값을 넣은 뒤의 값은 세지 않는다. 그 밖에는 어느 것이 로그인 비밀번호인지 몰라 받은 값을 모두 버리고 끝에서 다시 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」).
      *
      * @param before 앞서 원격 화면에서 받은 값
      * @param name 함께 온 아이디. 없으면 null 이다
@@ -1361,12 +1365,15 @@ final class LoginEntry {
             return false;
         }
         boolean first = earlier == null && !passwordUnread && (name != null || cardUsername(site));
-        if (!same && !first) {
+        // 받아들였는지 모르는 저장값을 넣었으면 그 아이디로 낸 것만 로그인 값이다. 다른 글자는 생년월일이나 계좌번호일 수 있다
+        boolean otherName = site.equals(savedValuesSite) && (name == null || !Arrays.equals(name, savedUsername));
+        boolean taken = (same || first) && !otherName;
+        if (!taken) {
             dropCaptured(before);
             mixed = true;
             onlySecondPassword = false;
         }
-        return same || first;
+        return taken;
     }
 
 
