@@ -1632,6 +1632,9 @@ class McpBrowserTabToolsTest {
     void refusesSheetOnceAnswered(PaymentPhase phase) throws Exception {
         answeredSheet(phase);
 
+        refusesCup(false, "이미 사람에게 넘겼다");
+        refusesCup(true, "이미 사람에게 넘겼다");
+
         // 누르기는 상태마다 다른 글을 준다. 결제 뒤 정리(WRAPPING)는 팝업 거절 단추만 받는다
         assertThat(isError(call("browser_page_click", click("e1")))).isTrue();
         for (var handoff : List.of(orderSheet(), json.createObjectNode().put("type", "human_check").put("tab", "current"))) {
@@ -1655,13 +1658,70 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("넘긴 주문서가 만료되고 내역에 주문이 없어 다시 여는 중이면 결제 화면을 다시 넘긴다")
-    void handsReopenedSheet() throws Exception {
-        answeredSheet(PaymentPhase.REOPENING);
+    @ParameterizedTest(name = "좌석 고르기 화면={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("넘긴 주문서가 만료되고 내역에 주문이 없어 다시 여는 중이면 새 후보 카드 대신 같은 주문으로 자리를 다시 잡아 주문서를 넘기라고 하고, 그 넘기기는 앞 결제에 이어진다")
+    void handsReopenedSheet(boolean seat) throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.REOPENING);
+        openLockedScreen(seat);
 
-        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("ORDER_SHEET");
+        assertThat(readMessage()).contains("다시 여는 중", "같은 주문", "ORDER_SHEET").doesNotContain("purchase_candidates");
+        refusesCup(false, "다시 여는 중", "ORDER_SHEET");
+        refusesCup(true, "다시 여는 중", "ORDER_SHEET");
         assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다").doesNotContain("refused");
+        assertThat(actions.findPaymentRootsOfSubtask(subtask)).as("새 결제 묶음을 만들지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("넘긴 주문서를 사람이 아직 쥐고 있으면 새 후보 카드를 받지 않는다")
+    void refusesCandidatesWhileSheetIsOpen() throws Exception {
+        startPurchasePlan();
+        takeChoicePurchase("BUY");
+        openPaymentScreen();
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
+
+        refusesCup(false, "이미 사람에게 넘겼다");
+        refusesCup(true, "이미 사람에게 넘겼다");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "DEFERRED", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED", "REOPENING", "TODO_DONE", "STOPPED"})
+    @DisplayName("승인받은 후보 카드가 있어도, 같은 일에서 넘긴 주문서의 결제가 정리되지 않았거나 카드에 알리지 않은 닫은 결제가 있으면 결제 단추를 누르지 않는다")
+    void refusesApprovedSubmissionAfterHandedSheet(PaymentPhase phase) throws Exception {
+        Long subtask = answeredSheet(phase);
+        Long rootId = actions.findPaymentRootsOfSubtask(subtask).getFirst().id();
+        // 카드를 만들고 승인하는 동안만 결제 묶음을 숨긴다
+        jdbc.update("UPDATE connector_action SET payment_root_id = NULL WHERE id = ?", rootId);
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        jdbc.update("UPDATE connector_action SET payment_root_id = ? WHERE id = ?", rootId, rootId);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
+        call("browser_page_read", json.createObjectNode());
+        var offer = offers.list(current(dad), conversation.id()).getFirst();
+        var order = submission(offer.offerId());
+        ((ObjectNode)order.path("submission")).put("revision", offer.lastChoice().revision());
+
+        assertThat(text(call("browser_page_act", order))).contains("purchase_already_handed", "결제 단추는 누르지 않았다");
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRootsOfSubtask(subtask)).as("새 결제 묶음을 만들지 않는다").hasSize(1);
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @DisplayName("사용자가 닫은 결제가 있으면 다른 주문이라고 밝힌 후보 카드만 받고, 그 카드에 닫은 결제를 알린다")
+    void tellsClosedPaymentOnNewCard(PaymentPhase phase) throws Exception {
+        Long subtask = answeredSheet(phase);
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+
+        refusesCup(false, "사용자가 닫은 결제", "differentOrder 를 true 로");
+
+        assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(true))).contains("사람이 고를 카드");
+        assertThat(offers.list(current(dad), conversation.id())).singleElement()
+            .satisfies(offer -> assertThat(offer.lastChoice().closedNote()).contains("앞서", "같은 주문이 아닌지 확인해 주세요"));
     }
 
 
@@ -1823,7 +1883,7 @@ class McpBrowserTabToolsTest {
     void handsOtherProductAfterClosedSubmission(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, "BUY");
         runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
-        offerCup(owners.resolve(PROFILE, root, root));
+        assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(true))).contains("사람이 고를 카드");
         jdbc.update("UPDATE product_offer SET status = 'EXPIRED', action_id = ? WHERE conversation_id = ?",
             actions.findPaymentRootsOfSubtask(subtask).getFirst().id(), conversation.id());
 
@@ -2129,10 +2189,22 @@ class McpBrowserTabToolsTest {
     }
 
 
-    private UUID offerCup(AgentExecution caller) {
-        assertThat(candidates.receive(caller, json.readTree("""
+    private ObjectNode cup(boolean different) {
+        var arguments = (ObjectNode)json.readTree("""
             {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
-            """))).contains("사람이 고를 카드");
+            """);
+        return different ? arguments.put("differentOrder", true) : arguments;
+    }
+
+
+    private void refusesCup(boolean different, String... told) {
+        assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(different))).contains(told).doesNotContain("사람이 고를 카드");
+        assertThat(offers.list(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    private UUID offerCup(AgentExecution caller) {
+        assertThat(candidates.receive(caller, cup(false))).contains("사람이 고를 카드");
         return offers.list(current(dad), conversation.id()).getFirst().offerId();
     }
 
@@ -2184,7 +2256,7 @@ class McpBrowserTabToolsTest {
         var offer = offers.list(user, conversation.id()).getFirst();
         var selection = new LastChoice.Selection("cup", List.of(), 1, 0, null);
         var preview = offers.preview(user, offer.offerId(), offer.lastChoice().revision(), selection);
-        var input = waits.of(caller.subtaskId(), Instant.EPOCH).inputs().getFirst();
+        var input = waits.of(caller.subtaskId(), Instant.EPOCH).inputs().stream().filter(text -> text.contains("lookupId")).findFirst().orElseThrow();
         var lookup = json.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = json.createObjectNode().put("offerId", offer.offerId().toString()).put("lookupId", lookup.path("lookupId").asString())
             .put("revision", preview.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
