@@ -73,6 +73,8 @@ flowchart TD
   remit{송금을 확정하는 화면인가}:::rule
   person{비밀번호, 인증번호, 앱 승인이 필요한 화면인가}:::llm
   bought{승인한 구매의 탭인가}:::rule
+  buy{구매를 시작하는 단추인가}:::llm
+  order{빠른 모델도 누르는 순간 주문되지 않는다고 보는가}:::llm
   commit{이 누르기로 결제가 확정되는가}:::llm
   money{돈과 관계있는 화면인가}:::llm
   want{누르면 돈이 나가는가}:::llm
@@ -94,7 +96,11 @@ flowchart TD
   person -- "사람이 할 화면 {종류, 안내}" --> give
   person -- "비서가 이어 갈 화면" --> bought
   bought -- 예 --> commit
-  bought -- 아니오 --> money
+  bought -- 아니오 --> buy
+  buy -- "{구매 단추, 누르면 생길 일}" --> order
+  buy -- "{구매 단추 아님}" --> money
+  order -- "{주문되지 않음}" --> press
+  order -- "{주문될 수 있음 또는 모름, 까닭}" --> choose
   commit -- "{확정함, 제출할 금액, 포인트}" --> compare
   commit -- "{확정하지 않음}" --> money
   money -- "{관계없음, 누르면 생길 일}" --> press
@@ -126,7 +132,7 @@ flowchart TD
 
 서버 규칙은 송금을 확정하는 화면인지, 승인한 구매의 탭인지, 승인한 값과 제출할 값의 대조, 같은 단추가 막힌 횟수만 남는다. 화면을 보고 막는 서버 규칙은 지금 있는 송금 화면 잠금뿐이다. 이 그림은 [PR 나눔](spec.md#pr-나눔)의 5번까지 끝난 모습이다.
 
-빠른 모델은 비서가 돈과 관계있다고 본 화면에서만 다시 본다. 그래서 비서가 화면을 잘못 보면 다시 보기도 빠진다. 승인한 구매의 탭에서는 화면을 어떻게 봤든 결제를 확정하는 누르기인지 먼저 적으므로, 이 확인은 줄지 않는다.
+빠른 모델은 비서가 돈과 관계있다고 본 화면과, 승인 전에 누르려는 구매 단추에서만 다시 본다. 그래서 비서가 화면을 잘못 보면 다시 보기도 빠진다. 승인한 구매의 탭에서는 화면을 어떻게 봤든 결제를 확정하는 누르기인지 먼저 적으므로, 이 확인은 줄지 않는다.
 
 승인 전 주문서에서 결제수단만 바꿔 보는 누르기는 "결제 아님" 이다. 빠른 모델도 그렇게 보면 누르고 카드별 할인을 읽는다. 결제 단추는 마지막 선택 카드로 승인을 받기 전에는 누르지 않는다.
 
@@ -134,6 +140,7 @@ flowchart TD
 
 | 단계 | 맡는 층 | 요구 |
 | --- | --- | --- |
+| 승인 전의 구매 단추 판단과 다시 보기 | 비서, Control Plane 이 부르는 빠른 모델 | [REQ18](spec.md#요구사항과-인수-조건) |
 | 돈과 관계있는 화면인지, 돈이 나가는지 판단과 다시 보기 | 비서, Control Plane 이 부르는 빠른 모델 | [REQ5, REQ6](spec.md#요구사항과-인수-조건) |
 | 사람이 할 화면 판단 | 비서 | [REQ7](spec.md#요구사항과-인수-조건) |
 | 송금 화면 넘기기 | 브라우저 서비스, 비서, 화면 | [REQ5, REQ10](spec.md#요구사항과-인수-조건) |
@@ -141,7 +148,86 @@ flowchart TD
 | 약관 동의와 쿠폰을 받는 소식 받기 | 비서 | [REQ9, REQ12](spec.md#요구사항과-인수-조건) |
 | 승인 전에 결제수단 바꿔 보기 | 비서 | [REQ13](spec.md#요구사항과-인수-조건) |
 
+### 승인 전의 구매 단추
+
+승인한 구매가 없는데 비서가 상품 화면이나 장바구니에서 "구매하기" 를 누르려는 때다. 위 그림의 "구매를 시작하는 단추인가" 부터를 자세히 그렸다. 이 흐름은 사용자 위임에 따른 권장안이다([DECISION28](spec.md#결정)).
+
+지금은 이렇다. 결제나 송금 화면으로 잠기지 않은 상품 화면에서는 모델의 판단만 막는다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  see[비서가 상품 화면을 읽는다]:::hermes
+  judge{누르면 돈이 나가는 단추인가}:::llm
+  press[비서가 구매 단추를 누른다]:::hermes
+  sheet[주문서가 열린다]:::web
+  give[탭을 사람에게 넘긴다]:::web
+
+  see --> judge
+  judge -- "{누를 단추}" --> press --> sheet
+  judge -- "{넘길 단추, 까닭}" --> give
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef llm fill:#ffedd5,stroke:#c2410c
+```
+
+앞으로는 이렇다. 한 모델이 잘못 봐도 다른 모델이 한 번 더 본다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  see[비서가 상품 화면을 읽는다]:::hermes
+  button{구매를 시작하는 단추인가}:::llm
+  approved{승인한 구매의 탭인가}:::rule
+  normal[다른 누르기와 같은 판단으로 간다]:::hermes
+  submit[승인한 조건과 대조하는 제출로 간다]:::cp
+  fast{빠른 모델이 보기에 누르는 순간 주문되는가}:::llm
+  same{판단하는 동안 화면이 그대로인가}:::rule
+  press[비서가 구매 단추를 누른다]:::hermes
+  sheet[주문서가 열린다]:::web
+  twice{이 단추를 두 번째 모르는가}:::rule
+  hold[누르지 않고 까닭과 다음 할 일을 비서에게 준다]:::future
+  card{사람이 구매 승인 카드에서 고른다}:::human
+  stop[주문하지 않는다]:::web
+
+  see --> button
+  button -- "{구매 단추 아님}" --> normal
+  button -- "{구매 단추, 누르면 생길 일}" --> approved
+  approved -- 예 --> submit
+  approved -- 아니오 --> fast
+  fast -- "{주문되지 않음}" --> same
+  fast -- "{주문될 수 있음, 까닭}" --> hold
+  fast -- "{모름} 또는 시간 초과" --> twice
+  same -- 예 --> press --> sheet
+  same -- 아니오 --> see
+  twice -- "아니오, 다시 읽는다" --> see
+  twice -- 예 --> hold
+  hold --> card
+  card -- 승인 --> submit
+  card -- 그만두기 --> stop
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
+```
+
+- 구매를 맡아 결제 조건을 미리 읽는 때도 이 흐름을 거친다. 주문서만 열리는 단추면 누르고 조건을 읽는다. 바로 주문되는 단추면 상품 화면에서 읽은 조건으로 승인 카드를 채운다.
+- 옵션 고르기, 장바구니 담기, 주문 내역과 배송 조회는 구매 단추가 아니라서 빠른 모델을 부르지 않는다.
+- 사람이 화면을 직접 조작하는 동안에는 비서가 누르지 않는다. 사람의 누르기는 판단을 거치지 않는다.
+- 조회만 부탁한 때에 카드를 띄울지는 [사용자가 정할 것](spec.md#사용자가-정할-것)이다.
+
 ## 멈춤, 이어 가기, 실패
 
-- 빠른 모델이 답하지 못하거나 시간이 넘으면 "모름" 으로 본다. 누르지 않는다.
+- 빠른 모델이 답하지 못하거나 시간이 넘으면 "모름" 으로 본다. 누르지 않는다. 승인 전의 구매 단추는 두 번 모르면 승인 카드로 간다.
 - 결제 단추를 누른 뒤 응답을 잃으면 다시 누르지 않고 내역부터 본다.
