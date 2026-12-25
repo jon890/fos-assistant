@@ -3,6 +3,7 @@ import {
   flowchart,
   folded,
   inline,
+  labeled,
   plain,
   steps,
   table,
@@ -293,9 +294,9 @@ function lineComments(
           [
             `${BADGES[finding.severity]} ${inline(finding.title)}`.trim(),
             ...(moved ? [`**위치**: \`${location(finding)}\``] : []),
-            `**문제**: ${described(finding)}`,
+            labeled("**문제**:", described(finding)),
             ...broken(finding),
-            `**수정**: ${plain(finding.fix)}`,
+            labeled("**수정**:", plain(finding.fix)),
           ].join("\n\n"),
         ),
       ),
@@ -309,7 +310,7 @@ function lineComments(
           thread.path,
           thread.line,
           () =>
-            `${badge}\n\n**문제**: 해결로 닫힌 [앞 지적](${thread.url})이 코드에 남아 있다. ${plain(note)}`,
+            `${badge}\n\n${labeled(`**문제**: 해결로 닫힌 [앞 지적](${thread.url})이 코드에 남아 있다.`, plain(note))}`,
         );
       }),
   ];
@@ -405,7 +406,7 @@ function adviceNote(finding: Finding, input: Input): string {
     [
       locationLink(finding, input),
       described(finding),
-      `**수정**: ${plain(finding.fix)}`,
+      labeled("**수정**:", plain(finding.fix)),
     ].join("\n\n"),
   );
 }
@@ -451,7 +452,7 @@ function locationLink(finding: Finding, { files, repo, head }: Input): string {
 
 function described({ rules, problem }: Finding): string {
   const tags = rules.map((rule) => `[${rule}]`).join("");
-  return tags ? `${tags} ${plain(problem)}` : plain(problem);
+  return tags ? labeled(tags, plain(problem)) : plain(problem);
 }
 
 function mark(value: Mark): string {
