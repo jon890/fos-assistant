@@ -1,9 +1,9 @@
-package com.bifos.assistant.usage.responsetime.application.dto;
+package com.bifos.assistant.usage.responsetime.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.usage.responsetime.application.dto.RoundTripSummary.Call;
-import com.bifos.assistant.usage.responsetime.application.dto.RoundTripSummary.Run;
+import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary.Call;
+import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary.Run;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
