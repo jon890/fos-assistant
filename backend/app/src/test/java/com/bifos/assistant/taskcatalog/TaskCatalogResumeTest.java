@@ -219,7 +219,7 @@ class TaskCatalogResumeTest {
     @Test
     @DisplayName("할 일 보드 대기 카드의 일을 이어 하면, 예약 작업에서 나온 일은 보기만 하고 사람이 시작한 일은 쓸 수 있다")
     void resumedWorkFollowsFirstExecution() {
-        for (boolean viewOnly : new boolean[]{true, false}) {
+        for (boolean viewOnly : new boolean[] {true, false}) {
             AgentExecution turn = turn(yesterday);
             jdbc.update("UPDATE agent_execution SET view_only = ? WHERE id = ?", viewOnly, turn.id());
             UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
