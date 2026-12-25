@@ -31,7 +31,7 @@ final class BrowserScreenReplies {
 
     /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
     static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
-        "dialog_open");
+        "dialog_open", "page_waiting");
 
 
     /** 서비스의 원인 code 를 옮기기 전 읽기 결과로 옮긴다(설계의 「사이트 판정 순서와 응답」 표). */
@@ -47,6 +47,7 @@ final class BrowserScreenReplies {
             case "tab_in_use" -> ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
             case "page_changed" -> ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
             case "page_unreachable" -> ScreenRead.failed(PageReadStatus.PAGE_UNREACHABLE);
+            case "page_waiting" -> ScreenRead.failed(PageReadStatus.PAGE_WAITING);
             case "secret_visible" -> ScreenRead.failed(PageReadStatus.SECRET_VISIBLE);
             case "too_large" -> ScreenRead.failed(PageReadStatus.TOO_LARGE);
             case "dialog_open" -> new ScreenRead(refused.tabId(), PageRead.failed(PageReadStatus.DIALOG_OPEN), null);
@@ -145,6 +146,7 @@ final class BrowserScreenReplies {
             case BrowserScreenLink.Unreachable<Acted> unreachable -> throw new IllegalStateException("page click failed");
             case BrowserScreenLink.Refused<Acted> refused -> switch (refused.code()) {
                 case "page_changed", "dialog_open" -> PageClick.Status.PAGE_CHANGED;
+                case "page_waiting" -> PageClick.Status.PAGE_WAITING;
                 case "tab_in_use" -> PageClick.Status.UNKNOWN_TAB;
                 case "blocked_site" -> PageClick.Status.NON_PUBLIC_ADDRESS;
                 case "owned_site" -> PageClick.Status.OWNED_SITE;

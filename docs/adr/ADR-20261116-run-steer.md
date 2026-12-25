@@ -5,6 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security, data, operations`
 - 개정 2026-12-21: 성공한 답의 다시 생성 기능을 없앴다. 아래 다시 생성 제약은 답 없는 질문의 다시 시도에도 적용한다. steer 말풍선은 다시 시도할 질문으로 고르지 않는다.
+- 개정 2026-12-25: 대상에 하나를 더한다. 사용자가 주문서 카드를 그만뒀다는 사실은 서버가 정한 고정 글로 그 카드를 띄운 답에 보낸다. 외부에서 읽은 글을 넣지 않아 프롬프트 주입 통로가 되지 않는다. 규칙은 [답 중 글 설계](../features/chat/mid-turn-message/design.md#카드에서-그만둔-일-알리기) 가 갖는다.
 - **현재 규칙의 원본**: 운영 정책은 [기능 파일의 「응답 중 대기열」](../features/chat/chat/flow.md#응답-중-대기열) 이 갖는다. 설정을 켰을 때의 동작은 [기능 파일의 「도는 실행에 끼워 넣기」](../features/chat/chat/flow.md#도는-실행에-끼워-넣기) 와 [설계](../features/chat/chat/design.md) 가 갖는다. [당시 스펙](../features/chat/chat/spec.md)은 2026-11-16 에 확인했다
 - [ADR-048](ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 「적용 범위」 가 미룬 steer 를 그 대기열 위에 얹는다. ADR-048 의 나머지 결정은 그대로다
 

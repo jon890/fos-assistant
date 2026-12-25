@@ -74,7 +74,7 @@ test.describe("좁은 화면", () => {
     await test.step("칸을 누르면 미리 그려 둔 입력창이 화면 전체를 덮어 하단 메뉴를 숨기고 누른 칸에 초점을 주며, 자동 완성 이름과 비밀번호 「보기」 를 둔다", async () => {
       const { login } = await card(page, STATE);
       const sheet = page.getByTestId("login-sheet");
-      // 칸을 누르기 전부터 숨긴 채 그려 두어 누른 뒤 새로 만들지 않는다(rule-69)
+      // 칸을 누르기 전부터 숨긴 채 그려 두어 누른 뒤 새로 만들지 않는다(rule-61)
       await expect(sheet).toBeHidden();
       await sheet.evaluate((element) => {
         (element as HTMLElement & { __first?: boolean }).__first = true;

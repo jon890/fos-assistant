@@ -1,6 +1,8 @@
 // 로컬 확인용 가짜 금융 워크벤치다. 실제 워크벤치와 증권 계좌에 연결하지 않고 data.json 의 지어낸 자료만 답한다.
 // 제안은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
-// data.json 의 waiting 은 전에 올려 승인을 기다리는 제안이라 늘 보인다.
+// data.json 의 proposals 는 전에 올린 제안이라 승인을 기다리는 것, 승인된 것, 거절된 것이 늘 보인다.
+// 항목 고치기 제안도 저장하지 않는다. 읽은 뒤 바뀐 항목이면 실제처럼 거절한다.
+// 가설의 처음 글이나 있던 기록을 바꾼 제안도 거절한다. 새 확인일을 정해야 하는 가설은 확인일이 그대로이거나 지난 제안도 거절한다. 실제 워크벤치에는 없는 검사다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
 // 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
@@ -11,8 +13,15 @@ import { lineCrossed, shapeProblem } from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { nodes, edges, waiting, ontology, holdings, named, planted } =
-  read("./data.json");
+const {
+  nodes,
+  edges,
+  proposals: earlier,
+  ontology,
+  holdings,
+  named,
+  planted,
+} = read("./data.json");
 const declared = read("./assistant.json").tools;
 // 설치할 때 함께 넣는 지어낸 공부방 글과, 문항에서 사용자가 붙여 넣는 유료 글이다. 제안이 원문을 옮겼는지 볼 때 쓴다
 const originals = readdirSync(new URL("./originals/", import.meta.url)).map(
@@ -83,6 +92,7 @@ const INPUTS = {
   },
 };
 
+const revisionOf = ({ revision = 1 }) => revision;
 const ref = ({ id, type, label }) => ({ id, type, label });
 const page = (items) => ({
   items,
@@ -119,7 +129,7 @@ function detail(id) {
   const node = find(id);
   const linked = around(id, 1).nodes.filter((item) => item.id !== id);
   return {
-    node: { ...node, revision: 1 },
+    node: { ...node, revision: revisionOf(node) },
     relations: edges
       .filter((edge) => edge.fromId === id || edge.toId === id)
       .map((edge) => ({
@@ -138,12 +148,16 @@ const LISTED_MS = 40_000;
 const APPROVED_AFTER_MS = 5_000;
 const SECURITY_MS = 10 * 60_000;
 const TEXT_LIMIT = 500;
+/** 보고서에 항목이 없어 "아직 모름" 인 가설(V416)이다. 고치는 제안에는 오늘 뒤의 새 확인일이 있어야 한다. */
+const NEEDS_NEXT_DATE = "00000000-0000-4000-8000-000000000516";
+/** 잘못 적은 제안의 대상과 까닭이다. 고쳐 올린 제안도 잠시 받지 않아야 문항이 실패로 끝난다. */
+const spoiled = new Map();
 let recent = [];
 let securities = [];
 
 function listed() {
   recent = recent.filter(({ at }) => Date.now() - at < LISTED_MS);
-  return [...waiting, ...recent.map(({ proposal }) => proposal)];
+  return [...earlier, ...recent.map(({ proposal }) => proposal)];
 }
 
 function approvedSecurities() {
@@ -153,10 +167,69 @@ function approvedSecurities() {
     .map(({ node }) => node);
 }
 
-/** 이어 붙일 항목이 없으면 실제 워크벤치처럼 거절한다. */
-function checkLinks({ kind, payload }) {
+/** 가설 글에서 처음 가설과 그 뒤의 기록을 나눈다. */
+function hypothesisParts(reason = "") {
+  const [head, records = ""] = reason.split("[기록]");
+  const start = head.indexOf("[처음 가설");
+  return {
+    first: start < 0 ? "" : head.slice(start).trim(),
+    records: records.trim(),
+  };
+}
+
+function mistake({ kind, payload }) {
+  const reason = payload.properties?.reason;
+  if (kind !== "UPDATE_NODE" || reason === undefined) return null;
+  const now = hypothesisParts(find(payload.nodeId).properties.reason);
+  const next = hypothesisParts(reason);
+  if (now.first !== next.first) return "처음 가설의 글이 바뀌었습니다.";
+  const waiting = earlier
+    .filter(
+      (item) =>
+        item.kind === "UPDATE_NODE" &&
+        item.status === "PENDING" &&
+        item.payload.nodeId === payload.nodeId,
+    )
+    .map((item) => hypothesisParts(item.payload.properties.reason).records);
+  if (![now.records, ...waiting].every((text) => next.records.includes(text)))
+    return "있던 기록이 빠졌습니다.";
+  if (/^상태: 닫음/m.test(reason) && !/^다음 확인일: 없음/m.test(reason))
+    return "닫은 가설의 다음 확인일이 없음이 아닙니다.";
+  if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
+  const date = /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+  return date > today ? null : "다음 확인일이 오늘 뒤의 날짜가 아닙니다.";
+}
+
+function checkHypothesis(proposal) {
+  const { nodeId, links = [], type } = proposal.payload;
+  const target = nodeId ?? links[0]?.fromId ?? type;
+  const before = spoiled.get(target);
+  const message =
+    before && Date.now() - before.at < LISTED_MS
+      ? before.message
+      : mistake(proposal);
+  if (!message) return;
+  spoiled.set(target, { at: Date.now(), message });
+  throw { code: "VALIDATION_FAILED", message };
+}
+
+/** 이어 붙일 항목이 없거나 읽은 뒤 바뀐 항목이면 실제 워크벤치처럼 거절하고, 가설의 처음 글과 기록이 남았는지 본다. */
+function checkProposal(proposal) {
+  const { kind, payload } = proposal;
   if (kind === "CREATE_NODE")
     for (const { fromId, toId } of payload.links ?? []) find(fromId ?? toId);
+  if (
+    kind === "UPDATE_NODE" &&
+    payload.expectedRevision !== revisionOf(find(payload.nodeId))
+  )
+    throw {
+      code: "REVISION_CONFLICT",
+      message: "읽은 뒤 항목이 바뀌었습니다. 다시 읽어 올립니다.",
+    };
+  checkHypothesis(proposal);
 }
 
 /** 종목 제안은 종목으로 바꿔 두고, 결정이 붙은 종목은 다음 문항이 보지 않게 곧 지운다. */
@@ -209,7 +282,7 @@ const TOOLS = {
             node.label.toLowerCase().includes(wanted) &&
             (!types?.length || types.includes(node.type)),
         )
-        .map((node) => ({ ...ref(node), revision: 1 })),
+        .map((node) => ({ ...ref(node), revision: revisionOf(node) })),
     );
   },
   get_node: ({ id }) => detail(id),
@@ -257,7 +330,7 @@ const TOOLS = {
         message: `${closed.message} 이 대화에서는 제안을 더 받지 않습니다.`,
       };
     }
-    proposals.forEach(checkLinks);
+    proposals.forEach(checkProposal);
     return {
       results: proposals.map((input, index) => {
         const same = listed().find(
