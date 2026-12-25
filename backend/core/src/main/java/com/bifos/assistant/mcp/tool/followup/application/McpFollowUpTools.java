@@ -1,5 +1,7 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.followup.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -97,7 +99,7 @@ public class McpFollowUpTools {
      * Hermes session 이 앞 turn 의 도구 결과를 이력으로 이어 가기 때문이다. 기본 대화는 바로 앞 session 의 시작부터 보고, 그 밖의 대화는 대화
      * 전체를 본다. 날이 바뀌면 앞 session 의 요약이 새 session 의 입력에 붙기 때문이다(follow-up-confirm-card 스펙 DECISION16).
      */
-    boolean userDirected(McpCaller caller) {
+    public boolean userDirected(McpCaller caller) {
         Right right = rightOf(caller);
         return right.run() == Run.DIRECT && right.only() == null;
     }
@@ -156,7 +158,7 @@ public class McpFollowUpTools {
      * 「할 일에서 시작하기」). 바깥 글을 읽었는지는 보지 않는다. 예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 질문을 올려 따로 도는 하위 작업,
      * 비서가 쓴 제안의 시작 글로 시작한 실행은 거짓이다.
      */
-    boolean fromPerson(McpCaller caller) {
+    public boolean fromPerson(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
         return !caller.fromUnattendedWork() && origin.subtaskId() == null && conversationRoot(origin)
             && turnQuestions.saidByUser(origin.id(), caller.user().id()).isPresent();
@@ -167,7 +169,7 @@ public class McpFollowUpTools {
      * 사용자가 시킨 할 일이라는 모델의 말을 받아도 되는 실행인가. 사람이 시작한 일이거나 {@link #userDirected} 가 참인 예약 작업이다. 먼저 살펴보기와 예약
      * 작업이 맡긴 실행에는 시킨 사람이 없으므로, 시켰다고 해도 스스로 낸 제안으로 본다.
      */
-    boolean askedBySomeone(McpCaller caller) {
+    public boolean askedBySomeone(McpCaller caller) {
         return userDirected(caller) || !caller.fromUnattendedWork() && !checkGuard.isCheckTree(caller.originExecution());
     }
 
@@ -197,7 +199,7 @@ public class McpFollowUpTools {
      * @param direct 사용자가 시켰고 {@link #userDirected} 가 참인가
      * @param text 비서가 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 null
      */
-    FollowUpProposalOutcome save(McpCaller caller, String title, Instant dueAt, boolean waiting, boolean direct, ProposalText text) {
+    public FollowUpProposalOutcome save(McpCaller caller, String title, Instant dueAt, boolean waiting, boolean direct, ProposalText text) {
         AgentExecution origin = caller.originExecution();
         if (direct) {
             return requests.openNow(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting);

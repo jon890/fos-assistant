@@ -41,7 +41,7 @@ import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
+import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
