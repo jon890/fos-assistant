@@ -106,7 +106,7 @@ export function SimpleAuthForm({
           data-testid="simple-auth-keep"
           className="text-xs text-muted-foreground"
         >
-          {simpleAuthKeepText(state)}
+          {simpleAuthKeepText(state, values)}
         </p>
       ) : null}
       {sending ? (
