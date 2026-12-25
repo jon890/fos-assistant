@@ -1011,11 +1011,13 @@ test(
     await other.setContent('<input autofocus oninput="window.received=true">');
     const log: unknown[] = [];
     let dedicated = true;
+    let connection = session;
     const windows = {
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
-      session: async (id: string) => (id === tabId ? { page, session } : null),
+      session: async (id: string) =>
+        id === tabId ? { page, session: connection } : null,
     };
     let taken = (_actId: string) => false;
     const login = new LoginService(windows, (actId) => taken(actId));
@@ -1893,6 +1895,47 @@ test(
           ]),
           [1, true, true],
         );
+      },
+    );
+    await t.test(
+      "간편인증 요청 단추를 누르는 도중 창이 닫히면 갔는지 모른다고 답하고, 앱을 누르다 닫히면 그렇게 답하지 않는다",
+      async () => {
+        // 앱이 첫째, 요청 단추가 둘째 누르기다
+        for (const lost of [1, 2]) {
+          const request = await authPlan();
+          let released = 0;
+          connection = new Proxy(session, {
+            get: (target, name) =>
+              name === "send"
+                ? async (method, params) => {
+                    const result = await target.send(method, params);
+                    if (params?.type === "mouseReleased" && ++released === lost)
+                      throw new Error("Target closed");
+                    return result;
+                  }
+                : typeof target[name] === "function"
+                  ? target[name].bind(target)
+                  : target[name],
+          });
+          try {
+            const { code } = await call("auth", request);
+            if (lost === 1) {
+              assert.notEqual(code, "timeout");
+              await untouched();
+            } else {
+              assert.equal(code, "timeout");
+              assert.equal(
+                await page
+                  .frames()
+                  .at(-1)!
+                  .evaluate(() => window.sent),
+                true,
+              );
+            }
+          } finally {
+            connection = session;
+          }
+        }
       },
     );
     await t.test(

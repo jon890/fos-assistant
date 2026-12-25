@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -16,10 +17,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PaymentInterruptibleWork implements InterruptibleWork {
     private final PaymentJudgeExecutor executor;
+    private final PurchaseSubmissionRetries retries;
 
 
     @Override
     public Map<String, Integer> count() {
-        return Map.of("PAYMENT_CHECKS", executor.inFlight());
+        return Map.of("PAYMENT_CHECKS", executor.inFlight() + retries.waiting());
     }
 }

@@ -641,7 +641,8 @@ components:
           type: string
     PurchaseApprovalStatus:
       type: string
-      enum: [READY, EXECUTING, FINISHED, EXPIRED]
+      description: WAITING 은 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 상태다. 이때는 STOP 만 받고, 같은 승인을 다시 보내면 지금 카드를 준다
+      enum: [READY, WAITING, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
       x-log-fields: [id, status]
       type: object

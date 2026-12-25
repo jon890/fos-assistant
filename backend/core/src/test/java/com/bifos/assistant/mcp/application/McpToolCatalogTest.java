@@ -123,7 +123,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
-            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
+            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
 
@@ -374,7 +374,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
-            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
+            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
     }

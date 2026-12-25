@@ -23,6 +23,12 @@ public final class MemoryTopics {
      */
     public static final String NEXT_STEP_KEY_PREFIX = "next-step-";
 
+    /**
+     * 예매나 구매 하나와 딸린 기록을 묶은 문서의 key 접두다. 뜻은 {@code docs/features/proactive/linked-change/design.md} 의 「묶음의 형식」 이 갖는다. 서버는 앞머리만
+     * 보고 본문의 금액이나 시각, 상태는 읽지 않는다.
+     */
+    public static final String LINKED_RECORD_KEY_PREFIX = "linked-record-";
+
 
     /** 기억 몫의 key 인가. 지식 문서와 문서 API 가 새 key 로 받지 않는다. */
     public static boolean reservedKey(String documentKey) {
@@ -33,6 +39,18 @@ public final class MemoryTopics {
     /** 이어서 할 일 습관 문서의 key 인가. 문서가 아니면(key 가 없으면) 거짓이다. */
     public static boolean nextStepHabit(String documentKey) {
         return documentKey != null && documentKey.startsWith(NEXT_STEP_KEY_PREFIX);
+    }
+
+
+    /** 예매나 구매와 딸린 기록을 묶은 문서의 key 인가. 문서가 아니면(key 가 없으면) 거짓이다. */
+    public static boolean linkedRecord(String documentKey) {
+        return documentKey != null && documentKey.startsWith(LINKED_RECORD_KEY_PREFIX);
+    }
+
+
+    /** 습관 문서나 묶음의 key 인가. 정비 규칙, 깨진 연결 고치기, 프로필 나누기처럼 본문을 스스로 바꾸거나 치우는 길이 둘을 함께 뺀다. */
+    public static boolean guarded(String documentKey) {
+        return nextStepHabit(documentKey) || linkedRecord(documentKey);
     }
 
 

@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -76,6 +77,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -424,11 +426,11 @@ class SavedLoginControllerTest {
         List<String> filled = new ArrayList<>();
         when(screens.request(any(), any(), any(), any(), any())).thenAnswer(call -> {
             filled.add(new String(call.<SimpleAuthValues>getArgument(4).get("birth").orElseThrow(), StandardCharsets.UTF_8));
-            return Optional.of(new SimpleAuthRequested(1001, "https://auth.example.com/simple", "F1"));
+            return Optional.of(new SimpleAuthRequested(1001, "https://auth.example.com/simple", "F1", false));
         });
 
-        assertThat(new SimpleAuths(driver, screens, identities, workLogs, mock(BrowserHumanHold.class), clock)
-            .auto(browser, UUID.randomUUID(), "example.com", plan, "STUCK", null)).isTrue();
+        assertThat(new SimpleAuths(driver, screens, identities, workLogs, mock(BrowserHumanHold.class), clock, mock(ApplicationEventPublisher.class))
+            .auto(browser, UUID.randomUUID(), "example.com", plan, "STUCK", null)).isEqualTo(SimpleAuthAuto.REQUESTED);
 
         assertThat(filled).containsExactly("991231");
     }

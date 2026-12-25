@@ -288,7 +288,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
     op: r.purpose === "payment" ? "markIdentity" : "mark",
   });
   let submitted = false;
-  // 결제 앱 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
+  // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
   try {
     for (const field of r.fields) {
@@ -334,7 +334,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
     }
     if (r.submit)
       await page.click(page.find(r.submit), undefined, () => {
-        pressed = r.purpose === "payment";
+        pressed = auth;
       });
     else {
       check(!auth);

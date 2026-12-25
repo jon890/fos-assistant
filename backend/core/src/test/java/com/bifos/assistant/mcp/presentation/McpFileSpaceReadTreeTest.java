@@ -113,8 +113,10 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("권한 밖 기억을 읽는 정리 및 프로필 처음 나누기 트리는 file_space_read 를 거절한다")
     void organizeTreesRefuse() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesMemory()).thenReturn(true);
         assertThat(text(call())).isEqualTo("정리 막힘");
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
+        when(check.organizesMemory()).thenReturn(false);
         assertThat(text(call())).isEqualTo("정리 막힘");
         verify(fileSpace, never()).read(any(), any(), any());
     }
@@ -124,6 +126,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("기본 비서가 읽을 수 있는 영역만 정리하는 실행은 file_space_read 를 받는다")
     void ordinaryOrganizeTreeReads() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesMemory()).thenReturn(true);
         when(check.organizesAllAreas()).thenReturn(true);
 
         assertThat(text(call())).isEqualTo("읽음");
@@ -135,6 +138,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("전체 영역 정리의 루트만 정리 범위를 받고 맡긴 실행은 자신의 기억 권한을 쓴다")
     void ordinaryOrganizeRootOnlyReceivesOrganizeScope() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesMemory()).thenReturn(true);
         when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);

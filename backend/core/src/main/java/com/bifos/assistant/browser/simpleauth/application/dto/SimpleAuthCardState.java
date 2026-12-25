@@ -13,7 +13,8 @@ import java.util.List;
  * @param fields 사람이 넣을 칸. 저장한 본인 정보로 채울 칸은 빠져 있다
  * @param app 요청에 쓴(또는 저장해 둔) 인증 앱의 화면 이름. 없으면 null 이다
  * @param saved 저장한 본인 정보로 채울 칸이 있는가. 참이고 {@code apps}, {@code fields} 가 비면 「인증 요청」 만 누르면 된다
- * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함이다
+ * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함,
+ * {@code unsure} 는 요청이 갔는지 모름이다. {@code unsure} 는 승인 기다림부터 끝까지 남는다
  * @param savesOnly 화면에 넣지 않고 저장만 하는 카드인가. 아니면 null 이다
  * @param tab 원격 화면으로 열 탭. {@link Step#SCREEN} 에서만 있고 응답에서는 비운다({@link #withoutTab()})
  */
@@ -38,7 +39,7 @@ public record SimpleAuthCardState(String site, String siteName, Step step, List<
         FORM,
         /** 인증을 요청했고 휴대폰 승인을 기다린다. 웹이 2초마다 다시 읽는다. */
         APPROVAL,
-        /** 간편인증을 마쳤다. 카드를 닫고 맡긴 일을 이어 간다. */
+        /** 간편인증을 마쳤다. 카드를 닫고 맡긴 일을 이어 간다. 안내가 {@code unsure} 면 화면이 넘어간 것만 안다. */
         DONE,
         /** 5분 안에 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫았다. */
         EXPIRED,

@@ -30,6 +30,7 @@ export const SIMPLE_AUTH_NOTICES = [
   "saved",
   "save_unavailable",
   "expired",
+  "unsure",
 ] as const;
 export type SimpleAuthNotice = (typeof SIMPLE_AUTH_NOTICES)[number];
 
@@ -168,8 +169,38 @@ export function simpleAuthApprovalText(app: string | null): string {
   return `휴대폰의 ${simpleAuthAppName(app)} 앱에서 승인해 주세요`;
 }
 
-/** 끝난 카드의 안내다. */
-export function simpleAuthDoneText(state: SimpleAuthCardState): string {
+/** 카드 한 줄의 제목과 설명이다. */
+export type SimpleAuthLineText = { title: string; sub: string };
+
+/** 승인 기다림의 한 줄이다. 요청이 갔는지 모르면(`unsure`) 승인만 하면 된다고 하지 않는다. */
+export function simpleAuthApprovalLine(
+  state: SimpleAuthCardState,
+): SimpleAuthLineText {
+  if (state.notice === "unsure")
+    return {
+      title: "인증 요청이 갔는지 확인하지 못했어요",
+      sub: "휴대폰에 인증 요청이 왔으면 승인해 주세요. 카드가 화면을 계속 확인해요.",
+    };
+  return {
+    title: simpleAuthApprovalText(state.app),
+    sub: "승인하면 카드가 닫히고 맡긴 일을 이어서 해요.",
+  };
+}
+
+/** 끝난 카드의 한 줄이다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만 알므로 마쳤다고 하지 않는다. */
+export function simpleAuthDoneLine(
+  state: SimpleAuthCardState,
+  name: string,
+): SimpleAuthLineText {
+  if (state.notice === "unsure")
+    return {
+      title: `${name} 화면이 바뀌었어요`,
+      sub: "간편인증이 끝났는지 비서가 화면을 보고 확인해요.",
+    };
+  return { title: `${name} 간편인증을 마쳤어요`, sub: doneText(state) };
+}
+
+function doneText(state: SimpleAuthCardState): string {
   if (state.savesOnly)
     return "결제 창에 넣을 정보를 저장했어요. 이어서 결제를 진행해요.";
   if (state.notice === "saved")
@@ -177,6 +208,13 @@ export function simpleAuthDoneText(state: SimpleAuthCardState): string {
   if (state.notice === "save_unavailable")
     return "간편인증을 마쳤어요. 지금은 본인 정보를 저장할 수 없어요.";
   return "간편인증을 마쳤어요.";
+}
+
+/** 승인 기다림이 끝난 카드의 안내다. */
+export function simpleAuthExpiredText(state: SimpleAuthCardState): string {
+  return state.notice === "unsure"
+    ? "인증 요청이 갔는지 확인하지 못했어요. 휴대폰을 먼저 확인하고, 온 요청이 없으면 다시 부탁해 주세요."
+    : "승인을 받지 못했어요. 다시 부탁해 주세요.";
 }
 
 /** 브라우저에 그대로 넘기는 오류 코드와 그 문구다. 그 밖의 코드는 `INTERNAL_ERROR` 다. */

@@ -119,6 +119,10 @@ public class McpController {
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpPaymentIdentityTool.NAME, McpPurchaseDialogTool.NAME,
         McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
+    /** 하루 정리 트리가 부르면 읽기 경계 밖의 새 루트 실행으로 이어지는 도구다. 로그인 뒤 이어 가는 turn 과 예약 작업의 실행이 그것이다. */
+    private static final Set<String> ORGANIZE_NEW_RUN_TOOLS = Set.of(
+        McpBrowserTabCalls.LOGIN_NEEDED, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE);
+
     private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpContentDraftSnapshots.SAVE);
 
     private final McpToolService tools;
@@ -347,14 +351,17 @@ public class McpController {
         if (check.isPresent()) {
             ProactiveCheck run = check.get();
             if (ProactiveCheckGuard.restrictedMemory(run)
-                && (run.trigger() != CheckTrigger.MEMORY_ORGANIZE || !MEMORY_JOB_TOOLS.contains(toolName)
+                && (!run.organizesMemory() || !MEMORY_JOB_TOOLS.contains(toolName)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
                 return response(id, tools.notAllowedInOrganize());
             }
-            if (run.trigger() == CheckTrigger.MEMORY_ORGANIZE
+            if (run.organizesMemory()
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
                 && MEMORY_JOB_TOOLS.contains(toolName)) {
                 caller = caller.organizing(run.organizeCollections());
+            }
+            if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
+                return response(id, tools.opensNoRunInOrganize());
             }
             boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
