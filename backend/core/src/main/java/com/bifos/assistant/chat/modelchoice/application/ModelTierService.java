@@ -135,11 +135,15 @@ public class ModelTierService {
 
     /**
      * 요청자의 기본 범주와 칸을 한 쌍으로 바꾼다. 대화에서 칸이나 범주를 고를 때 같은 트랜잭션에서 불린다. 따로 정하는 설정 창은 없다.
+     *
+     * <p>모두 빈 공용 범주로 바꾸면 고른 칸이 없다. 그대로 두 값을 비우면 고른 적 없는 사용자와 구별되지 않아 다음 실행이 그룹 기본 범주로
+     * 돌아가므로, 그룹 기본 칸(없으면 첫 칸)의 이름을 남긴다. 그 칸이 비어 있어 도는 모델은 바뀌지 않는다(Claude 구독 스펙 DECISION38).
      */
     @Transactional
     public void saveUserDefault(CurrentUser user, CategoryChoice choice) {
-        String tier = choice.tier() == null ? null : choice.tier().name();
-        if (users.updateModelDefault(user.id(), tier, choice.category(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
+        ModelTier tier = choice.tier() != null ? choice.tier() : settings.read(user.groupId()).defaultTier();
+        String stored = (tier != null ? tier : ModelTier.INSTANT).name();
+        if (users.updateModelDefault(user.id(), stored, choice.category(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
             && !users.existsById(user.id())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "the signed-in user does not exist");
         }
