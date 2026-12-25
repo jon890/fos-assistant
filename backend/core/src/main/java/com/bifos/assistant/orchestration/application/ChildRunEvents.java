@@ -118,7 +118,7 @@ public class ChildRunEvents {
                 recording.drainIncomplete = recording.drainIncomplete
                     || recording.execution.eventObservation() != EventObservation.OBSERVING;
             } else if (!recording.closed && reader != null) {
-                executions.finishEventObservation(recording.execution, hasAllEvents(recording));
+                executions.finishEventObservation(recording.execution, recording.hasAllEvents());
             }
             ended = finish.get();
             if (!recording.closed) {
@@ -215,7 +215,7 @@ public class ChildRunEvents {
                 agent.runtimeTarget(), runId, sink, stream -> attach(recording, stream), scope);
             returned = true;
         } catch (RuntimeException ex) {
-            if (acceptsEvents(recording)) {
+            if (recording.acceptsEvents()) {
                 log.warn("맡긴 실행의 Hermes 사건 스트림이 끊겼다 executionId={} runId={}",
                     recording.execution.id(), runId, ex);
             }
@@ -228,8 +228,8 @@ public class ChildRunEvents {
     private void endStream(ChildRunRecording recording, boolean returned) {
         boolean completeLate;
         synchronized (recording) {
-            boolean complete = returned && hasAllEvents(recording);
-            completeLate = complete && !recording.drainIncomplete && isDraining(recording);
+            boolean complete = returned && recording.hasAllEvents();
+            completeLate = complete && !recording.drainIncomplete && recording.isDraining();
             recording.streamEnded = true;
             recording.drainDeadline = null;
             if (!recording.closed) {
@@ -246,11 +246,6 @@ public class ChildRunEvents {
     }
 
 
-    private static boolean hasAllEvents(ChildRunRecording recording) {
-        return recording.terminalSeen && recording.pendingTools.values().stream().allMatch(remaining -> remaining == 0);
-    }
-
-
     /** 연결 도구의 내용을 통째로 가릴 범위다. 대화 turn 과 같은 값이다({@code ChatRunEvents.toolDetailScope}). */
     ToolDetailScope detailScope(Agent agent, Long treeRootId) {
         return ToolDetailScope.prefixes(connectorBindings.connectorToolPrefixes(agent.id()))
@@ -262,7 +257,7 @@ public class ChildRunEvents {
         RunEventKind kind = event.kind();
         String callId = event.toolCallId();
         synchronized (recording) {
-            if (!acceptsEvents(recording)) {
+            if (!recording.acceptsEvents()) {
                 return;
             }
             if (kind != null && kind.terminal()) {
@@ -273,7 +268,7 @@ public class ChildRunEvents {
             if (kind == RunEventKind.TOOL_COMPLETED && pending != null && pending == 0) {
                 return;
             }
-            if (recording.closed && !acceptsLateTool(recording, kind, pending)) {
+            if (recording.closed && !recording.acceptsLateTool(kind, pending)) {
                 return;
             }
             boolean interim = kind == RunEventKind.MESSAGE_INTERIM;
@@ -317,36 +312,11 @@ public class ChildRunEvents {
     }
 
 
-    private static boolean acceptsLateTool(ChildRunRecording recording, RunEventKind kind, Integer pending) {
-        // 호출 번호를 재사용하는 런타임에서 앞서 기록한 시작을 하나로 특정할 수 있어야 한다.
-        if (kind == RunEventKind.TOOL_COMPLETED && pending != null && pending == 1) {
-            return true;
-        }
-        if (kind == RunEventKind.TOOL_STARTED || kind == RunEventKind.TOOL_COMPLETED
-            || kind == RunEventKind.SUBAGENT_STARTED || kind == RunEventKind.SUBAGENT_COMPLETED) {
-            recording.drainIncomplete = true;
-        }
-        return false;
-    }
-
-
-    private static boolean acceptsEvents(ChildRunRecording recording) {
-        synchronized (recording) {
-            return !recording.streamEnded && (!recording.closed || isDraining(recording));
-        }
-    }
-
-
-    private static boolean isDraining(ChildRunRecording recording) {
-        return recording.drainDeadline != null && recording.drainDeadline - System.nanoTime() > 0;
-    }
-
-
     private void attach(ChildRunRecording recording, Closeable stream) {
         boolean close;
         synchronized (recording) {
             recording.stream = stream;
-            close = !acceptsEvents(recording);
+            close = !recording.acceptsEvents();
         }
         if (close) {
             closeQuietly(stream);
@@ -388,7 +358,7 @@ public class ChildRunEvents {
     private boolean saveBeforePurge(ChildRunRecording recording, Long conversationId, ExecutionEvent event) {
         return Boolean.TRUE.equals(transactions.execute(status -> {
             if (conversations.findByIdForShare(conversationId).filter(row -> row.deletedAt() == null).isEmpty()
-                || !isDraining(recording)) {
+                || !recording.isDraining()) {
                 return false;
             }
             executionEvents.save(event);

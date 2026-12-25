@@ -29,10 +29,31 @@ public @interface ToolField {
     int maxLength() default 0;
 
 
+    /** 정수의 가장 작은 값이다. 기본값이면 한도가 없고 스키마에 넣지 않는다. */
+    long min() default Long.MIN_VALUE;
+
+
     /** 목록의 가장 많은 개수다. 0 이면 한도가 없다. */
     int maxItems() default 0;
 
 
+    /** enum 칸의 글자를 대소문자를 가리지 않고 받을까. 스키마에는 enum 의 글자만 나온다. */
+    boolean ignoreCase() default false;
+
+
     /** 빈 글을 주지 않은 것으로 볼까. 아니면 빈 글은 인자 오류다. 필수가 아닌 칸에만 쓴다. */
     boolean blankAsAbsent() default false;
+
+
+    /**
+     * 모델에게 알리는 값 목록이다. 다른 값은 도구가 결과로 거절하므로 {@link #asGiven} 과 함께 쓴다. 다른 값이 인자 오류여도 되면 enum 칸을 쓴다.
+     */
+    String[] values() default {};
+
+
+    /**
+     * 글을 다듬거나 길이를 세지 않고 받은 그대로 도구에 넘길까. 빈 글과 한도 밖의 글을 도구가 제 까닭으로 거절하거나 버릴 때 쓴다. 한도와 {@link #values} 는
+     * 스키마에만 나온다.
+     */
+    boolean asGiven() default false;
 }

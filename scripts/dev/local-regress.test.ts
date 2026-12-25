@@ -19,31 +19,31 @@ import { createServer } from "node:net";
 import test, { type TestContext } from "node:test";
 
 import "../../infra/local/shared/test-slot.ts";
+import { stopRunningBrowsers } from "./regress/browsers.ts";
+import { addEval, newStreak, type Cell } from "./regress/cells.ts";
+import { attachConnectors, LeftoverError } from "./regress/connectors.ts";
+import { withEvalLock } from "./regress/eval-lock.ts";
+import { evaluationMcpState } from "./regress/evaluation-user.ts";
+import { plist } from "./regress/nightly.ts";
 import {
-  addEval,
-  attachConnectors,
+  latestCells,
+  newFailures,
+  resultDirName,
+  type RunRecord,
+} from "./regress/record.ts";
+import { render } from "./regress/report.ts";
+import {
   BlockLeftError,
   clearLeftBlock,
-  LeftoverError,
-  latestCells,
+  withRequestBlock,
+} from "./regress/request-block.ts";
+import {
   loadScenarios,
-  evaluationMcpState,
-  newFailures,
-  newStreak,
   parseScenario,
-  plist,
-  render,
-  resultDirName,
   touches,
   unfinishedScenarios,
-  heavyPrefix,
-  runStack,
-  withEvalLock,
-  stopRunningBrowsers,
-  withRequestBlock,
-  type Cell,
-  type RunRecord,
-} from "./local-regress.ts";
+} from "./regress/scenario.ts";
+import { heavyPrefix, runStack } from "./regress/stack.ts";
 import {
   claimSlotIndex,
   loosePermissions,
@@ -1301,7 +1301,7 @@ test("profile 의 fos-ctx 파일이 링크면 내용이 같아도 덮어쓴다",
 async function evalLockInChild(t: TestContext) {
   const { spawn } = await import("node:child_process");
   const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
-  const script = new URL("./local-regress.ts", import.meta.url).href;
+  const script = new URL("./regress/eval-lock.ts", import.meta.url).href;
   const run = (label: string, body: string) => {
     const child = spawn(process.execPath, [
       "--input-type=module",

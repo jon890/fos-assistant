@@ -28,7 +28,9 @@ public record RetryFailure(ErrorCode code, Status status, String reason, String 
     /** 다시 부를 수 있는 실패의 상태다. */
     @RequiredArgsConstructor
     public enum Status {
-        UNAVAILABLE("unavailable");
+        UNAVAILABLE("unavailable"),
+        /** 내 파일 도구가 모델에게 주는 표기다. */
+        FILE_UNAVAILABLE("UNAVAILABLE");
 
 
         private final String wire;
@@ -52,18 +54,28 @@ public record RetryFailure(ErrorCode code, Status status, String reason, String 
 
     /** 까닭을 밝히지 않는 서버 오류다. 횟수는 도구마다 센다. */
     public static McpToolResult server(RunRetryBudget budget, McpCaller caller, String tool) {
-        return result(budget.take(caller.executionId(), tool + "/" + SERVER_ERROR), ErrorCode.INTERNAL_ERROR, SERVER_ERROR, SERVER_MESSAGE, SERVER_NEXT);
+        return server(budget, caller, tool, Status.UNAVAILABLE);
+    }
+
+
+    public static McpToolResult server(RunRetryBudget budget, McpCaller caller, String tool, Status status) {
+        return result(budget.take(caller.executionId(), tool + "/" + SERVER_ERROR), ErrorCode.INTERNAL_ERROR, status, SERVER_ERROR, SERVER_MESSAGE, SERVER_NEXT);
     }
 
 
     /** 도구가 까닭과 다음 방법을 정한 실패다. 횟수는 사유마다 센다. */
     public static McpToolResult unavailable(RunRetryBudget budget, McpCaller caller, String reason, String message, String next) {
-        return result(budget.take(caller.executionId(), Status.UNAVAILABLE.wire() + "/" + reason), null, reason, message, next);
+        return unavailable(budget, caller, Status.UNAVAILABLE, reason, message, next);
     }
 
 
-    private static McpToolResult result(boolean retry, ErrorCode code, String reason, String message, String next) {
-        RetryFailure body = new RetryFailure(code, Status.UNAVAILABLE, retry ? reason : "retry_exhausted", message, retry ? 1 : 0, retry ? 2 : 0);
+    public static McpToolResult unavailable(RunRetryBudget budget, McpCaller caller, Status status, String reason, String message, String next) {
+        return result(budget.take(caller.executionId(), status.wire() + "/" + reason), null, status, reason, message, next);
+    }
+
+
+    private static McpToolResult result(boolean retry, ErrorCode code, Status status, String reason, String message, String next) {
+        RetryFailure body = new RetryFailure(code, status, retry ? reason : "retry_exhausted", message, retry ? 1 : 0, retry ? 2 : 0);
         return McpToolResult.failed(body, retry ? ToolFailureText.alternative(message, next) : ToolFailureText.askUser(message));
     }
 }
