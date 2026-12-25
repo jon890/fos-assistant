@@ -447,6 +447,26 @@ class BrowserGiveBackFlowTest {
 
 
     @Test
+    @DisplayName("대화를 지운 직후 카드가 닫히기 전에 돌려주면 이어 갈 답이 없으므로, 다른 대화의 일이 맡아 둔 차례를 기다리지 않고 바로 받는다")
+    void deletedConversationDoesNotHoldTurn() {
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), conversation.id());
+
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(sent()).noneMatch(text -> text.contains(GIVEN_BACK));
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        BrowserTurnAnswer answer = turnRequests.request(other);
+        assertThat(answer.granted()).as("거절 까닭 %s", answer.reason()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("오래된 로그인 카드가 열린 채 화면을 만지고 로그인하지 않은 채 돌려주면, 카드는 열어 두고 멈춘 답이 기다리지 않고 바로 차례를 받는다")
     void openLoginCardDoesNotBlockGivenBackAnswer() {
         clock.set(now);

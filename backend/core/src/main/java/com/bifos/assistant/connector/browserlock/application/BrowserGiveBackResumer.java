@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -73,11 +74,12 @@ public class BrowserGiveBackResumer {
     public void onGivenBack(BrowserGivenBack event) {
         Set<String> resumed = new HashSet<>();
         Set<String> marked = new HashSet<>(event.marked());
+        Set<String> unsent = new HashSet<>();
         try {
             HumanCharge now = charge.read(event.userId());
             Collection<ConnectorAction> cards = cards(event, now).values();
             // 카드를 모두 닫은 뒤에 글을 넣는다. 앞 카드의 글이 연 turn 이 사람 메시지로 저장되면 뒤 카드의 닫기가 그 글을 사람이 넘어간 것으로 보기 때문이다
-            List<Runnable> sends = new ArrayList<>();
+            List<Send> sends = new ArrayList<>();
             Optional<CurrentUser> owner = users.findById(event.userId())
                 .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
             Consumer<ConnectorAction> resume = card -> owner.ifPresent(user -> {
@@ -89,8 +91,12 @@ public class BrowserGiveBackResumer {
             charge.forgetInput(event.userId(), now.activeAt());
             cards.stream().filter(card -> !card.handoff().need().signIn()).forEach(resume);
             sends.forEach(send -> {
+                send.key().ifPresent(unsent::add);
                 try {
-                    send.run();
+                    // 글을 넣은 일만 이어 간 것으로 센다. 넣지 못한 일의 자리를 남기면 다른 대화의 일이 헛되이 기다린다
+                    if (send.text().getAsBoolean()) {
+                        send.key().ifPresent(resumed::add);
+                    }
                 } catch (RuntimeException ex) {
                     log.warn("browser give back send failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
                 }
@@ -100,6 +106,8 @@ public class BrowserGiveBackResumer {
         } finally {
             marked.stream().filter(key -> !resumed.contains(key))
                 .forEach(key -> turns.holdForHandOver(event.userId(), key, false));
+            unsent.stream().filter(key -> !resumed.contains(key))
+                .forEach(key -> seats.notResumed(event.userId(), key));
             turns.refresh(event.userId());
         }
     }
@@ -137,18 +145,24 @@ public class BrowserGiveBackResumer {
         ConnectorAction card = handoffs.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), user.id()) && open(found))
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this handoff does not exist"));
-        Resumed done = null;
+        Optional<String> resumed = Optional.empty();
+        List<Send> sends = new ArrayList<>();
         try {
             // 돌려주기와 달리 카드 처리의 실패를 삼키지 않는다. 띠가 성공처럼 보이지 않게 오류로 답한다
-            List<Runnable> sends = new ArrayList<>();
-            done = closeAndContinue(user, card, sends, buttons::finishFromBand);
-            sends.forEach(Runnable::run);
+            Resumed done = closeAndContinue(user, card, sends, buttons::finishFromBand);
+            resumed = done.key();
+            for (Send send : sends) {
+                if (send.text().getAsBoolean()) {
+                    resumed = send.key();
+                }
+            }
             return done.view();
         } finally {
-            if (done == null || done.key().isEmpty()) {
+            if (resumed.isEmpty()) {
                 // 이어 가지 않았으면 표시를 풀어 그 자리를 보통 판정으로 돌려보낸다
                 executions.findById(card.originExecutionId()).map(BrowserTurnKeys::of)
                     .ifPresent(key -> turns.holdForHandOver(user.id(), key, false));
+                sends.forEach(send -> send.key().ifPresent(key -> seats.notResumed(user.id(), key)));
             }
             turns.refresh(user.id());
         }
@@ -156,10 +170,10 @@ public class BrowserGiveBackResumer {
 
 
     /**
-     * 카드 하나를 닫고 이어 간다. 넣을 글은 {@code sends} 에 모아 모든 카드를 닫은 뒤 넣는다. 이어 간 일의 차례 열쇠를 돌려준다. 실패하면 열쇠가 비어 있고 그
-     * 카드는 열린 채 남아 카드의 단추로 다시 할 수 있다.
+     * 카드 하나를 닫고 이어 간다. 넣을 글은 {@code sends} 에 모아 모든 카드를 닫은 뒤 넣는다. 닫으면서 이미 이어 간 일의 차례 열쇠를 돌려준다. 실패하면 열쇠가 비어
+     * 있고 그 카드는 열린 채 남아 카드의 단추로 다시 할 수 있다.
      */
-    private Resumed resume(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
+    private Resumed resume(CurrentUser user, ConnectorAction card, List<Send> sends) {
         try {
             return closeAndContinue(user, card, sends, buttons::closeForGiveBack);
         } catch (RuntimeException ex) {
@@ -170,7 +184,7 @@ public class BrowserGiveBackResumer {
 
 
     /** 그 일의 자리를 "돌려주는 중" 으로 표시하고 카드를 닫는다. 답이 {@code CONTINUE} 면 그 카드의 글을 {@code sends} 에 더한다. 실패는 부르는 쪽에 넘긴다. */
-    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Runnable> sends,
+    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Send> sends,
         BiFunction<CurrentUser, ConnectorAction, HandoffCloseView> close) {
         Optional<String> key = keyOf(user, card);
         key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
@@ -178,8 +192,8 @@ public class BrowserGiveBackResumer {
         if (closed.result() == HandoffCloseResult.CONTINUE) {
             String text = card.handoff().need().doneFor(closed.siteName())
                 + turns.resumeNote(user.id(), card.handoff().at()).map(note -> " " + note).orElse("");
-            sends.add(() -> send(user, card, text));
-            return new Resumed(closed, key);
+            sends.add(new Send(key, () -> send(user, card, text)));
+            return new Resumed(closed, Optional.empty());
         }
         return new Resumed(closed, closed.result() == HandoffCloseResult.RESUMED ? key : Optional.empty());
     }
@@ -192,20 +206,25 @@ public class BrowserGiveBackResumer {
     }
 
 
-    /** 카드 하나를 닫은 결과와 이어 간 일의 열쇠다. */
+    /** 카드 하나를 닫은 결과와, 닫으면서 이미 이어 간 일의 열쇠다. 글을 넣어야 이어 가는 일의 열쇠는 {@link Send} 가 갖는다. */
     private record Resumed(HandoffCloseView view, Optional<String> key) {
+    }
+
+    /** 카드를 모두 닫은 뒤 넣을 글과 그 일의 열쇠다. {@code text} 는 글을 넣어 일이 이어지면 참이다. */
+    private record Send(Optional<String> key, BooleanSupplier text) {
     }
 
 
     /**
      * 닫은 카드의 글을 넣는다. 쓸 수 있는 대화는 대기 메시지로, 읽기 전용 대화는 이어 가는 turn 으로 넣는다. 카드는 이미 닫혔으므로 대기 메시지를 넣지 못하면
      * 이어 가는 turn 으로 넣어 멈춘 일이 이어지게 한다. 넣은 뒤 다음 turn 을 열지 못하면 글은 대기 줄에 남아 다음 turn 이 가져가므로 다시 넣지 않는다.
+     *
+     * @return 글을 넣었거나 이어 가는 turn 을 열었으면 참
      */
-    void send(CurrentUser user, ConnectorAction card, String text) {
+    boolean send(CurrentUser user, ConnectorAction card, String text) {
         Conversation conversation = conversations.findById(card.conversationId()).orElse(null);
         if (conversation == null || !entry.writable(user, conversation)) {
-            buttons.continueAfterGiveBack(user, card, text);
-            return;
+            return buttons.continueAfterGiveBack(user, card, text);
         }
         try {
             // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다. 카드를 띄운 실행을 함께 남겨 이어 간 답이 어느 부탁의 일인지 알게 한다
@@ -214,14 +233,14 @@ public class BrowserGiveBackResumer {
             pending.enqueueCard(user, conversation.id(), text, card.originExecutionId(), evaluation);
         } catch (RuntimeException ex) {
             log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
-            buttons.continueAfterGiveBack(user, card, text);
-            return;
+            return buttons.continueAfterGiveBack(user, card, text);
         }
         try {
             dispatcher.tryNext(conversation.id());
         } catch (RuntimeException ex) {
             log.warn("browser give back next turn failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
         }
+        return true;
     }
 
 

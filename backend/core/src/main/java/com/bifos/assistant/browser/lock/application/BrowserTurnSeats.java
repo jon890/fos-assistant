@@ -82,6 +82,22 @@ public class BrowserTurnSeats {
     }
 
 
+    /**
+     * 돌려주기가 그 일의 카드를 닫았지만 이어 가는 글을 넣지 못했다. "돌려주는 중" 표시를 풀고, 이미 받을 열쇠를 기다리며 쥔 자리면 맡아 둔 자리로 되돌려 다음
+     * {@link BrowserTurns#refresh} 가 그 일의 상태로 정하게 한다. 되돌리지 않으면 올 답이 없는 자리를 {@code resume-hold} 동안 쥔다.
+     */
+    public void notResumed(Long userId, String key) {
+        // 차례를 새로 주지 않고 되돌리기만 한다. 여기서 주면 되돌린 자리가 곧바로 다시 쥔 쪽이 된다
+        turns.read(userId, null, line -> {
+            line.resuming.remove(key);
+            if (line.holds(key) && line.holder.seat) {
+                line.reserveHolder(line.holder.reason);
+            }
+            return null;
+        });
+    }
+
+
     /** 그 열쇠가 승인 카드를 띄워 브라우저를 넘겼다. 쥔 쪽이면 놓고 다음에 차례를 준다(스펙 DECISION22). */
     public void release(Long userId, String key) {
         turns.change(userId, line -> {
