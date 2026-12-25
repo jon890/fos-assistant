@@ -1,12 +1,15 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
+import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
@@ -25,13 +28,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -67,12 +73,39 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final ServiceTimeProperties serviceTime;
     private final BackgroundTasks tasks;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final ObjectProvider<BrowserScreens> screens;
+    /** 화면을 닫은 뒤 이어 간 묶음과 그때의 기다림 시각이다. 같은 기다림을 두 번 시키지 않는다. */
+    private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
 
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void request(Long rootId, Set<PaymentOrderReport.Source> sources) {
-        resume(rootId);
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        boolean opened = first != null && codec.open(first).filter(flow -> flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN).isPresent();
+        if (!opened) {
+            resume(rootId);
+        } else if (!screens.getObject().viewing(first.userId())) {
+            screenClosed(rootId);
+        }
+        // 사람이 만료된 화면을 아직 보고 있으면 화면을 닫을 때 시킨다({@link PaymentScreenTurns})
+    }
+
+
+    /** 비서 차례인 묶음이지만 사람이 카드가 열린 그 결제 화면을 보고 있다. 화면을 닫을 때까지 비서에게 시키지 않고 내역 보고도 받지 않는다. */
+    boolean held(ConnectorAction first, PaymentFlow flow) {
+        return PaymentScreenTurns.ASSISTANT.contains(flow.phase()) && screens.getObject().viewing(first.userId())
+            && actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream()
+                .anyMatch(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null);
+    }
+
+
+    /** 사람이 만료된 결제 화면을 보고 있지 않다. 기다리는 일을 한 번만 시킨다. */
+    void screenClosed(Long rootId) {
+        Instant since = actions.findById(rootId).map(ConnectorAction::paymentWaitSince).orElse(null);
+        if (since != null && !since.equals(resumedAfterView.put(rootId, since))) {
+            resume(rootId);
+        }
     }
 
 
@@ -144,6 +177,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         Set<Long> roots = new HashSet<>();
         boolean busy = false;
         String input = null;
+        boolean delivered = false;
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
             PaymentFlow flow = codec.open(first).orElse(null);
             if (flow == null || flow.phase() == PaymentPhase.HANDED || flow.phase().ended()) {
@@ -151,25 +185,30 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             roots.add(first.id());
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
-            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED) {
+            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED || held(first, flow)) {
                 busy = true;
-            } else if (flow.phase() == PaymentPhase.WRAPPING && wrapDelivered(subtaskId, first)) {
+            } else if (flow.phase() == PaymentPhase.WRAPPING && delivered(subtaskId, first)) {
                 // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
                 busy = true;
             } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
                 && choices.freshSelection(subtaskId, first.id()).isPresent()) {
                 // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
                 continue;
-            } else if (input == null) {
-                input = instruction(flow);
+            } else if (input == null || delivered) {
+                // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
+                String text = instruction(flow);
+                if (text != null && (input == null || !delivered(subtaskId, first))) {
+                    input = text;
+                    delivered = delivered(subtaskId, first);
+                }
             }
         }
-        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input));
+        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input, delivered));
     }
 
 
-    /** 정리를 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않아 차례가 오면 정리를 다시 시킨다. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
-    boolean wrapDelivered(Long subtaskId, ConnectorAction first) {
+    /** 묶음이 지금 일을 기다리기 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않아 차례가 오면 다시 시킨다. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
+    boolean delivered(Long subtaskId, ConnectorAction first) {
         AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
         return last != null && last.startedAt() != null && first.paymentWaitSince() != null && last.startedAt().isAfter(first.paymentWaitSince())
             && subtaskExecutions.countBrowserWait(last.id()) == 0;

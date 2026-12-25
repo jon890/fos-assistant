@@ -237,6 +237,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 사람이 연 화면이 만료돼 주문 내역을 확인하는 중인 같은 구매의 주문서다. 확인하기 전에 주문서를 또 넘기면 앞 결제와 이어지지 않는 카드가 하나 더 뜬다. */
+    List<PaymentFlow> readingOrders(AgentExecution origin) {
+        return purchaseSheets(origin).map(PaymentRoot::flow)
+            .filter(flow -> flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN).toList();
+    }
+
+
     /** 같은 구매의 주문서 묶음이다. */
     private Stream<PaymentRoot> purchaseSheets(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
@@ -933,6 +940,9 @@ public class PaymentFlows implements PaymentFlowHooks {
                     seal(locked.first(), locked.flow().viewed().checking(PaymentEntry.OPEN), now);
                     return true;
                 }
+                if (readAgain(locked, now)) {
+                    return false;
+                }
                 if (!locked.flow().opened()) {
                     codec.seal(locked.first(), locked.flow().viewed(), locked.first().paymentWaitSince());
                 }
@@ -944,6 +954,41 @@ public class PaymentFlows implements PaymentFlowHooks {
         } finally {
             admitted.ifPresent(Admission::close);
         }
+    }
+
+
+    /** 비서에게 일을 시킨 뒤에 사람이 화면을 열었다가 닫았으면 내역 읽기를 새로 시작한다. 카드를 거치지 않고 연 화면과, 열었다는 알림보다 늦게 붙은 화면이 여기서 걸린다. */
+    void viewedSince(Long rootId, Instant opened) {
+        if (opened == null) {
+            return;
+        }
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> lockWithUser(rootId)
+            .filter(root -> root.first().paymentWaitSince() != null && !opened.isBefore(root.first().paymentWaitSince()))
+            .ifPresent(root -> readAgain(root, clock.instant())));
+    }
+
+
+    /**
+     * 만료를 확인해 내역을 읽거나 주문서를 다시 여는 사이에 사람이 그 화면을 다시 열었다. 사람이 거기서 결제할 수 있으므로 앞서 읽은 내역은 쓰지 않는다. 내역 읽기를 새
+     * 번호로 다시 시작해 옛 번호의 보고를 버리고, 사람이 화면을 닫으면 처음부터 읽게 한다.
+     *
+     * @return 내역 읽기를 새로 시작했으면 참
+     */
+    private boolean readAgain(PaymentRoot locked, Instant now) {
+        PaymentFlow flow = locked.flow();
+        boolean reading = flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN;
+        if (flow.phase() == PaymentPhase.REOPENING && flow.kind() == PaymentKind.LAST_CHOICE) {
+            // 비서가 앞선 승인으로 다시 결제하려던 중이다. 사람이 결제했을 수 있어 그 승인을 거두고 내역만 읽는다
+            revokeRetry(locked);
+            startLookup(locked, PaymentEntry.FINISH, now);
+            return true;
+        }
+        boolean reopening = flow.phase() == PaymentPhase.REOPENING && flow.kind() == PaymentKind.ORDER_SHEET && !flow.resumed();
+        if (!reading && !reopening) {
+            return false;
+        }
+        startLookup(new PaymentRoot(locked.first(), reopening ? flow.notRetried() : flow), PaymentEntry.OPEN, now);
+        return true;
     }
 
 
@@ -1043,9 +1088,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 그 묶음이 이 보고를 아직 기다리는가. 번호 없는 보고는 결과 모름 묶음, 번호 있는 보고는 같은 번호로 내역을 기다리는 묶음이다. */
-    private static boolean waitsFor(PaymentRoot root, PaymentPhase expected, UUID lookupId) {
-        return root.flow().phase() == expected && (lookupId == null || root.flow().lookup() != null && lookupId.equals(root.flow().lookup().lookupId()));
+    /** 그 묶음이 이 보고를 아직 기다리는가. 번호 없는 보고는 결과 모름 묶음, 번호 있는 보고는 같은 번호로 내역을 기다리는 묶음이다. 사람이 그 결제 화면을 보고 있으면 받지 않는다. */
+    private boolean waitsFor(PaymentRoot root, PaymentPhase expected, UUID lookupId) {
+        return root.flow().phase() == expected && !continuations.held(root.first(), root.flow()) && (lookupId == null || root.flow().lookup() != null && lookupId.equals(root.flow().lookup().lookupId()));
     }
 
 
@@ -1656,7 +1701,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
                 Long rootId = first.id();
-                Screen screen = confirmWaiting.contains(rootId) || !continuations.wrapDelivered(subtaskId, first) ? null : wrappingScreen(rootId).orElse(null);
+                Screen screen = confirmWaiting.contains(rootId) || !continuations.delivered(subtaskId, first) ? null : wrappingScreen(rootId).orElse(null);
                 if (screen == null) {
                     continue;
                 }

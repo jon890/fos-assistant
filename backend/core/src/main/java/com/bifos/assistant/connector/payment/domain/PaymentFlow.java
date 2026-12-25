@@ -239,6 +239,12 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /** 다시 열기를 마치지 못하고 거둔다. 이 시도에서 다시 열 수 있게 표시를 비운다. */
+    public PaymentFlow notRetried() {
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, false, phase, checkFrom, reapprovalCard, lookup, wrapClicks, resumed, opened, followUpId, deferredOnce, choice);
+    }
+
+
     /** 새 승인 카드를 기다린다. 지금 시도의 승인 줄은 비운다. */
     public PaymentFlow reapproving() {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, null, false, PaymentPhase.REAPPROVING, null, false, null, 0, resumed, opened, followUpId, deferredOnce, choice);

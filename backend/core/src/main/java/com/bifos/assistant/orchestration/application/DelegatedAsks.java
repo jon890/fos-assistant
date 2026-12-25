@@ -340,7 +340,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         if (!answered.isEmpty()) {
             inputs.add(answered);
         }
-        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked(), base.purchaseChosenAt());
+        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked(), base.purchaseChosenAt(), base.delivered());
     }
 
 

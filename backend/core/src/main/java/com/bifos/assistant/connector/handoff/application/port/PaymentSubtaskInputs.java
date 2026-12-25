@@ -38,7 +38,8 @@ public interface PaymentSubtaskInputs {
      * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다
      * @param input 비서가 이어 할 글. 없으면 null
+     * @param delivered {@code input} 을 받은 실행이 이미 끝났다. 같은 글만으로는 다시 실행하지 않고 다른 글이 생길 때 함께 넘긴다
      */
-    record State(Set<Long> roots, boolean busy, String input) {
+    record State(Set<Long> roots, boolean busy, String input, boolean delivered) {
     }
 }

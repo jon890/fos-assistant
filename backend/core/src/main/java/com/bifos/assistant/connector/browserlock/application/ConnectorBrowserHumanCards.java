@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.port.PaymentCardTurns;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.time.Clock;
@@ -57,6 +58,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private final Clock clock;
     private final CardBrowserKeys keys;
     private final BackgroundTasks tasks;
+    private final ObjectProvider<PaymentCardTurns> payments;
 
 
     @Override
@@ -110,7 +112,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
             return false;
         }
         if (!need.signIn()) {
-            return true;
+            return !assistantTurn(card);
         }
         if (reloggingInTurn(card)) {
             return false;
@@ -135,6 +137,13 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         BrowserQueuedApprovals queue = approvals.getIfAvailable();
         return relogging != null && queue != null && relogging.running(card.publicId())
             && queue.active(card.userId(), BrowserTurnKeys.action(card.publicId()));
+    }
+
+
+    /** 결제 화면이 만료돼 비서가 주문 내역을 읽거나 주문서를 다시 여는 차례인가. 사람이 화면을 보고 있으면 아니다. */
+    private boolean assistantTurn(ConnectorAction card) {
+        PaymentCardTurns turns = card.paymentRootId() == null ? null : payments.getIfAvailable();
+        return turns != null && turns.assistantTurn(card);
     }
 
 

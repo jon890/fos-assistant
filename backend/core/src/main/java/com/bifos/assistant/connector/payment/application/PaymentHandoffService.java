@@ -67,6 +67,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
         + "카드가 열려 있는 결제는 그 카드에서 하면 된다고 말한다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않는다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. "
         + "결과를 모르거나 확인하는 중이거나 나중에 하기로 한 결제는 됐다거나 안 됐다고 단정하지 말고, 주문 내역을 확인해 보고 결제가 안 됐으면 다시 말해 달라고 안내한다. "
         + "사용자가 함께 부탁한 다른 상품의 주문이거나, 사용자가 앞 결제 뒤에 새 메시지로 한 번 더 사 달라고 분명히 부탁한 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    /** 자리에는 만료돼 내역을 확인하는 중인 결제들을 넣는다. */
+    static final String READING_ORDERS = "앞서 넘긴 주문서가 만료돼 결제가 됐는지 주문 내역으로 확인하는 중이다: %s. 같은 주문이면 확인이 끝나기 전에 주문서를 다시 넘기지 않는다. 내역을 확인하라는 지시를 받았으면 내역부터 읽어 보고하고, "
+        + "받지 않았으면 여기서 끝낸다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     static final String UNDECLARED_AFTER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있어 카드를 띄우지 않았다: %s. 다른 상품의 결제 단추면 handoff_reason 을 payment 로 하고 order 에 화면의 상품과 금액, "
         + "order.differentOrder 는 true 를 주어 다시 넘긴다. 결제 단추가 없는 화면이면 browser_handoff 로 넘긴다.";
     /** 닫은 결제가 있는 일에서 다른 주문을 넘긴 카드의 끝 문장이다. */
@@ -225,6 +228,10 @@ public class PaymentHandoffService implements PaymentHandoffs {
         }
         // 확인했거나 결과를 모르는 결제가 있으면 다른 주문이라고 밝혀도 넘기지 못하므로, 밝히라고 안내하지 않는다
         Optional<String> ended = flows.handedSheetEnded(origin).map(reason -> reason + SHEET_ENDED);
+        List<PaymentFlow> reading = differentOrder ? List.of() : flows.readingOrders(origin);
+        if (!reading.isEmpty()) {
+            return Optional.of(READING_ORDERS.formatted(closedTexts(reading.stream())));
+        }
         if (!differentOrder && ended.isEmpty()) {
             // 밝히면 모두 건너뛰므로, 비서가 모두와 비교하게 닫은 결제, 확인된 결제, 같은 부탁의 다른 일이 넘긴 결제를 한 번에 적는다
             List<PaymentFlow> closed = flows.closedPayments(origin);

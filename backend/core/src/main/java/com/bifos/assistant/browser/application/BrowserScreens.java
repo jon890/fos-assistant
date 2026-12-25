@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
+import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
 import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -17,7 +18,9 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +45,7 @@ public class BrowserScreens implements AutoCloseable {
     private final ScheduledThreadPoolExecutor scheduler;
     private final Map<Long, BrowserScreenSession> screens = new ConcurrentHashMap<>();
     private final Set<Long> returning = ConcurrentHashMap.newKeySet();
+    private final List<BrowserScreenWatch> watches = new CopyOnWriteArrayList<>();
 
 
     @Autowired
@@ -88,6 +92,7 @@ public class BrowserScreens implements AutoCloseable {
             browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
             new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
         BrowserScreenSession previous = screens.put(browserId, session);
+        tell(session, watch -> watch.opened(userId));
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
         }
@@ -155,6 +160,29 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
+    /** 그 사용자가 지금 화면을 보고 있는가. */
+    public boolean viewing(Long userId) {
+        return screens.values().stream().anyMatch(session -> session.userId().equals(userId) && !session.closed());
+    }
+
+
+    /** 화면이 열리고 닫힐 때마다 알릴 곳을 등록한다. */
+    public void watch(BrowserScreenWatch watch) {
+        watches.add(watch);
+    }
+
+
+    private void tell(BrowserScreenSession session, Consumer<BrowserScreenWatch> event) {
+        for (BrowserScreenWatch watch : watches) {
+            try {
+                event.accept(watch);
+            } catch (RuntimeException ex) {
+                log.warn("browser screen watch failed id={} kind={}", session.browserId(), ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+
     /** 브라우저를 멈추기 전에 그 화면을 닫는다. 받는 쪽에 {@code closed}({@code stopped})를 보낸다. */
     public void close(Long browserId) {
         BrowserScreenSession session = screens.get(browserId);
@@ -173,6 +201,8 @@ public class BrowserScreens implements AutoCloseable {
 
 
     private void forget(BrowserScreenSession session) {
-        screens.remove(session.browserId(), session);
+        if (screens.remove(session.browserId(), session)) {
+            tell(session, watch -> watch.closed(session.userId()));
+        }
     }
 }

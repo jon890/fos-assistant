@@ -14,8 +14,9 @@ import java.util.List;
  * @param picked 기준 실행 뒤에 사람이 고르기 카드에서 골랐다. 답하지 않은 질문이 남아 있어도 고른 것으로 이어 간다
  * (docs/features/agent/delegated-ask/design.md 의 「고르기 카드와 겹친 질문」)
  * @param purchaseChosenAt 결제까지 맡긴 채 아직 끝나지 않은 마지막 선택을 누른 시각. 넘길 글이 없어도 준다. 없으면 null 이다. 답하지 않은 질문을 알리는 글이 그 전에 올라온 질문과 뒤에 올라온 질문을 나눠 적는다
+ * @param delivered 서버가 시킨 일의 글을 받은 실행이 이미 끝났다. 새로 넘길 글이 없으면 같은 글로 다시 실행하지 않고 기다린다
  */
-public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut, boolean picked, Instant purchaseChosenAt) {
+public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut, boolean picked, Instant purchaseChosenAt, boolean delivered) {
 
 
     public static final SubtaskWaitState NONE = new SubtaskWaitState(false, false, List.of());
@@ -26,13 +27,13 @@ public record SubtaskWaitState(boolean human, boolean executing, List<String> in
 
 
     public SubtaskWaitState(boolean human, boolean executing, List<String> inputs) {
-        this(human, executing, inputs, false, false, null);
+        this(human, executing, inputs, false, false, null, false);
     }
 
 
     /** 다시 실행하지 못하고 기다려야 한다. */
     public boolean blocked() {
-        return human || executing || timedOut;
+        return human || executing || timedOut || delivered && inputs.isEmpty();
     }
 
 

@@ -272,7 +272,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (payment.isPresent() && payment.get().busy()) {
             executing = true;
         }
-        payment.map(PaymentSubtaskInputs.State::input).ifPresent(inputs::add);
+        boolean repeated = payment.filter(state -> state.input() != null && state.delivered()).isPresent();
+        if (!repeated) {
+            payment.map(PaymentSubtaskInputs.State::input).ifPresent(inputs::add);
+        }
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             if (action.paymentRootId() != null && paymentRoots.contains(action.paymentRootId())) {
                 continue;
@@ -357,7 +360,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt());
+        if (repeated && !inputs.isEmpty()) {
+            // 로그인처럼 다른 기다림이 끝나 이어 간다. 아직 보고하지 않은 결제 일도 함께 다시 알린다
+            inputs.addFirst(payment.get().input());
+        }
+        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt(), repeated);
         return new SubtaskWaitRead(state, delivered, openCards, approvalsToShow);
     }
 
