@@ -34,7 +34,7 @@ class McpPaymentToolsTest {
     void definesChoiceReport() {
         assertThat(McpPaymentTools.reportDefinition(false).toString()).doesNotContain("ordersReadable", "amountKind");
         assertThat(McpPaymentTools.reportDefinition(true).get("description").toString()).as("번호 없는 보고에 읽기 표시를 넣지 않게 알린다")
-            .contains("lookupId 를 받지 않았으면 셋 다 빼고");
+            .contains("lookupId 와 두 표시를 모두 빼고", "주문 내역만 확인하라는 지시면");
         assertThat(McpPaymentTools.reportDefinition(true).toString()).contains("ordersReadable", "paymentsReadable", "orderKey", "options", "amountKind");
     }
 

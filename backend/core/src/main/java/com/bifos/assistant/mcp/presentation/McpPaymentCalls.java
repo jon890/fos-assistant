@@ -38,13 +38,14 @@ public class McpPaymentCalls {
     /** 조회 번호 없이 두 내역의 읽기 표시를 보냈다. 번호를 지어내지 않게 뺄 칸을 먼저 말한다. */
     private static final ToolFailureText LOOKUP_REQUIRED = ToolFailureText.alternative(
         "ordersReadable 과 paymentsReadable 은 lookupId 와 함께만 받는다. 보고를 받지 않았다.",
-        "내역을 확인하라는 지시에 lookupId 가 있으면 그 번호를 넣고, 없으면 ordersReadable 과 paymentsReadable 을 빼고 readable 과 orders 로 다시 부른다. 번호를 지어내지 않는다.");
+        "내역을 확인하라는 지시에 lookupId 가 있으면 그 번호를 넣고, 없으면 ordersReadable 과 paymentsReadable 을 빼고 readable 과 orders 로 다시 부른다. 읽어야 할 내역 가운데 하나라도 읽지 못했으면 readable 은 false 다. 번호를 지어내지 않는다.");
     private static final ToolFailureText LOOKUP_MALFORMED = ToolFailureText.alternative(
         "lookupId 가 서버가 준 번호의 모양이 아니다. 보고를 받지 않았다.",
         "지시에 적힌 lookupId 를 그대로 넣는다. 받은 번호가 없으면 lookupId, ordersReadable, paymentsReadable 을 모두 빼고 다시 부른다.");
     private static final ToolFailureText READABLE_MISMATCH = ToolFailureText.alternative(
         "두 내역의 읽기 표시가 빠졌거나 readable 과 어긋난다. 보고를 받지 않았다.",
-        "ordersReadable 과 paymentsReadable 을 실제로 읽은 대로 둘 다 참이나 거짓으로 넣고, readable 은 둘 다 읽었을 때만 true 로 두어 다시 부른다.");
+        "지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 하지 않았으면(주문 내역만 확인하라는 지시) 둘을 빼고 lookupId, readable, orders 로 다시 부른다. readable 은 지시한 내역을 읽었으면 true 다. "
+            + "적어 달라고 했으면 실제로 읽은 대로 둘 다 넣고, readable 은 둘 다 읽었을 때만 true 로 둔다.");
     private final McpPaymentTools tools;
     private final SyntheticBrowser synthetic;
 

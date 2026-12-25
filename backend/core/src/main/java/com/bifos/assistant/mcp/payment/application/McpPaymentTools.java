@@ -63,7 +63,7 @@ public class McpPaymentTools {
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
         + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
-    private static final String DIFFERENT_ORDER_DESCRIPTION = "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.";
+    private static final String DIFFERENT_ORDER_DESCRIPTION = "이 구매 일에서 사용자가 닫았거나 이미 확인된 결제가 있어 넘기기가 거절됐고, 지금 주문이 그 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
@@ -73,11 +73,12 @@ public class McpPaymentTools {
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
         + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
-    /** 두 내역의 읽기 표시는 서버가 낸 조회 번호와 함께만 받는다. 번호 없는 첫 보고에 표시를 넣어 거절되지 않게 먼저 알린다. */
-    private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시에 받은 lookupId 를 넣을 때만 둘 다 넣는다. lookupId 를 받지 않았으면 셋 다 빼고 "
+    /** 읽기 표시는 두 내역을 따로 보고하라는 지시(마지막 선택)에만 쓴다. 다른 지시에 넣으면 거절되거나 찾은 주문을 읽지 못한 것으로 끝낸다. */
+    private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시가 두 이름을 적어 달라고 했을 때만 둘 다 넣는다. 그 밖의 지시에는 lookupId, readable, orders 만 보내고 "
+        + "readable 은 지시한 내역을 읽었는지로 정한다. 주문 내역만 확인하라는 지시면 주문 내역을 읽었을 때 true 다. lookupId 를 받지 않았으면 lookupId 와 두 표시를 모두 빼고 "
         + "readable 과 orders 만 보낸다. 번호를 지어내지 않는다. 결과 글이 lookupId 를 주면 그 지시대로 다시 보고한다.";
     private static final String LOOKUP_ID_DESCRIPTION = "내역을 확인하라는 지시에 적힌 번호 그대로. 받지 않았으면 이 칸을 뺀다.";
-    private static final String SOURCE_READABLE_DESCRIPTION = "을 읽었는가. lookupId 가 있을 때만 다른 읽기 표시와 함께 넣고, lookupId 가 없으면 뺀다.";
+    private static final String SOURCE_READABLE_DESCRIPTION = "을 읽었는가. 지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 했을 때만 둘 다 넣고, 그 밖에는 뺀다.";
 
     private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
@@ -242,7 +243,7 @@ public class McpPaymentTools {
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
         var report = new LinkedHashMap<String, Object>();
         report.put("lookupId", Map.of("type", "string", "format", "uuid", "description", LOOKUP_ID_DESCRIPTION));
-        report.put("readable", Map.of("type", "boolean", "description", "읽어야 할 내역을 모두 읽었을 때만 true."));
+        report.put("readable", Map.of("type", "boolean", "description", "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
         if (choice) {
             report.put("ordersReadable", Map.of("type", "boolean", "description", "주문 내역" + SOURCE_READABLE_DESCRIPTION));
