@@ -4,7 +4,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** 도구 설명을 외부로 중계하거나 저장하기 전에 비밀값과 식별자를 제거한다. */
+/**
+ * 도구 설명을 외부로 중계하거나 저장하기 전에 비밀값과 식별자를 제거한다.
+ *
+ * <p>밖에서 부르는 입구와 경로마다 규칙을 거는 순서, 글자 상한, 통째로 가리는 조건은 이 클래스가 정한다. 무엇을 비밀로 볼지는 같은 패키지의 규칙 클래스가 나눠
+ * 갖는다. 규칙끼리 순서가 바뀌면 가린 글이 달라지므로 규칙 클래스가 다른 규칙과의 순서를 정하지 않는다.
+ */
 public final class ToolDetailRedactor {
     /** 가린 뒤 중계하고 저장하는 도구 내용의 글자 상한이다. 실행 사건의 {@code detail} 열 길이와 같다. */
     public static final int DETAIL_LIMIT = 500;
