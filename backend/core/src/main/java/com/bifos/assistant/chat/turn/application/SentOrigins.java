@@ -35,8 +35,9 @@ class SentOrigins {
         return switch (part.source()) {
             case PERSON -> false;
             case CARD -> !origins.writable(user.id(), conversationId, part.originExecutionId());
-            // 제안의 「시작하기」 는 사용자가 새 일을 고른 것이라 이어 가는 실행이 없다. 승인 카드의 「다시 시도」 에는 그 승인을 띄운 실행이 있다
-            case BUTTON -> part.originExecutionId() != null && !origins.writable(user.id(), conversationId, part.originExecutionId());
+            // 제안의 「시작하기」 는 사용자가 새 일을 고른 것이라 이어 가는 실행이 없다. 승인 카드의 「다시 시도」 에는 그 승인을 띄운 실행이 있다. 보드에서 누르면 글이 기본 대화로
+            // 가서 그 실행이 다른 대화에 있을 수 있으므로 대화는 비교하지 않는다. 번호 없는 단추 글은 이미 쓰기를 열어, 번호를 지어 보내도 권한이 넓어지지 않는다
+            case BUTTON -> part.originExecutionId() != null && !origins.writable(user.id(), part.originExecutionId());
         };
     }
 }
