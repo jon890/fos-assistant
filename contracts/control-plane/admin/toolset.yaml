@@ -1,0 +1,182 @@
+paths:
+  /api/v1/admin/agents/{code}/tools:
+    get:
+      tags:
+      - admin
+      operationId: read_5
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/toolset.yaml#/components/schemas/ToolsetsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/agents/{code}/tools
+    put:
+      tags:
+      - admin
+      operationId: write_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateToolsetsRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/toolset.yaml#/components/schemas/ToolsetsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/agents/{code}/tools
+  /api/v1/admin/agents/{code}/tools/{name}/enabled:
+    put:
+      tags:
+      - admin
+      operationId: toggleToolsetAsAdmin
+      description: 관리자가 도구 하나만 켜거나 끈다. 나머지 도구는 서버가 저장 직전에 읽은 상태 그대로 둔다. 화면은 이 경로로 저장한다
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/toolset.yaml#/components/schemas/ToggleToolsetRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/toolset.yaml#/components/schemas/ToolsetsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/agents/{code}/tools/{name}/enabled
+  /api/v1/admin/toolsets:
+    get:
+      tags:
+      - admin
+      operationId: read_4
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogToolsetView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/toolsets
+    put:
+      tags:
+      - admin
+      operationId: save_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HiddenToolsetsRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/toolsets
+components:
+  schemas:
+    HiddenToolsetsRequest:
+      type: object
+      properties:
+        hidden:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+      - hidden
+    CatalogToolsetView:
+      type: object
+      required: [name, label, description, hidden, enabledAgents]
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        hidden:
+          type: boolean
+        enabledAgents:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnabledToolsetAgentView'
+    EnabledToolsetAgentView:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+    UpdateToolsetsRequest:
+      type: object
+      properties:
+        enabled:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+      - enabled

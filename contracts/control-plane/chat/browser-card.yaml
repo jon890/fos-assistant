@@ -1,0 +1,82 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-card:
+    get:
+      tags:
+      - chat
+      operationId: card
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserCardResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-card
+  /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame:
+    get:
+      tags:
+      - chat
+      operationId: frame
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 그 탭의 보이는 영역 그림이다
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '204':
+          description: 항목이 없거나 브라우저가 꺼져 있다. 브라우저를 켜지 않고 본문은 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame
+components:
+  schemas:
+    BrowserCardResponse:
+      type: object
+      required: [site, live, changed]
+      properties:
+        site:
+          type: string
+          nullable: true
+        live:
+          type: boolean
+        changed:
+          type: boolean
+          description: 그 답이 화면을 마지막으로 쓴 뒤 화면이 다른 일에 넘어갔거나 브라우저가 다시 켜졌는가. true 면 화면이 원격 화면을 열지 않고 "화면이 다른 작업으로 바뀌었어요" 를 보인다

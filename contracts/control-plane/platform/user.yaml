@@ -1,0 +1,180 @@
+paths:
+  /api/v1/me:
+    get:
+      tags:
+      - platform
+      operationId: read_9
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/me
+  /api/v1/me/onboarding:
+    get:
+      tags:
+      - platform
+      operationId: readOnboarding
+      description: 띄운 횟수를 올리지 않고 지금 온보딩 진행을 낸다. autoOpen 은 늘 거짓이고, 켜진 사용자에게 남은 단계가 있으면 banner 가 참이다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/me/onboarding
+  /api/v1/me/onboarding/steps/{step}:
+    post:
+      tags:
+      - platform
+      operationId: finishOnboardingStep
+      description: 그 단계를 끝내거나 건너뛴다. 값 저장은 PATCH 나 confirm 이 먼저 한다. 꺼진 사용자는 PROFILE_NOT_READY 다
+      parameters:
+      - name: step
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingStepRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/me/onboarding/steps/{step}
+  /api/v1/me/onboarding/visit:
+    post:
+      tags:
+      - platform
+      operationId: visitOnboarding
+      description: 웹이 접속 한 번에 한 번 부른다. autoOpen 이 참이면 띄운 횟수를 올린다. 꺼진 사용자는 띄우지 않고 세지 않는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/me/onboarding/visit
+  /api/v1/me/theme-pack:
+    put:
+      tags:
+      - platform
+      operationId: chooseThemePack
+      description: 요청자가 고른 테마 팩의 이름을 저장하고 저장된 이름을 낸다. onlyIfUnset 이 참이면 고른 적이 없을 때만 저장하고, 이미 골랐으면 저장돼 있던 이름을 낸다. 서버는 이름의 꼴만 확인하고 목록에 있는지는 보지 않는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThemePackRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThemePackView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/me/theme-pack
+components:
+  schemas:
+    UserRole:
+      type: string
+      enum: [ADMIN, MEMBER]
+    OnboardingView:
+      type: object
+      required: [active, remaining, autoOpen, banner]
+      properties:
+        active:
+          type: boolean
+        remaining:
+          type: array
+          description: 남은 단계 키. name, tone, place, dates, work 의 순서다
+          items:
+            type: string
+        autoOpen:
+          type: boolean
+        banner:
+          type: boolean
+    OnboardingStepResult:
+      type: string
+      enum: [DONE, SKIPPED]
+    OnboardingStepRequest:
+      type: object
+      required: [result]
+      properties:
+        result:
+          $ref: '#/components/schemas/OnboardingStepResult'
+    MeView:
+      type: object
+      required: [id, email, displayName, role, themePack]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        themePack:
+          type: string
+          nullable: true
+          description: 고른 테마 팩의 이름이다. 고른 적이 없으면 null 이다
+    ThemePackRequest:
+      type: object
+      required: [themePack]
+      properties:
+        themePack:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+        onlyIfUnset:
+          type: boolean
+          description: 참이면 고른 적이 없을 때만 저장한다. 없으면 거짓이다
+    ThemePackView:
+      type: object
+      required: [themePack]
+      properties:
+        themePack:
+          type: string

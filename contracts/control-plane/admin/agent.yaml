@@ -1,0 +1,185 @@
+paths:
+  /api/v1/admin/agents:
+    get:
+      tags:
+      - admin
+      operationId: list_7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminAgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/agents
+    post:
+      tags:
+      - admin
+      operationId: create_10
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/agents
+  /api/v1/admin/agents/{code}:
+    patch:
+      tags:
+      - admin
+      operationId: update_8
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/admin/agents/{code}
+components:
+  schemas:
+    CreateAgentRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+        name:
+          type: string
+          minLength: 1
+        hermesProfile:
+          type: string
+          minLength: 1
+        apiBaseUrl:
+          type: string
+          minLength: 1
+        costMode:
+          type: string
+          enum:
+          - SUBSCRIPTION
+          - API
+        credentialScope:
+          type: string
+          enum:
+          - SHARED_HOUSEHOLD
+          - DEDICATED
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - GROUP
+        ownerEmail:
+          type: string
+      required:
+      - apiBaseUrl
+      - code
+      - costMode
+      - credentialScope
+      - hermesProfile
+      - name
+      - visibility
+    AdminAgentView:
+      type: object
+      required:
+        [id, code, name, hermesProfile, apiBaseUrl, costMode, credentialScope, visibility,
+         ownerUserId, enabled, description, icon, color, runtime, connectorRemoved, primary]
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        hermesProfile:
+          type: string
+        apiBaseUrl:
+          type: string
+        costMode:
+          type: string
+        credentialScope:
+          type: string
+        visibility:
+          type: string
+          enum: [PRIVATE, GROUP]
+        ownerUserId:
+          type: integer
+          nullable: true
+          format: int64
+        enabled:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        color:
+          type: string
+          nullable: true
+        runtime:
+          type: string
+        connectorRemoved:
+          type: boolean
+        primary:
+          type: boolean
+          description: 이 에이전트가 주인의 기본 비서다. 만들기 응답은 늘 false 다
+    UpdateAgentRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - GROUP
+        ownerEmail:
+          type: string
+        apiBaseUrl:
+          type: string
+        runtime:
+          type: string
+      required:
+      - enabled
+      - visibility

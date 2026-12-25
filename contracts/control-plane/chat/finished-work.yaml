@@ -1,0 +1,155 @@
+paths:
+  /api/v1/finished-work:
+    get:
+      tags:
+      - chat
+      operationId: list_12
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: 그 날 앞 7일(before - 7 부터 before - 1 까지, 서비스 시간대)을 준다. 없으면 오늘을 포함한 7일이다. 오늘 뒤면 VALIDATION_FAILED 다
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinishedWorkView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/finished-work
+components:
+  schemas:
+    FinishedDetail:
+      type: object
+      required: [result, errorCode, dueAt, target, acknowledgeNotice, lines, members]
+      properties:
+        result:
+          type: string
+          nullable: true
+        errorCode:
+          type: string
+          nullable: true
+        dueAt:
+          type: string
+          nullable: true
+          format: date-time
+        target:
+          type: string
+          nullable: true
+        acknowledgeNotice:
+          type: string
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishedLine'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishedMember'
+    FinishedKindView:
+      type: string
+      description: 완료한 일 줄의 종류다. 도메인 enum FinishedKind 와 값이 같고, 단순 이름이 겹치지 않게 View 를 붙인다
+      enum:
+      - TASK
+      - FOLLOW_UP
+      - APPROVAL
+      - AGENT
+    FinishedStateView:
+      type: string
+      description: 완료한 일 줄의 상태다. 도메인 enum FinishedState 와 값이 같고, 단순 이름이 겹치지 않게 View 를 붙인다
+      enum:
+      - DONE
+      - FAILED
+      - DROPPED
+      - UNKNOWN
+    FinishedItem:
+      type: object
+      required: [key, kind, state, finishedAt, day, title, agent, detail, chat, files]
+      properties:
+        key:
+          type: string
+        kind:
+          $ref: '#/components/schemas/FinishedKindView'
+        state:
+          $ref: '#/components/schemas/FinishedStateView'
+        finishedAt:
+          type: string
+          format: date-time
+        day:
+          type: string
+          format: date
+        title:
+          type: string
+          nullable: true
+        agent:
+          description: 맡긴 일이 아니면 null 이다
+          oneOf:
+          - $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+          - {type: string, nullable: true, enum: [null]}
+        detail:
+          $ref: '#/components/schemas/FinishedDetail'
+        chat:
+          $ref: '../common/conversation.yaml#/components/schemas/ChatPlace'
+        files:
+          type: array
+          description: 맡긴 일의 결과를 전한 답 메시지에 묶인 결과물 파일. 지운 것도 담는다. 맡긴 일이 아니거나 없으면 빈 배열이다
+          items:
+            $ref: '../common/attachment.yaml#/components/schemas/MessageFile'
+    FinishedLine:
+      type: object
+      required: [kind, title, target, state, finishedAt]
+      properties:
+        kind:
+          $ref: '#/components/schemas/FinishedKindView'
+        title:
+          type: string
+        target:
+          type: string
+        state:
+          $ref: '#/components/schemas/FinishedStateView'
+        finishedAt:
+          type: string
+          format: date-time
+    FinishedMember:
+      type: object
+      required: [actionId, state, label]
+      properties:
+        actionId:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/FinishedStateView'
+        label:
+          type: string
+          nullable: true
+    FinishedWorkView:
+      type: object
+      required: [today, from, to, earlier, items]
+      properties:
+        today:
+          type: string
+          format: date
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+          description: 범위의 끝 날. 인자가 없으면 today 와 같다
+        earlier:
+          type: boolean
+          description: 범위 첫날 앞에 거슬러 볼 기록이 있는가. 참이어도 앞 7일이 비어 있을 수 있다
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishedItem'

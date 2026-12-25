@@ -1,0 +1,331 @@
+paths:
+  /api/v1/admin/quality/checks:
+    get:
+      tags:
+      - admin
+      operationId: checks
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/checks
+    post:
+      tags:
+      - admin
+      operationId: startCheck
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/quality/checks
+  /api/v1/admin/quality/check-model:
+    get:
+      tags:
+      - admin
+      operationId: checkModel
+      responses:
+        '200':
+          description: 배포 뒤 확인이 돌 범주와 단계. 정하지 않았으면 두 칸 모두 null 이고 공용 단계로 돈다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckModelView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/check-model
+    put:
+      tags:
+      - admin
+      operationId: chooseCheckModel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseCheckModelRequest'
+      responses:
+        '200':
+          description: 저장했다. 다음에 시작하는 확인부터 쓴다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckModelView'
+        4XX:
+          description: 요청이 거절됐다. 그룹이 켜지 않은 범주이거나 빈 단계면 400 이다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/quality/check-model
+    delete:
+      tags:
+      - admin
+      operationId: clearCheckModel
+      responses:
+        '204':
+          description: 정한 값을 비웠다. 다음 확인부터 공용 단계로 돈다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/admin/quality/check-model
+  /api/v1/admin/quality/checks/{publicId}:
+    get:
+      tags:
+      - admin
+      operationId: check_1
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/checks/{publicId}
+  /api/v1/admin/quality/checks/{publicId}/retry:
+    post:
+      tags:
+      - admin
+      operationId: retryCheck
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/quality/checks/{publicId}/retry
+  /api/v1/admin/quality/self-judge:
+    post:
+      tags:
+      - admin
+      operationId: selfJudge
+      description: 부른 관리자 본인의 대화를 평가 기대로 판정한다. 설정 assistant.quality.self-judge.enabled 가 켜진 설치에서만 열리고, 꺼져 있으면 없는 경로와 같은 404 다. 대화를 지우거나 되돌리지 않는다.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelfJudgeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfJudgeView'
+        4XX:
+          description: 요청이 거절됐다. 다른 사용자의 대화는 404 다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/quality/self-judge
+components:
+  schemas:
+    SelfJudgeRequest:
+      type: object
+      required: [conversation, expect]
+      properties:
+        conversation:
+          type: string
+          format: uuid
+        since:
+          type: string
+          format: date-time
+        expect:
+          type: object
+          description: 묶음 파일 문항의 expect 와 같은 모양이다(docs/features/admin/agent-quality/design.md 의 묶음 파일)
+          additionalProperties: true
+    SelfJudgeView:
+      type: object
+      required: [passed, failures]
+      properties:
+        passed:
+          type: boolean
+        failures:
+          type: array
+          items:
+            type: string
+    ServedModel:
+      type: object
+      required: [provider, model, reasoningEffort]
+      properties:
+        provider:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        reasoningEffort:
+          type: string
+          nullable: true
+    DeployCheckView:
+      type: object
+      required:
+        [publicId, trigger, status, startedAt, finishedAt, elapsedMs, itemCount, modelCallCount,
+         results, environmentError, model]
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        trigger:
+          $ref: './common.yaml#/components/schemas/QualityRunTrigger'
+        status:
+          type: string
+          enum: [RUNNING, PASSED, FAILED]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+        elapsedMs:
+          type: integer
+          nullable: true
+          format: int64
+        itemCount:
+          type: integer
+          format: int32
+        modelCallCount:
+          type: integer
+          format: int32
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureResultView'
+        environmentError:
+          type: boolean
+        model:
+          $ref: './common.yaml#/components/schemas/PinnedModel'
+    FeatureResultView:
+      type: object
+      required: [feature, status, reasonCode, elapsedMs, conversationPublicId, executionIds, servedModels]
+      properties:
+        feature:
+          type: string
+        status:
+          type: string
+          description: SKIPPED 는 보내지 않고 건너뛴 기능이다. 확인 전체의 상태는 나머지 기능으로 정한다
+          enum: [PASSED, FAILED, TIMED_OUT, SKIPPED]
+        reasonCode:
+          type: string
+          nullable: true
+        elapsedMs:
+          type: integer
+          format: int64
+        conversationPublicId:
+          type: string
+          nullable: true
+          format: uuid
+        executionIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        servedModels:
+          type: array
+          description: 모델을 정한 확인에서 그 기능의 실행이 실제로 돈 모델. 정하지 않은 확인이면 비어 있다
+          items:
+            $ref: '#/components/schemas/ServedModel'
+    CheckModelView:
+      type: object
+      required: [category, tier, unreadable]
+      properties:
+        unreadable:
+          type: boolean
+          description: 저장된 값이 깨져 읽지 못한다. 이때 확인은 공용 모델로 돌지 않고 실패한다. 다시 정하거나 비우면 고쳐진다
+        category:
+          type: string
+          nullable: true
+        tier:
+          $ref: '../common/model-tier.yaml#/components/schemas/NullableModelTier'
+    ChooseCheckModelRequest:
+      type: object
+      required: [category, tier]
+      properties:
+        category:
+          type: string
+          minLength: 1
+          maxLength: 64
+        tier:
+          $ref: '../common/model-tier.yaml#/components/schemas/ModelTier'
+    DeployCheckPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeployCheckView'
+        nextCursor:
+          type: string
+          nullable: true

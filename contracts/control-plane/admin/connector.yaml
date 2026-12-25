@@ -1,0 +1,137 @@
+paths:
+  /api/v1/admin/agents/{code}/connections/{connectorId}/confirm:
+    post:
+      tags:
+      - admin
+      operationId: confirm
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentConnectionResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/agents/{code}/connections/{connectorId}/confirm
+  /api/v1/admin/connections:
+    get:
+      tags:
+      - admin
+      operationId: list_27
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminConnectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/connections
+components:
+  schemas:
+    AdminAgentConnectionResponse:
+      type: object
+      description: 자동 반영에 실패한 연결을 관리자가 다시 확인한 결과다
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, toolCount, skills]
+      properties:
+        connectorId:
+          type: string
+        title:
+          type: string
+        connectionStatus:
+          $ref: '../common/connection.yaml#/components/schemas/ConnectionStatusView'
+        bound:
+          type: boolean
+        status:
+          $ref: '../common/connection.yaml#/components/schemas/AgentBindingStatus'
+        restartRequired:
+          type: boolean
+        applyFailed:
+          type: boolean
+        toolCount:
+          type: integer
+          format: int32
+          description: 플러그인이 선언한 도구 수다
+        skills:
+          type: array
+          description: 연결을 붙이면 설치할 수 있는 스킬 이름이다
+          items:
+            type: string
+    ConfirmRequest:
+      type: object
+      properties:
+        restartRequiredSince:
+          type: string
+          nullable: true
+          format: date-time
+    AdminConnectionView:
+      type: object
+      required:
+        [connectorId, userId, displayName, agentCode, status, restartRequired, restartRequiredSince,
+         undeclaredTools, applyFailed, waitingSince, recheckable, installStalled, preparing]
+      properties:
+        connectorId:
+          type: string
+        userId:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+          nullable: true
+        agentCode:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, READY]
+        restartRequired:
+          type: boolean
+        restartRequiredSince:
+          type: string
+          nullable: true
+          format: date-time
+        undeclaredTools:
+          type: integer
+          format: int32
+        applyFailed:
+          type: boolean
+        waitingSince:
+          type: string
+          nullable: true
+          format: date-time
+        recheckable:
+          type: boolean
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있고 서버가 다시 할 예정이 아닌가
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중이거나 실패한 첫 설치를 다시 할 예정인가. 거짓인 PENDING 은 기다려도 끝나지 않아 관리자가 다시 확인해야 한다

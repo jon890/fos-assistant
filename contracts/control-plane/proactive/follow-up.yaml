@@ -1,0 +1,307 @@
+paths:
+  /api/v1/follow-ups:
+    get:
+      tags:
+      - proactive
+      operationId: list_3
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/follow-ups
+    post:
+      tags:
+      - proactive
+      operationId: create_4
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFollowUpRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups
+  /api/v1/follow-ups/{id}:
+    patch:
+      tags:
+      - proactive
+      operationId: update_6
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFollowUpRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/follow-ups/{id}
+  /api/v1/follow-ups/{id}/accept:
+    post:
+      tags:
+      - proactive
+      operationId: accept_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/accept
+  /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
+    post:
+      tags:
+      - proactive
+      operationId: keepFollowUpConfirm
+      description: 확인 카드에서 끝내지 않기를 누른다. 할 일은 바꾸지 않는다. 요청자의 그 카드나 할 일이 없으면 404, 할 일이 OPEN 이 아니면 409(FOLLOW_UP_STATE_CONFLICT)다. 두 번 눌러도 한 번과 같다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: answerExecutionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpConfirmView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep
+  /api/v1/follow-ups/{id}/resume-payment:
+    post:
+      tags:
+      - proactive
+      operationId: resumePaymentFollowUp
+      description: 결제 할 일의 "지금 하기" 다. 그 결제를 주문 내역 읽기부터 이어 간다. 요청자의 결제 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 할 일이 열려 있지 않거나 결제가 나중에 하기 상태가 아니면 409(FOLLOW_UP_STATE_CONFLICT), 서비스가 업데이트 중이면 503(SERVICE_UPDATING)이다. 두 번 눌러도 한 번만 이어 간다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 이어 가기를 시작했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서비스가 업데이트 중이다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/resume-payment
+  /api/v1/follow-ups/{id}/start:
+    post:
+      tags:
+      - proactive
+      operationId: startFollowUp
+      description: 할 일의 "지금 하기" 다. 저장한 시작 글을 요청자의 기본 대화의 대기 줄에 넣는다. 도는 답이 없으면 곧바로 새 사용자 메시지가 되고, 있으면 그 답이 끝난 뒤 보낸다. 요청 본문은 없고 글을 정하지 못한다. 두 번 눌러도 한 번만 시작한다. 대기 글을 취소했거나 시작한 실행이 끝났는데 할 일이 열려 있으면 다시 시작한다. 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 할 일이 챙기는(OPEN) 상태가 아니거나 시작 글이 없으면 409(FOLLOW_UP_STATE_CONFLICT), 대기 줄이 가득 찼으면 409(PENDING_QUEUE_FULL)다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 시작했거나 이미 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpStartView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/start
+  /api/v1/follow-ups/{id}/done:
+    post:
+      tags:
+      - proactive
+      operationId: done
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/done
+  /api/v1/follow-ups/{id}/drop:
+    post:
+      tags:
+      - proactive
+      operationId: drop
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/drop
+  /api/v1/follow-ups/{id}/reject:
+    post:
+      tags:
+      - proactive
+      operationId: reject_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/reject
+components:
+  schemas:
+    CreateFollowUpRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        dueAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 시간대가 붙은 ISO 시각이다. 비우거나 null 이면 기한 없이 만든다
+        waiting:
+          type: boolean
+          nullable: true
+        conversationId:
+          type: string
+          nullable: true
+          format: uuid
+          description: 연결할 대화의 공개 식별자다. 비우거나 null 이면 연결하지 않는다
+      required:
+      - title
+    UpdateFollowUpRequest:
+      type: object
+      description: 보낸 칸만 고친다. 기한에 null 을 보내면 지우고, 제목과 기다림에 null 을 보내면 기존 값을 유지한다
+      properties:
+        title:
+          type: string
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        waiting:
+          type: boolean
+          nullable: true

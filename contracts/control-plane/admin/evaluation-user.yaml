@@ -1,0 +1,68 @@
+paths:
+  /api/v1/admin/quality/evaluation-user:
+    get:
+      tags:
+      - admin
+      operationId: evaluationUser
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationUserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/evaluation-user
+    post:
+      tags:
+      - admin
+      operationId: prepareEvaluationUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareEvaluationUserRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationUserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/quality/evaluation-user
+components:
+  schemas:
+    PrepareEvaluationUserRequest:
+      type: object
+      properties:
+        hermesProfile:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+      required:
+      - hermesProfile
+    EvaluationUserView:
+      type: object
+      required: [ready, hermesProfile, missing]
+      properties:
+        ready:
+          type: boolean
+        hermesProfile:
+          type: string
+          nullable: true
+        missing:
+          type: array
+          items:
+            type: string

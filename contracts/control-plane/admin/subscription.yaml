@@ -1,0 +1,124 @@
+paths:
+  /api/v1/ai-subscriptions:
+    get:
+      tags:
+      - admin
+      operationId: list_21
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiSubscription'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/ai-subscriptions
+  /api/v1/ai-subscriptions/{provider}:
+    put:
+      tags:
+      - admin
+      operationId: save
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTokenRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSubscription'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 비밀값 저장소를 쓸 수 없거나 암호화 키를 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/ai-subscriptions/{provider}
+    delete:
+      tags:
+      - admin
+      operationId: remove
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/ai-subscriptions/{provider}
+components:
+  schemas:
+    SaveTokenRequest:
+      type: object
+      properties:
+        value:
+          type: string
+    AiSubscription:
+      type: object
+      required: [provider, name, offered, howTo, notices, credential]
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+          nullable: true
+        offered:
+          type: boolean
+        howTo:
+          type: string
+          nullable: true
+        notices:
+          type: array
+          items:
+            type: string
+        credential:
+          $ref: '#/components/schemas/Credential'
+    Credential:
+      type: object
+      nullable: true
+      description: 토큰을 아직 넣지 않았으면 null 이다
+      required: [prefix, savedAt, state]
+      properties:
+        prefix:
+          type: string
+          nullable: true
+        savedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - REJECTED
+          - REMOVING

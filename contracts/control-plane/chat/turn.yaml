@@ -1,0 +1,575 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/deliveries/{deliveryId}/retry/stream:
+    post:
+      tags:
+      - chat
+      operationId: retryDelivery
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: deliveryId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/deliveries/{deliveryId}/retry/stream
+  /api/v1/chat/conversations/{conversationId}/events:
+    get:
+      tags:
+      - chat
+      operationId: events_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation_activity:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  task_progress:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/events
+  /api/v1/chat/conversations/{conversationId}/regenerate/stream:
+    post:
+      tags:
+      - chat
+      operationId: regenerate
+      description: 답을 받지 못한 마지막 사용자 질문을 다시 시도한다. 이미 답이 있거나 다시 시도할 질문이 없으면 스트림 오류 MESSAGE_NOT_LATEST 를 내며 새 실행과 메시지를 만들지 않는다. 기존 답의 교체는 지원하지 않는다.
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/regenerate/stream
+  /api/v1/chat/conversations/{conversationId}/running:
+    get:
+      tags:
+      - chat
+      operationId: running
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunningTurnView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/running
+  /api/v1/chat/executions/{executionId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stop_1
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StopResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/executions/{executionId}/stop
+  /api/v1/chat/messages:
+    post:
+      tags:
+      - chat
+      operationId: send
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendMessageResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/messages
+  /api/v1/chat/messages/stream:
+    post:
+      tags:
+      - chat
+      operationId: stream
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/messages/stream
+components:
+  schemas:
+    ReplyRequest:
+      type: object
+      properties:
+        messageId:
+          type: integer
+          format: int64
+        attachmentId:
+          type: integer
+          format: int64
+        imagePath:
+          type: string
+          maxLength: 512
+          minLength: 0
+      required:
+      - messageId
+    SendMessageRequest:
+      type: object
+      description: 본문과 첨부 중 하나는 있어야 한다. 첨부만 보내면 서버가 기본 질문을 넣는다.
+      anyOf:
+      - required: [text]
+        properties:
+          text:
+            type: string
+            pattern: '\S'
+      - required: [attachmentIds]
+        properties:
+          attachmentIds:
+            type: array
+            items:
+              type: integer
+              format: int64
+            minItems: 1
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 0
+          description: 본문은 UTF-16 코드 단위로 8,000자까지 받는다. 첨부가 있으면 생략하거나 빈 문자열을 보낼 수 있다.
+        agentCode:
+          type: string
+        attachmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        delegateTo:
+          type: string
+          maxLength: 64
+          minLength: 0
+        reply:
+          $ref: '#/components/schemas/ReplyRequest'
+        planChoices:
+          type: array
+          maxItems: 3
+          description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
+          items:
+            $ref: './common.yaml#/components/schemas/PlanChoice'
+        planWorkId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 사용자가 「고칠게요」 를 누른 계획 카드의 일 번호(카드의 `workId`). 실행 입력에만 넣는다. 이 대화의 계획이 아니면 CONVERSATION_NOT_FOUND 다
+        card:
+          type: boolean
+          description: 카드 단추가 만든 이어 가기 글이다. 저장한 글에 표시만 남기고 실행 입력은 같다
+        button:
+          type: boolean
+          description: 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남기고 실행 입력과 권한은 같다. 사용자가 직접 쓴 글로 세지 않는다. card 와 함께 주면 card 로 본다
+        originExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지와, 그 답이 바깥 서비스에 쓸 수 있는지 정하는 데 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다. 카드 글에 이 값이 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
+    SendMessageResponse:
+      type: object
+      required: [conversationId, executionId, assistantText]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        executionId:
+          type: integer
+          format: int64
+        assistantText:
+          type: string
+    StopResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    RunningTurnView:
+      type: object
+      required: [running, executionId, startedAt]
+      properties:
+        running:
+          type: boolean
+        executionId:
+          type: integer
+          nullable: true
+          format: int64
+        startedAt:
+          type: string
+          nullable: true
+          format: date-time
+    ChatStreamEvent:
+      type: object
+      required: [type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs, failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds]
+      properties:
+        type:
+          type: string
+        text:
+          type: string
+          nullable: true
+        toolName:
+          type: string
+          nullable: true
+        detail:
+          type: string
+          nullable: true
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+        messageId:
+          type: integer
+          format: int64
+          nullable: true
+        executionId:
+          type: integer
+          format: int64
+          nullable: true
+        code:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+        phase:
+          type: string
+          nullable: true
+        durationMs:
+          type: integer
+          format: int64
+          nullable: true
+        failed:
+          type: boolean
+          nullable: true
+        subagentId:
+          type: string
+          nullable: true
+        goal:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        inputTokens:
+          type: integer
+          format: int64
+          nullable: true
+        outputTokens:
+          type: integer
+          format: int64
+          nullable: true
+        alreadyStreamed:
+          type: boolean
+          nullable: true
+        streamedPrefixLength:
+          type: integer
+          format: int32
+          nullable: true
+        interimId:
+          type: string
+          nullable: true
+        delegation:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/DelegationLine'
+          - {type: string, nullable: true, enum: [null]}
+        deliveredResults:
+          type: array
+          nullable: true
+          items:
+            $ref: './common.yaml#/components/schemas/DelegationLine'
+        steer:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/SteerView'
+          - {type: string, nullable: true, enum: [null]}
+        nativeResult:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/NativeResultView'
+          - {type: string, nullable: true, enum: [null]}
+        connector:
+          $ref: '../common/connection.yaml#/components/schemas/ConnectorToolName'
+        notice:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/RoomNoticeLink'
+          - {type: string, nullable: true, enum: [null]}
+        parts:
+          type: array
+          nullable: true
+          items:
+            $ref: './common.yaml#/components/schemas/Part'
+        continuesMessageId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 로그인을 마치고 이어 가는 turn 의 started 사건이 담는 이어 간 답의 번호다
+        goneAttachmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          nullable: true
+          description: 요청자가 올렸지만 보내지 않아 하루가 지나 지운 첨부의 번호다. 그 첨부를 보내려 해 거절한 ATTACHMENT_GONE 의 error 사건에만 있다
+        detailKind:
+          type: string
+          nullable: true
+          enum:
+          - browser_human
+          - browser_held
+          - browser_other
+          - browser_gave_up
+          description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_human 은 사람이 브라우저를 쥐어 기다림, browser_held 는 다른 작업이 확인을 기다리며 화면을 붙잡아 기다림, browser_other 는 다른 작업을 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
+        detailConversationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: detailKind 가 browser_held 일 때 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이면 null 이다. 다른 사건은 null 이거나 빠진다
+      description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.

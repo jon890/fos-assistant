@@ -1,0 +1,358 @@
+paths:
+  /api/v1/product-offers/{offerId}/cancel:
+    post:
+      tags:
+      - connectors
+      operationId: cancel
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/product-offers/{offerId}/cancel
+  /api/v1/product-offers/{offerId}/choose:
+    post:
+      tags:
+      - connectors
+      operationId: choose
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Fos-Purchase-Approval
+        in: header
+        required: false
+        description: 최종 승인 카드를 그리는 웹은 1을 보낸다
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferChoice'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/product-offers/{offerId}/choose
+  /api/v1/product-offers/{offerId}/preview:
+    post:
+      tags:
+      - connectors
+      operationId: previewProductOffer
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewProductOfferRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/product-offers/{offerId}/preview
+  /api/v1/product-offers/{offerId}/commit-choice:
+    post:
+      tags:
+      - connectors
+      operationId: commitProductChoice
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitProductChoiceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/product-offers/{offerId}/commit-choice
+  /api/v1/product-offers/{offerId}/confirm-price:
+    post:
+      tags:
+      - connectors
+      operationId: confirmProductPrice
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmProductPriceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/product-offers/{offerId}/confirm-price
+  /api/v1/product-offers/{offerId}/purchase-approval:
+    post:
+      tags:
+      - connectors
+      operationId: decidePurchaseApproval
+      summary: 주문서의 최종 결제 조건 결정
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseApprovalDecision'
+      responses:
+        '200':
+          description: 결정한 카드의 현재 상태
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+  /api/v1/product-offers/{offerId}/retry:
+    post:
+      tags:
+      - connectors
+      operationId: retryOffer
+      summary: 시간이 지난 하위 작업 카드의 다시 찾기
+      description: |
+        하위 작업이 띄운 카드가 시간 지남(수명이 지난 열린 카드, EXPIRED, 수명이 지난 구매 승인 카드)이고 그 하위 작업이 멈췄을 때만
+        카드를 RETRIED 로 바꾸고 choice.retried_at 을 적은 뒤 그 하위 작업의 다시 실행을 청한다. 그 밖이면 바꾸지 않고 지금 카드를 준다.
+        두 번 눌러도 한 번만 바뀐다.
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 다시 찾기 뒤 카드의 현재 상태
+          content:
+            application/json:
+              schema:
+                $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    PurchaseApprovalDecision:
+      type: object
+      additionalProperties: false
+      required: [revision, decision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        decision:
+          $ref: '#/components/schemas/PurchaseDecision'
+        pointsMode:
+          $ref: '../common/product-offer.yaml#/components/schemas/PurchasePointsMode'
+        cardId:
+          type: string
+          format: uuid
+          nullable: true
+    PurchaseDecision:
+      type: string
+      enum: [APPROVE, MANUAL, STOP]
+    PreviewProductOfferRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, candidateId, optionIds, quantity, pointsKrw]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+          format: int32
+        pointsKrw:
+          type: integer
+          format: int64
+        cardId:
+          type: string
+          format: uuid
+    CommitProductChoiceRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, candidateId, optionIds, quantity, pointsKrw, intent]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+          format: int32
+        pointsKrw:
+          type: integer
+          format: int64
+        cardId:
+          type: string
+          format: uuid
+        intent:
+          $ref: '../common/product-offer.yaml#/components/schemas/ChoiceIntent'
+    ConfirmProductPriceRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, accept]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        accept:
+          type: boolean
+    OfferChoice:
+      type: object
+      properties:
+        seller:
+          type: integer
+          format: int32
+        options:
+          type: object
+          additionalProperties:
+            type: string
+        quantity:
+          type: integer
+          format: int32

@@ -1,0 +1,392 @@
+paths:
+  /api/v1/agents/{code}/skill-packages:
+    post:
+      tags:
+      - agent
+      operationId: upload_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: baseDigest
+        in: query
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/agents/{code}/skill-packages
+  /api/v1/agents/{code}/skill-packages/preview:
+    post:
+      tags:
+      - agent
+      operationId: preview
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPackagePreviewView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/agents/{code}/skill-packages/preview
+  /api/v1/agents/{code}/skills:
+    get:
+      tags:
+      - agent
+      operationId: list_22
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/skill.yaml#/components/schemas/SkillListView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents/{code}/skills
+  /api/v1/agents/{code}/skills/{name}:
+    get:
+      tags:
+      - agent
+      operationId: read_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents/{code}/skills/{name}
+    put:
+      tags:
+      - agent
+      operationId: write_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteSkillRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/agents/{code}/skills/{name}
+    delete:
+      tags:
+      - agent
+      operationId: delete
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/agents/{code}/skills/{name}
+  /api/v1/agents/{code}/skills/{name}/enabled:
+    put:
+      tags:
+      - agent
+      operationId: toggle
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/skill.yaml#/components/schemas/ToggleSkillRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/agents/{code}/skills/{name}/enabled
+  /api/v1/agents/{code}/skills/{name}/restore-previous:
+    post:
+      tags:
+      - agent
+      operationId: restorePrevious
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/agents/{code}/skills/{name}/restore-previous
+components:
+  schemas:
+    SkillFileRequest:
+      type: object
+      properties:
+        path:
+          type: string
+          minLength: 1
+        content:
+          type: string
+      required:
+      - path
+    WriteSkillRequest:
+      type: object
+      properties:
+        skillMd:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillFileRequest'
+      required:
+      - skillMd
+    SkillDetailView:
+      type: object
+      required: [name, description, body, files, previousSavedAt]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        body:
+          type: string
+          description: 앞머리를 포함한 SKILL.md 원문이다
+        files:
+          type: array
+          description: 참고 파일의 경로와 UTF-8 크기, 편집할 원문을 담는다
+          items:
+            $ref: '#/components/schemas/SkillFileView'
+        previousSavedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 이전 버전을 저장한 시각이다. 이전 버전이 없으면 null 이다
+    SkillFileView:
+      type: object
+      required: [path, size, content]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        content:
+          type: string
+    SkillPackageFileView:
+      type: object
+      required: [path, size, change]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        change:
+          $ref: '#/components/schemas/SkillPackageChange'
+    SkillPackagePreviewView:
+      type: object
+      description: 스킬 묶음의 미리보기다. 문제가 있으면 problems 에 그 까닭을 담는다
+      required: [name, description, skillMdHead, existing, baseDigest, hasScripts, files, ignored, problems]
+      properties:
+        name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        skillMdHead:
+          type: string
+          nullable: true
+        existing:
+          type: boolean
+        baseDigest:
+          type: string
+          nullable: true
+          description: 같은 이름의 스킬이 있으면 그 버전의 값이다. 덮어쓸 때 요청에 넣는다
+        hasScripts:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillPackageFileView'
+        ignored:
+          type: array
+          items:
+            type: string
+        problems:
+          type: array
+          description: 스킬 묶음을 올리려면 이 목록이 비어 있어야 한다
+          items:
+            $ref: '#/components/schemas/SkillPackageProblemView'
+    SkillPackageProblemView:
+      type: object
+      required: [reason, path]
+      properties:
+        reason:
+          $ref: '#/components/schemas/SkillPackageReason'
+        path:
+          type: string
+          nullable: true
+    SkillPackageChange:
+      type: string
+      enum: [ADDED, CHANGED, SAME, REMOVED]
+    SkillPackageReason:
+      type: string
+      enum:
+      - NOT_ZIP
+      - ZIP_TOO_LARGE
+      - TOO_MANY_ENTRIES
+      - UNPACKED_TOO_LARGE
+      - UNSAFE_ENTRY
+      - NO_SKILL_MD
+      - PATH_NOT_ALLOWED
+      - NESTED_SKILL_MD
+      - NOT_TEXT
+      - FILE_TOO_LARGE
+      - TOO_MANY_FILES
+      - TOTAL_TOO_LARGE
+      - SECRET_VALUE
+      - FRONTMATTER_INVALID
+      - NAME_INVALID
+      - NO_BODY
+      - SECRET_REQUEST
+      - DESCRIPTION_TOO_LONG
+      - NAME_TAKEN
+      - LIMIT_REACHED
+      - SCRIPTS_NEED_SANDBOX

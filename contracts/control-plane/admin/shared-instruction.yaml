@@ -1,0 +1,289 @@
+paths:
+  /api/v1/admin/shared-instructions:
+    get:
+      tags:
+      - admin
+      operationId: list_25
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/shared-instructions
+  /api/v1/admin/shared-instructions/preview:
+    get:
+      tags:
+      - admin
+      operationId: preview_1
+      parameters:
+      - name: scope
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - CONVERSATION
+          - SCHEDULED
+          - PROACTIVE
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/shared-instructions/preview
+  /api/v1/admin/shared-instructions/{key}:
+    get:
+      tags:
+      - admin
+      operationId: get_4
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/shared-instructions/{key}
+    put:
+      tags:
+      - admin
+      operationId: save_2
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/shared-instructions/{key}
+  /api/v1/admin/shared-instructions/{key}/default-change:
+    post:
+      tags:
+      - admin
+      operationId: changeDefault
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DefaultChangeRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/shared-instructions/{key}/default-change
+  /api/v1/admin/shared-instructions/{key}/restore:
+    post:
+      tags:
+      - admin
+      operationId: restore_2
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedInstructionRestoreRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/shared-instructions/{key}/restore
+components:
+  schemas:
+    SharedInstructionRestoreRequest:
+      type: object
+      required:
+      - revision
+      properties:
+        toRevision:
+          type: integer
+          format: int64
+          nullable: true
+          description: null 이면 기본값으로 되돌린다
+        revision:
+          type: integer
+          format: int64
+    SaveRequest:
+      type: object
+      properties:
+        body:
+          type: string
+        revision:
+          type: integer
+          format: int64
+      required:
+      - revision
+    SectionView:
+      type: object
+      required:
+        [key, title, scopes, warning, body, defaultBody, state, revision, baseDefault,
+         lastSavedByName, lastSavedAt, lastReason, qualityBundles]
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+            enum: [CONVERSATION, SCHEDULED, PROACTIVE]
+        warning:
+          type: string
+          nullable: true
+        body:
+          type: string
+        defaultBody:
+          type: string
+        state:
+          type: string
+          enum: [DEFAULT, MODIFIED, DEFAULT_CHANGED]
+        revision:
+          type: integer
+          format: int64
+        baseDefault:
+          type: string
+          nullable: true
+        lastSavedByName:
+          type: string
+          nullable: true
+        lastSavedAt:
+          type: string
+          nullable: true
+          format: date-time
+        lastReason:
+          type: string
+          nullable: true
+        qualityBundles:
+          type: array
+          items:
+            type: string
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionView'
+    VersionView:
+      type: object
+      required: [revision, body, savedByName, savedAt, restoredFrom, reason]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        body:
+          type: string
+          nullable: true
+        savedByName:
+          type: string
+          nullable: true
+        savedAt:
+          type: string
+          nullable: true
+          format: date-time
+        restoredFrom:
+          type: integer
+          nullable: true
+          format: int64
+        reason:
+          type: string
+          nullable: true
+    DefaultChangeRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - ADOPT
+          - KEEP
+        revision:
+          type: integer
+          format: int64
+      required:
+      - action
+      - revision
+    PreviewView:
+      type: object
+      required: [text, chars]
+      properties:
+        text:
+          type: string
+        chars:
+          type: integer
+          format: int32

@@ -1,0 +1,143 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result:
+    get:
+      tags:
+      - chat
+      operationId: subtaskResult
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: subtaskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtaskResultView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps:
+    get:
+      tags:
+      - chat
+      operationId: subtaskSteps
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: subtaskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: last
+        in: query
+        required: false
+        description: 있으면 마지막 그 줄만 일어난 순서로 준다. 1부터 20 사이로 맞춘다. 앞에 줄이 더 있으면 truncated 가 참이다
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtaskStepsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps
+components:
+  schemas:
+    SubtaskResultView:
+      type: object
+      required: [subtaskId, status, text]
+      properties:
+        subtaskId:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/SubtaskStatus'
+        text:
+          type: string
+          nullable: true
+          description: 결과 글. 결과가 없으면 null 이다
+    SubtaskStatus:
+      type: string
+      description: 하위 작업의 저장 상태다. 화면의 줄 상태는 카드 응답의 SubtaskLineView.state 가 준다
+      enum:
+      - WAITING
+      - RUNNING
+      - PAUSED
+      - BROWSER_WAIT
+      - LOGIN_EXPIRED
+      - SUCCEEDED
+      - FAILED
+      - SKIPPED
+      - STOPPED
+      - PLANNED
+      - UNSTARTED
+    SubtaskStepView:
+      type: object
+      required: [toolName, connector, purpose, detail, failed, blocked]
+      properties:
+        toolName:
+          type: string
+          nullable: true
+        connector:
+          $ref: '../common/connection.yaml#/components/schemas/ConnectorToolName'
+        purpose:
+          type: string
+          nullable: true
+        detail:
+          type: string
+          nullable: true
+        failed:
+          type: boolean
+        blocked:
+          type: boolean
+    SubtaskStepsView:
+      type: object
+      required: [steps, truncated]
+      properties:
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtaskStepView'
+        truncated:
+          type: boolean

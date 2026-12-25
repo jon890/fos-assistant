@@ -1,0 +1,84 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/memory-captures:
+    get:
+      tags:
+      - chat
+      operationId: list_15
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryCaptureView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/memory-captures
+components:
+  schemas:
+    MemoryCaptureView:
+      type: object
+      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, revision, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
+      properties:
+        id:
+          type: integer
+          format: int64
+        memoryId:
+          type: integer
+          format: int64
+        executionId:
+          type: integer
+          format: int64
+        answerExecutionId:
+          type: integer
+          format: int64
+        kind:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        alwaysInject:
+          type: boolean
+        revision:
+          type: integer
+          format: int32
+          nullable: true
+          description: 기억의 지금 버전 번호다. 카드에서 고칠 때 expectedRevision 으로 돌려보낸다. 지우기가 확정되어 기억이 없으면 null 이다
+        externalRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        replacedTitles:
+          type: array
+          items:
+            type: string
+        document:
+          type: boolean
+        taskKnowledge:
+          type: boolean
+          description: 개인 작업 지식 기록인가
+        documentKey:
+          type: string
+          nullable: true
+        archive:
+          type: boolean
+        undoable:
+          type: boolean
+          description: 지금 되돌릴 수 있는가. 지우기 기록은 다음 메시지 전이고 24시간 안일 때만 참이다

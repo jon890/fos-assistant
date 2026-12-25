@@ -1,0 +1,123 @@
+paths:
+  /api/v1/admin/agent-tokens:
+    get:
+      tags:
+      - admin
+      operationId: list_8
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TokenResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/agent-tokens
+    post:
+      tags:
+      - admin
+      operationId: issue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedTokenResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/agent-tokens
+  /api/v1/admin/agent-tokens/{id}:
+    delete:
+      tags:
+      - admin
+      operationId: revoke
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/admin/agent-tokens/{id}
+components:
+  schemas:
+    IssueRequest:
+      type: object
+      properties:
+        profileName:
+          type: string
+          maxLength: 64
+          minLength: 0
+        label:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - label
+      - profileName
+    IssuedTokenResponse:
+      type: object
+      required: [id, profileName, label, createdAt, token]
+      properties:
+        id:
+          type: integer
+          format: int64
+        profileName:
+          type: string
+        label:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+    TokenResponse:
+      type: object
+      required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        profileName:
+          type: string
+          nullable: true
+        label:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          nullable: true
+          format: date-time
+        revokedAt:
+          type: string
+          nullable: true
+          format: date-time

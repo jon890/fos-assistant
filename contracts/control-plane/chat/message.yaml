@@ -1,0 +1,291 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/messages/page:
+    get:
+      tags:
+      - chat
+      operationId: page_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: around
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: aroundExecution
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/messages/page
+components:
+  schemas:
+    ActivitySummary:
+      type: object
+      required: [toolCount, subagentCount, durationMs, uses]
+      properties:
+        toolCount:
+          type: integer
+          format: int32
+        subagentCount:
+          type: integer
+          format: int32
+        durationMs:
+          type: integer
+          nullable: true
+          format: int64
+        uses:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityUse'
+    ActivityUse:
+      type: object
+      required: [kind, toolName, connector, site]
+      properties:
+        kind:
+          type: string
+        toolName:
+          type: string
+          nullable: true
+        connector:
+          $ref: '../common/connection.yaml#/components/schemas/ConnectorToolName'
+        site:
+          type: string
+          nullable: true
+    ArtifactView:
+      type: object
+      required: [path, byteSize, deleted, autoVault, autoVaultError, kind, prompt, vaultItemId, title, sourceLinks, foundSourceLinks]
+      properties:
+        path:
+          type: string
+        byteSize:
+          type: integer
+          format: int64
+        deleted:
+          type: boolean
+        autoVault:
+          type: string
+          nullable: true
+        autoVaultError:
+          type: string
+          nullable: true
+        kind:
+          type: string
+        prompt:
+          type: string
+          nullable: true
+        vaultItemId:
+          type: integer
+          nullable: true
+          format: int64
+        title:
+          type: string
+          nullable: true
+        sourceLinks:
+          type: array
+          items:
+            type: string
+        foundSourceLinks:
+          type: array
+          items:
+            type: string
+    DeliveryView:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          $ref: './common.yaml#/components/schemas/DeliveryStatus'
+    MessagePageView:
+      type: object
+      required: [messages, hasOlder, hasNewer]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageView'
+        hasOlder:
+          type: boolean
+        hasNewer:
+          type: boolean
+    MessageView:
+      type: object
+      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId]
+      properties:
+        id:
+          type: integer
+          format: int64
+        role:
+          type: string
+        content:
+          type: string
+        senderName:
+          type: string
+          nullable: true
+        executionId:
+          type: integer
+          nullable: true
+          format: int64
+        hasChildren:
+          type: boolean
+        switchedTo:
+          type: string
+          nullable: true
+        replacesMessageId:
+          type: integer
+          nullable: true
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        attachments:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/AttachmentView'
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactView'
+        activity:
+          oneOf:
+          - $ref: '#/components/schemas/ActivitySummary'
+          - {type: string, nullable: true, enum: [null]}
+        status:
+          type: string
+          nullable: true
+        delivery:
+          oneOf:
+          - $ref: '#/components/schemas/DeliveryView'
+          - {type: string, nullable: true, enum: [null]}
+        sourceReads:
+          oneOf:
+          - $ref: '#/components/schemas/SourceReadSummary'
+          - {type: string, nullable: true, enum: [null]}
+        delegations:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/DelegationLine'
+        deliveredResults:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/DelegationLine'
+        answeredBy:
+          oneOf:
+          - $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+          - {type: string, nullable: true, enum: [null]}
+        delegatedTo:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/DelegationLine'
+          - {type: string, nullable: true, enum: [null]}
+        steer:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/SteerView'
+          - {type: string, nullable: true, enum: [null]}
+        nativeResult:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/NativeResultView'
+          - {type: string, nullable: true, enum: [null]}
+        reply:
+          oneOf:
+          - $ref: '#/components/schemas/ReplyView'
+          - {type: string, nullable: true, enum: [null]}
+        notice:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/RoomNoticeLink'
+          - {type: string, nullable: true, enum: [null]}
+        parts:
+          type: array
+          nullable: true
+          items:
+            $ref: './common.yaml#/components/schemas/Part'
+        continuesMessageId:
+          type: integer
+          nullable: true
+          format: int64
+          description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
+    ReplyImageView:
+      type: object
+      required: [kind, path, attachmentId, deleted]
+      properties:
+        kind:
+          type: string
+        path:
+          type: string
+          nullable: true
+        attachmentId:
+          type: integer
+          nullable: true
+          format: int64
+        deleted:
+          type: boolean
+    ReplyView:
+      type: object
+      required: [messageId, role, excerpt, available, images]
+      properties:
+        messageId:
+          type: integer
+          format: int64
+        role:
+          type: string
+          nullable: true
+        excerpt:
+          type: string
+        available:
+          type: boolean
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplyImageView'
+    SourceReadSummary:
+      type: object
+      required: [completedCount, urls, unresolvedCount, observationComplete, requestedUrls]
+      properties:
+        completedCount:
+          type: integer
+          format: int32
+        urls:
+          type: array
+          items:
+            type: string
+        unresolvedCount:
+          type: integer
+          format: int32
+        observationComplete:
+          type: boolean
+        requestedUrls:
+          type: array
+          items:
+            type: string

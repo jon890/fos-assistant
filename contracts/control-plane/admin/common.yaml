@@ -1,0 +1,380 @@
+components:
+  schemas:
+    PinnedModel:
+      type: object
+      nullable: true
+      required: [provider, model, reasoningEffort]
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+          nullable: true
+    QualityRunTrigger:
+      type: string
+      enum: [PIPELINE, ADMIN]
+    ContextSourceRef:
+      type: object
+      required: [source, ref, bodyMode, freshness, selector, selectionRank, keywordScore, semanticScore, selectionScore]
+      properties:
+        source:
+          type: string
+        ref:
+          type: string
+        bodyMode:
+          type: string
+        freshness:
+          type: string
+        selector:
+          type: string
+          nullable: true
+        selectionRank:
+          type: integer
+          nullable: true
+          format: int32
+        keywordScore:
+          type: number
+          nullable: true
+          format: double
+        semanticScore:
+          type: number
+          nullable: true
+          format: double
+        selectionScore:
+          type: number
+          nullable: true
+          format: double
+    ExecutionEventView:
+      type: object
+      required: [sequence, eventType, toolName, subagentName, hermesSessionId, durationMs, failed, detail, model, inputTokens, outputTokens, occurredAt, subagentUsageStatus, connector, delegatedAgentName, errorType, errorSummary, toolCallId, calledToolName, blocked]
+      properties:
+        sequence:
+          type: integer
+          format: int32
+        eventType:
+          type: string
+        toolName:
+          type: string
+          nullable: true
+        subagentName:
+          type: string
+          nullable: true
+        hermesSessionId:
+          type: string
+          nullable: true
+        durationMs:
+          type: integer
+          nullable: true
+          format: int64
+        failed:
+          type: boolean
+          nullable: true
+        detail:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        subagentUsageStatus:
+          type: string
+          nullable: true
+          enum: [WAITING, RECORDED, UNCONFIRMED, null]
+        connector:
+          $ref: '../common/connection.yaml#/components/schemas/ConnectorToolName'
+        delegatedAgentName:
+          type: string
+          nullable: true
+        errorType:
+          type: string
+          nullable: true
+        errorSummary:
+          type: string
+          nullable: true
+        toolCallId:
+          type: string
+          nullable: true
+        calledToolName:
+          type: string
+          nullable: true
+        blocked:
+          type: boolean
+    ExecutionNode:
+      type: object
+      required: [truncated, executionId, agentCode, agentName, status, provider, providerLabel, model, reasoningEffort, reasoningEffortSource, modelTier, inputTokens, cachedInputTokens, outputTokens, totalTokens, estimatedCostMicros, latencyMs, requestReceivedAt, submittedAt, firstDeltaAt, startedAt, finishedAt, contextSources, events, children, delegated]
+      properties:
+        truncated:
+          type: boolean
+        executionId:
+          type: integer
+          format: int64
+        agentCode:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        status:
+          type: string
+        provider:
+          type: string
+          nullable: true
+        providerLabel:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        reasoningEffort:
+          type: string
+          nullable: true
+        reasoningEffortSource:
+          type: string
+          nullable: true
+        modelTier:
+          type: string
+          nullable: true
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        cachedInputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        totalTokens:
+          type: integer
+          nullable: true
+          format: int64
+        estimatedCostMicros:
+          type: integer
+          nullable: true
+          format: int64
+        latencyMs:
+          type: integer
+          nullable: true
+          format: int64
+        requestReceivedAt:
+          type: string
+          nullable: true
+          format: date-time
+        submittedAt:
+          type: string
+          nullable: true
+          format: date-time
+        firstDeltaAt:
+          type: string
+          nullable: true
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+        contextSources:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ContextSourceRef'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionEventView'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionNode'
+        delegated:
+          type: boolean
+    ExecutionTree:
+      type: object
+      required: [root, truncated]
+      properties:
+        root:
+          $ref: '#/components/schemas/ExecutionNode'
+        truncated:
+          type: boolean
+    ExecutionResponseTime:
+      type: object
+      description: 실행 하나의 준비 시간과 모델 왕복이다. 관리자 실행 상세만 읽고 일반 실행 트리에는 없다.
+      required: [executionId, measured, preparation, sessions, tools, instructions]
+      properties:
+        executionId:
+          type: integer
+          format: int64
+        measured:
+          type: boolean
+          description: 응답 시간 측정을 연 실행인가. 거짓이면 이 기록이 생기기 전 실행이거나 사람이 보낸 turn 이 아니다
+        preparation:
+          $ref: '#/components/schemas/ExecutionPrepTimes'
+        sessions:
+          type: array
+          description: 모델을 부른 실제 session 마다 받은 왕복이다. 루트 session 이 먼저 온다
+          items:
+            $ref: '#/components/schemas/ExecutionModelSession'
+        tools:
+          $ref: '#/components/schemas/ExecutionToolTime'
+        instructions:
+          $ref: '#/components/schemas/ExecutionSentInstructions'
+    ExecutionToolTime:
+      type: object
+      description: 이 실행이 부른 도구의 시간이다. Control Plane 이 막아 실행하지 않은 호출은 세지 않는다
+      required: [totalMs, unknownCalls]
+      properties:
+        totalMs:
+          type: integer
+          format: int64
+          description: 끝난 도구 호출마다 걸린 시간의 합. 함께 돈 도구도 각각 더하므로 실제로 흐른 시간보다 클 수 있다
+        unknownCalls:
+          type: integer
+          format: int32
+          description: 걸린 시간을 몰라 합에서 뺀 끝난 도구 호출 수
+    ExecutionSentInstructions:
+      type: object
+      nullable: true
+      description: 런타임에 실제로 보낸 지침 전체의 지문과 절별 글자 수다. 지침 본문은 남기지 않는다. 응답 시간을 재지 않았거나 이 기록이 없는 실행은 null 이다
+      required: [hash, chars, sections]
+      properties:
+        hash:
+          type: string
+          description: 보낸 지침 전체의 SHA-256 앞 16바이트를 적은 소문자 16진수 32글자
+        chars:
+          type: integer
+          format: int64
+          description: 보낸 지침 전체의 글자 수. 절별 글자 수의 합과 같다
+        sections:
+          type: array
+          description: 보낸 순서의 절. 제목 없이 덧붙은 글은 바로 앞 절에 든다
+          items:
+            $ref: '#/components/schemas/ExecutionInstructionSection'
+    ExecutionInstructionSection:
+      type: object
+      required: [key, chars]
+      properties:
+        key:
+          type: string
+          description: 코드가 정한 절 이름. 아는 절 제목보다 앞에 온 글은 OTHER 다
+        chars:
+          type: integer
+          format: int64
+    ExecutionPrepTimes:
+      type: object
+      nullable: true
+      description: 제출까지의 준비 시간 칸이고 칸 합이 totalMs 다. 측정하지 않았거나 제출하지 못한 실행은 null 이다
+      required: [waitMs, summaryMs, saveMs, contextMs, memoryMs, tierMs, otherMs, totalMs]
+      properties:
+        waitMs:
+          type: integer
+          format: int64
+        summaryMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 하루 첫 메시지에서 앞 대화를 요약한 시간. 요약하지 않은 실행은 0 이고, 이 칸이 생기기 전 실행은 null 이다
+        saveMs:
+          type: integer
+          format: int64
+        contextMs:
+          type: integer
+          format: int64
+        memoryMs:
+          type: integer
+          format: int64
+        tierMs:
+          type: integer
+          format: int64
+        otherMs:
+          type: integer
+          format: int64
+        totalMs:
+          type: integer
+          format: int64
+    ExecutionModelSession:
+      type: object
+      required: [sessionId, child, complete, expectedCalls, calls]
+      properties:
+        sessionId:
+          type: string
+        child:
+          type: boolean
+          description: Hermes 내장 하위 에이전트의 session 인가
+        complete:
+          type: boolean
+          description: 모든 turn 의 끝 보고를 받았고 예상 수만큼 왕복이 빠짐없이 왔는가
+        expectedCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 끝 보고가 알린 왕복 수의 합. 끝 보고를 받지 못한 turn 이 있으면 null 이다
+        calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionModelCall'
+    ExecutionModelCall:
+      type: object
+      required: [turn, sequence, endedAt, durationMs, inputTokens, outputTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens, describeCalls, receivedAt]
+      properties:
+        turn:
+          type: integer
+          format: int32
+          description: session 안의 왕복을 끝난 시각 순으로 놓고 turn 이 처음 나온 순서로 매긴 번호. 1부터다
+        sequence:
+          type: integer
+          format: int32
+        endedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+          format: int64
+          nullable: true
+        inputTokens:
+          type: integer
+          format: int64
+          nullable: true
+        outputTokens:
+          type: integer
+          format: int64
+          nullable: true
+        reasoningTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 출력 토큰 가운데 추론에 쓴 토큰. null 은 모름이다
+        cacheReadTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: null 이면 공급자가 보고하지 않았다. 0 은 캐시를 읽지 않은 값이다
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 입력 토큰 가운데 캐시에 새로 쓴 토큰. null 은 모름이고 0 은 캐시에 쓰지 않은 값이다
+        describeCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 이 왕복의 응답이 부른 도구 설명 읽기 수. null 은 모름이다
+        receivedAt:
+          type: string
+          format: date-time
+          nullable: true

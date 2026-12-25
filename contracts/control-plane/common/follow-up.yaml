@@ -1,0 +1,122 @@
+components:
+  schemas:
+    FollowUpView:
+      x-log-fields: [id, status]
+      type: object
+      required:
+      - id
+      - title
+      - status
+      - dueAt
+      - waiting
+      - conversationId
+      - proposed
+      - createdAt
+      - acceptedAt
+      - closedAt
+      - paymentResumable
+      - startText
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: 모델이 쓴 글일 수 있어 평문으로 그린다
+        status:
+          $ref: '#/components/schemas/FollowUpStatusView'
+        dueAt:
+          type: string
+          nullable: true
+          format: date-time
+        waiting:
+          type: boolean
+        conversationId:
+          type: string
+          nullable: true
+          format: uuid
+        proposed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          nullable: true
+          format: date-time
+        closedAt:
+          type: string
+          nullable: true
+          format: date-time
+        paymentResumable:
+          type: boolean
+          description: 결제 넘기기를 나중에 하기로 내린 결제 할 일이고, 그 결제를 "지금 하기" 로 이어 갈 수 있으면 참이다. 참일 때만 할 일 줄에 "지금 하기" 단추를 둔다
+        startText:
+          type: string
+          nullable: true
+          description: 이 할 일을 "지금 하기" 로 시작하면 사용자 메시지로 보낼 글이다. 예약 작업에 사용자가 저장해 둔 글이고 300자까지다. 챙기는(OPEN) 할 일에 저장한 글이 있을 때만 차고, 글을 풀지 못하면 null 이다. null 이 아닐 때만 글을 그대로 보이고 "지금 하기" 단추를 둔다. 결제 할 일은 늘 null 이라 paymentResumable 과 함께 참이 되지 않는다
+    FollowUpStartView:
+      type: object
+      description: 할 일의 "지금 하기" 를 누른 결과다
+      required:
+      - outcome
+      - conversationId
+      properties:
+        outcome:
+          $ref: '#/components/schemas/FollowUpStartOutcome'
+        conversationId:
+          type: string
+          format: uuid
+          description: 시작 글을 넣은 기본 대화다. 이미 시작했으면 앞서 넣은 대화다
+    FollowUpStartOutcome:
+      type: string
+      description: STARTED 는 시작 글을 기본 대화에 넣었다. ALREADY_STARTED 는 앞서 넣은 글이 대기 중이거나 그 글로 시작한 실행이 끝나지 않아 새로 넣지 않았다
+      enum:
+      - STARTED
+      - ALREADY_STARTED
+    FollowUpConfirmView:
+      x-log-fields: [followUpId, answerExecutionId, state]
+      type: object
+      description: 할 일 끝내기 확인 카드 한 장이다. 제목과 기한은 읽는 때의 할 일 값이다
+      required:
+      - followUpId
+      - answerExecutionId
+      - state
+      - title
+      - dueAt
+      properties:
+        followUpId:
+          type: string
+          format: uuid
+        answerExecutionId:
+          type: integer
+          format: int64
+          description: 카드를 만든 답의 루트 실행 번호
+        state:
+          $ref: '#/components/schemas/FollowUpConfirmState'
+        title:
+          type: string
+          nullable: true
+          description: MISSING 이면 null 이다. 모델이 쓴 글일 수 있어 평문으로 그린다
+        dueAt:
+          type: string
+          nullable: true
+          format: date-time
+    FollowUpConfirmState:
+      type: string
+      description: 확인 카드의 상태다. 할 일 상태가 앞서고, 할 일이 OPEN 일 때만 그대로 둠(KEPT)과 물음(ASK)을 나눈다. 할 일을 읽을 수 없으면 MISSING 이다
+      enum:
+      - ASK
+      - KEPT
+      - DONE
+      - DROPPED
+      - MISSING
+    FollowUpStatusView:
+      type: string
+      description: 할 일의 현재 상태다
+      enum:
+      - PROPOSED
+      - OPEN
+      - DONE
+      - DROPPED
+      - REJECTED

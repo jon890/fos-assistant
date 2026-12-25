@@ -1,0 +1,4 @@
+components:
+  schemas:
+    JsonNode:
+      description: 임의의 JSON 값이다. 객체, 배열, 문자열, 숫자, 불리언, null 이 모두 올 수 있고 모양은 쓰는 곳의 설명이 정한다.

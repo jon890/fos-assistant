@@ -1,0 +1,261 @@
+paths:
+  /internal/hermes/attachment-inspect:
+    post:
+      tags:
+      - internal
+      operationId: inspect
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/json.yaml#/components/schemas/JsonNode'
+        required: true
+      responses:
+        '200':
+          description: 원본 또는 잘라 낸 영역의 이미지 bytes 이고 Content-Type 은 그 이미지의 형식이다. 바이트 한도를 넘는 JPEG, PNG 결과는 화소를 그대로 둔 JPEG 로 압축한다
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/attachment-inspect
+  /internal/hermes/attachment-inspect/validate:
+    post:
+      tags:
+      - internal
+      operationId: validate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/json.yaml#/components/schemas/JsonNode'
+        required: true
+      responses:
+        '204':
+          description: 검증을 통과했다. 본문은 없다
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/attachment-inspect/validate
+  /internal/hermes/found-links:
+    post:
+      tags:
+      - internal
+      operationId: record
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/json.yaml#/components/schemas/JsonNode'
+      responses:
+        '204':
+          description: 기록했다. 본문은 없다
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/found-links
+  /internal/hermes/product-page-browser:
+    post:
+      tags:
+      - internal
+      operationId: readProductPageInBrowser
+      summary: 실행 사용자의 브라우저에서 상품 페이지 응답 하나를 읽는다
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductPageBrowserRequest'
+      responses:
+        '200':
+          description: 읽은 응답 또는 주소와 본문을 담지 않은 실패 결과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPageBrowserResponse'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청 인증 또는 호출 맥락 확인에 실패했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+  /internal/hermes/generated-image:
+    post:
+      tags:
+      - internal
+      operationId: upload
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                meta:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneratedImageSaved'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 그림을 저장하지 못했다. hook 이 404 를 옛 Control Plane 으로 읽으므로 저장 중의 404 도 500 으로 낸다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/generated-image
+  /internal/hermes/image-source:
+    post:
+      tags:
+      - internal
+      operationId: read_6
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/json.yaml#/components/schemas/JsonNode'
+      responses:
+        '200':
+          description: 그림을 고칠 바탕 사진의 bytes 다. Content-Type 은 그 사진의 이미지 형식이다
+          headers:
+            X-Image-Source-Link:
+              description: 받은 링크의 정해진 꼴이다. 링크로 받았을 때만 있다
+              schema:
+                type: string
+            X-Image-Source-Found:
+              description: 비서가 그 대화에서 찾은 주소로 받았을 때만 있고 값은 1 이다
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 링크의 그림을 받아 오지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/image-source
+components:
+  schemas:
+    GeneratedImageSaved:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+    ProductPageBrowserRequest:
+      type: object
+      description: _fos_ctx에는 product_page_read 이름으로 서명한 실행 맥락을 보낸다
+      required: [_fos_ctx, url]
+      properties:
+        _fos_ctx:
+          $ref: '../common/json.yaml#/components/schemas/JsonNode'
+        url:
+          type: string
+          maxLength: 2048
+    ProductPageBrowserResponse:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/ProductPageBrowserOutcome'
+        url:
+          description: 브라우저가 실제로 요청한 주소
+          type: string
+        status:
+          description: 판매처 HTTP 상태 코드
+          type: integer
+          format: int32
+        location:
+          description: 이동 응답이 가리킨 다음 주소. 브라우저는 아직 이동하지 않았다
+          type: string
+        html:
+          description: HTML 응답 본문 바이트를 Base64로 인코딩한 값
+          type: string
+          format: byte
+        contentType:
+          description: HTML 응답의 Content-Type
+          type: string
+    ProductPageBrowserOutcome:
+      type: string
+      enum: [response, unavailable, blocked, failed]

@@ -1,0 +1,64 @@
+paths:
+  /api/v1/use-cases:
+    get:
+      tags:
+      - chat
+      operationId: board
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UseCaseBoard'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/use-cases
+components:
+  schemas:
+    UseCaseBoard:
+      type: object
+      required: [available, connectable]
+      properties:
+        available:
+          type: array
+          items:
+            $ref: '#/components/schemas/UseCaseCard'
+        connectable:
+          type: array
+          items:
+            $ref: '#/components/schemas/UseCaseCard'
+    UseCaseCard:
+      type: object
+      required: [connectorId, connectorTitle, id, title, prompt, description, category, icon, steps]
+      properties:
+        connectorId:
+          type: string
+          nullable: true
+        connectorTitle:
+          type: string
+          nullable: true
+        id:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        steps:
+          type: array
+          description: 상세 창의 이렇게 할게요 단계. 번호 없이 2개에서 4개이고, 선언하지 않은 사례는 빈 배열이다
+          items:
+            type: string

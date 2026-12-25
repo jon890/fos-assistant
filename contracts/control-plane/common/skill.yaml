@@ -1,0 +1,69 @@
+components:
+  schemas:
+    ToggleSkillRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    SkippedSkillResponse:
+      type: object
+      required: [name, reasons]
+      properties:
+        name:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+    SkillItemView:
+      type: object
+      required: [name, description, source, enabled]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        source:
+          $ref: '#/components/schemas/SkillSource'
+        enabled:
+          type: boolean
+        usage:
+          $ref: '#/components/schemas/SkillUsageView'
+        connectorTitle:
+          type: string
+    SkillListView:
+      type: object
+      required: [skills, editable, skillsToolsetEnabled, uploadLimit]
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillItemView'
+        editable:
+          type: boolean
+          description: 요청자가 스킬을 올리고 지울 수 있는가
+        skillsToolsetEnabled:
+          type: boolean
+          description: 에이전트의 API 실행에 skills 도구 모음이 켜져 있는가
+        uploadLimit:
+          type: integer
+          format: int32
+          description: 에이전트에 올릴 수 있는 스킬 수의 한도다. 새 스킬을 만들 때 적용한다
+    SkillUsageView:
+      type: object
+      description: 스킬 호출 합계다. 요청자가 스킬을 관리할 수 있을 때만 보낸다
+      required: [count, lastInvokedAt]
+      properties:
+        count:
+          type: integer
+          format: int64
+        lastInvokedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 마지막 호출 시각이다. 호출 이력이 없으면 null 이다
+    SkillSource:
+      type: string
+      enum: [UPLOADED, CONNECTOR, HERMES]

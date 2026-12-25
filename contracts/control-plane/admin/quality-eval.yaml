@@ -1,0 +1,532 @@
+paths:
+  /api/v1/admin/quality/conversations/{publicId}/messages:
+    get:
+      tags:
+      - admin
+      operationId: evalConversation
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalMessageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/conversations/{publicId}/messages
+  /api/v1/admin/quality/eval-bundles:
+    get:
+      tags:
+      - admin
+      operationId: evalBundles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalBundleView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/eval-bundles
+  /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
+    get:
+      tags:
+      - admin
+      operationId: evalResponseTimes
+      description: 그룹의 최근 평가 가운데 그 묶음의 문항 응답 시간이 남은 평가를 최근 것부터 한 줄씩 돌려준다. 시간 기록을 남기기 전의 평가는 나오지 않는다. MEMBER 역할은 거절한다.
+      parameters:
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalResponseTimeRow'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times
+  /api/v1/admin/quality/evals:
+    get:
+      tags:
+      - admin
+      operationId: evalList
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/evals
+    post:
+      tags:
+      - admin
+      operationId: startEval
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartEvalRequest'
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/quality/evals
+  /api/v1/admin/quality/evals/{publicId}:
+    get:
+      tags:
+      - admin
+      operationId: eval
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/evals/{publicId}
+  /api/v1/admin/quality/executions/{executionId}/response-time:
+    get:
+      tags:
+      - admin
+      operationId: qualityExecutionResponseTime
+      description: 평가 전용 사용자의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다. 다른 사용자의 실행은 404, MEMBER 역할은 403 이다.
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ExecutionResponseTime'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/executions/{executionId}/response-time
+  /api/v1/admin/quality/executions/{executionId}/tree:
+    get:
+      tags:
+      - admin
+      operationId: executionTree_1
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ExecutionTree'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/executions/{executionId}/tree
+components:
+  schemas:
+    EvalModelPin:
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+    StartEvalRequest:
+      type: object
+      properties:
+        bundles:
+          type: array
+          items:
+            type: string
+        tier:
+          $ref: '../common/model-tier.yaml#/components/schemas/ModelTier'
+        model:
+          $ref: '#/components/schemas/EvalModelPin'
+    AnswerSummary:
+      type: object
+      nullable: true
+      required:
+        [sourcePassed, sourceTotal, openLinks, checkedLinks, unknownLinks, datePassed,
+         formatViolations, formatChecked, sourceLinks, reasons]
+      properties:
+        sourcePassed:
+          type: integer
+          format: int32
+        sourceTotal:
+          type: integer
+          format: int32
+        openLinks:
+          type: integer
+          format: int32
+        checkedLinks:
+          type: integer
+          format: int32
+        unknownLinks:
+          type: integer
+          format: int32
+        datePassed:
+          type: boolean
+        formatViolations:
+          type: integer
+          format: int32
+        formatChecked:
+          type: integer
+          format: int32
+        sourceLinks:
+          type: integer
+          format: int32
+        reasons:
+          type: array
+          items:
+            type: string
+    BundleView:
+      type: object
+      required: [id, status, passed, ran, skipped, errors, answer]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          nullable: true
+          enum: [PASSED, FAILED, PENDING_COMPARE, EXTERNAL, null]
+        passed:
+          type: integer
+          format: int32
+        ran:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+        errors:
+          type: integer
+          format: int32
+        answer:
+          $ref: '#/components/schemas/AnswerSummary'
+    EvalView:
+      type: object
+      required:
+        [modelCallsComplete, publicId, trigger, status, tier, startedAt, finishedAt, elapsedMs,
+         itemCount, modelCallCount, cleaned, bundles, items, environmentError, model]
+      properties:
+        modelCallsComplete: { type: boolean, nullable: true }
+        publicId:
+          type: string
+          format: uuid
+        trigger:
+          $ref: './common.yaml#/components/schemas/QualityRunTrigger'
+        status:
+          type: string
+          enum: [RUNNING, PASSED, FAILED]
+        tier:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+        elapsedMs:
+          type: integer
+          nullable: true
+          format: int64
+        itemCount:
+          type: integer
+          format: int32
+        modelCallCount:
+          type: integer
+          format: int32
+        cleaned:
+          type: boolean
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleView'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemView'
+        environmentError:
+          type: boolean
+        model:
+          $ref: './common.yaml#/components/schemas/PinnedModel'
+    EvalResponseTimeRow:
+      type: object
+      required:
+        [publicId, startedAt, tier, model, firstDisplayMedianMs, firstAnswerMedianMs,
+         completedMedianMs, measuredItems]
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        tier:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        firstDisplayMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        firstAnswerMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        completedMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        measuredItems:
+          type: integer
+          format: int32
+    EvalPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalView'
+        nextCursor:
+          type: string
+          nullable: true
+    EvalBundleView:
+      type: object
+      required: [id, title, questionCount, timeoutMinutes]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        questionCount:
+          type: integer
+          format: int32
+        timeoutMinutes:
+          type: integer
+          format: int32
+    EvalMessageView:
+      type: object
+      required: [role, content, executionId, createdAt]
+      properties:
+        role:
+          type: string
+        content:
+          type: string
+          nullable: true
+        executionId:
+          type: integer
+          nullable: true
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+    AnswerScore:
+      type: object
+      nullable: true
+      properties:
+        check:
+          type: string
+        passed:
+          type: boolean
+        sourceLinks:
+          type: integer
+          format: int32
+        openLinks:
+          type: integer
+          format: int32
+        closedLinks:
+          type: integer
+          format: int32
+        unknownLinks:
+          type: integer
+          format: int32
+        format:
+          $ref: '#/components/schemas/FormatCheck'
+        supplement:
+          type: boolean
+          nullable: true
+    FormatCheck:
+      type: object
+      nullable: true
+      properties:
+        bareUrls:
+          type: integer
+          format: int32
+    ItemUsage:
+      type: object
+      nullable: true
+      properties:
+        executions:
+          type: integer
+          format: int32
+        toolCalls:
+          type: integer
+          format: int32
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+        currency:
+          type: string
+          nullable: true
+        served:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServedModel'
+        errorCodes:
+          type: array
+          items:
+            type: string
+    ItemView:
+      type: object
+      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage]
+      properties:
+        bundle:
+          type: string
+        question:
+          type: string
+        status:
+          type: string
+          enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
+        reasonCode:
+          type: string
+          nullable: true
+        failures:
+          type: array
+          items:
+            type: string
+        elapsedMs:
+          type: integer
+          format: int64
+        startedAt:
+          type: string
+          nullable: true
+          format: date-time
+        conversationPublicId:
+          type: string
+          nullable: true
+          format: uuid
+        executionIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        keep:
+          type: boolean
+        answer:
+          $ref: '#/components/schemas/AnswerScore'
+        tag:
+          type: string
+          nullable: true
+        usage:
+          $ref: '#/components/schemas/ItemUsage'
+    ServedModel:
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string

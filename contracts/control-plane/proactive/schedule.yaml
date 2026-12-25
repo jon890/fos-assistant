@@ -1,0 +1,541 @@
+paths:
+  /api/v1/tasks:
+    get:
+      tags:
+      - proactive
+      operationId: list_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskList'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/tasks
+    post:
+      tags:
+      - proactive
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/tasks
+  /api/v1/tasks/{taskId}:
+    get:
+      tags:
+      - proactive
+      operationId: get
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/tasks/{taskId}
+    put:
+      tags:
+      - proactive
+      operationId: update
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/tasks/{taskId}
+    delete:
+      tags:
+      - proactive
+      operationId: archive
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 지웠다. 본문은 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/tasks/{taskId}
+  /api/v1/tasks/{taskId}/pause:
+    post:
+      tags:
+      - proactive
+      operationId: pause_1
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/tasks/{taskId}/pause
+  /api/v1/tasks/{taskId}/resume:
+    post:
+      tags:
+      - proactive
+      operationId: resume
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/tasks/{taskId}/resume
+  /api/v1/tasks/watch-results/{messageId}/resume:
+    post:
+      tags:
+      - proactive
+      operationId: resumeWatch
+      description: 지켜보기의 새 소식 메시지에서 이어서 한다. 본문은 받지 않는다. 답의 outcome 은 RESUMED, ALREADY_RUNNING 이거나, 처음 부탁이 담긴 메시지가 하나라도 지워져 시작하지 않았으면 REQUEST_GONE 이다
+      parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/resume.yaml#/components/schemas/ResumeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/tasks/watch-results/{messageId}/resume
+  /api/v1/tasks/{taskId}/runs:
+    get:
+      tags:
+      - proactive
+      operationId: runs
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskRunView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/tasks/{taskId}/runs
+components:
+  schemas:
+    ScheduleRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - CRON
+          - ONCE
+        cron:
+          type: string
+          nullable: true
+        fireAt:
+          type: string
+          nullable: true
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
+          description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
+        timeZone:
+          type: string
+          nullable: true
+      required:
+      - type
+    TaskRequest:
+      type: object
+      description: 요청자의 기본 비서가 작업을 맡는다. 화면에서 예약한 작업은 기본 대화에서 돈다. modelTier 를 비우거나 null 로 보내면 저장한 모델 단계를 지운다
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+        instruction:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        schedule:
+          $ref: '#/components/schemas/ScheduleRequest'
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          $ref: '#/components/schemas/TaskModelTier'
+      required:
+      - instruction
+      - schedule
+      - title
+    UpdateTaskRequest:
+      type: object
+      description: 작업을 고치는 요청이다. 보내지 않은 칸은 기본값으로 저장한다. modelTier 를 비우거나 null 로 보내면 저장한 모델 단계를 지운다
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+        instruction:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        schedule:
+          $ref: '#/components/schemas/ScheduleRequest'
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          $ref: '#/components/schemas/TaskModelTier'
+        baseHash:
+          type: string
+          minLength: 1
+          description: 고치기 전에 읽은 작업의 contentHash 다. 그사이 작업의 내용이 바뀌었으면 저장하지 않고 TASK_STALE 로 답한다
+      required:
+      - baseHash
+      - instruction
+      - schedule
+      - title
+    ScheduleView:
+      type: object
+      required:
+      - type
+      - cron
+      - fireAt
+      properties:
+        type:
+          type: string
+          enum:
+          - CRON
+          - ONCE
+        cron:
+          type: string
+          nullable: true
+        fireAt:
+          type: string
+          nullable: true
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
+          description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
+    TaskKind:
+      type: string
+      description: TURN 은 보통 예약 작업, WATCH 는 조건 지켜보기다. 만든 뒤 바뀌지 않는다
+      enum:
+      - TURN
+      - WATCH
+    TaskList:
+      type: object
+      required:
+      - tasks
+      - dailyUsed
+      - dailyLimit
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskView'
+        dailyUsed:
+          type: integer
+          format: int32
+          description: 켜진 되풀이 작업이 가장 많이 도는 하루의 횟수다. 아침 브리핑은 세지 않는다
+        dailyLimit:
+          type: integer
+          format: int32
+          description: 하루 발화 상한이다
+    WatchCheck:
+      type: object
+      required:
+      - checkedAt
+      - state
+      - blocked
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          nullable: true
+          description: 그때 본 상태다. 사이트가 막았으면 그 까닭이고, 확인하지 못했으면 null 이다
+        blocked:
+          type: boolean
+          description: 사이트가 막아 멈춘 채다. 사용자만 다시 켠다
+    TaskView:
+      type: object
+      required:
+      - kind
+      - dailyRuns
+      - lastCheck
+      - id
+      - title
+      - agentCode
+      - agentName
+      - instruction
+      - state
+      - schedule
+      - nextFireAt
+      - lastFiredAt
+      - conversationMode
+      - missedPolicy
+      - notify
+      - modelTier
+      - createdAt
+      - contentHash
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        agentCode:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        instruction:
+          type: string
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - PAUSED
+          - ARCHIVED
+        schedule:
+          $ref: '#/components/schemas/ScheduleView'
+        nextFireAt:
+          type: string
+          nullable: true
+          format: date-time
+        lastFiredAt:
+          type: string
+          nullable: true
+          format: date-time
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          $ref: '#/components/schemas/TaskModelTier'
+        createdAt:
+          type: string
+          format: date-time
+        kind:
+          $ref: '#/components/schemas/TaskKind'
+        dailyRuns:
+          type: integer
+          format: int32
+          nullable: true
+          description: 가장 많이 도는 하루의 횟수다. 한 번 도는 작업은 null 이다
+        lastCheck:
+          description: 지켜보기의 마지막 확인이다. 보통 작업이거나 아직 확인하지 않았으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/WatchCheck'
+          - type: string
+            nullable: true
+            enum:
+            - null
+        contentHash:
+          type: string
+          description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계, 지켜보기에 저장한 부탁 메시지 번호)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
+    TaskRunView:
+      type: object
+      required:
+      - id
+      - scheduledFor
+      - status
+      - reason
+      - conversationId
+      - startedAt
+      - finishedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        scheduledFor:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - SKIPPED
+        reason:
+          type: string
+          nullable: true
+          description: 건너뛰거나 실패한 까닭이다. 없으면 null 이다
+        conversationId:
+          type: string
+          nullable: true
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+    TaskModelTier:
+      type: string
+      description: 예약 작업의 모델 단계다. 따로 정하지 않았으면 null 이다
+      nullable: true
+      enum:
+      - INSTANT
+      - MEDIUM
+      - HIGH
+      - EXTRA_HIGH
+      - PRO
+      - null

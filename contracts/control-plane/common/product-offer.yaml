@@ -1,0 +1,510 @@
+components:
+  schemas:
+    OfferView:
+      type: object
+      required: [offerId, status, expiresAt, rootExecutionId, snapshot, choice, actionId]
+      properties:
+        offerId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: OPEN, CHOSEN, CANCELLED, EXPIRED, FOLDED, RETRIED. 수명이 지난 열린 카드는 EXPIRED 다. RETRIED 는 사용자가 다시 찾기를 눌렀거나 서버가 다시 고르게 하려고 끝낸 카드다
+        expiresAt:
+          type: string
+          format: date-time
+        rootExecutionId:
+          type: integer
+          nullable: true
+          format: int64
+        snapshot:
+          $ref: './json.yaml#/components/schemas/JsonNode'
+        choice:
+          $ref: './json.yaml#/components/schemas/JsonNode'
+        actionId:
+          type: string
+          nullable: true
+          format: uuid
+        purchaseApproval:
+          $ref: '#/components/schemas/PurchaseApprovalView'
+        lastChoice:
+          $ref: '#/components/schemas/LastChoiceView'
+    LastChoiceView:
+      description: 비서가 선택과 주문서를 비교하고 서버는 보고받은 조건을 기록한다. 제출 직전 금액이 변하면 변경 전후 금액을 표시한다. 비서가 인증 없는 즉시 결제로 판단하고 금액이 오른 경우에만 같은 개정에서 확인받는다. 제출 뒤에는 다시 고르거나 취소할 수 없다.
+      type: object
+      x-log-fields: [stage, revision]
+      required: [stage, revision, expiresAt, intent, candidates, quantity, optionIds, loading, pointsKrw, canPreview, canCommit, canConfirmPrice, canCancel, canRetry]
+      properties:
+        stage:
+          $ref: '#/components/schemas/ChoiceStage'
+        revision:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        intent:
+          $ref: '#/components/schemas/ChoiceIntent'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferCandidate'
+        recommendation:
+          $ref: '#/components/schemas/OfferRecommendation'
+        comparisons:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/OfferComparison'
+        quantity:
+          type: integer
+          format: int32
+        budgetKrw:
+          type: integer
+          format: int64
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        loading:
+          type: boolean
+        conditions:
+          $ref: '#/components/schemas/ChoiceConditions'
+        pointsKrw:
+          type: integer
+          format: int64
+        cardId:
+          type: string
+          format: uuid
+        orderTotalKrw:
+          type: integer
+          format: int64
+          description: 구매를 맡기기 전에는 카드 할인과 포인트를 쓰지 않은 주문서의 합계다. 고른 조합의 합계는 conditions.combinations에서 읽는다. 맡긴 뒤에는 고른 조합의 합계다
+        chargeKrw:
+          type: integer
+          format: int64
+          description: 고른 카드와 포인트의 카드 청구액이다. 그 조합의 합계를 읽지 않았으면 생략한다
+        change:
+          $ref: '#/components/schemas/ChoicePriceChange'
+        canPreview:
+          type: boolean
+        canCommit:
+          type: boolean
+        canConfirmPrice:
+          type: boolean
+        canCancel:
+          type: boolean
+        canRetry:
+          type: boolean
+        requestedQuantity:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 후보를 보고할 때의 요청 수량이다. comparisons의 금액은 이 수량에만 맞는다. 지금 고른 수량은 quantity다
+        committed:
+          type: boolean
+          description: 사람이 마지막 선택으로 맡긴 카드면 true다. 닫히거나 시간이 지난 뒤에도 남는다. 이때 orderTotalKrw와 chargeKrw는 서버가 확정한 금액이다. 맡기지 않았으면 생략한다
+        consents:
+          type: array
+          description: 이 구매에서 비서가 대신 한 판매처 소식 받기 동의다. 후보를 다시 고르거나 카드가 닫혀도 남는다. 이미 소식을 받던 판매처는 넣지 않는다. 없으면 생략한다
+          items:
+            $ref: '#/components/schemas/ChoiceConsentView'
+    OfferRecommendation:
+      type: object
+      description: 비서가 비교해 추천한 후보와 옵션 및 이유다. 구매 선택이나 승인을 뜻하지 않는다.
+      required: [candidateId, optionIds, reason]
+      properties:
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+    OfferComparison:
+      type: object
+      description: 비서가 실제로 확인한 비교 상품과 구성 및 예상 결제 조건이다. 읽지 못한 값은 생략한다.
+      required: [title]
+      properties:
+        title:
+          type: string
+        store:
+          type: string
+        configuration:
+          type: string
+        unitCount:
+          type: integer
+          format: int32
+          minimum: 1
+        unitLabel:
+          type: string
+        expectedTotalKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        expectedRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        conditionalRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        rewardConditions:
+          type: string
+        excludedReason:
+          type: string
+        candidateId:
+          type: string
+          description: 이 비교가 가리키는 후보의 id다. 없으면 후보와 연결하지 않은 비교다
+        optionIds:
+          type: array
+          description: 비교한 구성에서 고른 그 후보의 옵션 id다. 구성을 정하지 않은 비교면 생략한다
+          items:
+            type: string
+        discountKrw:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 받은 것이 확인돼 expectedTotalKrw에 이미 반영한 할인이다
+        consentCouponKrw:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 고르면 받을 예정인 소식 받기 쿠폰이다. 아직 받지 않아 expectedTotalKrw에 반영하지 않는다
+    OfferCandidate:
+      type: object
+      required: [id, title, store, url, priceKrw, available, options]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        store:
+          type: string
+        url:
+          type: string
+        imageUrl:
+          type: string
+        compareUrl:
+          type: string
+        priceKrw:
+          type: integer
+          format: int64
+        shippingKrw:
+          type: integer
+          format: int64
+          description: 0이면 무료배송이다. 배송이 있는데 읽지 못했으면 생략한다
+        noShipping:
+          type: boolean
+          description: 참이면 영화 예매처럼 배송이 없는 상품이라 화면이 배송비를 보이지 않는다. 배송이 있거나 비서가 알리지 않았으면 생략한다
+        arrival:
+          type: string
+        lastPriceKrw:
+          type: integer
+          format: int64
+        lastPaidAt:
+          type: string
+        available:
+          type: boolean
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferVariant'
+    OfferVariant:
+      type: object
+      required: [id, group, label, soldOut]
+      properties:
+        id:
+          type: string
+        group:
+          type: string
+        label:
+          type: string
+        imageUrl:
+          type: string
+        extraKrw:
+          type: integer
+          format: int64
+        soldOut:
+          type: boolean
+    ChoiceConditions:
+      type: object
+      description: 읽지 못한 금액은 생략하며, 결제 조건을 모두 확인한 경우에만 ready가 참이다.
+      required: [pointsSupported, cardsSupported, cards, ready]
+      properties:
+        shippingKrw:
+          type: integer
+          format: int64
+        discountKrw:
+          type: integer
+          format: int64
+          description: 카드 할인과 포인트를 쓰지 않은 주문서의 할인이다. 조합마다 다른 할인은 combinations가 갖는다
+        destination:
+          type: string
+        pointsSupported:
+          type: boolean
+        balanceKrw:
+          type: integer
+          format: int64
+        usableKrw:
+          type: integer
+          format: int64
+        cardsSupported:
+          type: boolean
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseCardChoice'
+        ready:
+          type: boolean
+        failureReason:
+          type: string
+          maxLength: 200
+        rewards:
+          type: array
+          description: 카드와 포인트 조합마다 읽은 적립이다. 읽지 않은 조합은 없다. 없으면 생략한다
+          items:
+            $ref: '#/components/schemas/ChoiceReward'
+        combinations:
+          type: array
+          maxItems: 60
+          description: 카드와 포인트 조합마다 읽은 할인과 주문 합계, 또는 함께 쓸 수 없는 까닭이다. 맞는 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡긴 카드에만 온다. 없으면 생략한다
+          items:
+            $ref: '#/components/schemas/ChoiceCombination'
+        defaultReason:
+          type: string
+          maxLength: 200
+          description: 비서가 기본 카드와 포인트를 고른 까닭이다. 보여 주기만 한다
+        leaveCardEmpty:
+          type: boolean
+          description: 참이면 비서가 쓸 카드를 정하지 못했다. 카드가 하나뿐이어도 대신 고르지 않는다. 거짓이면 생략한다
+        refusedPointsKrw:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 미리 고르려던 포인트가 그 카드와 함께 쓸 수 없어 0원으로 비웠을 때 비운 금액이다. 까닭은 combinations의 그 줄에 있다. 비우지 않았으면 생략한다
+    ChoiceCombination:
+      type: object
+      description: >-
+        한 카드와 포인트 조합에서 읽은 결과다. discountKrw와 orderTotalKrw가 함께 있거나 unavailableReason만 있다.
+        고른 카드의 줄을 cardId 없는 줄보다 먼저 쓰고, 같은 카드에서는 pointsKrw가 같은 줄을 pointsKrw 없는 줄보다 먼저 쓴다.
+      properties:
+        cardId:
+          type: string
+          format: uuid
+          description: 없으면 어느 카드로 결제해도, 카드 없이 포인트로 전액을 내도 같은 줄이다
+        pointsKrw:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 그때 쓰는 포인트다. 없으면 포인트를 1원 이상 쓰는 모든 금액이다
+        discountKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        orderTotalKrw:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 이 조합의 할인을 뺀, 포인트를 빼기 전 주문 합계다
+        unavailableReason:
+          type: string
+          maxLength: 200
+          description: 있으면 함께 쓸 수 없는 조합이다. 까닭은 보여 주기만 한다
+    ChoiceReward:
+      type: object
+      description: 한 카드와 포인트 조합에서 받는 적립의 전체 금액이다. 다른 줄과 더하지 않는다.
+      required: [pointsKrw]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+          description: 없으면 어느 카드로 결제해도 받는 적립이다
+        pointsKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        expectedRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        conditionalRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        rewardConditions:
+          type: string
+          maxLength: 200
+    ChoiceConsentView:
+      type: object
+      description: 판매처 소식 받기에 동의한 기록 한 줄이다. 같은 판매처와 쿠폰은 한 줄이다.
+      required: [id, store, coupon, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        store:
+          type: string
+        coupon:
+          type: string
+        state:
+          $ref: '#/components/schemas/ChoiceConsentState'
+    ChoiceConsentState:
+      type: string
+      description: TRYING은 동의했는지 확인하지 못함, RECEIVED는 쿠폰을 받음, NOT_RECEIVED는 동의했지만 쿠폰을 받지 못함이다
+      enum: [TRYING, RECEIVED, NOT_RECEIVED]
+    ChoicePriceChange:
+      type: object
+      required: [previousTotalKrw, previousChargeKrw, orderTotalKrw, chargeKrw]
+      properties:
+        previousTotalKrw:
+          type: integer
+          format: int64
+        previousChargeKrw:
+          type: integer
+          format: int64
+        orderTotalKrw:
+          type: integer
+          format: int64
+        chargeKrw:
+          type: integer
+          format: int64
+    ChoiceStage:
+      type: string
+      enum: [CANDIDATES, OPTIONS, READING, READY, CHOSEN, PRICE, DECLINED, EXPIRED, CLOSED]
+    ChoiceIntent:
+      type: string
+      enum: [PREPARE, BUY]
+    PurchasePointsMode:
+      type: string
+      enum: [ALL, NONE]
+    PurchaseApprovalView:
+      type: object
+      required: [offerId, revision, expiresAt, title, options, quantity, orderTotalKrw, usablePointsKrw, pointChoices, cards, defaultPointsMode, status]
+      properties:
+        offerId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+        orderTotalKrw:
+          type: integer
+          format: int64
+        usablePointsKrw:
+          type: integer
+          format: int64
+        pointChoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchasePointChoice'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseCardChoice'
+        defaultCardId:
+          type: string
+          format: uuid
+          nullable: true
+        defaultPointsMode:
+          $ref: '#/components/schemas/PurchasePointsMode'
+        status:
+          $ref: '#/components/schemas/PurchaseApprovalStatus'
+        facts:
+          type: array
+          description: 읽기 전용 확인 줄. 결제 직전 대조에 쓰지 않는다. 서버는 늘 보내지만 이 칸을 모르는 웹이 깨지지 않게 필수로 두지 않는다
+          items:
+            $ref: '#/components/schemas/PurchaseFact'
+        choices:
+          type: array
+          description: 고를 묶음. pointChoices, cards 와 같은 값을 사이트와 무관한 모양으로 준다. 선택지 id 는 승인 요청의 pointsMode, cardId 에 그대로 쓴다
+          items:
+            $ref: '#/components/schemas/PurchaseChoiceGroup'
+    PurchaseFact:
+      type: object
+      required: [kind, text]
+      properties:
+        kind:
+          type: string
+          description: shipping, delivery, subscription, note 가운데 하나. 모르는 값은 종류 없는 줄로 그린다
+        text:
+          type: string
+    PurchaseChoiceGroup:
+      type: object
+      required: [kind, options]
+      properties:
+        kind:
+          type: string
+          description: points(금액을 바꾸는 유일한 묶음) 나 payment_method(금액을 바꾸지 않는 선택지만 연다)
+        selected:
+          type: string
+          nullable: true
+          description: 기본으로 고른 선택지 id
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseChoiceOption'
+    PurchaseChoiceOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          description: points 는 ALL, NONE. payment_method 는 서버가 부여한 카드 번호
+        label:
+          type: string
+        pointsKrw:
+          type: integer
+          format: int64
+          description: points 묶음만 있다
+        chargeKrw:
+          type: integer
+          format: int64
+          description: points 묶음만 있다
+        enabled:
+          type: boolean
+          description: points 묶음만 있다
+    PurchasePointChoice:
+      type: object
+      required: [mode, pointsKrw, chargeKrw, enabled]
+      properties:
+        mode:
+          $ref: '#/components/schemas/PurchasePointsMode'
+        pointsKrw:
+          type: integer
+          format: int64
+        chargeKrw:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+    PurchaseCardChoice:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+    PurchaseApprovalStatus:
+      type: string
+      description: WAITING 은 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 상태다. 이때는 STOP 만 받고, 같은 승인을 다시 보내면 지금 카드를 준다
+      enum: [READY, WAITING, EXECUTING, FINISHED, EXPIRED]
