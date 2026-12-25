@@ -33,6 +33,27 @@ class TurnIntentScopeTest {
 
 
     @Test
+    @DisplayName("예약 작업이 맡긴 일과 그 일이 질문을 올려 따로 돈 결과도 처음 전할 때와 다시 전할 때 모두 이미 정한 값을 다시 묻지 말라는 글을 받는다")
+    void unattendedResultsKeepSettledChoices() {
+        for (boolean retry : List.of(false, true)) {
+            TurnIntent fromUnattended = new TurnIntent.DelegationResults(null, retry, List.of(), true);
+            TurnIntent ownResult = new TurnIntent.DelegationResults(null, retry, List.of(), false, true, true, false, false, false);
+            assertThat(List.of(fromUnattended, ownResult)).as("다시 전달: " + retry)
+                .allSatisfy(intent -> assertThat(TurnIntent.instructionFor(intent)).contains(TurnIntent.SETTLED_CHOICE_RULE));
+        }
+    }
+
+
+    @Test
+    @DisplayName("이미 정한 값을 다시 묻지 말라는 글은 다음 행동 제안과 값이 없어 하지 못한 일의 질문을 막지 않는다")
+    void settledChoiceRuleKeepsOtherQuestions() {
+        assertThat(TurnIntent.SETTLED_CHOICE_RULE)
+            .contains("스스로 정해 끝낸 값은", "다음 행동을 제안하는 카드", "값이 없어 부탁한 일을 하지 못했을 때", "결제, 보내기, 지우기")
+            .contains("막지 않는다");
+    }
+
+
+    @Test
     @DisplayName("점검 자리에서 결과를 전하는 turn 은 다시 전할 때도 앞 답을 다시 쓰라는 글 대신 새로 나온 것만 적으라는 글을 받는다")
     void checkSpotDoesNotRepeatEarlierAnswer() {
         for (boolean retry : List.of(false, true)) {

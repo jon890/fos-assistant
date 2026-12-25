@@ -281,7 +281,7 @@ class NextStepHabitTurnTest {
         List<HermesRunCommand> sent = stub().received();
         assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
-            .contains(TurnIntent.OWN_RESULT_RULE)
+            .contains(TurnIntent.OWN_RESULT_RULE, TurnIntent.SETTLED_CHOICE_RULE)
             .doesNotContain(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE));
     }
 
