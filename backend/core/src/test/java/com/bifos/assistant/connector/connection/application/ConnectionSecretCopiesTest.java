@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -41,11 +42,11 @@ class ConnectionSecretCopiesTest {
     @Test
     @DisplayName("로컬 플러그인과 값이 없는 원격 플러그인은 사본이 없고, 중계하지 못하는 원격 플러그인은 사본이 남는다")
     void onlyRemoteThatCannotRelayCopies() {
-        declare(ConnectorManifest.TRANSPORT_LOCAL, KEY, null);
+        declare(ConnectorTransport.LOCAL, KEY, null);
         assertThat(copies.copied(OWNER, DEMO)).as("로컬").isFalse();
-        declare(ConnectorManifest.TRANSPORT_REMOTE, List.of(), null);
+        declare(ConnectorTransport.REMOTE, List.of(), null);
         assertThat(copies.copied(OWNER, DEMO)).as("값 없는 원격").isFalse();
-        declare(ConnectorManifest.TRANSPORT_REMOTE, KEY, null);
+        declare(ConnectorTransport.REMOTE, KEY, null);
         assertThat(copies.copied(OWNER, DEMO)).as("중계하지 못하는 원격").isTrue();
     }
 
@@ -53,7 +54,7 @@ class ConnectionSecretCopiesTest {
     @Test
     @DisplayName("중계하는 원격 플러그인은 사본이 없지만 중계 목록을 받기 전에 저장한 연결은 사본이 남는다")
     void relayedCopiesOnlyUntilRelayToolsRecorded() {
-        declare(ConnectorManifest.TRANSPORT_REMOTE, KEY, SERVER);
+        declare(ConnectorTransport.REMOTE, KEY, SERVER);
         assertThat(copies.copied(OWNER, DEMO)).as("연결하기 전").isFalse();
 
         Instant now = Instant.parse("2026-12-24T00:00:00Z");
@@ -70,7 +71,7 @@ class ConnectionSecretCopiesTest {
     @Test
     @DisplayName("중계 목록은 받았지만 설치가 실패한 옛 연결은 반영을 확인할 때까지 사본이 있다고 답한다")
     void failedInstallAfterRelayToolsKeepsCopied() {
-        declare(ConnectorManifest.TRANSPORT_REMOTE, KEY, SERVER);
+        declare(ConnectorTransport.REMOTE, KEY, SERVER);
         Instant now = Instant.parse("2026-12-24T00:00:00Z");
         ConnectorConnection stored = ConnectorConnection.pending(OWNER.id(), DEMO, now);
         ReflectionTestUtils.setField(stored, "id", 11L);
@@ -101,7 +102,7 @@ class ConnectionSecretCopiesTest {
     }
 
 
-    private void declare(String transport, List<ConnectorField> fields, ConnectorRemote remote) {
+    private void declare(ConnectorTransport transport, List<ConnectorField> fields, ConnectorRemote remote) {
         when(catalog.find(DEMO)).thenReturn(Optional.of(new ConnectorManifest(
             DEMO, "검사용 메모", "", fields, "check", "demo", 2, List.of(), List.of(), ConnectorAppearance.NONE,
             false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, transport, remote)));

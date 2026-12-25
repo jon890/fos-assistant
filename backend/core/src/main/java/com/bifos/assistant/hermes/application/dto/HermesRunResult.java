@@ -104,7 +104,7 @@ public record HermesRunResult(
 
 
     public boolean succeeded() {
-        return "completed".equalsIgnoreCase(status);
+        return HermesRunStatus.COMPLETED.is(status);
     }
 
 

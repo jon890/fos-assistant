@@ -113,7 +113,7 @@ Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `he
 
 옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
-Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
+Control Plane 은 local profile(`backend/core/src/main/resources/application-local.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
 ### 검증 회차 준비하기
 
@@ -169,7 +169,7 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 | web, Control Plane 포트 | 47300, 47380 | 47300+n, 47380+n |
 | 데이터 자리 | `~/.local/share/fos-assistant/local-stack/` | `~/.local/share/fos-assistant/local-stack-slots/<이름>/` |
 
-- 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
+- 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane local profile 과 Hermes plugin 묶음은 슬롯을 모른다.
 - 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
 - Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯의 web 은 Google 칸에 자리표시자를 받아 뜨고, 화면은 아래 "로그인된 화면 열기" 로 연다. 사람이 Google 로 로그인해야 할 때만 기본 슬롯을 쓴다.
 - `up` 은 슬롯을 띄운 워크트리, 브랜치, 시각을 데이터 자리의 `run/owner.json` 에 적는다. 메인 체크아웃도 워크트리 하나로 본다. 컨테이너가 돌고 있고, 적힌 워크트리가 지금과 다르며 그 폴더가 남아 있으면 누가 쓰는지와 `--slot` 으로 전용 슬롯을 쓰는 법을 알리고 멈춘다. 그 작업이 끝난 것을 확인했을 때만 `up --take-over` 로 이어받는다. `reset-db` 와 `langfuse up|down` 도 DB 를 비우거나 켜짐 표식을 바꾸기 전에 같은 검사를 하고 `--take-over` 를 받는다. `down` 은 표시를 지운다. 같은 워크트리의 `up` 은 그대로 된다. 이 검사가 없는 옛 코드의 `up` 은 막지 못한다.
@@ -516,7 +516,7 @@ flowchart TD
 
 할 일 화면 추천 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
 
-real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
+local profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
 
 | 셸 값 | 뜻 | 값이 없을 때 |
 | --- | --- | --- |

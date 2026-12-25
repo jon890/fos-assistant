@@ -3,6 +3,7 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.attachment.application.dto.MediaObservationInput;
 import com.bifos.assistant.chat.attachment.application.dto.ObservationProvenance;
@@ -122,7 +123,7 @@ class MediaObservationRequestTest extends ObservationFixture {
             input().summary(),
             List.of(),
             List.of(),
-            new MediaObservationInput.Coverage("OVERVIEW", null, null),
+            new MediaObservationInput.Coverage(ObservationCoverageMode.OVERVIEW, null, null),
             input().evidence(),
             null);
         code(() -> record(0, id, differentCoverage, model()), ErrorCode.MEDIA_OBSERVATION_CONFLICT);
