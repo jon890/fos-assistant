@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
+import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -51,6 +52,7 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
     private static final String CONNECTION_NOTE = "부르지 않으면 사용자가 연결할 때까지 일이 멈춘다";
     private static final String REPORT_NOTE = "일을 시작하기 전에 내 스킬 목록에서";
     private static final String HANDOVER = SentTextHandover.ofFile("/workspace/attachments/보낸 글.txt").prefix();
+    private static final String SKILL_INPUT = new SkillCommand("pick-place", TASK).hermesInput();
 
     @Autowired
     AgentDelegationService delegations;
@@ -184,22 +186,37 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("예약 작업이 스킬로 맡긴 실행은 필요 없는 연결 카드를 닫으라는 안내를 받고, 안내가 붙어도 관련 기억을 받는다")
+    @DisplayName("예약 작업이 스킬로 맡긴 실행은 필요 없는 연결 카드를 닫으라는 안내를 받고, 스킬을 부르는 머리 글이 붙어도 관련 기억을 받는다")
     void scheduledSkillGetsConnectionNoteOutsideMemoryQuestion() {
         doReturn(new SkillList(List.of(new SkillListItem("pick-place", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             .when(skillService).commandList(argThat(agent -> agent != null && WORKER.equals(agent.code())));
         Long conversationId = originTurn().conversationId();
 
-        Long scheduled = skills.runScheduledOn(dad, conversationId, "예약 작업을 시작했어요", worker, "pick-place", "식당 고르기", TASK, null, false).executionId();
+        Long scheduled = skills.runScheduledOn(dad, conversationId, "예약 작업을 시작했어요", worker, "pick-place", TASK, SKILL_INPUT, null, false).executionId();
 
         assertThat(sentTask()).singleElement().satisfies(command -> {
             assertRelatedBeforeTask(command.input());
-            assertThat(command.input()).containsOnlyOnce(CONNECTION_NOTE);
+            assertThat(command.input()).containsOnlyOnce(SKILL_INPUT).containsOnlyOnce(CONNECTION_NOTE);
         });
         // 안내대로 보고하면 부모 없는 예약 실행도 자기가 띄운 연결 카드를 닫는다
         insertAction(scheduled, conversationId, null, "CONNECTION", null, null);
         SubtaskReport report = new SubtaskReport(null, null, "연결 없이 골랐어요", List.of(), null, null, null, null);
         assertThat(views.recordReport(dad.id(), scheduled, report, true).kind()).isEqualTo(ReportOutcome.Kind.CONNECTION_CLOSED);
+    }
+
+
+    @Test
+    @DisplayName("에이전트 이름과 스킬로 적은 예약 지시도 사용자의 지시만으로 관련 기억을 고른다")
+    void scheduledSkillCommandKeepsRelatedMemory() {
+        doReturn(new SkillList(List.of(new SkillListItem("pick-place", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            .when(skillService).commandList(argThat(agent -> agent != null && WORKER.equals(agent.code())));
+
+        skills.runScheduled(dad, originTurn().conversationId(), "예약 작업을 시작했어요", "/" + worker.name() + " · pick-place " + TASK, null, false);
+
+        assertThat(sentTask()).singleElement().satisfies(command -> {
+            assertRelatedBeforeTask(command.input());
+            assertThat(command.input()).containsOnlyOnce(SKILL_INPUT);
+        });
     }
 
 

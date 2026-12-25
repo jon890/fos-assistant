@@ -184,7 +184,7 @@ public class SkillDelegations {
         }
         Agent agent = named.getFirst();
         requireSkill(agent, command);
-        return runScheduledFor(user, conversationId, notice, agent, text, command.command().hermesInput(), tier, evaluation);
+        return runScheduledFor(user, conversationId, notice, agent, text, command.command().rest(), command.command().hermesInput(), tier, evaluation);
     }
 
 
@@ -201,12 +201,13 @@ public class SkillDelegations {
         if (!skillCommands.enabledNames(agent).contains(skill)) {
             throw new ApiException(ErrorCode.SKILL_COMMAND_UNKNOWN, "this agent has no enabled skill with that name");
         }
-        return runScheduledFor(user, conversationId, notice, agent, question, hermesInput, tier, evaluation);
+        return runScheduledFor(user, conversationId, notice, agent, question, question, hermesInput, tier, evaluation);
     }
 
 
+    /** @param instruction 스킬 이름과 서버가 붙인 글을 뺀 사용자의 지시. 관련 기억을 이 글로 고른다. 없으면 빈 글이다 */
     private SkillDelegationRun runScheduledFor(
-        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String hermesInput, ModelTier tier,
+        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String instruction, String hermesInput, ModelTier tier,
         boolean evaluation) {
         DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
@@ -221,7 +222,7 @@ public class SkillDelegations {
         }
         Handoff handoff = new Handoff();
         // 이 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다. 필요 없는 카드를 스스로 닫게 한다
-        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE);
+        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE).askedAs(instruction);
         runs.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);

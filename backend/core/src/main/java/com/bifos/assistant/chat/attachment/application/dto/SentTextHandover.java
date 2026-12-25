@@ -26,8 +26,13 @@ public record SentTextHandover(String prefix, String code, String message, Strin
      * 필요한 자리(관련 기억을 고르는 질문, 일 이름)에서 뗀다.
      */
     public static String withoutNotice(String task) {
-        int tail = task.startsWith(NOTICE_HEAD) ? task.indexOf(NOTICE_TAIL) : -1;
-        return tail < 0 ? task : task.substring(tail + NOTICE_TAIL.length());
+        return hasNotice(task) ? task.substring(task.indexOf(NOTICE_TAIL) + NOTICE_TAIL.length()) : task;
+    }
+
+
+    /** 지시 앞에 원문 안내가 이미 붙어 있는지 본다. */
+    public static boolean hasNotice(String task) {
+        return task.startsWith(NOTICE_HEAD) && task.contains(NOTICE_TAIL);
     }
 
 

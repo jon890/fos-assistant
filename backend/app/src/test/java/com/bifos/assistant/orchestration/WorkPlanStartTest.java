@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -22,8 +23,10 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -104,6 +107,9 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
     @Autowired
     WorkViews views;
+
+    @Autowired
+    WorkDelegations works;
 
 
     @BeforeEach
@@ -443,6 +449,33 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).hasSize(before);
         assertThat(pending.queue(dad, conversationId).items()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("원문을 넘긴 계획의 끝난 단계를 원문을 붙여 다시 맡기면 새 원문 안내만 한 번 받는다")
+    void redoWithOriginalKeepsSingleNotice() throws Exception {
+        AgentExecution origin = originTurn();
+        // 다른 단계가 아직 돌아야 일이 열려 있어 끝난 단계를 다시 맡길 수 있다
+        String running = held("[STILL-RUNNING]");
+        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, "[FIRST-ORIGINAL]", List.of()),
+                new PlanStep("b", "살펴보기", "살펴볼 단계", WORKER, running, List.of())),
+            List.of(), List.of(), null, "준비 계획", true));
+        assertThat(saved.accepted()).as("%s", saved).isTrue();
+        Long id = saved.workId();
+        assertThat(start(origin, id, row(id, 0).plannedAt(), Map.of()).getStatus()).isEqualTo(200);
+        eventually(() -> row(id, 0).status() == SubtaskStatus.SUCCEEDED, "계획의 단계가 끝난다");
+        String notice = SentTextHandover.ofFile("/workspace/attachments/다시 보낸 글.txt").prefix();
+
+        WorkCreated redone = works.create(dad, origin, UUID.randomUUID().toString(), List.of(
+            new WorkStep("a", "다시 준비", WORKER, "[REDO-ORIGINAL]", List.of(), List.of(), row(id, 0).id())), null, null, Map.of(WORKER, notice));
+
+        assertThat(redone.accepted()).as("%s", redone).isTrue();
+        eventually(() -> submitted("[REDO-ORIGINAL]"), "다시 맡긴 단계가 제출된다");
+        assertThat(stub().received().stream().filter(run -> run.input().contains("[REDO-ORIGINAL]")))
+            .singleElement().satisfies(run -> assertThat(run.input())
+                .containsOnlyOnce(notice + "[REDO-ORIGINAL]").containsOnlyOnce("사용자가 보낸 글의 원문 파일"));
     }
 
 
