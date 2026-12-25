@@ -22,7 +22,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 | auditing과 시각 | [rule-1](../docs/code-rules/rule-1.md) |
 | 트랜잭션과 백그라운드 작업 | [rule-5](../docs/code-rules/rule-5.md), [rule-14](../docs/code-rules/rule-14.md), [rule-21](../docs/code-rules/rule-21.md), [rule-68](../docs/code-rules/rule-68.md) |
 | Jackson과 HTTP 및 테스트 설정 | [rule-14](../docs/code-rules/rule-14.md), [rule-54](../docs/code-rules/rule-54.md) |
-| 코드 모양과 경고 | [rule-32](../docs/code-rules/rule-32.md), [rule-35](../docs/code-rules/rule-35.md), [rule-42](../docs/code-rules/rule-42.md) |
+| 코드 모양과 경고, 파일 길이 | [rule-32](../docs/code-rules/rule-32.md), [rule-35](../docs/code-rules/rule-35.md), [rule-42](../docs/code-rules/rule-42.md) |
 | 마이그레이션과 MySQL 쿼리 | [rule-50](../docs/code-rules/rule-50.md) |
 | 테스트 이름과 공유 컨텍스트 | [rule-16](../docs/code-rules/rule-16.md) |
 | 한국어 주석과 문서 | [rule-52](../docs/code-rules/rule-52.md) |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 문서 길이 알림. 넘어도 실패하지 않고 `알림:` 만 낸다.
 // 모듈 문서의 한도는 ADR-20261009 / docs-per-module 이, 기능 문서의 한도는 ADR-20261009 / feature-docs 와 ADR-20261201 / feature-areas 가 정한다.
-// 코드 파일의 줄 수 상한은 두지 않는다. 함수 길이는 rule-42 의 도구가 본다.
+// 코드 파일의 줄 수는 check-file-length.ts 가 본다.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

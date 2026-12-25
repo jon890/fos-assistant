@@ -453,10 +453,8 @@ Checkstyle 의 기존 위반 목록은 두지 않는다([rule-45](../../docs/cod
 
 ### 파일 길이
 
-파일 줄 수 상한은 두지 않는다.
-상한에 맞추려고 파일을 떼면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다.
-파일은 줄 수가 아니라 책임과 모듈 경계로 나눈다.
-Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 도 쓰지 않는다.
-메서드와 함수 길이 경고는 [rule-42](../../docs/code-rules/rule-42.md)가 그대로 유지한다.
+새 소스 파일의 줄 수 상한과 이미 큰 파일의 기준은 [rule-42](../../docs/code-rules/rule-42.md)가 갖는다.
+상한에 맞추려고 파일을 자르면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다. 책임과 모듈 경계로 나눈다.
+Java 밖의 소스도 한 기준으로 보려고 Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 는 쓰지 않는다.
 
 <!-- 문서 양식: code-architecture -->

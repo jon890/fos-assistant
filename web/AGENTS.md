@@ -17,7 +17,7 @@
 | 테마와 Markdown | [rule-55](../docs/code-rules/rule-55.md), [rule-56](../docs/code-rules/rule-56.md) |
 | 화면 문구와 제품 용어 | [`web/docs/code-architecture.md`](docs/code-architecture.md#화면-문구와-제품-용어) |
 | import | [rule-59](../docs/code-rules/rule-59.md) |
-| 포맷과 함수 길이 및 기존 위반 | [rule-42](../docs/code-rules/rule-42.md), [rule-43](../docs/code-rules/rule-43.md), [rule-45](../docs/code-rules/rule-45.md) |
+| 포맷과 함수·파일 길이 및 기존 위반 | [rule-42](../docs/code-rules/rule-42.md), [rule-43](../docs/code-rules/rule-43.md), [rule-45](../docs/code-rules/rule-45.md) |
 | 브라우저 테스트와 prefetch | [rule-47](../docs/code-rules/rule-47.md), [rule-59](../docs/code-rules/rule-59.md), [rule-61](../docs/code-rules/rule-61.md) |
 | 화면 상태와 입력 수명 | [rule-61](../docs/code-rules/rule-61.md) |
 
