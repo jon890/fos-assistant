@@ -81,6 +81,7 @@ flowchart TD
   choose{사람: 같은 구매, 다른 구매}:::human
   resend[가계부: 답을 담아 같은 거래를 다시 보낸다]:::future
   own{LLM: 딸린 기록 맞추기가 이미 물은 취소인가}:::llm
+  made{LLM: 카드 내역으로 넣은 지출인가}:::llm
   askcancel{사람: 카드 하나에 모인 취소에 답한다}:::human
   fix[가계부: 지출을 지우거나 돌려받은 금액을 적는다]:::future
   close[가계부: 끝난 취소를 끝냄으로 알린다]:::future
@@ -111,7 +112,9 @@ flowchart TD
   sort -- "취소, 원래 거래를 못 찾음. 넣지 못한 구매도 없음. 답에 알린다" --> close
   sort -- "취소, 원래 거래를 못 찾음. 넣지 못한 구매가 있음. 다음에 다시 본다" --> keep
   sort -- "제외: 원화 미정, 읽기 불확실" --> keep
-  own -- "{묻지 않음}" --> askcancel
+  own -- "{묻지 않음}" --> made
+  made -- 그렇다 --> fix
+  made -- 아니다. 모를 때도 같다 --> askcancel
   own -- "{이미 답함}" --> close
   own -- "{답을 기다리는 중}" --> keep
   askcancel -- 맞추기 --> fix --> close
