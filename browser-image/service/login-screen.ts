@@ -350,20 +350,41 @@ export const loginScreen = (command, parts) => {
     }
     // 켜고 끄는 칸 모두의 지금 켜짐이다. 요약의 개수 상한에 빠지거나 숨은 칸도 센다
     if (order.op === "toggles") {
-      const toggles = all
-        .filter((el) =>
+      const boxes = all.filter((el) =>
+        el instanceof HTMLInputElement
+          ? ["checkbox", "radio"].includes(el.type)
+          : ["checkbox", "radio", "switch"].includes(dom.attr(el, "role")),
+      );
+      const radio = (el) =>
+        el instanceof HTMLInputElement
+          ? el.type === "radio"
+          : dom.attr(el, "role") === "radio";
+      const app = order.app && all.find((el) => identity(el) === order.app);
+      const holds = (a, b) => a === b || dom.contains(a, b);
+      // 고른 앱을 나타내는 칸인가. 앱 요소와 서로 품거나 이름표로 이어졌거나, 앱 하나의 묶음에 든 하나뿐인 라디오다
+      const ofApp = (el) => {
+        if (!app) return false;
+        const tied = [el, ...(el.labels || [])];
+        if (tied.some((each) => holds(each, app) || holds(app, each)))
+          return true;
+        if (!radio(el)) return false;
+        let wrap = dom.parent(el);
+        while (wrap && boxes.filter((box) => holds(wrap, box)).length === 1) {
+          if (holds(wrap, app)) return true;
+          wrap = dom.parent(wrap);
+        }
+        return false;
+      };
+      const toggles = boxes.map((el) => ({
+        identity: identity(el),
+        label: labelOf(el),
+        radio: radio(el),
+        app: ofApp(el),
+        checked:
           el instanceof HTMLInputElement
-            ? ["checkbox", "radio"].includes(el.type)
-            : ["checkbox", "radio", "switch"].includes(dom.attr(el, "role")),
-        )
-        .map((el) => ({
-          identity: identity(el),
-          label: labelOf(el),
-          checked:
-            el instanceof HTMLInputElement
-              ? el.checked
-              : dom.attr(el, "aria-checked") === "true",
-        }));
+            ? el.checked
+            : dom.attr(el, "aria-checked") === "true",
+      }));
       return { top: window === window.top, ok: true, toggles };
     }
     if (order.op === "keep" || order.op === "markKeep")
