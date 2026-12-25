@@ -2259,6 +2259,30 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "판단={0}")
+    @ValueSource(strings = {"none", "unsure"})
+    @DisplayName("이름에 분과 초가 흐르는 구매 단추는 누르지 않고, 다시 읽어 되풀이하면 세 번째에 승인 카드로 안내한다")
+    void guidesToCardWhenLabelTicks(String verdict) throws Exception {
+        AtomicInteger left = new AtomicInteger(59);
+        Runnable tick = () -> cdp.pageRead = page("https://shop.example.com/product",
+            "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"09:" + left.getAndDecrement() + " 안에 구매\",\"effect\":\"buy:test\"}");
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            tick.run();
+            return "{\"reason\": \"\", \"verdict\": \"" + verdict + "\"}";
+        });
+        tick.run();
+
+        for (int turn = 1; turn <= 3; turn++) {
+            readBeforeAction();
+            assertThat(text(call("browser_page_act", buy()))).as(turn + "번째")
+                .contains(turn == 3 ? "purchase_approval_required" : "none".equals(verdict) ? "page_changed" : "purchase_recheck_unsure");
+        }
+
+        assertThat(asked).hasSize(3);
+        assertThat(service.acts).isEmpty();
+    }
+
+
     @Test
     @DisplayName("주소의 조회 글로 나뉜 다른 상품의 구매 단추는 앞 상품에서 막혔어도 새로 판단한다")
     void judgesAnotherProductInQueryAnew() throws Exception {

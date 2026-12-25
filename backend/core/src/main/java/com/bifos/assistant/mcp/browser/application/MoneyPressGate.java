@@ -10,7 +10,6 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.application.dto.MoneyPress.Kind;
-import com.bifos.assistant.mcp.browser.application.dto.MoneyActionInput;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressAsk;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressChecked;
@@ -125,19 +124,24 @@ public class MoneyPressGate {
         McpCaller caller = ask.caller();
         ScreenRead before = ask.screen();
         String ref = ask.pressed().getFirst().ref();
-        String button = button(before, ref);
+        String button = button(before, ref, LABEL_CLOCK);
+        // 이름의 분과 초가 흐르는 단추는 부를 때마다 button 이 달라져 시각을 모두 뺀 값으로도 센다
+        String anyClock = button(before, ref, CLOCK);
         // 이미 막은 단추는 이 실행에서 다시 판단하지 않고 같은 안내를 준다
         if (retries.purchaseChecks(caller, "card:" + button) > 0) {
             return blocked(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
         }
-        if (retries.purchaseChecks(caller, "changed:" + button) >= CHANGED_LIMIT) {
+        if (retries.purchaseChecks(caller, "changed:" + button) >= CHANGED_LIMIT
+            || retries.purchaseChecks(caller, "ticking:" + anyClock) >= CHANGED_LIMIT) {
             return blocked(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
         MoneyActionVerdict verdict = judge.judge(caller, input);
         if (verdict.result() != MoneyActionVerdict.Result.NONE) {
             boolean charge = verdict.result() == MoneyActionVerdict.Result.MAY_CHARGE;
-            boolean stop = charge || retries.countPurchaseCheck(caller, "unsure:" + button) >= UNSURE_LIMIT;
+            // 회차가 다른 단추와 나눌 수 없어 시각을 뺀 값의 상한은 하나 더 크다
+            boolean manyUnsure = !charge && retries.countPurchaseCheck(caller, "unsure-any:" + anyClock) > UNSURE_LIMIT;
+            boolean stop = charge || retries.countPurchaseCheck(caller, "unsure:" + button) >= UNSURE_LIMIT || manyUnsure;
             if (stop) {
                 retries.countPurchaseCheck(caller, "card:" + button);
             }
@@ -158,7 +162,8 @@ public class MoneyPressGate {
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());
-        boolean stop = retries.countPurchaseCheck(caller, "changed:" + button) >= CHANGED_LIMIT;
+        boolean ticking = ticking(before.read(), after.read(), ref, ran) && retries.countPurchaseCheck(caller, "ticking:" + anyClock) >= CHANGED_LIMIT;
+        boolean stop = retries.countPurchaseCheck(caller, "changed:" + button) >= CHANGED_LIMIT || ticking;
         return blocked(ask, "money_recheck:purchase_button:page_changed", stop ? changedCard(caller) : changed(after.dialogs()));
     }
 
@@ -185,6 +190,19 @@ public class MoneyPressGate {
     }
 
 
+    /** 누를 단추의 이름에서 시각만 지난 시간만큼 흘렀는가. 다른 회차로 바뀐 이름은 아니다. */
+    private static boolean ticking(PageRead was, PageRead now, String ref, BiPredicate<Long, Long> ran) {
+        String from = label(was, ref);
+        String to = label(now, ref);
+        return !from.equals(to) && sameButClock(CLOCK, from, to, ran);
+    }
+
+
+    private static String label(PageRead read, String ref) {
+        return read.element(ref).map(element -> String.valueOf(element.get("label"))).orElse("");
+    }
+
+
     /** 두 글이 같은가. 같은 자리의 시각은 그사이 흐른 만큼 달라졌어도 같다고 본다. 회차 시각처럼 다르게 바뀐 시각은 다른 글이다. */
     private static boolean sameButClock(Pattern clock, String was, String now, BiPredicate<Long, Long> ran) {
         if (!clock.matcher(was).replaceAll(":").equals(clock.matcher(now).replaceAll(":"))) {
@@ -205,13 +223,13 @@ public class MoneyPressGate {
 
 
     /**
-     * 실행 안에서 같은 단추를 가리키는 값이다. 탭, 조각({@code #})을 뺀 주소, 단추의 종류와 초까지 있는 시각을 뺀 이름으로 만들고 원문은 남기지 않는다. 상품을 조회 글로 나누는
+     * 실행 안에서 같은 단추를 가리키는 값이다. 탭, 조각({@code #})을 뺀 주소, 단추의 종류와 {@code clock} 을 뺀 이름으로 만들고 원문은 남기지 않는다. 상품을 조회 글로 나누는
      * 가게가 있어 물음표 뒤도 넣는다.
      */
-    private static String button(ScreenRead screen, String ref) {
+    private static String button(ScreenRead screen, String ref, Pattern clock) {
         Map<String, Object> element = screen.read().element(ref).orElseGet(Map::of);
         return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("#", 2)[0] + "\n" + element.get("kind") + "\n"
-            + LABEL_CLOCK.matcher(String.valueOf(element.get("label"))).replaceAll(""));
+            + clock.matcher(label(screen.read(), ref)).replaceAll(""));
     }
 
 
