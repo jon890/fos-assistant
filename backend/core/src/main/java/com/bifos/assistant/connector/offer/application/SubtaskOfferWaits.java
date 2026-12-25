@@ -128,6 +128,8 @@ public class SubtaskOfferWaits {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
+        boolean picked = false;
+        Instant purchaseChosenAt = null;
         List<String> inputs = new ArrayList<>();
         List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
@@ -140,21 +142,29 @@ public class SubtaskOfferWaits {
                         var choice = choices.read(offer);
                         if (after(choice.resumeAt(), since)) {
                             inputs.add(choices.resume(offer, choice));
+                            picked |= choice.pickedByPerson();
+                        }
+                        // 구매를 누른 뒤 로그인 등으로 한 번 더 이어 가면 카드가 넘길 글은 없어도 그 구매는 이미 정한 것이다
+                        Instant chosenAt = ChoiceCards.purchaseChosenAt(offer, choice).orElse(null);
+                        if (chosenAt != null && (purchaseChosenAt == null || chosenAt.isBefore(purchaseChosenAt))) {
+                            purchaseChosenAt = chosenAt;
                         }
                     } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
+                        picked = true;
                     }
                 }
                 case RETRIED -> {
                     if (after(at(offer, "retried_at"), since)) {
                         inputs.add(retriedInput(offer, subtaskId));
+                        picked = true;
                     }
                 }
                 case NONE -> {
                 }
             }
         }
-        return new OfferWaitState(human, timedOut, inputs);
+        return new OfferWaitState(human, timedOut, inputs, picked, purchaseChosenAt);
     }
 
 

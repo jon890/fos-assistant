@@ -521,6 +521,7 @@ FOS_CTX_IMPORTS = {
     "terminal_backends.terminal_scope": ("get_terminal_scope",),
     "tools.builtin.files.guards": ("_resolved_or_raw",),
     "tools.builtin.files.tool": ("_collect_v4a_header_paths",),
+    "tools.registry": ("registry",),
     "tools.web_tools_extract": ("_validate_extract_urls",),
     "tools.website_policy": ("check_website_access",),
     "utils.url_safety": ("async_is_safe_url",),
@@ -641,6 +642,15 @@ CONNECTOR_CREDENTIAL_POINTS = {
     # MCP 도구 인자를 그대로 서버에 보낸다.
     "mcp_args": ("tools/mcp/handlers.py", "_call_tool_answering_input(server.session, server_name, tool_name, args,"),
     "mcp_args_sent": ("tools/mcp/handlers.py", "session.call_tool(tool_name, arguments=args,"),
+}
+# fos-ctx 의 `argument_names.py` 가 플러그인 도구의 인자 이름을 읽는 길이다. `test_argument_names_contract.py` 가 Hermes 소스에서 본다.
+# 바뀌면 안내가 붙지 않고 결과만 간다.
+ARGUMENT_NAME_POINTS = {
+    "registry": ("tools/arg_validation.py", "from tools.registry import ToolEntry, registry, tool_error"),
+    "entry": ("tools/registry.py", "def get_entry(self, name: str, *, scope: Optional[str] = None) -> Optional[ToolEntry]:"),
+    "parameters": ("tools/arg_validation.py", 'entry.schema.get("parameters")'),
+    "open_root": ("tools/arg_validation.py", '_OPEN_ROOT_KEYWORDS = ("anyOf", "oneOf", "allOf", "$ref", "patternProperties")'),
+    "hook_args": ("tools/calls.py", 'invoke_hook("transform_tool_result", tool_name=function_name, args=function_args,'),
 }
 # `handle_function_call` 안에서 hook 이 도구 실행보다 먼저 돈다.
 CONNECTOR_CREDENTIAL_ORDER = ("tools/calls.py", "handle_function_call", "_pre_dispatch_guards", "_execute_tool")

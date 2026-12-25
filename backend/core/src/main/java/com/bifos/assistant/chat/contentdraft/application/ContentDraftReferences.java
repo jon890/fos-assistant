@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.contentdraft.application;
 
+import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
 import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
@@ -49,7 +50,7 @@ public class ContentDraftReferences {
         var fingerprints = new HashMap<Long, String>();
         for (int position = 0; position < blocks.size(); position++) {
             var block = blocks.get(position);
-            if (!"image".equals(block.path("type").asString())) {
+            if (!ContentDraftBlockType.IMAGE.matches(block.path("type").asString())) {
                 continue;
             }
             Long id = ContentDraftInputReader.id(block.get("assetId"));
