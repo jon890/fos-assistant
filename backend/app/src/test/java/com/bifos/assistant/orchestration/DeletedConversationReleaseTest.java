@@ -192,7 +192,7 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
     @ParameterizedTest(name = "만료된 뒤 지우기={0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("로그인 카드가 열린 채로 지우거나 시간이 지나 닫힌 뒤 지운 대화의 카드는 다시 열 수 없고, 하위 작업과 실행이 되살아나지 않는다")
+    @DisplayName("로그인 카드가 열린 채로 지우거나 시간이 지나 닫힌 뒤 지운 대화는 접근 검사가 다시 열기 요청을 먼저 거절해, 카드와 하위 작업과 실행이 그대로다")
     void neverReopensLoginCardOfDeletedConversation(boolean expiredBefore) throws Exception {
         AgentExecution origin = archivedTurn();
         String mark = held("로그인하던일");
