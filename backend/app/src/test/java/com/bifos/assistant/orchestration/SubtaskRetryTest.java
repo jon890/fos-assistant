@@ -178,7 +178,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
             && !command.input().contains("맡길 일을 정한다")).toList();
         assertThat(attempts).hasSize(2);
-        assertThat(attempts.get(0).input()).as("보고 안내").contains("먼저 ask_user 로 묻는다", "summary 맨 앞에 묻지 못한 질문");
+        assertThat(attempts.get(0).input()).as("보고 안내").contains("먼저 ask_user 로 묻는다", "summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문");
         assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input())
