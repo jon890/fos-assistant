@@ -8,7 +8,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | 문서 | 언제 보는지 |
 | --- | --- |
 | [`docs/prd.md`](docs/prd.md) | 제품의 목적과 범위, 범위 밖, 아직 만들지 않은 것 |
-| [`docs/code-architecture.md`](docs/code-architecture.md) | 모듈의 경계, 사용자와 profile, 에이전트, 대화의 층, 비밀값을 두는 곳 |
+| [`docs/code-architecture.md`](docs/code-architecture.md) | 폴더마다 넣는 것과 새 파일의 자리, 모듈의 경계, 사용자와 profile, 에이전트, 대화의 층, 비밀값을 두는 곳 |
 | [`docs/features/`](docs/features/README.md) | 영역별 기능 목록과 진행 상태, 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
 | [`docs/flows/INDEX.md`](docs/flows/INDEX.md) | 여러 기능을 거치는 사용자 여정을 그림 한 장으로 볼 때. 단계마다 기능 문서로 링크한다 |
 | [`contracts/README.md`](contracts/README.md) | Control Plane API 의 계약. API 의 경로와 요청, 응답을 바꿀 때 코드보다 먼저 고친다 |
@@ -28,7 +28,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 
 **한 낱말이 한 가지만 가리키게 한다.**
 
-쓰는 말과 쓰지 않는 말의 표는 [`docs/glossary.md`](docs/glossary.md) 가 갖는다.
+쓰는 말과 쓰지 않는 말의 목록은 [`docs/glossary.md`](docs/glossary.md) 가 갖는다.
 
 ## 지켜야 할 것
 
