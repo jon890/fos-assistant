@@ -5,6 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.Attachment;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
@@ -12,7 +17,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -26,15 +30,19 @@ class McpConnectorListToolTest {
 
 
     @Test
-    @DisplayName("목록을 JSON 글 하나로 감싼다")
+    @DisplayName("목록을 JSON 글 하나로 주고 없는 까닭과 남은 분은 칸째 뺀다")
     void wrapsListAsTextResult() {
         McpCaller caller = caller();
-        when(listing.list(USER, caller.originExecution().agentId())).thenReturn(List.of(Map.of("id", "calendar")));
+        when(listing.list(USER, caller.originExecution().agentId())).thenReturn(List.of(
+            new ConnectorListItem("calendar", "캘린더", true, Attachment.READY, null, null, "/connections/calendar"),
+            new ConnectorListItem("mail", "메일", false, Attachment.STOPPED, "까닭", 3, "/connections/mail")));
 
-        Map<String, Object> result = tool.list(caller);
+        McpToolResult result = tool.list(caller);
 
-        assertThat(result).containsEntry("isError", false);
-        assertThat(text(result)).isEqualTo("[{\"id\":\"calendar\"}]");
+        assertThat(result.error()).isFalse();
+        assertThat(result.text()).isEqualTo("""
+            [{"id":"calendar","title":"캘린더","connected":true,"thisAgent":"ready","link":"/connections/calendar"},\
+            {"id":"mail","title":"메일","connected":false,"thisAgent":"stopped","reason":"까닭","readyInMinutes":3,"link":"/connections/mail"}]""");
     }
 
 
@@ -43,30 +51,23 @@ class McpConnectorListToolTest {
     void failureTellsToGuideConnectionsScreen() {
         when(listing.list(any(), any())).thenThrow(new IllegalStateException("catalog"));
 
-        Map<String, Object> result = tool.list(caller());
+        McpToolResult result = tool.list(caller());
 
-        assertThat(result).containsEntry("isError", true);
-        assertThat(text(result)).contains("/connections", "연결했다고 말하지 않는다", "remaining_attempts");
-        assertThat(text(tool.list(caller()))).contains("retry_exhausted");
+        assertThat(result.error()).isTrue();
+        assertThat(result.text()).contains("/connections", "연결했다고 말하지 않는다", "remaining_attempts");
+        assertThat(tool.list(caller()).text()).contains("retry_exhausted");
     }
 
 
     @Test
     @DisplayName("정의는 인자를 받지 않고 목록에 없는 사이트도 공식 주소로 연결을 시도하라고 안내한다")
     void definitionTakesNoArgumentsAndSaysNotToClaimConnection() {
-        Map<String, Object> definition = tool.declaration().definition();
+        McpToolDefinition definition = TestToolCatalogs.registryOf(tool).find("connector_list").orElseThrow();
 
-        assertThat(definition).containsEntry("name", "connector_list");
-        assertThat((String)definition.get("description")).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소",
+        assertThat(definition.description()).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소",
             "사이트 연결을 부탁하면 그 서비스가 목록에 없어도 이어 간다", "연결 기록을 찾도록 안내한다",
             "stopped 면 기다려도 붙지 않으므로", "reason");
-        assertThat(((Map<?, ?>)definition.get("inputSchema")).get("additionalProperties")).isEqualTo(false);
-    }
-
-
-    @SuppressWarnings("unchecked")
-    private static String text(Map<String, Object> result) {
-        return (String)((List<Map<String, Object>>)result.get("content")).getFirst().get("text");
+        assertThat(definition.inputSchema().properties()).isEmpty();
     }
 
 

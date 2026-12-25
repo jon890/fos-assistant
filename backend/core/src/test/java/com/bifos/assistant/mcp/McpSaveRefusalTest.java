@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
@@ -21,7 +20,6 @@ import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
-import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
@@ -77,9 +75,9 @@ class McpSaveRefusalTest {
         controller = new McpController(tools, delegatedAsks, mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
+            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             remember, new McpKnowledgeCalls(knowledge), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));

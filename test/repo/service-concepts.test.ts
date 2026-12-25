@@ -67,6 +67,10 @@ function mcpToolNames(): Set<string> {
       /static final String [A-Z_]+ = "([a-z]+_[a-z_]+)";/g,
     ))
       names.add(match[1]);
+    for (const match of source.matchAll(
+      /@McpTool\(\s*name = "([a-z]+_[a-z_]+)"/g,
+    ))
+      names.add(match[1]);
   }
   return names;
 }

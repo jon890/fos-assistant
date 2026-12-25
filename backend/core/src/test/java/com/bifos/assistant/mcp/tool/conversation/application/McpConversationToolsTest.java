@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
 import com.bifos.assistant.chat.search.application.PastConversationReader;
 import com.bifos.assistant.chat.search.application.PastConversationSearch;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
@@ -16,16 +18,12 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class McpConversationToolsTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
-    private final JsonMapper json = JsonMapper.builder().build();
     private final PastConversationSearch search = mock(PastConversationSearch.class);
     private final UserTaskRuns userTasks = mock(UserTaskRuns.class);
     private final McpConversationTools tools = new McpConversationTools(search, mock(PastConversationReader.class), userTasks);
@@ -36,19 +34,19 @@ class McpConversationToolsTest {
     void reportsDatabaseFailureAsRetryable() {
         when(search.search(any(), any(), any())).thenThrow(new QueryTimeoutException("표본낱말"));
 
-        Map<String, Object> first = tools.search(caller(null), query());
-        Map<String, Object> second = tools.search(caller(null), query());
+        McpToolResult first = tools.search(caller(null), query());
+        McpToolResult second = tools.search(caller(null), query());
 
-        assertThat(first).containsEntry("isError", true);
-        assertThat(first.toString()).contains("\"remaining_attempts\":1").doesNotContain("표본낱말", "items");
-        assertThat(second.toString()).contains("retry_exhausted");
+        assertThat(first.error()).isTrue();
+        assertThat(first.text()).contains("\"remaining_attempts\":1").doesNotContain("표본낱말", "items");
+        assertThat(second.text()).contains("retry_exhausted");
     }
 
 
     @Test
     @DisplayName("부모 없이 맡긴 번호만 가진 실행도 거절한다")
     void refusesRunWithDelegationKey() {
-        assertThat(tools.search(caller("work-1"), query()).toString()).contains("NOT_ALLOWED");
+        assertThat(tools.search(caller("work-1"), query()).text()).contains("NOT_ALLOWED");
     }
 
 
@@ -57,11 +55,11 @@ class McpConversationToolsTest {
     void allowsOnlyUserTurnsAndUserTasks() {
         when(search.search(any(), any(), any())).thenReturn(new PastSearchResult(List.of(), null, 0, 0, null));
 
-        assertThat(tools.search(caller(null), query())).containsEntry("isError", false);
-        assertThat(tools.search(caller(null, null), query()).toString()).as("결과를 전하는 turn 이나 새 실행 종류").contains("NOT_ALLOWED");
+        assertThat(tools.search(caller(null), query()).error()).isFalse();
+        assertThat(tools.search(caller(null, null), query()).text()).as("결과를 전하는 turn 이나 새 실행 종류").contains("NOT_ALLOWED");
         when(userTasks.startedByUserTask(31L)).thenReturn(true);
-        assertThat(tools.search(caller(null, null), query())).containsEntry("isError", false);
-        assertThat(tools.search(caller("work-1", null), query()).toString()).as("예약 작업이 맡긴 실행").contains("NOT_ALLOWED");
+        assertThat(tools.search(caller(null, null), query()).error()).isFalse();
+        assertThat(tools.search(caller("work-1", null), query()).text()).as("예약 작업이 맡긴 실행").contains("NOT_ALLOWED");
     }
 
 
@@ -75,8 +73,8 @@ class McpConversationToolsTest {
     }
 
 
-    private ObjectNode query() {
-        return json.createObjectNode().put("query", "표본낱말");
+    private static ConversationSearchArguments query() {
+        return new ConversationSearchArguments("표본낱말", null, null, null);
     }
 
 
