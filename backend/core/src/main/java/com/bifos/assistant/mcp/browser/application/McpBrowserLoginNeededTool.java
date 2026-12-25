@@ -145,7 +145,7 @@ public class McpBrowserLoginNeededTool {
                     }
                 }
                 return briefing ? unattended(caller, root, page.id()) : notifyListed(caller, page.id(), message);
-            }).orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
+            }).orElseGet(() -> browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return access.humanHeld(caller, "로그인 카드를 띄우지 않았다");
@@ -208,7 +208,7 @@ public class McpBrowserLoginNeededTool {
         Optional<String> tab = tabs.current(caller.browserKey()).map(page -> page.id());
         tab.ifPresent(id -> working.ifPresentOrElse(work -> workPages.visit(caller.browserKey(), id, work), () -> workPages.forget(caller.browserKey(), id)));
         if (tab.isEmpty()) {
-            return failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
+            return browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
         }
         // 막 연 화면이 자리를 잡은 뒤 판단하거나 멈춘 탭으로 적는다
         pages.settle(caller.browserKey(), tab.get());
@@ -411,7 +411,7 @@ public class McpBrowserLoginNeededTool {
         }
         BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
         if (!found.running()) {
-            return failure("browser_stopped", "「내 브라우저」 가 꺼져 있어 볼 화면이 없다. 카드를 띄우지 않았다.");
+            return browserStopped("브라우저가 꺼져 있어 볼 화면이 없다. 카드를 띄우지 않았다.");
         }
         if (found.tabs().stream().noneMatch(tab -> tab.id().equals(tabId))) {
             return McpToolService.jsonFailure(Map.of("status", "page_changed", "message", "화면이 바뀌어 로그인 카드를 띄우지 않았다."),
@@ -549,6 +549,16 @@ public class McpBrowserLoginNeededTool {
             body.put("site", site);
         }
         return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /**
+     * 쉬는 동안 브라우저가 꺼져 앞서 연 화면이 없다. 켜는 일을 사용자에게 넘기지 않고, 화면을 여는 도구가 브라우저를 켜므로 비서가 처음부터 다시 들어가게 한다.
+     */
+    static Map<String, Object> browserStopped(String message) {
+        return McpToolService.jsonFailure(Map.of("status", "browser_stopped", "message", message),
+            ToolFailureText.alternative("browser_stopped", "사용자에게 브라우저를 켜 달라고 하지 않는다. browser_page_open 으로 그 사이트를 다시 열면 브라우저가 켜진다. "
+                + "앞에서 본 화면과 로그인 카드, 코드는 사라졌으니 쓰지 않는다. 작업 지식의 순서대로 로그인 화면까지 다시 들어간 뒤 이 도구를 다시 부른다."));
     }
 
 
