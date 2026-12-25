@@ -148,6 +148,7 @@ public class LoginApprovals {
         String message = entry.message;
         logins.pressing(entry);
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         if (!driver.reopen(entry.browserKey, entry.tab)) {
             return LoginCards.state(entry, null);
@@ -189,6 +190,7 @@ public class LoginApprovals {
         entry.startedOver();
         entry.progress = fresh;
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
         if (refilled.isPresent()) {
             log.info("card approval restarted site={} step={}", entry.site, entry.step);
@@ -214,6 +216,7 @@ public class LoginApprovals {
      */
     private LoginCardState restartProvider(LoginEntry entry) {
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());

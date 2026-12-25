@@ -850,8 +850,9 @@ public class LoginCards {
             finish.accept(entry);
             return state(entry, null);
         }
-        // 카드가 넣을 칸을 찾지 못한 화면(보안 키패드)은 저장할 값이 처음부터 없다. 사용자가 저장을 끈 사이트는 값을 받아도 저장하지 않는다. 다시 넣어 달라고 하지 않는다
-        if (login || entry.screenWithoutFields || !savedLogins.savesFor(entry.userId, entry.workingSite())) {
+        // 카드가 넣을 칸을 찾지 못한 화면(보안 키패드)은 저장할 값이 처음부터 없다. 2차 비밀번호만 보았으면 다시 물을 때 그 비밀번호를 넣기 쉽다. 사용자가 저장을 끈
+        // 사이트는 값을 받아도 저장하지 않는다. 모두 다시 넣어 달라고 하지 않는다
+        if (login || entry.screenWithoutFields || entry.onlySecondPassword || !savedLogins.savesFor(entry.userId, entry.workingSite())) {
             return unsaved(entry);
         }
         entry.reenter = true;

@@ -33,6 +33,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
@@ -1772,6 +1773,102 @@ class BrowserLoginsTest {
 
         assertThat(readUntilDone(key).notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/card-pass");
+    }
+
+
+    /** 카드로 아이디만 낸 뒤 다음 화면을 {@code answer} 로 판단한 카드에서 원격 화면을 연다. 그 사이트에는 전에 저장한 값이 있다. */
+    private UUID screenAfterUsername(String answer) {
+        savedValues.add(USER + "/" + SECRET);
+        UUID key = UUID.randomUUID();
+        LoginValues username = values("username", USER);
+        when(watcher.watch(eq(browser(OWNER)), eq(tab), any())).thenReturn(() -> {
+        });
+        when(saved.available()).thenReturn(true);
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(username), any()))
+            .thenReturn(submittedJudged(LoginStep.UNKNOWN, form("https://nid.naver.com/next", 2), submitted(LoginStep.USERNAME)));
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, form("https://nid.naver.com/next", 2), submitted(LoginStep.USERNAME)));
+        judge.answer.set(answer);
+        when(elements.digest(eq(browser(OWNER)), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/next", "확인", 5,
+            List.of(), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of())));
+        CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, username, ORIGIN));
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        return key;
+    }
+
+
+    private static final String PASSWORD_ONLY = "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}";
+
+
+    @ParameterizedTest
+    @CsvSource({"pin-field, 1", "pin-field, 2", ", 1", ", 2"})
+    @DisplayName("카드로 아이디만 낸 뒤 2차 비밀번호 화면에서 PIN 을 한 번이든 틀려서 두 번이든 내고 끝나면, 저장하지도 다시 묻지도 않고 전에 저장한 값을 그대로 둔다")
+    void secondPasswordAfterUsernameIsNeverSaved(String field, int times) {
+        UUID key = screenAfterUsername(SECOND_PASSWORD.formatted("human"));
+
+        for (int i = 0; i < times; i++) {
+            typedOnScreen(key, "482913", field);
+        }
+
+        LoginCardState card = readUntilDone(key);
+        assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        assertThat(card.notice()).isNull();
+        assertSaved("2차 비밀번호를 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("보안 키패드라 읽지 못한 로그인 비밀번호 칸을 지난 뒤 받은 2차 비밀번호는 판단이 그 화면을 보지 못했어도 저장하지 않는다")
+    void secondPasswordAfterUnreadFieldIsNeverSaved() {
+        UUID key = screenAfterUsername(PASSWORD_ONLY);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        JsonNode unread = JsonMapper.builder().build().valueToTree(Map.of("type", "unread", "host", tab.loginHost(), "field", "keypad-field"));
+
+        LoginSubmitWatch.submitted(unread, tab.loginHost(), values -> entry.capture(values, now, "naver.com", "nid.naver.com"));
+        typedOnScreen(key, "482913", "pin-field");
+
+        assertThat(readUntilDone(key).notice()).isNull();
+        assertSaved("2차 비밀번호를 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("보안 키패드를 끄고 같은 칸에 직접 친 로그인 비밀번호는 카드로 낸 아이디와 함께 저장한다")
+    void sameFieldAfterKeypadIsSaved() {
+        UUID key = screenAfterUsername(PASSWORD_ONLY);
+        savedValues.clear();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+
+        entry.capture(LoginValues.unread("login-field"), now, "naver.com", "nid.naver.com");
+        typedOnScreen(key, SECRET, "login-field");
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertSaved("직접 친 비밀번호를 저장하지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("판단이 2차 비밀번호 화면이라고 답하기 전에 그 화면에서 먼저 받은 PIN 도 저장 후보에서 뺀다")
+    void secondPasswordTypedBeforeJudgmentIsDropped() {
+        UUID key = screenAfterUsername(PASSWORD_ONLY);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        Instant asked = now;
+        now = now.plusSeconds(1);
+        typedOnScreen(key, "482913", "pin-field");
+        assertThat(entry.captured.get()).as("판단 전에는 로그인 비밀번호로 본다").isNotNull();
+
+        LoginJudgment second = mock(LoginJudgment.class);
+        LoginJudgment.Flow flow = mock(LoginJudgment.Flow.class);
+        when(second.flow()).thenReturn(flow);
+        when(flow.secondPassword()).thenReturn(true);
+        entry.judgedPassword(second, asked);
+
+        assertThat(entry.captured.get()).isNull();
+        assertThat(readUntilDone(key).notice()).isNull();
+        assertSaved("먼저 받은 2차 비밀번호를 저장했다");
     }
 
 

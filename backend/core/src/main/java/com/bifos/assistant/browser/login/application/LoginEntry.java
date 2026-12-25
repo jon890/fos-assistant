@@ -32,7 +32,6 @@ import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -180,6 +179,18 @@ final class LoginEntry {
     boolean approvalSeen;
     /** 카드로 낸 값 뒤에 로그인 비밀번호가 아닌 비밀번호를 묻는 화면을 보았다. 사이트가 낸 값을 받아들인 것이다. */
     boolean secondPasswordSeen;
+    /**
+     * 마지막으로 비밀번호를 묻는다고 판단한 화면이 2차 비밀번호 화면이다. 앞서 비밀번호를 냈는지와 상관없다. 참인 동안 아이디 없이 처음 받은 값은 저장 후보가 아니다.
+     */
+    private boolean secondPasswordShown;
+    /** 원격 화면에서 값을 읽지 못한 비밀번호 칸(보안 키패드의 읽기 전용 칸)을 지났다. */
+    private boolean passwordUnread;
+    /** 그 읽지 못한 칸의 해시다. 모르면 null 이다. */
+    private String unreadField;
+    /** 원격 화면에서 받은 비밀번호가 앞서 받은 비밀번호도 아이디도 없이 온 것이다. 로그인 비밀번호인지는 뒤의 판단으로만 안다. */
+    private boolean capturedAlone;
+    /** 로그인 비밀번호를 받지 못한 채 2차 비밀번호만 보았다. 끝나도 저장할 값을 다시 묻지 않는다. */
+    volatile boolean onlySecondPassword;
     /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
     Instant retriedAt;
     /** 카드에 보인 승인 화면 문서의 {@code timeOrigin} 이다. */
@@ -1043,6 +1054,48 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 원격 화면의 비밀번호가 2차 비밀번호인지 가리는 기억을 지운다. 사람이 카드로 값을 다시 냈거나 처음부터 다시 할 때만 부른다. {@link #forgetApproval} 은 화면을
+     * 쥔 동안의 카드 읽기에서도 불려, 거기서 지우면 읽지 못한 칸과 2차 비밀번호 화면을 잊는다.
+     */
+    synchronized void forgetSecondPassword() {
+        secondPasswordShown = false;
+        passwordUnread = false;
+        unreadField = null;
+        capturedAlone = false;
+        onlySecondPassword = false;
+    }
+
+
+    /**
+     * 판단이 답한 화면의 비밀번호가 2차 비밀번호인지 기억한다. 로그인 비밀번호 칸이 있다는 답이 오면 푼다. 판단하는 동안 그 화면에서 아이디 없이 먼저 받은 값도
+     * 2차 비밀번호이므로 지운다.
+     *
+     * @param asked 그 화면의 판단을 시작한 때
+     */
+    synchronized void judgedPassword(LoginJudgment judgment, Instant asked) {
+        if (judgment.flow() != null && judgment.flow().secondPassword()) {
+            secondPasswordShown = true;
+            ReceivedLogin got = captured.get();
+            if (capturedAlone && got != null && got.at().isAfter(asked)) {
+                dropAlone(got);
+            }
+        } else if (judgment.login() && judgment.password() != null) {
+            secondPasswordShown = false;
+        }
+    }
+
+
+    /** 아이디 없이 받은 값이 2차 비밀번호로 드러났다. 저장 후보에서 뺀다. */
+    private void dropAlone(ReceivedLogin got) {
+        if (captured.compareAndSet(got, null)) {
+            got.wipe();
+        }
+        capturedAlone = false;
+        onlySecondPassword = true;
+    }
+
+
     /** 판단 전 카드로 받은 아이디와 비밀번호를 그 카드가 보이던 사이트와 함께 쥔다. 다른 사이트에서 받아 쥔 값과는 섞지 않는다. */
     void hold(LoginValues values, String site, Instant now) {
         heldFor(site);
@@ -1207,7 +1260,8 @@ final class LoginEntry {
     /**
      * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
      * 기록에서 그 사이트를 뺀다. 아이디 없는 제출은 앞서 받은 비밀번호({@link #passwordBefore})가 있으면 그것과 같은 비밀번호 칸일 때만 비밀번호를 바꾸고 앞 아이디를
-     * 이어받는다. 로그인 뒤의 2차 비밀번호나 PIN 처럼 다른 칸이거나 어느 칸인지 모르면 앞 값과 유지 기록을 그대로 둔다.
+     * 이어받는다. 로그인 뒤의 2차 비밀번호나 PIN 처럼 다른 칸이거나 어느 칸인지 모르면 앞 값과 유지 기록을 그대로 둔다. 앞서 받은 비밀번호가 없을 때는
+     * {@link #loginPasswordAlone} 이 정한다. 값 없이 온 것은 읽지 못한 비밀번호 칸이 있었다는 알림이라 그 칸만 기억한다.
      *
      * @param site 감지를 건 화면의 줄(등록 도메인)
      * @param host 감지를 건 화면의 호스트
@@ -1216,11 +1270,19 @@ final class LoginEntry {
         try {
             Optional<byte[]> password = values.get("password");
             Optional<byte[]> typedName = values.get("username");
+            if (ended || finished || !site.equals(workingSite()) || !host.equals(working().loginHost())) {
+                return;
+            }
+            if (password.isEmpty()) {
+                passwordUnread = true;
+                unreadField = values.passwordField().orElse(null);
+                return;
+            }
             ReceivedLogin before = captured.get();
-            boolean otherField = typedName.isEmpty() && passwordBefore(site, before).filter(earlier -> !earlier.samePasswordField(site, host, values.passwordField()))
-                .isPresent();
-            if (password.isPresent() && !otherField && !ended && !finished
-                && site.equals(workingSite()) && host.equals(working().loginHost())) {
+            Optional<ReceivedLogin> earlier = passwordBefore(site, before);
+            if (typedName.isPresent() || loginPasswordAlone(before, earlier, site, host, values.passwordField())) {
+                capturedAlone = typedName.isEmpty() && (earlier.isEmpty() || capturedAlone);
+                onlySecondPassword = false;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
                     // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
@@ -1241,6 +1303,27 @@ final class LoginEntry {
         } finally {
             values.wipe();
         }
+    }
+
+
+    /**
+     * 아이디 없이 온 비밀번호가 로그인 비밀번호인가. 앞서 받은 비밀번호가 있으면 같은 칸일 때만 그렇다. 없으면 판단이 2차 비밀번호 화면이라고 답했거나, 읽지 못한
+     * 비밀번호 칸을 지난 뒤 다른 칸에서 왔을 때 아니다. 앞서 받은 것도 아이디 없이 왔는데 2차 비밀번호 화면의 같은 칸에서 또 왔으면 앞의 것도 2차 비밀번호라 지운다.
+     */
+    private boolean loginPasswordAlone(ReceivedLogin before, Optional<ReceivedLogin> earlier, String site, String host, Optional<String> field) {
+        boolean same = earlier.filter(login -> login.samePasswordField(site, host, field)).isPresent();
+        if (capturedAlone && secondPasswordShown) {
+            if (before != null && (same || field.isEmpty() || before.passwordField() == null)) {
+                dropAlone(before);
+            }
+            return false;
+        }
+        if (earlier.isPresent()) {
+            return same;
+        }
+        boolean login = !secondPasswordShown && (!passwordUnread || field.isPresent() && field.get().equals(unreadField));
+        onlySecondPassword |= !login;
+        return login;
     }
 
 
@@ -1344,6 +1427,7 @@ final class LoginEntry {
         requestedAt = -1;
         requestedLabel = null;
         forgetApproval();
+        forgetSecondPassword();
         // 서버가 복귀를 알아챈 것이지 사람이 원격 화면에서 돌아온 것이 아니다. 쥔 표시를 그대로 둔다(login-keep 스펙 REQ4)
         boolean held = screenHeld;
         pressed();

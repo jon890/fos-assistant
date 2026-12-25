@@ -109,15 +109,23 @@ public class LoginSubmitWatch {
 
     /**
      * 서비스가 보낸 제출 값을 바이트로 읽어 넘긴다. 로그인 호스트에서 제출한 값만 넘긴다. 외부 로그인으로 옮겨 간 다른 호스트의 값은 이 사이트의 값이
-     * 아니다(설계 DECISION20). 그 밖의 사건은 버린다. 값은 로그에 남기지 않는다.
+     * 아니다(설계 DECISION20). 읽기 전용이라 값을 읽지 못한 비밀번호 칸이 있었다는 사건({@code unread})은 값 없이 그 칸의 해시만 넘긴다. 그 밖의 사건은
+     * 버린다. 값은 로그에 남기지 않는다.
      */
     static void submitted(JsonNode event, String loginHost, Consumer<LoginValues> onSubmit) {
-        if (!"submitted".equals(event.path("type").asString("")) || !loginHost.equals(event.path("host").asString(""))
-            || !event.path("values").isObject()) {
+        if (!loginHost.equals(event.path("host").asString(""))) {
+            return;
+        }
+        String type = event.path("type").asString("");
+        String field = event.path("field").asString("");
+        if ("unread".equals(type)) {
+            onSubmit.accept(LoginValues.unread(field.isEmpty() ? null : field));
+            return;
+        }
+        if (!"submitted".equals(type) || !event.path("values").isObject()) {
             return;
         }
         Boolean keep = event.path("keep").isBoolean() ? event.path("keep").asBoolean() : null;
-        String field = event.path("field").asString("");
         byte[] payload = JSON.writeValueAsBytes(event.path("values"));
         try {
             onSubmit.accept(LoginValues.read(payload).withKeep(keep).fromPasswordField(field.isEmpty() ? null : field));

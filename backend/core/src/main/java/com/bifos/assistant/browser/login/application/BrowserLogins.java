@@ -640,6 +640,7 @@ public class BrowserLogins {
                 entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
             }
             entry.forgetApproval();
+            entry.forgetSecondPassword();
         }
         return unfilled(entry, applied(entry, judged));
     }

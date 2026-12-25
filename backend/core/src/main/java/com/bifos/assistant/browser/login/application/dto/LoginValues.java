@@ -94,6 +94,12 @@ public final class LoginValues {
     }
 
 
+    /** 값을 읽지 못한 비밀번호 칸의 제출이다. 값은 없고 칸의 해시만 있다. 해시를 모르면 null 이다. */
+    public static LoginValues unread(String passwordField) {
+        return new LoginValues(Map.of(), null, null, passwordField);
+    }
+
+
     /** 제출할 때 서버가 켜 둔 유지 선택이 켜져 있었는지다. 그런 선택이 없었으면 빈 값이다. */
     public Optional<Boolean> keep() {
         return Optional.ofNullable(keep);
