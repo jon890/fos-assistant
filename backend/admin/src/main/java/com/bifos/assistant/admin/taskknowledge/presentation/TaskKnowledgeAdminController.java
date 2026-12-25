@@ -2,6 +2,7 @@ package com.bifos.assistant.admin.taskknowledge.presentation;
 
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.FileView;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.CreateRequest;
+import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.DeleteRequest;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.SiteView;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.KeepRequest;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.SaveRequest;
@@ -77,6 +78,14 @@ public class TaskKnowledgeAdminController {
     public void keep(@PathVariable String site, @RequestParam String path, @Valid @RequestBody KeepRequest request) {
         current.requireAdmin();
         cleanup.keepPublic(site, path, request.expectedRevision());
+    }
+
+
+    @PostMapping("/{site}/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable String site, @Valid @RequestBody DeleteRequest request) {
+        Long editor = current.requireAdmin().id();
+        edits.delete(editor, site, request.expectedRevisions());
     }
 
 

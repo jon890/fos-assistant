@@ -7,11 +7,10 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -90,7 +89,7 @@ public class HttpHermesSkillClient implements HermesSkillClient {
                 .uri(baseUrl + "/api/skills/toggle")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("profile", profile, "name", name, "enabled", enabled))
+                .body(new ToggleBody(profile, name, enabled))
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {
@@ -122,25 +121,15 @@ public class HttpHermesSkillClient implements HermesSkillClient {
         String sandboxOwner,
         boolean requireSandbox) {
         requireValidProfileName(profile);
-        Map<String, Object> config = new LinkedHashMap<>();
-        config.put("skills", Map.of("external_dirs", List.copyOf(externalDirs)));
-        if (apiServerToolsets != null) {
-            config.put("platform_toolsets", Map.of("api_server", List.copyOf(apiServerToolsets)));
-        }
         // 도구 목록을 함께 쓸 때만 plugin 이 실행 공간 설정을 다시 쓴다. 스킬 경로만 바꾸는 게시는 막지 않는다.
         if (apiServerToolsets != null) {
             attachmentDirectory.ensure(sandboxOwner);
         }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("profile", profile);
-        body.put("config", config);
-        body.put("sandbox_owner", sandboxOwner);
-        // scripts/ 가 든 스킬을 게시할 때만 싣는다. 이 칸을 받는 옛 plugin 도 셸 도구의 실행 공간 정책만 보고 스킬 게시의
+        // scripts/ 가 든 스킬을 게시할 때만 require_sandbox 를 싣는다. 이 칸을 받는 옛 plugin 도 셸 도구의 실행 공간 정책만 보고 스킬 게시의
         // skill_root 는 판정하지 않는다. 그래서 plugin 을 먼저 배포하지 않으면 스크립트 스킬이 skill_root 판정 없이 통과한다.
         // plugin 을 먼저 배포한 뒤 이 Control Plane 을 배포한다.
-        if (requireSandbox) {
-            body.put("require_sandbox", true);
-        }
+        ProfileConfigBody body = ProfileConfigBody.skills(
+            profile, externalDirs, apiServerToolsets, sandboxOwner, requireSandbox);
         try {
             restClient
                 .put()
@@ -159,6 +148,11 @@ public class HttpHermesSkillClient implements HermesSkillClient {
             }
             throw HermesCallFailure.ofDistinguishingRejection(ex, "could not publish the skill directory");
         }
+    }
+
+
+    /** {@code PUT /api/skills/toggle} 의 본문이다. */
+    private record ToggleBody(@NonNull String profile, @NonNull String name, boolean enabled) {
     }
 
 

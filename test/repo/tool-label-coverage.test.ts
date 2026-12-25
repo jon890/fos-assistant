@@ -9,7 +9,7 @@
  * 플러그인 도구는 서비스 이름으로 보이므로 대상이 아니다.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { tools as browserTools } from "../../browser-image/service/agent-tools.ts";
@@ -129,7 +129,7 @@ function definedNames(body: string, source: string): string[] {
 }
 
 /** `McpToolCatalog` 필드 가운데 도구 정의를 내지 않는 것이다. 이 밖의 필드 호출은 정의를 읽지 못하면 실패한다. */
-const CATALOG_NON_TOOL_FIELDS = new Set(["delegationProperties"]);
+const CATALOG_NON_TOOL_FIELDS = new Set(["delegationProperties", "registry"]);
 
 function controlPlaneTools(): string[] {
   const catalog = read(join(MCP_DIR, "McpToolCatalog.java"));
@@ -185,7 +185,29 @@ function controlPlaneTools(): string[] {
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }
-  return names;
+  return [...names, ...registeredTools()];
+}
+
+/** 등록부가 모으는 도구의 이름이다. `@McpTool(name = 이름` 을 읽고 상수는 같은 파일에서 푼다. */
+function registeredTools(): string[] {
+  const root = join(JAVA_SOURCE, "com/bifos/assistant/mcp/tool");
+  return readdirSync(join(ROOT, root), { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".java"))
+    .flatMap((file) => {
+      const source = read(join(root, file));
+      return [
+        ...source.matchAll(
+          /@McpTool\(\s*name = (?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
+        ),
+      ].map(([, literal, constant]) => {
+        if (literal) return literal;
+        const value = new RegExp(
+          `static final String ${constant} = "([^"]+)"`,
+        ).exec(source);
+        assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
+        return value[1]!;
+      });
+    });
 }
 
 function fosCtxTools(): string[] {
@@ -270,6 +292,7 @@ test("도구를 등록하는 곳을 읽어 낸 목록이 비지 않는다", () =
     "memory_read",
     "content_draft_write",
     "connector_list",
+    "conversation_search",
     "memory_remember",
     "memory_search",
   ]) {

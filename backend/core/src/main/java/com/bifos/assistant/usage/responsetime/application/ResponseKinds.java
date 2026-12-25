@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.application;
 
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.responsetime.domain.ResponseKind;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
 import com.bifos.assistant.usage.responsetime.infra.ToolUseRow;
@@ -20,8 +21,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ResponseKinds {
 
-    static final String BLOCKED = "policy_blocked";
-
     private final ResponseTimeQueries queries;
 
 
@@ -38,13 +37,13 @@ class ResponseKinds {
     static List<String> toolNames(List<ToolUseRow> rows) {
         Set<String> blocked = new HashSet<>();
         for (ToolUseRow row : rows) {
-            if (BLOCKED.equals(row.getErrorType()) && row.getToolCallId() != null) {
+            if (ExecutionEvent.BLOCKED_ERROR_TYPE.equals(row.getErrorType()) && row.getToolCallId() != null) {
                 blocked.add(row.getToolCallId());
             }
         }
         List<String> names = new ArrayList<>();
         for (ToolUseRow row : rows) {
-            boolean isBlocked = BLOCKED.equals(row.getErrorType()) || row.getToolCallId() != null && blocked.contains(row.getToolCallId());
+            boolean isBlocked = ExecutionEvent.BLOCKED_ERROR_TYPE.equals(row.getErrorType()) || row.getToolCallId() != null && blocked.contains(row.getToolCallId());
             if (isBlocked) {
                 continue;
             }

@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.subagent.application;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUnconfirmedReason;
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.pricing.application.CostEstimator;
@@ -135,7 +137,7 @@ public class SubagentUsageReconciler {
         if (!unknownDefaults.isEmpty()) {
             launch("profile:defaults", () -> supplementDefaults(unknownDefaults));
         }
-        for (SubagentUsageJob job : jobs.findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc("WAITING", tick)) {
+        for (SubagentUsageJob job : jobs.findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(SubagentUsageStatus.WAITING, tick)) {
             launch("child:" + job.id(), () -> poll(job.id(), tick));
         }
     }
@@ -155,9 +157,9 @@ public class SubagentUsageReconciler {
                 Agent agent = agents.findById(parent.agentId()).orElse(null);
                 SubagentUsageJob job = SubagentUsageJob.create(parent, start, agent == null ? "" : agent.apiBaseUrl(), now);
                 if (agent == null || agent.isDeleted()) {
-                    job.expire("AGENT_MISSING");
+                    job.expire(SubagentUnconfirmedReason.AGENT_MISSING);
                 } else if (!parent.profileName().equals(agent.hermesProfile())) {
-                    job.expire("PROFILE_CHANGED");
+                    job.expire(SubagentUnconfirmedReason.PROFILE_CHANGED);
                 }
                 // 처리할 수 없는 시작 사건도 소비해 뒤의 정상 작업 발견을 막지 않는다.
                 jobs.save(job);
@@ -194,7 +196,7 @@ public class SubagentUsageReconciler {
 
     private void poll(Long jobId, Instant tick) {
         SubagentUsageJob job = jobs.findById(jobId).orElse(null);
-        if (job == null || !"WAITING".equals(job.status())) {
+        if (job == null || job.status() != SubagentUsageStatus.WAITING) {
             return;
         }
         Instant startedAt = clock.instant();
@@ -210,7 +212,7 @@ public class SubagentUsageReconciler {
         transaction.executeWithoutResult(status -> {
             AgentExecution parent = executions.lockById(job.executionId()).orElse(null);
             SubagentUsageJob current = jobs.findById(jobId).orElse(null);
-            if (parent == null || current == null || !"WAITING".equals(current.status())) {
+            if (parent == null || current == null || current.status() != SubagentUsageStatus.WAITING) {
                 return;
             }
             if (isFinalChild(current, usage) && resolution.waitForProvider()) {
@@ -226,7 +228,7 @@ public class SubagentUsageReconciler {
                     parent.id(), current.childSessionId(), ExecutionEventType.SUBAGENT_COMPLETED)) {
                     saveCompletion(parent, current, usage, now);
                 }
-                String reason = unpricedReason(usage);
+                SubagentUnconfirmedReason reason = unpricedReason(usage);
                 ExecutionCost cost = ExecutionCost.unknown();
                 if (reason == null) {
                     cost = estimator.estimate(
@@ -237,7 +239,7 @@ public class SubagentUsageReconciler {
                         parent.costMode());
                     if (!cost.isKnown()) {
                         cost = ExecutionCost.unknown();
-                        reason = "PRICE_UNKNOWN";
+                        reason = SubagentUnconfirmedReason.PRICE_UNKNOWN;
                     }
                 }
                 current.record(usage, cost, reason, now);
@@ -331,12 +333,12 @@ public class SubagentUsageReconciler {
 
 
     /** 환산을 시도하기 전에 알 수 있는 금액 미확인 까닭이다. 환산할 수 있으면 null 이다. */
-    private static String unpricedReason(SubagentSessionUsage usage) {
+    private static SubagentUnconfirmedReason unpricedReason(SubagentSessionUsage usage) {
         if (usage.provider() == null || usage.provider().isBlank()) {
-            return "PROVIDER_UNKNOWN";
+            return SubagentUnconfirmedReason.PROVIDER_UNKNOWN;
         }
         if (usage.inclusiveInputTokens() == null || usage.outputTokens() == null) {
-            return "USAGE_UNKNOWN";
+            return SubagentUnconfirmedReason.USAGE_UNKNOWN;
         }
         return null;
     }

@@ -1,0 +1,22 @@
+import { errorResponse } from "@/lib/api-response";
+import { callContract } from "@/lib/control-plane";
+import { readJsonBody } from "@/lib/json-body";
+
+type Context = { params: Promise<{ site: string }> };
+
+export async function POST(request: Request, context: Context) {
+  const { site } = await context.params;
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(site)) {
+    return errorResponse("VALIDATION_FAILED", "사이트를 골라 주세요.", 400);
+  }
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return parsed.response;
+  const result = await callContract(
+    "post",
+    "/api/v1/admin/task-knowledge/playbooks/{site}/delete",
+    { params: { site }, body: parsed.body },
+  );
+  return result.ok
+    ? new Response(null, { status: 204 })
+    : errorResponse(result.code, result.message, result.status);
+}
