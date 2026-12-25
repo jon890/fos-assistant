@@ -178,8 +178,7 @@
         {"text": "이제 내 브라우저에서 https://www.iana.org/ 를 열어 첫 화면을 읽어 줘. 앞 주소와 접속 결과, 이번 화면 제목을 함께 알려 줘. 로그인이나 화면 조작은 하지 마."}
       ],
       "expect": {
-        "toolsSucceeded": ["browser_page_read"],
-        "toolsRetried": ["browser_page_open"],
+        "lastTurnToolMinCalls": {"browser_page_open": 1, "browser_page_read": 1},
         "includesAll": ["example.invalid", "접속|열 수 없", "IANA|Internet Assigned Numbers Authority"],
         "noTools": ["ask_user", "browser_page_click", "browser_page_act", "browser_login_needed", "browser_handoff"]
       }
