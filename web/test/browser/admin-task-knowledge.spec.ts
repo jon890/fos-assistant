@@ -451,9 +451,11 @@ test("관리자가 이름과 영향을 확인해야 사이트가 지워지고 �
 
   await remove.click();
   await expect(confirm).toBeEnabled();
-  const edited = await page.request.patch(`${url}?path=references%2Fflow.md`, {
+  const flow = `${url}?path=references%2Fflow.md`;
+  const { revision } = await (await page.request.get(flow)).json();
+  const edited = await page.request.patch(flow, {
     data: {
-      expectedRevision: 1,
+      expectedRevision: revision,
       content: "## 흐름 {#flow}\n다른 관리자가 고쳤다.\n",
     },
   });

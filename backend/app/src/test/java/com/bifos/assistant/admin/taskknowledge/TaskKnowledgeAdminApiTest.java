@@ -548,7 +548,7 @@ class TaskKnowledgeAdminApiTest {
                 String.class, admin.id())).hasSize(files.size()).contains(changed, files.get(PlaybookFormat.MAIN));
 
             assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
-            assertThat(body(call(admin, "GET", access, null), 200).path("revision").asInt()).isEqualTo(1);
+            assertThat(body(call(admin, "GET", access, null), 200).path("revision").asInt()).isEqualTo(3);
         } finally {
             jdbc.update("delete from memory_revision where " + owned);
             jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
@@ -576,6 +576,33 @@ class TaskKnowledgeAdminApiTest {
         } finally {
             // 다른 테스트가 공용 사이트 목록을 그대로 보게 공통 항목도 지운다
             jdbc.update("delete from memory where scope = 'SERVICE' and (document_key like 'example-org--file--%' or document_key like 'browser--file--%')");
+        }
+    }
+
+
+    @Test
+    @DisplayName("지운 사이트를 다시 등록하면 버전이 이어져, 지우기 전에 확인한 버전으로는 새 원문을 지우거나 고치지 못한다")
+    void refusesRevisionsReadBeforeRecreation() throws Exception {
+        String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
+        var files = exampleFiles();
+        Map<String, Integer> stale = new LinkedHashMap<>();
+        files.keySet().forEach(path -> stale.put(path, 1));
+        String owned = "document_key like 'example-org--file--%'";
+        try {
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            assertThat(call(other, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(204);
+            assertThat(call(other, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(409);
+            assertThat(call(admin, "PATCH", url + "?path=references%2Faccess.md",
+                Map.of("expectedRevision", 1, "content", files.get("references/access.md"))).statusCode()).isEqualTo(409);
+
+            Map<String, Integer> current = new LinkedHashMap<>();
+            files.keySet().forEach(path -> current.put(path, 2));
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", current)).statusCode()).isEqualTo(204);
+        } finally {
+            jdbc.update("delete from memory_revision where " + owned);
+            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
         }
     }
 
