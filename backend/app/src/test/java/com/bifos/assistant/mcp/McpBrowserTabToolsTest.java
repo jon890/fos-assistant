@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.LoginScreens;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -9,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -22,6 +25,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -237,6 +243,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    LoginScreens loginScreens;
 
     @Autowired
     SessionOwnerResolver owners;
@@ -1076,6 +1085,11 @@ class McpBrowserTabToolsTest {
         assertThat(card.status()).isNull();
         String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
         assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 사람이 그 탭에서 로그인을 마쳤다. 마침 단추가 화면을 새로 판단해 끝으로 본다
+        doReturn(Optional.of(new LoginScreenDigest("https://www.linkedin.com/feed", "홈", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), eq("TAB1"));
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
 
         // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
