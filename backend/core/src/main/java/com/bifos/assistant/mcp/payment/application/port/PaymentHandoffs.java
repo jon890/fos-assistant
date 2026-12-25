@@ -77,6 +77,7 @@ public interface PaymentHandoffs {
     /**
      * 화면에 보이는 주문서 요약이다. 보이지 않는 값은 null 이다.
      *
+     * @param options 옵션이 없는 상품이면 빈 목록이다
      * @param differentOrder 비서가 사용자가 닫았거나 내역에서 확인한 결제와 다른 상품의 주문이라고 밝혔는가. 서버는 상품 이름을 비교하지 않고 이 판단을 따른다
      */
     record Order(String siteName, String product, List<String> options, Integer quantity, Long amountKrw, boolean differentOrder) {
@@ -87,7 +88,7 @@ public interface PaymentHandoffs {
 
 
         public Order {
-            options = options == null ? List.of() : List.copyOf(options);
+            options = options == null ? null : List.copyOf(options);
         }
     }
 

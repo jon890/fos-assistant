@@ -287,7 +287,9 @@ export const tools: readonly AgentTool[] = [
             siteName: { type: "string", maxLength: 200 },
             product: { type: "string", maxLength: 200 },
             options: {
-              type: "array",
+              type: ["array", "null"],
+              description:
+                "옵션이 없는 상품이라고 확인했을 때만 빈 배열, 보이지 않으면 빼거나 null",
               maxItems: 10,
               items: { type: "string", maxLength: 200 },
             },

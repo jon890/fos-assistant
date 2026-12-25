@@ -61,6 +61,7 @@ public class McpPaymentTools {
         + "앱에서 승인하는 간편인증은 browser_simple_auth_request), unknown_screen(진행할 수 없는 화면), no_progress(여러 번 해도 진척 없음), "
         + "user_asked(사용자가 넘기라고 하거나 직접 하겠다고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 비서가 제출한 결제 뒤의 본인 확인 화면이면 VERIFY 다.";
+    private static final String OPTIONS_HIDDEN = "옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
@@ -211,7 +212,7 @@ public class McpPaymentTools {
             "status", text));
         if (choice) {
             fields.put("orderKey", text);
-            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX));
+            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX, "description", OPTIONS_HIDDEN));
             fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
         }
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));

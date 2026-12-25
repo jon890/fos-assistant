@@ -82,6 +82,18 @@ class McpBrowserTabDefinitionsTest {
     }
 
 
+    @Test
+    @DisplayName("화면 조작의 주문서 옵션은 null 을 받고, 보이지 않은 옵션과 옵션 없음을 나눠 적게 한다")
+    void sheetOptionsAcceptNull() throws Exception {
+        var options = resource().findValues("order").stream().map(order -> order.path("properties").path("options")).filter(JsonNode::isObject).toList();
+
+        assertThat(options).singleElement().satisfies(option -> {
+            assertThat(option.path("type").toString()).isEqualTo("[\"array\",\"null\"]");
+            assertThat(option.path("description").stringValue()).contains("보이지 않으면", "null", "빈 배열");
+        });
+    }
+
+
     private static JsonNode resource() throws Exception {
         try (var input = new ClassPathResource("mcp/browser-tools.json").getInputStream()) {
             return JSON.readTree(input);

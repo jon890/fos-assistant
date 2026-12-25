@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -13,6 +14,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Map;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 class McpPaymentCallsTest {
@@ -34,6 +37,41 @@ class McpPaymentCallsTest {
         calls.report(null, json.valueToTree(1), request);
         calls.report(null, json.valueToTree(2), request.put("paymentsReadable", false));
         verifyNoInteractions(tools);
+    }
+
+
+    @Test
+    @DisplayName("옵션 칸을 뺀 줄과 null 인 줄은 보이지 않은 옵션으로 같게 받고, 빈 배열은 옵션 없음으로 구분한다")
+    void hiddenOptionsAreNull() {
+        var tools = mock(McpPaymentTools.class);
+        var calls = new McpPaymentCalls(tools);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true);
+        var orders = request.putArray("orders");
+        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차");
+        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").putNull("options");
+        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").putArray("options");
+        when(tools.report(isNull(), isNull(), eq(true), anyList())).thenReturn(Map.of("isError", false));
+
+        assertThat(calls.report(null, json.valueToTree(1), request)).doesNotContainKey("error");
+
+        ArgumentCaptor<List<PaymentHandoffs.Line>> lines = ArgumentCaptor.captor();
+        verify(tools).report(isNull(), isNull(), eq(true), lines.capture());
+        assertThat(lines.getValue()).extracting(PaymentHandoffs.Line::options).containsExactly(null, null, List.of());
+    }
+
+
+    @Test
+    @DisplayName("주문서 요약에서 빠졌거나 null 인 옵션은 보이지 않은 것으로 두고, 빈 배열은 옵션 없음으로 구분한다")
+    void hiddenSheetOptionsAreNull() {
+        var json = JsonMapper.builder().build();
+        var missing = json.createObjectNode().put("product", "구름 보리차");
+        var empty = json.createObjectNode().put("product", "구름 보리차");
+        empty.putArray("options");
+
+        assertThat(McpPaymentCalls.orderOf(missing).orElseThrow().orElseThrow().options()).isNull();
+        assertThat(McpPaymentCalls.orderOf(missing.deepCopy().putNull("options")).orElseThrow().orElseThrow().options()).isNull();
+        assertThat(McpPaymentCalls.orderOf(empty).orElseThrow().orElseThrow().options()).isEmpty();
     }
 
 
