@@ -143,6 +143,12 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
+    @Override
+    public Optional<Instant> unconfirmedAt(CurrentUser user, String site) {
+        return auths.unconfirmedAt(user.id(), site);
+    }
+
+
     private static String dedupeKey(CurrentUser user, Long originExecutionId, String tabId) {
         return Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_SIMPLE_AUTH + ":" + user.id() + ":" + originExecutionId + ":" + tabId);
     }

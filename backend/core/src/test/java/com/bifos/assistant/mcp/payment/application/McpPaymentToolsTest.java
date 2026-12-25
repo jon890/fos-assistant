@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.payment.application;
 
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -17,9 +18,11 @@ import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +47,8 @@ class McpPaymentToolsTest {
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
-    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions);
+    private final SimpleAuthRequests simpleAuths = mock(SimpleAuthRequests.class);
+    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions, simpleAuths, new ServiceTimeProperties("Asia/Seoul"));
 
 
     @Test
@@ -162,6 +166,55 @@ class McpPaymentToolsTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(result.toString()).contains("handed_off", "human_check", "다 했어요");
+    }
+
+
+    /** 앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면이다. */
+    private void unconfirmedOnTab(McpCaller caller) {
+        when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("example.com"));
+        when(simpleAuths.unconfirmedAt(OWNER, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:02:03.456Z")));
+    }
+
+
+    @Test
+    @DisplayName("앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면은 막지 않고 넘기되, 보낸 때와 휴대폰을 먼저 확인하라는 말을 결과 글에 함께 준다")
+    void screenHandoffTellsUnconfirmedAuth() {
+        McpCaller caller = caller(false, null);
+        unconfirmedOnTab(caller);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        assertThat(tools.screen(caller, "user_asked", "current", "인증 요청을 눌러 주세요", null).toString())
+            .contains("handed_off", "2026-12-25T10:02:03+09:00", "휴대폰에 인증 요청이 왔는지 먼저 확인");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트의 화면이거나 앞 인증 요청이 정리된 사이트면 결과 글에 휴대폰 확인을 붙이지 않는다")
+    void screenHandoffStaysQuietForOthers() {
+        McpCaller caller = caller(false, null);
+        unconfirmedOnTab(caller);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("other.com"));
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).as("다른 사이트").contains("handed_off").doesNotContain("간편인증 요청");
+        when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("example.com"));
+        when(simpleAuths.unconfirmedAt(OWNER, "example.com")).thenReturn(Optional.empty());
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).as("정리된 요청").contains("handed_off").doesNotContain("간편인증 요청");
+    }
+
+
+    @Test
+    @DisplayName("결제 넘기기의 결과 글에도 휴대폰 확인을 붙이고, 결제 안내는 그대로 남긴다")
+    void paymentHandoffKeepsBothNotices() {
+        McpCaller caller = caller(false, null);
+        unconfirmedOnTab(caller);
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
+        when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.VERIFY, null)).thenReturn(new PaymentHandoffs.Opened(true, "결제 화면을 넘겼다."));
+
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString())
+            .contains("결제 화면을 넘겼다.", "휴대폰에 인증 요청이 왔는지 먼저 확인");
     }
 
 

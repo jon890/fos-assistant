@@ -6,13 +6,16 @@ import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +28,9 @@ import org.springframework.stereotype.Component;
  * 응답에 탭 목록은 한 번만 읽는다. {@code siteName} 은 이름표나 등록 도메인이고, 확인한 공개 이름은 그와 다를 때만 {@code publicSiteName} 에 둔다. 브라우저가 꺼졌거나 읽지 못하면
  * 이름은 null 그대로이고 응답을 막지 않는다. {@link ConnectorHandoffs} 를 모른다.
  *
+ * <p>같은 탭 주소로, 그 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는지도 표시한다({@code authUnconfirmed}). 간편인증 도구와 같은 기억
+ * ({@link SimpleAuths#unconfirmedAt})을 읽을 때마다 보므로, 다시 보낸 요청이 간 것이 확실해지면 표시도 사라진다.
+ *
  * <p>이름을 채운 뒤 Control Plane 이 낸 넘기기의 {@code tab} 을 비운다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/
  * design.md 의 「원격 화면」 의 넘기기의 탭 칸). 플러그인이 남긴 넘기기의 탭 번호는 그 플러그인을 옮기는 PR 이 없앤다.
  */
@@ -32,11 +38,15 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class HandoffViewSites {
 
+    /** 카드가 따로 있어 휴대폰 확인 안내를 스스로 보이는 넘기기다. */
+    private static final Set<HandoffNeed> OWN_CARD = Set.of(HandoffNeed.LOGIN, HandoffNeed.CONNECTION, HandoffNeed.SIMPLE_AUTH);
+
     private final BrowserLeftTabs tabs;
     private final CardBrowserKeys keys;
     private final LoginSiteDisplays displays;
     private final HandoffLoginDisplays loginDisplays;
     private final ConnectorActionRepository actions;
+    private final SimpleAuths auths;
 
 
     public List<HandoffView> fill(Long userId, List<HandoffView> views) {
@@ -54,15 +64,16 @@ public class HandoffViewSites {
         if (read.isEmpty()) {
             return views;
         }
-        return views.stream().map(view -> needsTab(view) ? namedFromTab(view, read.get()) : view).toList();
+        return views.stream().map(view -> needsTab(view) ? namedFromTab(userId, view, read.get()) : view).toList();
     }
 
 
     /** 탭 주소의 등록 도메인을 이름표나 도메인으로 두고, 확인한 공개 이름은 다를 때만 선택 칸에 둔다. */
-    private HandoffView namedFromTab(HandoffView view, LeftTabUrls urls) {
+    private HandoffView namedFromTab(Long userId, HandoffView view, LeftTabUrls urls) {
         return urls.url(view.tab(), view.createdAt()).flatMap(url -> LoginSites.urlSite(url).map(site -> {
             String label = LoginSites.name(site);
-            return view.withPublishedName(label, shownName(view, site, WebHosts.host(url)));
+            HandoffView named = view.withPublishedName(label, shownName(view, site, WebHosts.host(url)));
+            return !OWN_CARD.contains(view.need()) && auths.unconfirmedAt(userId, site).isPresent() ? named.asAuthUnconfirmed() : named;
         })).orElse(view);
     }
 

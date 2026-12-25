@@ -294,7 +294,7 @@ public class ConnectorHandoffs {
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, LoginCardState.publishedName(shown, label));
+                label, reason, action.loginReplacementId(), false, LoginCardState.publishedName(shown, label), false);
         }).toList();
     }
 
