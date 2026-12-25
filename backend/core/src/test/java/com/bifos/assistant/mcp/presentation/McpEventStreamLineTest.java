@@ -58,7 +58,7 @@ class McpEventStreamLineTest {
 
     private McpController controller(McpToolListSessions sessions, McpFileSpaceRead fileSpace) {
         return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class),
-            mock(McpArtifactCalls.class), callers(),
+            callers(),
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),

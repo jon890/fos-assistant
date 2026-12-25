@@ -15,7 +15,6 @@ import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
-import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
@@ -58,7 +57,7 @@ class McpSaveRefusalTest {
     void setUp() {
         TestToolCatalogs.answerRules(tools);
         controller = new McpController(tools, delegatedAsks,
-            mock(McpArtifactCalls.class), callers,
+            callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),

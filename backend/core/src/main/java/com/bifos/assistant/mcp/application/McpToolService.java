@@ -11,10 +11,6 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
-import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteResult;
-import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
-import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
@@ -22,9 +18,6 @@ import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult.Failure;
-import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
@@ -49,7 +42,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpToolService {
-    public static final String ARTIFACT_WRITE = "artifact_write";
     public static final String AGENT_LIST = "agent_list";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     public static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
@@ -58,23 +50,6 @@ public class McpToolService {
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
     static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
         + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다";
-    private static final Set<String> SAFE_ARTIFACT_FAILURE_MESSAGES = Set.of(
-        "this conversation does not exist",
-        "could not store artifact",
-        "artifact source download is busy",
-        "artifact source download interrupted",
-        "artifact source download timed out",
-        "could not download artifact source",
-        "artifact source host has no addresses",
-        "artifact source host resolves to a non-public address",
-        "could not connect to artifact source",
-        "artifact source did not return success",
-        "artifact source content type is invalid",
-        "artifact source length is invalid",
-        "artifact source length is truncated",
-        "artifact source is too large",
-        "artifact source URL is invalid",
-        "artifact source host is not allowed");
     private static final String EXECUTION_NOT_FOUND = "실행을 찾을 수 없습니다.";
     private static final ToolFailureText NOT_ALLOWED_IN_CHECK = ToolFailureText.askUser("먼저 살펴보기에서는 쓸 수 없는 도구입니다.");
     /** 비밀값을 담은 기억 쓰기의 결과 글이다. 실패가 아니라 모델이 사용자에게 까닭을 알리게 한다(ADR-20261204 / memory-auto-save). */
@@ -83,9 +58,6 @@ public class McpToolService {
     /** {@code agent_delegate} 의 {@code task} 길이 상한. 대화 메시지 상한과 같다. */
     public static final int TASK_MAX_CHARS = 8000;
 
-    private static final ToolFailureText ARTIFACT_FAILED = ToolFailureText.alternative("결과물을 저장할 수 없습니다.", SERVER_FAILURE_NEXT);
-
-    private final ArtifactWriteService artifacts;
     private final AgentDelegationService delegations;
     private final SentTextAttachments sentTexts;
     private final DelegationWaiter waiter;
@@ -163,79 +135,6 @@ public class McpToolService {
         return failure(ToolFailureText.alternative(
             "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
             "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
-    }
-
-
-    static McpToolDeclaration artifactWriteDeclaration() {
-        return new McpToolDeclaration(ARTIFACT_WRITE, "Write an HTML, CSS, or image file as a conversation artifact.",
-            "대화의 결과물에 쓸 파일을 저장한다. conversation_id는 비우면 지금 대화에 쓴다. 다른 대화에 쓰려면 그 대화 UUID를 넣는다. path에는 폴더 안 상대 경로를 준다. content로 html 또는 css 본문을 쓰거나 source_url로 png, jpg, jpeg, gif, webp 이미지를 가져온다. 두 방식은 하나만 쓰며 파일 하나는 5MB를 넘을 수 없다. 실행 공간의 파일은 content에 본문을 넣는다. source_url에 file 주소는 넣지 않는다. 같은 path는 새 내용으로 바뀐다. HTML에는 title에 짧은 한국어 제목, description에 한 줄 설명을 붙인다. 사용자의 파일 공간(내 파일)에 그 제목으로 보인다.",
-            Map.of(
-                "type", "object",
-                "additionalProperties", false,
-                "properties",
-                Map.of(
-                    "conversation_id", Map.of("type", "string"),
-                    "path", Map.of("type", "string"),
-                    "content", Map.of("type", "string"),
-                    "source_url", Map.of("type", "string"),
-                    "title", Map.of("type", "string"),
-                    "description", Map.of("type", "string")),
-                "required", List.of("path"),
-                "oneOf",
-                List.of(
-                    Map.of(
-                        "required",
-                        List.of("content"),
-                        "not",
-                        Map.of("required", List.of("source_url"))),
-                    Map.of(
-                        "required",
-                        List.of("source_url"),
-                        "not",
-                        Map.of("required", List.of("content"))))));
-    }
-
-
-    public Map<String, Object> writeArtifact(McpCaller caller, ArtifactWriteRequest request) {
-        CurrentUser user = caller.user();
-        try {
-            ArtifactWriteResult written = artifacts.write(user, request);
-            return success(toJson(written));
-        } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.VALIDATION_FAILED) {
-                if (ex instanceof ArtifactSourceRejectedException rejected) {
-                    log.warn(
-                        "artifact source rejected userId={} executionId={} errorCode={} reason={}",
-                        user.id(), caller.executionId(), ex.code(), rejected.reason());
-                    // 막힌 호스트를 다른 길로 열지 않고 허용된 다른 호스트를 쓰게 한다(docs/features/agent/tool-fallback/spec.md 의 DECISION9).
-                    return failure("allowed_host".equals(rejected.reason())
-                        ? ToolFailureText.alternative(
-                            "source_url의 호스트가 허용되지 않았습니다. 제공받은 주소는 글자 그대로 전달하세요.",
-                            "허용된 이미지 호스트의 주소로 다시 부른다")
-                        : ToolFailureText.alternative(
-                            "source_url 주소 형식이 올바르지 않습니다. 제공받은 주소는 글자 그대로 전달하세요.",
-                            "HTTPS 이미지 주소인지 확인하고 주소를 고쳐 다시 부른다"));
-                }
-                throw ex;
-            }
-            log.warn(
-                "artifact write failed userId={} executionId={} exceptionClass={} errorCode={} reason={}",
-                user.id(),
-                caller.executionId(),
-                ex.getClass().getSimpleName(),
-                ex.code(),
-                safeArtifactFailureMessage(ex));
-            return failure(ARTIFACT_FAILED);
-        } catch (RuntimeException ex) {
-            log.warn(
-                "artifact write failed userId={} executionId={} exceptionClass={} errorCode={} reason={}",
-                user.id(),
-                caller.executionId(),
-                ex.getClass().getSimpleName(),
-                ErrorCode.INTERNAL_ERROR,
-                "unexpected artifact write failure");
-            return failure(ARTIFACT_FAILED);
-        }
     }
 
 
@@ -450,17 +349,6 @@ public class McpToolService {
         failure.put("code", code);
         failure.put("message", message);
         return failure;
-    }
-
-
-    private static String safeArtifactFailureMessage(ApiException exception) {
-        String message = exception.getMessage();
-        return message != null && SAFE_ARTIFACT_FAILURE_MESSAGES.contains(message) ? message : "artifact write failed";
-    }
-
-
-    private static String toJson(ArtifactWriteResult result) {
-        return JSON.writeValueAsString(Map.of("path", result.path(), "byteSize", result.byteSize()));
     }
 
 

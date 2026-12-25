@@ -8,23 +8,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
-import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
@@ -40,20 +33,13 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
 class McpToolServiceTest {
     private final CurrentUser user = new CurrentUser(7L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
-    private final ArtifactWriteRequest request = new ArtifactWriteRequest(
-        UUID.randomUUID(), "image.png", null, "https://images.example.com/a.png?private=value", null, null);
-    private final ArtifactWriteService artifacts = mock(ArtifactWriteService.class);
     private final McpToolService tools = new McpToolService(
-        artifacts,
         mock(AgentDelegationService.class),
         mock(SentTextAttachments.class),
         mock(DelegationWaiter.class),
@@ -66,7 +52,6 @@ class McpToolServiceTest {
         Clock.systemUTC(), mock(ExecutionProgress.class));
     private final AgentExecution parent = mock(AgentExecution.class);
     private McpCaller caller;
-    private ListAppender<ILoggingEvent> logs;
 
 
     @Test
@@ -108,18 +93,9 @@ class McpToolServiceTest {
 
 
     @BeforeEach
-    void captureLogs() {
+    void setUp() {
         when(parent.id()).thenReturn(42L);
         caller = new McpCaller(user, parent, new McpCallContext("fos-root", "fos-root", "call_1"));
-        logs = new ListAppender<>();
-        logs.start();
-        logger().addAppender(logs);
-    }
-
-
-    @AfterEach
-    void stopCapturingLogs() {
-        logger().detachAppender(logs);
     }
 
 
@@ -137,7 +113,7 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
+            delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class),
             mock(McpToolCatalog.class), Clock.systemUTC(), mock(ExecutionProgress.class));
@@ -166,7 +142,7 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
+            delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class),
             mock(McpToolCatalog.class), Clock.systemUTC(), mock(ExecutionProgress.class));
@@ -196,55 +172,6 @@ class McpToolServiceTest {
 
 
     @Test
-    @DisplayName("정해 둔 API 오류 문구와 코드만 남긴다")
-    void keepsOnlyFixedApiErrorTextAndCode() {
-        when(artifacts.write(any(), any()))
-            .thenThrow(new ApiException(
-                ErrorCode.INTERNAL_ERROR,
-                "artifact source download timed out",
-                new IllegalStateException("private=value")));
-
-        assertThat(tools.writeArtifact(caller, request).get("isError")).isEqualTo(true);
-
-        assertThat(logs.list).hasSize(1);
-        ILoggingEvent event = logs.list.getFirst();
-        assertThat(event.getFormattedMessage())
-            .contains(
-                "userId=7",
-                "executionId=42",
-                "exceptionClass=ApiException",
-                "errorCode=INTERNAL_ERROR",
-                "reason=artifact source download timed out")
-            .doesNotContain("private=value", "image.png");
-        assertThat(event.getThrowableProxy()).isNull();
-    }
-
-
-    @Test
-    @DisplayName("알 수 없는 API 문구와 RuntimeException 문구는 로그에 남기지 않는다")
-    void doesNotLogUnknownApiTextAndRuntimeExceptionText() {
-        when(artifacts.write(any(), any()))
-            .thenThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "private=value"))
-            .thenThrow(new IllegalStateException("private=value"));
-
-        assertThat(tools.writeArtifact(caller, request).get("isError")).isEqualTo(true);
-        assertThat(tools.writeArtifact(caller, request).get("isError")).isEqualTo(true);
-
-        assertThat(logs.list).hasSize(2);
-        assertThat(logs.list.get(0).getFormattedMessage())
-            .contains("exceptionClass=ApiException", "errorCode=INTERNAL_ERROR", "reason=artifact write failed")
-            .doesNotContain("private=value");
-        assertThat(logs.list.get(1).getFormattedMessage())
-            .contains(
-                "exceptionClass=IllegalStateException",
-                "errorCode=INTERNAL_ERROR",
-                "reason=unexpected artifact write failure")
-            .doesNotContain("private=value");
-        assertThat(logs.list).allMatch(event -> event.getThrowableProxy() == null);
-    }
-
-
-    @Test
     @DisplayName("호출 맥락 오류는 이유를 가리지 않는 한 가지 결과다")
     void callContextErrorIsOneResultRegardlessOfReason() {
         assertThat(tools.invalidContext())
@@ -255,8 +182,4 @@ class McpToolServiceTest {
                 true));
     }
 
-
-    private static Logger logger() {
-        return (Logger)LoggerFactory.getLogger(McpToolService.class);
-    }
 }
