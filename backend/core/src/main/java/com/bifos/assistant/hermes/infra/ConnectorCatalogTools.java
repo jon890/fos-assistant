@@ -71,7 +71,8 @@ final class ConnectorCatalogTools {
                 attendedOnly(policy),
                 paymentContext(policy),
                 replacesPending(policy),
-                policy.has("control_plane_only") && !Boolean.FALSE.equals(policy.path("control_plane_only").booleanValue())));
+                policy.has("control_plane_only") && !Boolean.FALSE.equals(policy.path("control_plane_only").booleanValue()),
+                secretArguments(policy)));
         }
         return List.copyOf(tools);
     }
@@ -178,6 +179,31 @@ final class ConnectorCatalogTools {
             identifiers.add(name.asString());
         }
         return List.copyOf(identifiers);
+    }
+
+
+    /**
+     * 기록과 로그에서 값을 가릴 인자의 선언이다(ADR-20261225 / plugin-secret-arguments). 칸이 없으면 빈 목록이다.
+     *
+     * <p>읽을 수 없는 선언은 빈 목록이 아니라 null 이다. 빈 목록으로 읽으면 가리라고 한 값이 기록에 남는다. 받는 쪽은 null 인 도구의
+     * 정책을 읽지 못한 것으로 다룬다.
+     */
+    private static List<String> secretArguments(JsonNode policy) {
+        JsonNode value = policy == null ? null : policy.get("secret_arguments");
+        if (value == null) {
+            return List.of();
+        }
+        if (!value.isArray()) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        for (JsonNode name : value) {
+            if (!name.isString() || name.asString().isBlank()) {
+                return null;
+            }
+            names.add(name.asString());
+        }
+        return List.copyOf(names);
     }
 
 

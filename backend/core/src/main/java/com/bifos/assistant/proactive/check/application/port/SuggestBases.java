@@ -17,6 +17,6 @@ public interface SuggestBases {
     String key(Long userId, String basis);
 
 
-    /** 지금 숨겼거나 시작한 근거 열쇠다. */
+    /** 지금 숨겼거나 시작한 근거 열쇠다. 빼 달라고 한 근거는 넣지 않는다. 무엇을 언제까지 뺄지는 모델이 정한다. */
     Set<String> closed(Long userId);
 }

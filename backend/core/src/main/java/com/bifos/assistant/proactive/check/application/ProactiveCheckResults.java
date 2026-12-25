@@ -8,7 +8,6 @@ import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.
 import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
-import com.bifos.assistant.proactive.check.application.dto.AnnouncedKey;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultRead;
@@ -19,25 +18,21 @@ import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
-import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
-import java.time.Instant;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * 결과 블록을 판정하고 답과 보고를 만든 뒤, 답 저장 후 제안을 할 일 줄로 저장한다. 발견과 문제 후보는 답과 보고를 그리는 데만 쓰고 따로
- * 저장하지 않는다. 다음 살펴보기의 되풀이 판정 재료는 보고({@link CheckReport})에 함께 담긴다.
+ * 저장하지 않는다. 다음 살펴보기의 입력에 실을 것은 보고({@link CheckReport})에 함께 담긴다.
  */
 @Slf4j
 class ProactiveCheckResults {
@@ -96,8 +91,8 @@ class ProactiveCheckResults {
 
     /**
      * 결과 블록을 읽고 발견과 문제 후보를 검사해 대화에 남길 글과 보고를 정한다. 보고와 결과는 {@link ProactiveCheckRun#record} 가 줄에
-     * 적는다. turn 이 답을 저장하지 못하고 예외로 끝나면 보고도 남지 않아, 사용자가 보지 못한 발견이 다음 살펴보기에서 이미 알린 것으로 내려가지
-     * 않는다. NOTHING_NEW 여도 질문이나 읽지 못한 출처가 있으면 그린다.
+     * 적는다. turn 이 답을 저장하지 못하고 예외로 끝나면 보고도 남지 않아, 사용자가 보지 못한 발견이 다음 살펴보기의 입력에 이미 알린 것으로
+     * 실리지 않는다. NOTHING_NEW 여도 질문이나 읽지 못한 출처가 있으면 그린다.
      *
      * <p>블록을 읽지 못하면 까닭과 답의 길이만 로그에 남긴다. 답은 개인 맥락을 담을 수 있어 본문을 남기지 않는다.
      */
@@ -133,27 +128,18 @@ class ProactiveCheckResults {
             }
             return new CheckAnswer(NOTHING_NEW_NOTICE, true, false);
         }
-        Instant now = deps.clock().instant();
-        Announced announced = announcedSince(
-            deps.checks(), check.userId(), check.agentId(), now.minus(deps.properties().current().digestWindow()));
-        List<JudgedFinding> judged = judge(block, now, announced.keys());
+        List<JudgedFinding> judged = judge(block);
         List<JudgedFinding> fresh = judged.stream().filter(each -> each.kind() == FindingKind.NEW).toList();
         long newFindings = fresh.size();
-        List<JudgedProblem> problems = block.problemCandidates().isEmpty() || judged.isEmpty()
-            ? List.of()
-            : ProblemJudgement.judge(
-                block.problemCandidates(),
-                judged,
-                announced.acceptedProblemKeys(),
-                title -> deps.followUps().hasOpenWithTitle(owner.id(), title));
+        List<JudgedProblem> problems = block.problemCandidates().stream().map(ProblemJudgement::judge).toList();
         if (check.trigger().silentWhenEmpty()
             && newFindings == 0
             && block.questions().isEmpty()
             && block.sourceFailures().isEmpty()) {
-            // 검사를 통과한 새 발견이 없으면 정상 무변화와 같다. 답과 보고를 남기지 않아 다음 깨우기가 읽지 않은 보고로 막히지 않는다.
-            // 되풀이가 아닌 까닭으로 내린 발견은 결과 형식이나 분야 지침의 문제일 수 있어 까닭만 로그에 남긴다.
+            // 새로 알릴 발견이 없으면 정상 무변화와 같다. 답과 보고를 남기지 않아 다음 깨우기가 읽지 않은 보고로 막히지 않는다.
+            // 모델이 고른 발견을 모두 내렸으면 결과 형식이나 지시의 문제일 수 있어 까닭만 로그에 남긴다.
             Map<FindingReason, Long> reasons = judged.stream()
-                .filter(each -> each.reason() != null && each.reason() != FindingReason.REPEATED)
+                .filter(each -> each.reason() != null)
                 .collect(Collectors.groupingBy(JudgedFinding::reason, Collectors.counting()));
             if (!reasons.isEmpty()) {
                 log.info("예약 살펴보기의 발견이 모두 참고로 내려가 침묵했다 checkId={} reasons={}", check.id(), reasons);
@@ -269,11 +255,11 @@ class ProactiveCheckResults {
     }
 
 
-    /** 발견마다 판정한다. 사건 실행이면 입력 밖 식별자의 발견을 「참고」 로 내린다. */
-    private List<JudgedFinding> judge(CheckResultBlock block, Instant now, Set<AnnouncedKey> announced) {
+    /** 발견마다 원문 주소를 본다. 사건 실행이면 입력 밖 식별자의 발견을 「참고」 로 내린다. */
+    private List<JudgedFinding> judge(CheckResultBlock block) {
         Set<String> eventIds = event == null ? null : Set.copyOf(event.ids());
         return block.findings().stream()
-            .map(finding -> FindingJudgement.judge(finding, check.startedAt(), now, announced))
+            .map(FindingJudgement::judge)
             .map(each -> eventIds == null ? each : FindingJudgement.withinEvent(each, eventIds))
             .toList();
     }
@@ -297,36 +283,6 @@ class ProactiveCheckResults {
                 suggestionExecutionId,
                 ex.getClass().getSimpleName());
         }
-    }
-
-
-    /**
-     * 그 시각 뒤에 시작해 보고를 남긴 같은 사용자와 에이전트의 살펴보기를 한 번 읽어, 이미 알린 주제 키와 원문 주소, 받아들인 문제 키를 만든다. 보고를
-     * 남긴 살펴보기만 사용자에게 알린 것이다. 승인 뒤 이어진 답({@link CheckSpotAnswerResults})도 같은 규칙으로 읽는다.
-     */
-    static Announced announcedSince(ProactiveCheckRepository checks, Long userId, Long agentId, Instant after) {
-        List<CheckReport> reports = checks
-            .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
-                userId, agentId, after, CheckTrigger.SPOT_TRIGGERS)
-            .stream()
-            .map(ProactiveCheck::report)
-            .filter(Objects::nonNull)
-            .toList();
-        Set<AnnouncedKey> keys = reports.stream()
-            .flatMap(report -> report.announced().stream())
-            .filter(finding -> finding.topicKey() != null && !finding.topicKey().isBlank())
-            .map(finding -> new AnnouncedKey(finding.topicKey(), finding.sourceUrl()))
-            .collect(Collectors.toSet());
-        Set<String> problemKeys = reports.stream()
-            .flatMap(report -> report.acceptedProblemKeys().stream())
-            .filter(key -> !key.isEmpty())
-            .collect(Collectors.toSet());
-        return new Announced(keys, problemKeys);
-    }
-
-
-    /** 되풀이 판정에 쓰는 이미 알린 묶음과 받아들인 문제 키다. */
-    record Announced(Set<AnnouncedKey> keys, Set<String> acceptedProblemKeys) {
     }
 
 
