@@ -106,7 +106,7 @@ export function AgentIntroductionSection({
         return;
       }
       // 빈 이름은 서버가 기본 이름으로 바꿔 저장하므로 응답의 이름을 칸과 제목에 쓴다.
-      // 저장하는 동안 칸을 다시 고쳤으면 새 입력을 지우지 않는다(rule-69).
+      // 저장하는 동안 칸을 다시 고쳤으면 새 입력을 지우지 않는다(rule-61).
       const savedName =
         ((await response.json()) as { name?: string }).name ?? trimmedName;
       setName((current) =>

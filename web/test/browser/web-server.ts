@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { DEV_DOCS_COMMIT, writeDevDocsFixture } from "./dev-docs-fixture.ts";
 
 /**
@@ -60,11 +61,23 @@ function watchChild(pid: number | undefined) {
 }
 const DEV_DOCS_ENV = { DEV_DOCS_ROOT, SOURCE_COMMIT: DEV_DOCS_COMMIT };
 
+// 웹 서버가 실제 Google 에 연결하지 않게 대역을 먼저 읽힌다. 까닭은 google-discovery.ts 에 있다.
+const googleDiscovery = pathToFileURL(
+  join(import.meta.dirname, "google-discovery.ts"),
+);
+const GOOGLE_ENV = {
+  NODE_OPTIONS:
+    `${process.env.NODE_OPTIONS ?? ""} --import=${googleDiscovery.href}`.trim(),
+};
+
 console.error(
   `브라우저 검사의 웹 서버: ${mode === "dev" ? "개발 서버" : "빌드한 서버"}`,
 );
 if (mode === "dev") {
-  run("pnpm", ["dev", "--hostname", "127.0.0.1", "--port", port], DEV_DOCS_ENV);
+  run("pnpm", ["dev", "--hostname", "127.0.0.1", "--port", port], {
+    ...DEV_DOCS_ENV,
+    ...GOOGLE_ENV,
+  });
 } else if (mode === "build") {
   const reuseBuild =
     process.env.BROWSER_LOCAL_BUILD === "1" ||
@@ -80,6 +93,7 @@ if (mode === "dev") {
     HOSTNAME: "127.0.0.1",
     PORT: port,
     ...DEV_DOCS_ENV,
+    ...GOOGLE_ENV,
   });
 } else {
   throw new Error(`BROWSER_WEB_SERVER 는 build 나 dev 여야 한다: ${mode}`);
