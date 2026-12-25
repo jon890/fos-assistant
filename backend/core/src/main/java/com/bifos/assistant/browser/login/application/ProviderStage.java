@@ -46,8 +46,8 @@ final class ProviderStage {
     private final Map<String, AccountRow> accounts = new ConcurrentHashMap<>();
     /** 지금 계정 로그인 탭의 화면을 캐시와 서비스 워커 없이 새로 열었는가. 값 칸은 새로 연 화면에만 보인다. */
     boolean fresh;
-    /** {@link #found} 의 화면이 값 칸을 보이는가. 그러면 계정 로그인 탭으로 둘 때 새로 연다. */
-    boolean foundFields;
+    /** {@link #found} 의 화면을 계정 로그인 탭으로 둘 때 새로 여는가. */
+    boolean foundReopens;
     /** 원래 사이트로 돌아오며 제공자 값을 한 번 분리했는가. 두 번째 복귀는 앞 표시를 덮지 않는다. */
     boolean separated;
     /** 제공자 계정에서 마지막으로 제출한 진행 횟수다. 이후 원래 사이트에서 새 입력을 받았는지 구분한다. */
@@ -73,6 +73,10 @@ final class ProviderStage {
      * 카드 읽기가 계정 로그인 탭으로 두면({@link ProviderSteps#settle}) null 이 되고, 그전에는 카드가 이 호스트의 사이트만 보이고 값을 받지 않는다.
      */
     LoginTab found;
+    /** 계정 로그인 탭에서 마지막으로 판단한 화면의 호스트다. 넘어가는 중인 화면은 적지 않는다. 카드가 보일 도메인을 이 주소로 정한다. */
+    String screenHost;
+    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
+    boolean screenUsed;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
@@ -205,24 +209,86 @@ final class ProviderStage {
 
 
     /**
-     * 판단에 알릴 누른 단추다. 알려 주지 않으면 판단은 다른 서비스로 로그인하는 중인지 몰라 그 서비스의 로그인 화면을 원래 사이트의 화면으로 본다. 계정 사이트가
-     * 누른 서비스의 것으로 확인됐거나 원래 사이트로 돌아왔으면 null 이다. 확인되지 않은 동안은 다시 판단할 때도 같은 근거로 주소를 보게 계속 알린다.
+     * 판단에 알릴 누른 단추다. 알려 주지 않으면 판단은 다른 서비스로 로그인하는 중인지 몰라 그 서비스의 로그인 화면을 원래 사이트의 화면으로 본다. 알릴지는 계정
+     * 사이트가 아니라 지금 판단하는 화면의 주소로 정한다. 확인된 제공자 화면에 있던 탭도 다른 도메인으로 옮겨 가면 다시 알린다. 원래 사이트의 주소면 계정 사이트가
+     * 확인됐거나 이미 돌아온 뒤에는 알리지 않는다.
+     *
+     * @param entrySite 로그인하려는 원래 사이트
+     * @param host 지금 판단하는 화면의 호스트
      */
-    LoginMethod.Option pressed() {
-        return !sameSite && returned == null && (accountSite == null || siteUnconfirmed()) ? new LoginMethod.Option(name, label, pressedSite()) : null;
+    LoginMethod.Option pressed(String entrySite, String host) {
+        if (sameSite && onSite(entrySite, host)) {
+            return null;
+        }
+        boolean tell = onSite(entrySite, host) ? returned == null && (accountSite == null || siteUnconfirmed(accountSite))
+            : (returned == null && accountSite == null) || siteUnconfirmed(site(host));
+        return tell ? new LoginMethod.Option(name, label, pressedSite()) : null;
+    }
+
+
+    /** 그 호스트가 원래 사이트가 함께 쓰는 도메인({@link LoginSites#serviceSite})의 것인가. */
+    private static boolean onSite(String entrySite, String host) {
+        return LoginSites.serviceSite(entrySite, host).isPresent();
+    }
+
+
+    /** 그 호스트가 지금 계정 사이트가 함께 쓰는 도메인의 것인가. 계정 사이트를 아직 정하지 않았으면 거짓이다. */
+    boolean onAccount(String host) {
+        return LoginSites.serviceSite(accountSite, host).isPresent();
+    }
+
+
+    /** 그 호스트가 원래 사이트의 것도 지금 계정 사이트의 것도 아닌가. 호스트를 모르면 거짓이다. */
+    boolean outside(String entrySite, String host) {
+        return host != null && !host.isBlank() && !onSite(entrySite, host) && !onAccount(host);
+    }
+
+
+    /** 그 호스트가 원래 사이트의 것도 누른 서비스의 것도 아니라 서버가 주소를 확인하지 못했는가. 호스트를 모르면 거짓이다. */
+    boolean unconfirmed(String entrySite, String host) {
+        return host != null && !host.isBlank() && !onSite(entrySite, host) && siteUnconfirmed(site(host));
+    }
+
+
+    /** 이 흐름에서 누른 서비스의 것으로 확인된 계정 사이트를 거쳤는가. 확인되지 않은 주소와 함께 보면 확인된 곳에서 옮겨 간 것이다. */
+    boolean confirmedOnce() {
+        return accounts.keySet().stream().anyMatch(each -> !siteUnconfirmed(each));
+    }
+
+
+    /** 값을 넣는 탭이 계정 로그인 탭인데 캐시와 서비스 워커 없이 새로 연 화면이 아닌가. 그동안 아이디와 비밀번호를 받거나 넣지 않는다. */
+    boolean notFresh() {
+        return account != null && !sameSite && returned == null && !fresh;
+    }
+
+
+    /** 이미 원래 사이트로 돌아온 화면으로 둔 탭과 호스트인가. */
+    boolean isReturned(String tab, String host) {
+        return returned != null && returned.tab().equals(tab) && host.equals(returned.loginHost());
+    }
+
+
+    /** 그 호스트의 사이트를 카드에 보일 꼴이다. 원래 사이트의 도메인이면 제공자가 아니므로 null 이다. */
+    LoginCardState.Provider opened(String entrySite, String host) {
+        return onSite(entrySite, host) ? null : card(site(host));
+    }
+
+
+    private LoginCardState.Provider card(String opened) {
+        return new LoginCardState.Provider(opened, LoginSites.name(opened), name).withConfirmSite(siteUnconfirmed(opened));
+    }
+
+
+    /** 그 호스트의 등록 도메인이다. 정하지 못하면 호스트 그대로다. */
+    private static String site(String host) {
+        return LoginSites.site(host).orElse(host);
     }
 
 
     /**
-     * 열린 계정 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 단추의 도메인을 모르거나, 계정 사이트가 그 서비스가 함께 쓰는 도메인
-     * ({@link LoginSites#serviceDomains})이 아니면 참이다. 카드가 실제 도메인을 보이는 데만 쓰고 판단의 답은 바꾸지 않는다.
+     * 그 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 단추의 도메인을 모르거나, 그 사이트가 누른 서비스가 함께 쓰는 도메인
+     * ({@link LoginSites#serviceDomains})이 아니면 참이다. 주소만 보고 화면의 뜻은 정하지 않는다.
      */
-    boolean siteUnconfirmed() {
-        return siteUnconfirmed(accountSite);
-    }
-
-
-    /** 그 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 뜻은 {@link #siteUnconfirmed()} 와 같다. */
     private boolean siteUnconfirmed(String opened) {
         String expected = pressedSite();
         return expected == null || !LoginSites.serviceDomains(LoginSites.key(expected)).contains(LoginSites.key(opened));
@@ -230,13 +296,12 @@ final class ProviderStage {
 
 
     /**
-     * 카드에 보일 계정 사이트다. 아직 계정 로그인 탭으로 두지 못한 제공자 화면이 있으면 그 화면에 실제로 열린 주소의 사이트다. 계정 화면을 찾지 못했거나 원래
-     * 사이트로 돌아왔으면 null 이다.
+     * 카드에 보일 계정 사이트다. 아직 계정 로그인 탭으로 두지 못한 제공자 화면이 있으면 그 화면에 실제로 열린 주소의 사이트이고, 계정 로그인 탭이 다른 도메인으로
+     * 옮겨 갔으면 마지막으로 판단한 화면의 사이트다. 계정 화면을 찾지 못했거나 원래 사이트로 돌아왔으면 null 이다.
      */
     LoginCardState.Provider shown(String entrySite) {
-        String opened = found != null ? LoginSites.site(found.loginHost()).orElse(found.loginHost()) : account != null ? accountSite : null;
-        return opened == null || opened.isEmpty() || returned != null || opened.equals(entrySite) ? null
-            : new LoginCardState.Provider(opened, LoginSites.name(opened), name).withConfirmSite(siteUnconfirmed(opened));
+        String opened = found != null ? site(found.loginHost()) : account == null ? null : outside(entrySite, screenHost) ? site(screenHost) : accountSite;
+        return opened == null || opened.isEmpty() || returned != null || onSite(entrySite, opened) ? null : card(opened);
     }
 
 

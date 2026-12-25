@@ -176,6 +176,19 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("누른 간편 로그인 단추를 알릴 때는 원래 사이트가 함께 쓰는 도메인을 모두 판단 맥락에 넣고, 알리지 않을 때는 넣지 않는다")
+    void siteDomainsInContext() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "wanted.jobs", null, null, false, null, List.of());
+
+        judge(null).judge(ask.withPressedProvider(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net")), SCREEN);
+        judge(null).judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"siteDomains\":[\"wanted.jobs\",\"wanted.co.kr\"]");
+        assertThat(runs.getLast().input()).doesNotContain("siteDomains");
+    }
+
+
+    @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, "카카오로 로그인", List.of());
