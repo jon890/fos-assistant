@@ -2,7 +2,7 @@ import "../../infra/local/shared/test-slot.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -440,7 +440,10 @@ test("띄우기가 실패하면 기록 대신 단계 이름과 디스크 부족�
     "스택을 띄우지 못했다(build-images, 디스크 부족)",
   );
   assert.equal(stackFailure(PRIVATE), "스택을 띄우지 못했다(단계 모름)");
-  const stack = readFileSync("infra/local/local-stack.ts", "utf8");
+  const stack = readdirSync("infra/local/stack")
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+    .map((name) => readFileSync(join("infra/local/stack", name), "utf8"))
+    .join("\n");
   // 이미지를 하나씩 만드는 단계의 이름은 `build-${서비스}` 다
   assert.ok(stack.includes("`build-${service}`"));
   for (const stage of STACK_STAGES)
