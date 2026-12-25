@@ -334,7 +334,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 | `connector.approval.application.ConnectorPolicyService` | 실행과, 그 실행의 에이전트에 붙은 바인딩과, 카탈로그를 찾아 판정하고 `connector_action` 한 줄을 남긴다. 승인 줄이면 같은 트랜잭션에서 `APPROVAL_REQUESTED` 알림도 남긴다 |
 | `connector.approval.application.ConnectorFinancialIntake` | 플러그인의 금융 준비 도구 호출을 금융 준비로 넘긴다. 살펴보기 트리와 지금 열지 않는 동작은 줄 없이 막는다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md)) |
 | `connector.approval.application.ConnectorApprovalReply` | 서비스가 승인 줄로 판정한 호출의 hook 응답을 조립하는 package-private 함수다. 대화가 없으면 승인 화면을 약속하지 않고, 승인 요청 번호와 차단 응답을 돌려준다 |
-| `connector.connection.application.ConnectorCatalogCache` | 판정 경로가 쓰는 카탈로그를 60초 동안 메모리에 둔다. 연결 화면은 쓰지 않는다. 에이전트 목록의 플러그인 이름(`ConnectorNameLookup`)만 쓴다. 이름은 60초 늦어도 위험이 없다 |
+| `connector.connection.application.ConnectorCatalogCache` | 판정 경로가 쓰는 카탈로그를 60초 동안 메모리에 둔다. 연결 화면의 플러그인 목록은 쓰지 않는다. 플러그인 이름(`ConnectorNameLookup`)과 대화의 연결 카드, 값의 사본이 남는지(`ConnectionSecretCopies`)는 이 값을 쓴다. 60초 늦어도 위험이 없다 |
 | `connector.action.domain.ToolPolicyDecision` | 판정 함수. Hermes 와 DB 를 모른다 |
 | `connector.action.domain.ConnectorAction` | 판정 한 줄과 승인 줄. 승인 상태 전이를 갖는다 |
 

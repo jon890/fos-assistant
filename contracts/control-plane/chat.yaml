@@ -4607,11 +4607,12 @@ components:
       properties:
         outcome:
           type: string
-          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
+          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
           enum:
           - DONE
           - STOP
           - RETRY
+          - DONE_UNCONFIRMED
     HandoffViewRequest:
       type: object
       required: [state]
@@ -5608,7 +5609,7 @@ components:
           description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 siteName과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다
     ConnectionCardView:
       type: object
-      required: [connectorId, connectorTitle, status, saved, available, oauth, fields]
+      required: [connectorId, connectorTitle, status, saved, available, oauth, fields, examples, actionSummary, secretCopied]
       properties:
         connectorId:
           type: string
@@ -5626,6 +5627,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Field'
+        examples:
+          type: array
+          description: 맡길 수 있는 일의 예시 제목이다. 플러그인이 선언한 순서로 셋까지이고, 선언하지 않았으면 빈 목록이다
+          maxItems: 3
+          items:
+            type: string
+        actionSummary:
+          $ref: '#/components/schemas/ConnectionActionSummary'
+        secretCopied:
+          type: boolean
+          description: 넣은 값의 사본이 에이전트 설정에도 남는가. 참이면 암호화해 저장한다는 안내를 보이지 않는다
+    ConnectionActionSummary:
+      type: string
+      nullable: true
+      description: 도구를 실행하는 방식이다. READ_ONLY 는 보기만, DIRECT 는 쓰기를 부탁하면 바로, APPROVED_ONLY 는 돈이 나가는 일을 승인받아, MIXED 는 둘 다,
+        UNDECLARED 는 도구 선언이 없어 부탁하면 바로 하는 것이다. 카탈로그에 없는 플러그인이면 null 이다
+      enum: [READ_ONLY, DIRECT, APPROVED_ONLY, MIXED, UNDECLARED, null]
     Field:
       type: object
       required: [key, label, description, secret, required, pattern, options, guideUrl, guideText]

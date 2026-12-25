@@ -466,12 +466,12 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
-    /** 이 연결을 맡기려고 만든 에이전트를 적는다. 끊었다 다시 연결하면 이 에이전트에 붙인다. */
-    void recordMadeAgent(CurrentUser user, String agentCode, String connectorId) {
+    /** 이 연결을 맡기려고 만든 에이전트를 원래 에이전트로 적는다. 끊었다 다시 연결하면 이 에이전트에 붙인다. */
+    void recordHomeAgent(CurrentUser user, String agentCode, String connectorId) {
         attempts.start(() -> {
             attempts.lockOwner(user.id());
             Agent agent = requireOwned(user, agentCode, false);
-            connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connection -> connection.agentMade(agent.id()));
+            connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connection -> connection.recordHomeAgent(agent.id()));
             return null;
         });
     }
@@ -520,7 +520,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
 
     /** 카탈로그에서 빠진 커넥터는 이름 대신 번호를 쓰고 도구와 스킬을 모른다. 빠진 스킬은 바인딩의 기록이라 카탈로그와 상관없다. */
-    private static AgentConnectionView view(
+    private AgentConnectionView view(
         ConnectorConnection connection, ConnectorBinding binding, ConnectorManifest manifest) {
         return new AgentConnectionView(
             connection.connectorId(),
@@ -533,7 +533,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             ConnectorManifests.unavailable(connection.connectorId()),
             manifest == null ? 0 : manifest.tools().size(),
             manifest == null ? List.of() : manifest.skills(),
-            binding == null ? List.of() : binding.skippedSkills());
+            binding == null ? List.of() : binding.skippedSkills(),
+            binding != null && binding.installStalled(now()));
     }
 
 
