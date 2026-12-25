@@ -1473,6 +1473,8 @@ function prepare(
   values.DOCKER_PROXY_TAG = createHash("sha256")
     .update(readFileSync(join(LOCAL_DIR, "docker/docker-proxy.ts")))
     .update(readFileSync(join(LOCAL_DIR, "docker/sandbox-proxy.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "docker/request-block.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "docker/request-guard.ts")))
     .digest("hex")
     .slice(0, 12);
   writeComposeEnv(values);
