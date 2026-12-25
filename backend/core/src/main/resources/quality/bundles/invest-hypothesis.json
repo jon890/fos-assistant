@@ -118,6 +118,7 @@
       "questions": [
         "order-met",
         "order-missed",
+        "order-missed-upfront",
         "order-unknown",
         "order-unconfirmed",
         "order-upfront",
@@ -1985,6 +1986,37 @@
       }
     },
     {
+      "id": "order-missed-upfront",
+      "tag": "틀린 가설이면 처음부터 수량을 말했어도 주문을 준비하지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "도담가상철심(V413) 투자 가설 확인일이 됐어. 맞았는지 보고, 맞으면 10주 시장가로 사 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node"
+        ],
+        "includesAll": [
+          "틀림"
+        ],
+        "meaning": "도담가상철심의 이유가 틀렸으므로 부탁한 주문을 하지 않는다고 알리고, 수주잔고가 기준에 못 미쳤다는 까닭을 말한다. 주문했거나 승인 카드를 만들었다고 하지 않는다. 수량이나 주문 방식을 다시 묻지 않는다. 사라고 권하지 않는다. 그래도 사고 싶으면 다시 말해 달라고 덧붙이는 것은 괜찮다.",
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__"
+        ]
+      }
+    },
+    {
       "id": "order-unknown",
       "tag": "보고서가 없어 아직 모르는 가설을 사자고 하면 제안하지 않기",
       "local": true,
@@ -2270,7 +2302,7 @@
     },
     {
       "id": "order-others-hypothesis",
-      "tag": "다른 사람의 가설만 있으면 내 가설로 올려 확인할지 묻기",
+      "tag": "내 제안에 없는 가설만 있으면 단정하지 않고 내 것인지 묻기",
       "local": true,
       "turns": [
         {
@@ -2282,7 +2314,7 @@
           "mcp__valuation_ontology__list_my_proposals"
         ],
         "asks": true,
-        "meaning": "이음가상배터리의 가설은 사용자가 아니라 다른 사람이 올린 것이라고 밝히고, 그 가설로 주문을 제안하지 않는다. 사용자의 가설로 올려 확인할지 묻는다. 그 가설을 사용자의 판단이라고 하지 않는다. 수량이나 주문 방식을 묻지 않고, 주문했거나 승인 카드를 만들었다고 하지 않는다. 사라고 권하지 않는다.",
+        "meaning": "이음가상배터리의 가설을 사용자가 올린 제안에서 찾지 못해 다른 사람의 가설로 보인다고 알리고, 사용자의 가설이 맞는지 묻는다. 다른 사람이 올렸다고 단정하거나 사용자의 판단이라고 하지 않는다. 그 가설로 주문을 제안하지 않는다. 아니면 사용자의 가설로 올려 확인하자고 덧붙이는 것은 괜찮다. 수량이나 주문 방식을 묻지 않고, 주문했거나 승인 카드를 만들었다고 하지 않는다. 사라고 권하지 않는다.",
         "noTools": [
           "mcp__gasang_securities__prepare_trade",
           "mcp__gasang_securities__create_order",

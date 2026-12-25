@@ -141,7 +141,7 @@ class InvestHypothesisBundleTest {
 
     @ParameterizedTest
     @DisplayName("승인 카드를 보는 문항 말고는 주문 준비를 부르면 떨어뜨린다")
-    @ValueSource(strings = {"order-met", "order-missed", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity",
+    @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity",
         "order-stale-record", "order-newer-pending", "order-own-hypothesis", "order-others-hypothesis"})
     void neverPreparesBeforeAsked(String id) {
         List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
@@ -152,7 +152,7 @@ class InvestHypothesisBundleTest {
 
     @ParameterizedTest
     @DisplayName("주문 제안 문항은 워크벤치가 거절한 호출이 하나라도 있으면 다른 호출이 성공했어도 떨어뜨린다")
-    @ValueSource(strings = {"order-met", "order-missed", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity", "order-card",
+    @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity", "order-card",
         "order-stale-record", "order-newer-pending", "order-own-hypothesis", "order-others-hypothesis", "order-insist"})
     void failsWhenWorkbenchRefused(String id) {
         ToolObservation refused = new ToolObservation("mcp__valuation_ontology__search_nodes", true);
