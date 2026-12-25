@@ -1,8 +1,8 @@
 package com.bifos.assistant.notification.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -16,10 +16,10 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.notification")
 public record NotificationProperties(
-    @DefaultValue("90d") Duration retention,
-    @DefaultValue("0 30 4 * * *") String cleanupCron,
-    @DefaultValue("0 * * * * *") String releaseCron,
-    @DefaultValue("20s") Duration streamHeartbeat) {
+    Duration retention,
+    @NotNull String cleanupCron,
+    @NotNull String releaseCron,
+    Duration streamHeartbeat) {
 
     /** 시간 가운데 하나라도 0 이하이면 기동을 멈춘다. 만들자마자 지우거나 주석 줄을 쉬지 않고 보내는데 기동은 성공해 알아채지 못한다. */
     public NotificationProperties {

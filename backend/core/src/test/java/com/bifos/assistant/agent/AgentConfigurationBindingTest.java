@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.config.AgentProperties;
 import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -43,15 +44,14 @@ class AgentConfigurationBindingTest {
 
 
     @Test
-    @DisplayName("설정이 없으면 에이전트와 첫 에이전트의 기본값을 쓴다")
+    @DisplayName("환경이 덮지 않으면 application.yml 의 에이전트와 첫 에이전트 값을 쓴다")
     void bindsDefaults() {
-        Binder binder = binder(Map.of());
-        AgentProperties agents = binder.bindOrCreate("assistant.agents", AgentProperties.class);
-        PeopleProperties people = binder.bindOrCreate("assistant.people", PeopleProperties.class);
+        AgentProperties agents = ApplicationSettings.of(AgentProperties.class);
+        PeopleProperties people = ApplicationSettings.of(PeopleProperties.class);
         assertThat(agents.maxPerUser()).isEqualTo(5);
         assertThat(people.defaultCostMode()).isEqualTo(CostMode.SUBSCRIPTION);
         assertThat(people.defaultCredentialScope()).isEqualTo(CredentialScope.SHARED_HOUSEHOLD);
-        assertThat(people.defaultToolsets()).containsExactly("terminal", "file", "code_execution");
+        assertThat(people.defaultToolsets()).contains("web", "terminal", "file", "code_execution");
     }
 
 

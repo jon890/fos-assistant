@@ -13,6 +13,7 @@ import com.bifos.assistant.hermes.infra.HttpHermesDashboardClient;
 import com.bifos.assistant.hermes.infra.HttpHermesRunsClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.runtime.application.dto.RunImage;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -64,7 +65,7 @@ class HermesRequestBodyShapeTest {
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
         Duration second = Duration.ofSeconds(1);
-        HermesProperties properties = new HermesProperties(
+        HermesProperties properties = TestHermesProperties.of(
             "keys", baseUrl, "dashboard-token", baseUrl, Duration.ofMillis(10), second, second, second);
         connectors = new HttpHermesConnectorClient(properties, new SandboxAttachmentDirectory(attachmentRoot.toString()));
         dashboard = new HttpHermesDashboardClient(properties);

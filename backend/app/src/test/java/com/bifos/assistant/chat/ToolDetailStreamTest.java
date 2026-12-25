@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -144,7 +145,7 @@ class ToolDetailStreamTest {
             var keys = mock(HermesProfileKeyStore.class);
             when(keys.resolve(anyString())).thenReturn("test-key");
             var parser = new HermesRunEventStream(
-                keys, new HermesProperties(null, null, null, null, null, null, null, null), json);
+                keys, ApplicationSettings.of(HermesProperties.class), json);
             for (UserRole role : List.of(UserRole.ADMIN, UserRole.MEMBER)) {
                 var parsed = new ArrayList<HermesRunEvent>();
                 parser.open(
