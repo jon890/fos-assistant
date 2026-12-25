@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Action;
+import com.bifos.assistant.chat.nextturn.application.MidTurnApplied.Step;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
@@ -36,9 +37,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class MidTurnVerdictApplier {
 
-    /** 멈추려다 멈추지 못해 도는 답에 넣었다. 기록에는 {@code applied: STEER}, {@code failure: STOP_FAILED} 로 적는다. */
-    private static final String STOP_FAILED_STEER = MidTurnJudgeRecord.STOP_FAILED_STEER;
-
     private final PendingMessageStore pendingMessages;
     private final TurnSteers steers;
     private final SteerService steer;
@@ -50,7 +48,7 @@ class MidTurnVerdictApplier {
 
 
     /** 판단 결과를 반영하고 실제로 한 것을 돌려준다. 그 사이 글이 바뀌었으면 null 이다. */
-    String apply(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
+    MidTurnApplied apply(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
         Action action = verdict.action();
         if (action == Action.STOP_WORK) {
             return applyWorkStop(conversation, owner, item, verdict);
@@ -67,12 +65,12 @@ class MidTurnVerdictApplier {
             return stopAnswer(conversation, owner, item);
         }
         steer.steer(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId());
-        return "STEER";
+        return MidTurnApplied.of(Step.STEER);
     }
 
 
     /** 표시를 적은 결과다. {@code done} 이면 {@code applied} 가 판단을 반영한 결과이고, 아니면 표시만 적었고 보내기가 남았다. */
-    private record Marked(String applied, boolean done) {
+    private record Marked(MidTurnApplied applied, boolean done) {
     }
 
 
@@ -103,7 +101,7 @@ class MidTurnVerdictApplier {
                 // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
                 hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
                 // 누른 단추의 중지가 실패했을 수 있다. 글은 보내지 않는 채로 두고 중지는 다시 요청한다
-                return verdict.action() == Action.STOP_ANSWER ? new Marked(null, false) : new Marked("LATER", true);
+                return verdict.action() == Action.STOP_ANSWER ? new Marked(null, false) : new Marked(MidTurnApplied.of(Step.LATER), true);
             }
             case STOP_ANSWER -> {
                 Long root = item.judgedExecutionId();
@@ -124,14 +122,14 @@ class MidTurnVerdictApplier {
 
 
     /** 그 turn 을 멈춘다. 멈추지 못하면 도는 답에 넣는다(설계 DECISION9). 끝난 turn 의 정리가 그 글을 바꾼다. */
-    private String stopAnswer(Conversation conversation, CurrentUser owner, PendingMessage item) {
+    private MidTurnApplied stopAnswer(Conversation conversation, CurrentUser owner, PendingMessage item) {
         try {
             chat.getObject().stopByMessage(owner, item.judgedExecutionId(), item.beforeRun());
-            return "STOP_ANSWER";
+            return MidTurnApplied.of(Step.STOP_ANSWER);
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.HERMES_UNAVAILABLE) {
                 // 그 사이 답이 먼저 끝났다. turn 끝의 정리가 그 글을 「답이 끝났다」 쪽으로 바꾼다
-                return "STOP_ANSWER";
+                return MidTurnApplied.of(Step.STOP_ANSWER);
             }
         } catch (RuntimeException ex) {
             // 중지가 Hermes 연결 실패가 아닌 까닭으로 깨졌다. 멈췄는지 모르므로 Hermes 를 쓰지 못할 때와 같이 도는 답에 넣는다
@@ -146,9 +144,9 @@ class MidTurnVerdictApplier {
             .orElse(queue)).find(item.id()).map(PendingMessage::steering).orElse(false);
         if (steering) {
             steer.steer(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId());
-            return STOP_FAILED_STEER;
+            return MidTurnApplied.of(Step.STEER).afterStopFailed();
         }
-        return "STOP_ANSWER";
+        return MidTurnApplied.of(Step.STOP_ANSWER);
     }
 
 
@@ -172,7 +170,7 @@ class MidTurnVerdictApplier {
      * 맡긴 일 하나를 그만둔다. 그만뒀고 이어서 할 요청이 없으면 그 turn 안의 「멈췄어요」 행이다. 이어서 할 요청이 있거나 그만두지 못했으면 같은 글을 도는 답에
      * 넣는다(스펙 DECISION24, DECISION27). 답이 끝났으면 넘기고 새 차례의 비서가 맡긴 일 구역을 보고 정한다.
      */
-    private String applyWorkStop(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
+    private MidTurnApplied applyWorkStop(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
         if (!steers.isOpen(conversation.id(), item.judgedExecutionId())) {
             return applyEnded(conversation, owner, item, null);
         }
@@ -185,13 +183,13 @@ class MidTurnVerdictApplier {
         }
         if (stopped && !verdict.followUp()) {
             return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
-                queue -> sameJudgment(queue, item) ? SteerState.STOPPED : null).map(state -> "STOP_WORK").orElse(null);
+                queue -> sameJudgment(queue, item) ? SteerState.STOPPED : null).map(state -> MidTurnApplied.of(Step.STOP_WORK)).orElse(null);
         }
-        String applied = apply(conversation, owner, item, new MidTurnVerdict(MidTurnVerdict.Intent.STEER, false, null, null, false, null));
+        MidTurnApplied applied = apply(conversation, owner, item, new MidTurnVerdict(MidTurnVerdict.Intent.STEER, false, null, null, false, null));
         if (applied == null) {
             return null;
         }
-        return stopped ? "STOP_WORK" : applied + MidTurnJudgeRecord.STOP_FAILED_SUFFIX;
+        return stopped ? MidTurnApplied.of(Step.STOP_WORK) : applied.afterStopFailed();
     }
 
 
@@ -203,13 +201,13 @@ class MidTurnVerdictApplier {
      *
      * @param verdict 이 글의 판단. 맡긴 일을 멈추라는 글이면 null
      */
-    private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
+    private MidTurnApplied applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
         boolean turnStopped = ledger.stopped(item.judgedExecutionId());
         // 줄이 멈췄는지는 대화 줄 잠금 안에서 판단 표시와 함께 다시 읽는다(rule-68)
         if (verdict != null && verdict.action() == Action.STOP_ANSWER && !verdict.followUp()) {
             return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
                 queue -> !sameJudgment(queue, item) ? null : turnStopped || queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
-                .map(state -> state == SteerState.STOPPED ? "STOP_ANSWER" : "ALREADY_DONE")
+                .map(state -> MidTurnApplied.of(state == SteerState.STOPPED ? Step.STOP_ANSWER : Step.ALREADY_DONE))
                 .orElse(null);
         }
         boolean marked = mark(conversation.id(), item, current -> {
@@ -223,12 +221,12 @@ class MidTurnVerdictApplier {
         if (marked) {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         }
-        return marked ? "CARRY" : null;
+        return marked ? MidTurnApplied.of(Step.CARRY) : null;
     }
 
 
     /** 반영하지 못한 판단이다. 아직 그 판단의 표시가 남았으면 판단 실패와 같이 도는 답에 넣거나 넘긴다. 같은 글을 두 번 넣지 않는다. */
-    String applyFailure(Conversation conversation, CurrentUser owner, PendingMessage item) {
+    MidTurnApplied applyFailure(Conversation conversation, CurrentUser owner, PendingMessage item) {
         if (!stillJudging(conversation.id(), item)) {
             return null;
         }
@@ -237,7 +235,7 @@ class MidTurnVerdictApplier {
         } catch (RuntimeException ex) {
             log.warn("판단 실패도 반영하지 못해 나중에로 둔다 conversationId={}", conversation.id(), ex);
             mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null));
-            return "LATER";
+            return MidTurnApplied.of(Step.LATER);
         }
     }
 

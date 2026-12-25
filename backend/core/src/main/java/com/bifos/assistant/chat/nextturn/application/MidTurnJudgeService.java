@@ -205,7 +205,7 @@ public class MidTurnJudgeService {
         Conversation conversation = conversations.findById(conversationId).orElse(null);
         CurrentUser owner = conversation == null ? null : ownerOf(conversation);
         MidTurnJudged judged = null;
-        String applied = null;
+        MidTurnApplied applied = null;
         try {
             if (owner == null) {
                 return;
@@ -338,13 +338,14 @@ public class MidTurnJudgeService {
      * 판단 줄에 {@code INTENT_JUDGED} 를 적고 같은 값을 숫자와 정해진 값만 담은 로그 한 줄로 남긴다. 줄이 없으면(판단 실행 전에 실패) 로그만 남는다.
      * 실행 기록의 {@code detail} 은 본문 칸이라 운영 조회 계정이 읽지 못해, 판단 시간과 결과는 이 로그로 센다(mid-turn-message README 「운영 확인」).
      */
-    private void record(Long conversationId, MidTurnJudged judged, PendingMessage item, String applied) {
-        log.info("답 중 글을 판단했다 {}", MidTurnJudgeRecord.summary(conversationId, item.id(), judged, applied));
+    private void record(Long conversationId, MidTurnJudged judged, PendingMessage item, MidTurnApplied applied) {
+        String appliedText = applied == null ? null : applied.recordText();
+        log.info("답 중 글을 판단했다 {}", MidTurnJudgeRecord.summary(conversationId, item.id(), judged, appliedText));
         if (judged == null || judged.executionId() == null) {
             return;
         }
         try {
-            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(MidTurnJudgeRecord.detail(item.id(), judged, applied)));
+            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(MidTurnJudgeRecord.detail(item.id(), judged, appliedText)));
         } catch (RuntimeException ex) {
             log.warn("판단 기록을 남기지 못했다 executionId={}", judged.executionId(), ex);
         }
