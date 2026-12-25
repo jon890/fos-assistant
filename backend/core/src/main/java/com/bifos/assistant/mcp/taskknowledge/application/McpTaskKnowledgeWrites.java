@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.stream.Collectors;
 import java.util.Arrays;
@@ -87,26 +89,27 @@ public class McpTaskKnowledgeWrites {
     private final TaskProposalWriter proposals;
 
 
-    public List<Map<String, Object>> definitions() {
+    public List<McpToolDeclaration> declarations() {
         return List.of(
-            definition(WRITE, "작업 지식을 남긴다. 먼저 task_knowledge_read 로 찾는다. 무엇을 알았는지에 따라 칸을 고른다. "
-                + "사이트의 화면 위치와 절차, 사용자가 말해 준 사이트의 사실은 site, section 과 proposal 에 쓴다. 관리자가 검토해 모두가 쓰고, 검토 전에는 이 사용자에게만 돌아온다. "
-                + "proposal 에는 공용 절과 다른 점 전체를 화면 위치와 절차로만 쓴다. 이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다. "
-                + "proposal 에는 includes_unverified 를 꼭 함께 준다. proposal 의 모든 내용을 이 일에서 그 화면을 열어 직접 봤을 때만 false 다. "
-                + "사용자가 말해 준 것이나 검토 전 제안에서 옮긴 것 가운데 화면에서 보지 못한 내용이 하나라도 있으면 그 사이트에서 일했어도 true 다. 관리자가 이 값을 보고 살핀다. "
-                + "사용자가 늘 고르는 것과 하지 말라고 한 것은 site, section 과 overlay 에 쓴다. overlay 는 그 절의 줄 전체라 남길 줄을 모두 보낸다. 빈 배열은 그 절의 overlay 를 보관한다. "
-                + "이미 있는 overlay 를 고칠 때는 읽은 revision 을 expected_revision 에 준다. "
-                + "overlay 의 kind 는 USUAL_OPTION(늘 쓰는 옵션) 과 DO_NOT(하지 않기) 이고, mode 는 ADD(공용에 덧붙임) 와 REPLACE(공용이 적은 기본 선택을 대신함) 다. "
-                + "about 은 어느 선택인지, text 는 고른 것 한 줄이다. 메뉴 위치, 누르는 차례, 웹 주소, 로그인 방식은 overlay 가 아니다. "
-                + "예: 배송 방법은 늘 묶음 배송 → USUAL_OPTION, REPLACE, about 배송 방법, text 묶음 배송을 고른다. "
-                + "한 문장에 사이트의 사실과 고른 것이 섞였으면 proposal 과 overlay 로 나눠 한 번에 보낸다. 사이트를 가리지 않는 화면 요령은 site 에 browser 를 쓴다. "
-                + "사이트와 상관없는 요령(예: 회사 휴가 신청)만 topic, title, content 로 남긴다. 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 주고 content 에 전체 본문을 준다. "
-                + "긴 문서를 기억해 달라고 하면 남길 작업 사실과 절차를 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다. "
-                + "content 는 Markdown 문서다. 맨 위에 한 줄 요약을 쓰고, 그 아래에는 ## 짧은 절 제목과 절마다 - 항목을 둔다. "
-                + "항목 하나에 정보 하나이고, 한 항목은 한 줄로 짧게 쓴다. 순서가 있는 절차는 번호 목록이다. "
-                + "강조는 꼭 필요한 낱말에만 ** 를 쓴다. 쉼표나 가운뎃점으로 여러 정보를 한 문장에 붙이지 않는다. 표는 비교가 필요할 때만 쓴다. "
-                + "기존 요령을 고칠 때도 이 형식으로 다시 쓴다. 옛 사실은 빠뜨리지 않는다. "
-                + "예:\n휴가 신청\n\n## 신청\n- 사내 포털에서 신청한다.",
+            declaration(WRITE, "Write a personal task tip or propose a change to shared task knowledge.", Set.of(McpToolRule.WRITES_MEMORY),
+                "작업 지식을 남긴다. 먼저 task_knowledge_read 로 찾는다. 무엇을 알았는지에 따라 칸을 고른다. "
+                    + "사이트의 화면 위치와 절차, 사용자가 말해 준 사이트의 사실은 site, section 과 proposal 에 쓴다. 관리자가 검토해 모두가 쓰고, 검토 전에는 이 사용자에게만 돌아온다. "
+                    + "proposal 에는 공용 절과 다른 점 전체를 화면 위치와 절차로만 쓴다. 이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다. "
+                    + "proposal 에는 includes_unverified 를 꼭 함께 준다. proposal 의 모든 내용을 이 일에서 그 화면을 열어 직접 봤을 때만 false 다. "
+                    + "사용자가 말해 준 것이나 검토 전 제안에서 옮긴 것 가운데 화면에서 보지 못한 내용이 하나라도 있으면 그 사이트에서 일했어도 true 다. 관리자가 이 값을 보고 살핀다. "
+                    + "사용자가 늘 고르는 것과 하지 말라고 한 것은 site, section 과 overlay 에 쓴다. overlay 는 그 절의 줄 전체라 남길 줄을 모두 보낸다. 빈 배열은 그 절의 overlay 를 보관한다. "
+                    + "이미 있는 overlay 를 고칠 때는 읽은 revision 을 expected_revision 에 준다. "
+                    + "overlay 의 kind 는 USUAL_OPTION(늘 쓰는 옵션) 과 DO_NOT(하지 않기) 이고, mode 는 ADD(공용에 덧붙임) 와 REPLACE(공용이 적은 기본 선택을 대신함) 다. "
+                    + "about 은 어느 선택인지, text 는 고른 것 한 줄이다. 메뉴 위치, 누르는 차례, 웹 주소, 로그인 방식은 overlay 가 아니다. "
+                    + "예: 배송 방법은 늘 묶음 배송 → USUAL_OPTION, REPLACE, about 배송 방법, text 묶음 배송을 고른다. "
+                    + "한 문장에 사이트의 사실과 고른 것이 섞였으면 proposal 과 overlay 로 나눠 한 번에 보낸다. 사이트를 가리지 않는 화면 요령은 site 에 browser 를 쓴다. "
+                    + "사이트와 상관없는 요령(예: 회사 휴가 신청)만 topic, title, content 로 남긴다. 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 주고 content 에 전체 본문을 준다. "
+                    + "긴 문서를 기억해 달라고 하면 남길 작업 사실과 절차를 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다. "
+                    + "content 는 Markdown 문서다. 맨 위에 한 줄 요약을 쓰고, 그 아래에는 ## 짧은 절 제목과 절마다 - 항목을 둔다. "
+                    + "항목 하나에 정보 하나이고, 한 항목은 한 줄로 짧게 쓴다. 순서가 있는 절차는 번호 목록이다. "
+                    + "강조는 꼭 필요한 낱말에만 ** 를 쓴다. 쉼표나 가운뎃점으로 여러 정보를 한 문장에 붙이지 않는다. 표는 비교가 필요할 때만 쓴다. "
+                    + "기존 요령을 고칠 때도 이 형식으로 다시 쓴다. 옛 사실은 빠뜨리지 않는다. "
+                    + "예:\n휴가 신청\n\n## 신청\n- 사내 포털에서 신청한다.",
                 Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(SECTION_MAX),
                     "title", text(TaskKnowledge.TITLE_MAX), "content", text(TaskKnowledge.CONTENT_MAX), "overlay", overlaySchema(),
                     "proposal", text(TaskKnowledge.CONTENT_MAX), UNVERIFIED, Map.of("type", "boolean"), "item_id", positiveInteger(),
@@ -117,10 +120,11 @@ public class McpTaskKnowledgeWrites {
                     writeShape(List.of("site", "section", "proposal", UNVERIFIED), List.of("topic", "title", "content", "item_id", "overlay", "expected_revision")),
                     writeShape(List.of("topic", "title", "content"), List.of("site", "section", "overlay", "proposal", UNVERIFIED, "item_id", "expected_revision")),
                     writeShape(List.of("item_id", "expected_revision", "content"), List.of("site", "topic", "section", "title", "overlay", "proposal", UNVERIFIED)))),
-            definition(RESULT, "읽은 공용 절, overlay, 검토 전 제안(pending), 주제 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다. 결과가 다르면 나눠 부른다. "
-                + "검토 전 제안대로 하다 막혔으면 공용 절로 일을 마쳤어도 그 제안의 ref 로 failed 를 쓴다. 그러면 다시 받지 않는다. 막힌 글을 새 proposal 에 옮겨 적지 않는다. "
-                + "공용 절의 ref 로 failed 를 쓸 때는 reason 에 막힌 화면과 까닭을 한 문장으로 적는다. 이 실행에서 직접 다룬 사이트면 관리자가 그 문장을 보고 절을 고친다. "
-                + "예: 주문 목록 화면에 절이 말한 기간 단추가 없고 연도 목록만 있다. reason 에도 이름, 주소, 계정, 주문번호, 상품명, 금액은 쓰지 않는다.",
+            declaration(RESULT, "Record whether the task knowledge you followed actually worked.", Set.of(McpToolRule.WRITES_MEMORY),
+                "읽은 공용 절, overlay, 검토 전 제안(pending), 주제 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다. 결과가 다르면 나눠 부른다. "
+                    + "검토 전 제안대로 하다 막혔으면 공용 절로 일을 마쳤어도 그 제안의 ref 로 failed 를 쓴다. 그러면 다시 받지 않는다. 막힌 글을 새 proposal 에 옮겨 적지 않는다. "
+                    + "공용 절의 ref 로 failed 를 쓸 때는 reason 에 막힌 화면과 까닭을 한 문장으로 적는다. 이 실행에서 직접 다룬 사이트면 관리자가 그 문장을 보고 절을 고친다. "
+                    + "예: 주문 목록 화면에 절이 말한 기간 단추가 없고 연도 목록만 있다. reason 에도 이름, 주소, 계정, 주문번호, 상품명, 금액은 쓰지 않는다.",
                 Map.of("refs", Map.of("type", "array", "minItems", 1, "maxItems", MAX_REFS, "items", text(REF_MAX)),
                     "outcome", Map.of("type", "string", "enum", List.of("followed", "failed")),
                     "reason", text(TaskProposalWriter.BLOCK_REASON_MAX)),
@@ -466,13 +470,13 @@ public class McpTaskKnowledgeWrites {
     }
 
 
-    private static Map<String, Object> definition(String name, String description, Map<String, Object> properties,
+    private static McpToolDeclaration declaration(String name, String lead, Set<McpToolRule> rules, String description, Map<String, Object> properties,
         List<String> required, List<Map<String, Object>> oneOf) {
         var schema = new LinkedHashMap<String, Object>(Map.of("type", "object", "additionalProperties", false,
             "properties", properties, "required", required));
         if (!oneOf.isEmpty()) {
             schema.put("oneOf", oneOf);
         }
-        return Map.of("name", name, "description", description, "inputSchema", schema);
+        return new McpToolDeclaration(name, lead, description, schema, rules);
     }
 }
