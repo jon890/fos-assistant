@@ -8,6 +8,8 @@ import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import java.io.Closeable;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -72,9 +74,9 @@ public final class TurnHandle {
     @Getter(AccessLevel.NONE)
     final List<CardFact> cardFacts = new ArrayList<>();
 
-    /** 모델이 도구를 부르지 않고 글을 쓰는 중이거나 run 이 끝났다. 마지막 글일 수 있다({@link TurnSteers#observed}). */
+    /** 시작 사건은 왔고 끝 사건은 아직 오지 않은 도구 호출의 번호다({@link TurnSteers#observed}). 비었으면 도구가 도는지 모르거나 돌지 않는다. */
     @Getter(AccessLevel.NONE)
-    volatile boolean answerFlowing;
+    final Set<String> runningTools = ConcurrentHashMap.newKeySet();
 
     /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
     volatile Instant openedAt;

@@ -274,6 +274,7 @@ class ChatRunEvents {
                 synchronized (pending) {
                     executions.finishEventObservation(pending.execution(), terminalSeen.get());
                 }
+                steers.observationEnded(handle);
                 turns.detachStream(handle);
                 streamDone.complete(null);
             }

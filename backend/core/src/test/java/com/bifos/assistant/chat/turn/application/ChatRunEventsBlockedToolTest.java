@@ -7,6 +7,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -48,6 +49,7 @@ import java.util.function.Consumer;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 /** 대화 turn 이 막힌 도구 사건을 화면에 막힘 표시로 흘리는지 본다. */
@@ -196,7 +198,7 @@ class ChatRunEventsBlockedToolTest {
 
 
     @Test
-    @DisplayName("스트림으로 받은 사건을 끼우기에도 넘겨 글이 흐르는 중인지 알게 한다")
+    @DisplayName("스트림으로 받은 사건과 스트림이 끝난 것을 끼우기에도 넘겨 도구가 도는 중인지 알게 한다")
     void relaysEventsToSteers() {
         PendingTurn pending = new PendingTurn(null, null, mock(Agent.class), mock(RunCommand.class), mock(AgentExecution.class), new SequenceCounter(),
             new StringBuilder(), null, null);
@@ -217,7 +219,9 @@ class ChatRunEventsBlockedToolTest {
         events.relay(pending, "run-1", handle, sent -> {
         });
 
-        verify(steers).observed(handle, received);
+        InOrder order = inOrder(steers);
+        order.verify(steers).observed(handle, received);
+        order.verify(steers).observationEnded(handle);
     }
 
 

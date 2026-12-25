@@ -47,7 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * 답이 도는 중 주문서 카드를 그만두면 그 답이 사실을 받는지, 받지 못했을 때만 마무리 답이 한 번 나오는지 본다(mid-turn-message 설계의 「카드에서 그만둔 일 알리기」).
  *
- * <p>카드를 띄운 답은 turn 잠금과 루트 run 만 만들어 흉내 낸다. 마무리 답은 실제 서비스가 대역 Hermes 로 돌린다.
+ * <p>카드를 띄운 답은 turn 잠금과 루트 run, 실행 중인 도구 하나만 만들어 흉내 낸다. 마무리 답은 실제 서비스가 대역 Hermes 로 돌린다.
  */
 class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
@@ -98,7 +98,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("답이 도는 중 그만두면 도는 실행에 사실을 한 번 전하고 마무리 답을 또 내지 않는다")
+    @DisplayName("답이 도구를 실행하는 중 그만두면 도는 실행에 사실을 한 번 전하고 마무리 답을 또 내지 않는다")
     void tellsRunningAnswerOnce() throws Exception {
         startAnswer(conversationId(), origin());
         ConnectorAction sheet = openSheet("TAB7");
@@ -120,12 +120,28 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("글이 흐르는 중이면 도는 실행에 보내지 않고 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
-    void repliesOnceWhileAnswerFlows() throws Exception {
+    @DisplayName("도구가 끝나고 첫 글자가 오기 전이면 도는 실행에 보내지 않고 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
+    void repliesOnceBeforeFirstLetter() throws Exception {
         startAnswer(conversationId(), origin());
         ConnectorAction sheet = openSheet("TAB7");
-        steers.observed(running, new RunEvent(RunEventKind.MESSAGE_DELTA, "주문서를 ", null, null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null));
+        steers.observed(running, toolEvent(RunEventKind.TOOL_COMPLETED));
+
+        assertHeldUntilAnswerEnds(sheet);
+    }
+
+
+    @Test
+    @DisplayName("사건 스트림이 끊겨 도구가 도는지 모르면 보내지 않고 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
+    void repliesOnceWhenStreamIsLost() throws Exception {
+        startAnswer(conversationId(), origin());
+        ConnectorAction sheet = openSheet("TAB7");
+        steers.observationEnded(running);
+
+        assertHeldUntilAnswerEnds(sheet);
+    }
+
+
+    private void assertHeldUntilAnswerEnds(ConnectorAction sheet) throws InterruptedException {
         stop(sheet);
         assertThat(stub().steered()).isEmpty();
         assertThat(stub().received()).as("답이 도는 동안에는 열지 않는다").isEmpty();
@@ -301,6 +317,13 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
         turns.markIntent(running, new TurnIntent.Fresh(List.of()));
         steers.turnStarted(running, root);
         turns.trackRootRun(root, new RuntimeTarget(RuntimeKind.HERMES, "http://localhost", profile), "run-1");
+        steers.observed(running, toolEvent(RunEventKind.TOOL_STARTED));
+    }
+
+
+    /** 답이 부른 도구 하나의 사건이다. */
+    private static RunEvent toolEvent(RunEventKind kind) {
+        return new RunEvent(kind, null, "tool", null, null, null, null, null, null, null, null, null, null, null, null, null, null, "call-1");
     }
 
 

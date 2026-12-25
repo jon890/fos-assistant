@@ -62,7 +62,7 @@ public class TurnSteers {
     /** turn 이 실행 줄을 만들었다. 이 실행 번호로 끼운 글을 묶고 turn 끝에 정리한다. */
     public void turnStarted(TurnHandle handle, Long executionId) {
         handle.steerRuns.clear();
-        handle.answerFlowing = false;
+        handle.runningTools.clear();
         handle.steerRoot = executionId;
         handle.rootReady.complete(executionId);
     }
@@ -86,16 +86,26 @@ public class TurnSteers {
 
 
     /**
-     * 도는 run 의 사건을 보고 지금 마지막 글이 나가는 중일 수 있는지 적는다. 글이 흐르면 참이고 도구를 시작하면 다시 거짓이다. 사건을 읽는 스레드를 막지 않게
-     * {@code steerLock} 을 잡지 않는다.
+     * 도는 run 의 사건을 보고 지금 실행 중인 도구를 적는다. 짝을 알 수 없는 끝 사건, 답 글, run 의 끝이 오면 모두 비운다. 놓친 끝 사건 때문에 도구가 도는 것으로
+     * 남지 않게 한다. 사건을 읽는 스레드를 막지 않게 {@code steerLock} 을 잡지 않는다.
      */
     public void observed(TurnHandle handle, RunEvent event) {
-        if (event.kind() == RunEventKind.TOOL_STARTED) {
-            handle.answerFlowing = false;
-        } else if (event.kind().terminal()
-            || (event.kind() == RunEventKind.MESSAGE_DELTA && event.text() != null && !event.text().isEmpty())) {
-            handle.answerFlowing = true;
+        RunEventKind kind = event.kind();
+        if (kind == RunEventKind.TOOL_STARTED && event.toolCallId() != null) {
+            handle.runningTools.add(event.toolCallId());
+        } else if (kind == RunEventKind.TOOL_COMPLETED) {
+            if (event.toolCallId() == null || !handle.runningTools.remove(event.toolCallId())) {
+                handle.runningTools.clear();
+            }
+        } else if (kind == RunEventKind.MESSAGE_DELTA || kind.terminal()) {
+            handle.runningTools.clear();
         }
+    }
+
+
+    /** 사건 스트림이 닫혔거나 끊겼다. 이 뒤로는 도구가 도는지 알 수 없다. */
+    public void observationEnded(TurnHandle handle) {
+        handle.runningTools.clear();
     }
 
 
@@ -149,8 +159,8 @@ public class TurnSteers {
     /**
      * 사용자가 카드에서 한 일을 그 카드를 띄운 도는 답에 알린다(mid-turn-message 설계 「카드에서 그만둔 일 알리기」). 말풍선과 대기 줄은 만들지 않는다.
      *
-     * <p>글이 흐르는 중이면 보내지 않고 거절과 같이 다룬다. 그때 넣은 글은 Hermes 가 받았다고 답하고도 원래 답을 지우거나 다음 run 에 넣는다
-     * (hermes/docs/contract/runs-api.md 「넣지 못한 글의 실측」).
+     * <p>도구가 실행 중인 것이 확인될 때만 보낸다. 도구가 끝난 뒤 다음 모델 호출에 들어가는 것은 그때뿐이다. 모델이 생각하거나 글을 쓰는 중에 넣은 글은 Hermes 가
+     * 받았다고 답하고도 원래 답을 지우거나 다음 run 에 넣는다(hermes/docs/contract/runs-api.md 「넣지 못한 글의 실측」). 그 밖의 때와 모르는 때는 거절과 같이 다룬다.
      *
      * <p>{@code undelivered} 는 모델이 이 글을 받지 못한 것이 확실할 때만 한 번 부른다. 보내지 않았거나, 런타임이 거절했거나 돌려줬거나, 받을 실행이 이미 끝난
      * 때다. 받았는지 모르면 부르지 않는다. 부르면 같은 일에 답이 두 번 나올 수 있다. 사용자가 멈춘 turn 도 부르지 않는다.
@@ -176,7 +186,7 @@ public class TurnSteers {
 
 
     private SteerOutcome sendCardFact(TurnHandle handle, String text) {
-        if (!steerable(handle) || handle.answerFlowing) {
+        if (!steerable(handle) || handle.runningTools.isEmpty()) {
             return SteerOutcome.REJECTED;
         }
         TurnRunRef run = handle.getRootRun();

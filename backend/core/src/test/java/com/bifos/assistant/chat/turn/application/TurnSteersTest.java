@@ -416,7 +416,7 @@ class TurnSteersTest {
     @Test
     @DisplayName("카드 사실은 말풍선 없이 도는 실행에 보내고, 받았으면 전하지 못한 일을 부르지 않는다")
     void deliveredCardFactLeavesNothing() {
-        TurnHandle handle = runningTurn();
+        TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
 
         steers.tellCardFact(CONVERSATION, ROOT, "카드 사실", undelivered::incrementAndGet);
@@ -430,38 +430,61 @@ class TurnSteersTest {
 
 
     @Test
-    @DisplayName("글이 흐르는 중이거나 run 이 끝났으면 카드 사실을 보내지 않고 turn 끝에 알리며, 도구를 시작하면 다시 보낸다")
-    void cardFactIsHeldWhileAnswerFlows() {
+    @DisplayName("도구가 여럿 함께 돌다 하나만 끝났으면 카드 사실을 보내고, 모두 끝나면 첫 글자 전이어도 보내지 않고 turn 끝에 알린다")
+    void cardFactIsSentOnlyWhileToolRuns() {
         TurnHandle handle = runningTurn();
         AtomicInteger undelivered = new AtomicInteger();
-        steers.observed(handle, event(RunEventKind.MESSAGE_DELTA, "주문서를 "));
-        steers.tellCardFact(CONVERSATION, ROOT, "글 중 사실", undelivered::incrementAndGet);
-        steers.observed(handle, event(RunEventKind.TOOL_STARTED, null));
-        steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, null));
-        steers.tellCardFact(CONVERSATION, ROOT, "도구 뒤 사실", undelivered::incrementAndGet);
-        steers.observed(handle, event(RunEventKind.RUN_COMPLETED, null));
-        steers.tellCardFact(CONVERSATION, ROOT, "끝난 뒤 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(CONVERSATION, ROOT, "도구 전 사실", undelivered::incrementAndGet);
+        steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-1"));
+        steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-2"));
+        steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, "call-1"));
+        steers.tellCardFact(CONVERSATION, ROOT, "도구 중 사실", undelivered::incrementAndGet);
+        steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, "call-2"));
+        steers.tellCardFact(CONVERSATION, ROOT, "첫 글자 전 사실", undelivered::incrementAndGet);
         assertThat(undelivered).as("답이 도는 동안에는 부르지 않는다").hasValue(0);
 
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
 
-        verify(runtime).steer(TARGET, "run-1", "도구 뒤 사실");
-        verify(runtime, never()).steer(TARGET, "run-1", "글 중 사실");
-        verify(runtime, never()).steer(TARGET, "run-1", "끝난 뒤 사실");
+        verify(runtime).steer(any(), anyString(), anyString());
+        verify(runtime).steer(TARGET, "run-1", "도구 중 사실");
         assertThat(undelivered).hasValue(2);
     }
 
 
-    private static RunEvent event(RunEventKind kind, String text) {
-        return new RunEvent(kind, text, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    @Test
+    @DisplayName("도구의 끝을 보지 못했어도 스트림이 끊기거나 답 글이나 run 의 끝이 오거나 짝 없는 끝 사건이 오면 카드 사실을 보내지 않는다")
+    void cardFactIsNotSentWhenToolStateIsUnknown() {
+        TurnHandle handle = runningTurn();
+        AtomicInteger undelivered = new AtomicInteger();
+        List<Runnable> lost = List.of(
+            () -> steers.observationEnded(handle),
+            () -> steers.observed(handle, event(RunEventKind.MESSAGE_DELTA, null)),
+            () -> steers.observed(handle, event(RunEventKind.RUN_COMPLETED, null)),
+            () -> steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, "call-other")),
+            () -> steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, null)));
+        for (Runnable end : lost) {
+            steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-1"));
+            end.run();
+            steers.tellCardFact(CONVERSATION, ROOT, "모르는 때의 사실", undelivered::incrementAndGet);
+        }
+        steers.runEnded(handle, succeeded("답", null));
+        steers.turnEnded(handle, CONVERSATION);
+
+        verify(runtime, never()).steer(any(), anyString(), anyString());
+        assertThat(undelivered).hasValue(lost.size());
+    }
+
+
+    private static RunEvent event(RunEventKind kind, String toolCallId) {
+        return new RunEvent(kind, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, toolCallId);
     }
 
 
     @Test
     @DisplayName("사용자 글과 카드 사실이 함께 돌아오면 사용자 글만 정리에 넘기고 카드 사실은 따로 한 번 알린다")
     void returnedCardFactIsSeparatedFromUserText() {
-        TurnHandle handle = runningTurn();
+        TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
 
         steers.steer(conversation, 1L, "최근 3개월만", USER, ROOT);
@@ -478,7 +501,7 @@ class TurnSteersTest {
     @Test
     @DisplayName("거절된 카드 사실은 turn 이 끝날 때 알리고, 다시 묻는 run 에는 보내지 않는다")
     void rejectedCardFactIsReportedAtEnd() {
-        TurnHandle handle = runningTurn();
+        TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
         when(runtime.steer(any(), anyString(), anyString())).thenReturn(SteerOutcome.REJECTED);
         steers.tellCardFact(CONVERSATION, ROOT, "거절된 사실", undelivered::incrementAndGet);
@@ -498,7 +521,7 @@ class TurnSteersTest {
     @Test
     @DisplayName("받았는지 모르거나 사용자가 멈춘 turn 의 카드 사실은 전하지 못한 일로 보지 않는다")
     void unknownOrStoppedCardFactIsNotReported() {
-        TurnHandle handle = runningTurn();
+        TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
         when(runtime.steer(any(), anyString(), anyString())).thenReturn(SteerOutcome.UNKNOWN);
         steers.tellCardFact(CONVERSATION, ROOT, "모르는 사실", undelivered::incrementAndGet);
@@ -506,7 +529,7 @@ class TurnSteersTest {
         steers.turnEnded(handle, CONVERSATION);
         turns.close(handle);
 
-        TurnHandle stopped = runningTurn();
+        TurnHandle stopped = turnRunningTool();
         when(runtime.steer(any(), anyString(), anyString())).thenReturn(SteerOutcome.REJECTED);
         steers.tellCardFact(CONVERSATION, ROOT, "멈추기 전 사실", undelivered::incrementAndGet);
         confirmStop(stopped);
@@ -521,7 +544,7 @@ class TurnSteersTest {
     @Test
     @DisplayName("받을 답이 이미 끝났으면 보내지 않고 바로 알리며, 다른 답에는 보내지 않는다")
     void cardFactAfterEndIsReportedAtOnce() {
-        TurnHandle handle = runningTurn();
+        TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
         steers.tellCardFact(CONVERSATION, ROOT + 1, "다른 답의 카드", undelivered::incrementAndGet);
         steers.turnEnded(handle, CONVERSATION);
@@ -529,6 +552,14 @@ class TurnSteersTest {
 
         verify(runtime, never()).steer(any(), anyString(), anyString());
         assertThat(undelivered).hasValue(2);
+    }
+
+
+    /** 루트 run 이 도구를 실행하는 중인 turn 이다. */
+    private TurnHandle turnRunningTool() {
+        TurnHandle handle = runningTurn();
+        steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-1"));
+        return handle;
     }
 
 
