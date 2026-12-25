@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -55,6 +57,7 @@ class HandoffLoginContinuationTest {
     private static final Long AGENT_ID = 4L;
     /** 카드를 띄운 turn 의 루트 실행이다. 이어 간 답이 그 답을 잇는다. */
     private static final Long ORIGIN_ID = 5L;
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, false);
 
     private final ConversationAccess access = mock(ConversationAccess.class);
     private final AgentService agents = mock(AgentService.class);
@@ -91,7 +94,7 @@ class HandoffLoginContinuationTest {
     @DisplayName("실행 자리를 잡고 카드를 한 번 닫은 뒤 카드 로그인 잠금이 풀리기를 기다려 같은 대화에서 그 사이트 이름을 붙인 글로 카드가 있던 답을 이어 간다")
     void resumesConversationAfterClosingCard() {
         when(close.getAsBoolean()).thenReturn(true);
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
 
         assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.RESUMED);
         var order = inOrder(turns, loginTurns, close);
@@ -114,7 +117,7 @@ class HandoffLoginContinuationTest {
         verify(loginTurns).continued(OWNER.id(), ORIGIN_ID, 42L);
         verify(events).publish(CONVERSATION_ID, started);
         assertThat(admissions).as("이어 가기가 끝나면 배포 입장권을 닫는다").hasValue(0);
-        verify(loginTurns).release(OWNER.id(), "turn:5");
+        verify(loginTurns).release(OWNER.id(), HOLD);
     }
 
 
@@ -202,11 +205,11 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
     void releasesSlotWithoutRepeatingClosedCard() {
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
 
         assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(turns).close(handle);
-        verify(loginTurns).release(OWNER.id(), "turn:5");
+        verify(loginTurns).release(OWNER.id(), HOLD);
         assertThat(admissions).as("배포 입장권").hasValue(0);
         verifyNoInteractions(chat, tasks);
     }
@@ -282,16 +285,19 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 버린다")
+    @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 붙잡은 브라우저 자리를 놓고 카드를 띄우는 일을 부르고 버린다")
     void announcesWhenDeferredContinuationCannotStart() {
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
         when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
         Runnable announce = mock(Runnable.class);
         assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
 
+        verify(loginTurns, never()).release(anyLong(), any());
         doThrow(new ApiException(ErrorCode.FORBIDDEN, "agent")).when(agents).requireStartable(OWNER, "assistant");
         assertThat(continuation.start(CONVERSATION_ID)).isFalse();
 
+        verify(loginTurns).release(OWNER.id(), HOLD);
         verify(announce).run();
         verifyNoInteractions(close);
         assertThat(continuation.conversations()).isEmpty();

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -318,11 +319,10 @@ class McpBrowserActGrantTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "상품", "https://shop.example.test/")));
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        assertThat(tools.paymentTab(caller, "current").refusal()).isNotNull();
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
         when(purchase.usesChoice(caller)).thenReturn(true);
         assertThat(tools.choiceVerification(caller, "current").refusal()).isNotNull();
-        verify(tabs, atLeast(3)).readLeavingAlerts(eq(browserKey), any(), any());
+        verify(tabs, atLeast(2)).readLeavingAlerts(eq(browserKey), any(), any());
         verify(turns, never()).interrupted(any());
     }
 
@@ -437,7 +437,66 @@ class McpBrowserActGrantTest {
             new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1)));
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.").doesNotContain("handed_off\"");
+        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.", "앞 단계 1개는 이미 했으니 다시 하지 않는다").doesNotContain("handed_off\"");
+    }
+
+
+    @ParameterizedTest(name = "결제={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("넘기기 카드를 띄우지 못했으면 넘겼다고 답하지 않고 까닭과 다음에 할 일을 담은 실패로 답한다")
+    void missingCardIsNotReportedAsHandedOff(boolean payment) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep(null, null));
+        when(requests.handOff(user, 31L, "T1")).thenReturn(false);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).handOff(requests, caller, "T1", 1, payment, null, Map.of());
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("handoff_card_unavailable", "띄우지 못했다", "넘겼다거나 카드를 누르라고 말하지 않는다").doesNotContain("handed_off");
+    }
+
+
+    @ParameterizedTest(name = "결제={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞 단계가 있는 넘기기도 거절할 구매면 앞 단계를 하지 않고 거절한다")
+    void refusesBeforeRunningEarlierSteps(boolean payment) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        BrowserPageActs acts = mock(BrowserPageActs.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.refusal(7L, 31L, "T1", null)).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
+            List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null);
+
+        assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("이미 했으니");
+        verifyNoInteractions(acts);
+        verify(requests, never()).handOff(user, 31L, "T1");
+    }
+
+
+    @Test
+    @DisplayName("앞서 결제를 넘긴 화면을 결제라고 밝히지 않고 다시 넘기면 카드를 띄우지 않고 까닭을 답한다")
+    void refusesUndeclaredHandoffAfterPayment() {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).handOff(requests, caller, "T1", 0);
+
+        assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("handed_off");
+        verify(requests, never()).handOff(user, 31L, "T1");
     }
 
 
@@ -451,8 +510,8 @@ class McpBrowserActGrantTest {
         when(caller.originExecution().id()).thenReturn(31L);
         var cup = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L);
         var declared = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true);
-        when(payments.refusal(7L, 31L, cup)).thenReturn(Optional.of("닫은 결제가 있다."));
-        when(payments.refusal(7L, 31L, declared)).thenReturn(Optional.empty());
+        when(payments.refusal(7L, 31L, "T1", cup)).thenReturn(Optional.of("닫은 결제가 있다."));
+        when(payments.refusal(7L, 31L, "T1", declared)).thenReturn(Optional.empty());
         when(payments.humanStep(7L, 31L, "T1", declared)).thenReturn(new PaymentHandoffs.HumanStep(null, "금액이 4000원에서 5000원으로 바뀌었다."));
         when(requests.handOff(user, 31L, "T1")).thenReturn(true);
         var plan = new McpBrowserActPlan(RESOURCES, provider, null, null);

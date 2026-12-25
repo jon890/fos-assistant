@@ -104,7 +104,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
     }
@@ -112,6 +112,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
     @AfterEach
     void forgetSubtasks() {
+        // 남은 줄의 일 번호가 뒤에 도는 테스트가 만든 하위 작업의 번호와 겹치면 그 일을 다른 사용자의 것으로 본다
         // 하위 작업에 묶인 채 도는 실행이 남으면 뒤에 도는 하위 작업 테스트의 정리가 끝나지 않는다
         jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
         jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
@@ -743,6 +744,32 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
 
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @ParameterizedTest(name = "놓은 때={0}")
+    @ValueSource(strings = {"만료 판단 중", "다시 준비 중"})
+    @DisplayName("만료를 판단하거나 주문서를 다시 준비하는 사이에 이어 하기가 인증 카드를 놓아도, 내역이 비었다고 앞선 승인으로 결제 단추를 다시 누르지 않는다")
+    void releasedWhileCheckingDoesNotResubmit(String when) throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            if (when.equals("다시 준비 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        doAnswer(invocation -> {
+            if (when.equals("만료 판단 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED);
+        }).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
     }

@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
+import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
 import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -17,6 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +44,7 @@ public class BrowserScreens implements AutoCloseable {
     private final ScheduledThreadPoolExecutor scheduler;
     private final Map<Long, BrowserScreenSession> screens = new ConcurrentHashMap<>();
     private final Set<Long> returning = ConcurrentHashMap.newKeySet();
+    private final List<BrowserScreenWatch> watches = new CopyOnWriteArrayList<>();
 
 
     @Autowired
@@ -79,7 +82,7 @@ public class BrowserScreens implements AutoCloseable {
 
 
     /**
-     * 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다.
+     * 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했거나 여는 알림을 받은 쪽이 실패하면 화면을 닫고 {@code BROWSER_START_FAILED} 다.
      *
      * @param card 화면을 넘긴 카드의 공개 번호. 답 안의 화면 크게 보기처럼 카드 없이 열면 null 이다
      */
@@ -90,14 +93,20 @@ public class BrowserScreens implements AutoCloseable {
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
+            if (!Objects.equals(previous.card(), card)) {
+                tellClosed(previous);
+            }
         }
         try {
+            if (card != null) {
+                watches.forEach(watch -> watch.opened(userId, card));
+            }
             session.start(target, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
             String error = ex.getClass().getSimpleName();
-            log.warn("browser screen could not attach id={} error={}", browserId, error);
+            log.warn("browser screen could not open id={} error={}", browserId, error);
             session.close(null);
-            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser screen could not attach");
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser screen could not open");
         }
     }
 
@@ -155,6 +164,33 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
+    /** 그 사용자가 지금 그 카드의 화면을 보고 있는가. */
+    public boolean viewing(Long userId, UUID card) {
+        return screens.values().stream().anyMatch(session -> session.userId().equals(userId) && card.equals(session.card()) && !session.closed());
+    }
+
+
+    /** 카드의 화면이 열리고 닫힐 때마다 알릴 곳을 등록한다. */
+    public void watch(BrowserScreenWatch watch) {
+        watches.add(watch);
+    }
+
+
+    /** 이미 닫힌 화면은 되돌릴 수 없어, 받은 쪽이 실패하면 로그만 남긴다. */
+    private void tellClosed(BrowserScreenSession session) {
+        if (session.card() == null) {
+            return;
+        }
+        for (BrowserScreenWatch watch : watches) {
+            try {
+                watch.closed(session.userId(), session.card());
+            } catch (RuntimeException ex) {
+                log.warn("browser screen watch failed id={} kind={}", session.browserId(), ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+
     /** 브라우저를 멈추기 전에 그 화면을 닫는다. 받는 쪽에 {@code closed}({@code stopped})를 보낸다. */
     public void close(Long browserId) {
         BrowserScreenSession session = screens.get(browserId);
@@ -173,6 +209,8 @@ public class BrowserScreens implements AutoCloseable {
 
 
     private void forget(BrowserScreenSession session) {
-        screens.remove(session.browserId(), session);
+        if (screens.remove(session.browserId(), session)) {
+            tellClosed(session);
+        }
     }
 }

@@ -1,12 +1,15 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
+import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
@@ -27,13 +30,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -69,12 +75,44 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final ServiceTimeProperties serviceTime;
     private final BackgroundTasks tasks;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final ObjectProvider<BrowserScreens> screens;
+    /** 화면을 닫은 뒤 이어 간 묶음과 그때의 기다림 시각이다. 같은 기다림을 두 번 시키지 않는다. */
+    private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
 
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void request(Long rootId, Set<PaymentOrderReport.Source> sources) {
-        resume(rootId);
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        boolean opened = first != null && codec.open(first).filter(flow -> flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN).isPresent();
+        if (!opened) {
+            resume(rootId);
+        } else if (!viewed(first)) {
+            screenClosed(rootId);
+        }
+        // 사람이 만료된 화면을 아직 보고 있으면 화면을 닫을 때 시킨다({@link PaymentScreenTurns})
+    }
+
+
+    /** 비서 차례인 묶음이지만 사람이 그 결제 화면을 보고 있다. 화면을 닫을 때까지 비서에게 시키지 않는다. */
+    private boolean held(ConnectorAction first, PaymentFlow flow) {
+        return PaymentScreenTurns.ASSISTANT.contains(flow.phase()) && viewed(first);
+    }
+
+
+    private boolean viewed(ConnectorAction first) {
+        return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream()
+            .anyMatch(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null
+                && screens.getObject().viewing(row.userId(), row.publicId()));
+    }
+
+
+    /** 사람이 만료된 결제 화면을 보고 있지 않다. 기다리는 일을 한 번만 시킨다. */
+    void screenClosed(Long rootId) {
+        Instant since = actions.findById(rootId).map(ConnectorAction::paymentWaitSince).orElse(null);
+        if (since != null && !since.equals(resumedAfterView.put(rootId, since))) {
+            resume(rootId);
+        }
     }
 
 
@@ -132,11 +170,21 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                first.originExecutionId(), text));
+                handedBy(first), text));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 이어 가는 답이 브라우저 차례 자리를 물려받을 실행이다. 다시 연 주문서나 추가 인증은 묶음을 연 실행이 아니라 이어 간 실행이 넘기므로 마지막으로 넘긴 실행을 고른다. 넘긴
+     * 줄이 없으면 묶음을 연 실행이다.
+     */
+    private Long handedBy(ConnectorAction first) {
+        return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(row -> row.handoff() != null)
+            .map(ConnectorAction::originExecutionId).filter(Objects::nonNull).reduce((before, last) -> last).orElse(first.originExecutionId());
     }
 
 
@@ -146,6 +194,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         Set<Long> roots = new HashSet<>();
         boolean busy = false;
         String input = null;
+        boolean delivered = false;
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
             PaymentFlow flow = codec.open(first).orElse(null);
             if (flow == null || flow.phase() == PaymentPhase.HANDED || flow.phase().ended()) {
@@ -153,25 +202,30 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             roots.add(first.id());
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
-            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED) {
+            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED || held(first, flow)) {
                 busy = true;
-            } else if (flow.phase() == PaymentPhase.WRAPPING && wrapDelivered(subtaskId, first)) {
+            } else if (flow.phase() == PaymentPhase.WRAPPING && delivered(subtaskId, first)) {
                 // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
                 busy = true;
             } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
                 && choices.freshSelection(subtaskId, first.id()).isPresent()) {
                 // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
                 continue;
-            } else if (input == null) {
-                input = instruction(flow, serviceTime.zone());
+            } else if (input == null || delivered) {
+                // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
+                String text = instruction(flow, serviceTime.zone());
+                if (text != null && (input == null || !delivered(subtaskId, first))) {
+                    input = text;
+                    delivered = delivered(subtaskId, first);
+                }
             }
         }
-        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input));
+        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input, delivered));
     }
 
 
-    /** 정리를 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않아 차례가 오면 정리를 다시 시킨다. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
-    boolean wrapDelivered(Long subtaskId, ConnectorAction first) {
+    /** 묶음이 지금 일을 기다리기 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않아 차례가 오면 다시 시킨다. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
+    boolean delivered(Long subtaskId, ConnectorAction first) {
         AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
         return last != null && last.startedAt() != null && first.paymentWaitSince() != null && last.startedAt().isAfter(first.paymentWaitSince())
             && subtaskExecutions.countBrowserWait(last.id()) == 0;
@@ -411,7 +465,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case WRAPPING -> "[결제 정리] 사용자가 결제를 마쳤다. 넘겼던 결제 화면에 팝업이 있으면 닫기나 거절 쪽 단추로 닫고 주문 완료 화면까지 간다. "
                 + "가입, 구독, 약관 동의, 금액이 늘어나는 단추는 누르지 않는다. 판단하기 어려우면 사람에게 넘긴다.";
             case REOPENING -> "[결제 다시 열기] 결제 화면이 만료됐고 주문 내역에 그 주문이 없다. 주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 "
-                + "결제 단추 앞에서 browser_handoff 에 type payment 로 넘긴다. 결제 단추는 누르지 않는다.";
+                + "browser_page_read 로 읽은 결과의 안내대로 browser_page_act 의 handoff_required 로 결제 단추 앞에서 넘긴다. "
+                + "넘기면서 사용자가 화면에서 할 일을 한 문장으로 말한다. 결제 단추는 누르지 않는다.";
             case REAPPROVING -> flow.reapprovalCard() ? null
                 : "[결제 다시 준비] 결제 승인 시간이 지났고 주문 내역에 그 주문이 없다. 같은 상품의 지금 판매처와 가격을 다시 확인해 주문서와 승인 카드를 다시 "
                     + "준비한다. 지난 승인으로 결제하지 않는다.";
@@ -424,13 +479,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
             return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "부터 결제와 주문 두 내역을 확인한다. 새 주문이나 결제는 하지 않는다. "
                 + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
-                + "각 줄에 source, orderKey(주문 구별 표식), product, options(없으면 빈 배열), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
+                + "각 줄에 source, orderKey(주문 구별 표식), product, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
                 + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다. 한쪽 내역의 조회가 막혀도 이미 읽은 줄을 빠뜨리지 말고 payment_orders_report를 반드시 부른다. "
                 + "결제완료 내역을 확인했지만 주문 상세만 읽지 못했으면 확인한 결제 사실과 못 읽은 주문 상세를 나누어 보고한다. 결제 대신 조회를 넘기거나 구매를 다시 시도하지 않는다.";
         }
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         return "[결제 확인] 결제 결과를 확인해야 한다. 사람이 화면을 마쳤거나 넘기기가 만료된 뒤에만 browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. "
-            + "보이는 상품, 금액, 수량, 주문 시각(시각이 보이면 orderedAt, 날짜만 보이면 orderedOn)만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
+            + "보이는 상품, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), 금액, 수량, 주문 시각(시각이 보이면 orderedAt, 날짜만 보이면 orderedOn)만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
     }
 }

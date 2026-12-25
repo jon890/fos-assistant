@@ -374,7 +374,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         Long root = submitted(line, offer);
         transactions.executeWithoutResult(status -> {
             if (expired) {
-                lastChoices.recover(dad.id(), offer, root, Instant.now(), Instant.now().plusSeconds(600));
+                lastChoices.recover(dad.id(), offer, root, Instant.now(), Instant.now().plusSeconds(600), null);
             } else {
                 lastChoices.prepareAgain(dad.id(), offer, root, Instant.now(), false);
             }

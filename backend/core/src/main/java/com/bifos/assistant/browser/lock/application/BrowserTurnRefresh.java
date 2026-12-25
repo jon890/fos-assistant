@@ -38,7 +38,8 @@ final class BrowserTurnRefresh {
         } else {
             line.heldSince.clear();
         }
-        line.resuming.values().removeIf(at -> !at.plus(resumeHold).isAfter(now));
+        line.keepHeldWhileActive(states, now);
+        line.resuming.values().removeIf(mark -> !mark.at().plus(resumeHold).isAfter(now));
         states.keySet().removeIf(line.resuming::containsKey);
         if (line.holder != null) {
             states.remove(line.approvalOrigins.get(line.holder.key));
@@ -51,7 +52,7 @@ final class BrowserTurnRefresh {
         boolean finishedSeat = line.reserved.keySet().stream().anyMatch(key -> states.get(key) == HolderState.GONE);
         line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
             && states.get(key) != HolderState.ACTIVE && states.get(key) != HolderState.HOLDING);
-        boolean finished = line.holder != null && line.holder.used && states.get(line.holder.key) == HolderState.GONE;
+        boolean finished = line.holder != null && (line.holder.used || line.holder.seat) && states.get(line.holder.key) == HolderState.GONE;
         if (line.holder != null) {
             settleHolder(line, states.get(line.holder.key), now, properties);
         }
@@ -92,8 +93,15 @@ final class BrowserTurnRefresh {
     private static void settleHolder(BrowserTurnLine line, HolderState state, Instant now, BrowserTurnProperties current) {
         BrowserTurnHolder holder = line.holder;
         if (holder.seat) {
+            if (line.resuming.containsKey(holder.key)) {
+                // 이어 갈 실행을 기다리는 표시가 있으면 그 표시의 시간으로 센다. 앞 답이 3분 넘게 돌아도 끝난 뒤부터 센다
+                return;
+            }
             if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
                 log.info("browser turn resume seat lapsed");
+                line.holder = null;
+            } else if (state == HolderState.GONE || state == HolderState.PARKED || state == HolderState.IDLE) {
+                // 표시가 없으면 카드가 어떤 까닭으로 닫혔든 받을 실행이 없다
                 line.holder = null;
             }
             return;

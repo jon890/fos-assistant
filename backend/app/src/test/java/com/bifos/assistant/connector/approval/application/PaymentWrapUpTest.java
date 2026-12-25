@@ -58,6 +58,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 
 /**
  * 결제를 마친 뒤의 확정 단추(REQ5)와 팝업 정리(REQ6), 정리 turn 끝의 재판단을 공개 진입점으로 돌려 본다. 화면 판단, 화면 읽기, 화면 조작은 대역이다. 가짜 결제 화면만
@@ -68,6 +72,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     private static final PaymentJudgement COMPLETED = new PaymentJudgement(PaymentJudgement.Screen.COMPLETED, true, 15900L, 2);
     private static final PaymentJudgement UNREADABLE = PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE);
 
+    @Autowired
+    AgentExecutionRepository executionRows;
     @Autowired
     PaymentFlows flows;
     @Autowired
@@ -100,7 +106,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         doNothing().when(continuations).wrapUp(any());
@@ -449,16 +455,16 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PageRead popup = popupPage();
         doReturn(Optional.of("e2")).when(paymentScreens).declineTarget(any(), any(), any());
 
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e3")))).as("가입하기는 판단이 고른 단추가 아니다")
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e3")))).as("가입하기는 판단이 고른 단추가 아니다")
             .isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e4")))).as("사람 몫 요소는 받지 않는다")
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e4")))).as("사람 몫 요소는 받지 않는다")
             .isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2"), PageStep.click("e2")))).as("클릭 하나만 받는다")
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2"), PageStep.click("e2")))).as("클릭 하나만 받는다")
             .isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).as("네 번째는 거절한다").isEqualTo(Decision.REFUSE);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).as("네 번째는 거절한다").isEqualTo(Decision.REFUSE);
         assertThat(flowOf(waiting).wrapClicks()).isEqualTo(3);
     }
 
@@ -471,13 +477,13 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PageRead popup = popupPage();
         doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
 
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab + "X", popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.NONE);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
+        assertThat(popups.decide(origin(), tab + "X", popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.NONE);
 
         doReturn(UNREADABLE).when(paymentScreens).judge(any(), any(), any(), any(), any());
         endWrapTurn();
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).as("정리 중이 아니다").isEqualTo(Decision.NONE);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).as("정리 중이 아니다").isEqualTo(Decision.NONE);
     }
 
 
@@ -638,6 +644,108 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(flowOf(card).phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flowOf(card).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         assertThat(reload(card).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+    }
+
+
+    @Test
+    @DisplayName("사람이 마쳤다고 한 주문서의 정리 중인 탭은 닫힌 넘기기여도 그 범위에서 조작할 수 있어 허락한 닫기를 누르고, 다른 범위에는 열어 주지 않는다")
+    void wrappingOrderSheetTabCanBeOperated() throws Exception {
+        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        var since = now.minus(Duration.ofHours(1));
+
+        assertThat(keptTabs.protection(user.id(), "TAB7", since, new BrowserTabScope(conversationId(), null)))
+            .as("보호가 없다고 보면 조작 직전에 모르는 탭으로 멈춘다").isEqualTo(BrowserTabProtection.PURCHASE);
+        assertThat(keptTabs.protection(user.id(), "TAB7", since, new BrowserTabScope(conversationId() + 1000, null))).isEqualTo(BrowserTabProtection.FREE);
+        assertThat(keptTabs.protection(user.id(), "TAB8", since, new BrowserTabScope(conversationId(), null))).isEqualTo(BrowserTabProtection.FREE);
+    }
+
+
+    @Test
+    @DisplayName("주문서를 직접 결제한 뒤 팝업을 닫아 달라고 새 말로 부탁해도, 넘긴 화면을 떠나지 않았으면 거절 단추만 받는다")
+    void nextMessageOnHandedScreenStaysGuarded() throws Exception {
+        linkPurchaseQuestion(session, true);
+        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
+        var steps = List.of(PageStep.click("e2"));
+        assertThat(popups.decide(origin(), "TAB7", popupPage(), steps)).as("같은 요청").isEqualTo(Decision.REFUSE);
+
+        assertThat(popups.decide(asking(null), "TAB7", popupPage(), steps)).as("어느 요청인지 모르면 지킨다").isEqualTo(Decision.REFUSE);
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("다음 말").isEqualTo(Decision.REFUSE);
+    }
+
+
+    @Test
+    @DisplayName("비서가 그 탭에 다른 주소를 열어 넘긴 화면을 떠났으면 새 요청의 조작을 옛 주문서 정리 기록이 막지 않고, 같은 요청이거나 같은 주소를 다시 열었으면 그대로 거절 단추만 받는다")
+    void newRequestAfterLeavingHandedScreenIsNotHeld() throws Exception {
+        linkPurchaseQuestion(session, true);
+        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
+        var steps = List.of(PageStep.click("e2"));
+        String handed = "https://shop.example/order/1";
+        popups.opened(asking(-1L), "TAB8", handed, "https://shop.example/", "https://shop.example/");
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("다른 탭을 열었다").isEqualTo(Decision.REFUSE);
+
+        popups.opened(asking(-1L), "TAB7", handed, handed + "#pay", handed + "#pay");
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("같은 주소를 다시 열었다").isEqualTo(Decision.REFUSE);
+        popups.opened(asking(-1L), "TAB7", null, "https://shop.example/", "https://shop.example/");
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("떠난 주소를 모른다").isEqualTo(Decision.REFUSE);
+
+        popups.opened(asking(-1L), "TAB7", handed, "https://shop.example/", "https://shop.example/");
+
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("새 요청").isEqualTo(Decision.NONE);
+        assertThat(popups.decide(origin(), "TAB7", popupPage(), steps)).as("같은 요청").isEqualTo(Decision.REFUSE);
+
+        popups.opened(asking(-1L), "TAB7", "https://shop.example/", handed, handed);
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("넘긴 주소로 돌아왔다").isEqualTo(Decision.REFUSE);
+    }
+
+
+    @Test
+    @DisplayName("승인한 결제의 인증이나 직접 결제 뒤의 인증을 정리하는 탭은 새 요청이 와도 거절 단추만 받는다")
+    void newRequestKeepsSubmittedPaymentGuarded() throws Exception {
+        var waiting = wrapping();
+        doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
+        assertThat(popups.decide(asking(-1L), reload(waiting).handoff().tab(), popupPage(), List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
+    }
+
+
+    @Test
+    @DisplayName("주문서를 직접 결제한 뒤 남은 인증까지 마쳤다고 한 탭은 새 요청이 와도 거절 단추만 받는다")
+    void newRequestKeepsVerifiedOrderSheetGuarded() throws Exception {
+        linkPurchaseQuestion(session, true);
+        orderSheetWrapping(PaymentHandoffs.Stage.VERIFY);
+        doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
+    }
+
+
+    /** 화면을 넘기고 사람이 마쳤다고 했지만 완료 화면이 아니라 정리 중인 주문서 묶음을 만든다. */
+    private void orderSheetWrapping(PaymentHandoffs.Stage stage) {
+        paymentHandoffs.open(user.id(), origin().id(), "TAB7", stage, null);
+        ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
+            .findFirst().orElseThrow();
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        handoffButtons.close(user, conversationId(), handoff.publicId(), HandoffCloseOutcome.DONE);
+        assertThat(flowOf(handoff).phase()).isEqualTo(PaymentPhase.WRAPPING);
+    }
+
+
+    /** 화면을 넘긴 실행이다. */
+    private AgentExecution origin() {
+        return executionRows.findById(jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session))
+            .orElseThrow();
+    }
+
+
+    /** 같은 대화에서 다른 사용자 질문으로 시작한 실행이다. */
+    private AgentExecution asking(Long question) {
+        AgentExecution next = mock(AgentExecution.class);
+        when(next.id()).thenReturn(-1L);
+        when(next.treeRootId()).thenReturn(-1L);
+        when(next.userId()).thenReturn(user.id());
+        when(next.conversationId()).thenReturn(conversationId());
+        when(next.questionMessageId()).thenReturn(question);
+        return next;
     }
 
 
