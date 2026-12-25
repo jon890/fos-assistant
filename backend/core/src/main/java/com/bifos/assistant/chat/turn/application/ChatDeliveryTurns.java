@@ -74,7 +74,8 @@ class ChatDeliveryTurns {
      * 있어 여기서 다시 읽는다. 비었으면 아무것도 남기지 않고 돌아간다.
      *
      * <p>위임 결과는 알림 줄을 만들지 않고 결과 답 하나로 전한다(multi-task-card 스펙 DECISION24, 설계 DECISION16). 그 밖의 결과는 결과마다 알림 줄
-     * 한 줄이고, 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그 결과 하나만 이 turn 에 넣는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
+     * 한 줄이고, 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그 결과 하나만 이 turn 에 넣는다. 사람이 시작한 일의
+     * 결과와 사람이 없는 실행의 결과는 한 turn 에 섞지 않는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
      * 증가, 전달 묶음과 항목과 첫 시도 저장은 한 트랜잭션이다(ADR-075). 그 뒤 Hermes 가 실패해도 같은
      * 결과로 다시 깨우지 않는다. 같은 실패를 되풀이하지 않기 위해서다. 실패는 시도에 남기고 예외로 올라간다.
      *
@@ -94,17 +95,22 @@ class ChatDeliveryTurns {
             workId = separate.get().source().workIdOf(separate.get().keys().getFirst());
         } else {
             // 승인한 동작의 결과처럼 다른 패키지가 가진 결과를 같은 turn 에 모은다. 위임 결과가 없어도 돈다.
-            for (AutoTurnResultSource source : resultSources) {
-                if (source.separate()) {
-                    continue;
-                }
-                List<AutoTurnResult> extra = source.undelivered(conversationId);
-                if (extra.isEmpty()) {
-                    continue;
-                }
-                extras.addAll(extra);
-                deliveries.add(new AutoTurnDelivery(source, extra.stream().map(AutoTurnResult::key).toList()));
+            Map<AutoTurnResultSource, List<AutoTurnResult>> found = new LinkedHashMap<>();
+            resultSources.stream().filter(source -> !source.separate())
+                .forEach(source -> found.put(source, source.undelivered(conversationId)));
+            // 사람이 없는 실행의 결과가 섞이면 이 turn 도 사람이 없는 실행이 되어 할 일 끝내기의 제한과 확인 카드가 빠진다. 사람이 시작한 일의 결과만 먼저
+            // 전하고 나머지는 이 turn 이 닫힌 뒤 다음 turn 이 전한다.
+            List<AgentExecution> attended = results.stream().filter(result -> !fromUnattended(List.of(result), List.of())).toList();
+            if (!attended.isEmpty() || found.values().stream().flatMap(List::stream).anyMatch(extra -> !extra.unattended())) {
+                results = attended;
+                found.replaceAll((source, its) -> its.stream().filter(extra -> !extra.unattended()).toList());
             }
+            found.forEach((source, its) -> {
+                if (!its.isEmpty()) {
+                    extras.addAll(its);
+                    deliveries.add(new AutoTurnDelivery(source, its.stream().map(AutoTurnResult::key).toList()));
+                }
+            });
         }
         if (results.isEmpty() && extras.isEmpty()) {
             return Optional.empty();

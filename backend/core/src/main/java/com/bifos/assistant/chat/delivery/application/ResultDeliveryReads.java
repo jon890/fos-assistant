@@ -79,10 +79,14 @@ public class ResultDeliveryReads {
     }
 
 
-    /** 그 실행이 마지막 시도인 묶음에 든 결과들이다. 결과를 전하는 실행이 아니면 비어 있다. */
+    /** 그 실행이 전한 묶음에 든 결과들이다. 다시 전달하기 전의 실패한 시도도 본다. 결과를 전하는 실행이 아니면 비어 있다. */
     @Transactional(readOnly = true)
     public List<DeliveryItemRef> itemsDeliveredBy(Long conversationId, Long executionId) {
-        return deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, List.of(executionId)).stream()
+        List<ResultDelivery> last = deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, List.of(executionId));
+        List<ResultDelivery> found = !last.isEmpty() ? last
+            : deliveries.findByConversationIdAndAttemptCountGreaterThan(conversationId, 1).stream()
+                .filter(delivery -> ResultDeliveryRecorder.attemptedBy(delivery, executionId)).toList();
+        return found.stream()
             .flatMap(delivery -> ResultDeliveryRecorder.itemsOf(delivery).stream())
             .toList();
     }

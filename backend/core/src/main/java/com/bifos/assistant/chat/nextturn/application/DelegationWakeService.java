@@ -415,11 +415,13 @@ public class DelegationWakeService {
     }
 
 
-    /** 이 turn 이 전하려던 결과가 아직 남아 있으면 실패 시각을 적는다. 전한 뒤의 실패는 같은 결과로 다시 열지 않으므로 적지 않는다. */
+    /**
+     * 이 turn 이 하나도 전하지 못했으면 실패 시각을 적는다. 하나라도 전한 뒤의 실패는 같은 결과로 다시 열지 않으므로 적지 않는다. 나눠 전하느라 남은 결과는 이 turn 이 닫힐
+     * 때 바로 이어 전한다.
+     */
     private void rememberFailureIfUndelivered(Long conversationId, Set<String> pending) {
         try {
-            boolean stillUndelivered = undeliveredMarks(conversationId).stream().anyMatch(pending::contains);
-            if (stillUndelivered) {
+            if (!pending.isEmpty() && undeliveredMarks(conversationId).containsAll(pending)) {
                 lastFailures.put(conversationId, Instant.now(clock));
             }
         } catch (RuntimeException ex) {

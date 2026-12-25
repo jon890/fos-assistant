@@ -154,7 +154,7 @@ public class McpCaptureJudge {
         }
         Instant since = turnQuestions.externalReadSince(conversation).orElse(null);
         return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, TOOLS_AROUND_SITE_WRITE)
-            || executionEvents.existsMissedEventsInConversation(conversation, since == null ? Instant.EPOCH : since)
+            || missedEvents(conversation, since)
             || !knowledgeTrail.readOnlyInternal(conversation, since));
     }
 
@@ -257,6 +257,12 @@ public class McpCaptureJudge {
      */
     boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
         return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.repliedToTransfer(conversationId, since);
+    }
+
+
+    /** 그 대화에서 {@code since} 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. null 이면 대화 전체다. */
+    boolean missedEvents(Long conversationId, Instant since) {
+        return executionEvents.existsMissedEventsInConversation(conversationId, since == null ? Instant.EPOCH : since);
     }
 
 

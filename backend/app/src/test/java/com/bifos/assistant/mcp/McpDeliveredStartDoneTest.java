@@ -13,7 +13,10 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
+import com.bifos.assistant.chat.turn.application.DeliveredStarts;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
@@ -39,15 +42,19 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -96,6 +103,9 @@ class McpDeliveredStartDoneTest {
 
     @Autowired
     ResultDeliveryRecorder deliveries;
+
+    @Autowired
+    DeliveredStarts deliveredStarts;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
@@ -249,7 +259,7 @@ class McpDeliveredStartDoneTest {
     @DisplayName("실패한 결과를 받은 실행이 다시 맡긴 일이 성공하면 처음 시작한 할 일을 끝낸다")
     void followsRedelegatedWork() throws Exception {
         String first = delivering(delegated(startedBy(bill), ExecutionStatus.FAILED));
-        AgentExecution firstDelivery = executions.findAll().stream().filter(run -> first.equals(run.hermesSessionId())).findFirst().orElseThrow();
+        AgentExecution firstDelivery = runOf(first);
 
         String root = delivering(delegated(firstDelivery, ExecutionStatus.SUCCEEDED));
 
@@ -288,6 +298,175 @@ class McpDeliveredStartDoneTest {
     }
 
 
+    @Test
+    @DisplayName("맡긴 일이 둘이라 결과가 따로 오면 첫 결과에서 끝낸 할 일은 둘째 결과의 구역에 없고, 불러도 이미 끝났다고 답한다")
+    void tellsAlreadyClosedOnSecondResult() throws Exception {
+        AgentExecution started = startedBy(bill);
+        assertThat(text(done(delivering(delegated(started, ExecutionStatus.SUCCEEDED)), BILL))).contains("\"status\":\"done\"");
+        AgentExecution second = delegated(started, ExecutionStatus.SUCCEEDED);
+
+        assertThat(sectionOf(second)).isEmpty();
+        String root = delivering(second);
+        assertThat(text(done(root, "follow-up:" + bill))).contains("already_closed").doesNotContain("not_directed");
+        assertThat(text(done(root, BILL))).contains("already_closed");
+        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("합쳐진 시작에서 지운 할 일은 구역에서 빠지고 이미 지워졌다고 답하며, 남은 할 일은 자기 글과 함께 적힌다")
+    void leavesDeletedFollowUpOut() throws Exception {
+        AgentExecution result = delegated(startedBy(bill, book), ExecutionStatus.SUCCEEDED);
+        jdbc.update("DELETE FROM follow_up WHERE id = ?", followUps.findByPublicIdAndUserId(bill, dad.id()).orElseThrow().id());
+
+        assertThat(sectionOf(result)).contains("follow-up:" + book + " 보낸 글: \"시작 글 " + book + "\"").doesNotContain(bill.toString());
+        assertThat(text(done(delivering(result), "follow-up:" + bill))).contains("already_closed");
+    }
+
+
+    @Test
+    @DisplayName("합친 글의 경계가 본문과 맞지 않으면 구역에 글을 빼고 할 일의 key 만 적는다")
+    void writesKeysOnlyWhenBoundariesMismatch() {
+        ChatMessage message = startMessage(conversation, dad, bill, book);
+        AgentExecution result = delegated(asked(message), ExecutionStatus.SUCCEEDED);
+        SentParts wrong = new SentParts(message.sentParts().parts().stream()
+            .map(part -> new SentParts.Part(part.pendingId(), part.length() + 1, part.sentAt(), null, part.resume())).toList());
+        jdbc.update("UPDATE chat_message SET sent_parts = ? WHERE id = ?", wrong.encode(), message.id());
+
+        assertThat(sectionOf(result)).contains("follow-up:" + bill + "\n", "follow-up:" + book + "\n").doesNotContain("시작 글");
+    }
+
+
+    @Test
+    @DisplayName("결과 답이 띄운 로그인 카드를 마치고 질문 없이 이어 간 실행과 그 실행이 맡긴 일의 결과는 시작한 할 일만 끝낸다")
+    void followsLoginContinuation() throws Exception {
+        AgentExecution answer = runOf(delivering(delegated(startedBy(bill), ExecutionStatus.SUCCEEDED)));
+        String continued = continuing(answer);
+
+        assertThat(text(done(continued, OTHER))).contains("not_directed");
+        String root = delivering(delegated(runOf(continued), ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(continued, BILL))).contains("already_closed");
+        assertThat(text(done(continuing(answer), OTHER))).contains("not_directed");
+    }
+
+
+    @Test
+    @DisplayName("시작한 일이 띄운 카드를 마치고 질문 없이 이어 간 실행은 그 할 일을 바로 끝낸다")
+    void finishesInContinuation() throws Exception {
+        String continued = continuing(startedBy(bill));
+
+        assertThat(text(done(continued, BILL))).contains("\"status\":\"done\"");
+    }
+
+
+    @Test
+    @DisplayName("결과 답이 띄운 결제 카드의 단추로 보낸 글이 맡긴 일의 결과도 시작한 할 일을 끝내고, 다른 사용자의 실행을 적은 카드 글은 거절한다")
+    void followsPaymentCardMessage() throws Exception {
+        AgentExecution answer = runOf(delivering(delegated(startedBy(bill), ExecutionStatus.SUCCEEDED)));
+        AppUser mom = user("엄마");
+        AgentExecution moms = executions.save(run(null, ExecutionStatus.SUCCEEDED).userId(mom.id()).build());
+        assertRefused(delivering(delegated(asked(cardMessage(moms.id())), ExecutionStatus.SUCCEEDED)));
+
+        String root = delivering(delegated(asked(cardMessage(answer.id())), ExecutionStatus.SUCCEEDED));
+
+        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+    }
+
+
+    @Test
+    @DisplayName("실패한 전달을 다시 전달해도 같은 구역을 받고 끝낼 수 있으며, 실패한 첫 시도가 맡긴 일의 결과도 시작한 할 일로 이어진다")
+    void followsRetriedDelivery() throws Exception {
+        AgentExecution result = delegated(startedBy(bill), ExecutionStatus.SUCCEEDED);
+        String first = McpCallSigner.newRoot();
+        AgentExecution firstRun = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, first);
+        DeliveryAttemptRef attempt = deliveries.open(conversation.id(), itemsOf(result), null, Instant.now());
+        deliveries.attachExecution(attempt, firstRun.id());
+        AgentExecution fromFirst = delegated(firstRun, ExecutionStatus.SUCCEEDED);
+        deliveries.finish(attempt, DeliveryAttemptStatus.FAILED, "HERMES_RUN_FAILED");
+        String retried = McpCallSigner.newRoot();
+        AgentExecution retriedRun = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, retried);
+        deliveries.attachExecution(deliveries.claimRetry(attempt.deliveryId(), null, Instant.now()), retriedRun.id());
+
+        assertThat(deliveries.itemsOf(attempt.deliveryId())).isEqualTo(itemsOf(result));
+        assertThat(sectionOf(result)).contains("follow-up:" + bill);
+        assertThat(sectionOf(fromFirst)).contains("follow-up:" + bill);
+        assertThat(text(done(retried, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(delivering(fromFirst), BILL))).contains("already_closed");
+    }
+
+
+    @ParameterizedTest(name = "바깥 글을 {0}일 전에 읽음, 사건 빠짐 {1}")
+    @CsvSource({"3, false, confirm", "5, false, done", "3, true, confirm", "5, true, done"})
+    @DisplayName("기본 대화에서 앞 session 보다 먼저 시작한 일의 결과를 다시 전달하면 그 시작 뒤에 읽은 바깥 글이나 빠진 사건으로 확인 카드를 만든다")
+    void looksBackToStartInRoom(int daysAgo, boolean missed, String status) throws Exception {
+        Instant now = Instant.now();
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "기본 대화", agent.id(), now.minus(Duration.ofDays(9))));
+        AgentExecution reader = executions.save(run(null, ExecutionStatus.SUCCEEDED).startedAt(now.minus(Duration.ofDays(daysAgo))).build());
+        if (missed) {
+            jdbc.update("UPDATE agent_execution SET event_observation = 'INCOMPLETE' WHERE id = ?", reader.id());
+        } else {
+            events.save(ExecutionEvent.builder().executionId(reader.id()).sequence(1).eventType(ExecutionEventType.TOOL_STARTED)
+                .toolName("web_search").occurredAt(now).build());
+        }
+        ChatMessage start = startMessageAt(conversation, dad, now.minus(Duration.ofDays(4)), bill);
+        AgentExecution started = executions.save(run(null, ExecutionStatus.SUCCEEDED).startedAt(now.minus(Duration.ofDays(4))).build());
+        questions.link(started.id(), start.id());
+        AgentExecution child = executions.save(run(started, ExecutionStatus.SUCCEEDED).startedAt(now.minus(Duration.ofDays(4))).build());
+        executions.save(run(null, ExecutionStatus.SUCCEEDED).startedAt(now.minus(Duration.ofDays(1))).build());
+        String root = McpCallSigner.newRoot();
+        AgentExecution today = executions.save(run(null, ExecutionStatus.RUNNING).hermesSessionId(root).build());
+        deliveries.attachExecution(deliveries.open(conversation.id(), itemsOf(child), null, now), today.id());
+        conversation.assignNewSession(root);
+        conversation = conversations.save(conversation);
+
+        assertThat(text(done(root, BILL))).contains("\"status\":\"" + status + "\"");
+    }
+
+
+    @Test
+    @Timeout(60)
+    @DisplayName("결과를 둘씩 전한 답이 여러 단계 이어져도 같은 실행을 한 번만 따라가 시작한 할 일을 찾는다")
+    void followsLongChainOnce() throws Exception {
+        AgentExecution origin = startedBy(bill);
+        String root = null;
+        for (int step = 0; step < 24; step++) {
+            root = delivering(delegated(origin, ExecutionStatus.SUCCEEDED), delegated(origin, ExecutionStatus.SUCCEEDED));
+            origin = runOf(root);
+        }
+
+        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+    }
+
+
+    private String sectionOf(AgentExecution... results) {
+        return deliveredStarts.sectionOf(dad.id(), conversation.id(), itemsOf(results));
+    }
+
+
+    /** 로그인 카드를 마친 뒤 그 실행을 질문 없이 이어 가는 실행의 root session 이다. */
+    private String continuing(AgentExecution origin) {
+        String root = McpCallSigner.newRoot();
+        questions.continueFrom(McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root).id(), origin.id());
+        return root;
+    }
+
+
+    /** 그 실행이 띄운 카드의 단추가 보낸 글이다. */
+    private ChatMessage cardMessage(Long originExecutionId) {
+        String text = "결제를 마쳤어요. 이어서 해 주세요";
+        return messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now()).withSentParts(new SentParts(List.of(
+            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId)))));
+    }
+
+
+    private AgentExecution runOf(String root) {
+        return executions.findAll().stream().filter(run -> root.equals(run.hermesSessionId())).findFirst().orElseThrow();
+    }
+
+
     private void assertRefused(String root) throws Exception {
         assertThat(text(done(root, "follow-up:" + bill))).contains("not_directed");
         assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
@@ -307,6 +486,11 @@ class McpDeliveredStartDoneTest {
 
 
     private ChatMessage startMessage(Conversation in, AppUser sender, UUID... ids) {
+        return startMessageAt(in, sender, Instant.now(), ids);
+    }
+
+
+    private ChatMessage startMessageAt(Conversation in, AppUser sender, Instant at, UUID... ids) {
         List<SentParts.Part> parts = new ArrayList<>();
         List<String> texts = new ArrayList<>();
         for (UUID id : ids) {
@@ -314,7 +498,7 @@ class McpDeliveredStartDoneTest {
             texts.add(text);
             parts.add(new SentParts.Part(parts.size() + 1L, text.length(), Instant.now(), null, ResumeRef.followUp(id)));
         }
-        return messages.save(ChatMessage.fromUser(in.id(), sender.id(), String.join("\n\n", texts), Instant.now()).withSentParts(new SentParts(parts)));
+        return messages.save(ChatMessage.fromUser(in.id(), sender.id(), String.join("\n\n", texts), at).withSentParts(new SentParts(parts)));
     }
 
 
@@ -350,8 +534,13 @@ class McpDeliveredStartDoneTest {
 
 
     private String delivering(AgentExecution... results) {
-        return delivering(List.of(results).stream()
-            .map(result -> new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))).toList());
+        return delivering(itemsOf(results));
+    }
+
+
+    private static List<DeliveryItemRef> itemsOf(AgentExecution... results) {
+        return Stream.of(results)
+            .map(result -> new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))).toList();
     }
 
 

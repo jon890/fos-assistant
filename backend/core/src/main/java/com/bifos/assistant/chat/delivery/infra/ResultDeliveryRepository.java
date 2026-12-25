@@ -27,6 +27,10 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
     List<ResultDelivery> findByConversationId(Long conversationId);
 
 
+    /** 그 대화에서 시도 수가 그보다 많은 묶음이다. 1 을 주면 다시 전달한 묶음이다. */
+    List<ResultDelivery> findByConversationIdAndAttemptCountGreaterThan(Long conversationId, int attemptCount);
+
+
     /** 그 대화에서 일의 결과 답을 전하는 묶음이다. 번호순이다. */
     List<ResultDelivery> findByConversationIdAndWorkIdIsNotNullOrderByIdAsc(Long conversationId);
 
@@ -59,6 +63,8 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
      * 묶음이 그 상태들 가운데 하나일 때만 {@code DELIVERING} 으로 바꾸고 시도 수를 하나 늘려, 마지막 시도 칸을 도는 중인 새
      * 시도로 덮는다. 바뀐 행 수를 돌려준다.
      *
+     * <p>{@code itemsJson} 은 {@code attemptNo} 번째 시도를 읽고 만든 값이라 그 사이 다른 시도가 지나갔으면 바꾸지 않는다.
+     *
      * <p>다시 전달을 시작하는 자리다. 같은 묶음을 두 요청이 함께 바꾸려 해도 한쪽만 1 을 받는다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -66,11 +72,13 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
         + " d.attemptCount = d.attemptCount + 1, d.updatedAt = :at,"
         + " d.lastAttemptStatus = com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus.RUNNING,"
         + " d.lastAttemptExecutionId = null, d.lastAttemptNoticeMessageId = :noticeMessageId,"
-        + " d.lastAttemptErrorCode = null, d.lastAttemptStartedAt = :at, d.lastAttemptFinishedAt = null"
-        + " where d.id = :id and d.status in :from")
+        + " d.lastAttemptErrorCode = null, d.lastAttemptStartedAt = :at, d.lastAttemptFinishedAt = null, d.itemsJson = :itemsJson"
+        + " where d.id = :id and d.status in :from and d.attemptCount = :attemptNo")
     int claimRetry(
         @Param("id") Long id,
         @Param("from") Collection<DeliveryStatus> from,
+        @Param("attemptNo") int attemptNo,
+        @Param("itemsJson") String itemsJson,
         @Param("noticeMessageId") Long noticeMessageId,
         @Param("at") Instant at);
 

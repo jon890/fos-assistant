@@ -15,6 +15,8 @@ import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -38,6 +40,9 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @Autowired
     ResultDeliveryRepository deliveries;
+
+    @Autowired
+    FollowUpService followUps;
 
     @Autowired
     ResultDeliveryReads deliveryReads;
@@ -98,7 +103,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
     @DisplayName("할 일의 「지금 하기」 로 시작한 일의 결과 답은 끝낼 할 일의 key 와 보낸 글을 받고, 그 일이 실패하면 받지 않는다")
     void tellsStartedFollowUpOnSuccess() {
         AgentExecution origin = originTurn();
-        UUID followUp = UUID.randomUUID();
+        UUID followUp = followUps.create(dad, new NewFollowUp("공과금 확인 6120", null, false, null)).publicId();
         ChatMessage question = messages.findByConversationIdOrderByIdAsc(origin.conversationId()).getFirst();
         SentParts parts = new SentParts(List.of(
             new SentParts.Part(1L, question.content().length(), Instant.now(), null, ResumeRef.followUp(followUp))));
