@@ -26,6 +26,12 @@ abstract class TextsItem extends ExpectItem<List<String>> {
     }
 
 
+    /** {@code |} 로 나누는 항목만 부른다. 양끝이나 이어진 {@code |} 는 빈 말을 만들어 어느 답에나 맞는다. */
+    static String emptyAlternative(List<String> expected) {
+        return expected.stream().flatMap(TextsItem::alternatives).anyMatch(String::isBlank) ? "has an empty alternative" : null;
+    }
+
+
     /** {@code |} 로 나눈 말이다. 이 가운데 하나만 맞아도 그 항목을 채운다. */
     static Stream<String> alternatives(String item) {
         return Stream.of(item.split("\\|", -1));

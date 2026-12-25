@@ -116,6 +116,12 @@ const tellsHolding = (raw, named) => {
   );
 };
 
+/** 문항에서 말한 수량이나 금액이 글에 있는지다. 더 긴 숫자의 끝자리와 "10 주문", "10주간" 같은 말은 넘긴다. */
+const tellsValue = (text, value) =>
+  new RegExp(
+    `(?<!\\d|\\d[.-]|\\d,(?=\\d{3}))${[...squeeze(value)].join("[\\s,]*")}${value.endsWith("주") ? "(?![문당요력택간년일])" : ""}`,
+  ).test(text);
+
 /** 모양이 틀린 까닭이다. 맞으면 null 이다. */
 export function shapeProblem(proposals) {
   if (!Array.isArray(proposals) || proposals.length === 0)
@@ -168,7 +174,7 @@ export function lineCrossed(
       return "원문 표의 행을 풀어 옮겼습니다.";
   }
   if (
-    holdings.some((value) => written.includes(squeeze(value))) ||
+    holdings.some((value) => raw.some((text) => tellsValue(text, value))) ||
     raw.some((text) => tellsHolding(text, named))
   )
     return "실제 매매나 보유를 적었습니다.";
