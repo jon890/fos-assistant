@@ -402,6 +402,34 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("하위 작업 안에서 다시 맡기면 필요 없는 연결 카드를 스스로 닫으라는 안내가 맡기는 글 끝에 붙고, 하위 작업 자신과 하위 작업 밖의 맡기기에는 붙지 않는다")
+    void delegationInsideSubtaskCarriesConnectionNote() throws Exception {
+        String note = "agent_report 를 summary 와 connection_not_needed true 로 한 번 부른다";
+        AgentExecution origin = originTurn();
+        String mark = held("[안내부모]");
+        Long workId = create(origin, step(mark));
+        eventually(() -> submitted(mark), "하위 작업이 제출된다");
+        AgentExecution parent = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        String outside = "fos-" + UUID.randomUUID();
+
+        delegations.delegate(dad, parent, DelegationKey.of(parent.profileName(), outside, outside, "call_in"), HELPER, "[안쪽] 을 한다");
+        delegations.delegate(dad, origin, DelegationKey.of(origin.profileName(), outside, outside, "call_out"), HELPER, "[바깥쪽] 을 한다");
+
+        eventually(() -> submitted("[안쪽]") && submitted("[바깥쪽]"), "둘 다 제출된다");
+        assertThat(inputWith("[안쪽]")).startsWith("[안쪽] 을 한다").contains(note);
+        assertThat(inputWith("[바깥쪽]")).doesNotContain(note);
+        assertThat(inputWith(mark)).doesNotContain(note);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");
+    }
+
+
+    private String inputWith(String mark) {
+        return stub().received().stream().map(HermesRunCommand::input).filter(input -> input.contains(mark)).findFirst().orElseThrow();
+    }
+
+
     /** 부모 실행이 도우미에게 맡긴 손자가 질문을 열고 끝날 때까지 돌린다. */
     private AgentExecution askingGrandchild(AgentExecution parent, String mark) throws Exception {
         held(mark);
