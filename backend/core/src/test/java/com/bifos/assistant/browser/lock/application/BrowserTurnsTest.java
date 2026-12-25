@@ -39,6 +39,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -1031,7 +1033,7 @@ class BrowserTurnsTest {
 
 
     @Test
-    @DisplayName("붙잡은 표시가 사라진 뒤(그 일이 브라우저를 다시 씀, 3분 지남) 늦게 놓아도 그사이 다른 쪽이 새로 붙잡은 자리는 풀리지 않는다")
+    @DisplayName("붙잡힌 일이 브라우저를 다시 쓰거나 3분 넘게 돈 뒤 먼저 붙잡은 쪽이 놓아도, 그사이 다른 쪽이 새로 붙잡은 자리는 풀리지 않는다")
     void lateReleaseKeepsNewHold() {
         for (boolean usedAgain : List.of(true, false)) {
             Long user = USER + (usedAgain ? 300 : 301);
@@ -1056,6 +1058,105 @@ class BrowserTurnsTest {
             turns.refresh(user);
             assertThat(turns.holder(user)).contains("turn:2");
         }
+    }
+
+
+    @Test
+    @DisplayName("답이 도는 중에 붙잡은 자리는 그 답이 브라우저를 다시 청하거나 기다려 받아도 남아, 답이 끝난 뒤 줄에 있던 다른 대화의 일이 먼저 받지 않는다")
+    void holdSurvivesSameTurnUsingBrowserAgain() {
+        for (boolean awaits : List.of(false, true)) {
+            Long user = USER + (awaits ? 400 : 401);
+            states.put("turn:1", HolderState.ACTIVE);
+            turns.request(user, "turn:1", 3L, false);
+            turns.hold(user, "turn:1");
+            BrowserTurnAnswer again = awaits ? turns.await(user, "turn:1", 3L, Duration.ofMillis(10)) : turns.request(user, "turn:1", 3L, false);
+            assertThat(again.granted()).isTrue();
+            turns.request(user, "turn:2", 4L, false);
+
+            states.put("turn:1", HolderState.GONE);
+            turns.refresh(user);
+            assertThat(turns.holder(user)).as("기다려서 받음 %s", awaits).contains("turn:1");
+
+            turns.handOver(user, "turn:1", "turn:5");
+            turns.refresh(user);
+            assertThat(turns.holder(user)).as("이어 가는 답이 먼저 받는다").contains("turn:5");
+        }
+    }
+
+
+    @Test
+    @DisplayName("카드를 마친 하위 작업이 멈췄다가 다시 돌면서 브라우저를 쓰지 않으면, 카드를 마친 때부터 3분 뒤에 기다리던 일이 받는다")
+    void subtaskHoldCountsFromCardClose() {
+        turns.request(USER, "subtask:1", 3L, true);
+        human.set(Optional.of(card()));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+        turns.holdUntilUsed(USER, "subtask:1");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("subtask:1", HolderState.IDLE);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("멈춘 채 다시 실행을 기다린다").contains("subtask:1");
+
+        states.put("subtask:1", HolderState.ACTIVE);
+        for (int minute = 0; minute < 2; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            turns.refresh(USER);
+        }
+        assertThat(turns.holder(USER)).as("3분이 지나지 않았다").contains("subtask:1");
+        clock.advance(Duration.ofMinutes(1));
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).as("브라우저를 쓰지 않은 채 3분이 지났다").contains("turn:2");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 카드를 두 창에서 함께 마쳐도, 진 쪽의 뒤처리가 이긴 쪽이 붙잡은 자리를 풀지 않아 하위 작업이 이어 받는다")
+    void losingCloseKeepsWinnersHold() {
+        turns.request(USER, "subtask:1", 3L, true);
+        human.set(Optional.of(card()));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+        seats.resuming(USER, "subtask:1", 3L);
+        BrowserTurnHold losing = turns.holdUntilUsed(USER, "subtask:1").orElseThrow();
+        turns.holdUntilUsed(USER, "subtask:1");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("subtask:1", HolderState.IDLE);
+
+        turns.release(USER, losing);
+        seats.notResumed(USER, "subtask:1");
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).as("이긴 쪽이 다시 실행할 하위 작업을 기다린다").contains("subtask:1");
+        assertThat(turns.request(USER, "subtask:1", 3L, true).granted()).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "사람 차지를 거침 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("붙잡힌 답이 브라우저를 쓰지 않고 3분 넘게 돌아도 자리를 지키고, 끝난 뒤 3분 안에 이어 가지 않으면 기다리던 일에 넘긴다")
+    void holdCountsFromEndOfRunningTurn(boolean afterHuman) {
+        turns.request(USER, "turn:1", 3L, false);
+        if (afterHuman) {
+            human.set(Optional.of(card()));
+            turns.refresh(USER);
+        }
+        turns.hold(USER, "turn:1");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+        for (int minute = 0; minute < 5; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            turns.refresh(USER);
+        }
+        states.put("turn:1", HolderState.GONE);
+        clock.advance(Duration.ofMinutes(2));
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("끝난 뒤 3분이 지나지 않았다").contains("turn:1");
+
+        clock.advance(Duration.ofMinutes(1));
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).contains("turn:2");
     }
 
 

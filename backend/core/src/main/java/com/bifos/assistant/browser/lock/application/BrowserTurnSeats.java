@@ -88,7 +88,7 @@ public class BrowserTurnSeats {
      */
     public void notResumed(Long userId, String key) {
         turns.read(userId, null, line -> {
-            line.resuming.computeIfPresent(key, (unused, mark) -> mark.holds().isEmpty() ? null : mark);
+            line.clearGivingBack(key);
             return null;
         });
     }
