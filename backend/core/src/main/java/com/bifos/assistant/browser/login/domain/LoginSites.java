@@ -27,7 +27,7 @@ public final class LoginSites {
     private static final int MAX_CANDIDATE_NAME = 256;
     private static final Pattern SHOWN_SPACE = Pattern.compile("[\\p{Z}\\s]+");
     private static final Pattern SHOWN_CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}]");
-    /** 정규화한 뒤에도 남는 점과 점처럼 보이는 글자다. 다른 도메인을 흉내 낸 이름을 찾을 때만 점으로 본다. */
+    /** 정규화한 뒤에도 남는 점과 점처럼 보이는 글자다. 다른 도메인을 흉내 낸 이름을 찾을 때만 점으로 본다. 웹의 {@code login-face.ts} 가 같은 목록을 쓴다. */
     private static final String DOT_SHAPES = ".\u3002\u00b7\u02d9\u0660\u06f0\u0701\u0702\u16eb\u2022\u2027\u2219\u22c5\u2e31\u2e33\u30fb\ua4f8\ua78f";
     private static final Pattern DOTS = Pattern.compile(" *+[" + DOT_SHAPES + "][ " + DOT_SHAPES + "]*+");
     private static final Pattern HOST_LIKE = Pattern.compile("(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]++(?:\\.[\\p{L}\\p{N}-]++)++");

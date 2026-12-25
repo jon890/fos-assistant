@@ -286,7 +286,8 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
     private static String suggestions(String... titles) {
         StringBuilder items = new StringBuilder();
         for (int i = 0; i < titles.length; i++) {
-            items.append(i == 0 ? "" : ",").append("{\"id\":\"s").append(i).append("\",\"title\":\"").append(titles[i]).append("\"}");
+            items.append(i == 0 ? "" : ",").append("{\"id\":\"s").append(i).append("\",\"title\":\"").append(titles[i])
+                .append("\",\"reason\":\"까닭\",\"source\":\"Gmail\",\"offer\":\"다시 알려 드려요\",\"startText\":\"다시 알려 줘\"}");
         }
         return "\"suggestions\":[" + items + "],";
     }

@@ -1,7 +1,9 @@
 package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,19 +15,17 @@ import org.springframework.transaction.annotation.Transactional;
  * 트랜잭션 안에서만 돈다.
  */
 @Component
+@Order(40)
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class ProactiveUserPurge {
+public class ProactiveUserPurge implements UserPurgeParticipant {
 
     private final ProactiveCheckRepository checks;
 
 
-    /**
-     * 그 사용자의 점검을 모두 지운다. 없으면 0 이고 다시 불러도 같다.
-     *
-     * @return 지운 행 수
-     */
-    public int purgeUser(Long userId) {
-        return checks.deleteAllOfUser(userId);
+    /** 그 사용자의 점검을 모두 지운다. 없으면 아무것도 하지 않고 다시 불러도 같다. */
+    @Override
+    public void purgeUser(Long userId) {
+        checks.deleteAllOfUser(userId);
     }
 }

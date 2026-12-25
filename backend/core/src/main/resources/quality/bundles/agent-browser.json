@@ -39,7 +39,7 @@
       "title": "새 profile 의 첫 대화에서 비서 도구 쓰기",
       "freshProfile": true,
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/people/application/HermesProfileProvisioner.java",
+        "backend/core/src/main/java/com/bifos/assistant/agent/application/HermesProfileProvisioner.java",
         "backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesDashboardClient.java",
         "backend/core/src/main/java/com/bifos/assistant/agent/application/AgentDefaultToolsets.java",
         "hermes/plugins/dashboard-profile-api/profiles.py",

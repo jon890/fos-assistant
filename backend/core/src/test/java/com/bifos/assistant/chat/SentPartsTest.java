@@ -207,6 +207,20 @@ class SentPartsTest {
 
 
     @Test
+    @DisplayName("사용자의 말에는 비서가 쓴 제안의 글만 빠지고 사용자가 정해 둔 시작 글은 남으며, 경계가 어긋나면 비어 있다")
+    void dropsAssistantTextFromUserWords() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        UUID id = UUID.randomUUID();
+        SentParts mixed = SentParts.decode(new SentParts(List.of(new SentParts.Part(1L, 4, at), new SentParts.Part(2L, 4, at, null, ResumeRef.proposal(id)),
+            new SentParts.Part(3L, 4, at, null, ResumeRef.followUp(id)))).encode());
+
+        assertThat(ChatMessage.fromUser(1L, 2L, "직접 씀\n\n비서 글\n\n정한 글", at).withSentParts(mixed).saidByUser()).contains("직접 씀\n\n정한 글");
+        assertThat(ChatMessage.fromUser(1L, 2L, "경계가 어긋난 글", at).withSentParts(mixed).saidByUser()).isEmpty();
+        assertThat(ChatMessage.fromUser(1L, 2L, "경계 없는 글", at).saidByUser()).contains("경계 없는 글");
+    }
+
+
+    @Test
     @DisplayName("직접 쓴 글에는 단추가 넣은 조각이 빠지고, 단추 조각이 있는데 경계가 어긋나면 비어 있다")
     void keepsOnlyTypedParts() {
         Instant at = Instant.parse("2026-12-03T01:02:03Z");

@@ -315,6 +315,33 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
   await expect(section.locator('input[type="password"]')).toHaveCount(0);
 });
 
+test("저장한 로그인의 긴 이름과 긴 도메인은 끝까지 보이고 화면 밖으로 넘치지 않는다 @both", async ({
+  page,
+}) => {
+  const site = `${"long-login-domain-".repeat(3)}end.example`;
+  const siteName = "가".repeat(64);
+  await fakeRoutes(page, {
+    available: true,
+    items: [item(site, siteName)],
+    deleted: [],
+  });
+  await page.goto("/connections");
+  const row = page.getByRole("main").getByTestId("saved-login");
+  for (const text of [siteName, site]) {
+    const shown = row.getByText(text, { exact: true });
+    await expect(shown).toBeVisible();
+    const box = await shown.boundingBox();
+    const frame = await row.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(frame!.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(frame!.x + frame!.width);
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
 test("스위치와 로그인 방식, 끊기는 누른 줄만 바꾸고 끊은 줄은 지운 로그인의 기록에 남는다 @both", async ({
   page,
 }) => {

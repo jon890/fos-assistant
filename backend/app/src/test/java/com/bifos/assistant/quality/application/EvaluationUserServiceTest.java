@@ -45,10 +45,10 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient.ToolsetCa
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.people.application.HermesProfileProvisioner;
-import com.bifos.assistant.people.application.PersonAccessService;
-import com.bifos.assistant.people.application.dto.PersonAccess;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.agent.application.HermesProfileProvisioner;
+import com.bifos.assistant.user.application.PersonAccessService;
+import com.bifos.assistant.user.application.dto.PersonAccess;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus.Missing;
 import com.bifos.assistant.shared.auth.CurrentUser;

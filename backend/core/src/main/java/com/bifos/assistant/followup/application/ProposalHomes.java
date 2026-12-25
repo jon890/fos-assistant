@@ -67,10 +67,10 @@ public class ProposalHomes {
     public long openCount(CurrentUser owner, ProposalHome home, Instant now) {
         if (home.fromCheck()) {
             return followUps.countOfCheckAgent(
-                owner.id(), home.checkAgentId(), FollowUpStatus.PROPOSED, now.minus(CHECK_PROPOSAL_WINDOW));
+                owner.id(), home.checkAgentId(), FollowUpStatus.PROPOSED, now.minus(CHECK_PROPOSAL_WINDOW), now);
         }
         conversations.requireOwn(owner, home.conversationId());
-        return followUps.countByConversationIdAndStatus(home.conversationId(), FollowUpStatus.PROPOSED);
+        return followUps.countUnexpired(home.conversationId(), FollowUpStatus.PROPOSED, now);
     }
 
 }
