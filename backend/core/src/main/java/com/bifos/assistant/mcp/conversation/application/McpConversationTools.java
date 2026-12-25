@@ -8,7 +8,9 @@ import com.bifos.assistant.chat.search.application.dto.PastSearchQuery;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.UserTaskRuns;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -136,9 +138,9 @@ public class McpConversationTools {
     }
 
 
-    public List<Map<String, Object>> definitions() {
+    public List<McpToolDeclaration> declarations() {
         return List.of(
-            definition(SEARCH,
+            declaration(SEARCH, "Search the user's own past conversations by words or dates.", Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK),
                 "사용자가 앞에서 나눈 이야기(지난번 그 식당, 저번에 정한 것)를 가리키는데 지금 대화와 요약, 기억, 개인 지식에 답이 없을 때 부른다. "
                     + "사용자에 관한 사실이면 memory_search 를 먼저 쓴다. 찾아도 되는지 묻지 않고 찾는다. "
                     + "query 는 찾을 낱말이고, 비우면 from 부터의 기간에 사용자가 한 말을 최근 것부터 40건씩 앞부분만 준다. from, to(YYYY-MM-DD)는 양 끝을 포함한다. 언제쯤인지 알면 기간으로 좁힌다. "
@@ -154,7 +156,7 @@ public class McpConversationTools {
                     "to", Map.of("type", "string"),
                     "cursor", Map.of("type", "string", "maxLength", QUERY_MAX)),
                 List.of()),
-            definition(READ,
+            declaration(READ, "Read one past message with the lines around it.", Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK),
                 "conversation_search 가 준 message 번호로 그 글과 앞뒤 세 줄씩을 시간 순서로 읽는다. cut 이 참이면 긴 글을 잘랐다는 뜻이다. "
                     + "더 앞이나 뒤가 필요하면 받은 줄의 번호로 다시 부른다. " + RESULT_RULE,
                 Map.of("message", Map.of("type", "integer")),
@@ -282,12 +284,12 @@ public class McpConversationTools {
     }
 
 
-    private static Map<String, Object> definition(String name, String description, Map<String, Object> properties, List<String> required) {
+    private static McpToolDeclaration declaration(String name, String lead, Set<McpToolRule> rules, String description, Map<String, Object> properties, List<String> required) {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
         schema.put("properties", properties);
         schema.put("required", required);
-        return Map.of("name", name, "description", description, "inputSchema", schema);
+        return new McpToolDeclaration(name, lead, description, schema, rules);
     }
 }

@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.feedback.domain.MaintenanceDetail;
 import com.bifos.assistant.feedback.domain.MaintenanceDetailConverter;
-import com.bifos.assistant.memory.maintenance.application.dto.MaintenanceEvidence;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -21,8 +20,15 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Duplicate;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
+import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,8 +38,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 class MemoryMaintenanceApplierTest {
 
     private static final Instant NOW = Instant.parse("2026-12-08T00:05:00Z");
-
-    private static final MaintenanceEvidence EVIDENCE = new MaintenanceEvidence.Unused(90, 1, MemoryRetrieval.SEARCH);
 
     private final MemoryRepository memories = mock(MemoryRepository.class);
     private final MemoryArchiving archiving = mock(MemoryArchiving.class);
@@ -48,7 +52,7 @@ class MemoryMaintenanceApplierTest {
         Memory locked = memory(2);
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(locked));
 
-        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, EVIDENCE), NOW);
+        boolean applied = applier.apply(new Proposal(seen, MaintenanceAction.ARCHIVE, new Idle(90, 1, MemoryRetrieval.SEARCH)), NOW);
 
         assertThat(applied).isFalse();
         verify(archiving, never()).archiveByRule(any(), anyString());
@@ -64,7 +68,7 @@ class MemoryMaintenanceApplierTest {
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(locked));
         when(archiving.archiveByRule(locked, "maintenance:archive")).thenReturn(true);
 
-        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, EVIDENCE), NOW);
+        boolean applied = applier.apply(new Proposal(seen, MaintenanceAction.ARCHIVE, new Idle(90, 1, MemoryRetrieval.SEARCH)), NOW);
 
         assertThat(applied).isTrue();
         ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
@@ -81,12 +85,38 @@ class MemoryMaintenanceApplierTest {
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(memory(1)));
         when(archiving.archiveByRule(any(), anyString())).thenReturn(true);
 
-        applier.apply(new Proposal(seen, MemoryMaintenanceRules.DEDUP, new MaintenanceEvidence.SameText(3L, 2)), NOW);
+        applier.apply(new Proposal(seen, MaintenanceAction.DEDUP, new Duplicate(3L, 2)), NOW);
 
         ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
         verify(events).applied(any(), any(), anyString(), eq(1), detail.capture(), any());
         assertThat(new MaintenanceDetailConverter().convertToDatabaseColumn(detail.getValue()))
             .isEqualTo("{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"keepMemoryId\":3,\"sameCount\":2}}");
+    }
+
+
+    @Test
+    @DisplayName("규칙마다 보관 사건의 근거로 저장되는 글이 정한 칸과 차례 그대로다")
+    void keepsStoredEvidence() {
+        Memory old = memory(1);
+        ReflectionTestUtils.setField(old, "createdAt", NOW.minus(Duration.ofDays(100)));
+        Memory newer = memory(1);
+        ReflectionTestUtils.setField(newer, "id", 8L);
+        ReflectionTestUtils.setField(newer, "createdAt", NOW);
+        when(archiving.archiveByRule(any(), anyString())).thenReturn(true);
+
+        assertThat(storedDetail(MemoryMaintenanceRules.archive(List.of(old), Set.of(), Map.of(7L, 2L), 90, NOW).getFirst(), "ARCHIVE")).isEqualTo(
+            "{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"idleDays\":90,\"unwantedMarks\":2,\"retrieval\":\"SEARCH\"}}");
+        assertThat(storedDetail(MemoryMaintenanceRules.dedup(List.of(old, newer)).getFirst(), "DEDUP")).isEqualTo(
+            "{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"keepMemoryId\":7,\"sameCount\":2}}");
+    }
+
+
+    private String storedDetail(Proposal proposal, String action) {
+        when(memories.findByIdForUpdate(proposal.memory().id())).thenReturn(Optional.of(proposal.memory()));
+        assertThat(applier.apply(proposal, NOW)).isTrue();
+        ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
+        verify(events).applied(any(), any(), eq(action), eq(1), detail.capture(), any());
+        return new MaintenanceDetailConverter().convertToDatabaseColumn(detail.getValue());
     }
 
 

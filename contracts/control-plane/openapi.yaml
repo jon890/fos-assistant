@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 51.5.0
+  version: 51.5.1
   description: |
+    51.5.1 은 카드 글의 `originExecutionId` 설명에, 값이 없거나 확인되지 않으면 이어 간 답이 바깥 서비스를 보기만 한다는 규칙을 더한다
     51.5.0 은 구매 후보에 배송이 없는 상품인지 알리는 선택 칸 `noShipping` 을 더한다. 참이면 화면이 후보와 마지막 확인에서 배송비를 보이지 않는다. 배송비 0원과 모르는 배송비는 지금처럼 `shippingKrw` 로 구분한다.
     51.4.0 은 시간이 지난 로그인 카드를 다시 여는 경로(POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen)와 오류 코드 `BROWSER_LOGIN_NOT_REOPENABLE` 을 더하고, 넘기기 응답에 `reopen` 을, 맡긴 일 카드의 하위 작업 줄에 `expiredLogin` 을 선택 칸으로 더한다. 상품 카드 상태 `RETRIED` 의 설명에, 서버가 다시 고르게 하려고 끝낸 카드도 이 상태라는 것을 더한다.
     51.3.0 은 모델 단계 목록에 오늘 공용 사용량의 남은 비율과 상태, 다시 채워지는 시각(`sharedQuota`)을 더한다. 금액은 담지 않는다.
@@ -647,6 +648,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
+  /api/v1/admin/quality/tool-denials:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1tool-denials'
   /api/v1/admin/secrets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets'
   /api/v1/admin/secrets/connector-oauth/apps:

@@ -2,7 +2,10 @@ package com.bifos.assistant.memory.maintenance.application;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
-import com.bifos.assistant.memory.maintenance.application.dto.MaintenanceEvidence;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Duplicate;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
+import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,15 +32,9 @@ final class MemoryMaintenanceRules {
      */
     static final int RULE_VERSION = 4;
 
-    /** 오래 실리지 않고 부정 신호가 쌓인 항목의 보관이다. */
-    static final String ARCHIVE = "ARCHIVE";
-
-    /** 같은 글(지문 일치)의 정리다. */
-    static final String DEDUP = "DEDUP";
-
 
     /** 규칙이 고른 후보 하나다. 근거는 그때의 신호 값이다. */
-    record Proposal(Memory memory, String action, MaintenanceEvidence evidence) {
+    record Proposal(Memory memory, MaintenanceAction action, MaintenanceEvidence evidence) {
     }
 
 
@@ -60,8 +57,7 @@ final class MemoryMaintenanceRules {
                 || !memory.createdAt().isBefore(createdBefore)) {
                 continue;
             }
-            MaintenanceEvidence evidence = new MaintenanceEvidence.Unused(idleDays, marks, memory.retrieval());
-            proposals.add(new Proposal(memory, ARCHIVE, evidence));
+            proposals.add(new Proposal(memory, MaintenanceAction.ARCHIVE, new Idle(idleDays, marks, memory.retrieval())));
         }
         return proposals;
     }
@@ -92,8 +88,7 @@ final class MemoryMaintenanceRules {
                 .toList();
             Memory keep = ordered.get(0);
             for (Memory duplicate : ordered.subList(1, ordered.size())) {
-                MaintenanceEvidence evidence = new MaintenanceEvidence.SameText(keep.id(), ordered.size());
-                proposals.add(new Proposal(duplicate, DEDUP, evidence));
+                proposals.add(new Proposal(duplicate, MaintenanceAction.DEDUP, new Duplicate(keep.id(), ordered.size())));
             }
         }
         return proposals;

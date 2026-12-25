@@ -7,7 +7,6 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
 import java.time.Instant;
-import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,13 +42,13 @@ class MemoryMaintenanceApplier {
             return false;
         }
         int before = locked.revision();
-        if (!archiving.archiveByRule(locked, REASON_PREFIX + proposal.action().toLowerCase(Locale.ROOT))) {
+        if (!archiving.archiveByRule(locked, REASON_PREFIX + proposal.action().reason())) {
             return false;
         }
         events.applied(
             locked.ownerUserId(),
             locked.id(),
-            proposal.action(),
+            proposal.action().name(),
             before,
             MaintenanceDetail.applied(MemoryMaintenanceRules.RULE_VERSION, JSON.valueToTree(proposal.evidence())),
             now);

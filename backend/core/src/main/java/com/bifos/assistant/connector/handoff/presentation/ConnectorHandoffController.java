@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffRecordView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginActionRequest;
 import com.bifos.assistant.connector.handoff.application.dto.LoginMethodRequest;
@@ -41,7 +42,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -91,7 +91,7 @@ public class ConnectorHandoffController {
 
 
     @PostMapping("/internal/hermes/connector-handoff")
-    public Map<String, Object> record(
+    public HandoffRecordView record(
         @AuthenticationPrincipal Object principal, @RequestBody(required = false) String body) {
         if (!(principal instanceof McpPrincipal mcp)) {
             throw ConnectorHandoffRequest.reject("MCP 토큰으로 인증한 요청이 아니다");
@@ -102,15 +102,15 @@ public class ConnectorHandoffController {
         boolean wait = node.path("relogin").asBoolean(false);
         Optional<ConnectorAction> login = handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(node, mcp.tokenHash()));
         if (login.isEmpty()) {
-            return Map.of();
+            return HandoffRecordView.nothing();
         }
         // 저장한 로그인을 해 보다 막혀도 어느 사이트인지 남도록 먼저 적는다
         loginTurns.noteSite(login.get(), login.get().handoff().tab());
         if (relogins.run(login.get(), wait, received)) {
-            return Map.of("relogged", true);
+            return HandoffRecordView.reloggedIn();
         }
         // 대화에 로그인 카드가 떴으면 fos-ctx 가 결과를 그 카드를 가리키는 글로 바꾼다. 옛 fos-ctx 는 모르는 칸을 무시한다(rule-66)
-        return relogins.cardShown(login.get()) ? Map.of("login_card", true) : Map.of();
+        return relogins.cardShown(login.get()) ? HandoffRecordView.cardShown() : HandoffRecordView.nothing();
     }
 
 

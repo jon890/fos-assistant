@@ -3,13 +3,37 @@ package com.bifos.assistant.quality.expect.domain;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import java.util.Arrays;
 import java.util.List;
 
 /** 시작하지 않은 계획 카드의 모양을 본다. */
 public final class PlanCardItem extends ExpectItem<String> {
 
-    private static final List<String> SHAPES = List.of("questions", "noQuestions", "planned", "started", "none");
-    private static final String STARTED = "+started";
+    /** 번들이 기대할 수 있는 모양이다. 관찰한 카드의 모양도 같은 글을 쓴다. */
+    private enum Shape {
+        QUESTIONS("questions"),
+        NO_QUESTIONS("noQuestions"),
+        PLANNED("planned"),
+        STARTED("started"),
+        NONE("none");
+
+
+        private final String wire;
+
+
+        Shape(String wire) {
+            this.wire = wire;
+        }
+
+
+        /** 모르는 글이면 null 이다. */
+        private static Shape of(String wire) {
+            return Arrays.stream(values()).filter(shape -> shape.wire.equals(wire)).findFirst().orElse(null);
+        }
+    }
+
+
+    private static final String STARTED_SUFFIX = "+started";
 
 
     public PlanCardItem() {
@@ -19,7 +43,7 @@ public final class PlanCardItem extends ExpectItem<String> {
 
     @Override
     public String problem(String expected) {
-        return SHAPES.contains(expected) ? null : "expects an unknown plan card " + expected;
+        return Shape.of(expected) != null ? null : "expects an unknown plan card " + expected;
     }
 
 
@@ -44,13 +68,15 @@ public final class PlanCardItem extends ExpectItem<String> {
         if (observed == null) {
             return false;
         }
-        boolean started = observed.endsWith(STARTED);
-        String shape = started ? observed.substring(0, observed.length() - STARTED.length()) : observed;
-        return switch (expected) {
-            case "none" -> shape.equals("none");
-            case "started" -> observed.equals("started+started");
-            case "planned" -> !started && (shape.equals("questions") || shape.equals("noQuestions"));
-            default -> !started && shape.equals(expected);
+        boolean started = observed.endsWith(STARTED_SUFFIX);
+        Shape shape = Shape.of(started ? observed.substring(0, observed.length() - STARTED_SUFFIX.length()) : observed);
+        return switch (Shape.of(expected)) {
+            case null -> false;
+            case NONE -> shape == Shape.NONE;
+            case STARTED -> started && shape == Shape.STARTED;
+            case PLANNED -> !started && (shape == Shape.QUESTIONS || shape == Shape.NO_QUESTIONS);
+            case QUESTIONS -> !started && shape == Shape.QUESTIONS;
+            case NO_QUESTIONS -> !started && shape == Shape.NO_QUESTIONS;
         };
     }
 }

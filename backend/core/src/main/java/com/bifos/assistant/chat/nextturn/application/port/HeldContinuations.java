@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * 대화가 바빠 미뤄 둔 이어 가는 turn 이다. 비서 답의 로그인을 저장한 로그인으로 뒤에서 마쳤는데 카드를 띄운 turn 이 아직 돌던 경우다
- * (multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 다음 turn 을 정하는 자리({@code NextTurnDispatcher})가 대기 메시지보다 먼저 연다.
+ * (multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 그만둔 주문서를 도는 답에 전하지 못해 미룬 마무리 답도 같다. 다음 turn 을 정하는 자리({@code NextTurnDispatcher})가 대기 메시지보다 먼저 연다.
  * 넘기기를 아는 {@code connector} 가 구현한다.
  */
 public interface HeldContinuations {

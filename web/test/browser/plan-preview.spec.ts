@@ -455,7 +455,7 @@ test("화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접�
     page,
     `곧 접힐 계획 ${Date.now()}`,
   );
-  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-60).
+  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-59).
   const now = Date.now();
   await page.clock.install({ time: now });
   await routeTasks(page, conversationId, () => [

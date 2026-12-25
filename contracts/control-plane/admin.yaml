@@ -1532,6 +1532,34 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/browser-guide
+  /api/v1/admin/quality/tool-denials:
+    get:
+      tags:
+      - admin
+      operationId: toolDenials
+      parameters:
+      - name: days
+        in: query
+        required: false
+        description: 오늘을 포함한 최근 날 수(서비스 시간대). 1 에서 90 사이로 맞춘다. 범위 밖 값은 가까운 끝으로 바꾼다
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: 서버가 플러그인 도구 호출을 거절한 횟수다. 모든 그룹을 합치고 평가 전용 사용자의 호출은 뺀다. 사용자, 대화, 도구 인자, 메시지는 없다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolDenialReportView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/tool-denials
   /api/v1/admin/secrets:
     get:
       tags:
@@ -2806,6 +2834,64 @@ components:
           type: array
           description: 해당 주에 공통 요령을 넣거나 관리자가 바꾼 서비스 시간대의 날짜
           items: { type: string, format: date }
+    ToolDenialReportView:
+      type: object
+      required: [days, total, reasons]
+      properties:
+        days:
+          type: integer
+          format: int32
+          description: 실제로 센 날 수
+        total:
+          type: integer
+          format: int64
+          description: 기간 안에 거절한 호출 수
+        reasons:
+          type: array
+          description: 거절한 이유. 많은 것부터이고 거절이 없는 이유는 들지 않는다
+          items:
+            $ref: '#/components/schemas/ToolDenialReasonCount'
+    ToolDenialReasonCount:
+      type: object
+      required: [reason, count, tools]
+      properties:
+        reason:
+          $ref: '#/components/schemas/ToolDenialReason'
+        count:
+          type: integer
+          format: int64
+        tools:
+          type: array
+          description: 그 이유로 거절한 도구. 많은 것부터다
+          items:
+            $ref: '#/components/schemas/ToolDenialToolCount'
+    ToolDenialToolCount:
+      type: object
+      required: [connector, title, tool, count]
+      properties:
+        connector:
+          type: string
+          description: 플러그인 id
+        title:
+          type: string
+          description: 플러그인 선언의 제목. 읽지 못하면 id
+        tool:
+          type: string
+          description: 도구의 원래 이름. 원래 이름을 확인하지 못한 호출은 Hermes 에 등록한 이름
+        count:
+          type: integer
+          format: int64
+    ToolDenialReason:
+      type: string
+      description: 서버의 `ActionDenyReason` 과 같은 값이다
+      enum:
+      - POLICY_UNAVAILABLE
+      - NOT_READY
+      - UNDECLARED
+      - RISK_NOT_OPEN
+      - ATTENDED_ONLY
+      - ARGS_TOO_LARGE
+      - READ_ONLY_RUN
     SaveTokenRequest:
       type: object
       properties:

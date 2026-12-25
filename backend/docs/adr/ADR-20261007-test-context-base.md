@@ -57,7 +57,7 @@
 
 **결정.** H2 를 기본으로 두고, MySQL 은 H2 와 실제로 다르게 동작하는 것에 기대는 검사만 DB 하나와 컨텍스트 하나로 돌린다.
 
-- **돌리는 이유는 넷이다.** 행 잠금과 유일 제약 경합(`ROW_LOCK`), 한글·대소문자 정렬 규칙(`COLLATION`), 마이그레이션이 만든 DDL(`MIGRATION_DDL`), 저장소 밖 쿼리의 MySQL 문법(`QUERY_OUTSIDE_REPOSITORY`, [rule-51](../../../docs/code-rules/rule-51.md) 이 이 검사에 맡긴 몫)이다.
+- **돌리는 이유는 넷이다.** 행 잠금과 유일 제약 경합(`ROW_LOCK`), 한글·대소문자 정렬 규칙(`COLLATION`), 마이그레이션이 만든 DDL(`MIGRATION_DDL`), 저장소 밖 쿼리의 MySQL 문법(`QUERY_OUTSIDE_REPOSITORY`, [rule-50](../../../docs/code-rules/rule-50.md) 이 이 검사에 맡긴 몫)이다.
   ngram FULLTEXT 도 이유가 되지만 기억 검색이 쓰지 않는다([ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) 이 기각했다). 쓰는 날 이유를 더한다.
 - **`@MysqlIntegrationTest` 가 컨텍스트를 모은다.** `mysql` 태그, `MysqlTestDatabase.shared()` 의 DB 하나에 붙는 `SharedMysqlContext`, 상속한 검사를 걸러 내는 `MysqlCasesOnly` 를 한 주석이 갖는다. 검사 클래스에 `@DynamicPropertySource` 를 두지 않으므로 컨텍스트 키가 같다.
 - **H2 검사를 통째로 상속해 되풀이하지 않는다.** 하위 MySQL 클래스는 직접 선언한 메서드와 상위 클래스에서 `@MysqlCase(이유)` 를 단 메서드만 돌린다. 이유 없는 상위 메서드는 건너뛰어 보고서에 건너뜀으로 남는다.
