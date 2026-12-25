@@ -7,6 +7,7 @@ import {
   fetchSkillDelegationTargets,
   startSkillDelegation,
 } from "@/lib/chat-api";
+import type { PressedText } from "@/lib/pending-messages";
 import { readPayload } from "./conversation-session-helpers";
 import type { ErrorPayload } from "./conversation-session-types";
 import type { ConversationSessionState } from "./use-conversation-session-state";
@@ -71,11 +72,13 @@ export function useSkillDelegation({
    *
    * @param replacementText 질문 카드처럼 입력창과 무관한 글. 없으면 입력창의 글이다
    * @param reply 집은 답장 대상. 맡기기는 받지 못해 있으면 거절하고, 부르는 쪽이 칩을 되돌린다
+   * @param pressed 단추가 만든 글의 표시다
    */
   async function delegate(
     attachmentIds: number[],
     replacementText?: string,
     reply?: ReplyTarget,
+    pressed?: PressedText,
   ): Promise<boolean | null> {
     const visible = primary ? targets : [];
     const text = (replacementText ?? draft).trim();
@@ -101,6 +104,7 @@ export function useSkillDelegation({
         conversationId,
         agentCode: target.agentCode,
         text,
+        ...(pressed ? { button: true } : {}),
       });
       if (!response.ok) {
         const payload = await readPayload<ErrorPayload>(response);
@@ -131,16 +135,16 @@ export function useSkillDelegation({
     attachments,
     reply,
     onAttachmentsGone,
-    card,
+    pressed,
   ) =>
-    (await delegate(attachmentIds, replacementText, reply)) ??
+    (await delegate(attachmentIds, replacementText, reply, pressed)) ??
     submit(
       attachmentIds,
       replacementText,
       attachments,
       reply,
       onAttachmentsGone,
-      card,
+      pressed,
     );
 
   return {

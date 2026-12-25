@@ -12,6 +12,7 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -130,12 +131,14 @@ public final class ModelAdminDtos {
      * 그룹의 범주별 단계표 저장 요청이다.
      *
      * @param tiers 공용 범주의 칸 다섯
+     * @param defaultCategory 그룹 기본 범주. {@code defaultTier} 와 한 쌍이고 null 이면 공용 범주다
      * @param sharedName 공용 범주 이름. null 이면 그대로 두고 빈 글이면 지운다
      * @param personal 선언 id 마다 개인 구독 범주. null 이면 모두 그대로 둔다
      */
     public record UpdateGroupModelTiersRequest(
         @NotNull List<@NotNull ModelTierDefinitionRequest> tiers,
         ModelTier defaultTier,
+        @Size(max = 64) String defaultCategory,
         String sharedName,
         Map<String, @NotNull @Valid PersonalCategoryRequest> personal) {
     }

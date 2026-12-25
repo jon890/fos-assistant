@@ -91,7 +91,7 @@ class CheckReportFactoryTest {
 
 
     @Test
-    @DisplayName("보고는 주제 키가 있는 새로 알릴 발견과 그 첫 사실, 받아들인 문제 키만 다음 입력에 실을 것으로 담고, 같은 문제 키는 하나로 담는다")
+    @DisplayName("보고는 주제 키가 있는 새로 알릴 발견과 그 사실 모두, 받아들인 문제 키만 다음 입력에 실을 것으로 담고, 같은 문제 키는 하나로 담는다")
     void keepsAnnouncedFindingsAndAcceptedProblemKeys() {
         CheckResultBlock block = new CheckResultBlock(
             3, CheckOutcome.FINDINGS, null, List.of(), List.of(), List.of(), List.of(), null, List.of());
@@ -116,7 +116,7 @@ class CheckReportFactoryTest {
 
         CheckReport report = new CheckReportFactory(approvals(List.of())).create(block, judged, problems, null);
 
-        assertThat(report.announced()).containsExactly(new ReportedFinding("trend:a", "https://example.com/a", "알린 소식", "마감 12월 31일"));
+        assertThat(report.announced()).containsExactly(new ReportedFinding("trend:a", "https://example.com/a", "알린 소식", List.of("마감 12월 31일", "둘째 사실"), false));
         assertThat(report.acceptedProblemKeys()).containsExactly("trend:accepted");
     }
 

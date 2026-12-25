@@ -244,3 +244,50 @@ test("--fast 는 CI 가 lint 를 돌릴 변경이면 저장소 전체 lint 를 �
     f.close();
   }
 });
+
+test("--fast 는 합치면서 충돌 없이 겹친 import 를 파일과 줄 번호로 알리고 실패한다", () => {
+  const f = fixture();
+  try {
+    const name = "backend/core/src/main/java/demo/Merged.java";
+    const target = join(f.root, name);
+    const lines = ["package demo;", "", "import demo.A;", "import demo.D;"];
+    const rest = ["import demo.G;", "import demo.K;"];
+    const added = "import demo.Same;";
+    const write = (...content: string[]) => {
+      writeFileSync(target, [...content, "", "class Merged {}", ""].join("\n"));
+      f.git("add", name);
+    };
+    mkdirSync(dirname(target), { recursive: true });
+    f.git("checkout", "main");
+    write(...lines, ...rest);
+    f.git("commit", "-m", "파일");
+    f.git("checkout", "-B", "topic");
+    write(...lines.slice(0, 3), added, ...lines.slice(3), ...rest);
+    f.git("commit", "-m", "브랜치가 앞쪽에 더한다");
+    f.git("checkout", "main");
+    write(...lines, ...rest, added);
+    f.git("commit", "-m", "main 이 뒤쪽에 더한다");
+    f.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    f.git("checkout", "topic");
+    assert.match(f.check("--fast").output, /java-imports\s+통과/);
+
+    f.git("merge", "--no-edit", "main");
+    assert.throws(
+      () => f.check("--fast"),
+      (error: Error) => {
+        assert.ok(
+          error.message.includes(`${name}:8: ${added} (4번째 줄과 같다`),
+          error.message,
+        );
+        assert.match(error.message, /실패: java-imports/);
+        return true;
+      },
+    );
+
+    // 지운 파일은 바뀐 목록에 있어도 읽지 않는다.
+    unlinkSync(target);
+    assert.match(f.check("--fast").output, /java-imports\s+통과/);
+  } finally {
+    f.close();
+  }
+});

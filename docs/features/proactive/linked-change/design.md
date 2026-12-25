@@ -155,7 +155,8 @@ flowchart LR
 | --- | --- |
 | `MemoryTopicSimilarity.similarTo` | 묶음은 묶음하고만 비교한다. 습관 문서와 나머지 글은 지금처럼 나눈다 |
 | `MemoryMerges.replaceable` | 묶음은 옛 문서로 대신할 수 없다. 대화, 하루 정리, 기억 도구의 `replaces` 가 모두 여기를 지난다. 대신하지 못한 번호는 지금처럼 결과에 알린다 |
-| `KnowledgeDocuments.write` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `NO_SOURCE` 로 거절한다. 보관은 된다 |
+| `MemorySaveTargets.sameText` | 제목과 본문이 같은 글을 찾을 때도 묶음은 묶음하고만 비교한다. 글이 같은 일반 문서가 있다고 묶음을 저장한 것으로 답하지 않는다 |
+| `KnowledgeDocuments.write`, `MemoryCaptureService.remember` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `LINKED_RECORD` 로 거절하고 결과의 첫 줄은 `saved=false status=linked_record` 다. 보관은 된다 |
 | `MemoryLinks.brokenIn`, `fixable` | 묶음을 뺀다. 하루 정리가 연결을 고치며 본문을 다시 쓰지 않는다 |
 | `MemoryMaintenanceJob` | 정비 규칙 둘의 대상에서 묶음을 뺀다. `RULE_VERSION` 을 올린다 |
 | `ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES` | "제목이 「딸린 기록:」 으로 시작하는 문서는 예매나 구매마다 하나다. 서로 합치거나 고치지 않는다. 본문의 상태가 끝남이거나, 관람 시각이나 반품 기한이 지나 더 바뀔 수 없으면 보관하고, 아직 바뀔 수 있거나 확실하지 않으면 남긴다" 를 더한다 |
@@ -307,7 +308,7 @@ flowchart LR
 | --- | --- | --- |
 | `knowledge_write`, `memory_remember` | `replaces` 에 묶음을 준다 | 새 문서는 만들고 그 묶음은 대신하지 못한 번호로 알린다. 묶음만 주어도 같다 |
 | `knowledge_write` | 사람이 없는 실행이 묶음의 key 로 새로 쓴다 | `COLLECTION_NOT_ALLOWED` |
-| `knowledge_write`, `memory_remember` | 하루 정리가 묶음을 쓰거나 고치거나 합친다 | `LINKED_RECORD`. 읽고 보관만 할 수 있다고 알린다 |
+| `knowledge_write`, `memory_remember` | 하루 정리가 묶음을 쓰거나 고치거나 합친다 | `LINKED_RECORD`. 첫 줄이 `saved=false status=linked_record` 이고, 읽고 보관만 할 수 있다고 알린다 |
 | `memory_read`, `memory_search`, `knowledge_archive` | 사람이 없는 실행이 묶음을 가리킨다. 하루 정리는 뺀다 | 없는 문서와 같다 |
 | 플러그인의 쓰기 도구 | 하루 정리 트리가 부른다 | `READ_ONLY_RUN` |
 | 플러그인의 로그인 넘기기 | 하루 정리 트리의 호출이 멈춘다 | 남기지 않는다. 카드와 알림이 없다 |

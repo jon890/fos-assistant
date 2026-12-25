@@ -101,7 +101,7 @@ class McpToolServiceTest {
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), eq(Map.of())))
             .thenReturn(WorkCreated.saved(1L, List.of(1L)));
-        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null);
+        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null, false);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, false));
 
         var response = workTools.delegate(caller, "worker", "조회", false, true, null);
@@ -196,7 +196,7 @@ class McpToolServiceTest {
 
 
     @Test
-    @DisplayName("agent list 는 플러그인이 없어진 에이전트를 빼고, 플러그인이 있는 에이전트는 떨어진 연결과 함께 싣는다")
+    @DisplayName("agent list 는 플러그인이 없어진 에이전트를 빼고, 플러그인이 있는 에이전트는 떨어진 연결, 준비하는 중인 연결과 함께 싣는다")
     void agentListLeavesOutAgentsWhoseConnectorsWereRemoved() {
         AgentDelegationService delegations = mock(AgentDelegationService.class);
         AgentCapabilitiesReader capabilities = mock(AgentCapabilitiesReader.class);
@@ -204,7 +204,8 @@ class McpToolServiceTest {
         Agent train = listedAgent(2L, "train", "기차 담당", null);
         when(delegations.list(user)).thenReturn(List.of(shopper, train));
         when(capabilities.read(List.of(shopper, train))).thenReturn(Map.of(
-            1L, new AgentCapabilities(List.of("네이버 쇼핑"), List.of(), false, List.of("예시 메모")),
+            1L, new AgentCapabilities(List.of("네이버 쇼핑"), List.of(), false, List.of("예시 메모"),
+                List.of(new AgentCapabilities.Preparing("예시 일정", 3), new AgentCapabilities.Preparing("예시 지도", null))),
             2L, new AgentCapabilities(List.of(), List.of(), true, List.of())));
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
@@ -216,7 +217,8 @@ class McpToolServiceTest {
 
         String text = resultText(service.listAgents(caller));
 
-        assertThat(text).isEqualTo("[{\"code\":\"shop\",\"name\":\"쇼핑 담당\",\"connectors\":[\"네이버 쇼핑\"],\"detached_connectors\":[\"예시 메모\"]}]");
+        assertThat(text).isEqualTo("[{\"code\":\"shop\",\"name\":\"쇼핑 담당\",\"connectors\":[\"네이버 쇼핑\"],\"detached_connectors\":[\"예시 메모\"],"
+            + "\"preparing_connectors\":[{\"name\":\"예시 일정\",\"ready_in_minutes\":3},{\"name\":\"예시 지도\"}]}]");
     }
 
 

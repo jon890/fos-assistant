@@ -218,14 +218,17 @@ public class LoginPages {
                 seen = Seen.of(ScreenVerdict.LIMIT);
             } else {
                 LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
-                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
+                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested().withPageErrorAsked() : ask, digest);
                 if (judgment.isPresent()) {
-                    boolean login = judgment.get().login();
-                    seen = new Seen(login ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN, login && judgment.get().blocked());
+                    LoginJudgment read = judgment.get();
+                    boolean siteBlocked = read.login() && read.blocked();
+                    // 로그인했다는 답이면 오류 페이지로 읽지 않는다. 사이트가 로그인을 막은 화면도 오류 문구와 상관없이 카드로 넘긴다
+                    boolean pageError = loginRequested && read.login() && !siteBlocked && !read.flow().done() && read.flow().pageError();
+                    seen = new Seen(pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN, siteBlocked);
                     judged.put(key, new Remembered(seen, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
-                    if (digest.https() && readable(judgment.get())) {
-                        driver.noteJudgedScreen(browserKey, tab, site, digest.host(), judgment.get());
+                    if (seen.verdict() != ScreenVerdict.PAGE_ERROR && digest.https() && readable(read)) {
+                        driver.noteJudgedScreen(browserKey, tab, site, digest.host(), read);
                     }
                 }
             }
