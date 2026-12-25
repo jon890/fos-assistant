@@ -262,6 +262,16 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 비교 링크만 비울 수 있고, 사용자가 준 링크는 그대로 넣고, 주소를 모르는 상품은 후보에서 빼고 비교에 까닭과 함께 넣으라고 안내한다")
+    void offerLeavesOutProductsWithoutAddress() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("화면이나 도구에서 읽었거나 사용자가 준 주소만", "사용자가 준 상품 링크는", "두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다", "candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {

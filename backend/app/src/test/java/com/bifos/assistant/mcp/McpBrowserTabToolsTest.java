@@ -105,6 +105,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -609,6 +610,63 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         // 도구 줄은 원래 인자와 결과를 버리고 MCP 도구가 적은 사이트 이름만 남긴다(BrowserToolSites)
         assertThat(WithheldToolContent.browser(McpBrowserTabTools.CLICK)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("글과 상품 링크가 많은 화면도 결과가 미리보기로 잘리지 않게 주소를 줄여, 요소 번호와 안내를 모두 준다")
+    void shortensLinksToKeepWholeResult() throws Exception {
+        turnOn(dad);
+        String links = IntStream.rangeClosed(1, 150).mapToObj(at -> """
+            {"ref":"e%d","kind":"link","label":"가상 머그컵 %d","href":"https://shop.example.com/products/%s/%d"}""".formatted(at, at, "%EC%BB%B5-".repeat(25), 1000 + at))
+            .collect(Collectors.joining(","));
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"%s","elements":[%s]}}}""".formatted("가".repeat(20_000), links);
+
+        String read = text(call("browser_page_read", json.createObjectNode()));
+
+        JsonNode page = json.readTree(read);
+        assertThat(json.writeValueAsString(read).length()).isLessThanOrEqualTo(48_000);
+        assertThat(page.path("elements")).hasSize(150);
+        assertThat(page.path("links_truncated").asBoolean()).isTrue();
+        assertThat(page.path("notice").asString()).isNotBlank();
+        assertThat(page.path("elements").findValues("url")).as("상한 안에서 줄 수 있는 주소").hasSizeBetween(1, 59);
+    }
+
+
+    @Test
+    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 주문 번호가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
+    void givesCleanedLinksWithoutLoggingOriginals() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"머그컵","elements":[
+            {"ref":"e1","kind":"link","label":"가상 머그컵","href":"https://shop.example.com/products/123?trackValue=raw91"},
+            {"ref":"e2","kind":"link","label":"재설정","href":"https://shop.example.com/reset?token=raw92"},
+            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93"}]}}}""";
+        Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant");
+        Level before = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            JsonNode read = call("browser_page_read", json.createObjectNode());
+
+            assertThat(isError(read)).as(text(read)).isFalse();
+            JsonNode elements = json.readTree(text(read)).path("elements");
+            assertThat(elements.get(0).path("url").asString()).isEqualTo("https://shop.example.com/products/123");
+            assertThat(elements.get(1).path("url_withheld").asBoolean()).isTrue();
+            assertThat(elements.get(2).path("url_withheld").asBoolean()).isTrue();
+            assertThat(text(read)).doesNotContain("raw91", "raw92", "raw93");
+            assertThat(appender.list).allSatisfy(event -> assertThat(event.getFormattedMessage() + event.getKeyValuePairs() + event.getMDCPropertyMap())
+                .doesNotContain("raw91", "raw92", "raw93"));
+        } finally {
+            logger.setLevel(before);
+            logger.detachAppender(appender);
+        }
+        // 실행 기록은 읽기와 열기의 인자와 결과를 버리고 사이트 이름만 남긴다
+        assertThat(WithheldToolContent.browser("browser_page_read")).isTrue();
+        assertThat(WithheldToolContent.browser("browser_page_open")).isTrue();
     }
 
 
