@@ -680,12 +680,13 @@ public class McpBrowserActPlan {
     /**
      * 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다.
      *
-     * @param done 거절하기 전에 끝낸 단계 수. 있으면 그 단계를 다시 하지 않게 안내한다
+     * @param done 거절하기 전에 끝낸 단계 수. 있으면 그 단계를 다시 하지 않게 안내한다. 그만둔 구매는 다시 넘기지 않으므로 안내하지 않는다
      */
     private Map<String, Object> paymentRefused(String message, Object done, Map<String, Object> met) {
-        String next = message.contains("사용자가 결제를 그만뒀다") ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
+        boolean stopped = message.contains("사용자가 결제를 그만뒀다");
+        String next = stopped ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
         int finished = done instanceof Number count ? count.intValue() : 0;
-        if (finished > 0) {
+        if (finished > 0 && !stopped) {
             next += " " + resources.text(BrowserToolText.ACT_REFUSED_AFTER_STEPS_NEXT, finished);
         }
         Map<String, Object> refused = new LinkedHashMap<>(dialogFields(met));
