@@ -74,6 +74,12 @@ public record ResumeRef(Long messageId, String itemId, Catalog catalog, String f
     }
 
 
+    /** 비서가 쓴 제안의 시작 글인가. 사용자가 눌러 보냈어도 사용자의 말로 보지 않는다. */
+    public boolean writtenByAssistant() {
+        return Boolean.TRUE.equals(proposed);
+    }
+
+
     /** 종류에 맞는 칸이 모두 있고 종류는 하나뿐이다. */
     public boolean complete() {
         if (followUp != null) {

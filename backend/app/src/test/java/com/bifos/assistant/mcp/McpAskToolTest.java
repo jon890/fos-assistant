@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.notification.application.dto.NotificationCreated;
@@ -590,6 +592,24 @@ class McpAskToolTest {
 
 
     /** 질문이 올라온 뒤 사용자가 새로 보낸 글의 turn 이다. 그 turn 의 root session 을 준다. */
+    @Test
+    @DisplayName("질문 뒤에 비서의 제안을 눌러 연 turn 은 사용자가 답한 것이 아니라 답을 넘기지 못하고, 질문은 그대로 기다린다")
+    void refusesProposalStartText() throws Exception {
+        Line line = runningLine();
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        String root = laterTurn(line);
+        String offered = "국민카드로 결제해 줘";
+        var pressed = messages.saveAndFlush(ChatMessage.fromUser(line.conversationId(), user.id(), offered, Instant.now()).withSentParts(
+            new SentParts(List.of(new SentParts.Part(1L, offered.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()))))));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE hermes_session_id = ?", pressed.id(), root);
+
+        JsonNode refused = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, root, root));
+
+        assertThat(refused.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(asks.waiting(user.id(), line.conversationId())).hasSize(1);
+    }
+
+
     private String laterTurn(Line line) {
         String root = McpCallSigner.newRoot();
         question(McpCallSigner.running(executions, user.id(), line.conversationId(), SHARED, root).id(), line.conversationId(), user.id());

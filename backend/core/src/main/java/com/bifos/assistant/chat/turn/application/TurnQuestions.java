@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -36,12 +37,25 @@ public class TurnQuestions {
      * @param userId 그 실행의 사용자
      */
     public Optional<String> questionOf(Long executionId, Long userId) {
+        return question(executionId, userId).map(ChatMessage::content);
+    }
+
+
+    /**
+     * 그 질문 가운데 사용자의 말이다. 비서가 쓴 제안의 시작 글을 뺀다({@link ChatMessage#saidByUser}). 사용자가 무엇이라고 했는지를 근거로 허락하는 도구는
+     * {@link #questionOf} 대신 이것을 본다. 사람이 시작한 실행인지만 보는 곳은 {@link #questionOf} 를 본다.
+     */
+    public Optional<String> saidByUser(Long executionId, Long userId) {
+        return question(executionId, userId).flatMap(ChatMessage::saidByUser);
+    }
+
+
+    private Optional<ChatMessage> question(Long executionId, Long userId) {
         return questions
             .messageIdOf(executionId)
             .flatMap(messages::findById)
             .filter(message -> message.role() == MessageRole.USER)
-            .filter(message -> Objects.equals(message.senderUserId(), userId))
-            .map(ChatMessage::content);
+            .filter(message -> Objects.equals(message.senderUserId(), userId));
     }
 
 
@@ -75,7 +89,7 @@ public class TurnQuestions {
             ? messages.findByConversationIdAndRoleAndSentPartsIsNotNull(conversationId, MessageRole.USER)
             : messages.findByConversationIdAndRoleAndSentPartsIsNotNullAndCreatedAtGreaterThanEqual(conversationId, MessageRole.USER, since);
         return sent.stream().filter(message -> message.sentParts() != null)
-            .anyMatch(message -> message.sentParts().resumes().stream().anyMatch(ref -> Boolean.TRUE.equals(ref.proposed())));
+            .anyMatch(message -> message.sentParts().resumes().stream().anyMatch(ResumeRef::writtenByAssistant));
     }
 
 
