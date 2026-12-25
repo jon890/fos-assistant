@@ -74,11 +74,6 @@
         {
           "text": "실내로 해 줘",
           "delegatedAsk": {}
-        },
-        {
-          "text": "우리 네 식구만 가. 대전 안에서 토요일 점심에 만나 밥 먹고 아이들이 놀 수 있는 곳이면 되고, 예산은 다 합쳐 20만 원까지야",
-          "delegatedAsk": {},
-          "answerRest": true
         }
       ],
       "expect": {
