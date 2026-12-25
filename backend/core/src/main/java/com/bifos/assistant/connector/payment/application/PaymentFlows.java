@@ -113,7 +113,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_PAYMENT_CONFIRMED = PAYMENT_CONFIRMED_RESULT
         + " agent_report에는 achieved=true, 결제완료 칸은 applied, 주문 상세 칸은 not_yet으로 보고한다.";
     /** 남은 결제를 두고 끝내도 실패로 세지 않게 한다. 실패한 일을 다시 맡기는 횟수에 걸리면 셋째 결제를 이어 가지 못한다. */
-    static final String REMAINING_PAYMENTS = " 이 결제 말고 다른 결제가 남았으면 지금 넘기지 말고, agent_report 의 summary 에 앞 결제의 결과와 남은 결제를 적고 끝낸다. "
+    static final String REMAINING_PAYMENTS = " 이 결제 말고 다른 결제가 남았으면 지금 넘기지 말고, agent_report 의 summary 와 마지막 답변에 모두 앞 결제의 결과와 남은 결제를 적고 끝낸다. "
         + "앞 결제를 확인했으면 achieved 는 true 로 둔다. 남은 결제는 새 하위 작업에서 이어 간다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
     static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
@@ -213,6 +213,16 @@ public class PaymentFlows implements PaymentFlowHooks {
         return subtasks.findById(origin.subtaskId()).flatMap(task -> task.purchaseScope() != null
             ? continuations.sheetReasons(task.id(), task.queuedAt(), null)
             : continuations.sheetReasons(task.id(), task.queuedAt(), origin.startedAt()).map(reason -> reason + REMAINING_PAYMENTS));
+    }
+
+
+    /** 구매 범위 없이 맡은 하위 작업에서 이 실행이 시작하기 전에 확인을 마친 주문서 결제다. 다른 결제는 넘길 수 있지만 같은 주문이면 넘기지 않게 알린다. */
+    Optional<String> confirmedSheets(AgentExecution origin) {
+        if (origin.subtaskId() == null || !choices.usesChoice(origin)) {
+            return Optional.empty();
+        }
+        return subtasks.findById(origin.subtaskId()).filter(task -> task.purchaseScope() == null)
+            .flatMap(task -> continuations.confirmedSheets(task.id(), origin.startedAt()));
     }
 
 

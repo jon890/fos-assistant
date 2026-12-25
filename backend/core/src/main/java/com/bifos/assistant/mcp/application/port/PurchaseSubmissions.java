@@ -48,6 +48,10 @@ public interface PurchaseSubmissions {
     Optional<String> handedSheetEnded(AgentExecution caller);
 
 
+    /** 구매 범위 없이 맡은 일에서 이 실행이 시작하기 전에 확인을 마친 결제의 이름이다. 없으면 비어 있다. */
+    Optional<String> confirmedSheets(AgentExecution caller);
+
+
     void notSent(AgentExecution caller, Claim claim);
 
 

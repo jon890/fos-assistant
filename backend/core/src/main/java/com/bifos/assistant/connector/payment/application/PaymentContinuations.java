@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -169,6 +170,27 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         boolean several = reasons.size() > 1;
         return reasons.stream().sorted(Comparator.comparing(Reason::at).reversed()).map(reason -> reason.line(several))
             .reduce((left, right) -> left + "\n" + right);
+    }
+
+
+    /** 그 시각 전에 확인을 마친 주문서 결제를 한 줄로 전한다. */
+    Optional<String> confirmedSheets(Long subtaskId, Instant startedAt) {
+        List<String> names = sheets(subtaskId).filter(flow -> confirmedBefore(flow, startedAt))
+            .map(flow -> flow.productName().map(name -> "「" + name + "」").orElse("상품 이름을 읽지 못한 결제")).toList();
+        return names.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", names));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean handedSheet(Long subtaskId) {
+        return sheets(subtaskId).findAny().isPresent();
+    }
+
+
+    private Stream<PaymentFlow> sheets(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().flatMap(first -> codec.open(first).stream())
+            .filter(flow -> flow.kind() == PaymentKind.ORDER_SHEET);
     }
 
 

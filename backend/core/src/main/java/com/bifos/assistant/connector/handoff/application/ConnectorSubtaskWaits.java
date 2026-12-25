@@ -137,6 +137,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean handedPayment(Long subtaskId) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments != null && payments.handedSheet(subtaskId);
+    }
+
+
     private Optional<String> actionNoRetryReason(Long subtaskId, Instant since) {
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             if (action.status() == ActionStatus.EXPIRED && after(action.decidedAt(), since)) {

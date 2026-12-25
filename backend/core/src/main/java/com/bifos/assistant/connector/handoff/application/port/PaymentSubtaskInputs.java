@@ -22,6 +22,10 @@ public interface PaymentSubtaskInputs {
     Optional<String> failureReason(Long subtaskId, Instant since);
 
 
+    /** 그 하위 작업이 주문서를 사람에게 넘긴 적이 있는가. */
+    boolean handedSheet(Long subtaskId);
+
+
     /**
      * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다

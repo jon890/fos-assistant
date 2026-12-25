@@ -120,7 +120,8 @@ public class BrowserPurchaseGrant {
                 + "맡은 지시대로 결과를 확인하고, 확인하지 못했으면 사용자에게 주문 내역을 확인해 달라고 알린다.");
         }
         return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
-            case NOT_PURCHASE -> "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
+            case NOT_PURCHASE -> submissions.confirmedSheets(caller.originExecution())
+                .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
                 + "사용자가 구매나 예매를 부탁했으면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내, 누르지 않고 사용자에게 넘긴다.";
             case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
             case PREPARE -> "주문서까지만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 주문서 상태를 알리고 끝낸다.";

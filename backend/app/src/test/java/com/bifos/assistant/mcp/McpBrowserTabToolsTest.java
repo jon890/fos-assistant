@@ -74,6 +74,7 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
@@ -266,6 +267,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SubtaskWaits waits;
+
+    @Autowired
+    WorkResultSource workResults;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -1326,10 +1330,56 @@ class McpBrowserTabToolsTest {
     void handsNextPaymentWithoutPurchaseScope(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, null);
         runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
-        call("browser_page_read", json.createObjectNode());
+        assertThat(readMessage()).contains("이미 확인한 결제가 있다", "같은 주문이면 넘기지 않는다", "handoff_required");
         assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).hasSize(1);
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제를 확인한 시각이 없는 완료 기록을 읽으면 뒤에 시작한 실행도 결제 화면을 넘기지 않는다")
+    void refusesNextPaymentWithoutConfirmedTime() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.DONE, null);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var first = actions.findPaymentRootsOfSubtask(subtask).getFirst();
+            var stored = (ObjectNode)json.readTree(paymentCodec.open(first).orElseThrow().write());
+            assertThat(stored.remove("confirmedAt")).isNotNull();
+            paymentCodec.seal(first, PaymentFlow.read(stored.toString()), null);
+        });
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("다시 넘기지 않").doesNotContain("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제 화면을 넘기지 않은 일의 결과에는 남은 결제를 맡기라는 글을 붙이지 않는다")
+    void leavesOtherResultsWithoutPaymentNote() {
+        startPurchasePlan();
+        assertThat(finishedResult(owners.resolve(PROFILE, root, root).subtaskId())).contains("맡긴 일이 모두 끝났다").doesNotContain("남은 결제");
+    }
+
+
+    @Test
+    @DisplayName("결제 화면을 넘긴 일의 결과를 받은 비서에게는 다 끝났다고 하지 말고 남은 결제만 새 일로 맡기라고 알린다")
+    void tellsAssistantToDelegateRemainingPayments() throws Exception {
+        assertThat(finishedResult(answeredSheet(PaymentPhase.DONE, null)))
+            .contains("남은 결제가 적혀 있으면 다 끝났다고 하지 않는다", "agent_delegate 로 남은 결제만", "이미 확인한 결제를 적어");
+    }
+
+
+    /** 하위 작업을 끝내고 비서가 받는 결과 글을 읽는다. */
+    private String finishedResult(Long subtask) {
+        return store.locked(dad.id(), now -> {
+            var row = tasks.findById(subtask).orElseThrow();
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(now), row.currentExecutionId());
+            assertThat(tasks.succeed(subtask, row.currentExecutionId(), now)).isOne();
+            jdbc.update("UPDATE delegated_subtask SET work_finished_at = ? WHERE id = ?", Timestamp.from(now), subtask);
+            return workResults.resultsFor(conversation.id(), dad.id(), List.of(String.valueOf(row.workId()))).getFirst().input();
+        });
     }
 
 
