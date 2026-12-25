@@ -56,6 +56,14 @@ node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir
 node scripts/dev/save-playbook.ts --delete --site <사이트 key> --file <--show 출력을 저장한 임시 파일>
 ```
 
+지운 사이트는 화면에서 되살릴 수 없으므로 다음 순서로 지우고 되살린다.
+
+1. 지우기 전에 `--export` 로 현재 원문을 `playbook/` 에 내보내고 사본을 PR 로 올린다. 이 사본이 되살릴 원문이다.
+2. 사이트를 지운 뒤 `--export` 를 다시 돌려 그 사이트의 사본도 지운다. 앞의 사본은 Git 이력에 남는다.
+3. 되살릴 때는 Git 이력에서 `playbook/<사이트 key>/` 의 파일 다섯 개를 지우기 전 커밋에서 꺼내 임시 폴더에 같은 구조로 둔다.
+4. `--create --site <사이트 key> --dir <임시 폴더>` 로 해시를 구해 승인받고, `--apply <승인한 해시>` 를 붙여 다시 등록한다. 등록은 지금 형식 규칙을 검사하므로 옛 원문이 걸리면 고쳐서 다시 승인받는다.
+5. `--export` 로 사본을 다시 맞춘다. 버전은 1부터 새로 시작하고 앞 이력은 이어지지 않는다.
+
 절 key 가 `-choice` 로 끝나면 [마지막 선택](../../connectors/purchase-flow/design.md#구현-크기와-배포-순서) 방식으로 접수한 질문의 실행 트리(그 질문의 비서 실행과 맡긴 하위 작업 모두)에만 준다. 같은 이름에서 `-choice` 를 뗀 절이 있으면 그 절을 대신한다(예: `browser-checkout-choice` 가 `browser-checkout` 을 대신한다). 이전 방식으로 받은 실행에는 `-choice` 절을 주지 않는다. 그래서 신규 접수 전환 전에도 새 안내를 미리 저장해 둘 수 있다. 공통 요령(`browser`)에도 같은 규칙을 쓴다. 판정은 `PlaybookRoutes.forIntake` 가 한다. overlay 는 `-choice` 를 뗀 절 key 로 남아 어느 쪽을 받아도 같은 줄이 붙는다. 화면 요령을 고친 뒤 절 key 를 바꾸면 그 절에 붙은 overlay 가 붙을 곳을 잃으므로, 이름을 바꾸기 전에 확인한다.
 
 저장한 뒤에는 관리자 화면에서 원문과 버전을 확인하고 [검증 전략](design.md#검증-전략)에 따라 해당 품질 묶음을 돌린다.
