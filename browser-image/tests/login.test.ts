@@ -1011,11 +1011,13 @@ test(
     await other.setContent('<input autofocus oninput="window.received=true">');
     const log: unknown[] = [];
     let dedicated = true;
+    let connection = session;
     const windows = {
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
-      session: async (id: string) => (id === tabId ? { page, session } : null),
+      session: async (id: string) =>
+        id === tabId ? { page, session: connection } : null,
     };
     const login = new LoginService(windows);
     const server = createService({
@@ -1895,6 +1897,47 @@ test(
       },
     );
     await t.test(
+      "간편인증 요청 단추를 누르는 도중 창이 닫히면 갔는지 모른다고 답하고, 앱을 누르다 닫히면 그렇게 답하지 않는다",
+      async () => {
+        // 앱이 첫째, 요청 단추가 둘째 누르기다
+        for (const lost of [1, 2]) {
+          const request = await authPlan();
+          let released = 0;
+          connection = new Proxy(session, {
+            get: (target, name) =>
+              name === "send"
+                ? async (method, params) => {
+                    const result = await target.send(method, params);
+                    if (params?.type === "mouseReleased" && ++released === lost)
+                      throw new Error("Target closed");
+                    return result;
+                  }
+                : typeof target[name] === "function"
+                  ? target[name].bind(target)
+                  : target[name],
+          });
+          try {
+            const { code } = await call("auth", request);
+            if (lost === 1) {
+              assert.notEqual(code, "timeout");
+              await untouched();
+            } else {
+              assert.equal(code, "timeout");
+              assert.equal(
+                await page
+                  .frames()
+                  .at(-1)!
+                  .evaluate(() => window.sent),
+                true,
+              );
+            }
+          } finally {
+            connection = session;
+          }
+        }
+      },
+    );
+    await t.test(
       "간편인증을 준비한 뒤 HTTP로 이동하면 앱 선택과 입력을 모두 거절한다",
       async () => {
         const request = await authPlan();
@@ -2190,6 +2233,30 @@ test(
       page
         .locator("input")
         .evaluateAll((list: HTMLInputElement[]) => list.map((el) => el.value));
+    await t.test(
+      "결제 창의 화면을 한 번이라도 읽지 못하면 다시 읽지 않고 값을 넣거나 누르지 않는다",
+      async () => {
+        dedicated = false;
+        const send = session.send;
+        try {
+          const request = await paymentPlan();
+          const before = await inputs();
+          let reads = 0;
+          session.send = (method, params) =>
+            method === "Page.createIsolatedWorld" && ++reads === 1
+              ? Promise.reject(new Error("No frame for given id found"))
+              : send.call(session, method, params);
+          const response = await call("auth", request);
+          assert.equal(reads, 1);
+          assert.equal(response.ok, false);
+          assert.deepEqual(await inputs(), before);
+          assert.ok(await page.evaluate(() => !window.sent));
+        } finally {
+          session.send = send;
+          dedicated = true;
+        }
+      },
+    );
     await t.test(
       "승인한 결제 창의 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누르며 로그인 창 표시는 남기지 않는다",
       async () => {

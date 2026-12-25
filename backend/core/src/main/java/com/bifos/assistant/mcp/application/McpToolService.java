@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -145,6 +146,14 @@ public class McpToolService {
     /** 하루 정리 트리에서 기억 도구 밖의 도구를 부른 호출의 도구 결과다. 도구는 돌리지 않는다(ADR-20261204 / memory-job-runs). */
     public Map<String, Object> notAllowedInOrganize() {
         return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓴다."));
+    }
+
+
+    /** 하루 정리 트리가 새 루트 실행으로 이어지는 도구(로그인 부탁, 예약 작업 바꾸기)를 부른 호출의 도구 결과다. 도구는 돌리지 않는다. */
+    public Map<String, Object> opensNoRunInOrganize() {
+        return failure(ToolFailureText.alternative(
+            "하루 정리는 바깥 서비스를 읽기만 한다. 로그인을 부탁하거나 예약 작업을 만들고 바꾸지 않는다.",
+            "이 도구를 다시 부르지 않는다. 읽지 못한 것에 걸린 문서는 그대로 두고 기억 정리를 이어 간다"));
     }
 
 
@@ -430,6 +439,19 @@ public class McpToolService {
         if (!capabilities.skills().isEmpty()) {
             summary.put("skills", capabilities.skills());
         }
+        if (!capabilities.detachedConnectors().isEmpty()) {
+            summary.put("detached_connectors", capabilities.detachedConnectors());
+        }
+        if (!capabilities.preparingConnectors().isEmpty()) {
+            summary.put("preparing_connectors", capabilities.preparingConnectors().stream().map(preparing -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("name", preparing.name());
+                if (preparing.readyInMinutes() != null) {
+                    item.put("ready_in_minutes", preparing.readyInMinutes());
+                }
+                return item;
+            }).toList());
+        }
         return summary;
     }
 
@@ -499,6 +521,25 @@ public class McpToolService {
     /** 끝 줄이 있는 실패 글만 받는다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     public static Map<String, Object> failure(ToolFailureText failure) {
         return toolResult(failure.text(), true);
+    }
+
+
+    /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
+    public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
+        return saveResult(status, null, List.of(), result);
+    }
+
+
+    /**
+     * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
+     *
+     * @param memoryId 알릴 번호. 없으면 null 이다
+     * @param notReplaced 합치기에서 대신하지 못한 번호
+     */
+    public static Map<String, Object> saveResult(
+        MemorySaveStatus status, Long memoryId, List<Long> notReplaced, Map<String, Object> result) {
+        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
+        return toolResult(status.line(memoryId, notReplaced) + "\n" + text, Boolean.TRUE.equals(result.get("isError")));
     }
 
 

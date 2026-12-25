@@ -16,12 +16,14 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /** 대화 주인을 확인한 뒤 HTML 또는 CSS 본문을 결과물 폴더에 쓴다. */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ArtifactWriteService {
 
     static final int MAX_CONTENT_BYTES = 5 * 1024 * 1024;
@@ -32,17 +34,6 @@ public class ArtifactWriteService {
     private final ArtifactSourceFetcher sourceFetcher;
     private final ArtifactVaultMeta metas;
     private final ChatArtifactWriter rows;
-
-
-    public ArtifactWriteService(
-        ConversationAccess conversations, ArtifactStore store, ArtifactSourceFetcher sourceFetcher,
-        ArtifactVaultMeta metas, ChatArtifactWriter rows) {
-        this.conversations = conversations;
-        this.store = store;
-        this.sourceFetcher = sourceFetcher;
-        this.metas = metas;
-        this.rows = rows;
-    }
 
 
     /**

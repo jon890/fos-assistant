@@ -5,7 +5,7 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import type {
-  AutoSpecialist,
+  ConnectionAttachment,
   BoundAgent,
   ConnectorConnection,
   ConnectorField,
@@ -36,7 +36,7 @@ export const CONNECTION_CONTRACT_FIELDS: [
 
 /** 단추 연결 화면 타입이 계약의 칸을 모두 받는지, 결과 종류 목록이 계약 값과 같은지 타입 검사가 본다 */
 export const OAUTH_CONTRACT_FIELDS: [
-  ContractFieldsCovered<S["AutoSpecialistView"], AutoSpecialist>,
+  ContractFieldsCovered<S["ConnectionAttachmentView"], ConnectionAttachment>,
   ContractFieldsCovered<S["CompletionView"], OAuthCompletion>,
   ContractFieldsCovered<S["StartView"], { authorizeUrl: string }>,
   SameValues<S["CompletionView"]["outcome"], OAuthOutcome>,

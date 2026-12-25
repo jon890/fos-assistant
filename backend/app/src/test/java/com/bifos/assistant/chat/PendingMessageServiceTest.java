@@ -71,6 +71,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import org.springframework.data.domain.PageRequest;
 
@@ -252,7 +253,7 @@ class PendingMessageServiceTest {
     void keepsCardMarkThroughStoredQueue() {
         PendingMessages queue = PendingMessages.EMPTY
             .append("사람이 쓴 글", Instant.parse("2026-12-03T01:00:00Z"))
-            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, true, false);
+            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, TextSource.CARD, false);
 
         PendingMessages read = PendingMessageStore.decode(PendingMessageStore.encode(queue));
 

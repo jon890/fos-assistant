@@ -10,6 +10,7 @@ package com.bifos.assistant.usage.summary.application.dto;
  * @param actualMicros 실제 청구액의 합. 금액이 있는 자식을 포함한다
  * @param pricedExecutions 환산 금액이 잡힌 실행 수
  * @param unpricedExecutions 가격을 찾지 못한 실행 수
+ * @param awaitingExecutions 금액을 확정하기 전이라 환산 금액이 아직 비어 있는 실행 수. 곧 확정되므로 가격을 찾지 못한 것으로 알리지 않는다
  * @param subscriptionExecutions 구독 경로로 돈 실행 수
  * @param pricedSubagents 금액이 합계에 든 자식 수
  * @param pendingSubagents 아직 사용량을 확인하는 중인 자식 수
@@ -21,10 +22,16 @@ public record MonthlyUsageSummary(
     long actualMicros,
     long pricedExecutions,
     long unpricedExecutions,
+    long awaitingExecutions,
     long subscriptionExecutions,
     long pricedSubagents,
     long pendingSubagents,
     long unconfirmedSubagents,
     long unpricedSubagents,
     long observationIncompleteExecutions) {
+
+    /** 끝난 실행 건수다. 금액이 잡힌 것, 가격을 찾지 못한 것, 아직 확정하지 않은 것을 모두 센다. */
+    public long totalExecutions() {
+        return pricedExecutions + unpricedExecutions + awaitingExecutions;
+    }
 }

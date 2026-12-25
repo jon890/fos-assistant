@@ -22,10 +22,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
-import lombok.extern.slf4j.Slf4j;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import tools.jackson.core.JacksonException;
 
 /**
  * 먼저 살펴보기 한 번이다(ADR-080). 시작할 때 만들고 끝날 때 갱신한다.
@@ -35,7 +33,6 @@ import tools.jackson.core.JacksonException;
  * <p>도구 호출 수와 위임 수는 실행 중에 이 엔티티에서 세지 않는다. 스트림 스레드와 작업 스레드가 같은 엔티티를 고치지 않게, 실행 중의 셈은
  * 부르는 쪽이 들고 끝날 때 넘긴다.
  */
-@Slf4j
 @Entity
 @Table(name = "proactive_check")
 @Getter
@@ -106,11 +103,16 @@ public class ProactiveCheck {
     @Column(name = "delegate_agent_ids", columnDefinition = "JSON", updatable = false)
     private List<Long> delegateAgentIds;
 
-    /** Control Plane 이 검사해 다시 쓴 다섯 칸 보고의 원본이다. 읽지 못해도 다른 칸의 갱신에서 원본을 보존한다. */
-    @Getter(AccessLevel.NONE)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "report_json", columnDefinition = "JSON")
-    private String report;
+    /**
+     * Control Plane 이 검사해 다시 쓴 다섯 칸 보고다. 사용자 데이터 key 로 봉인한 글이고 KEK 가 없는 설치는 평문이다. 엔티티 저장이 덮거나 대화 삭제가 지운 보고를 되살리지 않게
+     * 읽기만 하고, 쓰기와 읽기, 지우기는 {@code CheckReports} 가 맡는다(rule-68).
+     */
+    @Column(name = "report_json", columnDefinition = "MEDIUMTEXT", insertable = false, updatable = false)
+    private String reportText;
+
+    /** {@link #reportText} 를 봉인한 데이터 key 번호다. 평문이면 비어 있다. */
+    @Column(name = "report_key_id", insertable = false, updatable = false)
+    private Long reportKeyId;
 
     /** 아침 브리핑이 짚은 멈춘 일이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의 전용 갱신으로 적는다. */
     @Convert(converter = ResumeItemsJsonConverter.class)
@@ -184,6 +186,15 @@ public class ProactiveCheck {
     }
 
 
+    /**
+     * 하루 정리 실행인가. 하루 정리와 그 하위 실행은 바깥 서비스를 읽기만 한다. 플러그인 쓰기, 로그인 부탁, 예약 작업 바꾸기처럼 쓰기로 이어지는 길을 막는 곳이
+     * 모두 이 판정을 쓴다({@code docs/features/proactive/linked-change/design.md} 의 「하루 정리의 플러그인 쓰기」).
+     */
+    public boolean organizesMemory() {
+        return trigger == CheckTrigger.MEMORY_ORGANIZE;
+    }
+
+
     /** 하루 정리 실행의 collection 집합을 적는다. 줄을 저장한 같은 트랜잭션에서 한 번 부르고 그 뒤에는 바꾸지 않는다. */
     public void recordTargetCollections(Collection<String> collections) {
         targetCollections = collections.stream().distinct().sorted().toList();
@@ -195,7 +206,7 @@ public class ProactiveCheck {
      * 하나로 읽는다. 둘 다 비어 있으면 빈 집합이라 그 실행의 기억 쓰기는 모두 거절된다. 하루 정리가 아니면 null 이다.
      */
     public Set<String> organizeCollections() {
-        if (trigger != CheckTrigger.MEMORY_ORGANIZE) {
+        if (!organizesMemory()) {
             return null;
         }
         if (targetCollections != null && !targetCollections.isEmpty()) {
@@ -207,7 +218,7 @@ public class ProactiveCheck {
 
     /** 기본 비서가 받는 영역 전부를 보는 전체 하루 정리 실행인가. 영역 하나만 보는 실행과 배포 전 줄은 아니다. */
     public boolean organizesAllAreas() {
-        return trigger == CheckTrigger.MEMORY_ORGANIZE && targetCollection == null && targetCollections != null;
+        return organizesMemory() && targetCollection == null && targetCollections != null;
     }
 
 
@@ -231,20 +242,14 @@ public class ProactiveCheck {
     }
 
 
-    /** 보고를 쓰는 곳에서 읽는다. 읽지 못한 보고 하나만 건너뛰고 원문은 저장된 채로 둔다. */
-    public CheckReport report() {
-        try {
-            return CheckReportJsonConverter.read(report);
-        } catch (JacksonException ex) {
-            log.warn("살펴보기 보고를 읽지 못했다 checkId={} error={}", id, ex.getClass().getSimpleName());
-            return null;
-        }
+    /** 보고를 남겼는가. 봉인을 풀지 않고 본다. */
+    public boolean hasReport() {
+        return reportText != null;
     }
 
 
-    /** 결과 블록을 읽었다. 보고를 남기지 않는 살펴보기면 {@code report} 는 null 이다. */
-    public void succeed(CheckOutcome outcome, CheckReport report, int toolCalls, int delegations, Instant now) {
-        this.report = CheckReportJsonConverter.write(report);
+    /** 결과 블록을 읽었다. 남길 보고는 {@code CheckReports} 가 따로 적는다. */
+    public void succeed(CheckOutcome outcome, int toolCalls, int delegations, Instant now) {
         this.status = CheckStatus.SUCCEEDED;
         this.outcome = outcome;
         finish(null, toolCalls, delegations, now);

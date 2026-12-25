@@ -77,7 +77,7 @@ public class TaskRun {
     @Column(name = "conversation_id")
     private Long conversationId;
 
-    /** 이 발화의 루트 실행 번호다. */
+    /** 이 발화의 루트 실행 번호다. turn 이 실행 줄을 만들면 적는다. 스킬 맡기기는 끝날 때 적는다. */
     @Column(name = "execution_id")
     private Long executionId;
 

@@ -4,6 +4,7 @@
 - **decision-type**: `architecture`
 - **areas**: `data`
 - Date: 2026-12-02
+- 개정 2026-12-24: 공고 추천은 작업 폴더의 사본 대신 `position collect` 에 넘긴 파일을 읽고, 이번 실행만의 기준에 `position-run-basis` 라는 버전 머리글을 쓴다. 이 머리글은 기억의 문서 키가 아니다. 아래의 문서 키 넷과 공부 추천의 규칙은 그대로다. 근거는 [커리어 문서의 종류와 종합 추천 설계](../../../../docs/features/memory/career-doc-types/design.md) 의 "실행기의 후보자 맥락" 이 갖는다
 - **현재 규칙의 원본**: 문서 키와 기준 버전 계산은 [`career-store/context.ts`](../../scripts/lib/career-store/context.ts), 후보 응답과 추천 저장의 대조는 [`study/service.ts`](../../scripts/lib/career-store/study/service.ts), 문서의 원본 자리와 고치는 방법은 [`career-connector/SKILL.md`](../../plugin/agent-skills/career-connector/SKILL.md) 의 "자리" 표가 갖는다
 - **결정**:
   - 공부 추천의 후보자 기준 버전은 사람이 따로 올리는 값이 아니라 학습 관심사 문서(`learning-interests`)에서 계산한다. 지금은 정규화한 본문의 SHA-256 으로 낸다([ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)).

@@ -167,7 +167,7 @@ public class LoginFill {
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);
             } else {
-                blocked = check(entry, digest, picks.get(), values.fields());
+                blocked = check(entry, source, digest, picks.get(), values.fields());
             }
             if (blocked == null) {
                 Attempt attempt = put(target, entry, tab, values, screen, source, picks.get());
@@ -204,7 +204,11 @@ public class LoginFill {
 
 
     /** 고른 칸이 보낸 칸과 같고 넣기 전 경계를 지나는가. 지나면 null 이고, 아니면 막힌 까닭이다. */
-    private Blocked check(LoginEntry entry, LoginScreenDigest digest, Picks picks, Set<String> sent) {
+    private Blocked check(LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest, Picks picks, Set<String> sent) {
+        if (ProviderSteps.unverified(entry, source)) {
+            // 카드가 칸을 보이지 않는 화면이다. 화면의 호스트가 어디든 넣지 않는다
+            return new Blocked("unverified", null, null, false);
+        }
         if (!picks.fields().keySet().equals(sent)) {
             return new Blocked("fields_mismatch", null, null, true);
         }
@@ -239,7 +243,7 @@ public class LoginFill {
         request.put("documents", screen.documents());
         request.put("frameId", frameId);
         request.put("mode", "judged");
-        request.put("submitted", entry.progress.submitted().isPresent());
+        request.put("submitted", entry.submittedInFlow());
         request.put("submit", submit(screen, picks, frameId).map(LoginElementPick::request).orElse(null));
         Optional<LoginElementPick> keep = keep(entry, source, screen, frameId);
         keep.ifPresent(pick -> request.put("keep", pick.request()));
@@ -439,6 +443,10 @@ public class LoginFill {
         if (!digest.https()) {
             return Optional.of(new Blocked("not_https", null, null, false));
         }
+        boolean credentials = picks.fields().containsKey("username") || picks.fields().containsKey("password");
+        if (credentials && entry.provider != null && entry.provider.notFresh()) {
+            return Optional.of(new Blocked("account_not_fresh", null, null, false));
+        }
         if (!LoginSites.belongs(digest.host(), entry.workingSite())) {
             return Optional.of(new Blocked("other_site", null, null, false));
         }
@@ -453,7 +461,7 @@ public class LoginFill {
         }
         return picks.fields().entrySet().stream().filter(field -> !fieldAllowed(entry, digest, picks, field)).findFirst()
             .map(field -> new Blocked("field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""),
-                field.getKey(), field.getValue().n(), pickable(entry, digest, picks.fields().containsKey("password") || picks.fields().containsKey("username"), field.getKey())));
+                field.getKey(), field.getValue().n(), pickable(entry, digest, credentials, field.getKey())));
     }
 
 
@@ -471,9 +479,12 @@ public class LoginFill {
     }
 
 
-    /** 한 번 쓰는 값을 넣을 수 있는 화면인가. 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없다. 아니면 다시 골라도 막힌다. */
+    /**
+     * 한 번 쓰는 값을 넣을 수 있는 화면인가. 이 흐름에서 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없다. 아니면 다시 골라도 막힌다. 계정 로그인 탭이 다른 도메인으로
+     * 옮겨 가면 진행 기록이 새로 잡히므로 지금 화면의 진행이 아니라 흐름 전체의 제출을 본다.
+     */
     private static boolean oneTimeScreen(LoginEntry entry, LoginScreenDigest digest) {
-        return entry.progress.submitted().isPresent() && digest.passwords() == 0;
+        return entry.submittedInFlow() && digest.passwords() == 0;
     }
 
 
@@ -512,7 +523,7 @@ public class LoginFill {
 
     /** 인증번호, 보안 질문의 답, 그림 글자만 넣는 칸의 경계다. 그 흐름에서 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없는 문서의 글자 칸이다. */
     private static boolean oneTime(LoginEntry entry, LoginScreenDigest digest, LoginScreenDigest.Element element) {
-        return element.tag().equals("input") && CODE_TYPES.contains(element.type()) && entry.progress.submitted().isPresent() && digest.passwords() == 0;
+        return element.tag().equals("input") && CODE_TYPES.contains(element.type()) && oneTimeScreen(entry, digest);
     }
 
 

@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,24 +54,31 @@ public class OpenAsks {
     }
 
 
+    /** 그 실행들이 남긴 답의 선택 카드에 답한 내 글의 번호다. 카드와 관계없는 글은 들지 않는다. */
+    @Transactional(readOnly = true)
+    public Set<Long> repliesTo(Long conversationId, Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return Set.of();
+        }
+        List<ChatMessage> answers = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, executionIds,
+            MessageRole.ASSISTANT);
+        return states(answers, answers.isEmpty() ? List.of() : visibleFrom(conversationId, answers.getFirst().id())).stream()
+            .flatMap(state -> state.replyMessageIds().stream())
+            .collect(Collectors.toSet());
+    }
+
+
     /** 그 답들 가운데 카드를 하나라도 답하지 않은 것이다. 답은 번호 순이다. */
     private List<OpenAsk> open(Long conversationId, List<ChatMessage> answers) {
         if (answers.isEmpty()) {
             return List.of();
         }
-        Long from = answers.getFirst().id();
-        Long start = messages
-            .findFirstByConversationIdAndIdLessThanAndRoleInAndSteerStateIsNullOrderByIdDesc(conversationId, from, OPENERS)
-            .map(ChatMessage::id)
-            .orElse(from);
-        List<ChatMessage> visible = visible(messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, start));
+        List<ChatMessage> visible = visibleFrom(conversationId, answers.getFirst().id());
         Map<Long, ChatMessage> byId = new HashMap<>();
         visible.forEach(message -> byId.put(message.id(), message));
-        Set<Long> answerIds = new HashSet<>();
-        answers.forEach(answer -> answerIds.add(answer.id()));
 
         List<OpenAsk> open = new ArrayList<>();
-        for (AskState state : AskAnswers.states(visible.stream().map(OpenAsks::line).toList(), answerIds)) {
+        for (AskState state : states(answers, visible)) {
             if (state.allAnswered()) {
                 continue;
             }
@@ -79,6 +87,22 @@ public class OpenAsks {
                 firstOpen(state), state.nextQuestionId(), openQuestions(state)));
         }
         return open;
+    }
+
+
+    private static List<AskState> states(List<ChatMessage> answers, List<ChatMessage> visible) {
+        return AskAnswers.states(visible.stream().map(OpenAsks::line).toList(),
+            answers.stream().map(ChatMessage::id).collect(Collectors.toSet()));
+    }
+
+
+    /** 그 답을 연 글부터 화면에 보이는 줄이다. */
+    private List<ChatMessage> visibleFrom(Long conversationId, Long from) {
+        Long start = messages
+            .findFirstByConversationIdAndIdLessThanAndRoleInAndSteerStateIsNullOrderByIdDesc(conversationId, from, OPENERS)
+            .map(ChatMessage::id)
+            .orElse(from);
+        return visible(messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, start));
     }
 
 

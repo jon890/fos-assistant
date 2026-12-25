@@ -94,9 +94,16 @@ export function fetchPendingQueue(
 }
 
 /**
+ * 단추가 만든 글의 표시다. 사용자가 직접 쓴 글이면 없다. `card` 는 카드가 만든 이어 가기 글이라 말풍선을 그리지 않고, `button` 은 제안의
+ * 「시작하기」 처럼 단추가 대신 넣은 글이라 말풍선은 그대로 그린다. 요청 본문의 칸 이름과 같다.
+ */
+export type PressedText = "card" | "button";
+
+/**
  * 글을 대기 줄에 더한다.
  *
  * @param steer 입력창에 직접 쓴 글이다. 참이면 서버가 도는 실행에 끼워 넣어 본다. 카드 답은 거짓이다
+ * @param pressed 단추가 만든 글이면 그 표시다
  */
 export function enqueuePending(
   conversationId: string,
@@ -104,7 +111,7 @@ export function enqueuePending(
   steer: boolean,
   replyMessageId: number | null = null,
   planEdit?: PlanEdit,
-  card = false,
+  pressed?: PressedText,
 ): Promise<PendingResult<PendingQueue>> {
   return call<PendingQueue>(pendingPath(conversationId), {
     method: "POST",
@@ -114,7 +121,7 @@ export function enqueuePending(
       ...(replyMessageId === null ? {} : { replyMessageId }),
       // 계획 카드의 「고칠게요」 를 누른 계획의 일 번호와 고르던 조건이다. 실행 입력에만 들어간다(plan-preview design 「계획 고치기」)
       ...planEdit,
-      ...(card ? { card: true } : {}),
+      ...(pressed ? { [pressed]: true } : {}),
     },
   });
 }

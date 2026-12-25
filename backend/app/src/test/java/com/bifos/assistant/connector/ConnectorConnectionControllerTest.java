@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
@@ -29,7 +30,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.application.ConnectorIcons;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
@@ -86,18 +87,19 @@ class ConnectorConnectionControllerTest {
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
         AGENT, "비서", BindingStatus.PENDING, true, true, true,
-        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), false));
+        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), true, true, 3));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectorBindingAlerts alerts = mock(ConnectorBindingAlerts.class);
     private final ConnectionAttachments attachments = mock(ConnectionAttachments.class);
+    private final ConnectionSecretCopies secretCopies = mock(ConnectionSecretCopies.class);
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final ScheduledTaskStates scheduledTasks = mock(ScheduledTaskStates.class);
     private final ConnectorIcons icons = mock(ConnectorIcons.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, icons, attachments, List.of(lifecycle), scheduledTasks, currentUser),
+        new ConnectorConnectionController(service, icons, attachments, secretCopies, List.of(lifecycle), scheduledTasks, currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
@@ -110,7 +112,7 @@ class ConnectorConnectionControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         when(currentUser.requireAdmin()).thenReturn(ADMIN);
         when(alerts.staleBefore()).thenReturn(SHOWN.plus(Duration.ofHours(1)));
-        when(attachments.attachReady(any(), any())).thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY));
+        when(attachments.attachReady(any(), any())).thenReturn(ConnectionAttachment.skipped(ConnectionAttachment.NOT_READY));
     }
 
 
@@ -195,6 +197,8 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].bindings[0].applyFailed").value(true))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].name").value("memo-skill"))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].reasons[0]").value("sandbox_env_missing"))
+            .andExpect(jsonPath("$[0].bindings[0].installStalled").value(true))
+            .andExpect(jsonPath("$[0].bindings[0].preparing").value(true))
             .andExpect(jsonPath("$[0].startUseCase.id").value("start"))
             .andExpect(jsonPath("$[0].startUseCase.title").value("시작하기"))
             .andExpect(jsonPath("$[0].startUseCase.prompt").value("메모를 시작해 줘"))
@@ -269,31 +273,41 @@ class ConnectorConnectionControllerTest {
 
 
     @Test
+    @DisplayName("연결 응답은 저장한 값의 사본이 에이전트 설정에도 남는지 알린다")
+    void connectionTellsWhetherSecretIsCopied() throws Exception {
+        when(service.read(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
+        when(secretCopies.copied(MEMBER, DEMO)).thenReturn(true, false);
+
+        mvc.perform(get("/api/v1/connections/" + DEMO)).andExpect(jsonPath("$.secretCopied").value(true));
+        mvc.perform(get("/api/v1/connections/" + DEMO)).andExpect(jsonPath("$.secretCopied").value(false));
+    }
+
+
+    @Test
     @DisplayName("등록과 확인 뒤 비서에 붙였으면 연결을 다시 읽어 붙인 결과와 함께 주고, 다른 연결 응답에는 그 칸이 비어 있다")
-    void registerAndCheckCarryAutoSpecialistResult() throws Exception {
+    void registerAndCheckCarryAttachment() throws Exception {
         when(service.register(any(), any(), any())).thenReturn(snapshot(ConnectionStatus.READY));
         when(service.check(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
         when(service.read(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(
             DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null,
             List.of(new BoundAgentSummary("a-made", "비서", BindingStatus.READY, false, false)), 0));
         when(attachments.attachReady(MEMBER, DEMO))
-            .thenReturn(AutoSpecialistResult.attached("a-made", "비서"))
-            .thenReturn(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
+            .thenReturn(ConnectionAttachment.attached("a-made", "비서"))
+            .thenReturn(ConnectionAttachment.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
 
         mvc.perform(post("/api/v1/connections/" + DEMO).contentType(MediaType.APPLICATION_JSON).content(BODY))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.autoSpecialist.status").value("ATTACHED"))
-            .andExpect(jsonPath("$.autoSpecialist.agentCode").value("a-made"))
-            .andExpect(jsonPath("$.autoSpecialist.agentName").value("비서"))
+            .andExpect(jsonPath("$.attachment.status").value("ATTACHED"))
+            .andExpect(jsonPath("$.attachment.reason").isEmpty())
             .andExpect(jsonPath("$.bindings[0].agentCode").value("a-made"));
         mvc.perform(post("/api/v1/connections/" + DEMO + "/check"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.autoSpecialist.status").value("FAILED"))
-            .andExpect(jsonPath("$.autoSpecialist.reason").value("AGENT_LIMIT_REACHED"))
+            .andExpect(jsonPath("$.attachment.status").value("FAILED"))
+            .andExpect(jsonPath("$.attachment.reason").value("AGENT_LIMIT_REACHED"))
             .andExpect(jsonPath("$.bindings[0].agentCode").value(AGENT));
         mvc.perform(get("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.autoSpecialist").isEmpty());
+            .andExpect(jsonPath("$.attachment").isEmpty());
         // 준비된 등록과 확인은 붙이기 다음에 연결 준비를 알린다. 읽기는 알리지 않는다(ADR-20261130 / plugin-routines)
         verify(lifecycle, times(2)).ready(MEMBER, DEMO);
     }
@@ -316,15 +330,15 @@ class ConnectorConnectionControllerTest {
     void readCarriesReasonWhenRetryStopped() throws Exception {
         when(service.read(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY)).thenReturn(snapshot(ConnectionStatus.DISCONNECTED));
         when(attachments.stopped(MEMBER, DEMO))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
 
         mvc.perform(get("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.autoSpecialist.status").value("FAILED"))
-            .andExpect(jsonPath("$.autoSpecialist.reason").value("AGENT_SANDBOX_UNAVAILABLE"));
+            .andExpect(jsonPath("$.attachment.status").value("FAILED"))
+            .andExpect(jsonPath("$.attachment.reason").value("AGENT_SANDBOX_UNAVAILABLE"));
         mvc.perform(get("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.autoSpecialist").isEmpty());
+            .andExpect(jsonPath("$.attachment").isEmpty());
     }
 
 
@@ -368,12 +382,11 @@ class ConnectorConnectionControllerTest {
             DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null,
             List.of(new BoundAgentSummary("a-made", "비서", BindingStatus.PENDING, true, false)), 0));
         when(attachments.attachReady(MEMBER, DEMO))
-            .thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
+            .thenReturn(ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND));
 
         mvc.perform(post("/api/v1/connections/" + DEMO + "/check"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.autoSpecialist.status").value("SKIPPED"))
-            .andExpect(jsonPath("$.autoSpecialist.reason").value("ALREADY_BOUND"))
+            .andExpect(jsonPath("$.attachment").isEmpty())
             .andExpect(jsonPath("$.bindings[0].agentCode").value("a-made"));
     }
 
@@ -556,7 +569,7 @@ class ConnectorConnectionControllerTest {
     void adminConfirmUsesAgentPathAndHidesPrefixesAndValues() throws Exception {
         when(bindingService.confirmApplied(ADMIN, AGENT, DEMO, SHOWN))
             .thenReturn(new AgentConnectionView(
-                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of()));
+                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of(), false, false));
 
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)
