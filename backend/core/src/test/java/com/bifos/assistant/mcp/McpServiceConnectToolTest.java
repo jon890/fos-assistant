@@ -30,6 +30,7 @@ import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserShownCodes;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -40,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,7 +59,8 @@ class McpServiceConnectToolTest {
     private final BrowserToolAccess access = mock(BrowserToolAccess.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
-    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames, new McpBrowserRetries(), RESOURCES, null);
+    private final BrowserShownCodes shownCodes = mock(BrowserShownCodes.class);
+    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames, new McpBrowserRetries(), RESOURCES, shownCodes);
     private McpCaller caller;
 
 
@@ -266,9 +269,13 @@ class McpServiceConnectToolTest {
     @DisplayName("연결하려고 연 로그인 화면에 앱에 넣을 코드가 떠 있으면 비서가 답의 첫 줄에 그 코드를 적게 한다. 코드가 없으면 코드 이야기를 하지 않는다")
     void loginCardTellsShownCode() {
         Map<String, Object> body = new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.LOGIN_REQUESTED, "tab_id", "T1", "site", "timetreeapp.com"));
-        Map<String, Object> withCode = new LinkedHashMap<>(body);
-        withCode.put("code", "1364319");
-        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(true), eq(true), any())).thenReturn(withCode, body);
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(true), eq(true), any())).thenAnswer(call -> {
+            BiFunction<String, String, Optional<String>> reader = call.getArgument(5);
+            Map<String, Object> answer = new LinkedHashMap<>(body);
+            reader.apply("T1", "timetreeapp.com").ifPresent(code -> answer.put("code", code));
+            return answer;
+        });
+        when(shownCodes.read(caller, "T1", "timetreeapp.com")).thenReturn(Optional.of("1364319"), Optional.empty());
         var request = new ServiceConnectRequest("https://timetreeapp.com/", true);
 
         assertThat(text(tool.connect(caller, request))).contains("1364319", "첫 줄에 code 를 굵게", "연결했다고 말하지 않는다");

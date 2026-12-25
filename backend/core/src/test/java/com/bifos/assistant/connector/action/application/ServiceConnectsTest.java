@@ -104,15 +104,15 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("사이트를 바꿀지 고르는 중이면 연결 상태와 선택 카드 번호를 나눠 돌려준다")
+    @DisplayName("사이트를 바꿀지 고르는 중이면 연결 상태와 선택 카드 번호를 나눠 돌려주고, 화면에 뜬 코드는 주지 않는다")
     void siteChoiceIsNotLoginHandoff() {
         UUID card = UUID.randomUUID();
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
         when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false)).thenReturn(new LoginCardResult("site_change_pending", card));
 
-        assertThat(connects.connect(OWNER, 31L, URL, true, true, NO_CODE)).containsEntry("status", "site_change_pending")
-            .containsEntry("cardId", card.toString()).doesNotContainKey("handoff_id");
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, (tab, site) -> Optional.of("1364319"))).containsEntry("status", "site_change_pending")
+            .containsEntry("cardId", card.toString()).doesNotContainKeys("handoff_id", "code");
     }
 
 

@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class BrowserShownCodes {
+public class BrowserShownCodes {
     /** 코드를 함께 줄 때 비서에게 알리는 글이다. */
     static final String TELL = "code 는 사이트가 휴대폰 앱에 넣으라고 띄운 숫자다. 답의 첫 줄에 code 를 굵게 그대로 적고, 어느 앱의 어느 메뉴에 넣는지 알린다. "
         + "코드를 읽지 못했다거나 카드에서 확인하라고 하지 않는다. 코드를 기억이나 다른 도구에 적지 않는다. ";
@@ -37,7 +37,7 @@ class BrowserShownCodes {
      *
      * @throws ApiException 그 사이 사람이 화면을 가져갔으면 {@code BROWSER_HUMAN_HELD}. 카드를 띄우지 않고 차례를 기다린다
      */
-    Optional<String> read(McpCaller caller, String tabId, String site) {
+    public Optional<String> read(McpCaller caller, String tabId, String site) {
         try {
             for (int left = CODE_READS; left > 0; left--) {
                 Optional<PageRead> read = ownedSites.sites(caller).map(sites -> tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites))
