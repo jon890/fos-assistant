@@ -3,12 +3,11 @@ package com.bifos.assistant.proactive.check.config;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 먼저 살펴보기의 설정이다(ADR-080). 기본값은 각 칸의 {@code @DefaultValue} 가, 범위 검사는 생성자가 갖는다.
+ * 먼저 살펴보기의 설정이다(ADR-080). 기본값은 {@code application.yml} 이, 범위 검사는 생성자가 갖는다.
  *
  * @param enabled 꺼 두면 살펴보기를 시작하지 않는다
  * @param maxDuration 살펴보기 turn 하나가 돌 수 있는 시간. {@code hermes.run-timeout} 보다 짧아야 한다
@@ -22,13 +21,13 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.proactive-check")
 public record ProactiveCheckProperties(
-    @DefaultValue("true") boolean enabled,
-    @DefaultValue("4m") Duration maxDuration,
-    @DefaultValue("40") int maxToolCalls,
-    @DefaultValue("3") int maxDelegations,
-    @DefaultValue("14") int sessionMaxChecks,
-    @DefaultValue("30d") Duration digestWindow,
-    @DefaultValue("20") int digestMaxItems) {
+    boolean enabled,
+    Duration maxDuration,
+    int maxToolCalls,
+    int maxDelegations,
+    int sessionMaxChecks,
+    Duration digestWindow,
+    int digestMaxItems) {
 
 
     private static final String PREFIX = "assistant.proactive-check.";
