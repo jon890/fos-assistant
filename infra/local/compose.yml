@@ -250,6 +250,9 @@ services:
       ASSISTANT_CHAT_PURGECRON: ${FOS_LOCAL_CHAT_PURGE_CRON:-20 * * * * *}
       # models.dev 가격표 파일이다. Control Plane 이 기동한 뒤 받아 채운다. 받지 못해도 기동하고 금액만 비워 둔다
       ASSISTANT_PRICING_CATALOG: /data/pricing/models-dev.json
+      # 로컬에는 되돌아올 운영 서버가 없어 링크 사진을 금지 목록 없이 받는다. 비워 두면 결과 카드의 사진이 모두 막힌다.
+      # 내부망으로 풀리는 주소는 이 값과 상관없이 막는다
+      ASSISTANT_ARTIFACT_LINKIMAGE_ALLOWWITHOUTBLOCKLIST: "true"
       # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 real profile 대신 여기서 준다
       ASSISTANT_BROWSER_NETWORK: ${FOS_LOCAL_NETWORK}
     labels:
