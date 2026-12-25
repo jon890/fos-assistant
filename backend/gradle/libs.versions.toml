@@ -4,6 +4,9 @@ spring-dependency-management = "1.1.7"
 mysql-connector = "9.7.0"
 h2 = "2.4.240"
 jjwt = "0.13.0"
+# Java 25 바이트코드는 Kotlin 2.3.0 부터 만든다. Spring Boot BOM 이 정한 2.2 는 만들지 못해 build.gradle.kts 가 이 값으로 BOM 의 버전을 덮는다.
+# 공식 호환표에서 지금 쓰는 Gradle 을 지원하는 버전으로 고른다. BOM 이 2.3 이상을 정하면 BOM 의 값에 맞춘다.
+kotlin = "2.4.21"
 swagger-parser = "2.1.49"
 openapi-request-validator = "3.0.0"
 openapi-generator = "7.25.0"
@@ -61,6 +64,8 @@ commons-compress = { module = "org.apache.commons:commons-compress", version.ref
 
 jsvg = { module = "com.github.weisj:jsvg", version.ref = "jsvg" }
 
+kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
+
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
@@ -101,4 +106,7 @@ spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 openrewrite = { id = "org.openrewrite.rewrite", version.ref = "openrewrite-plugin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+kotlin-lombok = { id = "org.jetbrains.kotlin.plugin.lombok", version.ref = "kotlin" }
 openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }

@@ -11,6 +11,8 @@ import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.testing.Test
 import org.gradle.language.jvm.tasks.ProcessResources
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
 // Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3, Jackson 3 과
@@ -39,6 +41,9 @@ plugins {
     alias(libs.plugins.spotless) apply false
     alias(libs.plugins.openrewrite) apply false
     alias(libs.plugins.openapi.generator) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.spring) apply false
+    alias(libs.plugins.kotlin.lombok) apply false
 }
 
 group = "com.bifos"
@@ -205,6 +210,8 @@ subprojects {
     // (2026-12-22 dependencyInsight 로 확인).
     extra["jackson-bom.version"] = catalog.versions.jackson3.get()
     extra["jackson-2-bom.version"] = catalog.versions.jackson2.get()
+    // BOM 의 Kotlin 은 Java 25 바이트코드를 만들지 못한다. 덮지 않으면 컴파일러 classpath 까지 BOM 의 버전으로 내려간다.
+    extra["kotlin.version"] = catalog.versions.kotlin.get()
 
     configure<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension> {
         imports {
@@ -748,6 +755,21 @@ project(":crypto") {
 }
 
 project(":core") {
+    // worktree 패키지만 Kotlin 이다. core 의 다른 패키지와 서로 불러 같은 source set 에서 Java 와 함께 컴파일한다.
+    apply(plugin = "org.jetbrains.kotlin.jvm")
+    // @Service, @Component 클래스를 open 으로 만든다. Spring 의 프록시와 테스트의 상속이 쓴다.
+    apply(plugin = "org.jetbrains.kotlin.plugin.spring")
+    // Kotlin 컴파일러가 Java 소스의 Lombok 접근자와 builder 를 보게 한다. 없으면 엔티티의 id() 를 찾지 못한다.
+    apply(plugin = "org.jetbrains.kotlin.plugin.lombok")
+    extensions.configure<KotlinJvmProjectExtension> {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_25)
+            // javac 의 -parameters 와 같다.
+            javaParameters.set(true)
+            // 테스트가 WorkTreeService 의 생성자에 null 을 넘겨 상속한다. 켜 두면 인자 검사가 생성자에서 막는다.
+            freeCompilerArgs.add("-Xno-param-assertions")
+        }
+    }
     // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
     tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
         from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
@@ -762,6 +784,8 @@ project(":core") {
         add("testFixturesApi", testFixtures(project(":shared")))
         // 로그인 사이트의 SVG 아이콘을 PNG 로 그린다. 다른 라이브러리를 끌어오지 않는다(docs/features/browser/in-chat-login/design.md 의 "그림 처리").
         add("implementation", catalog.jsvg)
+        // Spring 이 Kotlin 빈과 설정 타입의 생성자를 읽을 때 쓴다.
+        add("implementation", catalog.kotlin.reflect)
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {
