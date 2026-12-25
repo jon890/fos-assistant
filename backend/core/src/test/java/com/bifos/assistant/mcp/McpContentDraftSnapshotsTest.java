@@ -4,7 +4,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;

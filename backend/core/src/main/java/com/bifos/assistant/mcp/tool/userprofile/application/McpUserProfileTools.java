@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.userprofile.application;
+package com.bifos.assistant.mcp.tool.userprofile.application;
 
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
