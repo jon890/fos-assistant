@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ const { values } = parseArgs({ options: { image: { type: "string" } } });
 if (!values.image) throw new Error("--image에 빌드한 서버 이미지를 지정한다.");
 const image = values.image;
 const workspace = mkdtempSync(join(tmpdir(), "fos-login-icon-image-"));
-const classEntry = "com/bifos/assistant/browser/login/domain/SiteIconPng.class";
+const classFolder = "com/bifos/assistant/browser/login/domain/";
 const driverName = "com.bifos.assistant.browser.login.LoginIconImageProbe";
 const driver = fileURLToPath(
   new URL(
@@ -32,21 +32,39 @@ try {
     cwd: workspace,
     encoding: "utf8",
   });
-  const coreJars = entries
+  const library = (name: string) => {
+    const found = entries
+      .split("\n")
+      .filter((entry) =>
+        new RegExp(`^BOOT-INF/lib/${name}(?:-[^/]+)?\\.jar$`).test(entry),
+      );
+    const [jar] = found;
+    if (!jar || found.length !== 1)
+      throw new Error(`서버 실행 JAR의 ${name} 라이브러리를 찾을 수 없다.`);
+    execFileSync("jar", ["xf", "app.jar", jar], { cwd: workspace });
+    return jar;
+  };
+  const coreJar = library("core");
+  // SVG 는 서버가 싣는 것과 같은 라이브러리로 그린다.
+  renameSync(join(workspace, library("jsvg")), join(workspace, "jsvg.jar"));
+  const classEntries = execFileSync("jar", ["tf", coreJar], {
+    cwd: workspace,
+    encoding: "utf8",
+  })
     .split("\n")
-    .filter((entry) => /^BOOT-INF\/lib\/core(?:-[^/]+)?\.jar$/.test(entry));
-  const [coreJar] = coreJars;
-  if (!coreJar || coreJars.length !== 1)
-    throw new Error("서버 실행 JAR의 core 라이브러리를 찾을 수 없다.");
-  execFileSync("jar", ["xf", "app.jar", coreJar], { cwd: workspace });
-  execFileSync("jar", ["xf", coreJar, classEntry], { cwd: workspace });
+    .filter((entry) => entry.startsWith(`${classFolder}SiteIcon`));
+  execFileSync("jar", ["xf", coreJar, ...classEntries], { cwd: workspace });
   execFileSync("javac", ["-cp", ".", "-d", ".", driver], {
     cwd: workspace,
     stdio: "inherit",
   });
-  const fixture = execFileSync("tar", ["-cf", "-", "-C", workspace, "com"], {
-    env: { ...process.env, COPYFILE_DISABLE: "1" },
-  });
+  const fixture = execFileSync(
+    "tar",
+    ["-cf", "-", "-C", workspace, "com", "jsvg.jar"],
+    {
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+    },
+  );
   execFileSync(
     "docker",
     [
@@ -57,12 +75,12 @@ try {
       "none",
       "--read-only",
       "--tmpfs",
-      "/probe:rw,exec,mode=1777,size=1m",
+      "/probe:rw,exec,mode=1777,size=2m",
       "--entrypoint",
       "sh",
       image,
       "-ec",
-      `tar -xf - -C /probe && exec java -Djava.awt.headless=true -cp /probe ${driverName}`,
+      `tar -xf - -C /probe && exec java -Djava.awt.headless=true -cp /probe:/probe/jsvg.jar ${driverName}`,
     ],
     { input: fixture, stdio: ["pipe", "inherit", "inherit"] },
   );

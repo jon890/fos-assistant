@@ -119,7 +119,7 @@ public class AgentLifecycleService {
     /**
      * 소개까지 채운 에이전트를 만든다. 잠금과 상한, profile 을 거두는 규칙은 {@link #create(CurrentUser, String, AgentVisibility)}
      * 와 같다. 행을 저장하기 전에 소개를 적으므로 소개 저장이 따로 실패하지 않는다(전문 에이전트 만들기,
-     * docs/features/agent/agent-team/design.md 의 「PR3 마법사」).
+     * docs/features/agent/agent-team/flow.md 의 「전문 에이전트 만들기」).
      *
      * <p>기본 도구는 켜지 않는다. 부르는 전문 에이전트 만들기가 연결을 붙이기 전에 같은 요청 안에서 켠다.
      *

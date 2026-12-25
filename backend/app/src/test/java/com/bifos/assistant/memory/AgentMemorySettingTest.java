@@ -188,7 +188,6 @@ class AgentMemorySettingTest {
             "본문",
             new MemoryPlacement("career", MemoryRetrieval.SEARCH),
             null,
-            null,
             NOW));
         save(Memory.document(
             other.id(), "career", key(), "남의 이력", "본문", NOW));

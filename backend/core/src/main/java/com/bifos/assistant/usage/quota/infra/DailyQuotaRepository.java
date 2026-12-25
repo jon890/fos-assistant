@@ -16,13 +16,15 @@ public interface DailyQuotaRepository extends Repository<AppUser, Long> {
 
     /**
      * {@code [from, to)} 에 시작한 공용 실행의 금액 합과 금액을 모르는 실행 수다. 도는 실행은 금액이 없어 합에 0 으로 들어가고 미확인 수에는 넣지 않는다.
-     * Hermes 에 제출하지 못하고 끝난 실행은 쓴 것이 없어 미확인이 아니다.
+     * Hermes 에 제출하지 못하고 끝난 실행은 쓴 것이 없어 미확인이 아니다. 모델 왕복을 기다리는 실행도 곧 확정되므로 미확인이 아니다.
      */
     @Query("select new com.bifos.assistant.usage.quota.domain.SharedDailyCost("
         + "e.userId,"
         + " coalesce(sum(e.estimatedCostMicros), 0L),"
         + " sum(case when e.estimatedCostMicros is null and e.hermesRunId is not null"
-        + " and e.status <> com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING then 1L else 0L end))"
+        + " and e.status <> com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING"
+        + " and (e.costBasis is null or e.costBasis <> com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS)"
+        + " then 1L else 0L end))"
         + " from AgentExecution e"
         + " where e.userId in :userIds and e.startedAt >= :from and e.startedAt < :to"
         + " and e.quotaScope = com.bifos.assistant.usage.execution.domain.type.QuotaScope.SHARED"

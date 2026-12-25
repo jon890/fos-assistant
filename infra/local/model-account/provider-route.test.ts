@@ -170,6 +170,7 @@ function slot(t: TestContext, profiles: string[]) {
     table: {
       tiers: [] as object[],
       groupDefaultTier: null as string | null,
+      groupDefaultCategory: null as string | null,
       personal: undefined as object[] | undefined,
     },
     puts: 0,
@@ -259,6 +260,7 @@ function slot(t: TestContext, profiles: string[]) {
     const saved = body as {
       tiers: object[];
       defaultTier: string;
+      defaultCategory?: string | null;
       personal?: object;
     };
     if (
@@ -274,6 +276,7 @@ function slot(t: TestContext, profiles: string[]) {
     server.table = {
       tiers: saved.tiers,
       groupDefaultTier: saved.defaultTier,
+      groupDefaultCategory: saved.defaultCategory ?? null,
       personal: undefined,
     };
     return new Response(null, { status: 204 });

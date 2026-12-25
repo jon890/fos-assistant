@@ -1,7 +1,9 @@
 /** 예약 작업 화면이 쓰는 모양과 시각 변환이다. 서버는 5필드 cron 과 `ONCE` 만 안다. */
 
 import type { components } from "@/lib/contracts/generated/control-plane";
+import { SERVICE_TIME_ZONE } from "../../packages/shared/src/lib/service-time.ts";
 
+export type TaskOverview = components["schemas"]["TaskList"];
 export type TaskView = components["schemas"]["TaskView"];
 type ScheduleView = TaskView["schedule"];
 export type TaskRunView = components["schemas"]["TaskRunView"];
@@ -123,6 +125,36 @@ export function describeSchedule(schedule: ScheduleView): string {
   }
 }
 
+/** 시 칸을 사람 말로 적는다. 하루 종일이면 빈 글이고, 읽지 못하면 null 이다 */
+function hourRange(hour: string): string | null {
+  if (hour === "*") return "";
+  const range = /^(\d{1,2})-(\d{1,2})$/.exec(hour);
+  return range ? `${Number(range[1])}시~${Number(range[2])}시 ` : null;
+}
+
+/** 지켜보기의 확인 간격이다. 고른 간격 꼴이 아닌 cron 은 다른 작업처럼 적는다. */
+export function describeWatchSchedule(schedule: ScheduleView): string {
+  const [minute, hour, ...days] = (schedule.cron ?? "").trim().split(/\s+/);
+  if (days.join(" ") !== "* * *") return describeSchedule(schedule);
+  const everyHours = /^\*\/(\d{1,2})$/.exec(hour);
+  if (isWhole(minute, 59) && everyHours) return `${everyHours[1]}시간마다`;
+  const range = hourRange(hour);
+  if (range === null) return describeSchedule(schedule);
+  if (isWhole(minute, 59)) return `${range}1시간마다`;
+  if (minute === "0,30") return `${range}30분마다`;
+  const everyMinutes = /^\*\/(\d{1,2})$/.exec(minute);
+  return everyMinutes
+    ? `${range}${everyMinutes[1]}분마다`
+    : describeSchedule(schedule);
+}
+
+/** 만든 날을 첫날로 세어 며칠째인지다. 날은 서비스 시간대로 가른다 */
+export function watchedDays(createdAt: string, now: Date): number {
+  const day = (at: Date) =>
+    Date.parse(at.toLocaleDateString("sv-SE", { timeZone: SERVICE_TIME_ZONE }));
+  return Math.round((day(now) - day(new Date(createdAt))) / 86_400_000) + 1;
+}
+
 export const WEEKDAY_LABELS = WEEKDAYS.map((name) => `${name}요일`);
 
 const REASON_TEXTS: Record<string, string> = {
@@ -133,6 +165,7 @@ const REASON_TEXTS: Record<string, string> = {
   AGENT_UNAVAILABLE: "에이전트를 쓸 수 없어요. 작업의 에이전트를 확인해 주세요",
   FAILED: "실행 중에 문제가 생겼어요",
   INTERRUPTED: "서버가 다시 시작돼 실행이 끊겼어요",
+  SITE_BLOCKED: "사이트가 접근을 막아 지켜보기를 멈췄어요",
   NOTHING_TO_REPORT: "알릴 것이 없어 조용히 끝냈어요",
 };
 

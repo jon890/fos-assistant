@@ -180,6 +180,23 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("준비하는 중인 연결을 남은 분과 함께 적고 모르는 시간은 빼며, 그런 에이전트가 있을 때만 뜻풀이를 넣는다")
+    void tellsPreparingConnectors() {
+        Agent shopping = agent(11L, "a0000000002", "쇼핑 담당", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(shopping));
+        when(capabilities.read(anyList()))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of(), List.of(), false, List.of(), List.of(
+                new AgentCapabilities.Preparing("예시 메모", null), new AgentCapabilities.Preparing("예시 쇼핑", 3)))))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains(DelegationTargetsInstructions.PREPARING_MEANING)
+            .endsWith("- [a0000000002] 쇼핑 담당 (준비하는 중: 예시 메모, 예시 쇼핑(3분))");
+        assertThat(instructions.section(DAD, 10L)).doesNotContain("준비하는 중");
+    }
+
+
+    @Test
     @DisplayName("맡길 곳은 상한까지만 넣는다")
     void capsTargets() {
         List<Agent> many = IntStream.rangeClosed(1, DelegationTargetsInstructions.MAX_TARGETS + 5)

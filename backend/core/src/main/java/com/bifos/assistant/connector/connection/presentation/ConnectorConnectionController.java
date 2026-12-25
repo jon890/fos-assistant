@@ -6,7 +6,7 @@ import com.bifos.assistant.connector.connection.application.port.ConnectionLifec
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorIcons;
 import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import com.bifos.assistant.shared.contract.connectors.ConnectionView;
@@ -65,7 +65,7 @@ public class ConnectorConnectionController {
     public ConnectionView read(@PathVariable String id) {
         CurrentUser user = currentUser.require();
         ConnectionSnapshot snapshot = connections.read(user, id);
-        AutoSpecialistResult stopped = snapshot.status() == ConnectionStatus.READY ? attachments.stopped(user, id).orElse(null) : null;
+        ConnectionAttachment stopped = snapshot.status() == ConnectionStatus.READY ? attachments.stopped(user, id).orElse(null) : null;
         return ConnectionDtos.connectionView(snapshot, stopped, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
@@ -114,15 +114,15 @@ public class ConnectorConnectionController {
      * 잠금 안에서 먼저 붙였으면 {@code connected} 는 붙기 전 모습이라, 그대로 주면 화면이 아직 쓸 수 없다고 보인다.
      */
     private ConnectionView withAttachment(CurrentUser user, String id, ConnectionSnapshot connected) {
-        AutoSpecialistResult auto = attachments.attachReady(user, id);
-        boolean bindingsMayHaveChanged = auto.status() == AutoSpecialistResult.Status.ATTACHED
-            || AutoSpecialistResult.ALREADY_BOUND.equals(auto.reason());
+        ConnectionAttachment attachment = attachments.attachReady(user, id);
+        boolean bindingsMayHaveChanged = attachment.status() == ConnectionAttachment.Status.ATTACHED
+            || ConnectionAttachment.ALREADY_BOUND.equals(attachment.reason());
         ConnectionSnapshot snapshot = bindingsMayHaveChanged ? connections.read(user, id) : connected;
         if (snapshot.status() == ConnectionStatus.READY) {
             // 붙인 다음에 알린다. 그 플러그인이 선언한 정기 작업을 만들거나 다시 켠다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.ready(user, id));
         }
-        return ConnectionDtos.connectionView(snapshot, auto, scheduledTasks.of(user, id), secretCopies.copied(user, id));
+        return ConnectionDtos.connectionView(snapshot, attachment, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 

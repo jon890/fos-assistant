@@ -9,7 +9,8 @@ test.beforeEach(async ({ page }) => {
   // 검사 사용자의 작업을 모두 지워 목록이 비어 있게 한다.
   const listed = await page.request.get("/api/tasks");
   expect(listed.ok()).toBeTruthy();
-  for (const task of (await listed.json()) as { id: string }[]) {
+  const { tasks } = (await listed.json()) as { tasks: { id: string }[] };
+  for (const task of tasks) {
     const removed = await page.request.delete(`/api/tasks/${task.id}`);
     expect(removed.ok()).toBeTruthy();
   }
@@ -229,24 +230,28 @@ test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전�
   await page.route("**/api/tasks", (route: Route) => {
     if (route.request().method() !== "GET") return route.fallback();
     return route.fulfill({
-      json: [
-        {
-          id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-          title: "행 없는 작업",
-          agentCode: null,
-          agentName: null,
-          instruction: "오늘 할 일을 정리해 줘",
-          state: "ACTIVE",
-          schedule: { type: "CRON", cron: "0 9 * * *", fireAt: null },
-          nextFireAt: null,
-          lastFiredAt: null,
-          conversationMode: "NEW_PER_RUN",
-          missedPolicy: "RUN_ONCE",
-          notify: "ALWAYS",
-          modelTier: null,
-          createdAt: "2026-10-01T00:00:00Z",
-        },
-      ],
+      json: {
+        tasks: [
+          {
+            id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            title: "행 없는 작업",
+            agentCode: null,
+            agentName: null,
+            instruction: "오늘 할 일을 정리해 줘",
+            state: "ACTIVE",
+            schedule: { type: "CRON", cron: "0 9 * * *", fireAt: null },
+            nextFireAt: null,
+            lastFiredAt: null,
+            conversationMode: "NEW_PER_RUN",
+            missedPolicy: "RUN_ONCE",
+            notify: "ALWAYS",
+            modelTier: null,
+            createdAt: "2026-10-01T00:00:00Z",
+          },
+        ],
+        dailyUsed: 1,
+        dailyLimit: 48,
+      },
     });
   });
   await page.goto("/tasks");

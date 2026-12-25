@@ -4,9 +4,11 @@ import { serviceLocalDateTime } from "../../packages/shared/src/lib/service-time
 import {
   choiceOf,
   describeSchedule,
+  describeWatchSchedule,
   hasSeconds,
   runReasonText,
   scheduleRequestOf,
+  watchedDays,
 } from "../../src/lib/task.ts";
 
 test("매일 09:30 은 30 9 * * * 이다", () => {
@@ -180,4 +182,29 @@ test("초가 0 이 아닌 한 번 실행만 시각 칸에 초를 보인다", () 
   assert.ok(plain.kind === "once" && !hasSeconds(plain.time));
   assert.ok(precise.kind === "once" && hasSeconds(precise.time));
   assert.equal(hasSeconds("09:00"), false);
+});
+
+test("지켜보기의 확인 간격은 cron 대신 사람 말로 적는다", () => {
+  const text = (cron: string) =>
+    describeWatchSchedule({ type: "CRON", cron, fireAt: null });
+  assert.equal(text("17 * * * *"), "1시간마다");
+  assert.equal(text("*/30 * * * *"), "30분마다");
+  assert.equal(text("0 */2 * * *"), "2시간마다");
+  assert.equal(text("0 9-18 * * *"), "9시~18시 1시간마다");
+  assert.equal(text("0 9 * * *"), "매일 09:00");
+  assert.equal(text("0 * * * 1"), "직접 입력: 0 * * * 1");
+});
+
+test("지켜본 날은 만든 날을 첫날로, 서비스 시간대의 날짜로 센다", () => {
+  const created = "2026-12-01T14:50:00Z";
+  assert.equal(watchedDays(created, new Date("2026-12-01T14:59:00Z")), 1);
+  assert.equal(watchedDays(created, new Date("2026-12-01T15:01:00Z")), 2);
+  assert.equal(watchedDays(created, new Date("2026-12-12T03:00:00Z")), 12);
+});
+
+test("사이트가 막아 멈춘 실행의 까닭을 적는다", () => {
+  assert.equal(
+    runReasonText("SITE_BLOCKED"),
+    "사이트가 접근을 막아 지켜보기를 멈췄어요",
+  );
 });
