@@ -47,6 +47,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserTurns {
 
+    /** 옛 사람 차지를 버리고 다시 훑는 횟수의 상한이다 */
+    private static final int MAX_REFRESHES = 3;
+
     private final BrowserHumanCharge charge;
     private final BrowserTurnHolders holders;
     private final ApplicationEventPublisher events;
@@ -358,16 +361,28 @@ public class BrowserTurns {
 
     /**
      * 그 사용자의 줄을 다시 본다. 사람 차지와 열쇠의 상태를 읽고, 끝난 것을 빼고, 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. turn 이 닫히거나 하위
-     * 작업이 멈춘 뒤, 주인이 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다.
+     * 작업이 멈춘 뒤, 주인이 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다. 그 사이 사람 차지가 끝나 다른 훑기가 차례를 줬으면 옛 사람 차지로
+     * 그 차례를 거두지 않도록, 읽은 것을 버리고 처음부터 다시 읽는다.
      */
     public void refresh(Long userId) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
             return;
         }
+        for (int round = 0; round < MAX_REFRESHES; round++) {
+            if (refreshOnce(userId, line)) {
+                return;
+            }
+        }
+        log.info("browser turn refresh left to next sweep userId={}", userId);
+    }
+
+
+    /** 줄을 한 번 다시 본다. 읽는 사이 사람 차지가 끝나 읽은 것이 옛 판정이면 거짓이고, 그 판정으로는 줄을 바꾸지 않는다. */
+    private boolean refreshOnce(Long userId, BrowserTurnLine line) {
         Optional<HumanCharge> human = readCharge(userId);
         if (human.isEmpty()) {
-            return;
+            return true;
         }
         Set<String> keys;
         long since;
@@ -384,7 +399,11 @@ public class BrowserTurns {
         Optional<String> granted = Optional.empty();
         boolean cleanup;
         boolean enforceLimit;
+        boolean outdated = false;
         synchronized (line) {
+            if (BrowserTurnRefresh.outdated(human, charge.lastKnown(userId))) {
+                return false;
+            }
             var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), BrowserTurnRefresh.latest(human, charge.lastKnown(userId)),
                 handoff, remoteOpen, keys);
             granted = result.granted();
@@ -418,6 +437,7 @@ public class BrowserTurns {
                         line.resuming.remove(expired);
                         line.forget(expired);
                     }
+                    outdated = BrowserTurnRefresh.outdated(current, charge.lastKnown(userId));
                     boolean available = !BrowserTurnRefresh.humanHolds(current);
                     cleanup = completed && available && line.cleanupPending && line.reserved.isEmpty() && line.holder == null;
                     line.passing = cleanup;
@@ -432,6 +452,7 @@ public class BrowserTurns {
             }
         }
         flush(userId, line, granted);
+        return !outdated;
     }
 
 

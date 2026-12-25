@@ -21,11 +21,11 @@ public @interface ToolField {
     String name() default "";
 
 
-    /** 글의 가장 짧은 길이다. 0 이면 스키마에 넣지 않는다. */
+    /** 글의 가장 짧은 길이다. 글의 목록이면 항목마다 본다. 0 이면 스키마에 넣지 않는다. */
     int minLength() default 0;
 
 
-    /** 글의 가장 긴 길이다. 0 이면 한도가 없다. */
+    /** 글의 가장 긴 길이다. 글의 목록이면 항목마다 본다. 0 이면 한도가 없다. */
     int maxLength() default 0;
 
 
@@ -52,8 +52,27 @@ public @interface ToolField {
     Nulls nulls() default Nulls.ABSENT;
 
 
+    /** 목록의 가장 적은 개수다. 0 이면 한도가 없다. */
+    int minItems() default 0;
+
+
     /** 목록의 가장 많은 개수다. 0 이면 한도가 없다. */
     int maxItems() default 0;
+
+
+    /** 목록에 같은 값을 두 번 적으면 인자 오류로 볼까. */
+    boolean uniqueItems() default false;
+
+
+    /**
+     * 주지 않았을 때 쓸 값이다. JSON 으로 적고 스키마의 {@code default} 에도 나온다. {@code @Nullable} 이 아닌 칸을 필수가 아니게 만든다. {@code null} 을 주면 인자
+     * 오류다. 비우면 기본값이 없다.
+     */
+    String defaults() default "";
+
+
+    /** 스키마에 알리지 않고 받기만 할까. 옛 도구 정의를 기억하는 모델이 보내도 인자 오류로 보지 않을 옛 칸에 쓴다. 필수가 아닌 칸에만 쓴다. */
+    boolean hidden() default false;
 
 
     /** enum 칸의 글자를 대소문자를 가리지 않고 받을까. 스키마에는 enum 의 글자만 나온다. */

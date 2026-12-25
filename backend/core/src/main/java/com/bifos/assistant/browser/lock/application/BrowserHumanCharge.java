@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 public class BrowserHumanCharge {
 
-    /** 사람이 없다는 답이 겹친 읽기 때문에 버려질 때 읽는 횟수의 상한이다 */
+    /** 읽은 답이 겹친 읽기 때문에 버려질 때 읽는 횟수의 상한이다 */
     private static final int MAX_READS = 3;
 
     private final UserBrowserRepository browsers;
@@ -122,33 +122,43 @@ public class BrowserHumanCharge {
 
     /**
      * DB 를 읽어 답하고 마지막 판정을 바꾼다. 읽는 사이 다른 읽기가 사람 차지를 적었으면 사람이 없다는 답은 가져오기 전의 상태인지 돌려준 뒤의 상태인지 알 수
-     * 없다. 버리고 다시 읽는다. 다시 읽어도 되풀이되면 사람 차지로 남기고 다음 읽기가 바로잡는다.
+     * 없다. 반대로 사람 없음이 적혔으면 사람 차지라는 답이 끝나기 전의 상태일 수 있다. 어느 쪽이든 버리고 다시 읽는다. 다시 읽어도 되풀이되면 사람 차지로 남기고
+     * 다음 읽기가 바로잡는다.
      * 트랜잭션이 묶여 있으면(커밋 뒤 사건도 든다) 다시 읽어도 같은 옛 줄을 받으므로 다시 읽지 않고 사람 차지로 남긴다.
      */
     private HumanCharge load(Long userId) {
         int reads = TransactionSynchronizationManager.isSynchronizationActive() ? 1 : MAX_READS;
-        Optional<HumanCharge> judged = readOnce(userId);
-        for (int read = 1; judged.isEmpty() && read < reads; read++) {
-            judged = readOnce(userId);
+        Optional<HumanCharge> judged = readOnce(userId, reads == 1);
+        for (int read = 2; judged.isEmpty() && read <= reads; read++) {
+            judged = readOnce(userId, read == reads);
         }
         return judged.orElseGet(() -> last.get(userId).charge());
     }
 
 
-    /** 한 번 읽어 마지막 판정으로 둔다. 읽는 사이 사람 차지가 적혀 사람이 없다는 답을 버렸으면 비어 있다. */
-    private Optional<HumanCharge> readOnce(Long userId) {
-        long seen = humanCount(last.get(userId));
+    /**
+     * 한 번 읽어 마지막 판정으로 둔다. 읽는 사이 반대 판정이 적혀 읽은 답을 버렸으면 비어 있다.
+     *
+     * @param lastRead 다시 읽지 않는다. 사람 차지라는 답은 버리지 않고 남긴다
+     */
+    private Optional<HumanCharge> readOnce(Long userId, boolean lastRead) {
+        Judged seen = last.get(userId);
         UserBrowser browser = browsers.findByUserId(userId).orElse(null);
         HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser);
         AtomicBoolean started = new AtomicBoolean();
         AtomicBoolean stale = new AtomicBoolean();
         last.compute(userId, (id, before) -> {
             long count = humanCount(before);
+            long nobody = nobodyCount(before);
             if (now.human()) {
+                if (!lastRead && nobody != nobodyCount(seen)) {
+                    stale.set(true);
+                    return before;
+                }
                 started.set(before == null || !before.charge().human());
-                return new Judged(now, count + 1);
+                return new Judged(now, count + 1, nobody);
             }
-            if (count != seen) {
+            if (count != humanCount(seen)) {
                 stale.set(true);
                 return before;
             }
@@ -157,7 +167,7 @@ public class BrowserHumanCharge {
             if (input != null && before != null && before.charge().taken()) {
                 givenBackInputs.put(id, input);
             }
-            return new Judged(now, count);
+            return new Judged(now, count, nobody + 1);
         });
         if (started.get()) {
             // 사람 차지가 시작됐다. 넘기기 카드가 열린 때도 열린 중계를 닫아 사람이 넘겨받은 화면에 비서 입력이 끼지 않게 한다
@@ -169,6 +179,11 @@ public class BrowserHumanCharge {
 
     private static long humanCount(Judged judged) {
         return judged == null ? 0 : judged.humanCount();
+    }
+
+
+    private static long nobodyCount(Judged judged) {
+        return judged == null ? 0 : judged.nobodyCount();
     }
 
 
@@ -184,7 +199,8 @@ public class BrowserHumanCharge {
      * 마지막 판정이다.
      *
      * @param humanCount 지금까지 사람 차지로 적은 횟수. 읽기를 시작할 때와 다르면 그 사이 사람 차지가 적혔다
+     * @param nobodyCount 지금까지 사람 없음으로 적은 횟수. 읽기를 시작할 때와 다르면 그 사이 사람 없음이 적혔다
      */
-    private record Judged(HumanCharge charge, long humanCount) {
+    private record Judged(HumanCharge charge, long humanCount, long nobodyCount) {
     }
 }

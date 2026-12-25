@@ -12,7 +12,7 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 
 처음 볼 곳은 이렇다.
 
-- 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeWrites.java`
+- 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeWrites.java`
 - 공용 playbook 과 제안: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/ServicePlaybooks.java`, `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/TaskProposalReviews.java`
 - overlay 와 검토 전 제안을 공용 절에 붙이기: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/PersonalLayers.java`
 - 기억 화면의 작업 지식: `web/src/components/memory/task-knowledge-list.tsx`

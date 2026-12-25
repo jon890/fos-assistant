@@ -24,7 +24,7 @@ import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
@@ -107,7 +107,7 @@ class TaskCatalogResumeOutcomeTest {
     DelegatedSubtaskRepository subtasks;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     TransactionTemplate transactions;
@@ -400,7 +400,7 @@ class TaskCatalogResumeOutcomeTest {
 
     /** 그 하위 작업 실행이 사람에게 연 질문이다. */
     private AgentExecution question(AgentExecution run) {
-        transactions.executeWithoutResult(status -> asks.open(run.id(), AskContent.of(List.of(new AskContent.Question("카드",
+        transactions.executeWithoutResult(status -> askOpening.open(run.id(), AskContent.of(List.of(new AskContent.Question("카드",
             "어느 카드부터 볼까요?", "정리 순서를 정하려고요", false,
             List.of(new AskContent.Option("신용", null, null, true), new AskContent.Option("체크", null, null, false)), "더 자주 써요")))));
         jdbc.update("UPDATE agent_execution SET asked_at = ? WHERE id = ?", Timestamp.from(run.startedAt().plusSeconds(5)), run.id());

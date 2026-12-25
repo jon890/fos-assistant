@@ -12,11 +12,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TaskSuggestChecks {
 
+    private final TaskSuggestReceiver receiver;
     private final TaskSuggestResults results;
 
 
     /** @param delegates 맡길 수 있는 전문 에이전트의 번호와 code */
     public CheckKind of(List<Delegate> delegates, SuggestContext context) {
-        return new TaskSuggestCheck(List.copyOf(delegates), context, results);
+        return new TaskSuggestCheck(List.copyOf(delegates), context, receiver, results);
     }
 }

@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -22,8 +23,11 @@ public final class ConsentWords {
     private static final String NOTICE = "~";
     /** 창을 닫는 말 앞에 붙은 표시다. */
     private static final String CLOSING = "+";
-    /** 창을 닫는 말이 있어도 받겠다는 말이 함께 있으면("혜택 받고 닫기") 닫는 글로 보지 않는다. */
-    private static final String ACCEPT = "받";
+    /**
+     * 닫는 말이 있어도 다른 일을 함께 하겠다는 글이다("이벤트 참여하고 닫기", "쿠폰 다운로드 후 닫기", "Accept offers and close"). 하는 일의 낱말은 끝이 없어 두 일을
+     * 이어 주는 말로 가린다. "광고", "최고" 의 "고" 는 이어 주는 말이 아니다.
+     */
+    private static final Pattern ANOTHER_ACT = Pattern.compile("(?<![광최])고(\\s|닫|다시|보지|오늘)|[후뒤]에?(\\s|닫)|다음\\s|면서|며\\s|및\\s|받|참여|\\b(and|then)\\b|&|\\+", Pattern.CASE_INSENSITIVE);
     private static final List<String> LINES = load();
     private static final List<String> BESIDES_NOTICE = LINES.stream().filter(line -> !line.startsWith(NOTICE) && !line.startsWith(CLOSING)).toList();
     private static final List<String> NOTICES = marked(NOTICE);
@@ -46,7 +50,7 @@ public final class ConsentWords {
 
 
     private static boolean closes(String text) {
-        return contains(CLOSINGS, text) && !text.contains(ACCEPT);
+        return contains(CLOSINGS, text) && !ANOTHER_ACT.matcher(text).find();
     }
 
 

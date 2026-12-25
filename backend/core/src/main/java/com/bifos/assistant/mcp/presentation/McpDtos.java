@@ -1,17 +1,9 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.followup.domain.ProposalText;
-import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
-import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -99,34 +91,6 @@ public final class McpDtos {
         }
     }
 
-    public record MemoryReadArguments(Long id) {
-    }
-
-    /** 검색어를 로그에 남기지 않는 기억 검색 인자다. 제목과 일반 본문을 관련도 순으로 찾는다. */
-    public record MemorySearchArguments(String query, int limit, MemorySearchCursor cursor) {
-        /**
-         * 질문이 비었거나 200자를 넘거나, 커서를 읽을 수 없거나 다른 질문의 커서면 빈 값이다. 커서가 없으면 첫 페이지다.
-         */
-        static Optional<MemorySearchArguments> from(JsonNode arguments) {
-            String query = arguments.get("query").asString().strip();
-            if (query.isEmpty() || query.codePointCount(0, query.length()) > 200) {
-                return Optional.empty();
-            }
-            JsonNode limit = arguments.get("limit");
-            JsonNode cursor = arguments.get("cursor");
-            Optional<MemorySearchCursor> position = cursor == null
-                ? Optional.of(MemorySearchCursor.first(query))
-                : MemorySearchCursor.parse(cursor.asString()).filter(parsed -> parsed.matches(query));
-            return position.map(value -> new MemorySearchArguments(query, limit == null ? 10 : limit.intValue(), value));
-        }
-
-
-        @Override
-        public String toString() {
-            return "MemorySearchArguments[limit=" + limit + ", offset=" + cursor.offset() + "]";
-        }
-    }
-
     public record ArtifactWriteArguments(
         String conversationId, String path, String content, String sourceUrl, String title, String description) {
         /** JSON의 snake_case 이름을 Java record의 이름으로 바꾼다. 선택 인자의 {@code null} 은 없는 것으로 본다. */
@@ -145,136 +109,6 @@ public final class McpDtos {
         private static String optional(JsonNode arguments, String name) {
             JsonNode value = arguments.get(name);
             return value == null || value.isNull() ? null : value.asString();
-        }
-    }
-
-    /**
-     * {@code follow_up_propose} 의 인자다. 모양 검사를 마친 인자에서 만든다.
-     *
-     * @param dueAt 기한 글. 없거나 {@code null} 이면 null
-     * @param waiting 기다리는 중인가. 없거나 {@code null} 이면 null
-     * @param requested 사용자가 직접 시킨 할 일인가. 없거나 {@code null} 이면 null
-     * @param text 스스로 낸 제안의 카드 글과 시작 글. 빠진 칸은 빈 글이다
-     */
-    public record FollowUpProposeArguments(String title, String dueAt, Boolean waiting, Boolean requested, ProposalText text) {
-        /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
-        static FollowUpProposeArguments from(JsonNode arguments) {
-            JsonNode dueAt = arguments.get("due_at");
-            JsonNode waiting = arguments.get("waiting");
-            JsonNode requested = arguments.get("requested");
-            return new FollowUpProposeArguments(
-                arguments.get("title").asString(),
-                dueAt == null || dueAt.isNull() ? null : dueAt.asString(),
-                waiting == null || waiting.isNull() ? null : waiting.booleanValue(),
-                requested == null || requested.isNull() ? null : requested.booleanValue(),
-                new ProposalText(textOf(arguments, "reason"), textOf(arguments, "source"), textOf(arguments, "offer"), textOf(arguments, "start_text")));
-        }
-
-
-        private static String textOf(JsonNode arguments, String name) {
-            JsonNode value = arguments.get(name);
-            return value == null || value.isNull() ? null : value.asString();
-        }
-
-
-        /** 제목을 빼고 낸다. 제목을 로그에 남기지 않는다. */
-        @Override
-        public String toString() {
-            return "FollowUpProposeArguments[dueAt=" + dueAt + ", waiting=" + waiting + ", requested=" + requested + "]";
-        }
-    }
-
-    /**
-     * {@code memory_remember} 의 인자다. 모양 검사를 마친 인자에서 만든다(ADR-20261204 / memory-auto-save).
-     *
-     * @param memoryId 고칠 항목 번호. 없거나 {@code null} 이면 null
-     * @param collection 둘 collection. 없거나 {@code null} 이면 null
-     * @param replaces 새 기억이 대신할 옛 기억 번호. 없거나 {@code null} 이면 빈 목록
-     * @param kinds 붙일 커리어 종류. 없거나 {@code null} 이면 null
-     */
-    public record MemoryRememberArguments(
-        String title,
-        String content,
-        Long memoryId,
-        String collection,
-        String summary,
-        List<Long> replaces,
-        MemoryKinds kinds) {
-
-
-        /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. */
-        static final int REPLACES_MAX = 10;
-
-        /**
-         * 받는 인자 이름이다. 사용자와 범위를 높이는 인자는 없다. 옛 인자 {@code evidence}, {@code sensitive}, {@code propose_only}, {@code archivable} 은 받고 버린다. 옛
-         * 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다.
-         */
-        static final Set<String> FIELDS = Set.of(
-            "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces",
-            MemoryKindArguments.FIELD);
-
-        /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
-        static MemoryRememberArguments from(JsonNode arguments) {
-            JsonNode memoryId = arguments.get("memory_id");
-            return new MemoryRememberArguments(
-                arguments.get("title").asString(),
-                arguments.get("content").asString(),
-                memoryId == null || memoryId.isNull() ? null : memoryId.longValue(),
-                optionalText(arguments, "collection"),
-                optionalText(arguments, "summary"),
-                replaces(arguments.get("replaces")),
-                MemoryKindArguments.kindsOf(arguments));
-        }
-
-
-        /**
-         * {@code replaces} 의 모양이 맞는가. 없거나 {@code null} 이거나, 1개부터 {@link #REPLACES_MAX} 개까지의 중복 없는 정수 배열이다.
-         * {@code memory_id} 와 함께 주면 어긋난다. 합치기는 새 기억을 만드는 길이다. 하루 정리 트리만 고치기 제안을 옮기려고 둘을 함께 받는다.
-         *
-         * @param organizing 하루 정리 트리의 호출인가
-         */
-        static boolean validReplaces(JsonNode arguments, boolean organizing) {
-            JsonNode value = arguments.get("replaces");
-            if (value == null || value.isNull()) {
-                return true;
-            }
-            JsonNode memoryId = arguments.get("memory_id");
-            if (!organizing && memoryId != null && !memoryId.isNull()) {
-                return false;
-            }
-            if (!value.isArray() || value.isEmpty() || value.size() > REPLACES_MAX) {
-                return false;
-            }
-            Set<Long> seen = new HashSet<>();
-            for (JsonNode node : value) {
-                if (!node.isIntegralNumber() || !node.canConvertToLong() || !seen.add(node.longValue())) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-
-        static List<Long> replaces(JsonNode value) {
-            if (value == null || value.isNull()) {
-                return List.of();
-            }
-            List<Long> ids = new ArrayList<>();
-            value.forEach(node -> ids.add(node.longValue()));
-            return List.copyOf(ids);
-        }
-
-
-        private static String optionalText(JsonNode arguments, String name) {
-            JsonNode value = arguments.get(name);
-            return value == null || value.isNull() ? null : value.asString();
-        }
-
-
-        /** 제목, 본문, 요약을 빼고 낸다. 로그에 남기지 않는다. */
-        @Override
-        public String toString() {
-            return "MemoryRememberArguments[memoryId=" + memoryId + ", collection=" + collection + ", replaces=" + replaces + "]";
         }
     }
 

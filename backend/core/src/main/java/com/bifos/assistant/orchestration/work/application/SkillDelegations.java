@@ -1,7 +1,8 @@
 package com.bifos.assistant.orchestration.work.application;
 
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
@@ -72,12 +73,13 @@ public class SkillDelegations {
     private final SkillService skillService;
     private final ConversationEntry entry;
     private final SkillDelegationQuestions questions;
-    private final AgentDelegationService delegations;
+    private final DelegationRuns runs;
+    private final DelegationRunner runner;
     private final ExecutionQuestions executionQuestions;
     private final ExecutionDeliveryWriter executionMarks;
     private final AgentExecutionRepository executions;
     private final ExecutionOutputs outputs;
-    private final DelegatedAsks asks;
+    private final WorkMembership membership;
     private final SubtaskScheduler scheduler;
     private final DelegatedSubtaskRepository subtasks;
     private final LiveProperties<DelegationProperties> properties;
@@ -213,7 +215,6 @@ public class SkillDelegations {
     private SkillDelegationRun runScheduledFor(
         CurrentUser user, Long conversationId, String notice, Agent agent, String text, String instruction, String hermesInput, ModelTier tier,
         boolean evaluation) {
-        DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
             throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
         }
@@ -227,12 +228,12 @@ public class SkillDelegations {
         Handoff handoff = new Handoff();
         // 이 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다. 필요 없는 카드를 스스로 닫게 한다
         RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE).askedAs(instruction);
-        runs.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
+        runner.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }
         AgentExecution ended = executions.findById(handoff.execution().id()).orElseThrow();
-        boolean asked = ended.status() == ExecutionStatus.SUCCEEDED && asks.inWork(ended.id());
+        boolean asked = ended.status() == ExecutionStatus.SUCCEEDED && membership.inWork(ended.id());
         return new SkillDelegationRun(ended.id(), ended.status(), asked ? null : outputs.open(ended), asked);
     }
 

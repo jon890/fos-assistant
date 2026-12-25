@@ -10,7 +10,7 @@ covers: `docs/features/proactive/repeat-schedule/spec.md`, `docs/features/proact
 
 - 지난 부탁, 반복 예약 작업, 쉬는 예약 제안 모으기: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/RepeatAskFacts.java`
 - 모델에 주는 예약 카드 지시(`REPEAT_RULES`): `backend/core/src/main/java/com/bifos/assistant/proactive/check/suggest/application/TaskSuggestInstructions.java`
-- 부탁 번호 검사와 저장: `backend/core/src/main/java/com/bifos/assistant/proactive/check/suggest/application/TaskSuggestResults.java`
+- 부탁 번호 검사: `backend/core/src/main/java/com/bifos/assistant/proactive/check/suggest/application/TaskSuggestReceiver.java`, 저장: 같은 폴더의 `TaskSuggestResults.java`
 - 모델 판단을 보는 품질 묶음: `backend/core/src/main/resources/quality/bundles/repeat-schedule.json`. 고르기 문항은 실제 지시 글을 그대로 담아, 지시를 고치면 문항도 고친다
 
 요구와 결정은 [스펙](spec.md)이, 앞 흐름과 지금 흐름의 그림, 구조와 실패 처리는 [기술 설계](design.md)가 갖는다.
