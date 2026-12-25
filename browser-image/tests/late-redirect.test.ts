@@ -379,6 +379,37 @@ test(
   },
 );
 
+/** 화면의 첫 링크가 가리키는 주소로 가는 단계다. */
+async function follow(
+  { read, timed }: Pick<Awaited<ReturnType<typeof desk>>, "read" | "timed">,
+  href: string,
+) {
+  const { tabId, page } = (await read()).answer.result!;
+  const { ref, label, effect } = page.elements.find((e) =>
+    e.effect?.startsWith("link:"),
+  )!;
+  return timed(
+    "screen.act",
+    {
+      ...RULES,
+      actId: crypto.randomUUID(),
+      tabId,
+      documentUrl: page.url,
+      document: page.document,
+      steps: [
+        {
+          action: "goto",
+          effect,
+          href,
+          free: true,
+          target: { ref, kind: "link", label, human: false, state: "" },
+        },
+      ],
+    },
+    { deadline: 3000 },
+  );
+}
+
 test(
   "실제 Chromium 에서 응답하지 않는 링크로 간 조작 뒤에도 같은 탭에서 정상 주소를 열고 읽는다",
   live,
@@ -388,28 +419,7 @@ test(
     tools.live.hold("/dead");
     tools.live.pages.set("/links", `<a href="/dead">소식</a>`);
     assert.equal((await tools.go("links")).answer.ok, true);
-    const { tabId, page } = (await tools.read()).answer.result!;
-    const [{ ref, label, effect }] = page.elements;
-    const { answer } = await tools.timed(
-      "screen.act",
-      {
-        ...RULES,
-        actId: crypto.randomUUID(),
-        tabId,
-        documentUrl: page.url,
-        document: page.document,
-        steps: [
-          {
-            action: "goto",
-            effect,
-            href: SHOP + "dead",
-            free: true,
-            target: { ref, kind: "link", label, human: false, state: "" },
-          },
-        ],
-      },
-      { deadline: 3000 },
-    );
+    const { answer } = await follow(tools, SHOP + "dead");
     assert.equal(answer.result?.stopped, "failed", JSON.stringify(answer));
     assert.ok(tools.live.requests.includes("GET /dead"));
     await usable(tools);
@@ -421,14 +431,53 @@ test(
   live,
   async (t) => {
     const tools = await desk(t);
-    const tab = await tools.fresh();
-    assert.equal((await tools.go("leave")).answer.ok, true);
-    // 사람이 한 번 다룬 화면만 떠나기를 묻는다
-    await tools.live.inject(tab, "0");
-    const { answer } = await tools.go("", undefined, 2000);
+    tools.live.pages.set(
+      "/leave",
+      `<p>작성 중</p><a href="/">나가기</a><script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`,
+    );
+    for (const by of ["주소로 가기", "링크로 가는 단계"]) {
+      const tab = await tools.fresh();
+      assert.equal((await tools.go("leave")).answer.ok, true);
+      // 사람이 한 번 다룬 화면만 떠나기를 묻는다
+      await tools.live.inject(tab, "0");
+      if (by === "주소로 가기") {
+        const { answer } = await tools.go("", undefined, 2000);
+        assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
+      } else {
+        const { answer } = await follow(tools, SHOP);
+        const kind = answer.result?.dialog?.kind;
+        assert.equal(kind, "beforeunload", JSON.stringify(answer));
+      }
+      await pause(2500);
+      await tools.live.answer(tab, true);
+      await tools.loaded("기본 화면");
+    }
+  },
+);
+
+test(
+  "실제 Chromium 에서 다른 탭의 확인 창에 막힌 이동은 기다림이 마감보다 먼저 끝나도 그 창을 알리고, 창에 답하면 그 주소로 간다",
+  live,
+  async (t) => {
+    const tools = await desk(t);
+    const { live: site, ways } = tools;
+    const parent = await tools.fresh();
+    await tools.go("");
+    // 같은 사이트의 창을 연 탭이라 렌더러를 함께 쓴다
+    await site.inject(parent, "window.open('/pay')");
+    await tools.loaded("주문서");
+    site.pages.set("/slow", "<p>느린 상품</p>");
+    const release = site.hold("/slow");
+    const requested = site.requested("/slow");
+    // 이동의 기다림은 10초에 끝나고, 마감 직전의 판단은 12초 뒤다
+    const moving = tools.go("slow", undefined, 12_500);
+    await requested;
+    await site.inject(parent, `setTimeout(()=>${ways.confirm},0)`);
+    await site.shown(parent);
+    release();
+    const { answer } = await moving;
     assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
-    await pause(2500);
-    await tools.live.answer(tab, true);
-    await tools.loaded("기본 화면");
+    await site.answer(parent, true);
+    await tools.loaded("느린 상품");
   },
 );
