@@ -56,6 +56,7 @@ public class McpServiceConnectTool {
     private final BrowserRunFrames runFrames;
     private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
+    private final BrowserShownCodes shownCodes;
 
 
     /**
@@ -141,7 +142,8 @@ public class McpServiceConnectTool {
         }
         Map<String, Object> body;
         try {
-            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
+            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller),
+                (tab, site) -> shownCodes.read(caller, tab, site));
         } catch (BrowserNavigationException ex) {
             if ("site_refused".equals(ex.code()) || "site_refused_screen".equals(ex.code())) {
                 return McpToolService.jsonFailure(
@@ -206,7 +208,7 @@ public class McpServiceConnectTool {
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
-                shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
+                shown.put("message", "대화에 로그인 카드를 띄웠다. " + (body.containsKey("code") ? BrowserShownCodes.TELL : "") + "사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
                     + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }

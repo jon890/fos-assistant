@@ -49,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,7 @@ class ServiceConnectsTest {
 
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final String URL = "https://timetreeapp.com/signin";
+    private static final BiFunction<String, String, Optional<String>> NO_CODE = (tab, site) -> Optional.empty();
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
@@ -109,7 +111,7 @@ class ServiceConnectsTest {
         when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false)).thenReturn(new LoginCardResult("site_change_pending", card));
 
-        assertThat(connects.connect(OWNER, 31L, URL, true, true)).containsEntry("status", "site_change_pending")
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, NO_CODE)).containsEntry("status", "site_change_pending")
             .containsEntry("cardId", card.toString()).doesNotContainKey("handoff_id");
     }
 
@@ -122,7 +124,7 @@ class ServiceConnectsTest {
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, true))
             .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, UUID.randomUUID()));
 
-        assertThat(connects.connect(OWNER, 31L, URL, true, true)).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED);
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED);
     }
 
 
@@ -135,7 +137,7 @@ class ServiceConnectsTest {
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false))
             .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
 
-        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true, NO_CODE);
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("tab_id", "T1")
             .containsEntry("site", "timetreeapp.com").containsEntry("handoff_id", handoff.toString());
@@ -144,11 +146,29 @@ class ServiceConnectsTest {
 
 
     @Test
+    @DisplayName("연결하려고 연 로그인 화면에 뜬 코드는 카드를 띄우기 전에 읽어 함께 준다. 저장한 로그인으로 끝났으면 주지 않는다")
+    void loginPageReturnsShownCode() {
+        when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
+        when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false))
+            .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, UUID.randomUUID()), new LoginCardResult(ServiceConnectRequests.RELOGGED, null));
+        BiFunction<String, String, Optional<String>> reader = (tab, site) -> {
+            verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
+            return Optional.of(tab + ":" + site);
+        };
+
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, reader)).containsEntry("code", "T1:timetreeapp.com");
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, (tab, site) -> Optional.of("1364319")))
+            .containsEntry("status", ServiceConnectRequests.RELOGGED).doesNotContainKey("code");
+    }
+
+
+    @Test
     @DisplayName("첫 판단이 로그인 화면이라 하지 않으면(아님, 실패) 줄 없이 탭을 남기고 연결 탭으로 기억한다")
     void notLoginPageRemembersTab() {
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
-        Map<String, Object> body = connects.connect(OWNER, 31L, URL, false, true);
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, false, true, NO_CODE);
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE).containsEntry("tab_id", "T1");
         verify(connectTabs).remember(7L, 31L, "T1", "timetreeapp.com", false);
@@ -163,7 +183,7 @@ class ServiceConnectsTest {
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage(http, "timetreeapp.com")));
         when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, http, false, "timetreeapp.com"));
 
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL)
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.INVALID_URL)
             .containsEntry("tab_id", "T1");
         verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
     }
@@ -181,15 +201,15 @@ class ServiceConnectsTest {
             ReflectionTestUtils.setField(saved, "publicId", UUID.randomUUID());
             return saved;
         });
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.CONNECTION_REQUESTED)
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.CONNECTION_REQUESTED)
             .containsEntry("connector", "gmail");
 
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage("https://office.internal/", "office.internal")));
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL);
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.INVALID_URL);
 
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage("https://other.example/", "other.example")));
         when(owners.owner(OWNER, "https://other.example/")).thenThrow(new IllegalStateException("catalog"));
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.UNAVAILABLE);
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.UNAVAILABLE);
 
         // 공개 웹이 아닌 주소로 옮겨 간 탭도 닫히도록 일반 닫기가 아니라 연 쪽이 회수하는 길로 닫는다
         verify(leftTabs, times(3)).close(eq(browser(7L, "turn:30")), eq("T1"), any());
@@ -264,7 +284,7 @@ class ServiceConnectsTest {
     @Test
     @DisplayName("공개 웹이 아닌 주소는 탭을 열지 않는다")
     void nonPublicAddressDoesNotOpen() {
-        assertThat(connects.connect(OWNER, 31L, "https://office.internal/", false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL);
+        assertThat(connects.connect(OWNER, 31L, "https://office.internal/", false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.INVALID_URL);
         verify(tabs, never()).navigate(any(), anyString(), anyBoolean());
     }
 
@@ -277,7 +297,7 @@ class ServiceConnectsTest {
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
         when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(open));
 
-        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true, NO_CODE);
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("handoff_id", id.toString())
             .containsEntry("reused", true);
@@ -288,7 +308,7 @@ class ServiceConnectsTest {
 
         clearInvocations(bodies, open);
         when(open.argsJson()).thenReturn(new ServiceConnectArgs("timetreeapp.com", true).json());
-        connects.connect(OWNER, 31L, URL, false, true);
+        connects.connect(OWNER, 31L, URL, false, true, NO_CODE);
         verify(bodies, never()).sealArgs(any(), anyString());
     }
 
@@ -306,7 +326,7 @@ class ServiceConnectsTest {
         when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(locked));
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
         verify(tabs).navigate(browser(7L, "turn:30"), URL, true);
         verify(actions, never()).touchHandoff(anyLong(), any());
     }
@@ -320,7 +340,7 @@ class ServiceConnectsTest {
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(elsewhere));
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
         verify(tabs).navigate(browser(7L, "turn:30"), URL, true);
     }
 
@@ -338,7 +358,7 @@ class ServiceConnectsTest {
         when(pages.settle(any(), eq("T1"))).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
         when(tabs.navigate(any(), eq(URL), eq(true))).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
 
-        assertThat(connects.connect(OWNER, 31L, URL, true, true)).doesNotContainKey("reused");
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, NO_CODE)).doesNotContainKey("reused");
         verify(tabs).navigate(any(), eq(URL), eq(true));
         verify(actions, never()).touchHandoff(anyLong(), any());
     }
@@ -356,7 +376,7 @@ class ServiceConnectsTest {
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
         when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(open));
 
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("handoff_id", id.toString()).containsEntry("reused", true);
+        assertThat(connects.connect(OWNER, 31L, URL, false, true, NO_CODE)).containsEntry("handoff_id", id.toString()).containsEntry("reused", true);
         verify(tabs, never()).navigate(any(), anyString(), anyBoolean());
     }
 
@@ -409,7 +429,7 @@ class ServiceConnectsTest {
     @DisplayName("브라우저가 꺼져 있고 켜지 않았으면 browser_stopped 다")
     void stoppedBrowser() {
         when(tabs.navigate(browser(7L, "turn:30"), URL, false)).thenReturn(Optional.empty());
-        assertThat(connects.connect(OWNER, 31L, URL, false, false)).containsEntry("status", ServiceConnectRequests.BROWSER_STOPPED);
+        assertThat(connects.connect(OWNER, 31L, URL, false, false, NO_CODE)).containsEntry("status", ServiceConnectRequests.BROWSER_STOPPED);
     }
 
 
