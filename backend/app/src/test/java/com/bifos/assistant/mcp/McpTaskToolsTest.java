@@ -311,6 +311,30 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("보이지 않는 문자가 섞인 시작 글은 만들거나 고칠 때 저장하지 않고, 줄바꿈과 이어 붙인 이모지는 받는다")
+    void rejectsHiddenCharactersInStartText() throws Exception {
+        askedByPerson();
+        String visible = "명세서를 정리해 줘\n끝나면 알려 줘 👨\u200D👩\u200D👧";
+        assertThat(isError(call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", visible)))).isFalse();
+
+        // 태그 문자, 이체자 선택자, 글 방향을 바꾸는 문자, 폭이 없는 빈칸, 문단 구분 문자
+        for (int hidden : List.of(0xE0041, 0xE0101, 0x202E, 0x200B, 0x2029)) {
+            String text = "명세서를 정리해 줘" + Character.toString(hidden) + "부탁해";
+            for (JsonNode result : List.of(
+                call("task_create", create("다른 알림", "0 8 * * *").put("start_text", text)),
+                call("task_update", update().put("title", "바뀐 이름").put("start_text", text)))) {
+                assertThat(isError(result)).as(Integer.toHexString(hidden)).isTrue();
+                assertThat(text(result)).contains("start_text_hidden_characters");
+            }
+        }
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> {
+            assertThat(task.title()).isEqualTo("명세서 알림");
+            assertThat(task.startText()).isEqualTo(visible);
+        });
+    }
+
+
+    @Test
     @DisplayName("예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 따로 도는 하위 작업은 시작 글을 만들거나 고치거나 지우지 못하고 다른 칸도 바꾸지 않는다")
     void otherRunsNeverSetStartText() throws Exception {
         askedByPerson();
