@@ -28,7 +28,7 @@
 | `usage.execution` | 맡김 표시가 쓰는 실행 질의를 실행 번호 목록으로 좁힌 변형 |
 | `web` | 받은 범위와 빈 구간 계산(`web/src/lib/message-pages.ts`, 순수 함수), 요청과 실패 상태(새 훅 `use-message-pages.ts`), 감시 요소와 위치 유지(새 훅 `use-page-anchors.ts`), 구간 표시(새 컴포넌트), 새 웹 라우트 |
 
-`chat.turn.application` 은 클래스 상한(rule-75)에 닿아 있다. 줄 고르기는 메시지를 가진 `chat.conversation.application` 에 두고, `chat.turn` 은 아래 하위 기능을 부르는 기존 방향(rule-76)을 따른다.
+`chat.turn.application` 은 클래스 상한(rule-70)에 닿아 있다. 줄 고르기는 메시지를 가진 `chat.conversation.application` 에 두고, `chat.turn` 은 아래 하위 기능을 부르는 기존 방향(rule-76)을 따른다.
 `ChatService`(490줄)는 파일 길이 상한(500줄)에 가깝다. 새 메서드를 더하지 않고 기존 메서드의 인자를 바꾼다.
 
 | `ChatService` 메서드 | 바꾼 인자 |
@@ -61,7 +61,7 @@ Hermes 는 바꾸지 않는다. 테이블과 마이그레이션도 더하지 않
 `hasOlder` 와 `hasNewer` 는 돌려준 범위 밖에 단위가 더 있는지다. 31개를 읽어 정한다.
 
 **단위를 고르는 질의.** `ChatMessageRepository` 에 「그 대화에서 다른 줄의 `replaces_message_id` 가 가리키지 않는 줄」 을 번호 범위와 방향으로 읽는 질의를 더한다.
-`(conversation_id, id)` 색인과 `replaces_message_id` 외래 키 색인을 쓴다. 새 색인은 없다. MySQL 질의 테스트(rule-51)에 더한다.
+`(conversation_id, id)` 색인과 `replaces_message_id` 외래 키 색인을 쓴다. 새 색인은 없다. MySQL 질의 테스트(rule-50)에 더한다.
 단위 가운데 `replaces_message_id` 가 있는 줄은 그 번호를 따라 앞 버전을 단계마다 한 번에 읽는다. 다시 생성은 마지막 답에서만 되므로 사슬은 그 답의 버전 수만큼이다.
 
 **경계 묶음의 시작 줄(DECISION5).** 앞쪽으로 읽은 결과(최근, `before`, `around` 의 앞쪽)의 가장 오래된 단위가 시작 줄이 아니면, 그보다 오래된 단위를 시작 줄이 나올 때까지 더 읽어 담는다. 더 담은 줄은 30개에 세지 않는다.

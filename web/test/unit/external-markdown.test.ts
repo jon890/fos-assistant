@@ -1,4 +1,4 @@
-// 코드 규칙: rule-57. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-55. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

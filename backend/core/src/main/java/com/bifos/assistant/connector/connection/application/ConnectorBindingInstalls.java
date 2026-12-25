@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
@@ -109,7 +110,7 @@ public class ConnectorBindingInstalls {
         if (!attempt.sealed() || attempt.transport() == null) {
             return null;
         }
-        if (!ConnectorManifest.TRANSPORT_REMOTE.equals(attempt.transport())) {
+        if (attempt.transport() != ConnectorTransport.REMOTE) {
             return new BindValues(valuesUrl().orElseThrow(() -> new IllegalStateException("values url is not configured")), null);
         }
         if (attempt.relayed()) {
@@ -306,7 +307,7 @@ public class ConnectorBindingInstalls {
                 : (int)probe.tools().stream().filter(name -> !attempt.declaredTools().contains(name)).count();
             if (!probe.ok()) {
                 outcome = ResyncOutcome.PROBE_FAILED;
-                log.warn("connector {} failed at {}: probe_failed reason={}", attempt.connectorId(), STEP_PROBE, probe.failure());
+                log.warn("connector {} failed at {}: probe_failed reason={}", attempt.connectorId(), STEP_PROBE, probe.failure().word());
             } else if (probe.tools().isEmpty()) {
                 outcome = ResyncOutcome.NO_TOOLS;
                 log.warn("connector {} failed at {}: no_tools", attempt.connectorId(), STEP_PROBE);

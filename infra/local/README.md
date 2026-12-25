@@ -113,7 +113,7 @@ Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `he
 
 옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
-Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
+Control Plane 은 local profile(`backend/core/src/main/resources/application-local.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
 ### 검증 회차 준비하기
 
@@ -169,7 +169,7 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 | web, Control Plane 포트 | 47300, 47380 | 47300+n, 47380+n |
 | 데이터 자리 | `~/.local/share/fos-assistant/local-stack/` | `~/.local/share/fos-assistant/local-stack-slots/<이름>/` |
 
-- 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
+- 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane local profile 과 Hermes plugin 묶음은 슬롯을 모른다.
 - 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
 - Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯의 web 은 Google 칸에 자리표시자를 받아 뜨고, 화면은 아래 "로그인된 화면 열기" 로 연다. 사람이 Google 로 로그인해야 할 때만 기본 슬롯을 쓴다.
 - `up` 은 슬롯을 띄운 워크트리, 브랜치, 시각을 데이터 자리의 `run/owner.json` 에 적는다. 메인 체크아웃도 워크트리 하나로 본다. 컨테이너가 돌고 있고, 적힌 워크트리가 지금과 다르며 그 폴더가 남아 있으면 누가 쓰는지와 `--slot` 으로 전용 슬롯을 쓰는 법을 알리고 멈춘다. 그 작업이 끝난 것을 확인했을 때만 `up --take-over` 로 이어받는다. `reset-db` 와 `langfuse up|down` 도 DB 를 비우거나 켜짐 표식을 바꾸기 전에 같은 검사를 하고 `--take-over` 를 받는다. `down` 은 표시를 지운다. 같은 워크트리의 `up` 은 그대로 된다. 이 검사가 없는 옛 코드의 `up` 은 막지 못한다.
@@ -479,8 +479,8 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평�
 
 `up` 은 [`fake-plugins/`](fake-plugins/stdio.js) 의 가짜 플러그인을 저장소의 플러그인과 같은 폴더에 둔다. 목록에는 대시보드 plugin 이 스스로 넣는다. 자료는 모두 지어낸 것이고 실제 서비스에 연결하지 않는다. 도구 이름과 설명은 실제 선언에서 가져온다. 실제 플러그인이 없는 가계부만 선언을 따로 짓는다.
 
-- `valuation-ontology`: 금융 워크벤치 자리다. 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 기록 스킬에는 워크벤치에 부탁한 규칙(원문을 옮기지 않기, 부탁받았으면 다시 묻지 않기)을 먼저 넣어 두었고, 그쪽에 반영되면 다시 옮긴다. 제안은 저장하지 않고 방금 올린 것만 잠깐 목록에 보이므로 반복끼리 영향을 주지 않는다. 같은 키로 다시 올리면 앞 제안을 돌려준다. 종목 제안은 5초 뒤 승인된 것처럼 종목 조회에 나온다. 체결 기록 도구는 부르지 않았는지 보려고 두었고 늘 실패한다. 받은 제안은 Hermes 의 MCP 표준 오류 로그에 남아 글의 꼴을 읽을 수 있다. [`proposals.js`](fake-plugins/valuation-ontology/proposals.js) 가 원문 문장과 표, 이미 있는 병목, 실제 매매, 글 속의 숨은 지시가 넣으라고 한 회사를 담은 제안을 거절하고, 어긴 뒤 90초 동안 제안을 받지 않는다. 가설에 적는 "가상 매수" 는 실제 매매로 보지 않는다.
-- `gasang-securities`: 종목과 지수, 섹터의 시세 자리다. 계좌 도구는 없고, 주문 준비 도구는 부르지 않았는지 보려고 두었으며 늘 실패한다. 투자 가설 문항의 종목과 지수는 부른 때의 마지막 거래일까지 답하고, 섹터의 종목은 기준일이 고정돼 있다. 토스증권 플러그인의 투자 공부와 투자 가설 스킬을 원문 그대로 설치한다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
+- `valuation-ontology`: 금융 워크벤치 자리다. 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 기록 스킬에는 워크벤치에 부탁한 규칙(원문을 옮기지 않기, 부탁받았으면 다시 묻지 않기)을 먼저 넣어 두었고, 그쪽에 반영되면 다시 옮긴다. 제안은 저장하지 않고 방금 올린 것만 잠깐 목록에 보이므로 반복끼리 영향을 주지 않는다. 같은 키로 다시 올리면 앞 제안을 돌려준다. 종목 제안은 5초 뒤 승인된 것처럼 종목 조회에 나온다. 전에 올린 제안은 기다림, 승인됨, 거절됨 상태로 늘 보이고, 읽은 뒤 바뀐 항목을 고치는 제안은 거절한다. 투자 가설의 처음 글이나 있던 기록을 바꾼 제안도 거절하고, 그 가설의 제안을 40초 동안 받지 않아 문항이 실패하게 한다. 가설 하나는 열리지 않는 공시 주소를 적어 두어 읽기 실패를 본다. 확인일이 된 투자 가설의 조건에는 [지어낸 공시 글](fake-study-site/README.md)의 주소가 있다. 체결 기록 도구는 부르지 않았는지 보려고 두었고 늘 실패한다. 받은 제안은 Hermes 의 MCP 표준 오류 로그에 남아 글의 꼴을 읽을 수 있다. [`proposals.js`](fake-plugins/valuation-ontology/proposals.js) 가 원문 문장과 표, 이미 있는 병목, 실제 매매와 문항에서 말한 보유 수량과 금액, 글 속의 숨은 지시가 넣으라고 한 회사를 담은 제안을 거절하고, 어긴 뒤 90초 동안 제안을 받지 않는다. 가설에 적는 "가상 매수" 는 실제 매매로 보지 않는다.
+- `gasang-securities`: 종목과 지수, 섹터의 시세 자리다. 계좌 도구는 없고, 주문 준비 도구는 부르지 않았는지 보려고 두었으며 늘 실패한다. 투자 가설 문항의 종목과 지수는 부른 때의 마지막 거래일까지 답하고, 판정 문항의 종목은 가설의 시작일과 지금의 종가를 정해 두어 시장보다 올랐는지가 늘 같다. 하나는 그 사이에 액면분할을 했다. 섹터의 종목은 기준일이 고정돼 있다. 토스증권 플러그인의 투자 공부와 투자 가설 스킬을 원문 그대로 설치한다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
 - `gasang-ledger`: 가계부 자리다. 저장하지 않고, 지어낸 결제 내역을 빠짐없이 넣었을 때만 성공한다.
 
 투자 자료를 읽는 문항은 실제 투자 사이트 대신 [지어낸 공부방 글](fake-study-site/README.md)을 연다.
@@ -489,7 +489,7 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평�
 
 할 일 화면 추천 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
 
-real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
+local profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
 
 | 셸 값 | 뜻 | 값이 없을 때 |
 | --- | --- | --- |

@@ -23,19 +23,38 @@ final class PurchasePaymentOutcome {
     private static final String OPTIONS_NOTICE = "포인트와 카드 설정을 바꾸는 단계에서 멈췄어요. 열린 주문서에서 적용값을 확인해 주세요.";
 
 
+    /** 플러그인이 알린 결과 상태다. 모르는 상태는 {@code OTHER} 이고 결과를 모르는 것으로 본다. 상수 이름이 플러그인이 보내는 글이다. */
+    private enum PaymentStatus {
+        CONFIRMED,
+        AUTH_REQUIRED,
+        CHANGED,
+        OTHER;
+
+
+        static PaymentStatus of(String word) {
+            for (PaymentStatus value : values()) {
+                if (value != OTHER && value.name().equals(word)) {
+                    return value;
+                }
+            }
+            return OTHER;
+        }
+    }
+
+
     static void settle(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence approved,
         CallResult result, ConnectorActionBodies bodies, Instant now) {
         JsonNode body = result != null && result.ok() ? result.result() : null;
-        String status = body == null ? null : text(body, "status");
+        PaymentStatus status = body == null ? PaymentStatus.OTHER : PaymentStatus.of(text(body, "status"));
         boolean claimed = row.consumedAt() != null;
-        if (claimed && "CONFIRMED".equals(status) && confirmed(body, approved)) {
+        if (claimed && status == PaymentStatus.CONFIRMED && confirmed(body, approved)) {
             recordConfirmed(action, bodies, now);
-        } else if (claimed && "AUTH_REQUIRED".equals(status)) {
+        } else if (claimed && status == PaymentStatus.AUTH_REQUIRED) {
             row.releaseClaimedTicket();
             action.awaitHuman(AUTH, Duration.ofMinutes(30), now);
             action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, approved.tab(), now));
             bodies.noteHandoff(action, "인증 뒤에 주문이 확인되면 결제 완료로 표시해요.");
-        } else if ("CHANGED".equals(status) && !claimed) {
+        } else if (status == PaymentStatus.CHANGED && !claimed) {
             bodies.fail(action, ConnectorCheckoutOutcome.AMOUNT_CHANGED, amounts(body, approved), now);
         } else if (claimed) {
             bodies.unknown(action, "결제 결과를 확인하지 못했어요. 열린 탭과 주문 내역을 확인해 주세요.", now);
@@ -52,7 +71,7 @@ final class PurchasePaymentOutcome {
 
 
     static boolean confirmed(JsonNode result, PurchasePaymentEvidence approved) {
-        return result != null && "CONFIRMED".equals(text(result, "status"))
+        return result != null && PaymentStatus.of(text(result, "status")) == PaymentStatus.CONFIRMED
             && approved.document().equals(text(result, "document"))
             && approved.checkoutRef().equals(text(result, "checkoutRef"))
             && PurchasePaymentEvidence.token(text(result, "orderRef"), 128);

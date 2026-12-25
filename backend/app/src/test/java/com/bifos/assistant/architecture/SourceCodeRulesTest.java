@@ -45,12 +45,12 @@ class SourceCodeRulesTest {
         String name = type.substring(type.lastIndexOf('.') + 1);
         String arguments = name.equals("Value") ? "(\"${sample}\")" : "";
         assertThat(check("import " + type + "; class Sample { @" + name + arguments + " String value; }"))
-            .singleElement().asString().contains("rule-86", "Sample.value");
+            .singleElement().asString().contains("rule-32", "Sample.value");
         assertThat(check("class Sample { @" + type + arguments + " String value; }"))
-            .singleElement().asString().contains("rule-86", "Sample.value");
+            .singleElement().asString().contains("rule-32", "Sample.value");
         assertThat(check("import " + type.substring(0, type.lastIndexOf('.')) + ".*; class Outer { class Sample { @"
             + name + arguments + " String value; } }"))
-                .singleElement().asString().contains("rule-86", "Sample.value");
+                .singleElement().asString().contains("rule-32", "Sample.value");
     }
 
 
@@ -78,7 +78,7 @@ class SourceCodeRulesTest {
             "import jakarta.persistence.Entity; import lombok." + name + "; @Entity @" + name + " class Sample {}",
             "@jakarta.persistence.Entity @lombok." + name + " class Sample {}",
             "import jakarta.persistence.*; import lombok.*; class Outer { @Entity @" + name + " class Sample {} }")) {
-            assertThat(check(source)).singleElement().asString().contains("rule-87", "Sample");
+            assertThat(check(source)).singleElement().asString().contains("rule-32", "Sample");
         }
     }
 
@@ -87,7 +87,7 @@ class SourceCodeRulesTest {
     @DisplayName("엔티티 필드의 Setter도 거절한다")
     void rejectsEntityFieldSetter() throws Exception {
         assertThat(check("@jakarta.persistence.Entity class Sample { @lombok.Setter String value; }"))
-            .singleElement().asString().contains("rule-87", "Sample.value");
+            .singleElement().asString().contains("rule-32", "Sample.value");
     }
 
 

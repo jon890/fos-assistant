@@ -75,10 +75,10 @@ export function marketDays(closed, clock = Date.now) {
         at < moment(country, day, MARKETS[country].close);
       return open ? day : null;
     },
-    /** 마지막 날부터 거꾸로 센 거래일이다. 최신순이다. */
-    back(day, count) {
-      const days = [day];
-      while (days.length < count) days.push(next(days.at(-1), -1));
+    /** 첫날부터 마지막 날까지의 거래일이다. 최신순이다. */
+    between(first, last) {
+      const days = [];
+      for (let day = last; day >= first; day = next(day, -1)) days.push(day);
       return days;
     },
     /** 일봉의 시각이다. 그 시장의 현지 날짜가 시작하는 때다. */

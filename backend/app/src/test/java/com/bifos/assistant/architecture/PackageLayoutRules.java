@@ -91,7 +91,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-71: application 아래 하위 패키지는 dto 와 port 뿐이다. */
+    /** rule-70: application 아래 하위 패키지는 dto 와 port 뿐이다. */
     static ArchRule applicationSubpackagesAreDtoAndPort(String root) {
         return classes()
             .that()
@@ -119,7 +119,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-72: port 에는 인터페이스와 그 예외만 둔다. */
+    /** rule-70: port 에는 인터페이스와 그 예외만 둔다. */
     static ArchRule portPackageHoldsOnlyInterfaces(String root) {
         return classes()
             .that()
@@ -140,7 +140,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-73: dto 에는 값만 둔다. */
+    /** rule-70: dto 에는 값만 둔다. */
     static ArchRule dtoPackageHoldsOnlyValues(String root) {
         return classes()
             .that()
@@ -161,7 +161,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-74: 설정 값은 config 에 둔다. */
+    /** rule-24: 설정 값은 config 에 둔다. */
     static ArchRule configurationPropertiesInConfig(String root) {
         return classes()
             .that()
@@ -183,7 +183,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-74: config 에는 설정과 그 값, {@code @Configuration} 만 둔다. */
+    /** rule-24: config 에는 설정과 그 값, {@code @Configuration} 만 둔다. */
     static ArchRule configHoldsOnlyConfiguration(String root) {
         return classes()
             .that()
@@ -209,7 +209,7 @@ final class PackageLayoutRules {
 
 
     /**
-     * rule-74: 설정 prefix 하나는 한 타입만 선언한다.
+     * rule-24: 설정 prefix 하나는 한 타입만 선언한다.
      *
      * @param sharedPrefixes 여러 타입이 함께 쓰기로 정한 prefix 와 그 타입의 전체 이름. 적힌 타입끼리만 겹칠 수 있다
      */
@@ -291,7 +291,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-75: application 직하의 클래스는 상한을 넘지 않는다. */
+    /** rule-70: application 직하의 클래스는 상한을 넘지 않는다. */
     static ArchRule applicationPackageSize(String root) {
         return classes()
             .that()
@@ -385,7 +385,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-77: 나눈 기능은 루트에 역할 패키지를 두지 않는다. */
+    /** rule-76: 나눈 기능은 루트에 역할 패키지를 두지 않는다. */
     static ArchRule splitFeaturesHaveNoRootRoles(String root, Map<String, List<String>> order) {
         return classes()
             .that()
@@ -410,7 +410,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-78: 운영 클래스의 단순 이름은 겹치지 않는다. */
+    /** rule-45: 운영 클래스의 단순 이름은 겹치지 않는다. */
     static ArchRule simpleClassNamesAreUnique(String root) {
         return classes()
             .that()
@@ -476,7 +476,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-81: admin 은 기능의 application 과 application.dto 와 domain.type 만 쓴다. */
+    /** rule-79: admin 은 기능의 application 과 application.dto 와 domain.type 만 쓴다. */
     static ArchRule adminUsesOnlyFeatureApplication(String root) {
         return classes()
             .that()
@@ -506,7 +506,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-82: admin 의 엔드포인트는 requireAdmin 을 부른다. */
+    /** rule-79: admin 의 엔드포인트는 requireAdmin 을 부른다. */
     static ArchRule adminEndpointsRequireAdmin(String root) {
         return classes()
             .that()
@@ -529,7 +529,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-82: 관리자 경로는 requireAdmin 을 검사하는 admin 의 presentation 에서만 선언한다. */
+    /** rule-79: 관리자 경로는 requireAdmin 을 검사하는 admin 의 presentation 에서만 선언한다. */
     static ArchRule adminPathsOnlyInAdmin(String root) {
         return classes()
             .that()
@@ -559,7 +559,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-83: requireAdmin 은 admin 안에서만 부른다. */
+    /** rule-79: requireAdmin 은 admin 안에서만 부른다. */
     static ArchRule requireAdminOnlyInAdmin(String root) {
         return classes()
             .that()
