@@ -848,7 +848,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act", "browser_simple_auth_request"})
+    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act", "browser_simple_auth_request", "browser_login_needed",
+        "service_connect"})
     @DisplayName("도구가 도는 도중 사람이 가져가면 멈춘 일이 하나 적히고, 다음 호출이 있어도 늘지 않으며, 돌려주면 이어 간다")
     void takenDuringToolContinuesAfterGiveBack(String tool) throws Exception {
         turnOn(dad);
@@ -923,7 +924,7 @@ class McpBrowserTabToolsTest {
         var moved = service.moved;
         try {
             return call(tool, switch (tool) {
-                case "browser_page_open" -> {
+                case "browser_page_open", "browser_login_needed", "service_connect" -> {
                     service.moved = (tab, url) -> {
                         human.run();
                         return moved.apply(tab, url);
@@ -946,10 +947,84 @@ class McpBrowserTabToolsTest {
     }
 
 
-    /** 이 실행에 적힌 「사람이 브라우저를 쓰는 중」 넘기기의 결과다. 아직 열려 있으면 {@code OPEN} 이다. */
+    @Test
+    @DisplayName("하위 작업의 도구가 도는 도중 사람이 가져가면 그 하위 작업의 멈춘 일이 하나 적히고, 다음 호출이 있어도 늘지 않으며, 돌려주면 닫힌다")
+    void takenDuringSubtaskTool() throws Exception {
+        startPurchasePlan();
+        Long child = owners.resolve(PROFILE, root, root).id();
+
+        assertThat(text(callWhile("browser_page_open", () -> handovers.takeOver(dad.id(), null)))).contains("human_held", "가져갔다");
+
+        assertThat(takenCards(child)).containsExactly("OPEN");
+        assertThat(takenCards()).isEmpty();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
+        assertThat(takenCards(child)).containsExactly("OPEN");
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE current_execution_id = ?", child);
+        handovers.giveBack(dad.id(), null);
+        assertThat(takenCards(child)).containsExactly("DONE");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+    }
+
+
+    @ParameterizedTest(name = "다음 도구 전에 돌려줌={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("결제를 보낸 직후 사람이 가져가면 멈춘 일을 적지 않는다. 다음 도구 전에 돌려주면 이어 가는 답이 더 열리지 않고, 돌려주지 않았으면 다음 도구가 적는다")
+    void takenRightAfterSubmit(boolean givenBack) throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        var offer = offers.list(current(dad), conversation.id()).getFirst();
+        service.acting = act -> {
+            // 누르기가 끝난 뒤의 읽기 도중에 가져간다
+            service.onRead = () -> {
+                service.onRead = () -> {
+                };
+                CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(10, TimeUnit.SECONDS).join();
+            };
+            return FakeBrowserScreens.allDone(act);
+        };
+        ObjectNode submit = act("e1", "click", null).put("purchase", true);
+        var order = submit.putObject("submission").put("offerId", offer.offerId().toString())
+            .put("revision", offer.lastChoice().revision().longValue()).put("product", "컵").put("store", "가게").put("quantity", 1)
+            .put("pointsKrw", 0).put("orderTotalKrw", 18900).put("chargeKrw", 18900).put("humanConfirms", false);
+        order.putArray("options");
+        order.putArray("matchedOptions");
+
+        String answer = text(call("browser_page_act", submit));
+
+        assertThat(answer).contains("checking_orders", "다시 누르지 않는다");
+        assertThat(service.acts).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_browser WHERE user_id = ? AND human_held_at IS NOT NULL", Integer.class, dad.id()))
+            .as("읽는 도중 가져갔다").isOne();
+        assertThat(takenCards(caller.id())).isEmpty();
+        if (givenBack) {
+            int before = executions.findAll().size();
+            handovers.giveBack(dad.id(), null);
+            backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+            assertThat(executions.findAll()).as("돌던 답만 이어 간다").hasSize(before);
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
+            assertThat(takenCards(caller.id())).isEmpty();
+        } else {
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
+            assertThat(takenCards(caller.id())).containsExactly("OPEN");
+        }
+        assertThat(service.acts).as("결제 단추를 다시 누르지 않는다").hasSize(1);
+    }
+
+
     private List<String> takenCards() {
+        return takenCards(run.id());
+    }
+
+
+    /** 그 실행에 적힌 「사람이 브라우저를 쓰는 중」 넘기기의 결과다. 아직 열려 있으면 {@code OPEN} 이다. */
+    private List<String> takenCards(Long execution) {
         return jdbc.queryForList("SELECT COALESCE(CAST(handoff_outcome AS VARCHAR), 'OPEN') FROM connector_action WHERE origin_execution_id = ?"
-            + " AND handoff_need = 'HUMAN_BROWSER'", String.class, run.id());
+            + " AND handoff_need = 'HUMAN_BROWSER'", String.class, execution);
     }
 
 

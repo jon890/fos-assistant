@@ -610,7 +610,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>()));
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -626,7 +626,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 // 확인 창에서 멈췄으면 읽어도 같은 창에 막힌다. 끝낸 단계 수가 있는 조작의 결과를 그대로 돌려준다
                 if (outcome.nextTab() != null && !McpBrowserActPlan.DIALOG_OPEN.equals(outcome.body().get("status"))) {
                     Map<String, Object> afterFailure = new LinkedHashMap<>();
-                    ScreenRead after = readAfterAct(caller, sites.get(), outcome.nextTab(), afterFailure);
+                    ScreenRead after = readAfterAct(caller, sites.get(), outcome.nextTab(), afterFailure, true);
                     if (after.read().status() != PageReadStatus.OK) {
                         return actPlan.actedButUnread(requests, caller, tabId, outcome, after, afterFailure);
                     }
@@ -686,14 +686,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 조작한 뒤의 화면을 읽는다. 읽지 못해도 그 사이 만난 창은 담아 돌려준다. 결제가 안 된 까닭이 그 글에만 있을 수 있다. 플러그인이 맡는 사이트의 화면이면 창의
      * 글도 버린다.
      *
+     * @param told {@code failure} 를 도구의 답으로 돌려주는가. 버리면 사람이 가져간 때 멈춘 일을 적지 않는다({@link #unlessTaken})
      * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다
      */
-    private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure) {
+    private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean told) {
         AtomicReference<ScreenRead> met = new AtomicReference<>();
-        ScreenRead screen = accept(caller, sites, expectedTab, failure, false, null, () -> {
+        Supplier<ScreenRead> reading = () -> {
             met.set(tabs.read(caller.browserKey(), caller.browserTabScope(), sites));
             return met.get();
-        });
+        };
+        ScreenRead screen = accept(caller, sites, expectedTab, failure, false, null, told ? reading : () -> unlessTaken(reading));
         if (screen != null) {
             return screen;
         }
@@ -711,10 +713,26 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 사람에게 넘기기 전에 지금 화면을 확인한다. 떠 있는 알림창은 닫지 않고 사람이 보게 남긴다. 그때는 읽지 못해 {@code null} 이다. */
     private ScreenRead handoffRead(McpCaller caller, String expectedTab) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
-        return sites.isEmpty() ? null : accept(caller, sites.get(), expectedTab, new LinkedHashMap<>(), false, null, () -> {
+        return sites.isEmpty() ? null : accept(caller, sites.get(), expectedTab, new LinkedHashMap<>(), false, null, () -> unlessTaken(() -> {
             ScreenRead screen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites.get());
             return expectedTab == null ? assignedRead(caller, screen, sites.get()) : screen;
-        });
+        }));
+    }
+
+
+    /**
+     * 실패를 도구의 답으로 돌려주지 않는 읽기다. 읽는 도중 사람이 가져갔으면 읽지 못한 화면으로만 보고 멈춘 일을 적지 않는다. 비서가 멈추라는 답을 받지 못해 계속
+     * 도는데 카드가 있으면 돌려줄 때 이어 가는 답이 하나 더 열린다. 아직 돌려주지 않았으면 비서의 다음 도구가 차례를 청하며 적는다.
+     */
+    private static ScreenRead unlessTaken(Supplier<ScreenRead> reading) {
+        try {
+            return reading.get();
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
+                throw ex;
+            }
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
     }
 
 

@@ -178,7 +178,7 @@ public class BrowserTabControl {
      *
      * @return 간 창의 번호와 도착 주소. 꺼져 있고 켜지 않았으면 빈 값이다
      * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니다
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}, 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 가져갔을 때도 던진다. 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      * @throws IllegalStateException 서비스에 닿지 못했거나 그 주소에 접속하지 못했다. 닿지 못해도 다시 보내지 않는다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
     public Optional<CdpTarget> navigate(BrowserKey browserKey, String url, boolean start) {
@@ -212,10 +212,8 @@ public class BrowserTabControl {
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
             }
-            if (excluded != null) {
-                // 비서가 여는 사이 사람이 가져갔으면 성공이든 실패든 도착한 화면을 비서에게 주지 않고 멈춘 일로 답하게 한다
-                requireNotHeld(browserKey);
-            }
+            // 여는 사이 사람이 가져갔으면 성공이든 실패든 도착한 화면을 비서에게 주지 않고 멈춘 일로 답하게 한다
+            requireNotHeld(browserKey);
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())

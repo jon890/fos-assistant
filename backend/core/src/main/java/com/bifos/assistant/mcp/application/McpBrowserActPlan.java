@@ -69,9 +69,9 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
-    /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
+    /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
-        BrowserToolAccess.GIVEN_BACK);
+        BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,

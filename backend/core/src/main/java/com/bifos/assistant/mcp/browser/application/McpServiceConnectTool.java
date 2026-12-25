@@ -159,7 +159,7 @@ public class McpServiceConnectTool {
                 return result;
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return access.humanHeld(caller, "연결 화면을 열지 않았다");
+                return access.humanHeld(caller, "서비스 연결을 마치지 못했다");
             }
             log.warn("service connect failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();

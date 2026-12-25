@@ -41,6 +41,10 @@ public class BrowserToolAccess {
 
     /** 누르는 도중 사람이 가져가 눌렸는지 모를 때 {@link #humanHeld} 에 주는 글이다. */
     public static final String PRESS_UNSURE = "눌렸는지 확실하지 않다";
+    /** 사람이 브라우저를 쥐어 멈춘 상태다. */
+    public static final String HUMAN_HELD = "human_held";
+    /** 브라우저 차례가 아니라 멈춘 상태다. */
+    public static final String NOT_YOUR_TURN = "not_your_turn";
     /** 도구가 도는 도중 사람이 가져갔다가 답이 나가기 전에 돌려준 상태다. */
     public static final String GIVEN_BACK = "given_back";
     /** 멈춘 도구를 이어 할 때의 순서다. 이미 됐을 수 있는 누르기와 입력을 자동으로 다시 하지 않게 한다. */
@@ -74,8 +78,8 @@ public class BrowserToolAccess {
     public Optional<Map<String, Object>> turn(McpCaller caller) {
         boolean subtask = caller.originExecution().subtaskId() != null;
         return turns.refusal(caller.originExecution()).map(message -> McpToolService.jsonFailure(
-            Map.of("status", "not_your_turn", "message", message),
-            ToolFailureText.alternative("not_your_turn", subtask ? resources.text(BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT) : resources.text(BrowserToolText.NOT_YOUR_TURN_NEXT))));
+            Map.of("status", NOT_YOUR_TURN, "message", message),
+            ToolFailureText.alternative(NOT_YOUR_TURN, subtask ? resources.text(BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT) : resources.text(BrowserToolText.NOT_YOUR_TURN_NEXT))));
     }
 
 
@@ -92,10 +96,10 @@ public class BrowserToolAccess {
             : "지금 단계에서 멈추고 짧게 끝낸다. 이어 할 때는 ") + READ_FIRST;
         return switch (reason) {
             case GRANTED -> held(GIVEN_BACK, "사용자가 브라우저를 가져갔다가 이미 돌려줬다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
-            case TAKEN, HANDED, GAVE_UP -> held("human_held", done + ". " + BrowserTurnRequests.text(reason, false),
+            case TAKEN, HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, false),
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
-            case HUMAN -> held("human_held", resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
-            case OTHER, HELD -> held("not_your_turn", done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
+            case HUMAN -> held(HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
+            case OTHER, HELD -> held(NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
         };
     }
 
