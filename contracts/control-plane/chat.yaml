@@ -4527,7 +4527,7 @@ components:
         saved:
           type: string
           nullable: true
-          description: 이 카드가 받은 값을 확인 안 됨으로 저장했으면 unverified 다. 아니면 null 이다
+          description: 사이트가 받지 않은 이 카드의 값을 쥐고 있어, 끝나지 않고 카드가 닫히면 확인 안 됨으로 저장할 것이면 unverified 다. 아직 저장한 것은 아니다. 저장하지 않을 값이거나 쥔 값이 없으면 null 이다
           enum: [unverified, null]
         humanMethod:
           type: string
