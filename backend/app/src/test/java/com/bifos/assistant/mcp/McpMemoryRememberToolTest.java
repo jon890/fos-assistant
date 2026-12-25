@@ -542,6 +542,8 @@ class McpMemoryRememberToolTest {
     void marksAfterOutsideTool() throws Exception {
         askedInThisTurn();
         toolStarted("mcp__fos_assistant__memory_read");
+        toolStarted("skills_list");
+        toolStarted("mcp__fos_assistant__agent_report");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
             .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);

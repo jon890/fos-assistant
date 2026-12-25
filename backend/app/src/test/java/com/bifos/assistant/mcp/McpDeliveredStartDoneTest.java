@@ -240,6 +240,29 @@ class McpDeliveredStartDoneTest {
     }
 
 
+    @ParameterizedTest(name = "더 부른 도구 {0}")
+    @CsvSource(nullValues = "없음", value = {"없음, done", "web_search, confirm", "skill_view, confirm"})
+    @DisplayName("맡은 에이전트가 스킬 목록과 결과 보고만 불렀으면 카드 없이 끝내고, 웹이나 스킬 본문을 더 읽었으면 확인 카드를 만든다")
+    void finishesAfterRoutineTools(String more, String status) throws Exception {
+        AgentExecution child = delegated(startedBy(bill), ExecutionStatus.SUCCEEDED);
+        List<String> called = new ArrayList<>(List.of("skills_list", "mcp__fos_assistant__agent_report"));
+        if (more != null) {
+            called.add(1, more);
+        }
+        for (String tool : called) {
+            events.save(ExecutionEvent.builder().executionId(child.id()).sequence(called.indexOf(tool) + 1).eventType(ExecutionEventType.TOOL_STARTED)
+                .toolName(tool).occurredAt(Instant.now()).build());
+        }
+
+        assertThat(text(done(delivering(child), BILL))).contains("\"status\":\"" + status + "\"");
+
+        assertStatuses("done".equals(status) ? FollowUpStatus.DONE : FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+        assertThat(jdbc.queryForObject(
+            "SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM' AND event_type = 'SURFACED'",
+            Integer.class, dad.id())).isEqualTo("done".equals(status) ? 0 : 1);
+    }
+
+
     @Test
     @DisplayName("합쳐진 시작이면 하나가 실패했어도 그 메시지가 시작한 할 일만 고를 수 있고, 모두 실패했으면 거절한다")
     void opensMergedStartsOnly() throws Exception {
