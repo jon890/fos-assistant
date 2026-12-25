@@ -673,6 +673,8 @@ export class ScreenService {
                 (step) => step.effect === "payment-dismiss",
               );
               let writing = false;
+              // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
+              const written = new Set<string>();
 
               const click = driver.click;
               driver.click = async (command, timeout) => {
@@ -712,13 +714,22 @@ export class ScreenService {
                     return true;
                   }),
                 confirmation?.allowed ??
-                  (({ url, body, method }) => {
+                  (({ url, body, method, ...request }) => {
                     allowSite(url, siteRules);
                     if (delegated) return method === "GET" || method === "POST";
-                    if (method === "POST" || body !== undefined)
-                      return (
-                        writing && method === "POST" && submittableAddress(url)
-                      );
+                    if (method === "POST" || body !== undefined) {
+                      const sending =
+                        writing ||
+                        written.has(request.redirectedRequestId ?? "");
+                      if (
+                        !sending ||
+                        method !== "POST" ||
+                        !submittableAddress(url)
+                      )
+                        return false;
+                      written.add(request.requestId);
+                      return true;
+                    }
                     // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
                     return (
                       method === "GET" &&

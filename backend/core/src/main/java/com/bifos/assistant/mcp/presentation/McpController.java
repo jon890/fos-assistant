@@ -18,7 +18,6 @@ import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
@@ -116,9 +115,13 @@ public class McpController {
     /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
-        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
-    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpContentDraftSnapshots.SAVE);
+    /** 하루 정리 트리가 부르면 읽기 경계 밖의 새 루트 실행으로 이어지는 도구다. 로그인 뒤 이어 가는 turn 과 예약 작업의 실행이 그것이다. */
+    private static final Set<String> ORGANIZE_NEW_RUN_TOOLS = Set.of(
+        McpBrowserTabCalls.LOGIN_NEEDED, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE);
+
+    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpContentDraftSnapshots.SAVE);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -138,7 +141,6 @@ public class McpController {
     private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
@@ -218,9 +220,6 @@ public class McpController {
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
-            Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
-                .map(connector -> response(id, connectorAttach.attach(caller, connector)))
-                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
@@ -348,14 +347,17 @@ public class McpController {
         if (check.isPresent()) {
             ProactiveCheck run = check.get();
             if (ProactiveCheckGuard.restrictedMemory(run)
-                && (run.trigger() != CheckTrigger.MEMORY_ORGANIZE || !MEMORY_JOB_TOOLS.contains(toolName)
+                && (!run.organizesMemory() || !MEMORY_JOB_TOOLS.contains(toolName)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
                 return response(id, tools.notAllowedInOrganize());
             }
-            if (run.trigger() == CheckTrigger.MEMORY_ORGANIZE
+            if (run.organizesMemory()
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
                 && MEMORY_JOB_TOOLS.contains(toolName)) {
                 caller = caller.organizing(run.organizeCollections());
+            }
+            if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
+                return response(id, tools.opensNoRunInOrganize());
             }
             boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));

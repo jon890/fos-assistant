@@ -59,7 +59,7 @@ async function listConnectors(
 test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문과 로그인 안내를 그리지 않는다", async ({
   page,
 }) => {
-  await test.step("아이콘과 링크가 있는 카드가 도구 요약과 함께 보인다", async () => {
+  await test.step("아이콘과 링크가 있는 카드가 할 수 있는 일로 가는 링크와 함께 보인다", async () => {
     await listConnectors(page, [rich]);
     await page.goto("/connections");
     const card = page.getByTestId("connector-card");
@@ -67,17 +67,17 @@ test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문
       "src",
       SVG_ICON,
     );
-    // 도구 수와 링크는 「자세히」 안에 접혀 있다.
+    // 할 수 있는 일로 가는 링크와 서비스 링크는 「자세히」 안에 접혀 있다.
     await expect(card.getByTestId("connector-link")).toBeHidden();
     await card.getByTestId("connector-details").locator("summary").click();
     const link = card.getByTestId("connector-link");
     await expect(link).toHaveAttribute("href", "https://example.com/rich");
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    // 연결 안 한 카드의 이름과 연결하기는 대화로 가는 단추라 링크는 펼친 두 링크뿐이다
+    // 연결 안 한 카드의 이름과 연결하기는 대화로 가는 단추라 링크는 펼친 세 링크뿐이다
     await expect(
       card.getByRole("link", { name: /검사용 rich-card/ }),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     await expect(
       card.getByRole("button", { name: "검사용 rich-card", exact: true }),
     ).toBeVisible();
@@ -94,9 +94,12 @@ test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문
     await expect(readme).toHaveAccessibleName(
       /플러그인 README.*검사용 rich-card.*새 탭/,
     );
-    await expect(card.getByTestId("connector-tool-summary")).toHaveText(
-      "도구 3개 · 조회 1 · 쓰기 1 · 되돌리기 어려운 쓰기 1",
-    );
+    await expect(
+      card.getByRole("link", {
+        name: "할 수 있는 일 모두 보기 검사용 rich-card",
+      }),
+    ).toHaveAttribute("href", "/connections/rich-card");
+    await expect(card.getByText(/도구 \d+개/)).toHaveCount(0);
   });
 
   await test.step("아이콘과 링크 칸이 없거나 모양이 틀리면 기본 아이콘과 링크 없음으로 그린다", async () => {
@@ -123,7 +126,7 @@ test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문
 
   await test.step("본문에 그릴 줄이 없는 카드는 빈 본문을 그리지 않는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    // 도구, 링크, 아이콘이 없고 연결하지 않은 카드는 도구 요약, 붙인 에이전트 수, 링크가 모두 없다.
+    // 도구, 링크, 아이콘이 없고 연결하지 않은 카드는 할 수 있는 일로 가는 링크, 붙인 에이전트 수, 링크가 모두 없다.
     const bare = connector("bare-card");
     await listConnectors(page, [bare, rich]);
     await page.goto("/connections");
@@ -830,6 +833,10 @@ test("연결 카드의 버전과 도구 요약, 링크는 폭마다 넘치지 �
       const text = tools.getByTestId("connector-tool-caption");
       await expect(text).toHaveCount(1);
       expect(await text.textContent()).toBe(summary);
+      // 요약은 이름을 눌러야 펼쳐진다
+      await expect(text).toBeHidden();
+      await tools.getByText("쓰기 하나", { exact: true }).click();
+      await expect(text).toBeVisible();
       await expect(tools.getByText("쓰기 하나", { exact: true })).toHaveCount(
         1,
       );
@@ -846,12 +853,10 @@ test("연결 카드의 버전과 도구 요약, 링크는 폭마다 넘치지 �
       ])
         expect(shown).not.toContain(hidden);
       await expect(text.locator("img")).toHaveCount(0);
-      await expect(
-        tools.getByText("바로 실행해요", { exact: true }),
-      ).toHaveCount(4);
-      await expect(
-        tools.getByText("실행 전에 물어봐요", { exact: true }),
-      ).toHaveCount(0);
+      await expect(tools.getByTestId("connector-tool-group-title")).toHaveText([
+        "볼 수 있는 것",
+        "부탁하면 바로 하는 일",
+      ]);
       await expect(text).toHaveCSS("white-space", "pre-wrap");
       expect(
         await page.evaluate(

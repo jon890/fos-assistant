@@ -14,7 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class CheckReportJsonConverterTest {
 
     @Test
-    @DisplayName("셸 호출 수가 없던 옛 보고를 읽으면 0으로 채우고 나머지 판정 재료를 보존한다")
+    @DisplayName("셸 호출 수와 알린 사실이 없던 옛 보고를 읽으면 0과 빈 값으로 채우고 나머지를 보존한다")
     void readsLegacyReport() {
         CheckReport report = CheckReportJsonConverter.read("""
             {"changed":["새 소식"],"done":[],"evidence":[],"needsApproval":[],"next":[],
@@ -25,7 +25,7 @@ class CheckReportJsonConverterTest {
         assertThat(report.shellCalls()).isZero();
         assertThat(report.executionId()).isNull();
         assertThat(report.changed()).containsExactly("새 소식");
-        assertThat(report.announced()).containsExactly(new ReportedFinding("topic:a", "https://example.com/a", "새 소식"));
+        assertThat(report.announced()).containsExactly(new ReportedFinding("topic:a", "https://example.com/a", "새 소식", null));
         assertThat(report.acceptedProblemKeys()).containsExactly("problem:a");
     }
 

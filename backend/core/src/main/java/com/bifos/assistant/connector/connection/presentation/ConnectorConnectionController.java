@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.connection.presentation;
 
-import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
+import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorIcons;
@@ -37,7 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConnectorConnectionController {
     private final ConnectorConnectionService connections;
     private final ConnectorIcons icons;
-    private final SpecialistAgentCreator specialists;
+    private final ConnectionAttachments attachments;
+    private final ConnectionSecretCopies secretCopies;
     private final List<ConnectionLifecycleListener> lifecycle;
     private final ScheduledTaskStates scheduledTasks;
     private final CurrentUserProvider currentUser;
@@ -62,7 +64,9 @@ public class ConnectorConnectionController {
     @GetMapping("/connections/{id}")
     public ConnectionView read(@PathVariable String id) {
         CurrentUser user = currentUser.require();
-        return ConnectionDtos.connectionView(connections.read(user, id), null, scheduledTasks.of(user, id));
+        ConnectionSnapshot snapshot = connections.read(user, id);
+        AutoSpecialistResult stopped = snapshot.status() == ConnectionStatus.READY ? attachments.stopped(user, id).orElse(null) : null;
+        return ConnectionDtos.connectionView(snapshot, stopped, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 
@@ -79,14 +83,16 @@ public class ConnectorConnectionController {
     @PostMapping("/connections/{id}")
     public ConnectionView register(@PathVariable String id, @RequestBody ValuesRequest request) {
         CurrentUser user = currentUser.require();
-        return withAutoSpecialist(user, id, connections.register(user, id, request.values()));
+        return withAttachment(user, id, connections.register(user, id, request.values()));
     }
 
 
     @PostMapping("/connections/{id}/check")
     public ConnectionView check(@PathVariable String id) {
         CurrentUser user = currentUser.require();
-        return withAutoSpecialist(user, id, connections.check(user, id));
+        // 확인이 실패해 예외로 끝나도 다시 붙이기는 처음부터 세야 하므로 확인보다 먼저 지운다.
+        attachments.forgetFailures(user, id);
+        return withAttachment(user, id, connections.check(user, id));
     }
 
 
@@ -98,25 +104,25 @@ public class ConnectorConnectionController {
             // 해제가 커밋된 뒤다. 연결이 만든 예약 작업을 멈춘다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.disconnected(user, id));
         }
-        return ConnectionDtos.connectionView(disconnected, null, scheduledTasks.of(user, id));
+        return ConnectionDtos.connectionView(disconnected, null, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 
     /**
-     * 연결이 준비됐고 붙은 에이전트가 없으면 전문 에이전트를 만들어 붙인다(docs/features/connectors/connector/flow.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+     * 연결이 준비됐으면 그 서비스를 쓸 에이전트에 붙인다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
      * 붙였으면 바인딩이 생겼으므로 연결을 다시 읽어 응답에 넣는다. 이미 붙어 있어 건너뛴 때도 다시 읽는다. 같은 연결로 겹친 다른 요청이
-     * 잠금 안에서 먼저 붙였으면 {@code connected} 는 붙기 전 모습이라, 그대로 주면 화면이 전문 에이전트를 다시 만들라고 권한다.
+     * 잠금 안에서 먼저 붙였으면 {@code connected} 는 붙기 전 모습이라, 그대로 주면 화면이 아직 쓸 수 없다고 보인다.
      */
-    private ConnectionView withAutoSpecialist(CurrentUser user, String id, ConnectionSnapshot connected) {
-        AutoSpecialistResult auto = specialists.createIfUnbound(user, id);
+    private ConnectionView withAttachment(CurrentUser user, String id, ConnectionSnapshot connected) {
+        AutoSpecialistResult auto = attachments.attachReady(user, id);
         boolean bindingsMayHaveChanged = auto.status() == AutoSpecialistResult.Status.ATTACHED
             || AutoSpecialistResult.ALREADY_BOUND.equals(auto.reason());
         ConnectionSnapshot snapshot = bindingsMayHaveChanged ? connections.read(user, id) : connected;
         if (snapshot.status() == ConnectionStatus.READY) {
-            // 전문 에이전트를 붙인 다음에 알린다. 그 플러그인이 선언한 정기 작업을 만들거나 다시 켠다(ADR-20261130 / plugin-routines).
+            // 붙인 다음에 알린다. 그 플러그인이 선언한 정기 작업을 만들거나 다시 켠다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.ready(user, id));
         }
-        return ConnectionDtos.connectionView(snapshot, auto, scheduledTasks.of(user, id));
+        return ConnectionDtos.connectionView(snapshot, auto, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 
