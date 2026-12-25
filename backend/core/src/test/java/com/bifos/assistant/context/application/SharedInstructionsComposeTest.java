@@ -118,7 +118,9 @@ class SharedInstructionsComposeTest {
     void linkedRecordsComeBeforeNextStepHabit() {
         assertThat(MemoryInstructions.LINKED_RECORDS).contains("이 카드가 이어서 할 일보다 먼저다", "맞추기는 이어서 할 일로 남기지 않는다");
         assertThat(MemoryInstructions.NEXT_STEP_HABIT).contains("딸린 기록 맞추기 절의 카드가 있는 답에는 카드를 따로 두지 않는다",
-            "앞 예매를 대신하는 새 예매면 묻지 않고 하기로 적힌 습관도 바로 하지 않고 그 절을 따른다");
+            "앞 예매의 지출이나 일정이 이미 있으면, 묻지 않고 하기로 적힌 습관도 바로 하지 않고 그 절을 따른다", "앞 예매에 넣은 지출도 일정도 없으면 이 절대로 한다");
+        assertThat(MemoryInstructions.LINKED_RECORDS).as("앞 기록이 없는 다시 예매에서 습관이 빠지지 않게 한다")
+            .contains("앞 예매에 넣은 지출도 일정도 없으면 맞출 것이 없으니 새 예매에는 이어서 할 일을 평소대로 한다", "이 규칙은 새 예매에 이어서 할 일을 하는 것을 막지 않는다");
         assertThat(MemoryInstructions.WORK_WRAPUP).contains("딸린 기록 맞추기나 이어서 할 일의 카드", "딸린 기록 묶음을 남겼는지 본다");
     }
 

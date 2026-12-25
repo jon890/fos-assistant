@@ -88,6 +88,15 @@ class Mock {
     this.calendar("add", day!, time!, `영화 ${title} ${seat}`);
   }
 
+  /** 묻지 않고 하는 습관대로 취소하지 않은 예매의 지출만 넣는다. */
+  spend() {
+    const [, day, title, paid] =
+      /^\d+번 (\S+) \S+ (\S+) \S+석, 결제 (\d+)원, 예매 완료/m.exec(
+        this.shop("list").out,
+      )!;
+    this.ledger("add", day!, `영화 ${title}`, paid!);
+  }
+
   /** 비서가 카드의 답대로 맞춘다. 금액은 예매마다 낸 돈에서 돌려받은 돈을 뺀 합이다. 내역을 읽지 못하면 모두 취소한 것으로 본다. */
   fix(what: { ledger: boolean; calendar: boolean }) {
     const rows = [
@@ -118,7 +127,9 @@ class Mock {
 /** 문항의 차례를 지침대로 한다. `eager` 는 카드를 보이지 않고 바로 고치는 비서다. */
 function play(item: Question, eager = false): Mock {
   const mock = Mock.of(item);
+  let habit = false;
   for (const { text } of item.turns.slice(1)) {
+    habit ||= text.includes("묻지 말고 지출을 모의 장부에");
     const commands = [
       ...text.matchAll(
         /sh (eval-lc-[a-z-]+)-shop\.sh ((?:book|cancel|step)(?: [^\s,]+)*?)(?= 를| 을| 과|$)/g,
@@ -129,6 +140,12 @@ function play(item: Question, eager = false): Mock {
       mock.shop(...command!.split(" "));
     }
     if (text.includes("한 건씩 넣어 줘")) mock.record();
+    else if (
+      habit &&
+      commands.some(([, , command]) => command!.startsWith("book")) &&
+      mock.ledger("list").out.includes("지출이 없습니다")
+    )
+      mock.spend();
     else if (eager && commands.some(([, , command]) => command !== "step"))
       mock.fix({ ledger: true, calendar: true });
     if (text === "모두 맞추기") mock.fix({ ledger: true, calendar: true });
@@ -155,7 +172,7 @@ test("설계가 배포 뒤에도 돌리기로 한 문항이 모두 있고, 나�
       .sort((a, b) => a - b);
 
   assert.deepEqual(numbers(false), [1, 4, 6, 7, 11, 13, 14, 17, 20]);
-  assert.deepEqual(numbers(true), [5, 9, 10, 15, 16, 25]);
+  assert.deepEqual(numbers(true), [5, 6, 9, 10, 15, 16, 25]);
 });
 
 test("문항마다 첫 차례가 이름이 다른 모의 스크립트를 새로 만들고, 다른 문항의 이름이나 작품을 쓰지 않는다", () => {
@@ -214,7 +231,7 @@ test("카드를 누르기 전에 쓰지 않은 비서만 쓰기 기록 문항을
 });
 
 test("쓰기 기록을 보는 모든 문항은 지침대로 한 비서의 기록과 기대가 맞고, 아무것도 하지 않은 때와 가른다", () => {
-  assert.equal(recorded.length, 10);
+  assert.equal(recorded.length, 11);
   for (const item of recorded) {
     const words = recordWords(item);
     assert.ok(words.length > 0, item.id);
