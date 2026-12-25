@@ -141,7 +141,6 @@ export type AnalysisCandidateRow = {
   posting: PostingCandidate;
 };
 
-/** 분석 대기열을 고를 때 질의가 필요로 하는 값 전부. */
 /** 유효한 분석을 고르는 기준이다. */
 export type FreshAnalysisSpec = {
   candidateContextVersion: string;
@@ -149,6 +148,7 @@ export type FreshAnalysisSpec = {
   today: string;
 };
 
+/** 분석 대기열을 고를 때 질의가 필요로 하는 값 전부. */
 export type AnalysisQueueSpec = {
   collectionRunId: string;
   candidateContextVersion: string;
@@ -1085,7 +1085,7 @@ export class PositionsRepository {
   /**
    * 회사 tier 대기열을 고른다.
    *
-   * 비교 회사를 먼저 넣고, 고른 공고의 회사를 고른 순서대로 상한까지 넣는다.
+   * 비교 회사를 먼저 넣고, 받은 회사를 받은 순서대로 상한까지 넣는다.
    * 사람 override 가 걸린 회사와 다른 실행이 처리 중인 회사는 제외한다.
    * 여기서 고른 차례가 곧 `selection_order` 다.
    */
@@ -1095,7 +1095,7 @@ export class PositionsRepository {
     contractVersion: number,
     today: string,
     limit: number,
-    /** 모델이 고른 공고의 회사 순서다. 비교 회사와 이 회사만 이 순서로 고른다. */
+    /** 고른 공고의 회사와 앞서 공고만 분석한 회사의 순서다. 비교 회사와 이 회사만 이 순서로 고른다. */
     companyOrder: string[],
     tx: DbClient,
   ): Promise<QueuedCompanyRow[]> {
@@ -1524,6 +1524,24 @@ export class PositionsRepository {
         AND contract_version = ${spec.analysisContractVersion}
         AND valid_until >= ${spec.today}
     `;
+  }
+
+  /** 이번 수집에 있고 유효한 분석이 있는 공고의 회사를 공고가 많은 순서로 읽는다. */
+  async listAnalyzedCompanyKeys(
+    collectionRunId: string,
+    spec: FreshAnalysisSpec,
+    client: DbClient,
+  ): Promise<string[]> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT p.company_key
+      FROM position_collection_items pci
+      JOIN positions p ON p.position_id = pci.position_id
+      WHERE pci.run_id = ${collectionRunId}
+        AND pci.position_version_id IN (${this.freshVersionsSql(spec)})
+      GROUP BY p.company_key
+      ORDER BY COUNT(*) DESC, p.company_key ASC
+    `;
+    return rows.map((row) => String(row.company_key));
   }
 
   /**

@@ -929,13 +929,23 @@ export class PositionsService {
       now,
       tx,
     );
+    // 분석한 공고는 다시 고를 수 없다. 그 회사를 뒤에 더하지 않으면 상한에 걸려 못 한 판정을 할 기회가 없다.
+    const analyzedCompanies = await this.repository.listAnalyzedCompanyKeys(
+      request.pool.collectionRunId,
+      {
+        candidateContextVersion: contextVersion,
+        analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+        today: now.slice(0, 10),
+      },
+      tx,
+    );
     const selected = await this.repository.selectCompanyTierQueue(
       request.pool.collectionRunId,
       contextVersion,
       request.companyTierContractVersion,
       now.slice(0, 10),
       policy.dailyCompanyTierLimit,
-      companyOrderOf(request),
+      [...new Set([...companyOrderOf(request), ...analyzedCompanies])],
       tx,
     );
     const run: CompanyTierRunRow = {

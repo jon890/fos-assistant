@@ -485,6 +485,43 @@ test("맞는 공고가 한 번에 고를 20건보다 많아도, 분석한 공고
   ).toHaveLength(24);
 });
 
+test("회사 상한에 걸려 판정받지 못한 회사는, 공고 분석이 끝났어도 다음 실행에서 고른 회사 뒤에 판정한다", async () => {
+  const root = useCareerWorkspaceEnv();
+  mkdirSync(join(root, "settings"));
+  writeJson(join(root, "settings", "policy.json"), {
+    ...POLICY,
+    dailyCompanyTierLimit: 2,
+  });
+  await runPositionCommand(
+    ["configure-policy", "--input", join(root, "settings", "policy.json")],
+    { writeLine: () => undefined },
+  );
+  const postings = ["가", "나", "다"].map((name) =>
+    listing(`tier-${name}`, `${name} 회사`),
+  );
+  const inputs = { "--run-basis": "- 서버" };
+  const first = await runOnce(root, "tier-1", postings, inputs);
+  expect(first.companyCount).toBe(2);
+  expect(first.queue.candidates).toHaveLength(3);
+  // 새 공고 하나가 생겼다. 고른 회사가 먼저이고, 남은 자리에 앞에서 밀린 회사가 든다
+  const second = await runOnce(
+    root,
+    "tier-2",
+    [...postings, listing("tier-new", "하 회사")],
+    inputs,
+  );
+  const companies = readJson<{ companies: Array<{ companyName: string }> }>(
+    second.paths.companyTierQueue,
+  ).companies.map((company) => company.companyName);
+  expect(companies).toEqual(["하 회사", "다 회사"]);
+  expect(second.recommendation.analysisSummary).toMatchObject({
+    analyzedNowCount: 1,
+    reusedCount: 3,
+  });
+  const third = await runOnce(root, "tier-3", postings, inputs, () => []);
+  expect(third.companyCount).toBe(0);
+});
+
 test("맞는 공고가 없다고 빈 순서를 넘기면 다른 직무로 채우지 않고 리포트까지 끝난다", async () => {
   const root = useCareerWorkspaceEnv();
   const run = await runOnce(

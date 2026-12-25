@@ -598,6 +598,9 @@ test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞
     expect(choose).toContain(text);
   expect(skill).toContain("<CAREER_LOCAL> position prepare --run <RUN_DIR>");
   expect(skill).toContain("고른 공고가 남았으면 더 볼지 묻는다");
+  // 이미 분석한 공고는 목록에 없다. 고른 공고가 0건이어도 순위가 있으면 찾지 못했다고 하지 않는다.
+  expect(skill).toContain("리포트 순위에 앞서 분석한 공고가 있으면");
+  expect(skill).toContain("순위도 비었을 때만 맞는 공고를 찾지 못했다고");
 });
 test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 웹 검색 금지 줄을 갖는다", () => {
   // 실측(2026-11-23): 비서가 스킬을 다 읽고도 `collect` 를 건너뛰고 웹 검색으로 공고를 찾았다.
