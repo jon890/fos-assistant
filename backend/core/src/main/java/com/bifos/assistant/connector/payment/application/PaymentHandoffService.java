@@ -49,8 +49,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
-    /** 자리에는 닫은 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
-    static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫은 결제가 있다: %s. 넘기려는 것이 닫은 결제와 같은 주문이면 다시 넘기지 않는다. 그 결제의 단추를 누르라고 하거나 결제했는지 묻지 않고, "
+    /** 자리에는 닫은 결제들과, 함께 있으면 내역에서 확인한 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
+    static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫았거나 내역에서 확인된 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 다시 넘기지 않는다. 그 결제의 단추를 누르라고 하거나 결제했는지 묻지 않고, "
         + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     /** 자리에는 내역에서 확인한 결제들을 넣는다. 그 전부터 돌던 일이 같은 주문서를 다시 넘기는 것을 막고, 다른 상품이면 밝혀 넘기게 한다. */
     static final String CONFIRMED_PAYMENT = "이 구매 일에서 이미 결제가 확인된 주문이 있다: %s. 넘기려는 것이 같은 주문이면 다시 넘기지 말고 끝낸다. "
@@ -164,13 +164,14 @@ public class PaymentHandoffService implements PaymentHandoffs {
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(STOPPED_PURCHASE);
         }
-        List<PaymentFlow> closed = differentOrder ? List.of() : flows.closedPayments(origin);
-        if (!closed.isEmpty()) {
-            return Optional.of(CLOSED_PAYMENT.formatted(closed.stream().map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
-        }
-        List<PaymentFlow> confirmed = differentOrder ? List.of() : flows.confirmedPayments(origin);
-        if (!confirmed.isEmpty()) {
-            return Optional.of(CONFIRMED_PAYMENT.formatted(confirmed.stream().map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
+        if (!differentOrder) {
+            // 밝히면 둘 다 건너뛰므로, 비서가 모두와 견주게 닫은 결제와 확인된 결제를 한 번에 적는다
+            List<PaymentFlow> closed = flows.closedPayments(origin);
+            List<PaymentFlow> confirmed = flows.confirmedPayments(origin);
+            if (!closed.isEmpty() || !confirmed.isEmpty()) {
+                return Optional.of((closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT)
+                    .formatted(Stream.concat(closed.stream(), confirmed.stream()).map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
+            }
         }
         return flows.answeredReopening(origin, differentOrder) ? Optional.of(ANSWERED_REOPENING) : Optional.empty();
     }
