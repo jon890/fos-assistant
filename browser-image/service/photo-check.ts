@@ -43,7 +43,7 @@ export const photoSafe = (screenParts) => {
     ) {
       const fields = Array.from(dom.all(box, "input")).filter(typed);
       const text = dom.text(box) || "";
-      // 인증번호는 한 글자씩 나눈 칸이 여럿이다
+      // 인증번호와 주민등록번호는 한 글자씩 나눈 칸이 여럿이기도 하다
       const digits = fields.every((field) => field.maxLength === 1);
       if (fields.length > (digits ? 8 : 4) || text.length > 200) return false;
       if (
@@ -77,10 +77,14 @@ export const photoSafe = (screenParts) => {
       )
     )
       return false;
+    // 사이트가 띄운 앱에 옮겨 적을 코드는 사용자에게 알려 줄 값이라 찍는다. 사용자가 넣은 인증번호는 찍지 않는다.
+    // 끼워진 화면은 사용자가 넣은 표시가 닿지 않을 수 있어 찍지 않는다
+    if (parts.shownCode(el)) return window !== window.top;
     const name = parts.fieldName(el);
     return (
       parts.wasPassword(el) ||
       parts.secretField(el, name) ||
+      parts.headings(el).some(parts.secretName) ||
       RESIDENT.test(name) ||
       numbered(value) ||
       (/^\d{1,8}$/.test(value) && near(el))

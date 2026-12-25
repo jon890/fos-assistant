@@ -8,6 +8,8 @@ import { OpenedWindows, type Press } from "./opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
+import { MAX_WHOLE_TEXT } from "./read-values.ts";
+import { isTextPlace, type TextPage, TextPages } from "./text-pages.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import {
   cutStalled,
@@ -169,6 +171,7 @@ export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
   private dialogs: OpenDialogs;
+  private texts: TextPages;
   /** 멈춤을 받은 조작 번호와 잊는 시각이다. 조작보다 멈춤이 먼저 닿아도 그 조작을 시작하지 않게 마감 상한 동안 기억한다. */
   private stops = new Map<string, number>();
   constructor(
@@ -179,6 +182,7 @@ export class ScreenService {
     this.windows = windows;
     this.clock = clock;
     this.dialogs = dialogs;
+    this.texts = new TextPages(clock);
   }
 
   /**
@@ -743,6 +747,9 @@ export class ScreenService {
           (typeof find !== "string" || !find.trim() || find.length > 80)
         )
           invalid();
+        // 앞 읽기가 준 다음 위치다. 그 자리부터 이어 준다
+        const place = op === "screen.read" ? body.textFrom : undefined;
+        if (place !== undefined && !isTextPlace(place)) invalid();
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
           throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
@@ -1023,8 +1030,15 @@ export class ScreenService {
               signal,
               op === "screen.read" && body.purchaseAssigned === true,
               find as string | undefined,
+              op === "screen.read" ? MAX_WHOLE_TEXT : undefined,
             ),
           );
+          if ("page" in result)
+            this.texts.split(
+              id,
+              result.page as unknown as TextPage,
+              place as string | undefined,
+            );
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {
           if (signal.aborted) throw new DeadlineExceeded();

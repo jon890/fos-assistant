@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
@@ -53,6 +54,8 @@ final class PageReadScript {
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 화면을 잠근 규칙의 코드 모양이다. */
     private static final Pattern SCREEN_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40})?(?:,[a-z_]{1,40}){0,15}$");
+    /** 화면에 보이는 인증번호의 모양이다. 다른 글이 이 칸으로 오면 버린다. */
+    private static final Pattern SHOWN_CODE_FORM = Pattern.compile("(?=.*\\d)[0-9A-Za-z][0-9A-Za-z -]{3,13}");
     /** 식이 문서 차례대로 매긴 요소 번호다. 같은 등록 도메인의 끼워진 화면의 요소에는 화면 번호({@code f<화면>})가 앞에 붙는다. */
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
@@ -71,6 +74,14 @@ final class PageReadScript {
      */
     static PageRead parse(JsonNode result, String site) {
         return parse(result, site, url -> true);
+    }
+
+
+    /** 서비스가 나눠 준 글의 나머지를 읽는다. 모양이 다른 위치는 버린다. */
+    static ScreenRead.TextRest rest(JsonNode value) {
+        String next = value.path("text_next").asString("");
+        return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false),
+            value.path("text_changed").asBoolean(false));
     }
 
 
@@ -235,6 +246,11 @@ final class PageReadScript {
 
 
     private static int fieldValue(JsonNode row, String kind, Map<String, Object> element, boolean allowValues, int remaining) {
+        String code = row.path(PageRead.SHOWN_CODE).asString("");
+        if ("input".equals(kind) && SHOWN_CODE_FORM.matcher(code).matches()) {
+            element.put(PageRead.SHOWN_CODE, code);
+            return 0;
+        }
         String value = row.path("value").asString("");
         boolean withheld = row.path("value_withheld").asBoolean(false) || "secret".equals(element.get("reason"));
         if (withheld || (!allowValues && row.path("value").isString())) {
