@@ -127,6 +127,7 @@ public class SubtaskOfferWaits {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
+        boolean picked = false;
         List<String> inputs = new ArrayList<>();
         List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
@@ -139,21 +140,24 @@ public class SubtaskOfferWaits {
                         var choice = choices.read(offer);
                         if (after(choice.resumeAt(), since)) {
                             inputs.add(choices.resume(offer, choice));
+                            picked |= choice.pickedByPerson();
                         }
                     } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
+                        picked = true;
                     }
                 }
                 case RETRIED -> {
                     if (after(at(offer, "retried_at"), since)) {
                         inputs.add(retriedInput(offer, subtaskId));
+                        picked = true;
                     }
                 }
                 case NONE -> {
                 }
             }
         }
-        return new OfferWaitState(human, timedOut, inputs);
+        return new OfferWaitState(human, timedOut, inputs, picked);
     }
 
 

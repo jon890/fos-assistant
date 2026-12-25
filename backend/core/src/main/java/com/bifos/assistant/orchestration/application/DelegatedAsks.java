@@ -30,6 +30,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -74,6 +75,12 @@ public class DelegatedAsks implements WaitingAsksSource {
     static final String REMEMBER_HINT = "앞으로도 쓸 선택이라고 보면 개인 맥락 주제 문서로 남긴다. 질문 카드 답에서 넓혀 남긴 것임을 알리도록 "
         + "요약 한 줄(summary, 별도 요약 칸이 없으면 요약에 쓰일 제목)과 본문에 ‘질문 카드에서 고름’이라는 말을 그대로 넣는다. "
         + "결과 글에 남긴 것을 알린다. 한 번만 쓸 답이면 남기지 않는다.";
+
+    /** 고르기 카드에서 먼저 골라 이어 갈 때, 아직 답이 없는 질문 앞에 둔다. 무엇이 정해졌고 무엇을 다시 물을지는 모델이 정한다. */
+    static final String UNANSWERED_HEADER = "사람이 고르기 카드에서 먼저 골라 일을 이어 간다. 아래 질문에는 아직 답하지 않았다. 카드에서 고른 것으로 정해진 질문은 다시 묻지 않는다. "
+        + "나머지는 질문 카드에 열려 있고, 답하면 다음에 이어 갈 때 받는다. 답이 필요 없는 일을 먼저 한다. 그 답이 없으면 더 할 수 없을 때만 그 질문을 ask_user 로 다시 올리고 이 실행을 끝낸다. "
+        + "다시 올리면 앞 질문은 닫힌다. 답하지 않은 것을 허락으로 보지 않는다. 결제, 보내기, 지우기, 바깥 서비스에 저장하기를 묻던 질문이면 답을 받기 전에는 하지 않는다. "
+        + "구매 승인은 카드의 마지막 선택만 받는다.";
 
     private final DelegatedAskRepository asks;
     private final DelegatedSubtaskRepository subtasks;
@@ -141,6 +148,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         DelegatedSubtask subtask = row.getSubtaskId() == null ? null : subtasks.findById(row.getSubtaskId()).orElse(null);
         boolean closed = subtask == null || subtask.status().terminal() || closedQuestion(row, subtask.queuedAt());
+        closed = closed || replaced(row, asks.findBySubtask(row.getSubtaskId()));
         return Optional.of(closed ? AskState.CLOSED : AskState.OPEN);
     }
 
@@ -255,6 +263,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         if (asks.open(executionId, sealed.text(), sealed.keyId(), now) == 0) {
             return false;
         }
+        resolveReplaced(execution);
         notifyAsked(execution, content, now);
         return true;
     }
@@ -263,19 +272,21 @@ public class DelegatedAsks implements WaitingAsksSource {
     /**
      * 그 하위 작업의 넘기기와 승인 기다림에 질문의 기다림을 합친다. 하위 작업의 실행(자신과 손자) 가운데 열린 질문이 있으면 사람 손을 기다린다. 하위 작업 자신의
      * 실행이 물었고 {@code since} 뒤에 답했으면 그 답이 넘길 글이다(설계 「멈춤과 이어 가기」). 하위 작업이 끝 상태가 아닐 때 부른다.
+     *
+     * <p>사람이 고르기 카드에서 골랐으면 열린 질문이 막지 않는다. 그렇게 이어 간 뒤에도 그 질문은 막지 않지만 열려 있어 답을 받는다(설계 「고르기 카드와 겹친 질문」).
      */
     SubtaskWaitState merge(DelegatedSubtask subtask, Instant since, SubtaskWaitState base) {
         List<DelegatedAskRow> rows = current(subtask);
         if (rows.isEmpty()) {
             return base;
         }
-        boolean open = rows.stream().anyMatch(row -> row.getAnsweredAt() == null);
+        boolean open = !base.picked() && rows.stream().anyMatch(row -> row.getAnsweredAt() == null && !passed(subtask, row, since));
         String answered = resumeInput(subtask, rows, since);
         List<String> inputs = new ArrayList<>(base.inputs());
         if (!answered.isEmpty()) {
             inputs.add(answered);
         }
-        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut());
+        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked());
     }
 
 
@@ -287,6 +298,40 @@ public class DelegatedAsks implements WaitingAsksSource {
      */
     String resumeInput(DelegatedSubtask subtask, Instant since) {
         return resumeInput(subtask, current(subtask), since);
+    }
+
+
+    /** 답하지 않은 채 지나온 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다. */
+    String unansweredInput(DelegatedSubtask subtask, Instant since) {
+        // 이 실행은 이제 시작하므로 기준 실행까지 올린 질문은 모두 지나온 것이다
+        String questions = current(subtask).stream()
+            .filter(row -> row.getAnsweredAt() == null && since != null && askedInSucceededRun(subtask, row))
+            .map(this::content)
+            .flatMap(Optional::stream)
+            .flatMap(content -> content.questions().stream())
+            .map(question -> "- " + question.title() + ": " + question.text())
+            .collect(Collectors.joining("\n"));
+        return questions.isEmpty() ? "" : UNANSWERED_HEADER + "\n" + ExternalData.wrap(questions);
+    }
+
+
+    /** 시작하는 실행의 입력에 들지 않았을 수 있는 답을 그 실행 뒤의 답으로 넘긴다. 답 저장과 같은 사용자 잠금에서 부른다. */
+    void carryAnswers(Long subtaskId, Long executionId, Instant startedAt, Instant now) {
+        executions.findById(executionId).ifPresent(execution -> asks.carryAnswers(subtaskId, execution.hermesSessionId(), startedAt, now));
+    }
+
+
+    /**
+     * 열린 채 지나온 질문이다. 질문이 열려 있으면 실행이 성공해도 멈추므로, 성공한 실행이 올린 질문 뒤에 하위 작업 자신의 실행이 또 시작했다면 사람이 고르기 카드에서 골라 이어 간
+     * 것이다. 실패해서 다시 한 실행은 손자의 질문을 여전히 기다린다.
+     */
+    private boolean passed(DelegatedSubtask subtask, DelegatedAskRow row, Instant since) {
+        return since != null && row.getAskedAt().isBefore(since) && askedInSucceededRun(subtask, row);
+    }
+
+
+    private boolean askedInSucceededRun(DelegatedSubtask subtask, DelegatedAskRow row) {
+        return subtaskExecutions.countSucceededOwnAt(subtask.id(), subtask.correlationSessionId(), row.getAskedAt()) > 0;
     }
 
 
@@ -311,8 +356,9 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 그 하위 작업의 지금 지시로 올린 질문이다. */
     private List<DelegatedAskRow> current(DelegatedSubtask subtask) {
-        return asks.findBySubtask(subtask.id()).stream()
-            .filter(row -> !closedQuestion(row, subtask.queuedAt()))
+        List<DelegatedAskRow> rows = asks.findBySubtask(subtask.id());
+        return rows.stream()
+            .filter(row -> !closedQuestion(row, subtask.queuedAt()) && !replaced(row, rows))
             .toList();
     }
 
@@ -327,10 +373,11 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         Map<Long, WorkSubtaskView> byId = lines.stream().collect(Collectors.toMap(WorkSubtaskView::subtaskId, line -> line, (a, b) -> a));
         List<DelegatedAskView> views = new ArrayList<>();
-        for (DelegatedAskRow row : asks.findByIds(executionIds)) {
+        List<DelegatedAskRow> rows = asks.findByIds(executionIds);
+        for (DelegatedAskRow row : rows) {
             WorkSubtaskView line = row.getSubtaskId() == null ? null : byId.get(row.getSubtaskId());
-            // 다시 한 시도가 성공했으면 지난 실패의 미응답 질문을 끝나지 못한 일로 보이지 않는다.
-            if (line != null && line.status() == SubtaskStatus.SUCCEEDED && failedQuestion(row)) {
+            // 일이 성공했으면 지난 실패나 고르기 카드로 지나온 미응답 질문을 끝나지 못한 일로 보이지 않는다. 다시 올린 질문이 대신한 앞 질문도 뺀다.
+            if (row.getAnsweredAt() == null && (line != null && line.status() == SubtaskStatus.SUCCEEDED || replaced(row, rows))) {
                 continue;
             }
             if (line != null && !stale(row, line.queuedAt())) {
@@ -344,6 +391,24 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 실패한 시도의 미응답 질문은 다음 시도를 막지 않는다. 이미 받은 답은 그대로 남긴다. */
     private static boolean closedQuestion(DelegatedAskRow row, Instant queuedAt) {
         return stale(row, queuedAt) || failedQuestion(row);
+    }
+
+
+    /** 같은 session 이 뒤에 질문을 다시 올렸다. 답하지 않은 앞 질문은 새 질문이 대신한다. */
+    private static boolean replaced(DelegatedAskRow row, List<DelegatedAskRow> rows) {
+        return row.getAnsweredAt() == null && rows.stream().anyMatch(later -> Objects.equals(later.getSubtaskId(), row.getSubtaskId())
+            && Objects.equals(later.getHermesSessionId(), row.getHermesSessionId()) && later.getAskedAt().isAfter(row.getAskedAt()));
+    }
+
+
+    /** 새 질문이 대신한 앞 질문의 알림을 읽음으로 바꾼다. */
+    private void resolveReplaced(AgentExecution execution) {
+        Long subtaskId = subtaskExecutions.findSubtaskId(execution.id());
+        if (subtaskId == null) {
+            return;
+        }
+        List<DelegatedAskRow> rows = asks.findBySubtask(subtaskId);
+        rows.stream().filter(row -> replaced(row, rows)).forEach(row -> deferredNotices.resolve(execution.userId(), row));
     }
 
 
@@ -395,7 +460,8 @@ public class DelegatedAsks implements WaitingAsksSource {
                 .filter(question -> Objects.equals(question.getUserId(), userId))
                 .orElseThrow(() -> new ApiException(ErrorCode.ASK_CLOSED, "this question has ended"));
             DelegatedSubtask subtask = subtasks.findById(current.getSubtaskId()).orElse(null);
-            if (subtask == null || subtask.status().terminal() || closedQuestion(current, subtask.queuedAt())) {
+            if (subtask == null || subtask.status().terminal() || closedQuestion(current, subtask.queuedAt())
+                || replaced(current, asks.findBySubtask(subtask.id()))) {
                 throw new ApiException(ErrorCode.ASK_CLOSED, "the work of this question has ended");
             }
             if (current.getAnsweredAt() != null) {

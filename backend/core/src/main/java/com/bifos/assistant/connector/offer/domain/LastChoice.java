@@ -755,6 +755,15 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /**
+     * 이어 갈 까닭이 사람이 카드에서 누른 것인가. 조건 조회, 마지막 선택, 오른 금액의 확인이 든다. 제출하지 못해 서버가 다시 준비시킨 것({@link #prepareAgain})은
+     * 화면을 이미 읽은 탭이 남아 있어 가려진다.
+     */
+    public boolean pickedByPerson() {
+        return lookupId != null || intent != null && (tab == null || change != null);
+    }
+
+
     /** 오른 금액을 사람이 아직 확인하는 중인가. 확인을 받을 수 있는 기한까지만 참이다. */
     public boolean awaitingPrice(Instant now) {
         return change != null && change.pending() && now.isBefore(expiresAt);

@@ -276,7 +276,8 @@ public class SubtaskRunner {
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
-        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since)));
+        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since),
+            asks.unansweredInput(subtask, since)));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
         int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));
