@@ -15,7 +15,7 @@
 | 비밀번호 칸이 있는 로그인 카드의 안내 | "로그인 정보를 저장해 다음부터 자동으로 로그인해요" 를 늘 보인다 | `login-form.tsx` |
 | 금융 사이트 목록이 있는가 | 로그인에는 없다. 2026-12-10 에 없앴다 | [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md)의 REQ10 |
 | 돈이 나가는 확정 단추를 서버가 막는가 | 결제와 이체, 송금 계열만 막는다. 카드론, 현금서비스, 리볼빙, 한도, 해지, 할부 전환의 "신청" 과 "확인" 은 알아보지 못한다 | `browser-image/service/page-payment.ts`, `browser-image/service/page-heading.ts` |
-| 비밀번호와 인증번호, 카드 번호 칸 | 비서가 넣지 못한다. 화면 키보드도 누르지 못한다 | 같은 파일 |
+| 비밀번호와 인증번호, 카드 번호 칸 | 비서가 넣지 못한다. 화면 키보드도 누르지 못한다 | `browser-image/service/screen-parts.ts`, `browser-image/service/page-secret.ts`, `browser-image/service/page-keypad.ts` |
 | 사용자가 시작한 실행이 보기 전용인가 | 아니다. 예약 작업과 먼저 살펴보기, 그 둘이 맡긴 일의 결과만 무인 실행이다 | `TurnIntent`, `AgentRunner` |
 | 예약 실행에서 로그인 카드를 띄우면 | 로그인 뒤 이어지는 실행도 보기 전용을 물려받는다 | `UnattendedOrigins` |
 | 보기 전용을 서버가 막는가 | 플러그인 도구의 쓰기는 서버가 거절한다. 브라우저, 셸, 코드로 하는 쓰기는 지시문으로만 정한다 | `UnattendedInstructions`, `ToolPolicyDecision` |
