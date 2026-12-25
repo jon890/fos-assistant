@@ -1057,6 +1057,23 @@ class ConnectorPolicyEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("돈 판단 session 의 플러그인 도구는 읽기와 쓰기를 모두 거절하고 승인 줄을 만들지 않는다")
+    void moneyJudgeSessionBlocksPluginTools() throws Exception {
+        connect(true);
+        String judgeRoot = "money-judge-" + UUID.randomUUID();
+        jdbc.update("UPDATE agent_execution SET hermes_session_id = ? WHERE id = ?", judgeRoot, run.id());
+
+        for (String tool : List.of("list_scopes", "write_note", "share_note", "pay_invoice")) {
+            assertBlocked(askIn(judgeRoot, "mcp__demo__" + tool, tool, ARGS), CONTEXT_MESSAGE);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL OR passed = TRUE", Integer.class)).as("승인 줄과 허용 줄")
+            .isZero();
+        assertThat(notifications.count()).as("승인 알림").isZero();
+    }
+
+
     /** 읽기 경계의 살펴보기 트리를 만든다. */
     private String startCheckTreeChild() {
         return startCheckTreeChild(false);

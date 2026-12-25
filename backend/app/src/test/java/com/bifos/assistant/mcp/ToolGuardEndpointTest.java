@@ -331,7 +331,7 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("돈이 나가는 단추를 정하는 판단 실행은 도는 동안에도 내장 도구와 바깥 도구를 모두 거절하고, 그 session 으로는 실행을 찾지 못한다")
+    @DisplayName("돈 판단 실행의 내장 도구와 바깥 도구는 도는 동안과 끝난 뒤 모두 거절하고, 그 session 으로는 실행을 찾지 못한다")
     void moneyJudgeSessionBlocksEveryTool() throws Exception {
         String root = "money-judge-" + UUID.randomUUID();
         AgentExecution judge = running(root, null, null);
@@ -347,6 +347,10 @@ class ToolGuardEndpointTest {
         // Control Plane 의 도구와 플러그인 도구는 이 해석을 거쳐 요청자를 정한다
         assertThatThrownBy(() -> owners.resolve(PROFILE, root, root)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MCP_CALL_CONTEXT_INVALID));
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", judge.id());
+        assertBlocked(ask("terminal", root, root), "도구를 쓸 수 없다");
+        assertBlocked(askOutward("web_search", root, root), "도구를 쓸 수 없다");
     }
 
 
