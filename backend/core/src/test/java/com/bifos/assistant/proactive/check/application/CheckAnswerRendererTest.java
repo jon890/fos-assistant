@@ -9,23 +9,19 @@ import com.bifos.assistant.proactive.check.application.dto.JudgedFinding;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
-import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 검사를 마친 결과를 그린 글의 모양과, 모델이 쓴 글이 Markdown 으로 살아나지 않는 것을 고정한다. */
 class CheckAnswerRendererTest {
 
-    private static final Instant START = Instant.parse("2026-10-04T01:00:00Z");
-    private static final Instant NOW = Instant.parse("2026-10-04T01:03:00Z");
     private static final String CHECKED_AT = "2026-10-04T10:01:00+09:00";
 
     private final CheckAnswerRenderer renderer = new CheckAnswerRenderer();
 
 
-    private static Finding finding(String title, String sourceUrl, String freshness) {
+    private static Finding finding(String title, String sourceUrl) {
         return new Finding(
             "study",
             "study:topic",
@@ -33,7 +29,6 @@ class CheckAnswerRendererTest {
             sourceUrl,
             CHECKED_AT,
             null,
-            freshness,
             "결제 이벤트를 다룬다",
             List.of("트랜잭션 API 를 설명한다"),
             List.of(),
@@ -56,7 +51,7 @@ class CheckAnswerRendererTest {
 
     private String render(CheckResultBlock block) {
         List<JudgedFinding> judged = block.findings().stream()
-            .map(each -> FindingJudgement.judge(each, START, NOW, Set.of()))
+            .map(FindingJudgement::judge)
             .toList();
         return renderer.render(block, judged);
     }
@@ -94,17 +89,16 @@ class CheckAnswerRendererTest {
             "https://example.com/kafka",
             CHECKED_AT,
             "2026-09-30",
-            "CURRENT",
             "결제 이벤트를 다룬다",
             List.of("트랜잭션 API 를 설명한다", "멱등 프로듀서가 필요하다"),
             List.of("브로커 설정이 중요할 것이다"),
             List.of("브로커 버전 조건"),
             new Next("ACTION", "예제를 돌려 본다"),
             "새 원문이 나왔다");
-        Finding closed = finding("백엔드 공고", "https://hidden.example/job", "CLOSED");
+        Finding unsourced = finding("백엔드 공고", "javascript:alert(1)");
         CheckResultBlock block = block(
             "두 건을 살펴봤어요.",
-            List.of(fresh, closed),
+            List.of(fresh, unsourced),
             List.of("다음 주에는 무엇을 볼까요?"),
             List.of("예제 실습"),
             List.of("blog.example: 접속 실패"));
@@ -126,7 +120,7 @@ class CheckAnswerRendererTest {
                    - 할 일 후보 또는 논의할 질문: 예제를 돌려 본다
 
                 **참고 (새 추천이 아니에요)**
-                - 백엔드 공고: 이미 마감됐어요
+                - 백엔드 공고: 원문을 확인하지 못했어요
 
                 **물어보고 싶은 것**
                 - 다음 주에는 무엇을 볼까요?
@@ -163,27 +157,27 @@ class CheckAnswerRendererTest {
     @Test
     @DisplayName("참고로 내린 발견의 주소는 글에 없다")
     void doesNotRenderSourceUrlOfReferences() {
-        Finding closed = finding("백엔드 공고", "https://hidden.example/job", "CLOSED");
-        Finding fresh = finding("Kafka 정리", "https://example.com/kafka", "CURRENT");
+        Finding unsourced = finding("백엔드 공고", "javascript:alert(1)");
+        Finding fresh = finding("Kafka 정리", "https://example.com/kafka");
 
-        String rendered = render(block(null, List.of(closed, fresh), List.of(), List.of(), List.of()));
+        String rendered = render(block(null, List.of(unsourced, fresh), List.of(), List.of(), List.of()));
 
-        assertThat(rendered).doesNotContain("hidden.example").contains("https://example.com/kafka");
+        assertThat(rendered).doesNotContain("javascript", "alert").contains("https://example.com/kafka");
     }
 
 
     @Test
     @DisplayName("새로 알릴 것도 질문도 없으면 한 줄 아래에 참고만 그린다")
     void rendersOnlyReferencesWhenNothingIsNewAndNoQuestions() {
-        Finding stale = finding("지난 동향", "https://hidden.example/trend", "STALE");
+        Finding unsourced = finding("지난 동향", "javascript:alert(1)");
 
-        String rendered = render(block(null, List.of(stale), List.of(), List.of(), List.of()));
+        String rendered = render(block(null, List.of(unsourced), List.of(), List.of(), List.of()));
 
         assertThat(rendered).isEqualTo("""
                 새로 알릴 것은 없어요
 
                 **참고 (새 추천이 아니에요)**
-                - 지난 동향: 오래된 소식이에요""");
+                - 지난 동향: 원문을 확인하지 못했어요""");
     }
 
 
@@ -209,7 +203,6 @@ class CheckAnswerRendererTest {
             "https://example.com/safe",
             CHECKED_AT,
             null,
-            "CURRENT",
             "# 제목처럼\n- 목록처럼 <b>굵게</b> `코드` *강조* _밑줄_ a|b",
             List.of("[사실](https://evil.example/fact)"),
             List.of(),
@@ -248,7 +241,6 @@ class CheckAnswerRendererTest {
             "https://example.com/safe",
             CHECKED_AT,
             null,
-            "CURRENT",
             "이유",
             List.of("https://evil.example/x 에서 확인, www.evil.example 도 있다"),
             List.of(),
@@ -271,18 +263,18 @@ class CheckAnswerRendererTest {
     @Test
     @DisplayName("새로 알릴 것이 없으면 모델이 쓴 요약과 할 일 후보를 그리지 않고 질문과 참고와 확인하지 못한 출처는 그린다")
     void omitsSummaryAndFollowUpsWhenNothingIsNew() {
-        Finding closed = finding("백엔드 공고", "https://hidden.example/job", "CLOSED");
+        Finding unsourced = finding("백엔드 공고", "javascript:alert(1)");
 
         String rendered = render(block(
             "꼭 지원해야 할 공고를 찾았어요",
-            List.of(closed),
+            List.of(unsourced),
             List.of("관심 분야를 바꿀까요?"),
             List.of("오늘 지원서를 낸다"),
             List.of("blog.example: 접속 실패")));
 
         assertThat(rendered).isEqualTo("""
                 **참고 (새 추천이 아니에요)**
-                - 백엔드 공고: 이미 마감됐어요
+                - 백엔드 공고: 원문을 확인하지 못했어요
 
                 **물어보고 싶은 것**
                 - 관심 분야를 바꿀까요?
@@ -304,7 +296,7 @@ class CheckAnswerRendererTest {
     @Test
     @DisplayName("새로 알릴 것이 있으면 요약과 할 일 후보를 그린다")
     void rendersSummaryAndFollowUpsWhenSomethingIsNew() {
-        Finding fresh = finding("Kafka 정리", "https://example.com/kafka", "CURRENT");
+        Finding fresh = finding("Kafka 정리", "https://example.com/kafka");
 
         String rendered = render(block("한 건을 살펴봤어요", List.of(fresh), List.of(), List.of("예제 실습"), List.of()));
 
@@ -317,7 +309,7 @@ class CheckAnswerRendererTest {
     void escapesLineStartSyntaxInTitles() {
         List<String> titles = List.of("- 목록처럼", "+ 목록처럼", "=== 제목 밑줄처럼", "~~취소선처럼~~");
         List<Finding> findings = titles.stream()
-            .map(title -> finding(title, "https://example.com/" + titles.indexOf(title), "CURRENT"))
+            .map(title -> finding(title, "https://example.com/" + titles.indexOf(title)))
             .toList();
 
         String rendered = render(block(null, findings, List.of(), List.of(), List.of()));
@@ -337,7 +329,7 @@ class CheckAnswerRendererTest {
     @Test
     @DisplayName("원문 주소 안의 괄호는 링크를 일찍 닫지 못하게 인코딩한다")
     void encodesParenthesesInsideSourceUrl() {
-        Finding finding = finding("괄호 주소", "https://example.com/a(b)", "CURRENT");
+        Finding finding = finding("괄호 주소", "https://example.com/a(b)");
 
         String rendered = render(block(null, List.of(finding), List.of(), List.of(), List.of()));
 
@@ -355,7 +347,6 @@ class CheckAnswerRendererTest {
             "https://example.com/utc",
             "2026-10-04T01:01:00Z",
             null,
-            "CURRENT",
             "이유",
             List.of("사실"),
             List.of(),
@@ -372,12 +363,28 @@ class CheckAnswerRendererTest {
     @Test
     @DisplayName("제목이 없는 참고 발견도 그린다")
     void rendersReferenceWithoutTitle() {
-        Finding untitled = finding(null, "https://example.com/a", "CLOSED");
-        JudgedFinding judged = FindingJudgement.judge(untitled, START, NOW, Set.of());
+        Finding untitled = finding(null, "javascript:alert(1)");
+        JudgedFinding judged = FindingJudgement.judge(untitled);
 
         String rendered = renderer.render(block(null, List.of(untitled), List.of(), List.of(), List.of()), List.of(judged));
 
         assertThat(judged.kind()).isEqualTo(FindingKind.REFERENCE);
-        assertThat(rendered).contains("- (제목 없음): 이미 마감됐어요");
+        assertThat(rendered).contains("- (제목 없음): 원문을 확인하지 못했어요");
+    }
+
+
+    @Test
+    @DisplayName("모델이 이유와 사실과 다음 행동을 비운 발견은 있는 칸만 그린다")
+    void rendersFindingWithMissingParts() {
+        for (Next next : new Next[] {null, new Next("ACTION", null)}) {
+            Finding sparse = new Finding(
+                "study", "study:topic", "Kafka 정리", "https://example.com/kafka", null, null, null, List.of(), List.of(), List.of(), next, null);
+
+            assertThat(render(block(null, List.of(sparse), List.of(), List.of(), List.of()))).isEqualTo("""
+                    **새로 알릴 것**
+
+                    1. Kafka 정리 · study
+                       - 원문: [example\\.com](https://example.com/kafka)""");
+        }
     }
 }
