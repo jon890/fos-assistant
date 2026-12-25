@@ -4,6 +4,7 @@ import json
 import re
 import urllib.request
 from .approval_guard import approval_guard
+from .argument_names import argument_guidance
 from .attachment_inspect import TOOL as INSPECT_TOOL, authorize as authorize_inspect
 from .connector_policy import (
     CODE_EXECUTION_MESSAGE,
@@ -268,12 +269,30 @@ def _product_page_for_model(result: str) -> str | None:
     return wrap_external_data(result)
 
 
+def _argument_guidance(tool_name, args, result):
+    """인자 이름 안내다. 도구 등록을 읽지 못해도 결과는 감싸서 보내야 하므로 예외를 삼키고 안내만 뺀다."""
+    try:
+        return argument_guidance(tool_name, args, result)
+    except Exception as exc:  # noqa: BLE001 - 안내는 덧붙이는 글이다. 감싸기를 막지 않는다
+        logger.warning("fos-ctx: 플러그인 도구의 인자 이름을 확인하지 못했다: %s", type(exc).__name__)
+        return None
+
+
+def _json_object(result):
+    try:
+        parsed = json.loads(result)
+    except (ValueError, RecursionError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id="", args=None, **_):
     """`image_generate` 의 그림을 올리고, 바인딩 profile 의 플러그인 도구 결과를 `<external-data>` 로 감싼 글로 바꾼다. 그 밖에는 None 이다.
 
     Hermes 는 결과가 문맥에 들어가기 전에 이 hook 을 부르고, 처음 돌려준 글로 결과를 바꾼다.
     판정이 막은 호출은 여기 닿지 않는다. 그래서 여기 닿은 `{"error": ...}` 도 플러그인 서버가 낸 외부 데이터로 감싼다.
     대응 파일의 서버와 맞는 도구의 결과에 화면 넘기기 칸이 있으면 감싸기 전에 Control Plane 에 알린다(`handoff.py`).
+    플러그인 도구를 틀린 인자로 불렀으면 감싼 글 뒤에 맞는 인자 이름을 덧붙인다(`argument_names.py`).
     웹 검색과 페이지 읽기 결과의 주소는 Control Plane 에 알린다(`found_links.py`).
     """
     if tool_name == IMAGE_TOOL:
@@ -334,12 +353,12 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
             # 대화에 로그인 카드가 떴다. 플러그인 글의 「내 브라우저」 안내 대신 카드를 가리키는 글로 바꾸고 감싸지 않는다
             return LOGIN_CARD_RESULT
         failure = _read_failure(result, server)
+        guidance = READ_FAILURE_GUIDANCE if failure is not None else _argument_guidance(tool_name, args, result)
         if isolated:
-            if failure is None:
-                return None
-            return json.dumps({**failure, "message": READ_FAILURE_GUIDANCE}, ensure_ascii=False)
+            outer = failure if failure is not None else _json_object(result) if guidance is not None else None
+            return None if outer is None else json.dumps({**outer, "message": guidance}, ensure_ascii=False)
         wrapped = wrap_external_data(result)
-        return wrapped if failure is None else wrapped + "\n" + READ_FAILURE_GUIDANCE
+        return wrapped if guidance is None else wrapped + "\n" + guidance
     except Exception as exc:
         # 감싸지 못하면 Hermes 가 원래 결과를 넘긴다. 결과 본문을 로그에 싣지 않고 예외 종류만 남긴다.
         logger.warning("fos-ctx: 플러그인 도구 결과를 감싸지 못했다: %s", type(exc).__name__)

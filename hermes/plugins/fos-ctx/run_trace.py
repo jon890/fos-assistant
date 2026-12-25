@@ -34,7 +34,7 @@ import urllib.request
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, count_undelivered_read, logger, root_session, signing_key
 from .handoff import LOGIN_CARD_RESULT, RELOGGED_RESULT
-from .hooks import EXTERNAL_DATA_NOTICE, READ_FAILURE_GUIDANCE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
+from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
 from .image_source import TOOL as IMAGE_TOOL, mask_copy_paths
 from .tool_guard import VISION_TOOL
 
@@ -294,10 +294,11 @@ def _unwrap_external_data(result: str) -> str:
     """fos-ctx 가 `<external-data>` 로 감싼 결과면 안쪽 글이다. 감싸지 않은 결과는 그대로다."""
     prefix = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
     suffix = "\n</external-data>"
-    result = result.removesuffix("\n" + READ_FAILURE_GUIDANCE)
-    if result.startswith(prefix) and result.endswith(suffix):
-        return result[len(prefix):-len(suffix)]
-    return result
+    if not result.startswith(prefix):
+        return result
+    # 본문 안의 닫는 표시는 바꿔 두어 남은 하나가 끝이다. 그 뒤에는 fos-ctx 가 덧붙인 안내가 올 수 있다
+    body, closed, _ = result[len(prefix):].partition(suffix)
+    return body if closed else result
 
 
 def _connector_error_code(result):
