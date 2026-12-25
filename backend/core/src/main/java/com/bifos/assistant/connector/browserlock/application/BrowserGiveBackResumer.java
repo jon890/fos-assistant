@@ -222,8 +222,8 @@ public class BrowserGiveBackResumer {
         if (conversation == null || !entry.writable(user, conversation)) {
             return buttons.continueAfterGiveBack(user, card, text);
         }
-        // 이 글로 열릴 답이 자리를 받을 때까지 붙잡는다. 같은 일의 다른 카드가 이어 가지 않았다고 해도 이 표는 남는다
-        Optional<BrowserTurnHold> held = keyOf(user, card).flatMap(key -> turns.hold(user.id(), key));
+        // 이 글로 열릴 답이 같은 대화의 답으로 자리를 받을 때까지 붙잡는다. 앞 답이 브라우저를 다시 받으면 풀린다. 같은 일의 다른 카드가 이어 가지 않았다고 해도 이 표는 남는다
+        Optional<BrowserTurnHold> held = keyOf(user, card).flatMap(key -> turns.holdUntilUsed(user.id(), key));
         try {
             // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다. 카드를 띄운 실행을 함께 남겨 이어 간 답이 어느 부탁의 일인지 알게 한다
             boolean evaluation = card.originExecutionId() != null && executions.findById(card.originExecutionId())
