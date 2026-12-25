@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import type { CDPSession } from "playwright-core";
+import type { CDPSession, Page } from "playwright-core";
 import { submittableAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows } from "./windows.ts";
@@ -153,6 +153,34 @@ async function withSelectionNavigation<T>(
     session.off("Page.frameDetached", stopped);
     await session.send("Page.disable").catch(() => {});
   }
+}
+
+/** 새 창의 문서가 실제로 열리기를 기다리는 상한이다. */
+const ARRIVE_MS = 8000;
+
+/**
+ * 새 창에서 실제로 열린 문서의 주소다. 리다이렉트를 모두 지난 주소이고, 시간 안에 문서가 열리지 않으면 null 이다.
+ * 창 목록의 주소는 아직 응답을 기다리는 주소일 수 있어 쓰지 않는다.
+ */
+async function arrived(
+  page: Page,
+  remaining: () => number,
+): Promise<string | null> {
+  const within = (limit: number) =>
+    Math.min(limit, Math.max(1, remaining() - STEP_MARGIN_MS));
+  try {
+    await page.waitForURL((url) => /^https?:$/.test(url.protocol), {
+      waitUntil: "commit",
+      timeout: within(ARRIVE_MS),
+    });
+  } catch {
+    return null;
+  }
+  // 다음 읽기가 빈 화면을 읽지 않게 하고, 열리자마자 옮겨 간 주소도 본다
+  await page
+    .waitForLoadState("domcontentloaded", { timeout: within(3000) })
+    .catch(() => {});
+  return page.url();
 }
 
 const siteAllowed = (url: string, rules: SiteRules): boolean => {
@@ -799,7 +827,9 @@ export class ScreenService {
             signal.throwIfAborted();
             const actId = body.actId as string;
             let openedTabId: string | undefined;
-            let wrote = false;
+            // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
+            let press: { ok: boolean } | undefined;
+            let opener: typeof press;
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -844,17 +874,21 @@ export class ScreenService {
                     click(command, timeout),
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
-                writing = wrote = command.effect === "write";
+                writing = command.effect === "write";
+                const pressed = { ok: false };
+                press = writing ? pressed : undefined;
 
                 try {
-                  return await click(command, timeout);
+                  const outcome = await click(command, timeout);
+                  pressed.ok = outcome === "ok";
+                  return outcome;
                 } finally {
                   writing = false;
                 }
               };
               const command = driver.command;
               driver.command = async (operation) => {
-                wrote = false;
+                press = undefined;
                 if (operation.op !== "select" || operation.effect !== "write")
                   return command(operation);
                 writing = true;
@@ -876,8 +910,9 @@ export class ScreenService {
                       openedTabId = child;
                       return true;
                     }
-                    if (!wrote || keptTabId) return false;
+                    if (!press || keptTabId) return false;
                     keptTabId = child;
+                    opener = press;
                     return true;
                   }),
                 confirmation?.allowed ??
@@ -916,7 +951,8 @@ export class ScreenService {
                   siteRules,
                   () => this.taken(actId),
                   remaining,
-                  () => openedTabId !== undefined,
+                  // 새 창이 앞에 왔다. 남은 단계는 가려진 탭에서 하지 않고 화면을 다시 읽게 한다
+                  () => openedTabId !== undefined || keptTabId !== undefined,
                 )
               : runEntry(
                   guardedDriver(driver, dialogs),
@@ -943,12 +979,11 @@ export class ScreenService {
             void running.catch(() => {});
             const result = await Promise.race([running, expired.promise]);
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
-            if (delegated || wrote)
+            if (delegated || press || keptTabId)
               await Promise.all(guards.map((guard) => guard.stop()));
-            const newTabId = openedTabId ?? keptTabId;
-            if (newTabId && !dialogs.left) {
+            if (openedTabId && !dialogs.left) {
               // 새 창은 열리자마자 빈 문서일 수 있다. 후속 읽기가 최초 이동보다 앞서지 않게 한다.
-              const child = await windows.session(newTabId, signal);
+              const child = await windows.session(openedTabId, signal);
               await child?.page
                 .waitForURL((url) => /^https?:$/.test(url.protocol), {
                   waitUntil: "domcontentloaded",
@@ -960,9 +995,11 @@ export class ScreenService {
                 .catch(() => {});
               signal.throwIfAborted();
             }
-            if (keptTabId) {
+            if (keptTabId && opener?.ok && !dialogs.left) {
               // 원래 탭의 제출과 같은 규칙이다. 통과하지 못한 창은 아래 finally 가 닫는다
-              const url = await windows.address(keptTabId);
+              const child = await windows.session(keptTabId, signal);
+              const url = child && (await arrived(child.page, remaining));
+              signal.throwIfAborted();
               if (url && submittableAddress(url) && siteAllowed(url, siteRules))
                 keptTabId = undefined;
             }
@@ -978,7 +1015,9 @@ export class ScreenService {
             signal.removeEventListener("abort", abort);
             dialogs.signal.removeEventListener("abort", detach);
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
-            if (keptTabId) await windows.closeChild(keptTabId);
+            // 창이 떠 있는 탭을 닫으면 Chromium 이 통째로 죽는 경우가 있다. 그 탭은 일이 끝날 때의 정리가 맡는다
+            if (keptTabId && !crashesOnClose(this.dialogs.current(keptTabId)))
+              await windows.closeChild(keptTabId);
           }
         }
         const detach = () => {
