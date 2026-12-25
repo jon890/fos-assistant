@@ -501,7 +501,7 @@ public class RestartReconciler implements SmartLifecycle {
     /**
      * 그 대화의 남은 줄이 없으면 잠금을 한 번 푼다.
      *
-     * <p>루트 실행이 취소로 끝났거나, 사용자가 중지를 요청했고 이 잠금에 걸린 줄 가운데 취소로 끝난 것이 있으면 중지로 끝났다고 적는다. 대기하던 글은 닫기 리스너가 다음 차례로
+     * <p>루트 실행이 취소로 끝났거나, 중지가 확정됐는데 루트 실행이 성공하지 않았거나, 사용자가 중지를 요청했고 이 잠금에 걸린 줄 가운데 취소로 끝난 것이 있으면 중지로 끝났다고 적는다. 대기하던 글은 닫기 리스너가 다음 차례로
      * 보낸다.
      */
     private void release(RecoveredConversationLock lock) {
@@ -522,7 +522,9 @@ public class RestartReconciler implements SmartLifecycle {
             // 중지가 확정됐는지가 아니라 요청됐는지를 본다. 중지를 보낸 뒤 확정하기 전에 취소 결과를 먼저 적을 수 있다.
             // 중지 응답을 잃으면 요청 표시도 내려가므로, 루트 실행이 취소로 끝났으면 보통 turn 처럼 표시와 상관없이 멈춘 것으로 본다.
             boolean rootCancelled = executionIds.contains(lock.executionId) && anyCancelled(List.of(lock.executionId));
-            if (rootCancelled || (handle.cancelled().get() && anyCancelled(executionIds))) {
+            // 중지를 확정한 run 을 Hermes 가 잊으면 루트 실행이 실패로 적힌다. 그때도 사용자가 멈춘 답이다.
+            boolean confirmedWithoutSuccess = turns.isStopConfirmed(handle) && !succeeded(lock.executionId);
+            if (rootCancelled || confirmedWithoutSuccess || (handle.cancelled().get() && anyCancelled(executionIds))) {
                 turns.markStopped(handle);
             }
         } catch (RuntimeException ex) {
@@ -530,6 +532,11 @@ public class RestartReconciler implements SmartLifecycle {
         }
         turns.markFinished(handle);
         turns.close(handle);
+    }
+
+
+    private boolean succeeded(Long executionId) {
+        return executions.findById(executionId).filter(row -> row.status() == ExecutionStatus.SUCCEEDED).isPresent();
     }
 
 

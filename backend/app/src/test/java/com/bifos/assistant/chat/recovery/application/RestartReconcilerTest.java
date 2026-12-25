@@ -664,12 +664,7 @@ class RestartReconcilerTest {
     void closesAsStoppedWhenCancelledWithoutStopResponse() {
         AgentExecution row = chatTurn(conversation, chief);
         stub.willLookup(row.hermesRunId(), HermesRunLookup.running());
-        List<TurnClosed> closed = new CopyOnWriteArrayList<>();
-        turns.addCloseListener(turn -> {
-            if (turn.conversationId().equals(conversation.id())) {
-                closed.add(turn);
-            }
-        });
+        List<TurnClosed> closed = closedTurns();
 
         reconciler.claim();
         reconciler.reconcile(LONG_WAIT);
@@ -681,6 +676,38 @@ class RestartReconcilerTest {
         awaitStatus(row, ExecutionStatus.CANCELLED);
         awaitUntil(() -> !closed.isEmpty(), "turn 이 닫히지 않았다");
         assertThat(closed).containsExactly(new TurnClosed(conversation.id(), true));
+    }
+
+
+    @Test
+    @DisplayName("다시 붙은 대화 turn 의 중지가 확정된 뒤 Hermes 가 run 을 잊어 실패로 적혀도 중지로 닫는다")
+    void closesAsStoppedWhenConfirmedRunIsLost() {
+        AgentExecution row = chatTurn(conversation, chief);
+        stub.willLookup(row.hermesRunId(), HermesRunLookup.running());
+        List<TurnClosed> closed = closedTurns();
+
+        reconciler.claim();
+        reconciler.reconcile(LONG_WAIT);
+        awaitLookups(row, 1);
+        chat.stop(dad, row.id());
+        assertThat(turns.isStopConfirmed(row.id())).isTrue();
+        stub.willLookup(row.hermesRunId(), HermesRunLookup.notFound());
+
+        assertThat(awaitStatus(row, ExecutionStatus.FAILED).errorCode()).isEqualTo("REMOTE_RUN_LOST");
+        awaitUntil(() -> !closed.isEmpty(), "turn 이 닫히지 않았다");
+        assertThat(closed).containsExactly(new TurnClosed(conversation.id(), true));
+    }
+
+
+    /** 이 대화에서 닫힌 turn 을 차례로 모은다. */
+    private List<TurnClosed> closedTurns() {
+        List<TurnClosed> closed = new CopyOnWriteArrayList<>();
+        turns.addCloseListener(turn -> {
+            if (turn.conversationId().equals(conversation.id())) {
+                closed.add(turn);
+            }
+        });
+        return closed;
     }
 
 
