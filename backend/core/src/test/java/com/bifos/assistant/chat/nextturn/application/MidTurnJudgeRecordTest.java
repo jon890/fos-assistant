@@ -1,14 +1,13 @@
 package com.bifos.assistant.chat.nextturn.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.entry;
 
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudged;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Intent;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 답 중 글 판단 로그 한 줄이 번호와 정해진 값만 담고, 실행 기록의 detail 이 설계의 칸을 그대로 갖는지 본다(mid-turn-message 설계 「판단 기록」). */
 class MidTurnJudgeRecordTest {
@@ -62,10 +61,11 @@ class MidTurnJudgeRecordTest {
     void detailKeepsDesignKeys() {
         MidTurnVerdict verdict = new MidTurnVerdict(Intent.STOP, false, "answer", null, false, null);
 
-        Map<String, Object> detail = MidTurnJudgeRecord.detail(11L, new MidTurnJudged(verdict, 99L, 50L), MidTurnJudgeRecord.STOP_FAILED_STEER);
+        String detail = JsonMapper.builder().build().writeValueAsString(
+            MidTurnJudgeRecord.detail(11L, new MidTurnJudged(verdict, 99L, 50L), MidTurnJudgeRecord.STOP_FAILED_STEER));
 
-        assertThat(detail).containsExactly(entry("pendingId", 11L), entry("intent", "stop"), entry("ambiguous", false), entry("target", "answer"),
-            entry("card", null), entry("followUp", false), entry("applied", "STEER"), entry("failure", "STOP_FAILED"), entry("elapsedMs", 50L));
+        assertThat(detail).isEqualTo("{\"pendingId\":11,\"intent\":\"stop\",\"ambiguous\":false,\"target\":\"answer\",\"card\":null,"
+            + "\"followUp\":false,\"applied\":\"STEER\",\"failure\":\"STOP_FAILED\",\"elapsedMs\":50}");
     }
 
 }

@@ -3,8 +3,6 @@ package com.bifos.assistant.chat.contentdraft.application;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.attachment.application.port.AttachmentDraftInvalidation;
-import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
-import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftRevisionStatus;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
@@ -104,17 +102,15 @@ public class ContentDraftCleaner implements AttachmentDraftInvalidation {
      * 정리할 대화와 그 주인이다. 기한·대화 상태는 쿼리가 고르고, 사진 참조는 JSON 칸이라 잠그기 전에 여기서 한 번 확인한다. 잠근
      * 뒤에 같은 확인을 다시 한다.
      */
-    @SuppressWarnings("unchecked")
     private Map<Long, Long> candidates(Instant now) {
         var result = new LinkedHashMap<Long, Long>();
         for (var row : revisions.findCleanupCandidates(now)) {
-            result.put((Long)row[0], (Long)row[1]);
+            result.put(row.conversationId(), row.userId());
         }
         for (var row : revisions.findValidWithDraft(now)) {
-            var draft = (ContentDraft)row[2];
-            var assets = (List<ContentDraftAsset>)row[1];
-            if (!result.containsKey(draft.conversationId()) && !references.valid(draft, assets, false)) {
-                result.put(draft.conversationId(), (Long)row[3]);
+            var draft = row.draft();
+            if (!result.containsKey(draft.conversationId()) && !references.valid(draft, row.assets(), false)) {
+                result.put(draft.conversationId(), row.userId());
             }
         }
         return result;
