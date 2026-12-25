@@ -90,6 +90,25 @@ export async function call(
 /**
  * 첫 관리자가 등록되어 관리 API 를 부를 수 있을 때까지 기다린다. 뒤따르는 모델 단계표 준비가 관리자로 부르기 때문이다.
  * HTTP 상태 확인이 기동 작업보다 먼저 끝날 수 있어, 거절되면 조회만 다시 한다. 응답 본문은 로그에 남기지 않는다.
+/** 평가 사용자를 처음 만들 때 쓰는 Hermes profile 이름이다. */
+export const EVALUATION_PROFILE = "local-evaluation";
+/** 평가 사용자 준비는 요청 하나에서 Hermes profile 을 여러 개 만들고 연결 붙이기와 떼기도 설치를 기다려, 맥이 바쁘면 기본 제한 30초를 넘긴다. */
+export const EVALUATION_USER_TIMEOUT_MS = 180_000;
+
+/** 평가 전용 사용자를 준비한다. 이미 있으면 빠진 기억과 연결만 다시 채운다. */
+export function requestEvaluationUser(
+  token: string,
+  request = call,
+): Promise<Response> {
+  return request(
+    token,
+    "POST",
+    "/admin/quality/evaluation-user",
+    { hermesProfile: EVALUATION_PROFILE },
+    { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+  );
+}
+
  */
 export async function waitForFirstAdmin(
   token: string,

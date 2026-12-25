@@ -39,10 +39,13 @@ import {
 } from "../../infra/local/shared/config.ts";
 import {
   BASE_URL,
+  EVALUATION_PROFILE,
+  EVALUATION_USER_TIMEOUT_MS,
   LocalApiError,
   adminToken,
   call,
   evaluationToken,
+  requestEvaluationUser,
 } from "../../infra/local/shared/api.ts";
 import {
   acquireLockInTurn,
@@ -76,7 +79,6 @@ export function resultDirName(startedAt: string, slot: string): string {
   return slot === "default" ? stamp : `${stamp}-${slot}`;
 }
 const PLIST_LABEL = "com.fos-assistant.local-regress";
-const EVALUATION_PROFILE = "local-evaluation";
 const MCP_WAIT_MS = 8 * 60_000;
 
 class RegressError extends Error {}
@@ -683,22 +685,6 @@ async function runHuman(
     cells.set(key, cell);
   }
   return [];
-}
-
-/** 평가 사용자 준비는 요청 하나에서 Hermes profile 을 여러 개 만들어, 맥이 바쁘면 기본 제한 30초를 넘긴다. */
-const EVALUATION_USER_TIMEOUT_MS = 180_000;
-
-export function requestEvaluationUser(
-  token: string,
-  request = call,
-): Promise<Response> {
-  return request(
-    token,
-    "POST",
-    "/admin/quality/evaluation-user",
-    { hermesProfile: EVALUATION_PROFILE },
-    { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
-  );
 }
 
 /**
