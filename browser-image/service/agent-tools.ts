@@ -72,7 +72,7 @@ const SENSITIVE_ACTION = PURCHASE_ACTION + PERSON_ACTION;
  */
 const PAYMENT_JUDGMENT =
   "구매를 맡기지 않은 탭에서 원클릭 구매, 간편결제, 충전, 송금, 매수, 매도처럼 누르는 순간 돈이 나가는 단추는 누르지 않는다. " +
-  "금융 사이트의 일반 조회와 입력은 진행한다. 마지막 선택에서 승인한 그 주문의 제출 외에 결제나 송금을 확정하는 단추는 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내 넘긴다. 돈이 나가는지 판단이 어려워도 그렇게 넘긴다. " +
+  "금융 사이트의 일반 조회와 입력은 진행한다. 마지막 선택에서 승인한 그 주문의 제출 외에 결제나 송금을 확정하는 단추는 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로, order 에 화면의 주문 요약을 넣어 보내 넘긴다. 돈이 나가는지 판단이 어려워도 그렇게 넘긴다. " +
   "주문 내역, 배송 조회처럼 보기만 하는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다.";
 
 /** 사람 몫 단추를 눌러 달라는 요청을 글 안내로 끝내지 않고 넘기기 카드로 넘기게 한다. 단추는 누르지 않는다. */
@@ -244,6 +244,29 @@ export const tools: readonly AgentTool[] = [
           enum: ["payment", "other"],
           description:
             "handoff_required 가 true 일 때만 준다. 누르는 순간 돈이 나가는 단추라서 넘기면 payment, 그 밖의 까닭이면 other.",
+        },
+        // browser_handoff 의 order 와 같은 모양이다. 고치면 McpPaymentTools 의 정의도 함께 고친다
+        order: {
+          type: "object",
+          additionalProperties: false,
+          description:
+            "handoff_reason 이 payment 일 때만 준다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.",
+          properties: {
+            siteName: { type: "string", maxLength: 200 },
+            product: { type: "string", maxLength: 200 },
+            options: {
+              type: "array",
+              maxItems: 10,
+              items: { type: "string", maxLength: 200 },
+            },
+            quantity: { type: "integer", minimum: 1 },
+            amountKrw: { type: "integer", minimum: 0 },
+            differentOrder: {
+              type: "boolean",
+              description:
+                "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.",
+            },
+          },
         },
         purpose: PURPOSE_SCHEMA,
         steps: {
