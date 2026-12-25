@@ -105,11 +105,15 @@ public class TaskOutcomeJob {
         List<PluginCall> calls = facts.callsIn(started.conversationId(), started.connectorId());
         Map<Long, Long> callRoots = tasks.rootsOf(calls.stream().map(PluginCall::originExecutionId).toList());
         Set<Long> pluginTurns = new HashSet<>(callRoots.values());
-        Instant nextStart = all.stream()
+        List<PurchaseTask> later = all.stream()
             .filter(other -> Objects.equals(other.conversationId(), started.conversationId()) && other.startedAt().isAfter(started.startedAt())
                 && !candidate.rootId().equals(scope.roots().get(other.originExecutionId())))
-            .map(PurchaseTask::startedAt).min(Comparator.naturalOrder()).orElse(null);
-        PurchaseTask task = withHandedSheet(started, candidate.rootId(), turns, pluginTurns, nextStart);
+            .toList();
+        Instant nextStart = later.stream().map(PurchaseTask::startedAt).min(Comparator.naturalOrder()).orElse(null);
+        // 다음 일은 그 turn 이 시작한 뒤에 시작한 것으로 적힌다. 시각만 보면 다음 일을 시작한 turn 이 이 일에 섞인다
+        Set<Long> laterTurns = later.stream().map(other -> scope.roots().get(other.originExecutionId())).filter(Objects::nonNull).collect(Collectors.toSet());
+        PurchaseTask task = withHandedSheet(started, candidate.rootId(), turns.stream().filter(turn -> !laterTurns.contains(turn.id())).toList(), pluginTurns,
+            nextStart);
         Optional<Instant> event = endEvent(task, nextStart);
         List<AgentExecution> taskTurns = taskTurns(task, candidate.rootId(), turns, pluginTurns, event);
         Instant end = event.orElseGet(() -> lastEnd(taskTurns, task.startedAt()).plus(properties.settle()));
@@ -141,13 +145,13 @@ public class TaskOutcomeJob {
 
     /**
      * 비서가 화면 조작으로 주문서를 사람에게 넘겼으면 그 넘기기로 끝과 결과를 정할 일이다. 전용 도구가 막혀 화면에서 이어 갔거나 승인 줄이 아직 없는 일이 여기 든다. 승인 줄이 이미 결제에
-     * 닿았으면 그 줄을 그대로 본다.
+     * 닿았으면 그 줄을 그대로 본다. 승인이 실패한 뒤의 turn 에서 넘긴 주문서도 찾도록, 찾을 때는 다음 일의 시작만 끝으로 본다.
      */
     private PurchaseTask withHandedSheet(PurchaseTask task, Long rootId, List<AgentExecution> turns, Set<Long> pluginTurns, Instant nextStart) {
         if (TaskOutcomeJudge.reachedPayment(task.status(), task.handoffNeed())) {
             return task;
         }
-        return facts.withHandedSheet(task, executionIds(taskTurns(task, rootId, turns, pluginTurns, endEvent(task, nextStart)), rootId));
+        return facts.withHandedSheet(task, executionIds(taskTurns(task, rootId, turns, pluginTurns, Optional.ofNullable(nextStart)), rootId));
     }
 
 

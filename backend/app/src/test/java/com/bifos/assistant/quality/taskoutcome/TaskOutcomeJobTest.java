@@ -216,6 +216,30 @@ class TaskOutcomeJobTest {
 
 
     @Test
+    @DisplayName("하위 작업 없이 바로 산 일이 승인 실패 뒤 이어진 답에서 주문서를 넘겨도 결제 넘기기로 세고, 다음 구매 일이 넘긴 주문서는 앞 일에 세지 않는다")
+    void countsSheetHandedAfterFailure() {
+        long user = data.user(false);
+        long conversation = data.next();
+        long bought = data.turn(user, conversation, t0, true, 1, 1);
+        data.rejectedBySystem(data.purchase(user, conversation, bought, t0.plusSeconds(10), "FAILED"), "purchase_amount_changed");
+        long resumed = data.turn(user, conversation, t0.plusSeconds(300), false, 1, 1);
+        data.screenHandoff(user, conversation, resumed, t0.plusSeconds(320), true, t0.plusSeconds(600), "DONE");
+        long shared = data.next();
+        long first = data.turn(user, shared, t0, true, 1, 1);
+        data.rejectedBySystem(data.purchase(user, shared, first, t0.plusSeconds(10), "FAILED"), "purchase_amount_changed");
+        long second = data.turn(user, shared, t0.plusSeconds(300), true, 1, 1);
+        data.rejectedBySystem(data.purchase(user, shared, second, t0.plusSeconds(310), "FAILED"), "purchase_amount_changed");
+        data.screenHandoff(user, shared, second, t0.plusSeconds(400), true, t0.plusSeconds(600), "DONE");
+
+        job.judgeSettled(now);
+
+        assertThat(read(bought).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(read(first).path("outcome").stringValue()).as("다음 일이 넘긴 주문서").isNotEqualTo("ONE_SHOT");
+        assertThat(read(second).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+    }
+
+
+    @Test
     @DisplayName("한 답이 맡긴 다른 하위 작업이 넘긴 주문서와 상품을 고르기 전에 넘긴 주문서는 이 구매 일의 넘기기로 세지 않는다")
     void ignoresSheetOfOtherWork() {
         long user = data.user(false);
