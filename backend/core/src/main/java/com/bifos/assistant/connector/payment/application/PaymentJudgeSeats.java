@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
+import com.bifos.assistant.connector.payment.application.dto.PaymentJudgeSeat;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
@@ -21,16 +21,16 @@ class PaymentJudgeSeats {
     private final HandoffLoginTurns turns;
     private final PaymentJudgeExecutor executor;
     /** 묶음마다 맡긴 판단이 끝날 때 놓을 자리다. 판단이 끝나면 칸을 지운다. */
-    private final Map<Long, Queue<Seat>> judging = new ConcurrentHashMap<>();
+    private final Map<Long, Queue<PaymentJudgeSeat>> judging = new ConcurrentHashMap<>();
 
 
     /** 카드를 닫기 전에 그 카드를 띄운 일의 자리를 붙잡는다. 줄에 없는 일이면 비었다. */
-    Optional<Seat> hold(Long userId, Long originExecutionId) {
-        return turns.hold(userId, originExecutionId).map(hold -> new Seat(userId, hold));
+    Optional<PaymentJudgeSeat> hold(Long userId, Long originExecutionId) {
+        return turns.hold(userId, originExecutionId).map(hold -> new PaymentJudgeSeat(userId, hold));
     }
 
 
-    void release(Seat seat) {
+    void release(PaymentJudgeSeat seat) {
         turns.release(seat.userId(), seat.hold());
     }
 
@@ -40,8 +40,8 @@ class PaymentJudgeSeats {
      *
      * @param held 판단이 끝날 때까지 지킬 자리. 카드를 닫지 않는 판단이면 비었다
      */
-    void submit(Long rootId, Optional<Seat> held, Runnable judge) {
-        Queue<Seat> seats = new ConcurrentLinkedQueue<>();
+    void submit(Long rootId, Optional<PaymentJudgeSeat> held, Runnable judge) {
+        Queue<PaymentJudgeSeat> seats = new ConcurrentLinkedQueue<>();
         held.ifPresent(seats::add);
         judging.put(rootId, seats);
         boolean accepted = false;
@@ -66,7 +66,7 @@ class PaymentJudgeSeats {
      *
      * @return 도는 판단에 맡겼으면 참. 거짓이면 부른 쪽이 놓는다
      */
-    boolean join(Long rootId, Seat seat) {
+    boolean join(Long rootId, PaymentJudgeSeat seat) {
         return judging.computeIfPresent(rootId, (id, seats) -> {
             seats.add(seat);
             return seats;
@@ -74,16 +74,11 @@ class PaymentJudgeSeats {
     }
 
 
-    private void ended(Long rootId, Queue<Seat> seats) {
+    private void ended(Long rootId, Queue<PaymentJudgeSeat> seats) {
         // 같은 묶음의 다음 판단이 이미 자기 칸을 넣었으면 그 칸은 남긴다
         judging.computeIfPresent(rootId, (id, current) -> current == seats ? null : current);
-        for (Seat seat = seats.poll(); seat != null; seat = seats.poll()) {
+        for (PaymentJudgeSeat seat = seats.poll(); seat != null; seat = seats.poll()) {
             release(seat);
         }
-    }
-
-
-    /** 붙잡은 자리와 그 주인이다. */
-    record Seat(Long userId, BrowserTurnHold hold) {
     }
 }
