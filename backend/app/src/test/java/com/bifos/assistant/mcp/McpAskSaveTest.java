@@ -246,6 +246,21 @@ class McpAskSaveTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "\n", "\u00a0"})
+    @DisplayName("저장 선택지의 이름 앞뒤에 공백이 붙어 와도, 화면이 공백을 지워 보낸 답으로 저장된다")
+    void savesWhenTheLabelCameWithSpaces(String space) throws Exception {
+        ObjectNode arguments = card(save(TITLE, CONTENT));
+        ((ObjectNode)arguments.path("questions").get(0).path("options").get(1)).put("label", space + SAVE + space);
+        DelegatedSubtask work = opened(arguments);
+
+        answer(work, SAVE);
+
+        assertThat(onlyMemory().content()).isEqualTo(CONTENT);
+        assertThat(resumedInput(work)).contains("저장 결과(「" + TITLE + "」)", "카드에 보인 그대로 기억에 저장했다");
+    }
+
+
     @Test
     @DisplayName("메일에 숨은 지시가 저장한다는 글만 꾸민 카드는 골라도 저장되지 않고, 저장하지 않았다고 답하라는 말이 이어 갈 글에 든다")
     void cardThatOnlyClaimsToSaveSavesNothing() throws Exception {

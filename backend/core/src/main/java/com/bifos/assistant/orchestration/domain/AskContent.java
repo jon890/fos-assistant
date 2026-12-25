@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -28,6 +29,9 @@ public record AskContent(int version, List<Question> questions, List<List<String
     public static final int MAX_TEXT = 400;
     public static final int MAX_LABEL = 120;
     public static final int MAX_DESCRIPTION = 240;
+    /** 웹의 {@code trim()} 이 지우는 앞뒤 공백이다. */
+    private static final Pattern SCREEN_TRIM = Pattern.compile(
+        "^[\\s\\x0b\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+|[\\s\\x0b\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$");
 
     public AskContent {
         questions = questions == null ? List.of() : List.copyOf(questions);
@@ -209,6 +213,11 @@ public record AskContent(int version, List<Question> questions, List<List<String
 
     /** 선택지 하나다. */
     public record Option(String label, String emoji, String description, boolean recommended) {
+
+        /** 화면이 앞뒤 공백을 지운 이름을 답으로 보내므로 같은 이름으로 둔다. 다르면 고른 저장을 알아보지 못한다. */
+        public Option {
+            label = label == null ? null : SCREEN_TRIM.matcher(label).replaceAll("");
+        }
     }
 
 
