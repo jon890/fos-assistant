@@ -85,18 +85,23 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         boolean opened = first != null && codec.open(first).filter(flow -> flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN).isPresent();
         if (!opened) {
             resume(rootId);
-        } else if (!screens.getObject().viewing(first.userId())) {
+        } else if (!viewed(first)) {
             screenClosed(rootId);
         }
         // 사람이 만료된 화면을 아직 보고 있으면 화면을 닫을 때 시킨다({@link PaymentScreenTurns})
     }
 
 
-    /** 비서 차례인 묶음이지만 사람이 카드가 열린 그 결제 화면을 보고 있다. 화면을 닫을 때까지 비서에게 시키지 않고 내역 보고도 받지 않는다. */
-    boolean held(ConnectorAction first, PaymentFlow flow) {
-        return PaymentScreenTurns.ASSISTANT.contains(flow.phase()) && screens.getObject().viewing(first.userId())
-            && actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream()
-                .anyMatch(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null);
+    /** 비서 차례인 묶음이지만 사람이 그 결제 화면을 보고 있다. 화면을 닫을 때까지 비서에게 시키지 않는다. */
+    private boolean held(ConnectorAction first, PaymentFlow flow) {
+        return PaymentScreenTurns.ASSISTANT.contains(flow.phase()) && viewed(first);
+    }
+
+
+    private boolean viewed(ConnectorAction first) {
+        return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream()
+            .anyMatch(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null
+                && screens.getObject().viewing(row.userId(), row.publicId()));
     }
 
 

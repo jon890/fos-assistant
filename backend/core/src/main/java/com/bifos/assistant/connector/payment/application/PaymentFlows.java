@@ -237,10 +237,15 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 사람이 연 화면이 만료돼 주문 내역을 확인하는 중인 같은 구매의 주문서다. 확인하기 전에 주문서를 또 넘기면 앞 결제와 이어지지 않는 카드가 하나 더 뜬다. */
-    List<PaymentFlow> readingOrders(AgentExecution origin) {
-        return purchaseSheets(origin).map(PaymentRoot::flow)
-            .filter(flow -> flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN).toList();
+    /**
+     * 결제했는지 아직 모르는 같은 구매의 주문서다. 내역을 확인하는 중이거나, 사람이 응답했지만 확인하지 못했다. 이때 주문서를 또 넘기면 앞 결제와 이어지지 않는 카드가 하나 더 떠 두
+     * 번 결제할 수 있다.
+     */
+    List<PaymentFlow> unknownPayments(AgentExecution origin) {
+        return purchaseSheets(origin).filter(root -> root.flow().phase() == PaymentPhase.LOOKUP || root.flow().phase() == PaymentPhase.UNKNOWN
+            && Optional.ofNullable(answeredAt(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList()))
+                .filter(at -> !correctedAfter(origin, at)).isPresent())
+            .map(PaymentRoot::flow).toList();
     }
 
 
@@ -940,9 +945,6 @@ public class PaymentFlows implements PaymentFlowHooks {
                     seal(locked.first(), locked.flow().viewed().checking(PaymentEntry.OPEN), now);
                     return true;
                 }
-                if (readAgain(locked, now)) {
-                    return false;
-                }
                 if (!locked.flow().opened()) {
                     codec.seal(locked.first(), locked.flow().viewed(), locked.first().paymentWaitSince());
                 }
@@ -957,38 +959,31 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 비서에게 일을 시킨 뒤에 사람이 화면을 열었다가 닫았으면 내역 읽기를 새로 시작한다. 카드를 거치지 않고 연 화면과, 열었다는 알림보다 늦게 붙은 화면이 여기서 걸린다. */
-    void viewedSince(Long rootId, Instant opened) {
-        if (opened == null) {
+    /**
+     * 만료를 확인한 뒤 비서가 일하는 사이에 사람이 그 결제 카드의 화면을 열었다. 거기서 결제할 수 있으므로 내역 읽기를 새 번호로 다시 시작해 앞서 읽은 내역의 보고를 버린다. 다시 열던
+     * 중이었다는 사실({@code retried})은 남긴다. 그 사이 사람이 마쳤다고 하면 이미 돌던 답의 주문서를 거절해야 한다. 이어 가는 일은 화면을 닫을 때 시킨다.
+     */
+    void screenOpened(UUID card) {
+        ConnectorAction handoff = actions.findByPublicId(card).orElse(null);
+        if (handoff == null || handoff.paymentRootId() == null) {
             return;
         }
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> lockWithUser(rootId)
-            .filter(root -> root.first().paymentWaitSince() != null && !opened.isBefore(root.first().paymentWaitSince()))
-            .ifPresent(root -> readAgain(root, clock.instant())));
-    }
-
-
-    /**
-     * 만료를 확인해 내역을 읽거나 주문서를 다시 여는 사이에 사람이 그 화면을 다시 열었다. 사람이 거기서 결제할 수 있으므로 앞서 읽은 내역은 쓰지 않는다. 내역 읽기를 새
-     * 번호로 다시 시작해 옛 번호의 보고를 버리고, 사람이 화면을 닫으면 처음부터 읽게 한다.
-     *
-     * @return 내역 읽기를 새로 시작했으면 참
-     */
-    private boolean readAgain(PaymentRoot locked, Instant now) {
-        PaymentFlow flow = locked.flow();
-        boolean reading = flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN;
-        if (flow.phase() == PaymentPhase.REOPENING && flow.kind() == PaymentKind.LAST_CHOICE) {
-            // 비서가 앞선 승인으로 다시 결제하려던 중이다. 사람이 결제했을 수 있어 그 승인을 거두고 내역만 읽는다
-            revokeRetry(locked);
-            startLookup(locked, PaymentEntry.FINISH, now);
-            return true;
-        }
-        boolean reopening = flow.phase() == PaymentPhase.REOPENING && flow.kind() == PaymentKind.ORDER_SHEET && !flow.resumed();
-        if (!reading && !reopening) {
-            return false;
-        }
-        startLookup(new PaymentRoot(locked.first(), reopening ? flow.notRetried() : flow), PaymentEntry.OPEN, now);
-        return true;
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            PaymentRoot locked = lockWithUser(handoff.paymentRootId()).orElse(null);
+            if (locked == null || openHandoffs(locked.first().id()).stream().noneMatch(row -> row.publicId().equals(card))) {
+                return;
+            }
+            PaymentFlow flow = locked.flow();
+            Instant now = clock.instant();
+            if (flow.phase() == PaymentPhase.REAPPROVING) {
+                // 화면을 닫으면 새 승인 카드를 준비하라고 다시 알린다
+                seal(locked.first(), flow, now);
+            } else if (flow.phase() == PaymentPhase.REOPENING || flow.phase() == PaymentPhase.LOOKUP && flow.lookup().entry() == PaymentEntry.OPEN) {
+                // 마지막 선택의 앞선 승인은 거둔다. 내역에 주문이 없으면 새로 고르게 한다
+                revokeRetry(locked);
+                startLookup(locked, PaymentEntry.OPEN, now);
+            }
+        });
     }
 
 
@@ -1088,9 +1083,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 그 묶음이 이 보고를 아직 기다리는가. 번호 없는 보고는 결과 모름 묶음, 번호 있는 보고는 같은 번호로 내역을 기다리는 묶음이다. 사람이 그 결제 화면을 보고 있으면 받지 않는다. */
-    private boolean waitsFor(PaymentRoot root, PaymentPhase expected, UUID lookupId) {
-        return root.flow().phase() == expected && !continuations.held(root.first(), root.flow()) && (lookupId == null || root.flow().lookup() != null && lookupId.equals(root.flow().lookup().lookupId()));
+    /** 그 묶음이 이 보고를 아직 기다리는가. 번호 없는 보고는 결과 모름 묶음, 번호 있는 보고는 같은 번호로 내역을 기다리는 묶음이다. */
+    private static boolean waitsFor(PaymentRoot root, PaymentPhase expected, UUID lookupId) {
+        return root.flow().phase() == expected && (lookupId == null || root.flow().lookup() != null && lookupId.equals(root.flow().lookup().lookupId()));
     }
 
 
@@ -1281,7 +1276,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             postNotice(locked.first(), CHECK_ORDERS_FIRST);
             return REPORT_CHECK_ORDERS;
         }
-        if (flow.retried()) {
+        if (flow.retried() && handoffRows(rootId).size() > 1) {
             // 다시 연 화면도 만료됐다. 더 열지 않고 결제 할 일로 내린다(스펙 REQ3, DECISION16)
             postNotice(locked.first(), EXPIRED_AGAIN);
             defer(locked, now);
@@ -1760,7 +1755,9 @@ public class PaymentFlows implements PaymentFlowHooks {
         PaymentFlow flow = locked.flow();
         Set<PaymentOrderReport.Source> sources = flow.kind() != PaymentKind.ORDER_SHEET
             ? EnumSet.of(PaymentOrderReport.Source.PAYMENTS, PaymentOrderReport.Source.ORDERS) : EnumSet.of(PaymentOrderReport.Source.ORDERS);
-        boolean within = handedAt(locked.first().id(), flow).map(at -> now.isBefore(at.plus(properties.resubmitWithin()))).orElse(false);
+        // 같은 승인으로 다시 준비하던 중이었거나 그 뒤 새로 시작한 읽기면 앞선 승인을 다시 쓰지 않는다
+        boolean unused = flow.phase() != PaymentPhase.REOPENING && (flow.lookup() == null || flow.lookup().withinResubmit());
+        boolean within = unused && handedAt(locked.first().id(), flow).map(at -> now.isBefore(at.plus(properties.resubmitWithin()))).orElse(false);
         seal(locked.first(), flow.lookingUp(new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within)), now);
         Long rootId = locked.first().id();
         return () -> lookups.request(rootId, sources);

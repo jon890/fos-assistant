@@ -92,10 +92,13 @@ public class BrowserScreens implements AutoCloseable {
             browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
             new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
         BrowserScreenSession previous = screens.put(browserId, session);
-        tell(session, watch -> watch.opened(userId));
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
+            if (!Objects.equals(previous.card(), card)) {
+                tell(previous, watch -> watch.closed(userId, previous.card()));
+            }
         }
+        tell(session, watch -> watch.opened(userId, card));
         try {
             session.start(target, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
@@ -160,19 +163,22 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
-    /** 그 사용자가 지금 화면을 보고 있는가. */
-    public boolean viewing(Long userId) {
-        return screens.values().stream().anyMatch(session -> session.userId().equals(userId) && !session.closed());
+    /** 그 사용자가 지금 그 카드의 화면을 보고 있는가. */
+    public boolean viewing(Long userId, UUID card) {
+        return screens.values().stream().anyMatch(session -> session.userId().equals(userId) && card.equals(session.card()) && !session.closed());
     }
 
 
-    /** 화면이 열리고 닫힐 때마다 알릴 곳을 등록한다. */
+    /** 카드의 화면이 열리고 닫힐 때마다 알릴 곳을 등록한다. */
     public void watch(BrowserScreenWatch watch) {
         watches.add(watch);
     }
 
 
     private void tell(BrowserScreenSession session, Consumer<BrowserScreenWatch> event) {
+        if (session.card() == null) {
+            return;
+        }
         for (BrowserScreenWatch watch : watches) {
             try {
                 event.accept(watch);
@@ -202,7 +208,7 @@ public class BrowserScreens implements AutoCloseable {
 
     private void forget(BrowserScreenSession session) {
         if (screens.remove(session.browserId(), session)) {
-            tell(session, watch -> watch.closed(session.userId()));
+            tell(session, watch -> watch.closed(session.userId(), session.card()));
         }
     }
 }
