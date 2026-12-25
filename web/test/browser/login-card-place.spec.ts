@@ -12,11 +12,50 @@ import { taskCardFixture } from "./task-card-fixture.ts";
 const OTHER = "0190f5b4-0000-7000-8000-0000000000ab";
 const SECRET = "fos-test-secret-Wb1";
 
+const SIMPLE_AUTH = {
+  site: "gov.kr",
+  siteName: "정부24",
+  step: "FORM",
+  apps: [{ id: "app-naver", name: "네이버" }],
+  fields: [{ kind: "name", label: "이름", secret: false, options: [] }],
+  saved: false,
+};
+const CONNECTION = {
+  connectorId: "career",
+  connectorTitle: "커리어",
+  status: "READY",
+  saved: false,
+  available: true,
+  oauth: null,
+  fields: [
+    {
+      key: "token",
+      label: "접속 토큰",
+      description: "",
+      secret: true,
+      required: true,
+      pattern: null,
+      options: false,
+      guideUrl: null,
+      guideText: null,
+    },
+  ],
+};
+
 type Row = { id: number; role: string; executionId: number | null };
 type Task = ReturnType<typeof taskCardFixture>;
 
-/** 답이 `answers` 개인 긴 대화를 만들고 넘기기와 맡긴 일 목록을 대역한다. `scene` 을 바꾸고 `reread` 를 부르면 다시 읽는다. */
-async function longConversation(page: Page, answers: number, ids = [ID]) {
+/**
+ * 답이 `answers` 개인 긴 대화를 만들고 넘기기와 맡긴 일 목록을 대역한다. `scene` 을 바꾸고 `reread` 를 부르면 다시 읽는다. 넘기기는 `origin`
+ * 번째 답이 띄운 것이고, 주지 않으면 마지막 답이다.
+ */
+async function longConversation(
+  page: Page,
+  answers: number,
+  ids = [ID],
+  origin = answers - 1,
+  need = "LOGIN",
+) {
   let conversationId: string | undefined;
   for (let index = 0; index < answers; index++) {
     const sent = await page.request.post("/api/chat", {
@@ -49,12 +88,19 @@ async function longConversation(page: Page, answers: number, ids = [ID]) {
       json: ids.map((handoffId) => ({
         ...HANDOFF,
         handoffId,
-        originExecutionId: last.executionId,
+        need,
+        originExecutionId: replies[origin].executionId,
       })),
     }),
   );
   await page.route(`${base}/tasks`, (route) =>
     route.fulfill({ json: { recheckAt: null, cards: scene.tasks } }),
+  );
+  await page.route("**/handoffs/*/simple-auth", (route) =>
+    route.fulfill({ json: SIMPLE_AUTH }),
+  );
+  await page.route("**/handoffs/*/connection", (route) =>
+    route.fulfill({ json: CONNECTION }),
   );
   await page.route("**/handoffs/*/login", (route) => {
     if (route.request().method() === "POST")
@@ -314,3 +360,97 @@ test("로그인 카드 둘에 값을 넣고 함께 옮겨도 값이 섞이지 �
     values[ID].password,
   );
 });
+
+/**
+ * 넘기기 알림으로 긴 대화에 들어와, 맡긴 일 목록이 늦는 동안 앞 답 아래의 카드로 간 데까지 만든다. `release` 를 부르면 카드가 마지막 메시지 아래의
+ * 맡긴 일 카드로 옮겨진다.
+ */
+async function enterFromNotice(page: Page, need = "LOGIN") {
+  const { url, base, scene, replies, last } = await longConversation(
+    page,
+    5,
+    [ID],
+    1,
+    need,
+  );
+  scene.tasks = [
+    task(900_001, replies[1].executionId, {
+      movedAt: "2026-12-24T02:00:00Z",
+      movedAfterMessageId: last.id,
+    }),
+  ];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${base}/tasks`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(`${url}?handoff=${url.split("/").at(-1)}`);
+  const card = loginOf(page, ID);
+  await expect(
+    page
+      .locator(`[data-message-id="${replies[1].id}"]`)
+      .locator(`[data-card-slot="${ID}"]`)
+      .locator(card),
+  ).toBeInViewport();
+  await expect(card).toHaveAttribute("data-expanded", "true");
+  await expect(page).not.toHaveURL(/handoff=/);
+  return {
+    card,
+    release,
+    moved: page.locator("[data-moved-card]").locator(card),
+    list: page.getByTestId("message-scroll"),
+  };
+}
+
+for (const [need, name] of [
+  ["LOGIN", "로그인"],
+  ["SIMPLE_AUTH", "간편인증"],
+  ["CONNECTION", "서비스 연결"],
+])
+  test(`알림으로 간 ${name} 카드가 늦게 온 맡긴 일 목록 때문에 뒤로 옮겨지면 화면이 카드를 따라간다 @both`, async ({
+    page,
+  }) => {
+    const { release, moved } = await enterFromNotice(page, need);
+    release();
+    await expect(moved).toHaveCount(1);
+    await expect(moved).toBeInViewport({ ratio: 0.9 });
+  });
+
+for (const [act, name] of [
+  ["wheel", "스크롤했으면"],
+  ["press", "화면을 눌렀으면"],
+  ["key", "글쇠를 쳤으면"],
+])
+  test(`알림으로 간 로그인 카드가 옮겨지기 전에 사람이 ${name} 화면이 카드를 따라가지 않는다 @both`, async ({
+    page,
+  }) => {
+    const { release, moved, list } = await enterFromNotice(page);
+    const top = () => list.evaluate((element) => element.scrollTop);
+    const before = await top();
+    if (act === "wheel") {
+      // 모바일 Chromium 은 마우스 휠을 막지 않는다. 읽던 앞 메시지로 조금 올린다
+      const box = (await list.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, -80);
+      await expect.poll(top).toBeLessThan(before);
+    } else if (act === "press")
+      await list.click({ position: { x: 2, y: 200 } });
+    else await page.keyboard.press("ArrowDown");
+    release();
+    await expect(moved).toHaveCount(1);
+    // 옮긴 카드를 따라가면 마지막 메시지까지 내려간다. 자리를 맞추는 시간(600ms)이 지날 때까지 카드가 화면에 들어오지 않는지 본다
+    const seen = await moved.evaluate(async (element) => {
+      const scroll = element.closest('[data-testid="message-scroll"]')!;
+      const until = performance.now() + 900;
+      let shown = false;
+      while (performance.now() < until) {
+        shown ||=
+          element.getBoundingClientRect().top <
+          scroll.getBoundingClientRect().bottom;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return shown;
+    });
+    expect(seen).toBe(false);
+  });

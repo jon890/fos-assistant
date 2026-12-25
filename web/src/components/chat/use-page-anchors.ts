@@ -12,7 +12,11 @@ import type { Turn } from "./message-types";
 import type { MessagePaging } from "./use-message-pages";
 import { jumpToMessage, nearBottom } from "./use-reply-target";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
-import { CARD_FOCUS_EVENT, CARD_PLACED_EVENT } from "./card-dock";
+import {
+  CARD_FOCUS_EVENT,
+  CARD_MOVED_EVENT,
+  CARD_PLACED_EVENT,
+} from "./card-dock";
 
 type Options = {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -174,19 +178,29 @@ export function usePageAnchors({
     const placed = () => {
       if (shouldFollow.current) element.scrollTop = element.scrollHeight;
     };
-    // 넣던 칸이 화면 밖으로 갔으면 보인다. 이어지는 높이 변화가 되돌리지 않게 따라가기를 멈추고 이 자리를 읽던 자리로 적는다.
+    // 이어지는 높이 변화가 되돌리지 않게 맨 아래 따라가기를 멈추고, 옮긴 자리를 읽던 자리로 적는다.
+    const show = (target: HTMLElement, block: ScrollLogicalPosition) => {
+      shouldFollow.current = false;
+      target.scrollIntoView({ block, behavior: "instant" });
+      remember();
+    };
+    // 넣던 칸이 화면 밖으로 갔으면 보인다.
     const focused = (event: Event) => {
       const field = event.target;
-      if (!(field instanceof HTMLElement) || !outOfView(field, element)) return;
-      shouldFollow.current = false;
-      field.scrollIntoView({ block: "center", behavior: "instant" });
-      remember();
+      if (field instanceof HTMLElement && outOfView(field, element))
+        show(field, "center");
+    };
+    // 알림이나 새 카드로 간 카드가 첫 자리를 찾아 옮겨졌다.
+    const moved = (event: Event) => {
+      if (event.target instanceof HTMLElement) show(event.target, "nearest");
     };
     element.addEventListener(CARD_PLACED_EVENT, placed);
     element.addEventListener(CARD_FOCUS_EVENT, focused);
+    element.addEventListener(CARD_MOVED_EVENT, moved);
     return () => {
       element.removeEventListener(CARD_PLACED_EVENT, placed);
       element.removeEventListener(CARD_FOCUS_EVENT, focused);
+      element.removeEventListener(CARD_MOVED_EVENT, moved);
     };
     // remember 는 ref 만 읽는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps

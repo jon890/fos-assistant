@@ -282,6 +282,7 @@ export function useConversationTodo({
     submit,
     attached: attachedHandoffs,
     shownAnswers,
+    placesReady: !messagesLoading && tasks.answered,
     writable: conversation?.writable !== false,
   });
   // 대화에 놓는 카드 목록이다. 종류를 더하면 그 훅을 부르고 놓을 자리의 묶음에 넣는다. 답 아래와 맨 아래의 자리, 셈, 알림 진입의 준비,

@@ -80,6 +80,7 @@ export function useConversationHandoffs({
   submit,
   attached,
   shownAnswers,
+  placesReady,
   writable,
 }: {
   conversationId: string | null;
@@ -88,6 +89,8 @@ export function useConversationHandoffs({
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
+  /** 메시지와 맡긴 일 목록을 한 번씩 받아(실패 포함) 카드의 첫 자리가 정해졌는가 */
+  placesReady: boolean;
   writable: boolean;
 }) {
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
@@ -199,8 +202,10 @@ export function useConversationHandoffs({
         seen.current?.conversationId === conversationId ? seen.current : null;
       // 처음 성공한 읽기의 카드는 이미 있던 것이라 건너뛴다. 그 뒤에 처음 보인 것 가운데 가장 최근 것이 로그인이면 그 카드로 간다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
-      if (writable && fresh && inChatHandoff(fresh.need))
+      if (writable && fresh && inChatHandoff(fresh.need)) {
         setLoginJump(handoffKey(fresh));
+        dock.follow(fresh.handoffId);
+      }
       seen.current = {
         conversationId,
         ids: new Set([
@@ -218,7 +223,10 @@ export function useConversationHandoffs({
     return () => {
       stale = true;
     };
-  }, [conversationId, refreshKey, writable, loginRevision]);
+  }, [conversationId, refreshKey, writable, loginRevision, dock]);
+  // 카드는 이 효과보다 먼저(layout effect) 옮겨진다. 첫 자리로 옮긴 것까지 따라간 뒤 멈춘다.
+  useEffect(() => dock.settle(placesReady), [dock, placesReady]);
+  useEffect(() => () => dock.unfollow(), [dock]);
 
   const current =
     loaded !== null && loaded.conversationId === conversationId ? loaded : null;
@@ -254,15 +262,20 @@ export function useConversationHandoffs({
     setEntrySeek(latest.handoffId);
   }
 
+  const followId =
+    writable && latest !== undefined && inChatHandoff(latest.need)
+      ? latest.handoffId
+      : null;
   // 알림에서 들어왔다. 같은 대화를 보는 중에 눌러도 검색어가 바뀌어 여기로 온다. 성공한 읽기가 있을 때 처리한다.
   useEffect(() => {
     if (!entry || !ready) return;
+    if (followId !== null) dock.follow(followId);
     // 경로는 그대로라 대화 화면이 다시 만들어지지 않고 입력창의 글과 첨부가 남는다. 다른 검색어는 둔다.
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete(HANDOFF_ENTRY_PARAM);
     const query = rest.toString();
     router.replace(query ? `${pathname}?${query}` : pathname);
-  }, [entry, ready, router, pathname, searchParams]);
+  }, [entry, ready, router, pathname, searchParams, dock, followId]);
 
   // 카드의 단추다. 서버가 그 카드 하나만 닫고, 처음 닫은 「다 했어요」 일 때만 사이트 이름을 붙인 이어 가는 글을 보낸다(mobile-default-chat spec REQ3, REQ4).
   // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
