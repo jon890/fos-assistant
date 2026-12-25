@@ -168,11 +168,12 @@ class LoginWayChoicesTest {
 
 
     @Test
-    @DisplayName("다른 방법을 눌러 화면을 다시 열 때 사이트가 응답하지 않으면 응답 없음 안내를 보이고, 다시 고르면 안내를 지운다")
+    @DisplayName("다른 방법을 눌러 화면을 다시 열 때 사이트가 응답하지 않으면 응답 없음 안내를 보이고, 다시 골라 화면이 열리면 안내를 지운다")
     void unansweredReopenShowsNotice() {
         shown(CODE_SHOWN);
         entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false);
-        when(driver.reopen(any(), any())).thenReturn(TabReopen.NO_RESPONSE);
+        when(driver.reopen(any(), any())).thenReturn(TabReopen.NO_RESPONSE, TabReopen.OPENED);
+        when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
 
         choices.choose(entry, "T0", LoginWayChoices.BACK);
         assertThat(entry.unanswered).isTrue();
