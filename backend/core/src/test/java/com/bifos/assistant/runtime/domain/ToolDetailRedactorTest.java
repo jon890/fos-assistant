@@ -1,12 +1,17 @@
 package com.bifos.assistant.runtime.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -572,33 +577,60 @@ class ToolDetailRedactorTest {
 
 
     @Test
-    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 따옴표 안팎의 명령 이름 반복, 이름 붙은 긴 따옴표 값, 밑줄과 숫자 덩어리가 와도 오류 없이 각각 1초 안에 가린다")
-    void redactsLongUnbrokenTextOfFailedArgumentsInLinearTime() throws Exception {
-        Map<String, String> inputs = Map.ofEntries(
-            Map.entry("한글 한 덩어리", "가".repeat(20_000)),
-            Map.entry("가a 반복", "가a".repeat(10_000)),
-            Map.entry("하이픈으로 이은 글", "가-".repeat(15_000)),
-            Map.entry("점으로 이은 글", "a.".repeat(15_000)),
-            Map.entry("curl 반복", "curl ".repeat(6_000)),
-            Map.entry("따옴표 안 curl 반복", ("curl '" + "curl ".repeat(30) + "' ").repeat(380)),
-            Map.entry("짝 없는 따옴표 반복", "curl '".repeat(9_000)),
-            Map.entry("mysql 반복", "mysql ".repeat(5_000)),
-            Map.entry("줄바꿈 뒤 curl 반복", "x\ncurl ".repeat(4_000)),
-            Map.entry("탭 뒤 mysql 반복", "x\tmysql ".repeat(3_500)),
-            Map.entry("탭으로 나눈 curl -u 반복", "curl\t-u\t".repeat(3_000)),
-            Map.entry("이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\""),
-            Map.entry("밑줄 덩어리", "_".repeat(20_000)),
-            Map.entry("숫자와 밑줄 반복", "1_".repeat(15_000)));
+    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 따옴표 안팎의 명령 이름 반복, 이름 붙은 긴 따옴표 값, 밑줄과 숫자 덩어리가 와도 오류 없이 가리고, 글이 네 배로 길어질 때 드는 CPU 시간이 여덟 배를 넘지 않는다")
+    void redactsLongUnbrokenTextOfFailedArgumentsInLinearTime() {
+        Map<String, IntFunction<String>> inputs = Map.ofEntries(
+            Map.entry("한글 한 덩어리", quarters -> "가".repeat(5_000 * quarters)),
+            Map.entry("가a 반복", quarters -> "가a".repeat(2_500 * quarters)),
+            Map.entry("하이픈으로 이은 글", quarters -> "가-".repeat(3_750 * quarters)),
+            Map.entry("점으로 이은 글", quarters -> "a.".repeat(3_750 * quarters)),
+            Map.entry("curl 반복", quarters -> "curl ".repeat(1_500 * quarters)),
+            Map.entry("따옴표 안 curl 반복", quarters -> ("curl '" + "curl ".repeat(30) + "' ").repeat(95 * quarters)),
+            Map.entry("짝 없는 따옴표 반복", quarters -> "curl '".repeat(2_250 * quarters)),
+            Map.entry("mysql 반복", quarters -> "mysql ".repeat(1_250 * quarters)),
+            Map.entry("줄바꿈 뒤 curl 반복", quarters -> "x\ncurl ".repeat(1_000 * quarters)),
+            Map.entry("탭 뒤 mysql 반복", quarters -> "x\tmysql ".repeat(875 * quarters)),
+            Map.entry("탭으로 나눈 curl -u 반복", quarters -> "curl\t-u\t".repeat(750 * quarters)),
+            Map.entry("이름 붙은 긴 따옴표 값", quarters -> "memo: \"" + "가 ".repeat(3_750 * quarters) + "\""),
+            Map.entry("밑줄 덩어리", quarters -> "_".repeat(5_000 * quarters)),
+            Map.entry("숫자와 밑줄 반복", quarters -> "1_".repeat(3_750 * quarters)));
 
-        for (Map.Entry<String, String> input : inputs.entrySet()) {
-            String args = mapper.writeValueAsString(Map.of("command", input.getValue()));
-            long started = System.nanoTime();
+        // 되짚기가 지수로 늘면 짧은 글도 끝나지 않는다. 이 제한은 속도의 기준이 아니라 테스트가 멈추지 않게 하는 안전장치다.
+        inputs.forEach((name, text) -> assertTimeoutPreemptively(
+            Duration.ofMinutes(1), () -> assertRedactionTimeGrowsLinearly(name, text), name));
+    }
 
-            ToolDetailRedactor.redactFailedArguments(args, "terminal");
 
-            long millis = (System.nanoTime() - started) / 1_000_000;
-            assertThat(millis).as(input.getKey() + " 을 가리는 데 걸린 시간(ms)").isLessThan(1_000);
+    /**
+     * 글이 네 배로 길어질 때 드는 CPU 시간의 비율을 본다. 선형이면 4배, 제곱이면 16배라 그 사이의 8배를 경계로 둔다. 벽시계는 CI 가 바쁘면 같은 일에도
+     * 몇 배로 늘어, 이 스레드가 쓴 CPU 시간을 재고 여러 번 가운데 가장 빠른 값을 쓴다. 짧은 글을 여러 번 먼저 재는 것은 JIT 준비 실행을 겸한다.
+     */
+    private static void assertRedactionTimeGrowsLinearly(String name, IntFunction<String> text) {
+        long shortNanos = Long.MAX_VALUE;
+        for (int run = 0; run < 5; run++) {
+            shortNanos = Math.min(shortNanos, redactionCpuNanos(name, text.apply(1)));
         }
+        long limitNanos = shortNanos * 8;
+        long longNanos = Long.MAX_VALUE;
+        // 부하는 시간을 늘리기만 하므로 한 번이라도 경계 안이면 더 재지 않는다.
+        for (int run = 0; run < 3 && longNanos >= limitNanos; run++) {
+            longNanos = Math.min(longNanos, redactionCpuNanos(name, text.apply(4)));
+        }
+        assertThat(longNanos)
+            .as("%s: 네 배로 긴 글을 가린 CPU 시간(ns). 짧은 글은 %d ns", name, shortNanos)
+            .isLessThan(limitNanos);
+    }
+
+
+    private static long redactionCpuNanos(String name, String text) {
+        String args = JsonMapper.shared().writeValueAsString(Map.of("command", text));
+        ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+        long started = threads.getCurrentThreadCpuTime();
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+        long nanos = threads.getCurrentThreadCpuTime() - started;
+        // 스택이 넘쳐 일찍 끝난 실행의 짧은 시간을 통과로 읽지 않는다.
+        assertThat(redacted).as(name).isNotEqualTo(ToolDetailRedactor.FAILED_ARGUMENTS_UNREADABLE);
+        return nanos;
     }
 
 

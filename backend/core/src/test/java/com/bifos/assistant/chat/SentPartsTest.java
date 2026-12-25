@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +94,24 @@ class SentPartsTest {
             "{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"2026-12-03T00:00:00Z\"}]}").resumes()).isEmpty();
         assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
             + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"messageId\":88}}]}").resumes()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("할 일의 「지금 하기」 로 보낸 글의 참조는 할 일 번호만 저장했다 같은 값으로 읽히고, 브리핑 참조가 아니며, 종류가 둘인 참조는 없는 것으로 읽는다")
+    void roundTripsFollowUpStart() {
+        UUID id = UUID.fromString("0190a000-0000-7000-8000-000000000001");
+        ResumeRef resume = ResumeRef.followUp(id);
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), null, resume)));
+
+        assertThat(parts.encode()).containsOnlyOnce("\"resume\":{\"followUp\":\"" + id + "\"}");
+        assertThat(SentParts.decode(parts.encode()).resumes()).containsExactly(resume);
+        assertThat(resume.briefing()).isFalse();
+        assertThat(resume.startedFrom(id)).isTrue();
+        assertThat(resume.startedFrom(UUID.randomUUID())).isFalse();
+        assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
+            + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"messageId\":88,\"itemId\":\"r1\",\"followUp\":\"" + id + "\"}}]}")
+            .resumes()).isEmpty();
     }
 
 

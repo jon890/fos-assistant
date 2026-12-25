@@ -18,6 +18,7 @@ import java.util.List;
  * @param toolCount 커넥터가 선언한 도구 수. 붙이면 이만큼의 도구 정의가 모든 turn 에 실린다
  * @param skills 붙이면 그 profile 에 설치할 수 있는 스킬 이름. 플러그인 스킬과 에이전트용 스킬을 합친 카탈로그 값이다
  * @param skippedSkills 마지막으로 성공한 설치가 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭. 붙어 있지 않으면 빈 목록
+ * @param installStalled 첫 설치 호출이 실패해 멈춰 있다. 화면이 기다리면 된다고 말하지 않게 한다. 붙어 있지 않으면 거짓
  */
 public record AgentConnectionView(
     String connectorId,
@@ -30,7 +31,8 @@ public record AgentConnectionView(
     boolean removed,
     int toolCount,
     List<String> skills,
-    List<SkippedSkill> skippedSkills) {
+    List<SkippedSkill> skippedSkills,
+    boolean installStalled) {
 
     public AgentConnectionView {
         skills = List.copyOf(skills);
