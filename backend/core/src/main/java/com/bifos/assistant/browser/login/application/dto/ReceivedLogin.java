@@ -36,7 +36,12 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
         SUBMITTED,
         /** 사이트가 받지 않았거나 로그인됐는지 확인하지 못했다. 끝나거나 닫힐 때 확인 안 됨으로 저장한다. */
         REJECTED,
-        /** 사이트가 틀린 값이라고 했거나 낸 칸을 다시 물었다. */
+        /**
+         * 낸 화면이 새로 열리지 않은 채 낸 칸이 글 없이 그대로 보인다. 응답이 느린 것인지 받지 않은 것인지 아직 모른다. 새로 낸 값 없이 로그인이 끝나면 확인된 값이고, 그전에
+         * 닫히거나 다시 요청하면 저장하지 않는다.
+         */
+        RETURNED,
+        /** 사이트가 틀린 값이라고 했거나, 새로 연 화면이 낸 칸을 다시 물었다. */
         WRONG
     }
 
@@ -89,6 +94,12 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
     }
 
 
+    /** 사이트가 틀렸다고 했거나 글 없이 돌아와, 로그인이 끝나지 않는 한 저장하지도 다시 넣지도 않는 값인가. */
+    public boolean refused() {
+        return state == State.WRONG || state == State.RETURNED;
+    }
+
+
     /** 값 바이트를 따로 갖는 같은 묶음이다. */
     public ReceivedLogin copy() {
         return new ReceivedLogin(site, host, copy(username), copy(password), sent, at, state);
@@ -118,8 +129,14 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
     }
 
 
-    /** 그 낸 값이 이 묶음의 것인가. 아이디를 먼저 받는 사이트에서 이 묶음의 아이디만 다시 냈으면 비밀번호가 없어도 참이다. */
+    /**
+     * 그 낸 값이 이 묶음의 것인가. 아이디를 먼저 받는 사이트에서 이 묶음의 아이디만 다시 냈으면 비밀번호가 없어도 참이다. 사이트가 아이디를 기억해 비밀번호만 냈으면 이
+     * 묶음의 아이디로 낸 것으로 보고 비밀번호만 견준다.
+     */
     public boolean covers(ReceivedLogin submitted) {
+        if (submitted.username == null && submitted.password != null) {
+            return Arrays.equals(password, submitted.password);
+        }
         return sameValues(submitted) || submitted.password == null && at.equals(submitted.at) && Arrays.equals(username, submitted.username);
     }
 

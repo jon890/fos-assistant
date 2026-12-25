@@ -175,16 +175,18 @@ public class PendingMessageService {
      *
      * @param replyMessageId 가리킨 메시지 번호. 없으면 null
      * @param source 글을 누가 만들었는가
+     * @param originExecutionId 단추가 이어 가는 실행. 사용자가 쓴 글이거나 모르면 null
      * @param evaluation 품질 평가가 넣는 글이다
      * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}, 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
-    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source, boolean evaluation) {
-        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, null, evaluation);
+    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source,
+        Long originExecutionId, boolean evaluation) {
+        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation);
     }
 
 
     /**
-     * 단추가 보낸 글을 출처와 함께 대기 줄에 더하기만 한다. {@link #append(CurrentUser, Long, String, Long, TextSource, boolean)} 처럼 부르는 쪽 트랜잭션 안에서 더하고, 커밋한 뒤
+     * 단추가 보낸 글을 출처와 함께 대기 줄에 더하기만 한다. {@link #append(CurrentUser, Long, String, Long, TextSource, Long, boolean)} 처럼 부르는 쪽 트랜잭션 안에서 더하고, 커밋한 뒤
      * {@link #afterResumeAppended} 를 부른다. 할 일의 「지금 하기」 가 시작 표시와 글을 함께 남기거나 함께 되돌린다(card-statement 설계 「두 번 누르기 막기」).
      *
      * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}

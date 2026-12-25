@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static org.mockito.Mockito.doAnswer;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,6 +17,27 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
+import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
+import java.util.Set;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -29,7 +52,9 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginValueRules;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginJudgment.ValueSaving;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -43,6 +68,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -54,6 +80,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("로그인 값을 저장해도 되는지의 검사")
@@ -65,6 +92,8 @@ class LoginValueSavingTest {
     private static final String SITE = "example.com";
     private static final String HOST = "login.example.com";
     private static final String LOGIN = "https://login.example.com/login";
+    private static final String ACCOUNT = "example-id.com";
+    private static final String ACCOUNT_HOST = "accounts.example-id.com";
     private static final Instant NOW = Instant.parse("2026-12-25T00:00:00Z");
     private static final BrowserKey BROWSER = browser(OWNER);
 
@@ -80,6 +109,8 @@ class LoginValueSavingTest {
     private final LoginValueSaving saving = new LoginValueSaving(saved, rules);
     private LoginCards cards;
     private BrowserLogins logins;
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. */
+    private Optional<Instant> screenInput = Optional.empty();
 
 
     @BeforeEach
@@ -89,6 +120,7 @@ class LoginValueSavingTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.screenInput(OWNER)).thenAnswer(call -> screenInput);
         when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards, steps, clock);
         when(saved.available()).thenReturn(true);
@@ -126,6 +158,7 @@ class LoginValueSavingTest {
     /** 아이디와 비밀번호를 받아 넣은 진행 기록이다. */
     private LoginEntry entry(ValueSaving answer) {
         LoginEntry entry = new LoginEntry(BROWSER, NOW);
+        entry.screenInput = () -> screenInput;
         entry.site = SITE;
         entry.tab = tab;
         entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "test-secret", NOW));
@@ -642,6 +675,474 @@ class LoginValueSavingTest {
         entry.keepForRetry();
 
         assertThat(entry.unfinished()).hasSize(wrong ? 0 : 1);
+    }
+
+
+    /** 계정 사이트에서 값을 받아 통과한 간편 로그인의 진행 기록이다. */
+    private LoginEntry accountPassed() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", ACCOUNT);
+        entry.choseProvider(new ProviderStage(option, List.of(option), 0, true));
+        entry.saving.allow(ACCOUNT);
+        entry.provider.accountSite = ACCOUNT;
+        entry.provider.account = new LoginTab("ACCOUNT1", ACCOUNT_HOST, () -> {
+        }, null);
+        entry.provider.receive(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "first-secret", NOW), false);
+        return entry;
+    }
+
+
+    private static List<String> keptPasswords(LoginEntry entry) {
+        return entry.unfinished().stream().map(kept -> new String(kept.password(), StandardCharsets.UTF_8)).sorted().toList();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"a, first-secret, false", ", first-secret, false", "a, other-secret, true", ", other-secret, true", "other, first-secret, true", "other, , true"})
+    @DisplayName("다시 들른 계정 화면이 틀렸다고 한 값이 앞서 통과한 값과 같으면 비밀번호만 냈어도 다시 요청에 남기지 않고, 다르면 통과한 값을 남긴다")
+    void otherWrongAccountValuesKeepPassedOnes(String username, String password, boolean kept) {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, username, password, NOW.plusSeconds(5)));
+        entry.wrong();
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(kept ? List.of("first-secret") : List.of());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("로그인하지 못해 쥔 값과 같은 비밀번호만 다시 내 틀렸다고 나오면 쥔 값을 버리고, 다른 비밀번호면 닫힐 때 확인 안 됨으로 저장한다")
+    void wrongPasswordAloneDropsKeptValues(boolean same) {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        entry.startedOver();
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, null, same ? "test-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+
+        cards.saveClosed(entry);
+
+        verify(saved, times(same ? 0 : 1)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("한 계정 사이트의 값이 틀렸다고 나온 뒤 다른 계정 사이트의 값을 원격 화면에서 받아도, 앞 사이트에서는 통과한 값과 다를 때만 통과한 값을 남긴다")
+    void accountSitesDoNotMixOnRetry(boolean same) {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, null, same ? "first-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+        entry.provider.row("example-sso.com");
+        entry.provider.accountSite = "example-sso.com";
+        entry.provider.account = new LoginTab("ACCOUNT2", "login.example-sso.com", () -> {
+        }, null);
+        entry.capture(new LoginValues(Map.of("username", bytes("c"), "password", bytes("second-secret"))), NOW.plusSeconds(9), "example-sso.com",
+            "login.example-sso.com");
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(same ? List.of("second-secret") : List.of("first-secret", "second-secret"));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다시 들른 계정 화면에 글 없이 그대로 보인 값의 결과를 모른 채 다시 요청하면, 앞서 통과한 값과 다를 때만 통과한 값을 남긴다")
+    void returnedAccountValuesKeepOtherPassedOnes(boolean same) {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", same ? "first-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.returnedInPlace();
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(same ? List.of() : List.of("first-secret"));
+    }
+
+
+    @Test
+    @DisplayName("앞서 통과한 계정 값을 다시 내 틀렸다고 나왔으면, 뒤에 다른 값이 또 틀려도 앞 값을 다시 요청에 남기지 않는다")
+    void refusedPassedValuesStayRefused() {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "first-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "other-secret", NOW.plusSeconds(9)));
+        entry.wrong();
+
+        entry.keepForRetry();
+
+        assertThat(entry.unfinished()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장값을 넣은 뒤 사람이 같은 아이디만 다시 내고 비밀번호 없이 끝나면 저장값을 확인됨으로 적지 않고, 아무것도 내지 않고 끝나면 적는다")
+    void savedValuesAreConfirmedOnlyWithoutNewInput(boolean usernameAgain) {
+        LoginEntry entry = new LoginEntry(BROWSER, NOW);
+        entry.site = SITE;
+        entry.tab = tab;
+        entry.savedUsername = bytes("test-user");
+        entry.savedValuesSite = SITE;
+        if (usernameAgain) {
+            entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", null, NOW));
+        }
+
+        cards.save(entry);
+
+        verify(saved, times(usernameAgain ? 0 : 1)).recordValuesUsed(OWNER, SITE);
+        verifyNotSaved();
+    }
+
+
+    /** 카드로 낸 값 뒤에 그 칸이 글 없이 다시 보이거나 틀렸다고 나온 화면을 판단한다. {@code reopened} 면 제출한 문서가 아니라 새로 연 문서다. */
+    private LoginEntry judgedAfterSubmit(ValueSaving saving, String stage, boolean reopened) {
+        LoginEntry entry = entry(saving);
+        entry.judgeOrigin = ORIGIN;
+        entry.credentialsSite = SITE;
+        entry.progress = new LoginForm.Progress(HOST, Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", reopened ? 2 : 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"" + stage + "\", \"username\": 1, \"passwordField\": 2}");
+        logins.applied(entry, new Judged(LoginStep.CREDENTIALS, form(), entry.progress));
+        return entry;
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"credentials, false, true", "credentials, true, false", "wrong, false, false", "wrong, true, false"})
+    @DisplayName("제출한 문서에 칸이 그대로 보였을 뿐인 느린 로그인이 끝나면 확인된 값으로 저장하고, 새로 연 화면이 다시 묻거나 틀렸다고 나온 값은 끝나도 저장하지 않는다")
+    void slowAnswerIsNotWrong(String stage, boolean reopened, boolean stores) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, stage, reopened);
+
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("글 없이 그대로 보인 화면을 되풀이해 읽는 동안 틀렸다는 글이 나온 값은 뒤에 글이 사라져도 끝났을 때 저장하지 않는다")
+    void wrongAnswerIsNotLowered() {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "wrong", false);
+
+        entry.returnedInPlace();
+        logins.finish(entry);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("글 없이 그대로 보인 채 로그인이 끝나지 않으면 카드가 닫혀도 다시 요청해도 저장하지 않고, 사이트가 거부한 화면으로 바뀌면 확인 안 됨으로 저장한다")
+    void returnedValuesWithoutEnd(boolean rejected) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        if (rejected) {
+            cards.keepRejected(entry);
+        }
+
+        entry.keepForRetry();
+        cards.saveClosed(entry);
+
+        verify(saved, times(rejected ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @Test
+    @DisplayName("금융 사이트나 새 비밀번호 화면의 값은 글 없이 그대로 보였다가 로그인이 끝나도 저장하지 않는다")
+    void slowAnswerNeverStoresForbiddenValues() {
+        logins.finish(judgedAfterSubmit(ValueSaving.NEVER, "credentials", false));
+
+        LoginEntry changed = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        changed.newPassword = true;
+        logins.finish(changed);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 화면에 글 없이 그대로 보인 값은 원래 사이트로 돌아오면 저장하고, 틀렸다고 나온 값은 돌아와도 저장하지 않는다")
+    void accountReturnConfirmsSlowValues(boolean wrong) {
+        when(saved.savesFor(OWNER, ACCOUNT)).thenReturn(true);
+        LoginEntry entry = accountPassed();
+        entry.provider.wipeValues();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "b", NOW));
+        entry.returnedInPlace();
+        if (wrong) {
+            entry.wrong();
+        }
+
+        entry.providerReturned(tab, LoginForm.Progress.FRESH);
+        cards.save(entry);
+
+        verify(saved, times(wrong ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("끝난 카드를 읽은 뒤 응답을 내기 전에 카드가 닫혀도, 끝난 순간의 저장 안내가 그대로 나가고 진행 기록은 남지 않는다")
+    void endedSavingSurvivesCloseAfterView(boolean financial) {
+        UUID key = submitted(financial ? BOT.replace("allowed", "never") : BOT, Relogin.skipped(SITE));
+        logins.finish(logins.entry(BROWSER, key).orElseThrow());
+
+        LoginCardState done = logins.view(BROWSER, key, STUCK, ORIGIN);
+        logins.end(key, true);
+
+        assertThat(displays().decorate(OWNER, key, done).valueSaving()).isEqualTo(financial
+            ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+        assertThat(logins.entry(BROWSER, key)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("끝을 본 제출이 끝났다고 적는 사이 카드가 닫혀도, 저장했으면 저장함으로, 금융 사이트면 그 까닭과 함께 저장하지 않음으로 알린다")
+    void endedSavingSurvivesCloseAfterFollowed(boolean financial) {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, BROWSER, SITE, Relogin.skipped(SITE));
+        judge.answer.set("{\"login\": false, \"done\": true, \"value_saving\": \"" + (financial ? "never" : "allowed") + "\"}");
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.publicId()).thenReturn(key);
+        when(action.userId()).thenReturn(OWNER);
+        when(action.conversationId()).thenReturn(30L);
+        when(action.originExecutionId()).thenReturn(ORIGIN);
+        when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, STUCK, NOW));
+        ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
+        when(actions.findByPublicId(key)).thenReturn(Optional.of(action));
+        ReloginGate gate = mock(ReloginGate.class);
+        when(gate.enterCard(OWNER)).thenReturn(true);
+        HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
+        when(turns.touched(action)).thenReturn(true);
+        doAnswer(call -> {
+            logins.end(key, true);
+            return null;
+        }).when(turns).confirmed(action);
+        HandoffLoginDisplays displays = displays();
+        HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class), mock(ProviderLogins.class), turns,
+            mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class), mock(ConversationNotices.class),
+            mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class), cardKeys(), displays);
+
+        LoginCardState done = api.submit(new CurrentUser(OWNER, "owner@example.com", "주인", 1L, UserRole.MEMBER), 30L, key, values());
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        verify(turns).confirmed(action);
+        assertThat(displays.decorate(OWNER, key, done).valueSaving()).isEqualTo(financial
+            ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"-1, true", "0, false", "5, false", ", true"})
+    @DisplayName("글 없이 돌아온 값을 낸 뒤 사람이 원격 화면에 입력하고 로그인이 끝나면 그 값을 저장하지 않고, 입력이 없거나 값을 내기 전이면 저장한다")
+    void screenInputAfterReturnedValues(Integer secondsAfter, boolean stores) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        screenInput = Optional.ofNullable(secondsAfter).map(NOW::plusSeconds);
+
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("원격 화면의 입력 시각을 알 수 없으면 글 없이 돌아온 값을 저장하지 않는다")
+    void unknownScreenInputIsNotSaved() {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        entry.screenInput = null;
+
+        logins.finish(entry);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 사이트의 값이 글 없이 돌아온 뒤 사람이 원격 화면에 입력해 원래 사이트로 돌아오면 그 값을 저장하지 않고, 입력이 없었으면 저장한다")
+    void screenInputBeforeAccountReturn(boolean typed) {
+        when(saved.savesFor(OWNER, ACCOUNT)).thenReturn(true);
+        LoginEntry entry = accountPassed();
+        entry.provider.wipeValues();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "b", NOW));
+        entry.returnedInPlace();
+        screenInput = typed ? Optional.of(NOW.plusSeconds(5)) : Optional.empty();
+
+        entry.providerReturned(tab, LoginForm.Progress.FRESH);
+        cards.save(entry);
+
+        verify(saved, times(typed ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("한 계정 사이트의 값이 글 없이 돌아온 채 화면 열기로 다른 계정 사이트에 로그인하면 뒤 사이트의 값만 저장하고, 앞 값이 통과했으면 둘 다 저장한다")
+    void screenOpenedOnOtherAccountSite(boolean returned) {
+        String other = "example-sso.com";
+        String otherHost = "login.example-sso.com";
+        when(saved.savesFor(OWNER, ACCOUNT)).thenReturn(true);
+        when(saved.savesFor(OWNER, other)).thenReturn(true);
+        LoginEntry entry = accountPassed();
+        entry.saving.allow(other);
+        entry.provider.wipeValues();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "b", NOW));
+        if (returned) {
+            entry.returnedInPlace();
+        }
+        entry.screenOpened();
+        entry.provider.row(other);
+        entry.provider.accountSite = other;
+        entry.provider.account = new LoginTab("ACCOUNT2", otherHost, () -> {
+        }, null);
+        entry.capture(new LoginValues(Map.of("username", bytes("c"), "password", bytes("d"))), NOW.plusSeconds(9), other, otherHost);
+
+        entry.providerReturned(tab, LoginForm.Progress.FRESH);
+        cards.save(entry);
+
+        verify(saved, times(returned ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved).save(eq(OWNER), eq(other), eq(otherHost), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장 결과를 정하는 동안 잠금 없이 읽은 카드는 끝났다고 하지 않고, 정한 뒤에는 금융 사이트의 까닭까지 실어 끝났다고 한다")
+    void endIsShownOnlyWithSaving(boolean financial) {
+        LoginEntry entry = entry(financial ? ValueSaving.NEVER : ValueSaving.ALLOWED);
+        entry.step = LoginStep.UNKNOWN;
+        List<LoginStep> seen = new ArrayList<>();
+        if (financial) {
+            when(saved.target(OWNER, SITE)).thenAnswer(call -> {
+                seen.add(LoginCards.lastKnown(entry).step());
+                return Optional.empty();
+            });
+        } else {
+            when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenAnswer(call -> {
+                seen.add(LoginCards.lastKnown(entry).step());
+                return SaveOutcome.SAVED;
+            });
+        }
+
+        logins.finish(entry);
+
+        assertThat(seen).isNotEmpty().containsOnly(LoginStep.UNKNOWN);
+        LoginCardState done = LoginCards.lastKnown(entry);
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.valueSaving()).isEqualTo(financial
+            ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    @DisplayName("카드 제출로 만든 기록과 다시 로그인에서 이어받은 기록 모두, 글 없이 돌아온 값은 원격 화면의 입력 없이 끝나면 저장하고 입력이 있었으면 저장하지 않는다")
+    void cardRecordsKnowScreenInput(boolean adopted, boolean typed) {
+        UUID key = UUID.randomUUID();
+        if (adopted) {
+            logins.adopt(key, BROWSER, new Relogin(ReloginOutcome.FAILED, null, false, SITE, LoginStep.CREDENTIALS, LoginForm.Progress.FRESH, tab));
+        }
+        LoginForm.Progress sent = new LoginForm.Progress(HOST, Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+        Judged same = new Judged(LoginStep.CREDENTIALS, form(), sent, true);
+        when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(same);
+        when(driver.judge(eq(BROWSER), eq(tab), any())).thenReturn(same);
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"value_saving\": \"allowed\"}");
+
+        logins.submit(BROWSER, key, STUCK, values(), ORIGIN);
+        LoginEntry entry = logins.entry(BROWSER, key).orElseThrow();
+        entry.judgeOrigin = ORIGIN;
+        logins.followTab(entry, BROWSER);
+        assertThat(entry.awaitsAnswer()).as("글 없이 돌아와 결과를 모른다").isTrue();
+        screenInput = typed ? Optional.of(NOW.plusSeconds(5)) : Optional.empty();
+        logins.finish(entry);
+
+        verify(saved, times(typed ? 0 : 1)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    /** 글 없이 돌아온 값의 화면이 {@code stage} 단계로 바뀌어 다시 판단한 진행 기록이다. */
+    private LoginEntry movedOnAfterReturn(String stage, boolean typed) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        assertThat(entry.awaitsAnswer()).isTrue();
+        screenInput = typed ? Optional.of(NOW.plusSeconds(5)) : Optional.empty();
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "확인", 2, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"" + stage + "\", \"code\": 1, \"value_saving\": \"allowed\"}");
+        when(driver.judge(eq(BROWSER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form(), entry.progress));
+        logins.followTab(entry, BROWSER);
+        assertThat(entry.step).isEqualTo("code".equals(stage) ? LoginStep.CODE : LoginStep.HUMAN);
+        return entry;
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"approval, false, true", "code, false, true", "approval, true, false", "code, true, false", "human, false, false"})
+    @DisplayName("글 없이 돌아온 값이 승인이나 인증번호 단계로 넘어간 뒤 다시 요청하면 그 값을 다시 넣게 남기고, 사람이 원격 화면에 입력했거나 받아들인 단계가 아니면 남기지 않는다")
+    void acceptedValuesSurviveRetry(String stage, boolean typed, boolean kept) {
+        LoginEntry entry = movedOnAfterReturn(stage, typed);
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(kept ? List.of("test-secret") : List.of());
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"approval, false, true", "code, false, true", "approval, true, false", "code, true, false", "human, false, false"})
+    @DisplayName("글 없이 돌아온 값이 승인이나 인증번호 단계로 넘어간 뒤 화면을 열어 마치면 그 값을 저장하고, 사람이 원격 화면에 입력했거나 받아들인 단계가 아니면 저장하지 않는다")
+    void acceptedValuesSurviveOpeningScreen(String stage, boolean typed, boolean stores) {
+        LoginEntry entry = movedOnAfterReturn(stage, typed);
+
+        entry.screenOpened();
+        entry.dropDoubted();
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭에서 본 끝도 저장 상태를 정하는 동안 잠금 없이 읽은 카드는 끝났다고 하지 않고, 정한 뒤에 끝났다고 한다")
+    void stuckTabEndIsShownOnlyWithSaving() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = logins.lockedLoginEntry(BROWSER, key);
+        entry.lock.unlock();
+        entry.approvalSeen = true;
+        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "로그인", 1, List.of(), List.of(), List.of());
+        entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\": false, \"done\": true}", digest).orElseThrow(), digest, NOW);
+        entry.saving.never(SITE);
+        List<Boolean> ended = new ArrayList<>();
+        when(saved.target(OWNER, SITE)).thenAnswer(call -> {
+            LoginCardState seen = LoginCards.lastKnown(entry);
+            ended.add(entry.finished || seen != null && seen.step() == LoginStep.DONE);
+            return Optional.empty();
+        });
+
+        LoginCardState done = cards.watched(entry, new LoginCardState(SITE, "예시", LoginStep.HUMAN, List.of(), null, STUCK));
+
+        assertThat(ended).isNotEmpty().containsOnly(false);
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.valueSaving()).isEqualTo(new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false));
+    }
+
+
+    private HandoffLoginDisplays displays() {
+        LoginSiteDisplays names = mock(LoginSiteDisplays.class);
+        when(names.forSite(anyString(), any())).thenReturn(new LoginSiteDisplay("예시", null));
+        when(names.name(anyString(), any())).thenReturn("예시");
+        return new HandoffLoginDisplays(mock(ConnectorActionRepository.class), names, mock(TransactionTemplate.class), logins, clock, mock(BrowserLeftTabs.class),
+            cardKeys());
     }
 
 
