@@ -766,6 +766,21 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("하위 작업이 띄운 연결 카드를 다시 열면 그 줄이 같은 연결 도구를 다시 부르라는 글을 받는다")
+    void reopensSubtaskConnectCard() {
+        var row = work(1, List.of(List.of())).getFirst();
+        var card = loginCard(row);
+        jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), loginCards.findByPublicId(card).orElseThrow().id());
+        expireLogins();
+
+        reopenRows(card);
+
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+    }
+
+
+    @Test
     @DisplayName("같은 사이트의 새 카드로 기다림이 옮겨진 줄도 그 카드를 다시 열면 이어 가는 글을 받는다")
     void reopensMovedLoginWait() {
         prepareLoginLoop();

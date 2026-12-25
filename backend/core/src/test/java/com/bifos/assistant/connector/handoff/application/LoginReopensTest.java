@@ -81,6 +81,45 @@ class LoginReopensTest {
     }
 
 
+    @Test
+    @DisplayName("한 서비스가 쓰는 다른 도메인의 카드가 막혀도 앞 카드에 막힘을 물려주고, 어느 도메인으로 로그인을 확인해도 막힘이 풀린다")
+    void serviceDomainsShareBlock() {
+        ConnectorAction older = card(1L, "wanted.co.kr");
+        ConnectorAction blocked = card(2L, "wanted.jobs");
+        when(handoffs.findBlockedLoginsAfter(OWNER, 1L)).thenReturn(List.of(blocked));
+        assertThat(reopens.siteBlocked(older)).isTrue();
+
+        ConnectorAction confirmed = card(3L, "wanted.co.kr");
+        when(handoffs.findConfirmedLoginsSince(OWNER, BLOCKED_AT)).thenReturn(List.of(confirmed));
+        assertThat(reopens.siteBlocked(older)).isFalse();
+
+        when(handoffs.findConfirmedLoginsSince(OWNER, BLOCKED_AT)).thenReturn(List.of());
+        when(saved.usedSince(OWNER, "wanted.co.kr", BLOCKED_AT)).thenReturn(true);
+        assertThat(reopens.siteBlocked(older)).isFalse();
+    }
+
+
+    private static ConnectorAction connectCard(ServiceConnectArgs args) {
+        ConnectorAction card = card(1L, "");
+        when(card.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
+        when(card.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
+        when(card.argsJson()).thenReturn(args.json());
+        return card;
+    }
+
+
+    @Test
+    @DisplayName("연결 카드를 다시 열면 같은 플러그인이나 사이트와 같은 then 으로 연결 도구를 다시 부르게 하고, 로그인 카드에는 지금 글을 준다")
+    void connectCardConnectsAgain() {
+        assertThat(LoginReopens.instruction(connectCard(ServiceConnectArgs.plugin("sample-shopping", false)), false))
+            .contains("service_connect 를 connector_id=sample-shopping, then=false").doesNotContain("이 일의 계정 화면 주소");
+        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org", true)), false))
+            .contains("url=example.org 의 로그인 주소, then=true");
+        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org", false)), true)).as("함께 기다리던 줄은 일을 이어 간다").contains("then=true");
+        assertThat(LoginReopens.instruction(card(2L, "example.org"), false)).isEqualTo(LoginReopens.INSTRUCTION);
+    }
+
+
     /** 플러그인이나 구매 준비가 낸 카드다. 사이트가 인자에 없고 줄의 칸에만 있다. */
     private static ConnectorAction plugin(ConnectorAction card, String site) {
         when(card.connectorId()).thenReturn("sample-shopping");

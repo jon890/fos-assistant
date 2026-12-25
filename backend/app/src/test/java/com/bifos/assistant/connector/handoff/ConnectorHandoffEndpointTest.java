@@ -1164,6 +1164,24 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
+    @DisplayName("연결만 부탁한 카드를 다시 열면 비서가 로그인 카드 대신 같은 사이트의 연결 도구를 다시 부르라는 글을 받는다")
+    void reopensConnectCard() throws Exception {
+        expiredAssistantLogin();
+        UUID card = expiredCard().handoffId();
+        jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE conversation_id = ?", ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), conversation.id());
+        transactions.executeWithoutResult(tx -> choiceBodies.sealArgs(loginCards.findByPublicId(card).orElseThrow(), "{\"site\":\"naver.com\",\"then\":false}"));
+        hermes.willReturn(completed("run-reopen-connect", "연결 카드를 다시 띄웠어요."));
+
+        reopens.reopen(user(), conversation.id(), card);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(hermes.received()).singleElement().satisfies(command -> assertThat(command.input())
+            .contains("service_connect 를 url=naver.com 의 로그인 주소, then=false").doesNotContain(LoginReopens.INSTRUCTION));
+    }
+
+
+    @Test
     @DisplayName("대화가 답하는 중에 다시 열면 여는 중으로 기다리고, 그사이 서버가 다시 뜨면 다시 누를 수 있다")
     void reopeningWaitsForBusyConversationAndRecovers() {
         expiredAssistantLogin();
