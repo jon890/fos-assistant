@@ -104,13 +104,14 @@ public class BrowserPurchaseGrant {
     }
 
 
-    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+    /** @param textFrom 비서가 이어 읽을 위치. 버리는 앞 읽기가 아니라 돌려주는 이 읽기의 글을 잇는다. 처음부터 읽으면 null 이다 */
+    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, String textFrom) {
         var bound = bound(caller, screen, true);
         if (bound.isEmpty()) {
             return screen;
         }
         var grant = bound.get();
-        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since(), textFrom);
         if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs().and(next.dialogs()));
         }

@@ -329,7 +329,7 @@ class McpBrowserActGrantTest {
         delegatable();
         awaitingPayment();
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(eq(caller), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(eq(caller), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.stale(eq(caller), any(), any())).thenReturn(true);
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null)).thenReturn(new ScreenRead("T1", READ, null))
@@ -520,8 +520,41 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
         var ordered = inOrder(loginGuard, acts);
-        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"));
+        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"), false);
         ordered.verify(acts).click(eq(browserKey), any(PageActScreen.class), eq("e3"), any(), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드가 보이는 화면은 로그인 화면이어도 승인 뒤의 확인 단추를 비서가 누른다")
+    void clicksConfirmOnCodeScreen() {
+        screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
+            List.of(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"), Map.of("ref", "e5", "kind", "button", "label", "확인")),
+            false, "S1", "", false));
+        BrowserKey browserKey = caller.browserKey();
+        when(purchase.clickRef(eq(caller), any(), eq("e5"))).thenReturn(Optional.of(new ObservedClick("e5", false)));
+        when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
+            .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
+
+        assertThat(tools.click(caller, "T1", "e5").get("isError")).isEqualTo(false);
+        verify(loginGuard).refusal(caller, "T1", List.of("e5"), true);
+    }
+
+
+    @Test
+    @DisplayName("사람이 넣은 인증번호가 보이는 화면과 잠긴 단추는 코드 화면으로 보지 않아 로그인 화면이면 누르지 않는다")
+    void typedCodeAndLockedButtonStayHuman() {
+        Map<String, Object> confirm = Map.of("ref", "e5", "kind", "button", "label", "확인");
+        when(purchase.clickRef(eq(caller), any(), eq("e5"))).thenReturn(Optional.of(new ObservedClick("e5", false)));
+        for (var elements : List.of(List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증번호", "shown_code", "123456"), confirm),
+            List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증코드", "readonly", true, "shown_code", "123456"),
+                Map.of("ref", "e5", "kind", "button", "label", "확인", "effect", "locked")))) {
+            screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false, elements, false, "S1", "", false));
+            when(loginGuard.refusal(caller, "T1", List.of("e5"), false)).thenReturn(Optional.of(Map.of("status", "login_page")));
+
+            assertThat(tools.click(caller, "T1", "e5").toString()).contains("login_page");
+        }
+        verifyNoInteractions(acts);
     }
 
 

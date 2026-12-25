@@ -20,6 +20,19 @@ export const FILENAME_MAX_CHARS = 255;
 /** 파일 이름 없는 본문 조각을 따로 받는 상한이다. 도구 호출 하나에서 받는 횟수와 조각 하나의 바이트 수를 막는다. */
 export const BODY_PART_FETCH_MAX = 5;
 export const BODY_PART_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * `read_attachment` 의 상한이다. 받는 크기는 base64 로 늘어난 응답이 RESPONSE_MAX_BYTES 안에 들게 정했다.
+ * 첨부는 밖에서 온 파일이라 따로 띄운 프로세스에서 풀고, 시간이나 메모리를 넘기면 그 프로세스를 끝낸다.
+ */
+export const ATTACHMENT_MAX_BYTES = 7 * 1024 * 1024;
+export const ATTACHMENT_TEXT_MAX_CHARS = 20_000;
+/** 한 번에 글을 돌려주는 쪽 수와, 글자 없는 쪽까지 넘겨 보는 쪽 수다. */
+export const ATTACHMENT_PAGES_MAX = 20;
+export const ATTACHMENT_PAGES_SCAN_MAX = 200;
+export const ATTACHMENT_EXTRACT_TIMEOUT_MS = 20_000;
+export const ATTACHMENT_EXTRACT_MAX_RSS_BYTES = 512 * 1024 * 1024;
+/** DOCX 와 XLSX 에서 풀 XML 의 크기 합이다. */
+export const OFFICE_XML_MAX_BYTES = 40 * 1024 * 1024;
 export const ATTACHMENT_ID = /^[A-Za-z0-9_-]{1,4096}$/;
 export const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const ADDRESS =

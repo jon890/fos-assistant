@@ -1,0 +1,408 @@
+// 번호를 매긴 요소를 상한 안에서 고른다. 되풀이 묶음, 떠 있는 단추, 찾는 이름의 자리를 나눈다.
+// 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
+export const pageList = ({
+  command,
+  limits,
+  purchaseAssigned,
+  reading,
+  locked,
+  parts,
+  text,
+  traits,
+  cover,
+  payment,
+  press,
+  around,
+}) => {
+  const { dom, visible } = parts;
+  const { MAX_LABEL, cut, clip } = text;
+  const { kindOf, labelOf, reasonOf, roleOf, toggleOf, checkedOf } = traits;
+  const { floating } = cover;
+  const { confirms, paymentScreen } = payment;
+  const { PURCHASE_HINT, reserved, freeOf, clickKindOf, effectOf, expanderOf } =
+    press;
+  const { sides, beside, aroundOf } = around;
+
+  const MAX_ELEMENTS = limits.MAX_ELEMENTS;
+  const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
+  const MAX_PAYMENT_EXTRA = limits.MAX_PAYMENT_EXTRA;
+  // 서버가 받는 번호의 끝이다
+  const MAX_REF = limits.MAX_REF;
+  // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
+  const MAX_OPTIONS = limits.MAX_OPTIONS;
+  const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
+  let optionCount = 0;
+  const elements = [];
+  const nodes = [];
+  let more = false;
+  let seen = 0;
+  let payments = 0;
+  let others = 0;
+
+  // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
+  const MAX_RETAINED = 6;
+  // 요소 수 상한 뒤에서 남길 떠 있는 단추의 수다
+  const MAX_FLOATING = 10;
+  // 이름의 숫자와 자리 글자만 다른 단추가 이보다 많으면 되풀이 묶음으로 본다. 좌석, 날짜, 회차가 해당한다
+  const MAX_ALIKE = 30;
+  // 되풀이 묶음의 자리를 내어 상한 뒤에서 담는, 묶음 밖 단추와 링크의 수다
+  const MAX_SPARE = 30;
+  // 묶음이 목록 끝에 조금만 걸쳤을 때도 묶음 밖 단추에 남기는 자리다
+  const MIN_SPARE = 10;
+  const MAX_SPARE_SEEN = 300;
+  const floats = [];
+  const ordinary = !purchaseAssigned && !paymentScreen;
+  // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
+  const find = clip(command?.find ?? globalThis.fosFind);
+  if (reading) globalThis.fosFind = find;
+  const MAX_FOUND = 30;
+  const foundRows = [[], []];
+  // 이름이 꼭 같으면 0, 이름에 들어 있으면 1 이다
+  const matchOf = (label) => {
+    if (!find) return -1;
+    const [name, wanted] = [label.toLowerCase(), find.toLowerCase()];
+    return name === wanted ? 0 : name.includes(wanted) ? 1 : -1;
+  };
+  const remembered = new Set(
+    ordinary && reading ? globalThis.fosClickNames : [],
+  );
+  // 서비스가 이름이 같은 요소를 여럿 보고 보낸 조작은 그 이름을 상한 뒤에서도 찾아야 수가 맞는다
+  if (ordinary && (command?.clickKey || command?.seen?.same > 1))
+    remembered.add(command.label);
+  // 첫 읽기 전에 목록이 길어질 수 있다. 이름표가 있는 읽기 전용 칸과 나란히 보이는 단추도 대조한다.
+  const fields = new Map();
+  if (ordinary && reading) {
+    for (const field of document.querySelectorAll("input[readonly]")) {
+      if (field.form || kindOf(field) !== "input" || !visible(field)) continue;
+      const name = labelOf(field, "input");
+      if (!name || reasonOf(field, "input", name)) continue;
+      for (const side of sides) {
+        const button = beside(field, side);
+        if (
+          !button ||
+          !dom.matches(button, "button,[role=button]") ||
+          dom.get(button, "form")
+        )
+          continue;
+        const label = labelOf(button, "button");
+        if (!label || label.length >= MAX_LABEL - 1) continue;
+        fields.set(field, label);
+        remembered.add(label);
+        break;
+      }
+    }
+  }
+  const incomplete = new Set();
+  const ordinaryRows = [];
+  const groups = new Map();
+  const alike = new Map();
+  const spares = [];
+  // 상한 뒤에서 되풀이 묶음을 지났는가와, 그 뒤로 모은 수다
+  let passed = false;
+  let gathered = 0;
+  // "12" 와 "7", "H11" 과 "A3" 을 같은 꼴로 센다. 이름의 뜻은 보지 않는다
+  const shapeOf = (kind, label) =>
+    kind +
+    " " +
+    label.replace(
+      /(?<![A-Za-z\d])[A-Za-z]?\d+|(?<![A-Za-z])[A-Za-z](?![A-Za-z])/g,
+      "0",
+    );
+  const repeated = (row) =>
+    (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
+  for (const el of parts.listed()) {
+    if (
+      seen >= MAX_REF ||
+      (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA)
+    ) {
+      more = true;
+      if (seen >= MAX_REF)
+        for (const name of groups.keys()) incomplete.add(name);
+      break;
+    }
+    seen++;
+    const kind = kindOf(el);
+    const past = seen > MAX_ELEMENTS;
+    // 상한 뒤에는 단추와 링크, 짝을 찾은 입력칸만 본다.
+    if (past) more = true;
+    if (
+      past &&
+      kind !== "button" &&
+      kind !== "link" &&
+      !fields.has(el) &&
+      !find
+    )
+      continue;
+    const label = labelOf(el, kind);
+    if (kind === "button" || kind === "link") {
+      const shape = shapeOf(kind, label);
+      alike.set(shape, (alike.get(shape) ?? 0) + 1);
+    }
+    // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
+    const reason =
+      reasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
+    const candidate = kind === "button" && remembered.has(label);
+    const match = past ? matchOf(label) : -1;
+    const sought = match >= 0 && foundRows[match].length < MAX_FOUND;
+    // 다 담지 못한 같은 이름을 유일한 후보로 보지 않게 한다
+    if (match >= 0 && !sought) incomplete.add(label);
+    if (
+      past &&
+      !sought &&
+      kind !== "button" &&
+      kind !== "link" &&
+      !fields.has(el)
+    )
+      continue;
+    const purchase =
+      !reason &&
+      !paymentScreen &&
+      (kind === "button" || kind === "link") &&
+      PURCHASE_HINT.test(label);
+    const groupName = candidate ? label : fields.get(el);
+    const afloat =
+      past &&
+      !sought &&
+      !reason &&
+      !purchase &&
+      (kind === "button" || kind === "link") &&
+      floats.length < MAX_FLOATING &&
+      !repeated({ kind, label }) &&
+      floating(el);
+    const retain =
+      past && !sought && groupName && !reason && !purchase && !afloat;
+    // 되풀이 묶음인지는 끝까지 세어야 안다. 묶음 하나가 자리를 다 쓰지 않게 넉넉히 모은 뒤 고른다
+    const spare =
+      past &&
+      !sought &&
+      !retain &&
+      !afloat &&
+      !reason &&
+      !purchase &&
+      !repeated({ kind, label }) &&
+      gathered < MAX_SPARE + MAX_ALIKE &&
+      spares.length < MAX_SPARE_SEEN;
+    if (past && repeated({ kind, label })) {
+      passed = true;
+      gathered = 0;
+    }
+    if (retain) {
+      if (!groups.has(groupName)) groups.set(groupName, []);
+      if (groups.get(groupName).length >= MAX_RETAINED)
+        incomplete.add(groupName);
+      if (incomplete.has(groupName)) continue;
+    }
+    if (past && !sought && !retain && !afloat && !spare) {
+      // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
+      if (!reason && !purchase) continue;
+      const paymentCandidate = purchase || reason === "payment";
+      if (
+        paymentCandidate
+          ? payments >= MAX_PAYMENT_EXTRA &&
+            others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
+          : others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
+      ) {
+        if (candidate) incomplete.add(label);
+        continue;
+      }
+      if (paymentCandidate && payments < MAX_PAYMENT_EXTRA) payments++;
+      else others++;
+    }
+    const row = { ref: "e" + seen, kind, label };
+    if (kind === "input")
+      row.input_type = cut(
+        (el.getAttribute("type") || "text").toLowerCase(),
+        20,
+      );
+    if (dom.get(el, "disabled")) row.disabled = true;
+    if (dom.get(el, "readOnly")) row.readonly = true;
+    // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.
+    const scriptLink = kind === "link" && el.protocol === "javascript:";
+    if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
+    if (reason) {
+      row.human_only = true;
+      row.reason = reason;
+    }
+    if (
+      (purchaseAssigned ? !locked : !paymentScreen) &&
+      !row.disabled &&
+      !row.readonly &&
+      dom.attr(el, "aria-disabled") !== "true" &&
+      !reason &&
+      (purchaseAssigned ||
+        (!reserved.test(label) && !reserved.test(clip(dom.text(el))))) &&
+      !(kind === "editor" && parts.secretName(label))
+    )
+      row.delegatable = true;
+    if (toggleOf(el, kind)) {
+      row.toggle = true;
+      // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
+      if ((kind === "input" && el.type === "radio") || roleOf(el) === "radio")
+        row.radio = true;
+      const checked = checkedOf(el);
+      if (checked !== null) row.checked = checked;
+    }
+    if (kind === "select") {
+      const chosen =
+        el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+      if (chosen) row.selected = clip(chosen.label || chosen.text);
+      const names = [];
+      for (const option of el.options) {
+        // 꺼진 선택지와 꺼진 묶음(optgroup) 안의 선택지는 사람이 고를 수 없어 돌려주지 않는다
+        if (option.matches(":disabled")) continue;
+        if (names.length >= MAX_OPTIONS || optionCount >= MAX_ALL_OPTIONS) {
+          row.options_truncated = true;
+          break;
+        }
+        names.push(clip(option.label || option.text));
+        optionCount++;
+      }
+      row.options = names;
+    }
+    if (freeOf(el, kind, row)) row.free_click = true;
+    const clickKind = clickKindOf(el, kind, row);
+    if (clickKind && !scriptLink) row.click_kind = clickKind;
+    row.effect = effectOf(el, row);
+    const expanded = expanderOf(el, kind, row);
+    if (expanded !== null) row.expanded = expanded;
+    if (
+      kind === "button" &&
+      label &&
+      label.length < MAX_LABEL - 1 &&
+      !reason &&
+      !row.disabled &&
+      dom.attr(el, "aria-disabled") !== "true" &&
+      !row.toggle &&
+      !dom.get(el, "form") &&
+      !purchaseAssigned &&
+      !paymentScreen
+    ) {
+      const around = aroundOf(el);
+      if (around) {
+        row.click_key = JSON.stringify([
+          clip(roleOf(el)) || kind,
+          dom.tag(el).toLowerCase(),
+          dom.get(el, "type") ?? "",
+          around.nearby,
+          around.ancestors,
+          row.effect,
+        ]);
+      }
+    }
+    if (sought) {
+      foundRows[match].push({ row, el });
+      continue;
+    }
+    if (afloat) {
+      floats.push({ row, el });
+      continue;
+    }
+    if (spare) {
+      spares.push({ row, el, passed });
+      gathered++;
+      continue;
+    }
+    if (retain) {
+      if (candidate && !row.click_key) incomplete.add(groupName);
+      groups.get(groupName).push({ row, el });
+      continue;
+    }
+    if (!past && !fields.has(el) && !reason && !purchase)
+      ordinaryRows.push(elements.length);
+    elements.push(row);
+    nodes.push(el);
+  }
+  // 이름이 같은 후보는 한꺼번에 담는다. 일부만 남으면 다른 단추를 유일한 후보로 오인한다.
+  const replaceable = ordinaryRows.filter((index) => {
+    const { kind, label } = elements[index];
+    // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다. 팝업 안의 좌석처럼 되풀이되는 묶음은 자리를 낸다
+    if (floats.length && !repeated(elements[index]) && floating(nodes[index]))
+      return false;
+    if (matchOf(label) >= 0) return false;
+    return (
+      kind !== "button" ||
+      !remembered.has(label) ||
+      incomplete.has(label) ||
+      repeated(elements[index])
+    );
+  });
+  // 되풀이 묶음이 있으면 그 뒤쪽부터 자리를 낸다
+  const crowd = replaceable.filter((index) => repeated(elements[index]));
+  const removable = [
+    ...replaceable.filter((index) => !repeated(elements[index])),
+    ...crowd,
+  ];
+  // 찾은 요소를 먼저 담는다. 사람 몫과 결제, 비밀 칸의 표시는 다른 요소와 같다
+  const sought = foundRows
+    .flat()
+    .slice(0, Math.min(MAX_FOUND, replaceable.length));
+  for (const { row } of foundRows.flat().slice(sought.length))
+    incomplete.add(row.label);
+  const free = replaceable.length - sought.length;
+  const retained = [];
+  const paired = new Set(fields.values());
+  // 먼저 보였던 메뉴가 한도를 다 쓰기 전에 입력칸과 그 단추부터 담는다.
+  for (const name of new Set([...paired, ...groups.keys()])) {
+    const group = groups.get(name);
+    if (!group) continue;
+    // 되풀이 묶음의 단추가 앞에서 본 이름이라는 까닭으로 묶음 밖 단추의 자리를 쓰지 않게 한다
+    if (!paired.has(name) && group.some(({ row }) => repeated(row)))
+      incomplete.add(name);
+    if (retained.length + group.length > Math.min(MAX_RETAINED, free))
+      incomplete.add(name);
+    if (!incomplete.has(name)) retained.push(...group);
+  }
+  retained.push(...floats.slice(0, Math.max(0, free - retained.length)));
+  // 묶음도 절반은 남긴다. 되풀이 묶음이 없으면 상한 뒤의 일반 단추에 자리를 내지 않는다
+  if (crowd.length || passed) {
+    const room = Math.max(
+      Math.floor(crowd.length / 2) - retained.length - sought.length,
+      Math.min(MIN_SPARE, free - retained.length),
+      0,
+    );
+    // 묶음 바로 뒤의 단추가 그 묶음에서 고른 것을 이어 가는 단추인 일이 많아 먼저 담는다
+    const outside = spares.filter(({ row }) => !repeated(row));
+    retained.push(
+      ...[
+        ...outside.filter((each) => each.passed),
+        ...outside.filter((each) => !each.passed),
+      ].slice(0, Math.min(MAX_SPARE, room)),
+    );
+  }
+  retained.push(...sought);
+  // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
+  retained.sort(
+    (a, b) => Number(a.row.ref.slice(1)) - Number(b.row.ref.slice(1)),
+  );
+  if (retained.length) {
+    const removed = new Set(removable.slice(-retained.length));
+    for (const index of removed) {
+      const row = elements[index];
+      // 같은 이름의 단추 일부를 뺐으면 남은 것을 유일한 후보로 보지 않게 한다
+      if (row.kind === "button" && remembered.has(row.label))
+        incomplete.add(row.label);
+    }
+    const listed = elements.map((row, index) => ({ row, el: nodes[index] }));
+    const next = [
+      ...listed
+        .slice(0, MAX_ELEMENTS)
+        .filter((_, index) => !removed.has(index)),
+      ...retained,
+      ...listed.slice(MAX_ELEMENTS),
+    ];
+    elements.splice(0, elements.length, ...next.map(({ row }) => row));
+    nodes.splice(0, nodes.length, ...next.map(({ el }) => el));
+  }
+  if (reading) {
+    // 대조할 수 없어 키를 빼더라도 다음 읽기에서 같은 이름의 범위 밖 후보를 계속 센다.
+    globalThis.fosClickNames = elements
+      .filter((row) => row.click_key)
+      .map((row) => row.label);
+  }
+  for (const row of elements) {
+    if (row.kind === "button" && incomplete.has(row.label))
+      delete row.click_key;
+  }
+
+  return { elements, nodes, incomplete, more, find };
+};

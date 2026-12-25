@@ -303,7 +303,7 @@ export const loginScreen = (command, parts) => {
       document.documentElement.setAttribute("data-fos-login", "");
       return { top: window === window.top, ok: true };
     }
-    // 결제 창에 본인 정보를 넣기 전에 남긴다. 화면 읽기가 이 표시로 칸의 값을 가리고 사진을 거절한다(page-read.ts 의 identityFilled).
+    // 결제 창에 본인 정보를 넣기 전에 남긴다. 화면 읽기가 이 표시로 칸의 값을 가리고 사진을 거절한다(page-element.ts 의 identityFilled).
     // 사이트가 문서를 통째로 다시 쓰면 속성이 사라지므로, 창에 붙어 문서가 바뀌기 전까지 남는 performance 표시도 함께 둔다
     if (order.op === "markIdentity") {
       document.documentElement.setAttribute("data-fos-identity", "");

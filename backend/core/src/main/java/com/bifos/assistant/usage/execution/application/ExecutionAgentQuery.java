@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.usage.execution.domain.ExecutionAgentRef;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 실행 번호들이 어느 에이전트로 돌았는지와 어느 루트 실행 아래인지 한 번에 읽는다.
+ * 다른 기능이 실행 줄에서 알고 싶은 것(돈 에이전트, 루트 실행, 자식이 있는지, 처음 시작한 시각)을 읽는다.
  *
  * <p>기억 목록이 「누가 남겼는지」 를, 기본 대화의 할 일이 「어느 답에서 나왔는지」 를 보이려고 부른다. 다른 패키지가 이 패키지의
  * 저장소를 바로 import 하지 않게 읽기 메서드만 둔다.
@@ -79,5 +80,25 @@ public class ExecutionAgentQuery {
         return executions.findById(executionId)
             .filter(execution -> conversationId.equals(execution.conversationId()) && userId.equals(execution.userId()))
             .map(execution -> execution.treeRootId());
+    }
+
+
+    /**
+     * 그 사용자의 가장 이른 실행 시작 시각이다. 실행이 없으면 비어 있다. 완료한 일이 더 거슬러 볼 기록이 있는지 본다
+     * (docs/features/agent/work-tree/design.md 의 「완료 열 넓히기(PR1)」).
+     */
+    public Optional<Instant> firstStartedAt(Long userId) {
+        return Optional.ofNullable(executions.findFirstStartedAt(userId));
+    }
+
+
+    /**
+     * 이 번호들 중 자식을 가진 것만 낸다.
+     *
+     * <p>대화 이력이 어느 답에 실행 트리로 가는 길을 붙일지 정하는 데 쓴다. 실행마다 세지 않고 한 번에
+     * 읽는다.
+     */
+    public List<Long> idsHavingChildren(Collection<Long> executionIds) {
+        return executions.findParentIdsHavingChildren(executionIds);
     }
 }

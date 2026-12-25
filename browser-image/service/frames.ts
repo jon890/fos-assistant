@@ -210,13 +210,14 @@ async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
 
 /**
  * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체 신호가 있거나 읽지 못한 화면이 있으면 더하지
- * 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다.
+ * 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다. maxText 는 합친 글의 상한이다.
  */
 export async function mergeFrames(
   session: CDPSession,
   top: Tree,
   value: PageValue,
   rules: SiteRules,
+  maxText: number = limits.MAX_TEXT,
 ): Promise<InnerFrame[]> {
   const inner: InnerFrame[] = [];
   const { mergeable } = value;
@@ -229,7 +230,7 @@ export async function mergeFrames(
       const page = (await evaluateIn(
         session,
         id,
-        pageExpression({ op: "read", inner: true }),
+        pageExpression({ op: "read", inner: true, maxText }),
       )) as PageValue;
       if (!page.mergeable) return [];
       let points = page.elements.map((row) => row.at ?? null);
@@ -280,7 +281,7 @@ export async function mergeFrames(
     if (rows.length < page.elements.length || page.elements_truncated)
       value.elements_truncated = true;
     const text = page.text && `\n\n[끼워진 화면]\n${page.text}`;
-    if (value.text.length + text.length <= limits.MAX_TEXT) value.text += text;
+    if (value.text.length + text.length <= maxText) value.text += text;
     else value.text_truncated = true;
     if (page.text_truncated) value.text_truncated = true;
   }

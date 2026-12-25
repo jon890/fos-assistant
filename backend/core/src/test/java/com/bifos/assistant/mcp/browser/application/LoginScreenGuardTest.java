@@ -110,6 +110,17 @@ class LoginScreenGuardTest {
 
 
     @Test
+    @DisplayName("앱에 넣을 코드가 보이는 화면의 누르기는 로그인 화면이어도 판단 없이 받아 승인 뒤의 확인을 비서가 누르고, 로그인 카드가 기다리는 탭은 그대로 거절한다")
+    void codeScreenClickAllowed() {
+        assertThat(guard.refusal(caller, "T1", List.of("e5"), true)).isEmpty();
+        verifyNoInteractions(pages);
+
+        when(requests.waiting(7L, "T1")).thenReturn(true);
+        assertThat(text(guard.refusal(caller, "T1", List.of("e5"), true).orElseThrow())).contains("login_screen");
+    }
+
+
+    @Test
     @DisplayName("간편인증 카드 도구를 꺼 두면 로그인 화면 거절이 없는 도구를 가리키지 않고 로그인 알림 도구로만 안내한다")
     void loginRefusalWithoutSimpleAuth() {
         LoginScreenGuard off = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, false), RESOURCES);

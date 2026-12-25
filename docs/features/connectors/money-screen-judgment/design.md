@@ -18,7 +18,7 @@
 
 | ID | 해결 방법 | PR |
 | --- | --- | --- |
-| REQ3, REQ7 | `page-read.ts` 의 키패드와 인증 화면 잠금, 그 신호로 거절하는 서버 갈래를 지운다. 비밀 칸 보호는 남긴다 | 3 |
+| REQ3, REQ7 | `page-keypad.ts` 의 키패드와 `page-secret.ts` 의 인증 화면 잠금, 그 신호로 거절하는 서버 갈래를 지운다. 비밀 칸 보호는 남긴다 | 3 |
 | REQ5 | `browser_page_act` 가 [`money` 인자](#비서가-적는-값)를 받는다. 빠지면 화면을 읽기 전에 거절한다 | 2-1, 2-2 |
 | REQ6 | 돈과 관계있는 화면의 누르기에 [다시 보기](#다시-보기)를 쓴다 | 2-2 |
 | REQ8 | `LastChoice.compare` 가 청구액, 합계, 포인트를 늘 비교한다. `humanConfirms` 를 지운다 | 1 |
@@ -193,7 +193,7 @@
 지금은 주문서에 결제 단추가 보이면 화면 전체가 잠겨 결제수단도 고르지 못한다. 규칙의 원본은 [구매 흐름](../purchase-flow/spec.md#결정)의 DECISION74 다.
 
 - Control Plane 이 `paymentPreview` 를 읽기와 조작에 함께 보낸다. 사람이 연 대화에서 구매를 맡았고, 아직 승인 전이며, 조건을 읽으려고 연 탭일 때만이다.
-- `page-read.ts` 는 이 표시가 있으면 화면을 잠그지 않고 결제 단추와 비밀 칸에만 `human_only` 를 남긴다. 송금을 알아보는 `confirmsTransfer` 의 잠금은 이 표시와 상관없이 그대로다.
+- `page-read.ts` 는 이 표시가 있으면 화면을 잠그지 않고 결제 단추와 비밀 칸에만 `human_only` 를 남긴다. 송금을 알아보는 `confirmsTransfer`(`page-heading.ts`)의 잠금은 이 표시와 상관없이 그대로다.
 - `acts.ts` 의 `payment_screen` 거절도 대상 요소를 함께 본다. 결제 단추면 지금처럼 거절한다.
 - 누르기는 2-2 의 다시 보기를 거친다. 결제수단을 고르는 순간 주문되는 화면은 `may_charge` 로 막힌다.
 - 브라우저 이미지가 이 표시를 모르면 지금처럼 잠긴 채다. 배포 순서가 어긋나도 결제되지 않는다.
@@ -297,9 +297,9 @@ flowchart LR
 | 2-3 infra, backend | `browser-image/service/page-read.ts`, `acts.ts`, `screen-service.ts`. `BrowserServiceScreens`, `McpBrowserTabTools`, `BrowserPurchaseGrant`, 구매 안내 글 |
 | 1 backend | `contracts/` 의 구매 카드 계약을 먼저 고친다. `LastChoice`, `LastChoiceOffers`, `ChoiceCards`, `PurchaseSubmissions`, `McpToolCatalog`, `McpBrowserTabCalls` |
 | 1 web | `web/src/lib/last-choice.ts`, `web/src/components/chat/purchase-choice-card.tsx` |
-| 3 infra, backend | `page-read.ts`(`keypad`, 달력과 그림 목록 예외, `authentication_required`), `acts.ts`. `PageRead`, `PageReadScript`, `BrowserPageActs`, `McpBrowserTabTools`, `McpBrowserClicks`, `BrowserPurchaseGrant` |
+| 3 infra, backend | `page-keypad.ts`(`keypad`, 달력과 그림 목록 예외), `page-secret.ts`(인증 화면 판정), `page-read.ts`(`authentication_required`), `acts.ts`. `PageRead`, `PageReadScript`, `BrowserPageActs`, `McpBrowserTabTools`, `McpBrowserClicks`, `BrowserPurchaseGrant` |
 | 4 backend | 도구 안내와 구매 안내 글, 품질 묶음 `purchase-flow.json`. 공용 작업 지식은 관리자 기능으로 고친다 |
-| 5 infra, backend | `page-read.ts`(`submitLike`, `paymentRule` 의 결제 갈래, `paymentPreview` 의 예외), `acts.ts`. `PageRead.paymentScreen` 을 읽는 서버 갈래 가운데 결제에만 쓰던 것 |
+| 5 infra, backend | `page-payment.ts`(`submitLike`, `paymentRule` 의 결제 갈래, `paymentPreview` 의 예외), `acts.ts`. `PageRead.paymentScreen` 을 읽는 서버 갈래 가운데 결제에만 쓰던 것 |
 
 #### 2-1 에서 바뀌는 파일
 

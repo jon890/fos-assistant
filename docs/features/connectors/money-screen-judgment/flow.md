@@ -55,7 +55,7 @@ flowchart TD
 | 단계 | 맡는 층 | 지금 코드 |
 | --- | --- | --- |
 | 사람이 할 화면 고르기 | 비서 | 도구 글 `browser-image/service/agent-tools.ts` 의 `PERSON_ACTION`. 숫자 단추 수나 인증 안내로 화면을 잠그는 서버 규칙은 없다. 비밀번호, 인증번호, 카드 번호 칸에 글자를 넣는 것은 `acts.ts` 가 거절한다 |
-| 결제와 송금 화면 찾기 | 브라우저 서비스 | 같은 파일의 `submitLike`, `confirmsTransfer`, `paymentRule`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
+| 결제와 송금 화면 찾기 | 브라우저 서비스 | `browser-image/service/page-payment.ts` 의 `submitLike`, `paymentRule`, `browser-image/service/page-heading.ts` 의 `confirmsTransfer`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
 | 조작 거절과 넘기기 | Control Plane | `McpBrowserTabTools.actPage`, `McpBrowserClicks.click` |
 | 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 비서가 `humanConfirms=false` 를 보냈을 때만 사람에게 묻는다 |
 
