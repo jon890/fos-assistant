@@ -44,8 +44,12 @@ test("넣은 값은 지문으로만 남고, 이어 친 글자의 끝도 30초를
   assert.ok(codes.has("hunter2pw9"));
 });
 
-test("붙여넣은 긴 글은 번호로 기억하지 않아 화면을 멈추지 않는다", () => {
+test("붙여넣은 긴 문자 메시지에서는 번호 덩어리만 기억한다", () => {
   const codes = new TypedCodes();
-  codes.type("a1b2".repeat(10_000));
-  assert.ok(!codes.has("a1b2a1b2"));
+  codes.type(
+    "[Web발신] 본인확인 인증번호 [315901]를 화면에 입력해 주세요. 다시 받은 번호는 482 913 이고 코드는 a7k2qx 입니다. 타인에게 알려주지 마세요.",
+  );
+  for (const code of ["315901", "482913", "A7K2QX"]) assert.ok(codes.has(code));
+  for (const part of ["15901", "3159", "482913A7"])
+    assert.ok(!codes.has(part), part);
 });

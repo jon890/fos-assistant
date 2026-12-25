@@ -279,6 +279,16 @@ test(
         await type("a7k2qx");
         assert.deepEqual(await seen("A7K2QX"), HIDDEN);
 
+        // 문자 메시지를 통째로 붙여넣으면 사이트가 숫자만 남기고 잠근다
+        await open(
+          `<label>인증번호 <input oninput="this.value = this.value.replace(/\\D/g, ''); this.readOnly = true"></label>`,
+        );
+        await type(
+          "[Web발신] [본인인증] 본인확인 인증번호 [315901]를 화면에 입력해 주세요. 타인에게 알려주지 마세요.",
+        );
+        assert.equal(await page.locator("input").inputValue(), "315901");
+        assert.deepEqual(await seen("315901"), HIDDEN);
+
         // 가운데를 고친 번호는 친 차례와 달라, 지켜보는 화면이 알린 칸의 값으로 안다
         await open(typing);
         await inputs.watch();

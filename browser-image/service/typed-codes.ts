@@ -11,7 +11,7 @@ const PAUSE_MS = 30_000;
 /** 화면이 띄우는 코드의 길이다(screen-parts.ts 의 shownCode). */
 const SHORTEST = 4;
 const LONGEST = 10;
-/** 한 번에 온 글이 이보다 길면 번호를 이어 친 것이 아니라 붙여넣은 글이다. */
+/** 한 번에 온 글이 이보다 길면 번호를 이어 친 것이 아니라 문자 메시지처럼 붙여넣은 글이다. 글 속의 번호 덩어리만 기억한다. */
 const TYPED_AT_ONCE = 40;
 
 const plain = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
@@ -34,8 +34,15 @@ export class TypedCodes {
   type(text: string) {
     clearTimeout(this.pause);
     const codes: string[] = [];
-    if (text.length > TYPED_AT_ONCE) this.last = "";
-    else
+    if (text.length > TYPED_AT_ONCE) {
+      this.last = "";
+      // "482 913" 처럼 띄어 쓴 번호는 붙인 값으로도 기억한다
+      for (const words of [/[0-9A-Za-z]+/g, /\d+(?:[\s-]\d+)+/g])
+        for (const [word] of text.matchAll(words)) {
+          const code = plain(word);
+          if (/\d/.test(code)) codes.push(code);
+        }
+    } else
       for (const char of plain(text)) {
         this.last = /[0-9A-Z]/.test(char)
           ? (this.last + char).slice(-LONGEST)
