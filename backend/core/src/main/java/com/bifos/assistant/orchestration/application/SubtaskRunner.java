@@ -1,9 +1,9 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.orchestration.domain.Handoff;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.DelegationFailureText;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -44,6 +45,7 @@ import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
@@ -126,7 +128,7 @@ public class SubtaskRunner {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask, agent));
+            RunInput input = grandchild.map(row -> RunInput.of(grandchildInput(subtask, row))).orElseGet(() -> inputOf(subtask, agent));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
             if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
@@ -140,7 +142,10 @@ public class SubtaskRunner {
                     }
                     return;
                 }
-                input = original.prefix() + input;
+                // 원문을 붙여 다시 맡긴 단계는 저장한 지시에 이미 안내가 있다. 두 번 붙이면 서로 다른 파일을 둘 다 원본으로 쓰라고 하게 된다. 위의 권한 확인은 그때도 한다
+                if (!SentTextHandover.hasNotice(texts.task(subtask))) {
+                    input = input.prefixed(original.prefix());
+                }
             }
             Handoff handoff = new Handoff();
             RunSession session = grandchild
@@ -252,6 +257,7 @@ public class SubtaskRunner {
         + "사용자가 정할 일이면 먼저 ask_user 로 묻는다. false 면 summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문을 적고, 답해도 할 수 없을 때만 다른 방법으로 해도 같다고 적는다. 까닭은 그 뒤에 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "
         + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 막혔으면 아직 막힌 것이 아니다. 브라우저 도구를 쓸 수 있으면 그것으로 연다. "
+        + "도구가 연결이 필요하다며 멈췄지만 그 연결 없이도 맡은 일을 할 수 있으면 connection_not_needed 를 true 로 함께 남긴다. 그 연결이 꼭 필요하면 비운다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
@@ -273,7 +279,7 @@ public class SubtaskRunner {
      * 이어 간 결과만 보낸다(설계 DECISION4, docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」, 「손자의 질문」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
-    private String inputOf(DelegatedSubtask subtask, Agent agent) {
+    private RunInput inputOf(DelegatedSubtask subtask, Agent agent) {
         Instant since = store.resumeSince(subtask);
         // 다시 하는 시도는 앞 시도가 못 한 까닭을 받는다. 다시 한 적이 없는 줄은 읽지 않는다
         String retry = subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
@@ -284,7 +290,8 @@ public class SubtaskRunner {
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : asks.resumeInput(subtask, null);
-            return String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList());
+            // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
+            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
@@ -302,7 +309,7 @@ public class SubtaskRunner {
         }
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
-        return browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume);
+        return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
     }
 
 
@@ -330,6 +337,8 @@ public class SubtaskRunner {
                 + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
                 + "실제 이전 구매 품목과 구성은 비교 후보로 확인한다. 이전 별도 작업의 취소나 일반 화면 조작 실패만으로 이번 상품 상세 확인을 생략하지 않는다. "
                 + "구매 후보를 보고하기 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. "
+                + (subtask.purchaseScope() == PurchaseScope.LOOKUP ? "주문서를 열지 않고 비교 결과만 알린다. "
+                    : "purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다. ")
                 + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
                 + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n"
                 + (subtask.purchaseScope() == PurchaseScope.BUY ? BOOKING_ORDER : ""))
@@ -378,7 +387,7 @@ public class SubtaskRunner {
                     .append('\n')
                     .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
                         : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
-                views.endedPayment(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
+                views.paymentFacts(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
             });
         return input.toString();
     }

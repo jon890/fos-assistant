@@ -33,6 +33,13 @@ public interface ResumeRecords {
 
 
     /**
+     * 그 단추로 이어 가는 글의 답이 바깥 서비스를 보기만 하는가. 새 일을 고른 단추(할 일의 「지금 하기」, 지켜보기의 이어서 하기)면 거짓이다. 하던 일을 이어 가는 단추면 멈춘 일을 처음 연
+     * 실행을 따르고, 그 실행을 확인하지 못하면 참이다. 던지지 않는다.
+     */
+    boolean viewOnly(CurrentUser user, Long conversationId, ResumeRef ref);
+
+
+    /**
      * 그 글이 든 turn 의 루트 실행이 생겼다. Hermes 로 보내기 전에 부른다. 브리핑의 웹 서비스 로그인 줄에서 온 글이면 그 실행의 브라우저 범위를 그 서비스 하나로
      * 두려고 실행 번호를 항목에 적는다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 던지지 않는다.
      */

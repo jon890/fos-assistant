@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.workloop.application;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
@@ -24,6 +26,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -64,6 +67,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
     private final BrowserLogins logins;
+    private final CardLoginFinish loginFinish;
     private final ConnectorActionBodies bodies;
     private final SiteChanges changes;
     private final ConnectorHandoffs handoffs;
@@ -80,7 +84,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
 
     @Override
-    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect) {
+    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect,
+        boolean siteBlocked) {
         if (origin.conversationId() == null) {
             return Optional.empty();
         }
@@ -96,7 +101,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                 var conflicts = conflicts(user, site);
                 var targets = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
                 if (!targets.isEmpty()) {
-                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect));
+                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect, siteBlocked));
                 }
                 for (var card : conflicts) {
                     close(card, HandoffOutcome.STOPPED, null, !Objects.equals(tabId, card.handoff().tab()));
@@ -125,10 +130,15 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                         .filter(a -> a.handoff().need() == HandoffNeed.LOGIN && a.status() == null)
                         .filter(a -> loginSite(a).filter(site::equals).isPresent())
                         .forEach(a -> {
-                            if (defer) {
-                                handoffRows.confirmLogin(a.publicId(), user.id());
-                            } else {
+                            // 카드의 로그인 탭이 다른 사이트로 열렸을 수 있다. 성공은 카드의 사이트에 로그인했을 때만 적는다
+                            boolean onCardSite = LoginReopens.loggedInTo(a, site);
+                            if (!defer) {
                                 close(a, HandoffOutcome.DONE, null, false);
+                                if (onCardSite) {
+                                    handoffRows.confirmClosedLogin(a.id(), user.id());
+                                }
+                            } else if (onCardSite) {
+                                handoffRows.confirmLogin(a.publicId(), user.id());
                             }
                         });
                 }
@@ -236,7 +246,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         var conflicts = conflicts(user, plan.site());
         var current = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
         if (!plan.targets().containsAll(current)) {
-            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect());
+            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect(), plan.siteBlocked());
             return false;
         }
         if (current.isEmpty()) {
@@ -278,8 +288,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             throw BrowserLogins.busy();
         }
         LoginCardResult result = plan.connect() == null
-            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide())
-            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide());
+            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide(), plan.siteBlocked())
+            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide(), plan.siteBlocked());
         if (result.is(BrowserLoginRequests.CLOSED) || result.is(BrowserLoginRequests.NO_CONVERSATION)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
         }
@@ -305,7 +315,20 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (protectedScreen(user.id()) || loginWaits.move(user.id(), targets, replacement.publicId(), replacement.originExecutionId()) != targets.size()) {
             return false;
         }
-        return handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED,
-            replacement.publicId()) == 1 && handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+        // 진행 기록은 카드를 마무리하며 지워지므로 먼저 읽는다
+        boolean remembered = loginFinish.siteBlocked(keys.of(earlier), earlier.publicId());
+        if (handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED, replacement.publicId()) != 1) {
+            return false;
+        }
+        keepBlocked(user, earlier, replacement, remembered);
+        return handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+    }
+
+
+    /** 사이트가 막은 로그인을 새 카드가 대신해도 막힘을 잃지 않는다. 앞 카드를 닫은 뒤에 읽어, 닫기 직전에 적힌 막힘도 본다. */
+    private void keepBlocked(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement, boolean remembered) {
+        if (remembered || LoginCardDispatch.BLOCKED.equals(handoffRows.loginDispatch(earlier.id()))) {
+            handoffRows.blockLogin(replacement.publicId(), user.id());
+        }
     }
 }

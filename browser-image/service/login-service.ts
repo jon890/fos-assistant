@@ -10,6 +10,8 @@ import {
   validateLogin,
 } from "./login-request.ts";
 import { check, invoke, LoginPage } from "./login-page.ts";
+import type { Opening } from "./openings.ts";
+import { STEP_TIMEOUT_MS } from "./acts.ts";
 import {
   authValueField,
   clearDocument,
@@ -46,15 +48,44 @@ async function readWork(page: LoginPage, url: string) {
 // 한 문서를 읽다 이만큼 거듭 실패하면 옮겨 가는 중이 아니라 읽지 못하는 화면이거나 닫힌 탭으로 본다.
 const MAX_SAME_DOCUMENT_FAILURES = 5;
 
-async function navigate(page: LoginPage, url: string, resume = false) {
+/**
+ * 요청이 끝나면 남은 일을 기다리지 않고 끝낸다. 제출의 응답을 기다리는 탭에서는 세션을 떼는 명령도 답이 없어(2026-12-25 실측),
+ * 기다리면 응답이 올 때까지 다른 화면 동작이 줄에서 나오지 못한다. 요청이 끝난 뒤 화면에 아무것도 보내지 않는 일에만 쓴다.
+ */
+function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  const ended = Promise.withResolvers<never>();
+  const abort = () => ended.reject(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  void work.catch(() => {});
+  return Promise.race([work, ended.promise]).finally(() =>
+    signal.removeEventListener("abort", abort),
+  );
+}
+
+async function navigate(
+  page: LoginPage,
+  url: string,
+  watch: () => Promise<Opening>,
+  resume = false,
+) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
     .loaderId;
+  const opening = await watch();
+  // 지켜볼 준비를 하는 사이 마감이 왔으면 아래의 뒷정리가 불리지 않는다
+  if (signal.aborted) opening.end();
+  signal.throwIfAborted();
+  // 그만둔 이동이 응답을 기다리면 끊는다. 응답이 온 뒤 화면이 스스로 시작한 이동은 양식 제출일 수 있어 끊지 않는다.
+  const cut = () => void opening.cut();
+  signal.addEventListener("abort", cut, { once: true });
   await session.send("Network.setBypassServiceWorker", { bypass: true });
   await session.send("Network.setCacheDisabled", { cacheDisabled: true });
   try {
     signal.throwIfAborted();
     const result = await session.send("Page.navigate", { url });
+    // 시간이 지나 끊은 이동은 화면이 바뀐 것이 아니다
+    signal.throwIfAborted();
     check(!result.errorText);
     if (resume && !result.loaderId) {
       const { frame } = (await session.send("Page.getFrameTree")).frameTree;
@@ -62,6 +93,7 @@ async function navigate(page: LoginPage, url: string, resume = false) {
         frame.loaderId === previous &&
           frame.url + (frame.urlFragment ?? "") === url,
       );
+      signal.throwIfAborted();
       await session.send("Page.reload", {
         ignoreCache: true,
         loaderId: previous,
@@ -111,6 +143,8 @@ async function navigate(page: LoginPage, url: string, resume = false) {
       await new Promise((resolve) => setTimeout(resolve, 30));
     }
   } finally {
+    signal.removeEventListener("abort", cut);
+    if (!signal.aborted) opening.end();
     await session
       .send("Network.setCacheDisabled", { cacheDisabled: false })
       .catch(() => {});
@@ -214,6 +248,13 @@ export class LoginService {
         await w.closeTemporary(tab.id);
       }
     }
+    // 다시 열기는 탭을 새 화면으로 바꾼다. 이어 가기는 사람이 연 화면을 읽을 수도 있어 응답을 기다려 본다.
+    // 나머지는 사람이 로그인하는 동안에도 화면을 지켜보므로 사람의 이동을 끊지 않는다
+    if (op === "login.reopen") await w.openings.clear(r.tabId, signal);
+    if (op === "login.resume")
+      await w.openings.clear(r.tabId, signal, (elapsed) =>
+        Math.min(STEP_TIMEOUT_MS / 2, STEP_TIMEOUT_MS - elapsed),
+      );
     const { tabs } = await w.snapshot(signal, true);
     if (op === "login.tabs") {
       const id = r.opening ? w.loginId(r.opening) : r.tabId;
@@ -287,13 +328,24 @@ export class LoginService {
       switch (op) {
         case "login.reopen":
           check(dedicated);
-          return navigate(page, r.url);
+          return untilAborted(
+            signal,
+            navigate(page, r.url, () => w.openings.watch(tab.id, r.url)),
+          );
         case "login.resume": {
           check(!dedicated);
           if (tab.url !== r.url) return readWork(page, tab.url);
           // originalUrl 은 Control Plane 이 기억해 봉인한 작업 주소이고, 같은 사이트의 공개 https 인지는
           // validateLogin 이 봤다. 사이트가 location.replace 로 옮기면 탐색 기록에 남지 않아 기록은 보지 않는다.
-          return navigate(page, r.originalUrl, true);
+          return untilAborted(
+            signal,
+            navigate(
+              page,
+              r.originalUrl,
+              () => w.openings.watch(tab.id, r.originalUrl),
+              true,
+            ),
+          );
         }
         case "login.read":
           return (

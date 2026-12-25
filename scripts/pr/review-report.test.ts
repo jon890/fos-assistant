@@ -57,7 +57,7 @@ const review = (result: Partial<Result>, threads: Thread[] = []) =>
 test("막는 지적은 줄 댓글로 달고 P3 은 머지를 막지 않게 본문에만 적는다", () => {
   const { body, comments } = review({
     findings: [
-      finding({ rules: ["rule-34", "rule-45"] }),
+      finding({ rules: ["rule-32", "rule-45"] }),
       finding({ severity: "P3", problem: "이름을 바꾼다" }),
     ],
   });
@@ -66,7 +66,7 @@ test("막는 지적은 줄 댓글로 달고 P3 은 머지를 막지 않게 본�
     { ...comments[0], body: comments[0].body.split("\n")[0] },
     { path: "a.ts", side: "RIGHT", line: 2, body: "🔴 **P1**" },
   );
-  assert.match(comments[0].body, /\*\*문제\*\*: \[rule-34\]\[rule-45\] 값이/);
+  assert.match(comments[0].body, /\*\*문제\*\*: \[rule-32\]\[rule-45\] 값이/);
   assert.match(body, /P0 0건, P1 1건, P2 0건, P3 1건/);
   assert.match(body, /🟡 \*\*P3\*\* `a\.ts:2`\n\n이름을 바꾼다/);
 });

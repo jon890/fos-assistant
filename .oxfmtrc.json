@@ -12,7 +12,6 @@
     "web/pnpm-lock.yaml",
     "connectors/tossinvest/src/api-contract-generated.ts",
     ".claude/skills/research-pickle/scripts/",
-    "backend/core/src/main/resources/browser/*.js",
-    "oxlint-suppressions.json"
+    "backend/core/src/main/resources/browser/*.js"
   ]
 }

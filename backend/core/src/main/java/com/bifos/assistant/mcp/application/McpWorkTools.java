@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
@@ -438,12 +440,12 @@ public class McpWorkTools {
      * 네 도구의 정의다. 설명은 스펙 DECISION4, DECISION6 의 나누는 기준과 {@code after}, {@code replaces} 쓰는 법을 담는다. 이 빈이
      * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다. 계획 설정을 켜면 계획 인자와 그 뜻이 더해진다.
      */
-    public static List<Map<String, Object>> definitions(DelegationProperties delegation) {
+    public static List<McpToolDeclaration> declarations(DelegationProperties delegation) {
         return McpPlanTools.withPlanPreview(List.of(
-            Map.of(
-                "name", DELEGATE,
-                "description", delegateDescription(delegation),
-                "inputSchema", Map.of(
+            new McpToolDeclaration(
+                DELEGATE, "Delegate one task per unrelated result to another agent.",
+                delegateDescription(delegation),
+                Map.of(
                     "type", "object",
                     "additionalProperties", false,
                     "properties", Map.of(
@@ -453,10 +455,10 @@ public class McpWorkTools {
                         "wait", Map.of("type", "boolean", "default", true),
                         "title", Map.of("type", "string", "maxLength", ExecutionProgress.TITLE_LIMIT)),
                     "required", List.of("agent_code", "task"))),
-            Map.of(
-                "name", DELEGATE_STEPS,
-                "description", stepsDescription(delegation),
-                "inputSchema", Map.of(
+            new McpToolDeclaration(
+                DELEGATE_STEPS, "Delegate one user task split into steps to other agents at once.",
+                stepsDescription(delegation),
+                Map.of(
                     "type", "object",
                     "additionalProperties", false,
                     "properties", Map.of(
@@ -465,31 +467,33 @@ public class McpWorkTools {
                         "title", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
                         "with_user_message", Map.of("type", "boolean")),
                     "required", List.of("steps"))),
-            Map.of(
-                "name", STATUS,
-                "description", "다른 에이전트에게 맡긴 일과 실행의 지금 상태를 읽는다. 인자 없이 부르면 이 대화에서 아직 끝나지 않은 일과 그 하위 작업의 번호(work_id, subtask_id)를, "
+            new McpToolDeclaration(
+                STATUS, "Check the status of delegated work and its agent executions.",
+                "다른 에이전트에게 맡긴 일과 실행의 지금 상태를 읽는다. 인자 없이 부르면 이 대화에서 아직 끝나지 않은 일과 그 하위 작업의 번호(work_id, subtask_id)를, "
                     + "work_id 를 주면 그 일의 하위 작업마다 상태와 끝난 결과의 앞부분을, execution_id 를 주면 그 실행의 상태와 결과를 준다. "
                     + "결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 묻거나 맡긴 일을 고치려 할 때 한 번 부른다. "
                     + "TIMED_OUT 은 기한이 지난 카드다. 새 구매 요청은 이전 기한이 지난 카드를 재개할지 묻지 않고 새 일로 맡긴다. 맡은 에이전트가 질문 카드를 올렸으면 ask 에 질문 상태가, note 에 할 일이 있다. 그때는 결과 글 대신 note 를 따른다. 이 대화에서 맡긴 일을 고치거나 멈추거나 기다릴 번호가 필요할 때 쓴다. 사용자의 작업 보드 요약과 끝난 일의 단계와 결과는 work_tree_read 가 준다. "
                     + "먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 " + delegation.statusWaitMax().toSeconds() + "초).",
-                "inputSchema", Map.of(
+                Map.of(
                     "type", "object",
                     "additionalProperties", false,
                     "properties", Map.of(
                         "execution_id", Map.of("type", "integer"),
                         "work_id", Map.of("type", "integer"),
-                        "wait_seconds", Map.of("type", "integer", "minimum", 0)))),
-            Map.of(
-                "name", STOP,
-                "description", "agent_delegate 나 agent_delegate_steps 로 다른 에이전트에게 맡긴 것을 멈춘다. subtask_id 를 주면 그 하위 작업과 그 뒤에 이어지는 하위 작업을 그만두고 같은 일의 나머지는 계속 돈다. "
+                        "wait_seconds", Map.of("type", "integer", "minimum", 0))),
+                McpToolRule.RETRYABLE),
+            new McpToolDeclaration(
+                STOP, "Stop delegated agent work, a subtask, or a single execution.",
+                "agent_delegate 나 agent_delegate_steps 로 다른 에이전트에게 맡긴 것을 멈춘다. subtask_id 를 주면 그 하위 작업과 그 뒤에 이어지는 하위 작업을 그만두고 같은 일의 나머지는 계속 돈다. "
                     + "execution_id 를 주면 그 실행 하나를 멈추고 그 뒤의 상태를 돌려준다. 그 실행이 다시 맡긴 실행은 멈추지 않는다. 이미 끝난 실행은 끝난 상태를 그대로 돌려준다. "
                     + "중지를 요청했는데 아직 RUNNING 이면 stop_requested 가 true 이고, 결과는 agent_status 로 다시 읽는다. stop_requested 가 없는 RUNNING 은 멈추지 못한 것이다.",
-                "inputSchema", Map.of(
+                Map.of(
                     "type", "object",
                     "additionalProperties", false,
                     "properties", Map.of(
                         "execution_id", Map.of("type", "integer"),
-                        "subtask_id", Map.of("type", "integer"))))),
+                        "subtask_id", Map.of("type", "integer"))),
+                McpToolRule.RETRYABLE)),
             delegation);
     }
 

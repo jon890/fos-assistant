@@ -150,7 +150,7 @@ test.describe("움직임을 켠 브라우저", () => {
       await openRoomAsNewPerson(page, testInfo);
       // 새 대화 화면에서는 위 막대와 머리 줄 가운데에 얼굴이 없다(assistant-presence 스펙 DECISION21).
       await expect(face(page, testInfo)).toHaveCount(0);
-      // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다(rule-60).
+      // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다(rule-59).
       const input = `젤리 기다림 검사 ${testInfo.project.name}`;
       await script(input, "다 했어요.", [{ event: SCRIPT_PAUSE_EVENT }]);
       try {

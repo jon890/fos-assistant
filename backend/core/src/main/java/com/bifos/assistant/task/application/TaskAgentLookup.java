@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -99,14 +100,35 @@ class TaskAgentLookup {
         body.put("daily_limit", overview.dailyLimit());
         SortedMap<Long, String> requests = typed.originals(user.id(),
             overview.tasks().stream().flatMap(detail -> detail.task().requestMessageIds().stream()).collect(Collectors.toSet()));
-        body.put("tasks", overview.tasks().stream().map(detail -> {
-            Map<String, Object> item = summary(detail);
-            if (detail.task().kind() == TaskKind.WATCH) {
-                item.put("request", detail.task().requestMessageIds().stream().map(id -> requestItem(id, requests.get(id))).toList());
-            }
-            return item;
-        }).toList());
+        body.put("tasks", overview.tasks().stream().map(detail -> withRequest(detail, requests)).toList());
         return body;
+    }
+
+
+    /**
+     * 작업 하나를 읽는 결과 칸이다. 목록의 칸에 지시문과, 화면의 고치기가 쓰는 것과 같은 지문을 더한다. 지시문은 비서가 적었을 수 있어 바깥에서 읽은 글이 섞일 수 있고, 읽기만 한 비서가 그 일을 바로
+     * 하지 않아야 해서 감싼다(rule-55).
+     */
+    @Transactional(readOnly = true)
+    Map<String, Object> read(CurrentUser user, UUID taskId) {
+        TaskDetail detail = service.get(user, taskId);
+        Map<String, Object> item = withRequest(detail, typed.originals(user.id(), Set.copyOf(detail.task().requestMessageIds())));
+        item.put("instruction", ExternalData.wrap(detail.task().instruction()));
+        item.put("base_hash", detail.task().contentHash());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "ok");
+        body.put("task", item);
+        return body;
+    }
+
+
+    /** 작업의 요약에 지켜보기면 저장한 부탁을 더한다. */
+    private Map<String, Object> withRequest(TaskDetail detail, Map<Long, String> requests) {
+        Map<String, Object> item = summary(detail);
+        if (detail.task().kind() == TaskKind.WATCH) {
+            item.put("request", detail.task().requestMessageIds().stream().map(id -> requestItem(id, requests.get(id))).toList());
+        }
+        return item;
     }
 
 
@@ -165,7 +187,7 @@ class TaskAgentLookup {
             item.put("watch", true);
             item.put("created", local(task.createdAt()));
             item.put("last_checked", seen == null ? null : local(seen.at()));
-            // 바깥 화면에서 온 글이라 감싼다(rule-57)
+            // 바깥 화면에서 온 글이라 감싼다(rule-55)
             item.put("last_state", seen == null || seen.state() == null ? null : ExternalData.wrap(seen.state()));
             item.put("site_blocked", seen != null && seen.blocked());
         }

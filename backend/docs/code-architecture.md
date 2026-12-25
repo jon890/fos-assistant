@@ -5,40 +5,15 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 이 파일은 패키지 배치와 책임, 패키지 사이를 부르는 순서, 검사 실행 및 기준 갱신 절차를 갖는다.
 기능 하나의 동작과 API 는 그 기능 폴더의 `flow.md` 가 갖는다([`docs/features/`](../../docs/features/README.md)).
 
-## JPA 생성 시각
+## 디렉터리 배치
 
-순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
-엔티티별 적용과 업무 시각 제외 판정은
-[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 소유한다.
-base는 id·권한·행위자를 갖지 않는다. 생성 전용 엔티티에 변경 시각을 추가하지 않는다.
+Gradle 모듈은 셋이다. 기능 코드는 `core`, 관리자 코드는 `admin`, 실행 파일의 조립은 `app` 이다. `admin` 은 `core` 에 의존하고 `core` 는 `admin` 을 모른다([ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md)).
 
-기존 `shared.config.JpaAuditingConfig`의 `auditingDateTimeProvider`만 쓴다.
-주입된 `Clock`에서 읽은 `Instant`를 `ChronoUnit.MICROS`로 자르며, 새 시계 빈이나 AuditorAware를 두지 않는다.
-새 객체의 감사 시각은 저장 전 NULL이다. persist/flush callback은 commit 완료 시각과 다르며 rollback하면 DB에 남지 않는다.
-일반 dirty update에서 C는 보존하고 U만 바뀐다. 조회·no-op·기존 detached 객체의 merge는 C를 보존한다.
-복합 ID와 지정 ID의 신규 merge에서는 반환된 managed 객체를 사용한다.
-DB에 있는 ID에 C가 NULL인 새 factory 객체를 merge하는 경로는 허용하지 않는다.
-
-대화 활동·플러그인 권한 snapshot·revision·사건·큐 수명 시각은 기존 인자로 전달한다.
-생성 C만 자동화한 Conversation·ConnectorConnection·ConnectorBinding·Memory·ResultDelivery·UserBrowser의 U는 업무 필드로 남는다.
-생성 시각을 기준으로 목록을 읽는 커서와 기간 정리는 저장 시각을 계속 사용한다. 별도의 사건 발생 시각을 이 값으로 바꾸지 않는다.
-
-JPQL/native bulk는 listener를 거치지 않는다. AppUser 모델 기본값과 Task 대화 연결 bulk는 U를 직접 기록한다.
-AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 U를 움직이지 않는다.
-나머지 생성 전용 엔티티의 사용·폐기·삭제·claim bulk는 각 업무 시각만 바꾸고 C를 보존한다.
-목록과 각 쓰기 경계는 위 ADR의 bulk 표가 갖는다.
-
-검사는 기준 파일 없는 `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`과 `JpaAuditingPlacementTest`가 맡는다.
-두 base, 엔티티별 상속, created_at 판정, 설정, provider 각 1개와 업무 필드, getter의 annotation 금지를 확인한다.
-`Auditable`와 actor auditing도 거절한다. 실제 callback·생성 보존·변경·no-op·bulk·rollback과 ORM/JDBC 정밀도는
-`JpaAuditingTest`가 H2 에서 확인한다. 칸의 정밀도는 `MysqlMigrationTest`가 실제 스키마로 대조한다.
-`JpaAuditingMigrationTest`는 빈 DB 전체 적용에서 감사 칸이 NULL 을 허용하는지 확인한다.
-
-## 패키지 배치 규칙
+### 패키지 배치 규칙
 
 결정과 근거는 [ADR-20261015 / package-layout](adr/ADR-20261015-package-layout.md) 이 갖는다.
 
-기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-75](../../docs/code-rules/rule-75.md)의 상한에 닿으면 하위 기능으로 나눈다.
+기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-70](../../docs/code-rules/rule-70.md)의 상한에 닿으면 하위 기능으로 나눈다.
 하위 기능의 순서와 책임은 `SubFeatureOrder.ORDER` 와 ADR 의 「하위 기능」 표가 갖는다. 나눈 기능은 루트에 역할 패키지를 두지 않는다.
 
 | 역할 | 패키지 | 두는 것 |
@@ -51,31 +26,19 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum(`domain.type`) |
 | infra | `infra` | 저장소와 외부 시스템의 어댑터 |
 
-층이 서로 쓸 수 있는 방향이다. `application` 은 빈만 가리키고, 빈을 쓸 수 있는 층은 `presentation` 뿐이다.
-
-| 층 | 쓸 수 있는 층 |
-| --- | --- |
-| presentation | application, port, dto, domain, config |
-| application | port, dto, infra, domain, config |
-| port | dto, domain |
-| dto | port, domain |
-| infra | port, dto, domain, config |
-| domain | domain |
-| config | domain, dto, port, infra |
-
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다. `admin` 은 `application`, `application.dto`, `presentation` 만 갖고, 기능의 `application` 과 `application.dto`(와 `domain.type`)만 부른다. 기능은 `admin` 을 모른다.
-`CurrentUserProvider.requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
+`admin` 의 엔드포인트마다 `CurrentUserProvider.requireAdmin` 을 부르고 HTTP 권한 거절 회귀도 함께 검사한다. `requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
 
 | 규칙 | 판정 | 기준 파일 |
 | --- | --- | --- |
-| `LAYER_DIRECTION` | 위 표대로만 층이 서로를 쓴다 | 얼림 |
+| `LAYER_DIRECTION` | 아래 「의존 방향」 의 표대로만 층이 서로를 쓴다 | 얼림 |
 | `APPLICATION_ROOT_HOLDS_ONLY_BEANS` | `application` 직하의 인터페이스, record, enum, 빈이 아닌 public 클래스 | 얼림 |
 | `APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT` | `application` 아래 `dto`, `port` 가 아닌 하위 패키지 | 얼림 |
 | `PORT_PACKAGE_HOLDS_ONLY_INTERFACES`, `DTO_PACKAGE_HOLDS_ONLY_VALUES` | `port` 는 인터페이스와 그 예외, `dto` 는 값 | 없음 |
 | `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 없음 |
 | `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
 | `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
-| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-75](../../docs/code-rules/rule-75.md)의 상한을 넘는다 | 얼림 |
+| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
 | `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
 | `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
 | `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
@@ -85,12 +48,12 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `ADMIN_PATHS_ONLY_IN_ADMIN` | 관리자 경로를 `admin` 의 `presentation` 밖에서 선언한다 | 없음 |
 | `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
 
-판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-70](../../docs/code-rules/rule-70.md) 부터 [rule-83](../../docs/code-rules/rule-83.md) 에 있다.
-하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-84](../../docs/code-rules/rule-84.md)).
+판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
+하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-79](../../docs/code-rules/rule-79.md)).
 
-## 패키지와 책임
+### 패키지와 책임
 
-도메인별로 나누고 각 도메인 안의 층 방향은 위 「패키지 배치 규칙」 이 정한다. `presentation` 은 `infra` 를 바로 쓰지 않는다.
+도메인별로 나누고 각 도메인 안의 층 방향은 위 「패키지 배치 규칙」 과 아래 「의존 방향」 이 정한다. `presentation` 은 `infra` 를 바로 쓰지 않는다.
 아래 표는 최상위 패키지의 책임이다. 하위 기능과 `admin` 하위 기능의 책임은 ADR 의 표가 갖는다.
 검사: `ArchitectureRules.LAYER_DIRECTION`
 
@@ -134,64 +97,15 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
 
-**`mcp` 는 `orchestration` 을 부르고, `orchestration` 은 `mcp` 를 import 하지 않는다.**
-위임 서비스는 `McpCaller` 를 받지 않고 요청자와 origin 실행을 따로 받는다.
-두 패키지가 서로를 import 하면 한쪽을 바꿀 때 다른 쪽의 타입을 함께 바꿔야 하기 때문이다.
-검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
+## 새 파일을 둘 자리
 
-**경로 변수와 요청 인자의 형식이 틀리면 어느 경로든 400 `VALIDATION_FAILED` 다.**
-처리는 `shared/error` 의 `GlobalExceptionHandler` 가 갖는다.
-요청 본문의 형식 오류는 이 규칙에 걸리지 않고 Control Plane 에서 500 이다. 본문의 대화 식별자는 web 서버 라우트가 먼저 검사해 400 으로 막는다.
+1. 먼저 기능 패키지를 고른다. 책임은 위 「패키지와 책임」 표가 갖는다. 새 최상위 패키지를 만들면 아래 「최상위 패키지의 층 순서」 의 자리도 정한다.
+2. 그 기능 안에서는 위 「패키지 배치 규칙」 의 역할 표로 자리를 고른다.
+3. 관리자 전용이면 Gradle 모듈 `admin` 의 `admin.<하위 기능>` 에 둔다.
+4. 설정은 그 기능의 `config` 에 둔다([rule-24](../../docs/code-rules/rule-24.md)).
+5. Spring 컨텍스트가 필요한 테스트는 아래 「통합 검사」 의 기반을 쓴다.
 
-### 에이전트 설정
-
-`agent.config`는 에이전트 생성 한도와 삭제 유예 기간의 `AgentProperties`,
-첫 에이전트의 비용 방식, 계정 범위, 기본 도구 정책인 `PeopleProperties`를 갖는다.
-`PeopleProperties`의 prefix는 `assistant.people`이지만 소유는 에이전트다.
-`AgentLifecycleService`, `AgentPurger`, `FirstAgentCreator`는 이 설정을 타입으로 주입받는다.
-기본값과 검증, Duration 단위, 도구 정책과 루트 설정 스캔은 유지한다.
-
-설정을 두는 곳과 prefix 의 중복은 [rule-74](../../docs/code-rules/rule-74.md) 가 본다.
-
-### 에이전트 관리자 등록
-
-수동 profile 등록과 변경은 `admin.agent.application.AgentAdminService`가 맡고,
-`AgentCreateCommand`와 `AgentUpdateCommand`는 그 아래 `application.dto`에 둔다.
-관리 등록·목록·수정의 HTTP 경로는 `admin.agent.presentation.AgentAdminController`가,
-두 요청 record와 `AdminAgentView`는 같은 패키지의 `AgentAdminDtos`가 갖는다.
-변환기는 package-private이며 컨트롤러와 함께 둔다.
-
-저장과 실행 공간 키 갱신, 커밋 뒤 기본 도구는 `agent.application.AgentRegistrationService`가 맡는다.
-관리자 서비스는 명령과 평가 사용자 번호만 기능 서비스에 넘긴다.
-기능 서비스의 입력은 `AgentRegistration`, `AgentRevision`이고 반환은 `ManagedAgent`다.
-기본 모델을 맡는 `AgentService`는 기존 `agent.application`에 남는다. 영속 타입은 admin에 두지 않고,
-domain과 infra는 admin을 import하지 않는다.
-각 mapped 메서드는 `CurrentUserProvider.requireAdmin`을 호출하며 HTTP 권한 거절 회귀도 함께 검사한다.
-관리자 경로를 두는 곳과 확인 호출은 [rule-82](../../docs/code-rules/rule-82.md) 가 본다.
-
-### 에이전트 지연 정리
-
-`agent.application`에 `AgentPurger`, `AgentPurgeWriter`를 두고 참여 port `AgentPurgeParticipant`는 `application.port`에 둔다.
-정리 결과 `AgentPurgeOutcome`는 `application.dto`에 둔다.
-설정 `AgentProperties`는 `agent.config`에, profile 회수 port는 `agent.application.port`에 둔다.
-참여 구현은 `chat`, `connector`, `proactive`가 소유하며 정리 실행은 구현 기능을 import하지 않는다.
-
-먼저 읽기 트랜잭션으로 대기 여부를 확인하고, 관리하는 profile을 회수한 뒤,
-쓰기 트랜잭션에서 에이전트 행을 잠그고 다시 확인한다.
-참여 표와 FK 참조를 해제한 뒤 에이전트 행을 지운다.
-`WAITING`, `GONE`, `PURGED`와 실패 시 행 보존·backoff, 주기와 설정 키는 기존 계약을 유지한다.
-
-### 최상위 패키지의 층 순서
-
-최상위 패키지의 순서는 `TopLevelPackageOrder.ORDER` 가 아래에서 위로 적어 갖는다.
-
-위 패키지는 아래 패키지를 쓰고 아래 패키지는 위 패키지를 import 하지 않는다.
-거꾸로 써야 하면 아래 패키지에 port 를 두고 위 패키지가 구현한다.
-새 최상위 패키지를 만들면 이 순서의 자리를 정하고 `TopLevelPackageOrder.ORDER` 에 넣는다.
-`shared` 는 순서 밖이고 어느 패키지도 쓰지 않는다.
-`runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
-`acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
-`crypto` 는 맨 아래다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
+### 엔티티와 영속 ID 의 자리
 
 `crypto.domain.entity`는 `UserDataKey`와 이후 추가하는 crypto 엔티티, 그 엔티티의 영속 ID를 둔다.
 암호화 정책과 port는 `crypto.domain`에 남긴다. `UserDataKey`의 단순 이름 또는
@@ -210,6 +124,37 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 새 memory 엔티티와 실제 영속 ID에도 위 배치 규칙을 적용한다.
 `MemoryPlacement`, `MemoryCollectionCount`와 event는 `memory.domain`에,
 저장 enum은 `memory.domain.type`에 남는다. 표와 JPQL 엔티티 이름, 암호화 결합 값과 시각 계약은 유지한다.
+
+## 의존 방향
+
+기능 안의 층이 서로 쓸 수 있는 방향이다. `application` 은 빈만 가리키고, 빈을 쓸 수 있는 층은 `presentation` 뿐이다.
+
+| 층 | 쓸 수 있는 층 |
+| --- | --- |
+| presentation | application, port, dto, domain, config |
+| application | port, dto, infra, domain, config |
+| port | dto, domain |
+| dto | port, domain |
+| infra | port, dto, domain, config |
+| domain | domain |
+| config | domain, dto, port, infra |
+
+**`mcp` 는 `orchestration` 을 부르고, `orchestration` 은 `mcp` 를 import 하지 않는다.**
+위임 서비스는 `McpCaller` 를 받지 않고 요청자와 origin 실행을 따로 받는다.
+두 패키지가 서로를 import 하면 한쪽을 바꿀 때 다른 쪽의 타입을 함께 바꿔야 하기 때문이다.
+검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
+
+### 최상위 패키지의 층 순서
+
+최상위 패키지의 순서는 `TopLevelPackageOrder.ORDER` 가 아래에서 위로 적어 갖는다.
+
+위 패키지는 아래 패키지를 쓰고 아래 패키지는 위 패키지를 import 하지 않는다.
+거꾸로 써야 하면 아래 패키지에 port 를 두고 위 패키지가 구현한다.
+새 최상위 패키지를 만들면 이 순서의 자리를 정하고 `TopLevelPackageOrder.ORDER` 에 넣는다.
+`shared` 는 순서 밖이고 어느 패키지도 쓰지 않는다.
+`runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
+`acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
+`crypto` 는 맨 아래다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
 `task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
@@ -245,14 +190,14 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
 연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현)는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
 
-`agent` 가 바인딩을 알아야 하는 자리는 `agent.application` 에 둔 아래 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
+`agent` 가 바인딩을 알아야 하는 자리는 `agent.application.port` 에 둔 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
 
-| port | 하는 일 | 구현 | 부르는 곳 |
-| --- | --- | --- | --- |
-| `AgentConnectorBindings` | `hasBindings`, `connectorServers`, `connectorToolPrefixes`. 저장한 바인딩만 읽고 대시보드를 부르지 않는다 | `ConnectorBindingLookup` | 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시 |
-| `AgentConnectorDetacher` | `detachAll`. 그 에이전트의 바인딩을 모두 뗀다 | `ConnectorBindingService` | 에이전트 지우기 |
-| `AgentConnectorNames` | `readyConnectorNames` 는 연결과 바인딩이 모두 `READY` 인 플러그인의 이름, `detachedConnectorNames` 는 사용자가 직접 떼어 붙은 곳이 없는 독립 기능 플러그인의 이름이다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
-| `AgentPurgeParticipant` | 지운 에이전트를 정리할 때 바인딩을 지우고, 연결과 승인 줄의 `agent_id` 를 비운다 | `ConnectorAgentPurge` | 지운 에이전트 정리 |
+port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는 자리는 이렇다.
+
+- 붙은 연결을 읽는 port 는 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시가 부른다.
+- 연결을 모두 떼는 port 는 에이전트 지우기가 부른다.
+- 플러그인 이름을 읽는 port 는 에이전트 목록과 `agent_list` 의 할 수 있는 일이 부른다.
+- 정리에 참여하는 port 는 지운 에이전트 정리가 부른다. `connector` 의 구현은 바인딩을 지우고 연결과 승인 줄의 `agent_id` 를 비운다.
 
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
 
@@ -271,6 +216,57 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 **`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `attention` 은 지웠고 지금은 `connector` 보다 아래 층의 패키지 모두에 걸리는 규칙이다. 다른 문서가 이 이름으로 가리켜 이름만 남긴다. `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `quality.taskoutcome` 은 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 이 동작은 사람이 없는 실행 트리에서는 거절한다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
+### 합계 질의는 다른 도메인의 엔티티를 조인해도 된다
+
+`usage` 의 축별 합계가 에이전트 이름을 얻으려고 `agent` 의 엔티티를 JPQL 로 조인한다.
+줄마다 에이전트를 다시 찾으면 축 하나에 질의가 실행 수만큼 늘어나기 때문이다.
+
+층 흐름 규칙은 한 도메인 **안**의 방향만 정한다. 도메인끼리의 조인을 금지하지 않는다.
+읽기만 하는 합계 질의에 한해 이 결합을 허용한다.
+쓰는 쪽은 그렇지 않다. 다른 도메인의 상태를 바꿀 때는 그 도메인의 서비스를 부른다.
+
+## 이름 규칙
+
+- 운영 클래스의 단순 이름은 저장소 전체에서 겹치지 않는다(`SIMPLE_CLASS_NAMES_ARE_UNIQUE`, [rule-45](../../docs/code-rules/rule-45.md)).
+- 컨트롤러가 주고받는 요청과 응답 record 는 `*Dtos` 에 모은다.
+- 패키지, 타입, 메서드, 변수의 표기는 Checkstyle 이 정한다([rule-35](../../docs/code-rules/rule-35.md)).
+- 테이블과 칸은 `lower_snake_case` 다([rule-50](../../docs/code-rules/rule-50.md)).
+
+## 형식이 틀린 요청의 응답
+
+**경로 변수와 요청 인자의 형식이 틀리면 어느 경로든 400 `VALIDATION_FAILED` 다.**
+처리는 `shared/error` 의 `GlobalExceptionHandler` 가 갖는다.
+요청 본문의 형식 오류는 이 규칙에 걸리지 않고 Control Plane 에서 500 이다. 본문의 대화 식별자는 web 서버 라우트가 먼저 검사해 400 으로 막는다.
+
+## JPA 생성 시각
+
+순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
+엔티티별 적용과 업무 시각 제외 판정은
+[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 소유한다.
+base는 id·권한·행위자를 갖지 않는다. 생성 전용 엔티티에 변경 시각을 추가하지 않는다.
+
+기존 `shared.config.JpaAuditingConfig`의 `auditingDateTimeProvider`만 쓴다.
+주입된 `Clock`에서 읽은 `Instant`를 `ChronoUnit.MICROS`로 자르며, 새 시계 빈이나 AuditorAware를 두지 않는다.
+새 객체의 감사 시각은 저장 전 NULL이다. persist/flush callback은 commit 완료 시각과 다르며 rollback하면 DB에 남지 않는다.
+일반 dirty update에서 C는 보존하고 U만 바뀐다. 조회·no-op·기존 detached 객체의 merge는 C를 보존한다.
+복합 ID와 지정 ID의 신규 merge에서는 반환된 managed 객체를 사용한다.
+DB에 있는 ID에 C가 NULL인 새 factory 객체를 merge하는 경로는 허용하지 않는다.
+
+대화 활동·플러그인 권한 snapshot·revision·사건·큐 수명 시각은 기존 인자로 전달한다.
+생성 C만 자동화한 Conversation·ConnectorConnection·ConnectorBinding·Memory·ResultDelivery·UserBrowser의 U는 업무 필드로 남는다.
+생성 시각을 기준으로 목록을 읽는 커서와 기간 정리는 저장 시각을 계속 사용한다. 별도의 사건 발생 시각을 이 값으로 바꾸지 않는다.
+
+JPQL/native bulk는 listener를 거치지 않는다. AppUser 모델 기본값과 Task 대화 연결 bulk는 U를 직접 기록한다.
+AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 U를 움직이지 않는다.
+나머지 생성 전용 엔티티의 사용·폐기·삭제·claim bulk는 각 업무 시각만 바꾸고 C를 보존한다.
+목록과 각 쓰기 경계는 위 ADR의 bulk 표가 갖는다.
+
+검사는 기준 파일 없는 `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`과 `JpaAuditingPlacementTest`가 맡는다.
+두 base, 엔티티별 상속, created_at 판정, 설정, provider 각 1개와 업무 필드, getter의 annotation 금지를 확인한다.
+`Auditable`와 actor auditing도 거절한다. 실제 callback·생성 보존·변경·no-op·bulk·rollback과 ORM/JDBC 정밀도는
+`JpaAuditingTest`가 H2 에서 확인한다. 칸의 정밀도는 `MysqlMigrationTest`가 실제 스키마로 대조한다.
+`JpaAuditingMigrationTest`는 빈 DB 전체 적용에서 감사 칸이 NULL 을 허용하는지 확인한다.
+
 ## 한 번의 대화가 지나는 길
 
 1. `ChatController` 가 현재 사용자를 확인한다.
@@ -283,15 +279,6 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 7. 스트림으로 오는 사건을 화면으로 중계하면서 `execution_event` 로도 옮겨 적는다.
 8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 받은 모델 왕복이 완전하면 호출마다, 아니면 잠시 기다렸다가 받은 왕복에 실행 전체에서 모자란 토큰만 더해 환산하고 쓴 가격표를 함께 적는다. 어느 쪽인지는 `ExecutionCostSettlement` 가 고르고, 끝난 뒤에 왕복이 오면 다시 정산한다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md)).
 9. `ExecutionRecorder` 가 완료 기록 서비스에 위임해 4번에서 만든 줄을 끝난 상태로 갱신한다. 실패해도 그 줄은 남는다. 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "합계와 완전성" 이 갖는다.
-
-## 합계 질의는 다른 도메인의 엔티티를 조인해도 된다
-
-`usage` 의 축별 합계가 에이전트 이름을 얻으려고 `agent` 의 엔티티를 JPQL 로 조인한다.
-줄마다 에이전트를 다시 찾으면 축 하나에 질의가 실행 수만큼 늘어나기 때문이다.
-
-층 흐름 규칙은 한 도메인 **안**의 방향만 정한다. 도메인끼리의 조인을 금지하지 않는다.
-읽기만 하는 합계 질의에 한해 이 결합을 허용한다.
-쓰는 쪽은 그렇지 않다. 다른 도메인의 상태를 바꿀 때는 그 도메인의 서비스를 부른다.
 
 ## 운영 지표와 관리 포트
 
@@ -455,38 +442,21 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 | `FinalParameters`, `HiddenField` | 생성자 주입과 record 가 이름을 같게 쓰는 것이 이 저장소의 모양이다 |
 | `DesignForExtension` | Spring 빈과 싸운다 |
 
-### 코드 규칙의 기준 파일
+### 코드 규칙의 예외
 
-지금 있는 위반은 `config/checkstyle/baseline.xml` 에 `(파일, 규칙)` 한 쌍마다 한 줄로 둔다.
-지금은 error 위반을 모두 고쳐 `baseline.xml` 이 비어 있다. 파일은 새 위반을 받아들여야 할 때를 위해 남긴다.
+Checkstyle 의 기존 위반 목록은 두지 않는다([rule-45](../../docs/code-rules/rule-45.md)). 위반은 그 자리에서 고치고, 규칙을 새로 더할 때도 있던 위반을 같은 PR 에서 고친다.
+앞으로도 허용할 설계상 예외만 까닭 주석과 함께 `config/checkstyle/suppressions.xml` 에 둔다.
 
-| 언제 | 어떻게 |
-| --- | --- |
-| 기준에 든 위반을 고쳤다 | `baseline.xml` 에서 그 줄을 지운다. Checkstyle 은 쓰지 않는 기준 줄을 알리지 않으므로 고친 사람이 직접 지운다. 같은 커밋에 넣는다 |
-| 새 위반이 생겼다 | 기준에 더하지 않고 고친다 |
-| 꼭 받아들여야 한다 | 까닭을 커밋 메시지와 PR 본문에 적고 그 줄을 더한다 |
-| 규칙을 새로 더했다 | 기준을 비운 뒤 `build.gradle.kts` 의 `isIgnoreFailures` 를 잠시 `true` 로 두고 `./gradlew checkstyleMain checkstyleTest` 를 돌린다. 보고서에서 severity 가 error 인 위반의 `(파일, 규칙)` 을 뽑아 줄을 만들고 `isIgnoreFailures` 를 `false` 로 되돌린다. 뽑는 스크립트는 저장소에 두지 않는다 |
-
-줄의 모양이다. 경로 구분자는 `[\\/]` 로 쓰고, 파일 경로 순으로 둔다.
-
-```xml
-<suppress checks="(^|\.)NeedBraces(Check)?$" files="src[\\/]main[\\/]java[\\/]...[\\/]AgentService\.java$"/>
-<suppress id="lombokLogger" files="src[\\/]main[\\/]java[\\/]...[\\/]ChatService\.java$"/>
-```
-
+- 경로 구분자는 `[\\/]` 로 쓴다
 - 내장 규칙은 `checks` 로 걸고 끝을 `(Check)?$` 로 고정한다. 고정하지 않으면 `ParameterName` 이 `LambdaParameterName` 까지 억제한다
 - 정규식 규칙과 `id` 를 붙인 규칙(`RightCurly` 둘)은 `id` 로 건다. `checks` 로 걸면 같은 종류의 규칙이 모두 억제된다. `RightCurly` 를 `checks` 로 걸면 `rightCurlyAlone` 과 `rightCurlySame` 이 함께 꺼진다
-- warning 규칙은 기준에 넣지 않는다
-
-**기준은 `(파일, 규칙)` 단위라 한계가 있다.**
-줄 번호로 두면 파일을 고칠 때마다 기준이 어긋나기 때문이다.
-그 대신 기준에 든 파일에 같은 규칙의 위반이 새로 생겨도 잡지 못한다.
-그 파일을 고칠 때는 그 규칙의 위반을 모두 고치고 기준 줄을 지우는 것을 원칙으로 한다.
 
 ### 파일 길이
 
-파일 줄 수 상한은 두지 않는다([rule-44](../../docs/code-rules/rule-44.md)).
+파일 줄 수 상한은 두지 않는다.
 상한에 맞추려고 파일을 떼면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다.
 파일은 줄 수가 아니라 책임과 모듈 경계로 나눈다.
 Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 도 쓰지 않는다.
 메서드와 함수 길이 경고는 [rule-42](../../docs/code-rules/rule-42.md)가 그대로 유지한다.
+
+<!-- 문서 양식: code-architecture -->

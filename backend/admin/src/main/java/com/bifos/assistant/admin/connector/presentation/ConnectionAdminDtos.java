@@ -15,9 +15,11 @@ public final class ConnectionAdminDtos {
      * 관리자가 보는 바인딩 한 줄이다. 다른 사용자의 칸 값과 비밀 앞부분은 담지 않는다.
      *
      * @param restartRequiredSince 다시 확인 요청이 그대로 돌려보낼 재시작 대기 시작 시각
-     * @param applyFailed 자동 반영이 실패했다
+     * @param applyFailed 자동 반영이 실패했다. 서버가 첫 설치를 다시 할 예정이면 거짓이다
      * @param waitingSince 자동 대기가 시작된 시각. 대기가 없으면 null
-     * @param recheckable 「다시 확인」 단추를 보일 줄이다. 실패했거나 대기가 24시간을 넘었다(스펙 DECISION16)
+     * @param recheckable 「다시 확인」 단추를 보일 줄이다. 실패했거나 멈췄거나 대기가 24시간을 넘었다(스펙 DECISION16)
+     * @param installStalled 첫 설치 호출이 실패해 멈춰 있고 서버가 다시 할 예정이 아니다
+     * @param preparing 서버가 스스로 이어 가며 준비하는 중이거나 실패한 첫 설치를 다시 할 예정이다. 거짓인 {@code PENDING} 은 관리자가 다시 확인해야 풀린다
      */
     public record AdminConnectionView(
         String connectorId,
@@ -30,7 +32,9 @@ public final class ConnectionAdminDtos {
         int undeclaredTools,
         boolean applyFailed,
         Instant waitingSince,
-        boolean recheckable) {
+        boolean recheckable,
+        boolean installStalled,
+        boolean preparing) {
         static AdminConnectionView from(AdminConnectionSnapshot value, Instant staleBefore) {
             return new AdminConnectionView(
                 value.connectorId(),
@@ -43,7 +47,9 @@ public final class ConnectionAdminDtos {
                 value.undeclaredTools(),
                 value.applyFailed(),
                 value.waitingSince(),
-                value.recheckable(staleBefore));
+                value.recheckable(staleBefore),
+                value.installStalled(),
+                value.preparing());
         }
     }
 

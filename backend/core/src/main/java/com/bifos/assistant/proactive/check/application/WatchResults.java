@@ -89,7 +89,7 @@ public class WatchResults {
     }
 
 
-    /** 확인 한 번의 입력이다. 이름과 지시문은 사용자의 부탁이고, 지난 결과는 바깥 화면에서 온 글이라 감싼다(rule-57). */
+    /** 확인 한 번의 입력이다. 이름과 지시문은 사용자의 부탁이고, 지난 결과는 바깥 화면에서 온 글이라 감싼다(rule-55). */
     static String input(WatchContext context, Instant now, ZoneId zone, String zoneName) {
         StringBuilder input = new StringBuilder(OPENING)
             .append("\n\n지금 시각: ").append(BriefingInput.now(now.atZone(zone), zoneName))

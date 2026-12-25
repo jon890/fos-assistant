@@ -56,8 +56,10 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
 | `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
 | `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `ReportedProblemInstructions.SECTION` | `CONVERSATION` | | |
+| `CONNECTED_FACTS` | 선택을 바꿀 사실 알리기 | `ConnectedFactsInstructions.SECTION` | `CONVERSATION` | | `connected-facts` |
 | `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
 | `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
+| `CALENDAR` | 일정 | `CalendarInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
 | `NEXT_STEP_HABIT` | 이어서 할 일 | `MemoryInstructions.NEXT_STEP_HABIT` | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
 | `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
 | `TASK_KNOWLEDGE` | 작업 지식 | `TaskKnowledgeInstructions.SECTION` | 모두 | | `task-knowledge`, `browser-playbook` |
@@ -166,7 +168,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `/admin/instructions/[key]` | 경고, 편집 영역, 글자 수와 기본값 대비 차이, 해당 실행마다 들어간다는 한 줄 안내, 저장. 기본값이 바뀌었으면 세 글 비교와 두 단추. 이력 목록과 고른 버전의 비교, 되돌리기 단추. 품질 평가 시작 |
 | 전체 미리보기 | 실행 종류 셋 가운데 하나를 고르면 preview 응답의 글과 글자 수. 실행마다 바뀌는 지시와 기억은 넣지 않는다는 안내 |
 
-편집 중의 글은 화면 상태에 두고 409 나 다시 읽기로 덮지 않는다([rule-69](../../../code-rules/rule-69.md)).
+편집 중의 글은 화면 상태에 두고 409 나 다시 읽기로 덮지 않는다([rule-61](../../../code-rules/rule-61.md)).
 
 ## 실패와 일관성
 

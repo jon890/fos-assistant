@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -167,6 +168,18 @@ class CardLoginFinishTest {
         assertThat(proof(Screen.STUCK_GONE)).isEqualTo(LoginProof.CONFIRMED);
         entry(Screen.STUCK_TAB, LoginStep.UNKNOWN).ended = true;
         assertThat(proof(Screen.STUCK_TAB)).isEqualTo(LoginProof.UNCONFIRMED);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 있으면 마지막 화면의 주소가 아니라 그 탭을 열 때의 사이트에 로그인한 것으로 답한다")
+    void loginTabKeepsItsOwnSite() {
+        LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.CREDENTIALS);
+        assertThat(finish.doneSite(browser(OWNER), KEY)).as("사이트를 모르는 기록").isEmpty();
+
+        entry.site = "naver.com";
+        entry.doneScreen = new LoginScreenDigest("https://shop.example.org/my", "", 1, List.of(), List.of(), List.of());
+        assertThat(finish.doneSite(browser(OWNER), KEY)).contains("naver.com");
     }
 
 

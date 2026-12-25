@@ -33,6 +33,8 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -264,12 +266,13 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("빼 줘 뒤에 다시 보여 달라고 하면 두 말과 빼 달라고 말함이 함께 입력에 들고, 모델이 같은 부탁을 근거로 고른 카드가 남는다")
+    @DisplayName("빼 줘 뒤에 다시 보여 달라고 하면 두 말과 빼 달라고 말한 날이 함께 입력에 들고, 모델이 같은 부탁을 근거로 고른 카드가 남는다")
     void excludedAskReturnsAfterAskingAgain() throws Exception {
         ask(user, primary, room, BIKE, clock.instant().minus(Duration.ofDays(2)));
         answers(card("자전거 수리점 알아봐 드릴게요", "ask:a1"));
         open();
         String id = cards.state(user).cards().getFirst().id();
+        LocalDate excluded = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
         cards.exclude(user, id);
         assertThat(cards.state(user).cards()).isEmpty();
 
@@ -279,7 +282,7 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
         answers(card("자전거 수리점 찾아 드릴게요", "ask:a3"));
 
         String input = open();
-        assertThat(section(input, "지난 제안")).isEqualTo("- 자전거 수리점 알아봐 드릴게요 (근거 ask:a3, 사용자가 빼 달라고 말함)");
+        assertThat(section(input, "지난 제안")).isEqualTo("- 자전거 수리점 알아봐 드릴게요 (근거 ask:a3, 사용자가 " + excluded + "에 빼 달라고 말함)");
         assertThat(section(input, "지난 부탁")).contains("같은 제안은 빼 줘", "자전거 제안 다시 보여 줘");
         assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(id);
     }

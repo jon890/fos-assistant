@@ -150,11 +150,11 @@ class HandoffLoginDoneTest {
         assertThat(waiting.hint()).isEqualTo(LoginCardMarks.CHECKING);
         assertThat(judging.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(FINISHING);
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
 
         release.countDown();
 
-        verify(turns, timeout(5000)).confirmed(HANDOFF, OWNER.id());
+        verify(turns, timeout(5000)).confirmed(actions.findByPublicId(HANDOFF).orElseThrow());
         assertThat(finishes).hasValue(1);
     }
 
@@ -195,7 +195,7 @@ class HandoffLoginDoneTest {
 
         verify(openings, timeout(5000)).renotify(any(), any());
         assertThat(seenAtMark.get()).isEqualTo(FINISHING);
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
     }
 
 
@@ -221,6 +221,6 @@ class HandoffLoginDoneTest {
 
         verify(openings, timeout(5000)).renotify(any(), any());
         verify(logins, never()).markNotDone(any(), any());
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
     }
 }

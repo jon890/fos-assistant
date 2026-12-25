@@ -78,14 +78,27 @@ public class WorkViews {
      *
      * @param executionId 보고를 부른 실행
      * @param raw 모델이 보낸 값 그대로의 보고
+     * @param connectionNotNeeded 뜬 연결 카드 없이도 맡은 일을 이어 갈 수 있다고 모델이 알렸다. 저장한 보고면 그 하위 작업의 연결 카드를 닫고, 하위 작업 자신이 아닌 맡긴 실행이면 저장하지 않고 그 실행이 띄운 것만 닫는다
      */
     @Transactional
-    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw) {
+    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw, boolean connectionNotNeeded) {
         Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
-        Optional<DelegatedSubtask> row = subtaskId == null ? Optional.empty() : subtasks.findById(subtaskId);
-        if (row.isEmpty() || !row.get().userId().equals(userId) || !executionId.equals(row.get().currentExecutionId())
-            || row.get().status() != SubtaskStatus.RUNNING) {
+        if (subtaskId == null) {
+            // 아직 하위 작업이 아닌 맡긴 실행이다. 사용자에게 물으면 하위 작업이 되어 이 카드를 기다리므로 지금 닫을 수 있게 한다
+            boolean delegated = executions.findById(executionId)
+                .filter(execution -> execution.userId().equals(userId) && execution.delegationKey() != null)
+                .isPresent();
+            return delegated ? closeOwnConnections(userId, executionId, connectionNotNeeded) : ReportOutcome.notSubtask();
+        }
+        Optional<DelegatedSubtask> row = subtasks.findById(subtaskId);
+        if (row.isEmpty() || !row.get().userId().equals(userId) || row.get().status() != SubtaskStatus.RUNNING) {
             return ReportOutcome.notSubtask();
+        }
+        // 답을 받아 이어 가는 손자는 줄의 지금 실행으로 적히므로 번호만 보면 하위 작업의 앞 보고를 덮는다
+        if (!executionId.equals(row.get().currentExecutionId())
+            || !executions.findById(executionId).map(execution -> ownRun(execution, row.get())).orElse(false)) {
+            // 맡긴 하위 작업은 이 실행보다 먼저 끝날 수 있어 대신 보고하지 못한다. 카드를 띄운 실행이 스스로 닫게 한다
+            return closeOwnConnections(userId, executionId, connectionNotNeeded);
         }
         Optional<String> problem = reportProperties.rules().problem(raw);
         if (problem.isPresent()) {
@@ -93,8 +106,35 @@ public class WorkViews {
         }
         String report = json.writeValueAsString(reportProperties.rules().clean(raw).recorded(executionId, clock.instant()));
         SealedText sealed = texts.sealReport(row.get(), report);
-        return subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 1
-            ? ReportOutcome.saved() : ReportOutcome.notSubtask();
+        if (subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 0) {
+            return ReportOutcome.notSubtask();
+        }
+        if (connectionNotNeeded) {
+            waits.dropUnneededConnections(userId, subtaskId);
+        }
+        return ReportOutcome.saved();
+    }
+
+
+    /** 보고는 저장하지 않고 그 실행이 직접 띄운 연결 카드만 닫는다. 닫은 것이 없으면 거절한다. */
+    private ReportOutcome closeOwnConnections(Long userId, Long executionId, boolean connectionNotNeeded) {
+        return connectionNotNeeded && waits.dropUnneededConnectionsOf(userId, executionId)
+            ? ReportOutcome.connectionClosed() : ReportOutcome.notSubtask();
+    }
+
+
+    /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
+    boolean ownRun(AgentExecution execution, DelegatedSubtask subtask) {
+        return execution.parentExecutionId() == null
+            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
+            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
+    }
+
+
+    /** 연결 카드에 대한 말이 없는 보고다. 열린 연결 카드는 그대로 기다린다. */
+    @Transactional
+    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw) {
+        return recordReport(userId, executionId, raw, false);
     }
 
 
@@ -160,7 +200,7 @@ public class WorkViews {
 
 
     /**
-     * 요청자의 그 대화의 일 하나를 맡기기 도구가 돌려줄 줄로 읽는다. 다른 사용자나 다른 대화의 일은 없는 일과 같다(rule-49).
+     * 요청자의 그 대화의 일 하나를 맡기기 도구가 돌려줄 줄로 읽는다. 다른 사용자나 다른 대화의 일은 없는 일과 같다(rule-47).
      *
      * @param resultMaxChars 끝난 줄의 결과를 이 길이에서 잘라 싣는다. 0 이면 싣지 않는다
      */
@@ -233,7 +273,7 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + endedPayment(row).map(fact -> "\n" + fact).orElse("");
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + paymentFacts(row).map(fact -> "\n" + fact).orElse("");
             case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
             default -> null;
         };
@@ -248,7 +288,7 @@ public class WorkViews {
 
 
     /**
-     * 요청자의 그 대화의 그 일의 줄 하나와 그 결과 글이다. 다른 사용자, 다른 대화, 다른 일의 줄은 없는 줄과 같다(rule-49). 결과 글은 앞 결과 넘기기와 결과 답이
+     * 요청자의 그 대화의 그 일의 줄 하나와 그 결과 글이다. 다른 사용자, 다른 대화, 다른 일의 줄은 없는 줄과 같다(rule-47). 결과 글은 앞 결과 넘기기와 결과 답이
      * 쓰는 같은 글이고, 끝남이 아니라 결과 실행이 없으면 비어 있다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
      */
     @Transactional(readOnly = true)
@@ -317,6 +357,13 @@ public class WorkViews {
     /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글과 뒤 작업이 받는 앞 결과에 덧붙인다. 실패한 줄은 {@link #failureOf} 가 같은 글을 준다. */
     Optional<String> endedPayment(DelegatedSubtask row) {
         return waits.endedPayment(row.id(), row.queuedAt());
+    }
+
+
+    /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인한 결제와 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
+    Optional<String> paymentFacts(DelegatedSubtask row) {
+        return Stream.of(waits.confirmedPayment(row.id(), row.queuedAt()), endedPayment(row)).flatMap(Optional::stream)
+            .reduce((left, right) -> left + "\n" + right);
     }
 
 

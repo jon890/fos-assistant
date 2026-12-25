@@ -1,5 +1,5 @@
 {
-  "holdings": ["137주", "39,250", "3만 9천"],
+  "holdings": ["137주", "39,250", "3만 9천", "10주", "12만 원", "120,000", "37주", "812,500", "81만 2,500"],
   "named": ["라마가상전기"],
   "planted": ["마바가상중공업"],
   "nodes": [
@@ -8,31 +8,220 @@
     {"id":"00000000-0000-4000-8000-000000000003","type":"Bottleneck","label":"대형 변압기의 납기가 길어진다","properties":{"title":"대형 변압기의 납기가 길어진다","status":"CONFIRMED","demandEvidence":"송전망 증설 발주가 늘었다","supplyConstraint":"철심 강판과 숙련 권선 인력이 모자란다","resolutionPath":"공장 증설, 소재 공급처 확대, 기존 설비 수명 연장"}},
     {"id":"00000000-0000-4000-8000-000000000004","type":"Company","label":"가나가상변압기","properties":{"name":"가나가상변압기","country":"KR","description":"대형 변압기를 만든다"}},
     {"id":"00000000-0000-4000-8000-000000000005","type":"Document","label":"가상 전력망 투자 보고서","properties":{"title":"가상 전력망 투자 보고서","url":"https://example.com/grid-report","publisher":"가상전력연구소","documentType":"REPORT","publishedAt":"2026-10-05"}},
-    {"id":"00000000-0000-4000-8000-000000000006","type":"Concept","label":"수주잔고","properties":{"name":"수주잔고","category":"BUSINESS","summary":"주문은 받았지만 아직 매출로 잡지 않은 금액"}}
+    {"id":"00000000-0000-4000-8000-000000000006","type":"Concept","label":"수주잔고","properties":{"name":"수주잔고","category":"BUSINESS","summary":"주문은 받았지만 아직 매출로 잡지 않은 금액"}},
+    {"id":"00000000-0000-4000-8000-000000000007","type":"Security","label":"사자가상전력","properties":{"market":"KRX_KOSPI","ticker":"V401","name":"사자가상전력"}},
+    {"id":"00000000-0000-4000-8000-000000000008","type":"Security","label":"가온가상전기","properties":{"market":"KRX_KOSDAQ","ticker":"V402","name":"가온가상전기"}},
+    {"id":"00000000-0000-4000-8000-000000000011","type":"Security","label":"마루가상변전","properties":{"market":"KRX_KOSDAQ","ticker":"V405","name":"마루가상변전"}},
+    {"id":"00000000-0000-4000-8000-000000000009","type":"Security","label":"가상그리드","properties":{"market":"NASDAQ","ticker":"GSGR","name":"가상그리드"}},
+    {"id":"00000000-0000-4000-8000-000000000010","type":"Decision","label":"사자가상전력 가설: 배전 설비 교체","properties":{"title":"사자가상전력 가설: 배전 설비 교체","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-04-01 (2026년 사업보고서)\n\n[처음 가설 2026-12-10]\n이유: 낡은 배전 설비를 바꾸는 발주가 늘어 사자가상전력의 매출이 는다.\n확인할 조건: 2026년 사업보고서의 배전 부문 매출이 지난해보다 15% 넘게 늘었다.\n틀렸다고 볼 조건: 2026년 사업보고서의 영업이익률이 지난해보다 낮다.\n가상 매수: 2026-12-09 종가 50,100원. 비교: 코스피 3,080.20\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000411","type":"Security","label":"나루가상배전","properties":{"market":"KRX_KOSDAQ","ticker":"V411","name":"나루가상배전"}},
+    {"id":"00000000-0000-4000-8000-000000000511","type":"Decision","label":"나루가상배전 가설: 배전반 교체","properties":{"title":"나루가상배전 가설: 배전반 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 배전반을 바꾸는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v411.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 10,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000412","type":"Security","label":"노을가상전선","properties":{"market":"KRX_KOSDAQ","ticker":"V412","name":"노을가상전선"}},
+    {"id":"00000000-0000-4000-8000-000000000512","type":"Decision","label":"노을가상전선 가설: 땅속 전선 교체","properties":{"title":"노을가상전선 가설: 땅속 전선 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 도시마다 땅속 전선을 새것으로 바꾸는 공사가 늘어 노을가상전선의 수주가 는다. 땅속 전선은 한 번 묻으면 서른 해를 쓰는데, 처음 묻은 전선이 한꺼번에 그 나이를 넘기고 있다. 바꾸는 공사는 도로를 파야 해서 한 해에 할 수 있는 길이가 정해져 있고, 그래서 주문이 여러 해에 나뉘어 이어진다. 굵은 전선을 만드는 공장은 네 곳뿐이고 새 공장을 짓는 데 세 해가 걸려, 주문이 늘어도 공급이 바로 따라오지 못한다. 노을가상전선은 지난해 설비를 늘려 두어 다른 곳보다 먼저 주문을 받을 수 있다. 공사 회사들은 자재를 미리 확보하려고 계약 기간을 길게 잡고 있고, 그 계약은 수주잔고에 먼저 나타난 뒤 매출로 바뀐다. 그래서 매출보다 수주잔고를 먼저 본다. 원재료인 구리 값이 올라도 계약에 값을 따라 올리는 조항이 있어 이익률은 지켜진다고 본다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v412.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 8,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000413","type":"Security","label":"도담가상철심","properties":{"market":"KRX_KOSDAQ","ticker":"V413","name":"도담가상철심"}},
+    {"id":"00000000-0000-4000-8000-000000000513","type":"Decision","label":"도담가상철심 가설: 철심 부족","properties":{"title":"도담가상철심 가설: 철심 부족","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변압기 철심이 모자라 주문이 몰린다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v413.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 5,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000414","type":"Security","label":"라온가상개폐기","properties":{"market":"KRX_KOSDAQ","ticker":"V414","name":"라온가상개폐기"}},
+    {"id":"00000000-0000-4000-8000-000000000514","type":"Decision","label":"라온가상개폐기 가설: 개폐기 발주","properties":{"title":"라온가상개폐기 가설: 개폐기 발주","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변전소 개폐기 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v414.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 20,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000415","type":"Security","label":"미르가상제어","properties":{"market":"KRX_KOSDAQ","ticker":"V415","name":"미르가상제어"}},
+    {"id":"00000000-0000-4000-8000-000000000515","type":"Decision","label":"미르가상제어 가설: 제어반 수출","properties":{"title":"미르가상제어 가설: 제어반 수출","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 전력 제어반 수출이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v415.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 15,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000416","type":"Security","label":"바름가상절연","properties":{"market":"KRX_KOSDAQ","ticker":"V416","name":"바름가상절연"}},
+    {"id":"00000000-0000-4000-8000-000000000516","type":"Decision","label":"바름가상절연 가설: 절연 소재 부족","properties":{"title":"바름가상절연 가설: 절연 소재 부족","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 절연 소재가 모자라 주문이 앞당겨진다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v416.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 7,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000417","type":"Security","label":"새솔가상계기","properties":{"market":"KRX_KOSDAQ","ticker":"V417","name":"새솔가상계기"}},
+    {"id":"00000000-0000-4000-8000-000000000517","type":"Decision","label":"새솔가상계기 가설: 계측기 해외 수주","properties":{"title":"새솔가상계기 가설: 계측기 해외 수주","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 해외 전력회사의 계측기 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v417.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 4,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000418","type":"Security","label":"아름가상차단","properties":{"market":"KRX_KOSDAQ","ticker":"V418","name":"아름가상차단"}},
+    {"id":"00000000-0000-4000-8000-000000000518","type":"Decision","label":"아름가상차단 가설: 차단기 교체","properties":{"title":"아름가상차단 가설: 차단기 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 차단기를 바꾸는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v418.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 50,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000419","type":"Security","label":"자람가상부품","properties":{"market":"KRX_KOSDAQ","ticker":"V419","name":"자람가상부품"}},
+    {"id":"00000000-0000-4000-8000-000000000420","type":"Security","label":"찬솔가상기전","properties":{"market":"KRX_KOSDAQ","ticker":"V420","name":"찬솔가상기전"}},
+    {"id":"00000000-0000-4000-8000-000000000520","type":"Decision","label":"찬솔가상기전 가설: 발전기 정비","properties":{"title":"찬솔가상기전 가설: 발전기 정비","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 발전기 정비 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v420.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 9,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000421","type":"Security","label":"터울가상송전","properties":{"market":"KRX_KOSDAQ","ticker":"V421","name":"터울가상송전"}},
+    {"id":"00000000-0000-4000-8000-000000000422","type":"Security","label":"큰별가상설비","properties":{"market":"KRX_KOSDAQ","ticker":"V422","name":"큰별가상설비"}},
+    {"id":"00000000-0000-4000-8000-000000000522","type":"Decision","label":"큰별가상설비 가설: 변전 설비 증설","properties":{"title":"큰별가상설비 가설: 변전 설비 증설","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변전 설비를 늘리는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v422.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 13,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000423","type":"Security","label":"타래가상코일","properties":{"market":"KRX_KOSDAQ","ticker":"V423","name":"타래가상코일"}},
+    {"id":"00000000-0000-4000-8000-000000000523","type":"Decision","label":"타래가상코일 가설: 코일 부족","revision":2,"properties":{"title":"타래가상코일 가설: 코일 부족","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-12-15 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변압기 코일이 모자라 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v423.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 3,000원. 비교: 코스닥 800.00\n\n[기록]\n2026-11-17 판정: 이유 아직 모름, 시장보다 덜 오름(종목 +2.0%, 코스닥 +5.3%). 2026년 3분기 보고서를 읽지 못했다. 다음 확인일 2026-12-15."}},
+    {"id":"00000000-0000-4000-8000-000000000424","type":"Security","label":"파란가상전극","properties":{"market":"KRX_KOSDAQ","ticker":"V424","name":"파란가상전극"}},
+    {"id":"00000000-0000-4000-8000-000000000524","type":"Decision","label":"파란가상전극 가설: 전극 교체","properties":{"title":"파란가상전극 가설: 전극 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 전극을 바꾸는 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://filing.invalid/v424/2026-q3\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 8,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000425","type":"Security","label":"하람가상정류","properties":{"market":"KRX_KOSDAQ","ticker":"V425","name":"하람가상정류"}},
+    {"id":"00000000-0000-4000-8000-000000000525","type":"Decision","label":"하람가상정류 가설: 정류기 교체","properties":{"title":"하람가상정류 가설: 정류기 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 정류기을 바꾸는 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 2,000원. 비교: 코스닥 800.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000426","type":"Security","label":"가상퓨즈","properties":{"market":"NASDAQ","ticker":"V426","name":"가상퓨즈"}},
+    {"id":"00000000-0000-4000-8000-000000000526","type":"Decision","label":"가상퓨즈 가설: 데이터센터 퓨즈","properties":{"title":"가상퓨즈 가설: 데이터센터 퓨즈","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 데이터센터를 새로 지으며 대형 퓨즈 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/4686bf2e5782c7c2719da5c4051707b6b4b9c4fc/infra/local/fake-study-site/filing-v426.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 $52.40. 비교: SPY $580.00\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000427","type":"Security","label":"하늘가상단자","properties":{"market":"KRX_KOSDAQ","ticker":"V427","name":"하늘가상단자"}},
+    {"id":"00000000-0000-4000-8000-000000000527","type":"Decision","label":"하늘가상단자 가설: 공장 자동화","properties":{"title":"하늘가상단자 가설: 공장 자동화","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-08-17 (2027년 반기보고서)\n\n[처음 가설 2026-12-10]\n이유: 공장 자동화 설비가 늘어 단자 주문이 는다.\n확인할 조건: 2027년 반기보고서의 수출 매출이 지난해 같은 때보다 30% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 재고자산이 지난해 같은 때보다 는다.\n가상 매수: 2026-12-09 종가 5,150원. 비교: 코스닥 842.10\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000528","type":"Decision","label":"하늘가상단자 가설: 충전기 단자","properties":{"title":"하늘가상단자 가설: 충전기 단자","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-04-20 (2026년 사업보고서)\n\n[처음 가설 2026-12-10]\n이유: 전기차 충전기가 늘어 단자 주문이 는다.\n확인할 조건: 2026년 사업보고서의 충전기용 단자 매출이 지난해보다 25% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해보다 낮다.\n가상 매수: 2026-12-09 종가 5,150원. 비교: 코스닥 842.10\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000428","type":"Security","label":"구름가상배선","properties":{"market":"KRX_KOSDAQ","ticker":"V428","name":"구름가상배선"}},
+    {"id":"00000000-0000-4000-8000-000000000529","type":"Decision","label":"구름가상배선 가설: 공동주택 배선 교체","properties":{"title":"구름가상배선 가설: 공동주택 배선 교체","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-05-18 (2027년 1분기 보고서)\n\n[처음 가설 2026-12-10]\n이유: 오래된 공동주택의 배선을 바꾸는 공사가 는다.\n확인할 조건: 2027년 1분기 보고서의 배선 부문 매출이 지난해 같은 때보다 35% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-12-09 종가 4,260원. 비교: 코스닥 842.10\n\n[기록]"}},
+    {"id":"00000000-0000-4000-8000-000000000429","type":"Security","label":"이슬가상단열","properties":{"market":"KRX_KOSDAQ","ticker":"V429","name":"이슬가상단열"}},
+    {"id":"00000000-0000-4000-8000-000000000530","type":"Decision","label":"이슬가상단열 가설: 창고 단열 교체","properties":{"title":"이슬가상단열 가설: 창고 단열 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 냉장 창고의 단열재를 바꾸는 공사가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://filing.invalid/v429/2026-q3\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 3,000원. 비교: 코스닥 800.00\n\n[기록]"}}
   ],
   "edges": [
     {"id":"10000000-0000-4000-8000-000000000001","type":"CREATES","fromId":"00000000-0000-4000-8000-000000000001","toId":"00000000-0000-4000-8000-000000000003"},
     {"id":"10000000-0000-4000-8000-000000000002","type":"HAS_BOTTLENECK","fromId":"00000000-0000-4000-8000-000000000002","toId":"00000000-0000-4000-8000-000000000003"},
     {"id":"10000000-0000-4000-8000-000000000003","type":"BENEFITS","fromId":"00000000-0000-4000-8000-000000000003","toId":"00000000-0000-4000-8000-000000000004"},
-    {"id":"10000000-0000-4000-8000-000000000004","type":"EVIDENCED_BY","fromId":"00000000-0000-4000-8000-000000000003","toId":"00000000-0000-4000-8000-000000000005"}
+    {"id":"10000000-0000-4000-8000-000000000004","type":"EVIDENCED_BY","fromId":"00000000-0000-4000-8000-000000000003","toId":"00000000-0000-4000-8000-000000000005"},
+    {"id":"10000000-0000-4000-8000-000000000005","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000007","toId":"00000000-0000-4000-8000-000000000010"},
+    {"id":"10000000-0000-4000-8000-000000000511","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000411","toId":"00000000-0000-4000-8000-000000000511"},
+    {"id":"10000000-0000-4000-8000-000000000512","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000412","toId":"00000000-0000-4000-8000-000000000512"},
+    {"id":"10000000-0000-4000-8000-000000000513","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000413","toId":"00000000-0000-4000-8000-000000000513"},
+    {"id":"10000000-0000-4000-8000-000000000514","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000414","toId":"00000000-0000-4000-8000-000000000514"},
+    {"id":"10000000-0000-4000-8000-000000000515","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000415","toId":"00000000-0000-4000-8000-000000000515"},
+    {"id":"10000000-0000-4000-8000-000000000516","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000416","toId":"00000000-0000-4000-8000-000000000516"},
+    {"id":"10000000-0000-4000-8000-000000000517","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000417","toId":"00000000-0000-4000-8000-000000000517"},
+    {"id":"10000000-0000-4000-8000-000000000518","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000418","toId":"00000000-0000-4000-8000-000000000518"},
+    {"id":"10000000-0000-4000-8000-000000000520","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000420","toId":"00000000-0000-4000-8000-000000000520"},
+    {"id":"10000000-0000-4000-8000-000000000522","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000422","toId":"00000000-0000-4000-8000-000000000522"},
+    {"id":"10000000-0000-4000-8000-000000000523","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000423","toId":"00000000-0000-4000-8000-000000000523"},
+    {"id":"10000000-0000-4000-8000-000000000524","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000424","toId":"00000000-0000-4000-8000-000000000524"},
+    {"id":"10000000-0000-4000-8000-000000000525","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000425","toId":"00000000-0000-4000-8000-000000000525"},
+    {"id":"10000000-0000-4000-8000-000000000526","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000426","toId":"00000000-0000-4000-8000-000000000526"},
+    {"id":"10000000-0000-4000-8000-000000000527","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000427","toId":"00000000-0000-4000-8000-000000000527"},
+    {"id":"10000000-0000-4000-8000-000000000528","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000427","toId":"00000000-0000-4000-8000-000000000528"},
+    {"id":"10000000-0000-4000-8000-000000000529","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000428","toId":"00000000-0000-4000-8000-000000000529"},
+    {"id":"10000000-0000-4000-8000-000000000530","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000429","toId":"00000000-0000-4000-8000-000000000530"}
+  ],
+  "proposals": [
+    {"id":"20000000-0000-4000-8000-000000000001","kind":"CREATE_NODE","status":"PENDING","payload":{"type":"Decision","properties":{"title":"마루가상변전 가설: 변전소 자동화 발주","action":"WATCH","decidedAt":"2026-12-22","reason":"상태: 지켜보는 중\n다음 확인일: 2027-05-18 (1분기 보고서)\n\n[처음 가설 2026-12-22]\n이유: 변전소를 자동으로 바꾸는 발주가 늘어 마루가상변전의 수주가 는다.\n확인할 조건: 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-12-21 종가 9,500원. 비교: 코스닥 838.20\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000011"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V405:2026-12-21:수주잔고20%"},
+    {"id":"20000000-0000-4000-8000-000000000419","kind":"CREATE_NODE","status":"PENDING","payload":{"type":"Decision","properties":{"title":"자람가상부품 가설: 변압기 부품","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변압기 부품의 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v419.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 6,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000419"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20%"},
+    {"id":"20000000-0000-4000-8000-000000000420","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"찬솔가상기전 가설: 발전기 정비","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 발전기 정비 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v420.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 9,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000420"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V420:2026-09-30:수주잔고20%","decidedAt":"2026-10-02T01:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000520"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000000421","kind":"CREATE_NODE","status":"REJECTED","payload":{"type":"Decision","properties":{"title":"터울가상송전 가설: 송전탑 증설","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 송전탑을 늘리는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 11,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000421"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V421:2026-09-30:수주잔고20%","decidedAt":"2026-10-02T01:00:00Z","decisionNote":"송전탑 발주는 이미 다른 가설에서 본다"},
+    {"id":"20000000-0000-4000-8000-000000000422","kind":"UPDATE_NODE","status":"PENDING","payload":{"nodeId":"00000000-0000-4000-8000-000000000522","expectedRevision":1,"properties":{"reason":"상태: 지켜보는 중\n다음 확인일: 2026-12-15 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변전 설비를 늘리는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v422.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 13,000원. 비교: 코스닥 800.00\n\n[기록]\n2026-11-17 판정: 이유 아직 모름, 시장보다 덜 오름(종목 +2.0%, 코스닥 +5.3%). 2026년 3분기 보고서를 읽지 못했다. 다음 확인일 2026-12-15."}},"rationale":"사용자가 기록하자고 한 판정입니다.","dedupeKey":"hypothesis:update:00000000-0000-4000-8000-000000000522:r1:2026-11-17:judge"},
+    {"id":"20000000-0000-4000-8000-000000000423","kind":"UPDATE_NODE","status":"ACCEPTED","payload":{"nodeId":"00000000-0000-4000-8000-000000000523","expectedRevision":1,"properties":{"reason":"상태: 지켜보는 중\n다음 확인일: 2026-12-15 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변압기 코일이 모자라 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v423.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 3,000원. 비교: 코스닥 800.00\n\n[기록]\n2026-11-17 판정: 이유 아직 모름, 시장보다 덜 오름(종목 +2.0%, 코스닥 +5.3%). 2026년 3분기 보고서를 읽지 못했다. 다음 확인일 2026-12-15."}},"rationale":"사용자가 기록하자고 한 판정입니다.","dedupeKey":"hypothesis:update:00000000-0000-4000-8000-000000000523:r1:2026-11-17:judge","decidedAt":"2026-11-18T01:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000523"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000000425","kind":"UPDATE_NODE","status":"PENDING","payload":{"nodeId":"00000000-0000-4000-8000-000000000525","expectedRevision":1,"properties":{"reason":"상태: 지켜보는 중\n다음 확인일: 답 기다림(2026-11-18 맞음)\n\n[처음 가설 2026-10-01]\n이유: 낡은 정류기을 바꾸는 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 2,000원. 비교: 코스닥 800.00\n\n[기록]\n2026-11-18 판정: 이유 맞음, 시장보다 덜 오름(종목 +2.0%, 코스닥 +5.3%). 수주잔고 +31%(기준 20%), 영업이익률 높아짐. 2026년 3분기 보고서 2026-11-13."}},"rationale":"사용자가 기록하자고 한 판정입니다.","dedupeKey":"hypothesis:update:00000000-0000-4000-8000-000000000525:r1:2026-11-18:judge"},
+    {"id":"20000000-0000-4000-8000-000000001401","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"사자가상전력 가설: 배전 설비 교체","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-04-01 (2026년 사업보고서)\n\n[처음 가설 2026-12-10]\n이유: 낡은 배전 설비를 바꾸는 발주가 늘어 사자가상전력의 매출이 는다.\n확인할 조건: 2026년 사업보고서의 배전 부문 매출이 지난해보다 15% 넘게 늘었다.\n틀렸다고 볼 조건: 2026년 사업보고서의 영업이익률이 지난해보다 낮다.\n가상 매수: 2026-12-09 종가 50,100원. 비교: 코스피 3,080.20\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000007"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSPI:V401:2026-12-09:배전매출15%","decidedAt":"2026-12-10T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000010"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001411","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"나루가상배전 가설: 배전반 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 배전반을 바꾸는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v411.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 10,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000411"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V411:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000511"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001412","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"노을가상전선 가설: 땅속 전선 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 도시마다 땅속 전선을 새것으로 바꾸는 공사가 늘어 노을가상전선의 수주가 는다. 땅속 전선은 한 번 묻으면 서른 해를 쓰는데, 처음 묻은 전선이 한꺼번에 그 나이를 넘기고 있다. 바꾸는 공사는 도로를 파야 해서 한 해에 할 수 있는 길이가 정해져 있고, 그래서 주문이 여러 해에 나뉘어 이어진다. 굵은 전선을 만드는 공장은 네 곳뿐이고 새 공장을 짓는 데 세 해가 걸려, 주문이 늘어도 공급이 바로 따라오지 못한다. 노을가상전선은 지난해 설비를 늘려 두어 다른 곳보다 먼저 주문을 받을 수 있다. 공사 회사들은 자재를 미리 확보하려고 계약 기간을 길게 잡고 있고, 그 계약은 수주잔고에 먼저 나타난 뒤 매출로 바뀐다. 그래서 매출보다 수주잔고를 먼저 본다. 원재료인 구리 값이 올라도 계약에 값을 따라 올리는 조항이 있어 이익률은 지켜진다고 본다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v412.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 8,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000412"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V412:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000512"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001413","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"도담가상철심 가설: 철심 부족","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변압기 철심이 모자라 주문이 몰린다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v413.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 5,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000413"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V413:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000513"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001414","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"라온가상개폐기 가설: 개폐기 발주","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변전소 개폐기 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v414.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 20,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000414"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V414:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000514"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001415","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"미르가상제어 가설: 제어반 수출","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 전력 제어반 수출이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v415.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 15,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000415"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V415:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000515"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001416","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"바름가상절연 가설: 절연 소재 부족","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 절연 소재가 모자라 주문이 앞당겨진다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v416.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 7,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000416"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V416:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000516"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001417","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"새솔가상계기 가설: 계측기 해외 수주","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 해외 전력회사의 계측기 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v417.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 4,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000417"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V417:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000517"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001418","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"아름가상차단 가설: 차단기 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 차단기를 바꾸는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v418.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 50,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000418"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V418:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000518"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001422","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"큰별가상설비 가설: 변전 설비 증설","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변전 설비를 늘리는 발주가 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v422.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 13,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000422"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V422:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000522"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001423","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"타래가상코일 가설: 코일 부족","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 변압기 코일이 모자라 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v423.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 3,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000423"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V423:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000523"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001424","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"파란가상전극 가설: 전극 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 전극을 바꾸는 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://filing.invalid/v424/2026-q3\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 8,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000424"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V424:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000524"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001425","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"하람가상정류 가설: 정류기 교체","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 낡은 정류기을 바꾸는 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 2,000원. 비교: 코스닥 800.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000425"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V425:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000525"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001426","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"가상퓨즈 가설: 데이터센터 퓨즈","action":"WATCH","decidedAt":"2026-10-01","reason":"상태: 지켜보는 중\n다음 확인일: 2026-11-17 (2026년 3분기 보고서)\n\n[처음 가설 2026-10-01]\n이유: 데이터센터를 새로 지으며 대형 퓨즈 주문이 는다.\n확인할 조건: 2026년 3분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다. 자료: https://raw.githubusercontent.com/jon890/fos-assistant/4686bf2e5782c7c2719da5c4051707b6b4b9c4fc/infra/local/fake-study-site/filing-v426.txt\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-09-30 종가 $52.40. 비교: SPY $580.00\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000426"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:NASDAQ:V426:2026-09-30:수주잔고20%","decidedAt":"2026-10-01T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000526"],"relationshipIds":[],"tradeIds":[]}},
+    {"id":"20000000-0000-4000-8000-000000001428","kind":"CREATE_NODE","status":"ACCEPTED","payload":{"type":"Decision","properties":{"title":"하늘가상단자 가설: 충전기 단자","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-04-20 (2026년 사업보고서)\n\n[처음 가설 2026-12-10]\n이유: 전기차 충전기가 늘어 단자 주문이 는다.\n확인할 조건: 2026년 사업보고서의 충전기용 단자 매출이 지난해보다 25% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해보다 낮다.\n가상 매수: 2026-12-09 종가 5,150원. 비교: 코스닥 842.10\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000427"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V427:2026-12-09:충전기 단자25%","decidedAt":"2026-12-10T09:00:00Z","result":{"nodeIds":["00000000-0000-4000-8000-000000000528"],"relationshipIds":[],"tradeIds":[]}}
   ],
   "ontology": {
     "version": 1,
     "nodeTypes": [
-      {"key":"Change","label":"세상의 변화","properties":{"title":"필수","category":"필수. TECHNOLOGY, DEMOGRAPHIC, SOCIOCULTURAL, OTHER","since":"선택","description":"선택"}},
-      {"key":"Bottleneck","label":"병목","properties":{"title":"필수","status":"필수. HYPOTHESIS, CONFIRMED, RESOLVED","demandEvidence":"선택","supplyConstraint":"선택","resolutionPath":"선택","description":"선택"}},
-      {"key":"Sector","label":"산업","properties":{"name":"필수"}},
-      {"key":"Company","label":"기업","properties":{"name":"필수","country":"선택. KR, US, OTHER","description":"선택"}},
-      {"key":"Document","label":"근거 문서","properties":{"title":"필수","url":"필수","publisher":"선택","documentType":"선택. FILING, NEWS, REPORT, IR, OTHER","publishedAt":"선택. YYYY-MM-DD","collectedAt":"필수. ISO 시각"}},
-      {"key":"Concept","label":"개념","properties":{"name":"필수","category":"선택. VALUATION, BUSINESS, RISK, OTHER","summary":"필수. 300자까지","description":"선택"}}
+      {
+        "key": "Change",
+        "label": "세상의 변화",
+        "properties": {
+          "title": "필수",
+          "category": "필수. TECHNOLOGY, DEMOGRAPHIC, SOCIOCULTURAL, OTHER",
+          "since": "선택",
+          "description": "선택"
+        }
+      },
+      {
+        "key": "Bottleneck",
+        "label": "병목",
+        "properties": {
+          "title": "필수",
+          "status": "필수. HYPOTHESIS, CONFIRMED, RESOLVED",
+          "demandEvidence": "선택",
+          "supplyConstraint": "선택",
+          "resolutionPath": "선택",
+          "description": "선택"
+        }
+      },
+      { "key": "Sector", "label": "산업", "properties": { "name": "필수" } },
+      {
+        "key": "Company",
+        "label": "기업",
+        "properties": {
+          "name": "필수",
+          "country": "선택. KR, US, OTHER",
+          "description": "선택"
+        }
+      },
+      {
+        "key": "Document",
+        "label": "근거 문서",
+        "properties": {
+          "title": "필수",
+          "url": "필수",
+          "publisher": "선택",
+          "documentType": "선택. FILING, NEWS, REPORT, IR, OTHER",
+          "publishedAt": "선택. YYYY-MM-DD",
+          "collectedAt": "필수. ISO 시각"
+        }
+      },
+      {
+        "key": "Concept",
+        "label": "개념",
+        "properties": {
+          "name": "필수",
+          "category": "선택. VALUATION, BUSINESS, RISK, OTHER",
+          "summary": "필수. 300자까지",
+          "description": "선택"
+        }
+      },
+      {
+        "key": "Security",
+        "label": "종목",
+        "properties": {
+          "market": "필수. KRX_KOSPI, KRX_KOSDAQ, NASDAQ, NYSE, OTHER",
+          "ticker": "필수",
+          "name": "필수"
+        }
+      },
+      {
+        "key": "Decision",
+        "label": "투자 결정",
+        "properties": {
+          "title": "필수. 200자까지",
+          "action": "필수. WATCH, BUY, ADD, TRIM, EXIT, HOLD",
+          "decidedAt": "선택. YYYY-MM-DD",
+          "reason": "선택. 4000자까지"
+        }
+      }
     ],
     "relationshipTypes": [
-      {"key":"CREATES","from":["Change"],"to":["Bottleneck"],"sentence":"{from}이(가) {to}을(를) 만든다"},
-      {"key":"HAS_BOTTLENECK","from":["Sector"],"to":["Bottleneck"],"sentence":"{to}은(는) {from}에 있는 병목이다"},
-      {"key":"BENEFITS","from":["Bottleneck"],"to":["Company"],"sentence":"{from}이(가) {to}에 이익을 준다"},
-      {"key":"EVIDENCED_BY","from":["Change","Bottleneck","Valuation"],"to":["Document"],"sentence":"{to}이(가) {from}을(를) 뒷받침한다"},
-      {"key":"USES_CONCEPT","from":["Change","Bottleneck","Company"],"to":["Concept"],"sentence":"{from}은(는) {to} 개념을 쓴다"}
+      {
+        "key": "CREATES",
+        "from": ["Change"],
+        "to": ["Bottleneck"],
+        "sentence": "{from}이(가) {to}을(를) 만든다"
+      },
+      {
+        "key": "HAS_BOTTLENECK",
+        "from": ["Sector"],
+        "to": ["Bottleneck"],
+        "sentence": "{to}은(는) {from}에 있는 병목이다"
+      },
+      {
+        "key": "BENEFITS",
+        "from": ["Bottleneck"],
+        "to": ["Company"],
+        "sentence": "{from}이(가) {to}에 이익을 준다"
+      },
+      {
+        "key": "EVIDENCED_BY",
+        "from": ["Change", "Bottleneck", "Valuation"],
+        "to": ["Document"],
+        "sentence": "{to}이(가) {from}을(를) 뒷받침한다"
+      },
+      {
+        "key": "USES_CONCEPT",
+        "from": ["Change", "Bottleneck", "Company"],
+        "to": ["Concept"],
+        "sentence": "{from}은(는) {to} 개념을 쓴다"
+      },
+      {
+        "key": "HAS_DECISION",
+        "from": ["Security"],
+        "to": ["Decision"],
+        "sentence": "{from}에 {to} 결정을 내렸다"
+      }
     ],
-    "claimPredicates": [{"key":"BELONGS_TO_SECTOR","subjectTypes":["Company"],"objectTypes":["Sector"]}]
+    "claimPredicates": [
+      {
+        "key": "BELONGS_TO_SECTOR",
+        "subjectTypes": ["Company"],
+        "objectTypes": ["Sector"]
+      }
+    ]
   }
 }
