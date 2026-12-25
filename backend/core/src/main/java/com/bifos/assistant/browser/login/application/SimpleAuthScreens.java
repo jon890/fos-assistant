@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.application.port.SimpleAuthOpeners;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -20,7 +21,9 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 import com.bifos.assistant.shared.error.FailureCause;
+import com.bifos.assistant.shared.util.Sha256;
 import java.nio.CharBuffer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -62,6 +65,11 @@ public class SimpleAuthScreens {
     /** 비서에게 알리는 빠진 칸의 수와 이름표 글자 수 상한이다. */
     private static final int MAX_MISSING = 3;
     private static final int MAX_MISSING_LABEL = 40;
+
+    /** 비서에게 보이는 켜고 끄는 칸의 수다. 넘으면 모두 보이지 못하므로 사람이 화면에서 한다. */
+    private static final int MAX_TOGGLES = 20;
+    /** 누른 뒤의 화면을 다시 읽을 때 사이트가 화면을 바꿀 틈이다. */
+    private static final Duration AGAIN = Duration.ofSeconds(2);
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthOpeners openers;
@@ -174,6 +182,22 @@ public class SimpleAuthScreens {
         if (refused.isPresent()) {
             return refused.get();
         }
+        List<LoginScreenDigest.Element> toggles = toggles(digest, found, screen, frame);
+        Map<String, LoginScreenDigest.Element> byId = new LinkedHashMap<>();
+        toggles.forEach(element -> byId.put(toggleId(screen, element), element));
+        if (byId.size() != toggles.size() || toggles.size() > MAX_TOGGLES) {
+            // 서명이 같은 칸이 둘이면 비서가 고른 칸을 하나로 정하지 못한다
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "ambiguous_agree");
+        }
+        if (request.agree() == null && !toggles.isEmpty()) {
+            log.info("simple auth card stopped stage=missing_agree count={}", toggles.size());
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_AGREE, null, site, null,
+                byId.entrySet().stream().map(each -> new SimpleAuthToggle(each.getKey(), shortLabel(each.getValue()))).toList());
+        }
+        List<String> agreed = request.agree() == null ? List.of() : request.agree();
+        if (!byId.keySet().containsAll(agreed)) {
+            return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
+        }
         SimpleAuthPlan.Field prefix = null;
         List<SimpleAuthPlan.Field> fields = new ArrayList<>();
         for (SimpleAuthRequest.Field field : request.fields()) {
@@ -190,8 +214,25 @@ public class SimpleAuthScreens {
                 fields.add(planned);
             }
         }
-        SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening, prefix);
+        SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening, prefix,
+            agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList());
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
+    }
+
+
+    /** 간편인증 범위에 있고 비서가 다른 쓰임으로 적지 않은 켜고 끄는 칸이다. 이름표만 그리는 숨은 체크 상자도 요약에 들어 있다. */
+    private static List<LoginScreenDigest.Element> toggles(LoginScreenDigest digest, Map<String, LoginScreenDigest.Element> found, LoginServiceScreen screen,
+        int frame) {
+        Set<Integer> listed = found.values().stream().map(LoginScreenDigest.Element::n).collect(Collectors.toSet());
+        return digest.elements().stream()
+            .filter(element -> element.frame() == frame && screen.authFields().contains(element.n()) && !listed.contains(element.n()))
+            .filter(element -> !element.disabled() && screen.pick(element.n()).isPresent())
+            .filter(element -> "checkbox".equals(element.type()) || "checkbox".equals(element.role()) || "switch".equals(element.role())).toList();
+    }
+
+
+    private static String toggleId(LoginServiceScreen screen, LoginScreenDigest.Element element) {
+        return "c" + Sha256.hex16(screen.pick(element.n()).orElseThrow().signature()).substring(0, 12);
     }
 
 
@@ -351,6 +392,14 @@ public class SimpleAuthScreens {
                 return Optional.empty();
             }
         }
+        List<Map<String, Object>> agree = new ArrayList<>();
+        for (SimpleAuthPlan.Target term : plan.agree()) {
+            slot++;
+            agree.add(pick(screen, term).map(LoginElementPick::request).orElse(unseen(term, slot)));
+        }
+        if (!agree.isEmpty()) {
+            request.put("agree", agree);
+        }
         request.put("fields", fields);
         request.put("values", sent);
         try {
@@ -359,7 +408,7 @@ public class SimpleAuthScreens {
                 return Optional.of(unsure(screen, anchor.get().frameId()));
             }
             return Optional.of(new SimpleAuthRequested(answer.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(answer.path("url").asString()),
-                anchor.get().frameId(), false));
+                anchor.get().frameId(), false, answer.path("alert").asString(null)));
         } catch (BrowserLoginLink.Refused refused) {
             log.info("simple auth request refused code={}", refused.code());
             // 시간 초과는 누른 뒤일 수 있다. 다시 요청하지 않게 모름으로 둔다
@@ -419,6 +468,28 @@ public class SimpleAuthScreens {
                     && LoginScreenDigest.pathOnly(doc.path("url").asString("")).equals(requested.url()));
             return !left && moved && digest.https() ? SimpleAuthWatch.DONE : SimpleAuthWatch.WAITING;
         }).orElse(SimpleAuthWatch.UNREAD);
+    }
+
+
+    /**
+     * 요청 단추를 누른 뒤의 인증 탭 요약이다. 다른 호스트로 옮겨 갔어도 읽는다. 사이트가 띄웠다 닫힌 알림 창의 글을 창 글로 더한다. 요청이 나갔는지 판단하는 데만 쓴다.
+     *
+     * @param again 두 번째 읽기인가. 사이트가 화면을 바꿀 틈을 두고 읽는다
+     * @return 읽지 못했으면 빈 값이다. 던지지 않는다
+     */
+    public Optional<LoginScreenDigest> after(BrowserKey browserKey, LoginTab tab, SimpleAuthRequested requested, boolean again) {
+        if (again) {
+            BrowserLoginDriver.sleep(AGAIN);
+        }
+        try {
+            return driver.onService(browserKey, target -> {
+                String host = reads.top(target, tab.tab(), "login", BrowserScreenLink.LOGIN).host();
+                return reads.readAt(target, tab.tab(), "auth", host, List.of(), List.of(), BrowserScreenLink.LOGIN).digest().withDialog(requested.alert());
+            });
+        } catch (RuntimeException ex) {
+            log.info("simple auth screen after request unread cause={}", FailureCause.trace(ex));
+            return Optional.empty();
+        }
     }
 
 

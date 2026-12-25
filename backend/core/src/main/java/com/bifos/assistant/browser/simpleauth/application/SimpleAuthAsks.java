@@ -44,6 +44,37 @@ final class SimpleAuthAsks {
     }
 
 
+    /** 판단에 보낼 화면 글에서 가릴 본인 정보다. 사이트가 바꿔 적는 모양도 담는다. 앱과 통신사 이름, 한 자리 숫자는 화면의 다른 글까지 가리므로 뺀다. */
+    static List<String> held(SimpleAuthValues values) {
+        List<String> held = new ArrayList<>();
+        if (values == null) {
+            return held;
+        }
+        for (String kind : List.of("name", "birth", "rrn_back", SimpleAuthPlan.PHONE)) {
+            values.get(kind).map(bytes -> new String(bytes, StandardCharsets.UTF_8)).ifPresent(held::add);
+        }
+        values.get("birth").map(SimpleAuthAsks::digits).filter(birth -> birth.length() == 8).ifPresent(birth -> {
+            held.add(birth);
+            held.add(birth.substring(2));
+            for (String mark : List.of("-", ".", "/")) {
+                held.add(birth.substring(0, 4) + mark + birth.substring(4, 6) + mark + birth.substring(6));
+            }
+        });
+        values.get(SimpleAuthPlan.PHONE).map(SimpleAuthAsks::digits).filter(phone -> phone.length() == 11).ifPresent(phone -> {
+            held.add(phone);
+            held.add(phone.substring(3));
+            held.add(phone.substring(3, 7) + "-" + phone.substring(7));
+            held.add(phone.substring(7));
+        });
+        return held;
+    }
+
+
+    private static String digits(byte[] value) {
+        return new String(value, StandardCharsets.UTF_8).replaceAll("\\D", "");
+    }
+
+
     /** 누를 인증 앱의 화면 이름이다. 카드가 고른 번호가 먼저이고, 없으면 저장해 둔 앱 이름의 선택지다. */
     static Optional<String> appOf(SimpleAuthPlan plan, SimpleAuthValues given, SimpleAuthValues merged) {
         Optional<String> picked = given.get(SimpleAuthValues.APP).map(bytes -> new String(bytes, StandardCharsets.UTF_8));

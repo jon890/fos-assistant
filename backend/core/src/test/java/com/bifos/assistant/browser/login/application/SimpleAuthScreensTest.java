@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -720,5 +721,33 @@ class SimpleAuthScreensTest {
         assertThat(plan.json()).doesNotContain(SECRET_BACK, NAME, PHONE);
         assertThat(plan.toString()).doesNotContain("가짜톡");
         assertThat(values().toString()).doesNotContain(SECRET_BACK);
+    }
+
+
+    @Test
+    @DisplayName("화면에 동의 칸이 있는데 비서가 고르지 않았으면 카드 대신 칸을 알리고, 고른 필수 동의만 계획과 요청에 담는다")
+    void asksWhichTogglesAreRequired() {
+        elements = new ArrayList<>(simpleAuthPage());
+        elements.add(input(20, "checkbox", "[필수] 개인정보 수집 이용", 0));
+        elements.add(input(21, "checkbox", "[선택] 소식 받기", 0));
+        SimpleAuthRequest first = request();
+
+        SimpleAuthVerdict asked = screens.judge(browser(OWNER), TAB, first);
+        assertThat(asked.kind()).isEqualTo(SimpleAuthVerdict.Kind.MISSING_AGREE);
+        assertThat(asked.toggles()).extracting(SimpleAuthToggle::label).containsExactly("[필수] 개인정보 수집 이용", "[선택] 소식 받기");
+
+        assertThat(judged(first, List.of()).plan().agree()).as("켤 것이 없음").isEmpty();
+        assertThat(judged(first, List.of("c000000000000")).kind()).as("화면에 없는 번호").isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        SimpleAuthPlan plan = judged(first, List.of(asked.toggles().getFirst().id())).plan();
+        assertThat(plan.agree()).extracting(SimpleAuthPlan.Target::label).containsExactly("[필수] 개인정보 수집 이용");
+        assertThat(SimpleAuthPlan.parse(plan.json())).contains(plan);
+
+        assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values())).isPresent();
+        assertThat((List<?>)service.requests(BrowserLoginLink.Action.AUTH).getFirst().get("agree")).hasSize(1);
+    }
+
+
+    private SimpleAuthVerdict judged(SimpleAuthRequest first, List<String> agree) {
+        return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), agree));
     }
 }

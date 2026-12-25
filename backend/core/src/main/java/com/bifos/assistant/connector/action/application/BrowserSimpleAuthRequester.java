@@ -46,6 +46,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
+    /** 한 실행의 한 탭에서 사이트가 받지 않은 요청을 이만큼까지만 한다. */
+    private static final int MAX_REFUSED = 3;
+
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
     private final ConversationNotices conversations;
@@ -65,17 +68,19 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (origin.conversationId() == null) {
             return new SimpleAuthResult(NO_CONVERSATION);
         }
-        String dedupeKey = dedupeKey(user, originExecutionId, tabId);
-        Optional<String> existing = existing(dedupeKey);
-        if (existing.isPresent()) {
-            return new SimpleAuthResult(existing.get());
+        Slot slot = slot(user, originExecutionId, tabId);
+        if (slot.existing() != null) {
+            return new SimpleAuthResult(slot.existing());
         }
+        String dedupeKey = slot.dedupeKey();
         SimpleAuthVerdict verdict = screens.judge(BrowserTurnKeys.browser(origin), tabId, request);
         switch (verdict.kind()) {
             case INVALID :
                 return new SimpleAuthResult(INVALID);
             case MISSING_SELECT :
                 return new SimpleAuthResult(MISSING_SELECT, verdict.reason());
+            case MISSING_AGREE :
+                return new SimpleAuthResult(MISSING_AGREE, null, null, verdict.toggles());
             case BLOCKED :
                 return new SimpleAuthResult(BLOCKED);
             case UNREADABLE :
@@ -110,6 +115,9 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (sent == SimpleAuthAuto.NOT_SENT) {
             return new SimpleAuthResult(REQUESTED);
         }
+        if (sent == SimpleAuthAuto.REFUSED) {
+            return new SimpleAuthResult(REFUSED, auths.refusal(written.publicId()).orElse(""));
+        }
         try {
             conversations.post(origin.conversationId(),
                 "저장한 본인 정보로 " + LoginSites.withAddress(LoginSites.name(verdict.site()), verdict.site()) + (sent == SimpleAuthAuto.UNSURE
@@ -124,7 +132,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
     @Override
     public Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId) {
-        return existing(dedupeKey(user, originExecutionId, tabId));
+        return Optional.ofNullable(slot(user, originExecutionId, tabId).existing());
     }
 
 
@@ -138,7 +146,30 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
-        return existing(dedupeKey(user, originExecutionId, tabId)).orElseGet(() -> remote(user, originExecutionId, tabId, guide));
+        return entryCard(user, originExecutionId, tabId).orElseGet(() -> remote(user, originExecutionId, tabId, guide));
+    }
+
+
+    /** 새 카드를 적을 열쇠이거나, 같은 실행과 탭의 카드가 이미 있으면 그 상태다. */
+    private record Slot(String dedupeKey, String existing) {
+    }
+
+
+    /** 사이트가 요청을 받지 않은 카드는 비서가 고쳐 다시 청할 수 있게 건너뛴다. {@link #MAX_REFUSED} 번 받지 않았으면 더 요청하지 않는다. */
+    private Slot slot(CurrentUser user, Long originExecutionId, String tabId) {
+        String base = dedupeKey(user, originExecutionId, tabId);
+        String dedupeKey = base;
+        for (int refused = 1; refused <= MAX_REFUSED; refused++) {
+            Optional<ConnectorAction> action = actions.findByDedupeKey(dedupeKey);
+            if (action.isEmpty()) {
+                return new Slot(dedupeKey, null);
+            }
+            if (auths.refusal(action.get().publicId()).isEmpty()) {
+                return new Slot(null, existing(action.get()));
+            }
+            dedupeKey = Sha256.hex(base + ":" + refused);
+        }
+        return new Slot(null, CLOSED);
     }
 
 
@@ -147,10 +178,10 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 지금 상태다. */
-    private Optional<String> existing(String dedupeKey) {
-        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null
-            ? auths.known(action.userId(), action.publicId()).map(BrowserSimpleAuthRequester::statusOf).orElse(REQUESTED) : CLOSED);
+    /** 같은 실행과 탭으로 적은 카드의 지금 상태다. */
+    private String existing(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().closedAt() == null
+            ? auths.known(action.userId(), action.publicId()).map(BrowserSimpleAuthRequester::statusOf).orElse(REQUESTED) : CLOSED;
     }
 
 
