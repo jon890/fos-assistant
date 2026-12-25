@@ -142,10 +142,11 @@ public record LoginJudgment(
      * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})이거나, 인증번호 화면에서
      * 하나뿐인 요청 단추({@code buttons} 에 없거나 쓰임이 null)다. 없으면 null 이다
      * @param autoDropped 판단은 번호를 골랐지만 위 조건이 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
+     * @param pageError 그 주소의 화면을 보여 주지 못한다는 사이트의 오류 페이지인가. 비서가 로그인을 요청한 물음에만 답한다
      */
-    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped) {
+    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped, boolean pageError) {
         public Flow(boolean moving, Service service, boolean done, Integer auto) {
-            this(moving, service, done, auto, false);
+            this(moving, service, done, auto, false, false);
         }
 
 
