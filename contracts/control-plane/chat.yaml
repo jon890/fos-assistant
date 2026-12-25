@@ -3234,6 +3234,13 @@ components:
             $ref: '#/components/schemas/ModelTierDefinitionRequest'
         defaultTier:
           $ref: common.yaml#/components/schemas/ModelTier
+        defaultCategory:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: >-
+            그룹 기본 범주다. defaultTier 와 한 쌍으로 저장하며, 없거나 null 이면 공용 범주다. 새로 고르는 쌍은 켜진 범주의
+            채운 단계여야 하고, 아니면 VALIDATION_FAILED 다. 저장된 쌍을 그대로 보내면 범주를 끄거나 단계를 비우는 저장도 받는다
         sharedName:
           type: string
           nullable: true

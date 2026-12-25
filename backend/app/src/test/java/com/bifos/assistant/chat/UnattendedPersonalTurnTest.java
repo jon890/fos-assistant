@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -187,6 +188,23 @@ class UnattendedPersonalTurnTest {
 
         assertThat(stub().received()).first().extracting(HermesRunCommand::provider, HermesRunCommand::model)
             .containsExactly(PROVIDER, MODEL);
+    }
+
+
+    @Test
+    @DisplayName("모델을 고른 적 없는 사용자의 예약 turn 과 먼저 살펴보기 turn 은 그룹 기본 범주의 provider 로 제출된다")
+    void unchosenUserRunsOnGroupDefaultProvider() throws InterruptedException {
+        modelTiers.saveUserDefault(member, new CategoryChoice(null, null));
+        settingStore.update(GROUP_ID, current -> current.withGroupDefault(new CategoryChoice(CATEGORY, ModelTier.MEDIUM)));
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.runScheduledTurn(member, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        });
+        checks.start(member, agent.code(), CheckTrigger.MANUAL);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(stub().received()).hasSize(2).extracting(HermesRunCommand::provider, HermesRunCommand::model)
+            .containsOnly(tuple(PROVIDER, MODEL));
     }
 
 
