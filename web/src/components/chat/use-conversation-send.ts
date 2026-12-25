@@ -31,6 +31,7 @@ export function useConversationSend({
   setSending,
   setError,
   setTurnError,
+  reportComposerTurnError,
   setUnknownSkill,
   setDraft,
   setActivity,
@@ -186,7 +187,8 @@ export function useConversationSend({
                 setTurnError(startedFailureMessage(message, refreshed));
             } else {
               restoreFailedMessage();
-              if (selectionVersion.current === version) setError(message);
+              if (selectionVersion.current === version)
+                reportComposerTurnError(message);
             }
           },
         },

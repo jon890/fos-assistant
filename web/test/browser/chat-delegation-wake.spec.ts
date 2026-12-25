@@ -417,10 +417,9 @@ test("대화 단위 SSE 가 다시 연결되면 끊긴 사이 끝난 자동 turn
         await new Promise(() => {});
         return;
       }
-      if (eventRequests === 1) {
-        await messagesServed;
-        wakeSaved = true;
-      }
+      if (eventRequests === 1) await messagesServed;
+      // 첫 연결도 이력을 읽은 뒤에 붙으면 한 번 맞춘다. 끊긴 사이에 끝난 것으로 보이게 두 번째 연결을 받을 때 저장한다.
+      else wakeSaved = true;
       await route.fulfill({
         status: 200,
         headers: {

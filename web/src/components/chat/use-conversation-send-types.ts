@@ -17,6 +17,7 @@ export type Context = Pick<
   | "sentTurnToken"
   | "setSending"
   | "setError"
+  | "reportComposerTurnError"
   | "setTurnError"
   | "setUnknownSkill"
   | "setDraft"

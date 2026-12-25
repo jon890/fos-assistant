@@ -12,6 +12,7 @@ import { EMPTY_PAGES, tailTurns, type PageState } from "@/lib/message-pages";
 import type { Turn } from "./message-bubble";
 import type { OutgoingMessage } from "./composer-attachment-utils";
 import { useShellDisplayName } from "@/components/shell/app-shell";
+import { useTurnFailure } from "./use-turn-failure";
 import {
   SidePanelTarget,
   ObservedTurn,
@@ -86,8 +87,6 @@ export function useConversationSessionState({
   const [selectedVersions, setSelectedVersions] = useState<
     Record<number, number>
   >({});
-  const [error, setError] = useState<string | null>(null);
-  const [turnError, setTurnError] = useState<string | null>(null);
   /** 「결과 다시 전달」 요청을 보내고 끝나기를 기다리는 중이다. 알림 줄의 단추를 막는다 */
   const [deliveryRetrying, setDeliveryRetrying] = useState(false);
   /** 보낸 스킬 커맨드의 이름이 이 에이전트에 없었다. 입력창 아래에 알리고 다음 보내기를 시작하면 지운다 */
@@ -110,6 +109,19 @@ export function useConversationSessionState({
   const [messagesLoading, setMessagesLoading] = useState(
     initialConversationId !== null,
   );
+  const {
+    error,
+    setError,
+    reportComposerTurnError,
+    turnError,
+    setTurnError,
+    clearTurnFailure,
+  } = useTurnFailure(turns, messagesLoading, () => {
+    // 실패로 멈춘 작업 과정도 함께 치운다. 새 turn 이 도는 중이면 그 turn 의 것이라 둔다.
+    if (!sending) setActivity(null);
+  });
+  /** 연 대화의 이력을 처음 읽었다. 그 뒤에 처음 붙은 대화 단위 SSE 는 사이의 사건을 놓쳤을 수 있다 */
+  const historyRead = useRef(false);
   const selectionVersion = useRef(0);
   /**
    * 이 부품이 없어졌다. 그 뒤에 온 사건이 `ChatPanel` 의 대화 식별자를 바꾸지 않게 한다.
@@ -216,6 +228,8 @@ export function useConversationSessionState({
     setError,
     turnError,
     setTurnError,
+    reportComposerTurnError,
+    clearTurnFailure,
     deliveryRetrying,
     setDeliveryRetrying,
     unknownSkill,
@@ -229,6 +243,7 @@ export function useConversationSessionState({
     freshStart,
     messagesLoading,
     setMessagesLoading,
+    historyRead,
     selectionVersion,
     disposed,
     pending,

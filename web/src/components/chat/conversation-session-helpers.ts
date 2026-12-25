@@ -58,6 +58,12 @@ export const OBSERVE_MAX_FAILURES = 3;
 export const EVENTS_RECONNECT_MS = 5_000;
 
 /**
+ * 이만큼 아무것도 오지 않은 대화 스트림은 끊긴 것으로 본다. 서버는 사건이 없어도 `assistant.chat.stream-heartbeat`(20초)마다
+ * 주석 줄을 보내므로 세 번을 내리 놓친 시간이다. 컴퓨터가 잠들거나 망이 바뀌면 연결이 끝났다는 신호 없이 조용해진다.
+ */
+export const STREAM_SILENT_MS = 60_000;
+
+/**
  * 대기 메시지 요청의 실패를 문구로 바꾼다.
  *
  * <p>대기 경로의 `CONVERSATION_BUSY` 는 답을 만드는 중이라는 뜻이 아니다. 요청이 닿지 못했으면 문구가 비어 오므로

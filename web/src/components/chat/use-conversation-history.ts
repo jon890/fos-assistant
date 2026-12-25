@@ -45,6 +45,7 @@ type Context = Pick<
   | "setExpandedOnDone"
   | "liveExpandedRef"
   | "setPanelTarget"
+  | "clearTurnFailure"
 > &
   Pick<ConversationSessionProps, "onConversationIdChange" | "agentCode">;
 
@@ -70,6 +71,7 @@ export function useConversationHistory({
   setExpandedOnDone,
   liveExpandedRef,
   setPanelTarget,
+  clearTurnFailure,
   onConversationIdChange,
   agentCode,
 }: Context) {
@@ -128,6 +130,7 @@ export function useConversationHistory({
       ? Date.parse(running.startedAt)
       : Date.now();
     setSending(true);
+    clearTurnFailure();
     setStopRequested(false);
     currentExecutionIdRef.current = running.executionId;
     setExecutionId(running.executionId);
