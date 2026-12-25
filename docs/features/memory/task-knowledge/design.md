@@ -360,7 +360,7 @@ flowchart TD
 
 ### API
 
-경로와 모양은 구현 PR 이 [기억 계약](../../../../contracts/control-plane/memory.yaml) 과 [관리자 계약](../../../../contracts/control-plane/admin.yaml) 에서 먼저 고친다.
+경로와 모양은 구현 PR 이 [기억 계약](../../../../contracts/control-plane/memory/task-knowledge.yaml) 과 [관리자 계약](../../../../contracts/control-plane/admin/task-knowledge.yaml) 에서 먼저 고친다.
 
 | 요청 | 바뀌는 것 |
 | --- | --- |
@@ -544,7 +544,7 @@ flowchart TD
 
 ### 공용 playbook 관리
 
-전환 이후 새 사이트와 수정본은 [관리자 API](../../../../contracts/control-plane/admin.yaml)로만 저장한다(이전 스펙 REQ1, REQ11, REQ13). `ServicePlaybooks`가 읽는 DB 파일이 원본이다. 새 시드를 더하지 않는다.
+전환 이후 새 사이트와 수정본은 [관리자 API](../../../../contracts/control-plane/admin/task-knowledge.yaml)로만 저장한다(이전 스펙 REQ1, REQ11, REQ13). `ServicePlaybooks`가 읽는 DB 파일이 원본이다. 새 시드를 더하지 않는다.
 
 `save-playbook.ts --export`는 관리자 API의 사이트 목록과 파일 조회를 사용해 브라우저 공통 요령과 사이트별 현재 원문을 Git 이력용 사본으로 내보낸다. 본문을 모두 읽고 공개 정보 검사를 통과한 뒤 파일 차이를 반영한다. 사본의 차이는 `--check`로 확인하며, DB 쪽 원문을 따른다. CI는 추적된 사본에 기존 공개 정보 검사를 적용한다. 관리자 API를 부르는 차이 확인은 CI에서 실행하지 않는다.
 

@@ -74,7 +74,7 @@ Control Plane은 **사람이 연 대화에서 맡긴 구매와 탭, 비밀 입�
 
 ### 화면과 서버의 계약
 
-서버 PR에서 [계약 변경 순서](../../../../contracts/README.md)에 따라 [공통 응답](../../../../contracts/control-plane/common.yaml), [상품 카드 경로](../../../../contracts/control-plane/connectors.yaml), [진입 파일](../../../../contracts/control-plane/openapi.yaml)을 먼저 고친다. 새 경로와 선택 필드를 추가하는 `minor` 변경 조각을 둔다. [대화의 카드 목록](../../../../contracts/control-plane/chat.yaml)은 기존 `OfferView`와 하위 작업의 `offerIds`를 그대로 쓴다.
+서버 PR에서 [계약 변경 순서](../../../../contracts/README.md)에 따라 [공통 응답](../../../../contracts/control-plane/common/product-offer.yaml), [상품 카드 경로](../../../../contracts/control-plane/connectors/product-offer.yaml), [진입 파일](../../../../contracts/control-plane/openapi.yaml)을 먼저 고친다. 새 경로와 선택 필드를 추가하는 `minor` 변경 조각을 둔다. [대화의 카드 목록](../../../../contracts/control-plane/chat/product-offer.yaml)은 기존 `OfferView`와 하위 작업의 `offerIds`를 그대로 쓴다.
 
 - `OfferView`에 새 선택 상태를 선택 필드로 더한다. 단계, 개정, 만료 시각, 선택할 수 있는 후보와 옵션, 수량, 조회 진행 여부, 배송지 이름, 잔액과 사용 가능액, 카드 표시, 합계와 청구액, 변경 전후 금액과 가능한 동작을 정형화한다. 미확인, 지원하지 않음과 0원을 구별한다. 모델이 비교한 추천은 `recommendation`의 후보 식별자, 옵션 식별자 목록, 이유 한 줄로 받는다. 서버는 추천 구성이 제출된 후보에서 선택 가능한지만 검증하고, 추천을 선택이나 구매 승인으로 저장하지 않는다. 모델이 실제로 비교한 구성별 판매처, 낱개 수, 결제 예상액과 적립을 `comparisons`로 받아 봉인한다. 확인하지 못한 값은 생략하고 적용 여부가 확인되지 않은 추가 적립은 별도 칸으로 받는다. 화면에서 결제 예상액과 확인된 적립으로 단위 가격 및 실 체감가를 계산해 표시한다.
 - 후보의 배송비는 세 가지로 구별한다. 배송이 없는 상품이면 비서가 `noShipping=true`를 보내고, 무료배송이면 `shippingKrw`가 0이며, 배송이 있는데 읽지 못했으면 두 칸이 모두 없다. 서버와 화면은 상품 이름으로 짐작하지 않고, 알리지 않은 후보는 배송이 있는 것으로 본다([DECISION64](spec.md)). `noShipping`이 참인데 `shippingKrw`가 0보다 크면 후보를 받지 않는다. 마지막 확인도 고른 후보의 이 칸을 따른다. 조건 조회의 지시에도 고른 후보의 `noShipping`이 참이면 그 값을 넣는다. 조건 조회의 `shippingKrw`는 합계 대조에 쓰므로 이때도 0으로 보고하고, 주문서에 배송비가 붙어 있으면 그 금액을 보고해 화면에 보인다.

@@ -253,7 +253,7 @@ stateDiagram-v2
 
 ### 화면 판단(REQ1)
 
-- **열기 신호.** 새 API `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 를 둔다. 요청 본문은 `{ "state": "OPENED" | "FOLDED" }` 다. 웹의 넘겨받은 화면(`handoff-screen.tsx`)이 펼칠 때와 접을 때 부른다. 결제 넘기기가 아니면 PR2 전에는 아무것도 하지 않는다. 계약은 `contracts/control-plane/chat.yaml` 에 먼저 더한다
+- **열기 신호.** 새 API `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 를 둔다. 요청 본문은 `{ "state": "OPENED" | "FOLDED" }` 다. 웹의 넘겨받은 화면(`handoff-screen.tsx`)이 펼칠 때와 접을 때 부른다. 결제 넘기기가 아니면 PR2 전에는 아무것도 하지 않는다. 계약은 `contracts/control-plane/chat/handoff.yaml` 에 먼저 더한다
 - **판단.** `PaymentScreens.judge` 가 넘긴 탭의 주소, 제목, 보이는 글을 지금 인증 뒤 확인(`PurchaseOrderScreens`)과 같은 방법(로그인 판단 실행, 8KB, 도구 없음)으로 한 번 보낸다. 답은 화면 상태 `COMPLETED`(구매 완료 페이지), `EXPIRED`, `ACTIVE`(결제가 아직 진행 중인 화면), `UNREADABLE` 하나와, 완료면 보이는 상품, 결제 금액, 수량이다. 넘긴 탭이 없어졌으면 판단 없이 `EXPIRED` 로 본다. 스펙의 만료 뜻(화면이 닫힘)과 같다
 - **완료 판정의 몫.** 같은 주문인지는 판정 모델의 답(`productMatches`, 같은 상품, 옵션, 수량이면 참)을 따른다. Control Plane 은 결제 금액이 승인액을 넘지 않았는지 상한만 본다(사용자 원칙 2026-12-18). 인증 넘기기는 `PurchaseOrderScreens.matches` 와 같다. 화면이 완료이고 같은 주문이며, 결제 금액이 보이고 어느 승인값의 청구액과 주문 금액 가운데 큰 값을 넘지 않아야 한다. 할인이나 쿠폰으로 낮아진 금액도 완료다. 금액이 보이지 않으면 상한을 확인할 수 없으므로 완료로 받지 않는다. 주문서 넘기기와 마지막 선택은 화면이 완료로 바뀌어도 내역 읽기를 거친다. 대조에 실패하면 완료 페이지를 보지 못한 것으로 보아 내역 읽기의 대비 길로 간다. 완료로 정한 묶음은 끝 상태라 결제 단추를 다시 누르는 길이 닫힌다. 반대로 완료로 보이지 않으면 다시 누르기는 아래 내역 대조를 따로 지나야 한다
 - **열 때.** `OPENED` 가 오면 `HANDED` 에서만 판단한다. 묶음을 `CHECKING` 으로 바꿀 때 `checkFrom` 에 `OPEN` 을, 마침 단추면 `FINISH` 를 적는다. 판단은 요청 밖의 `connector.payment` 전용 실행기에서 돌고, 결과는 넘기기 변경 사건으로 웹에 간다. `EXPIRED` 면 아래 내역 읽기로 가고, 그 밖은 `HANDED` 로 돌아간다. `UNREADABLE` 과 판단 실패는 만료가 아닌 것으로 본다
@@ -527,7 +527,7 @@ PR1 의 backend 확인을 맡은 테스트는 아래와 같다. 모두 `backend/
 | [작업 트리 설계](../../agent/work-tree/design.md) | 미룬 카드를 작업으로 만들지 않음 | PR2 |
 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 과 [설계](../../chat/todo-screen/design.md) | 결제 할 일의 "지금 하기" | PR2(응답 칸), PR3(단추) |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_action`, `connector_action_execution`, `follow_up` 의 새 칸(`payment_wait_since` 와 그 색인 포함). 암호화 대상 표에 `payment_flow` 와 `resubmit_evidence`, 대화 purge 의 `SCRUB` 절에 두 암호문 칸을 지우고 `payment_wait_since` 를 함께 비운다는 문장 | PR1, PR2 |
-| `contracts/control-plane/chat.yaml`, `openapi.yaml` | 열기 API, 닫기 결과 `CHECKING`, "지금 하기" API | PR1, PR2 |
+| `contracts/control-plane/chat/handoff.yaml`, `openapi.yaml` | 열기 API, 닫기 결과 `CHECKING`, "지금 하기" API | PR1, PR2 |
 
 ## 결정
 

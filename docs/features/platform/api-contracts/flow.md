@@ -52,7 +52,8 @@ flowchart TD
 
 ## 지금 동작
 
-- 계약이 `contracts/control-plane/` 에 있고, 경로와 메서드, 오류 code 목록을 백엔드 테스트(`ContractPathsTest`, `ErrorCodeContractTest`)가 코드와 대조한다.
+- 계약이 `contracts/control-plane/<영역>/<도메인>.yaml` 에 있고, 파일 자리와 다른 도메인을 가리키는 `$ref` 는 저장소 테스트(`test/repo/contract-files.test.ts`)가 막는다.
+- 백엔드 테스트(`ContractPathsTest`, `ErrorCodeContractTest`)가 경로와 메서드, 오류 code 목록을 코드와 대조한다.
 - CI 의 `quality` 잡이 Redocly lint 를 경고까지 실패로 돌리고, `unit` 잡이 변경 조각을 검사한다(`scripts/contracts/changes.ts check`).
 - main 에 `contracts/changes/` 조각이 들어오면 `version-contract` workflow 가 버전 PR 을 열거나 고친다. App 토큰이 없으면 workflow 가 실패하고 조각은 main 에 남는다.
 - 버전 PR 이 CI 를 통과하면 `version-automerge` workflow 가 변경이 조각을 반영한 결과와 같은지 확인하고 머지한다.

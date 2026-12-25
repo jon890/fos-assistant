@@ -250,7 +250,7 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 | `waiting[]` | 대기 작업. 순서는 사람이 답해야 멈춘 작업(승인, 넘기기, 선택 카드, `NEEDS_ACTION` 맡긴 일)을 `changedAt` 최근 것부터, 그 다음 할 일을 기한 이른 것부터(기한 없는 것은 뒤, 지금 할 일 화면 순서) |
 | `running[]` | 진행 중 작업. `changedAt` 최근 것부터 |
 
-계약은 PR1 이 `contracts/control-plane/agent.yaml` 에 먼저 더하고 진입 파일 `contracts/control-plane/openapi.yaml` 에 `$ref` 를 더한다. 접두 `work-tree` 는 기능 영역 `agent` 이므로 [`contracts/README.md`](../../../../contracts/README.md) 의 접두 표 `agent` 줄에 더한다. 변경 조각 `contracts/changes/work-tree-pr1.minor.md` 를 더한다.
+계약은 PR1 이 `contracts/control-plane/agent/work-tree.yaml` 에 먼저 더하고 진입 파일 `contracts/control-plane/openapi.yaml` 에 `$ref` 를 더한다. 접두 `work-tree` 는 기능 영역 `agent` 이므로 [`contracts/README.md`](../../../../contracts/README.md) 의 접두 표 `agent` 줄에 더한다. 변경 조각 `contracts/changes/work-tree-pr1.minor.md` 를 더한다.
 대기와 진행 중은 줄 수가 적어(열린 일만) 상한과 페이지 넘김을 두지 않는다.
 
 ### 완료 열 넓히기(PR1)
@@ -424,7 +424,7 @@ PR2 는 화면 흐름을 바꾸므로 `검사:전체` 라벨 대상이다. 고�
 
 | PR | 담는 것 | 인수 조건 | 검사 |
 | --- | --- | --- | --- |
-| PR1 서버 | 계약(`agent.yaml` 의 `/api/v1/work-tree`, `chat.yaml` 의 완료한 일 인자와 칸, 변경 조각, 접두 표), `worktree` 패키지와 층 순서, `finishedwork` 범위와 그만둔 승인과 실패 승인과 결과물, 정책 거절 까닭 코드 `policy_denied`, 확인 API 넓히기, 옛 결과 모름과 옛 실행하지 못한 승인의 DML 마이그레이션, `connector.handoff` 와 `connector.approval` 와 `chat` 의 읽기 입구, `chat.turn` 과 `mcp` 의 포트, 두 도구, 기능 묶음, 새 ADR, 작업 과정 블록의 도구 문장과 확인한 결과 모름 줄의 안내 빼기(웹의 작은 연결), 아래 PR1 문서 개정 | REQ1, REQ2, REQ3, REQ4, REQ9, REQ10 과 REQ7 의 서버 쪽. 인자 없는 완료한 일 응답의 범위와 칸 모양이 지금과 같고 지금 할 일 화면이 돎 | 위 검증 표의 서버 테스트, `./gradlew archTest`, `ContractPathsTest`, `contracts:lint`, `node scripts/dev/check-local.ts --fast`. 지금 화면이 부르는 완료한 일 응답이 바뀌므로 `todo-screen.spec.ts` 를 로컬에서 데스크톱과 모바일로 돌리고 결과와 바뀌는 화면 내용을 PR 본문에 적는다. 배포 뒤 묶음 `work-tree` |
+| PR1 서버 | 계약(`agent/work-tree.yaml` 의 `/api/v1/work-tree`, `chat/finished-work.yaml` 의 완료한 일 인자와 칸, 변경 조각, 접두 표), `worktree` 패키지와 층 순서, `finishedwork` 범위와 그만둔 승인과 실패 승인과 결과물, 정책 거절 까닭 코드 `policy_denied`, 확인 API 넓히기, 옛 결과 모름과 옛 실행하지 못한 승인의 DML 마이그레이션, `connector.handoff` 와 `connector.approval` 와 `chat` 의 읽기 입구, `chat.turn` 과 `mcp` 의 포트, 두 도구, 기능 묶음, 새 ADR, 작업 과정 블록의 도구 문장과 확인한 결과 모름 줄의 안내 빼기(웹의 작은 연결), 아래 PR1 문서 개정 | REQ1, REQ2, REQ3, REQ4, REQ9, REQ10 과 REQ7 의 서버 쪽. 인자 없는 완료한 일 응답의 범위와 칸 모양이 지금과 같고 지금 할 일 화면이 돎 | 위 검증 표의 서버 테스트, `./gradlew archTest`, `ContractPathsTest`, `contracts:lint`, `node scripts/dev/check-local.ts --fast`. 지금 화면이 부르는 완료한 일 응답이 바뀌므로 `todo-screen.spec.ts` 를 로컬에서 데스크톱과 모바일로 돌리고 결과와 바뀌는 화면 내용을 PR 본문에 적는다. 배포 뒤 묶음 `work-tree` |
 | PR2 화면 | `/todo` 보드, 웹 서버 라우트, 완료 열 더 보기, 실행하지 못한 승인의 대화 카드와 "다시 시도", "닫기" 와 `?retry=` 진입, 아래 PR2 문서 개정, 기능 README 의 지금 동작과 상태 | REQ5, REQ6, REQ7, REQ8 의 화면 쪽 | 웹 `lint`, `typecheck`, `test:node`, 브라우저 테스트 데스크톱과 모바일, `검사:전체` 라벨 |
 
 PR1 은 한 층(backend)이라도 운영 코드 줄 수 경고가 날 수 있다. 그때는 층이 하나라 나누지 않는 까닭을 PR 본문에 적는다. 구현 계획이 크기를 재서 서버를 둘(조립과 API, 구역과 도구와 묶음)로 나눌 수 있고, 그래도 PR2 는 서버가 모두 배포된 뒤다.

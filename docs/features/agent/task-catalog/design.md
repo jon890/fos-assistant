@@ -97,7 +97,7 @@ flowchart LR
 
 - Hermes 의 선언 검사와 Java 의 `ConnectorUseCase.read`, `UseCases.loadGeneral` 이 같은 규칙이다. `general.json` 이 틀리면 지금처럼 기동이 멈춘다
 - 빈 목록을 받는 것은 배포 순서 때문이다(아래 "실패와 일관성"). 저장소 테스트(`test/repo/use-case-looks.test.ts`)가 목록에 드는 모든 템플릿(플러그인이 필요 없는 것과 안정 플러그인의 것)이 단계를 2개 이상 가졌는지 본다. 실험 플러그인의 사례는 목록에 들지 않아 보지 않는다(개정 2026-12-08)
-- 목록 응답 `UseCaseCard` 에 `steps`(빈 배열 가능)를 더한다. 선택 칸 추가라 계약 `chat.yaml` 의 변경 등급은 `minor` 다
+- 목록 응답 `UseCaseCard` 에 `steps`(빈 배열 가능)를 더한다. 선택 칸 추가라 계약 `chat/use-case.yaml` 의 변경 등급은 `minor` 다
 - 범주 이름은 선언 검사가 모양만 본다(지금 규칙). 서버의 범주 목록 상수는 제안 검사에만 쓰고, 웹 범주 표(`USE_CASE_CATEGORIES`)와 같은지 저장소 테스트가 본다
 - 상세 창의 설명은 `description` 과 `prompt` 다(스펙 DECISION22). 새 설명 칸을 두지 않는다
 
@@ -380,7 +380,7 @@ flowchart LR
 - **읽기.** `TaskSuggestResults.cardsOf` 는 버전 1 과 2 를 모두 읽는다. 버전 1 의 카드는 `evidence`, `why`, `offer` 가 없고 화면은 근거 줄 없이 지금처럼 보인다(스펙 REQ23). 모르는 버전은 빈 목록과 경고 로그다
 - **입력의 지난 제안.** 지금처럼 제목과 근거 열쇠만 넣는다. 세 칸과 읽은 곳은 넣지 않는다
 
-**응답 계약(PR5 가 `contracts/` 를 코드보다 먼저 고친다).** `contracts/control-plane/chat.yaml` 의 두 스키마에 칸 하나씩을 더하고 변경 조각(`contracts/changes/`, minor)을 둔다. 옛 웹은 모르는 칸을 버려 지금처럼 보인다.
+**응답 계약(PR5 가 `contracts/` 를 코드보다 먼저 고친다).** `contracts/control-plane/chat/task-catalog.yaml` 의 두 스키마에 칸 하나씩을 더하고 변경 조각(`contracts/changes/`, minor)을 둔다. 옛 웹은 모르는 칸을 버려 지금처럼 보인다.
 
 | 스키마 | 더하는 칸 | 뜻 |
 | --- | --- | --- |
@@ -484,11 +484,11 @@ flowchart LR
    - 브리핑의 이어 하기는 브리핑 항목의 멈춘 때를 이미 갖고 있어 바뀌지 않는다
 6. 제안 입력의 하다 만 일 이름(`ResumeCards.names`)은 7일 창 그대로 둔다. 4번과 같은 필터라 옛 화면에서 숨긴 일도 이름에 들어간다
 
-계약은 `contracts/control-plane/agent.yaml` 의 작업 트리 항목에 선택 칸 `resumeKey`(문자열이나 null)를 먼저 더한다. 이어 하기 API 의 계약은 바뀌지 않는다.
+계약은 `contracts/control-plane/agent/work-tree.yaml` 의 작업 트리 항목에 선택 칸 `resumeKey`(문자열이나 null)를 먼저 더한다. 이어 하기 API 의 계약은 바뀌지 않는다.
 
 #### 연결 화면의 예시(PR8)
 
-연결 목록 API 계약(`connectors.yaml` 의 연결 요약)에는 서비스마다의 템플릿 목록이 없다. 서버 안의 연결 요약(`ConnectorSummary.useCases`)은 템플릿 묶음 API 가 쓴다. 연결 화면은 새 API 없이 템플릿 묶음 API(`GET /api/use-cases`)를 함께 읽는다.
+연결 목록 API 계약(`connectors/connector.yaml` 의 연결 요약)에는 서비스마다의 템플릿 목록이 없다. 서버 안의 연결 요약(`ConnectorSummary.useCases`)은 템플릿 묶음 API 가 쓴다. 연결 화면은 새 API 없이 템플릿 묶음 API(`GET /api/use-cases`)를 함께 읽는다.
 
 - 서비스 카드의 예시는 그 응답의 `available` 과 `connectable` 가운데 `connectorId` 가 그 서비스인 템플릿이고, 응답 순서(선언 순서)대로 앞 셋을 보이고 넷째부터 "모두 보기" 로 편다(스펙 DECISION46, DECISION57). 실험 플러그인과 쓸 수 없는 플러그인은 서버가 이미 두 묶음에서 뺀다(`UseCases` 가 안정 플러그인과 쓸 수 있는 플러그인만 남긴다)
 - 머리 글은 연결 요약의 `myStatus` 가 `DISCONNECTED` 면 "연결하면 할 수 있는 일", 그 밖이면 "이 연결로 할 수 있는 일" 이다
@@ -583,14 +583,14 @@ flowchart LR
 
 | PR | 담는 것 | 앞선 조건 | 요구사항 | 운영 코드 어림 |
 | --- | --- | --- | --- | --- |
-| PR1 템플릿 서버 | Hermes 선언 검사의 `steps`, Java 읽기와 `general.json` 검사, 목록 응답과 계약(`chat.yaml`, 변경 조각), 템플릿 글 고치기와 새 템플릿(`general.json`, Gmail, 네이버 블로그, 네이버 쇼핑 선언), 범주 상수와 웹 범주 표의 새 범주 셋(개정 2026-12-08, REQ5 줄), 대화 turn 의 단계 지시, 묶음 `task-catalog.json` 의 템플릿 문항, `single-chat-ui.json` 의 사용 사례 문항 맞추기, `connectors/README.md` 의 사용 사례 선언 | 없음 | REQ4, REQ5, REQ18 의 템플릿 문항 | 300줄 |
+| PR1 템플릿 서버 | Hermes 선언 검사의 `steps`, Java 읽기와 `general.json` 검사, 목록 응답과 계약(`chat/use-case.yaml`, 변경 조각), 템플릿 글 고치기와 새 템플릿(`general.json`, Gmail, 네이버 블로그, 네이버 쇼핑 선언), 범주 상수와 웹 범주 표의 새 범주 셋(개정 2026-12-08, REQ5 줄), 대화 turn 의 단계 지시, 묶음 `task-catalog.json` 의 템플릿 문항, `single-chat-ui.json` 의 사용 사례 문항 맞추기, `connectors/README.md` 의 사용 사례 선언 | 없음 | REQ4, REQ5, REQ18 의 템플릿 문항 | 300줄 |
 | PR2 템플릿 화면 | 곳 이름과 화면 머리, 상세 창, `startText`, 연결 필요 카드의 "연결하기", 브라우저 테스트 | PR1 머지와 배포 | REQ1, REQ2, REQ3 | 450줄 |
 | PR3 맞춤 카드 서버 | 마이그레이션(`proactive_check` 의 칸 둘, DDL 만), `taskcatalog` 패키지와 층 순서, 개인화 API 셋과 계약, `BriefingStops.collectOpen`, `ResumeMarks` 포트와 두 구현, 대기 글 참조 종류, 계기 `TASK_SUGGEST` 와 입력, 지시, 결과 검사, 저장, 제안 트리의 도구 막기와 넘기기 막기, 04:00 작업, 사건 주체 두 값, 설정(꺼짐), 새 ADR, 묶음의 제안 문항 | 없음 | REQ7, REQ8, REQ9, REQ10, REQ11, REQ13 의 글과 단계, REQ14 의 기록, REQ15 의 기록, REQ16, REQ17, REQ18 의 맞춤 카드 문항 | 1,500줄 |
 | PR4 맞춤 카드 화면 | 두 절과 "더 보기", 범주 칩의 제안 카드, 상세 창의 "이어 하기" 와 "숨기기", 되돌리기 안내, 준비 중 다시 읽기, 설정 켜기(설정 한 줄), 이 기능 README 의 지금 동작 | PR2, PR3 머지와 배포 | REQ6, REQ8, REQ12, REQ13 의 화면, REQ14, REQ15 | 700줄 |
 
 | PR5 근거 서버 | 계약의 `evidence` 두 칸과 변경 조각, `SuggestionBlock` 의 세 칸과 읽은 곳 해석, `TaskSuggestResults` 의 버전 2 저장과 두 버전 읽기, 로그 줄의 번호, `TASK_SUGGEST_RULES`, `TaskStepsGuide` 의 한 줄, 응답 DTO, 묶음 문항, `data-schema.md` 의 `result_text` 모양 | PR3 머지 | REQ19, REQ20, REQ21, REQ22, REQ25, REQ23 과 REQ24 의 서버 쪽 | 300줄 |
 | PR6 근거 화면 | 상세 창의 근거 줄, `startText` 의 머리와 근거 줄, 사용자 말풍선의 "비서의 제안" 모양, 브라우저 테스트, 이 기능 README 의 지금 동작 | PR4, PR5 머지와 배포 | REQ23, REQ24 의 화면 | 250줄 |
-| PR7 대기 카드 이어 하기 서버 | 계약의 `resumeKey`(`agent.yaml`, 변경 조각), 포트 `ResumableStops` 와 `taskcatalog` 구현, 보드 항목과 멈춤 열쇠 대응, `OpenFilter` 의 `boardKeys` 와 숨김을 읽지 않는 조건, 이어 하기 API 와 기록 구역, 풀린 까닭 판정의 열쇠 기준 폭, 통합 테스트, 작업 트리 README 의 응답 칸 | 없음 | REQ33 의 서버 | 250줄 |
+| PR7 대기 카드 이어 하기 서버 | 계약의 `resumeKey`(`agent/work-tree.yaml`, 변경 조각), 포트 `ResumableStops` 와 `taskcatalog` 구현, 보드 항목과 멈춤 열쇠 대응, `OpenFilter` 의 `boardKeys` 와 숨김을 읽지 않는 조건, 이어 하기 API 와 기록 구역, 풀린 까닭 판정의 열쇠 기준 폭, 통합 테스트, 작업 트리 README 의 응답 칸 | 없음 | REQ33 의 서버 | 250줄 |
 | PR8 연결 화면 예시 | 연결 화면의 템플릿 묶음 읽기, 서비스 카드의 예시와 "모두 보기", 상세 창 세 꼴, 브라우저 테스트, 외부 서비스 연결 README 의 지금 동작 | 없음 | REQ28, REQ29 | 300줄 |
 | PR9 할 일 화면 두 탭과 곳 넷 | 곳 넷과 `/use-cases` 화면 지우기, 할 일 화면 탭과 주소 질의, "추천" 탭(맡길 일 목록 부품 옮기기와 칩), 대기 카드의 "이어 하기", 탭 이름 옆 수, 브라우저 테스트 옮기기(`use-cases.spec.ts`, `task-catalog.spec.ts`)와 `/use-cases` 나 "맡길 일" 을 쓰는 테스트 고치기(`web/test/` 아래에서 `use-cases` 와 "맡길 일" 을 grep 으로 찾는다. 2026-12-17 기준으로 browser 의 `shell`, `nav`, `handoff-card`, `start-screen`, `page-frame`, `loading`, `design-tokens`, `warm-chat-screen`, `todo-screen` spec, node 의 `place-of.test.ts`, `settings-area.test.ts`, unit 의 `use-cases.test.ts`, `task-catalog.test.ts`, `web/test/screenshots/tour.shots.ts` 다), 화면 목록과 README 들 | PR7, PR8 머지와 배포 | REQ26, REQ27, REQ30, REQ31, REQ32, REQ33 의 화면 | 600줄 |
 
@@ -619,7 +619,7 @@ PR2, PR4, PR6 은 화면 흐름을 바꾸고, PR1, PR3, PR5 는 모델 지시(�
 | 이어서 하기의 원본(스펙 REQ7, "PR 나눔" 표의 PR3 줄은 작업 트리 배포 뒤 원본을 작업 트리의 대기 작업으로 적었다) | 이 기능 [스펙](spec.md) 의 REQ7 과 DECISION8 에 개정 줄: 작업 트리 배포 뒤에도 같은 범위의 판정 한 벌(`BriefingStops`)을 쓰고, 작업 트리로 옮기는 것은 작업 트리 설계의 정리 후보가 정한다(이 설계 DECISION1) | 이 PR |
 | 살펴보기 계기 `TASK_SUGGEST`, 새 칸 `result_text`, `result_key_id` | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `proactive_check` 와 "본문 칸과 운영 조회" 표 | PR3 |
 | `proactive_check.result_text` 의 JSON 버전 2(세 칸, `readIds`, `readFrom`, `skipped`) | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `proactive_check` 의 `result_text` 줄 | PR5 |
-| 제안 카드와 시작 응답의 `evidence` | `contracts/control-plane/chat.yaml` 과 변경 조각 | PR5 |
+| 제안 카드와 시작 응답의 `evidence` | `contracts/control-plane/chat/task-catalog.yaml` 과 변경 조각 | PR5 |
 | 판단 피드백 사건의 새 주체 둘과 까닭 코드 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `decision_feedback_event` | PR3 |
 | 살펴보기 계기와 제안 트리의 도구 경계 | [먼저 살펴보기](../../proactive/proactive/README.md) 의 계기 목록 | PR3 |
 | 최상위 패키지 `taskcatalog` | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 최상위 패키지 표 | PR3 |

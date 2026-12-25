@@ -118,7 +118,7 @@ flowchart TB
 | 404 | 남의 카드, 지운 대화, 로그인 카드가 아니거나 만료로 닫히지 않은 카드다 |
 
 `HandoffView` 에 `reopen` 을 더한다. 값은 `AVAILABLE`, `OPENING`, `REOPENED`, `BLOCKED` 이고, 그 밖의 카드는 비어 있다. 하위 작업의 카드는 줄이 `REOPENABLE` 이어도 이어 갈 일이 없으면 비운다.
-`contracts/control-plane/chat.yaml` 을 먼저 고친다.
+`contracts/control-plane/chat/` 의 `login-card.yaml` 과 `handoff.yaml` 을 먼저 고친다.
 
 | `reopen` | 카드 자리의 글 |
 | --- | --- |

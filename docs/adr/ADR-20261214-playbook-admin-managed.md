@@ -6,7 +6,7 @@
 - 2026-12-16 개정: 옛 시드의 Java 마이그레이션과 `playbooks/` 입력은 [ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md) 의 기준 스냅샷으로 합쳐 지웠다. 새 설치의 초기값은 스냅샷의 공용 playbook 파일이 넣는다. 아래 "보존한다" 는 그 전까지의 규칙이다. 새 시드를 만들지 않는 결정은 그대로다.
 - 2026-12-22 개정: 관리자가 반영한 DB 원문을 `playbook-history/`에 내보내 Git 이력을 남긴다. 두 곳의 내용이 어긋나면 DB 원문을 따르고 사본을 다시 내보낸다.
 - 2026-12-24 개정: 사본 폴더의 이름을 `playbook-history/`에서 `playbook/`으로 바꾼다. 폴더에는 이력이 아니라 지금 원문이 들어 있고, 이력은 Git이 갖기 때문이다. DB가 원본이고 서버가 사본을 읽지 않는 것은 그대로다.
-- **현재 규칙의 원본**: [작업 지식 등록 절차](../features/memory/task-knowledge/README.md#공용-playbook-추가와-수정), [관리자 편집 설계](../features/memory/task-knowledge/design.md#공용-playbook-관리), [관리자 API](../../contracts/control-plane/admin.yaml)
+- **현재 규칙의 원본**: [작업 지식 등록 절차](../features/memory/task-knowledge/README.md#공용-playbook-추가와-수정), [관리자 편집 설계](../features/memory/task-knowledge/design.md#공용-playbook-관리), [관리자 API](../../contracts/control-plane/admin/task-knowledge.yaml)
 
 ### 결정
 

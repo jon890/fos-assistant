@@ -362,7 +362,7 @@ PR4 는 backend(계약, 목록 조건, 여러 개 지우기 API 와 그 테스�
 
 API 를 바꾸는 PR4 는 [`contracts/README.md`](../../../../contracts/README.md) 의 "API 를 바꾸는 순서" 를 따른다.
 
-1. `contracts/control-plane/chat.yaml` 에 `kind` 의 `FILE` 값 설명과 `POST /api/v1/artifact-vault/bulk-delete` 의 요청, 응답을 먼저 적는다
+1. `contracts/control-plane/chat/artifact.yaml` 에 `kind` 의 `FILE` 값 설명과 `POST /api/v1/artifact-vault/bulk-delete` 의 요청, 응답을 먼저 적는다
 2. 컨트롤러를 계약에 맞춘다. 경로와 메서드는 `ContractPathsTest` 가 대조한다
 3. 변경 조각 `contracts/changes/<PR4 브랜치 슬러그>.minor.md` 를 더한다. 이름은 README 규칙대로 PR4 브랜치 이름에서 `jon890/` 을 뺀 것이다. 계약의 `kind` 는 enum 이 아닌 문자열이고 새 경로를 더하므로 `minor` 다
 

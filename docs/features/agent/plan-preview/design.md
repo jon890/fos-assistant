@@ -273,7 +273,7 @@ stateDiagram-v2
 - 서버의 카드 소비자는 `PLAN` 카드를 뺀다. 완료한 일 목록(`FinishedTaskCards.since`), 그만둔 일 읽기(`StoppedWorkReads`), 카드 그만두기 대상(`DelegatedTaskStop`, `TaskStopTarget`)이 여기 든다. 평가 실행기(`EvalCards`)는 아래 "품질 평가" 대로 다룬다
 - 위 막대의 "맡긴 일 N건" 과 "확인할 일 N건" 은 `PLAN` 카드를 세지 않는다(스펙 DECISION16). 셈은 웹이 한다. `PLAN` 은 계획 보이기를 켠 뒤에만 나오고, 켜는 것은 웹이 그 값을 아는 PR2 다
 
-계약은 [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) 에 카드의 두 칸과 `state` 의 `PLAN`, 시작 API, 보내기와 대기 저장의 `planChoices` 를 더하고 `contracts/changes/` 에 조각을 둔다.
+계약은 [`contracts/control-plane/chat/delegated-work.yaml`](../../../../contracts/control-plane/chat/delegated-work.yaml) 에 카드의 두 칸과 `state` 의 `PLAN`, 시작 API, 보내기와 대기 저장의 `planChoices` 를 더하고 `contracts/changes/` 에 조각을 둔다.
 
 ### 품질 평가
 
@@ -309,7 +309,7 @@ stateDiagram-v2
 | 고칠 문서 | 무엇을 | PR |
 | --- | --- | --- |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 상태 두 값, 칸 셋, 계획 JSON 의 암호화 표 | PR1 |
-| [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) | 시작 API, 카드의 `plan` 과 `conditions`, `planChoices` | PR1 |
+| [`contracts/control-plane/chat/delegated-work.yaml`](../../../../contracts/control-plane/chat/delegated-work.yaml) | 시작 API, 카드의 `plan` 과 `conditions`, `planChoices` | PR1 |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
 | [품질 평가 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" | 차례의 `plan` 칸, 시작하지 않은 계획을 끝난 일로 보기 | PR1 |
 | 이 기능의 [스펙](spec.md) REQ10 | 인수 조건을 "계획 카드 없이 지금 위임이 바로 돈다" 로 개정하고 개정 줄을 단다 | 이 설계 PR |

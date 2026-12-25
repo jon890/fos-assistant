@@ -126,7 +126,7 @@ flowchart LR
 
 ### 저장 API(2단계)
 
-요청과 응답의 모양은 `contracts/control-plane/platform.yaml` 이 갖는다. 아래는 저장의 규칙이다.
+요청과 응답의 모양은 `contracts/control-plane/platform/user.yaml` 이 갖는다. 아래는 저장의 규칙이다.
 
 - `GET /api/v1/me` 의 응답에 `themePack` 을 더한다. 늘 오고 고르지 않았으면 `null` 이다.
 - `PUT /api/v1/me/theme-pack` 은 `themePack` 과 선택 칸 `onlyIfUnset` 을 받고 저장된 이름을 돌려준다. `onlyIfUnset` 이 참이면 비어 있을 때만 쓰고, 이미 있으면 있는 값을 돌려준다. 0줄을 바꿨을 때는 잠금 읽기로 다시 읽는다. 같은 트랜잭션의 일반 조회는 다른 기기가 방금 저장한 값을 보지 못할 수 있다.
