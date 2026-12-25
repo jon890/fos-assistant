@@ -55,9 +55,6 @@ public final class ToolDetailRedactor {
     private static final ObjectReader STRICT_READER = MAPPER.readerFor(JsonNode.class)
         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    /** 식별자로 선언한 칸에서 길이 규칙을 면제받는 값의 모양이다(ADR-089). */
-    private static final Pattern IDENTIFIER_VALUE = Pattern.compile("[A-Za-z0-9_-]{1,256}");
-
     /**
      * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
      * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다. 이름은 글자
@@ -370,7 +367,7 @@ public final class ToolDetailRedactor {
      * @param identifiers 그 도구가 식별자로 선언한 인자 이름
      */
     public static String redactArguments(String argsJson, Set<String> identifiers) {
-        return argsJson == null ? null : redactArgumentsContent(argsJson, identifiers);
+        return argsJson == null ? null : ApprovalArgumentsRedactor.redactArgumentsContent(argsJson, identifiers);
     }
 
 
@@ -402,82 +399,7 @@ public final class ToolDetailRedactor {
      * @param identifiers 그 도구가 식별자로 선언한 인자 이름
      */
     public static boolean hidesArguments(String argsJson, Set<String> identifiers) {
-        if (argsJson == null) {
-            return false;
-        }
-        String redacted = redactArgumentsContent(argsJson, identifiers);
-        String stripped = argsJson.stripLeading();
-        if (!stripped.startsWith("{") && !stripped.startsWith("[")) {
-            return !argsJson.equals(redacted);
-        }
-        try {
-            return !MAPPER.writeValueAsString(MAPPER.readTree(argsJson)).equals(redacted);
-        } catch (JacksonException ex) {
-            return true;
-        }
-    }
-
-
-    /** 승인 카드의 인자를 가린다. 식별자 선언은 맨 위 객체의 칸에만 쓴다. */
-    private static String redactArgumentsContent(String argsJson, Set<String> declared) {
-        if (declared.isEmpty()) {
-            return SecretContentRedactor.redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
-        }
-        String stripped = argsJson.stripLeading();
-        if (!stripped.startsWith("{")) {
-            return SecretContentRedactor.redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
-        }
-        try {
-            JsonNode node = MAPPER.readTree(argsJson);
-            if (!node.isObject()) {
-                return SecretContentRedactor.redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
-            }
-            ObjectNode result = MAPPER.createObjectNode();
-            node.properties().forEach(entry -> {
-                String key = entry.getKey();
-                JsonNode value = entry.getValue();
-                JsonNode redacted = declared.contains(key) && !SecretKeyNames.isSecretKey(key) && identifierValue(value)
-                    ? redactIdentifier(value)
-                    : SecretKeyNames.isSecretKey(key)
-                        ? MAPPER.getNodeFactory().stringNode(HIDDEN)
-                        : SecretContentRedactor.redactJson(value, SecretTokenShapes.KEEP_IDENTIFIERS);
-                result.set(SecretTokenShapes.redactText(key, SecretTokenShapes.KEEP_IDENTIFIERS), redacted);
-            });
-            return MAPPER.writeValueAsString(result);
-        } catch (JacksonException ex) {
-            // 손상된 JSON은 값 전체를 가린다. 파싱 예외와 원문은 저장하거나 기록하지 않는다.
-            return HIDDEN;
-        }
-    }
-
-
-    /** 식별자 칸의 값이 면제받는 모양인가. 문자열이거나, 비지 않은 문자열 배열이고 문자열마다 식별자 모양이다. */
-    private static boolean identifierValue(JsonNode value) {
-        if (value.isString()) {
-            return IDENTIFIER_VALUE.matcher(value.asString()).matches();
-        }
-        if (!value.isArray() || value.isEmpty()) {
-            return false;
-        }
-        for (JsonNode item : value) {
-            if (!item.isString() || !IDENTIFIER_VALUE.matcher(item.asString()).matches()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-
-    /** 식별자 모양의 값에서 알려진 접두사의 key 만 가린다. */
-    private static JsonNode redactIdentifier(JsonNode value) {
-        if (value.isArray()) {
-            ArrayNode result = MAPPER.createArrayNode();
-            value.forEach(item -> result.add(redactIdentifier(item)));
-            return result;
-        }
-        return SecretTokenShapes.PREFIXED.matcher(value.asString()).find()
-            ? MAPPER.getNodeFactory().stringNode(HIDDEN)
-            : value;
+        return argsJson != null && ApprovalArgumentsRedactor.hides(argsJson, identifiers);
     }
 
 
