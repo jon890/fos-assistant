@@ -33,6 +33,17 @@ public final class LinkItem extends TextsItem {
     }
 
 
+    /** 답에서 모은 주소는 경로만 남긴 것이라, 바깥 주소를 적으면 옳은 답도 늘 미달이고 없어야 할 주소는 늘 통과한다. */
+    @Override
+    public String problem(List<String> expected) {
+        String problem = super.problem(expected);
+        if (problem != null) {
+            return problem;
+        }
+        return expected.stream().allMatch(value -> value.startsWith("/")) ? null : "expects a link that is not a service path";
+    }
+
+
     @Override
     public List<String> misses(List<String> expected, ExpectSource source) {
         List<String> links = AnswerLinks.of(source.conversation().answer());
