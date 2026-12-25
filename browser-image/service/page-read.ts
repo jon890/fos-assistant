@@ -1,6 +1,7 @@
 import { limits } from "./read-values.ts";
 import { loginScreen } from "./login-screen.ts";
 import { readableAddress, submittableAddress } from "./page-address.ts";
+import { pageElement } from "./page-element.ts";
 import { pageText } from "./page-text.ts";
 import { photoSafe } from "./photo-check.ts";
 import { screenParts } from "./screen-parts.ts";
@@ -28,194 +29,24 @@ const readPage = (command, functions) => {
   const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
   // 요소 수 상한 뒤에 구매 준비 단추의 자리를 남길 때만 보는 이름이다. 사람 몫은 정하지 않는다(사용자 결정 2026-12-15)
   const PURCHASE_HINT = /구매|주문|buy|purchase|checkout/i;
-  const kindOf = (el) => {
-    const tag = dom.tag(el).toLowerCase();
-    if (
-      dom.get(el, "isContentEditable") &&
-      !["input", "textarea", "select"].includes(tag)
-    )
-      return "editor";
-    if (tag === "a") return "link";
-    if (tag === "input") {
-      const type = (el.getAttribute("type") || "text").toLowerCase();
-      return ["button", "submit", "reset", "image"].includes(type)
-        ? "button"
-        : "input";
-    }
-    if (tag === "select" || tag === "textarea") return tag;
-    return "button";
-  };
-  const labelOf = (el, kind) => {
-    const aria = dom.attr(el, "aria-label");
-    if (aria) return clip(aria);
-    if (kind === "input" || kind === "select" || kind === "textarea") {
-      return clip(parts.fieldName(el));
-    }
-    if (dom.tag(el).toLowerCase() === "input")
-      return clip(el.value || el.getAttribute("alt"));
-    if (kind === "editor")
-      return clip(
-        dom.attr(el, "aria-placeholder") ||
-          dom.attr(el, "data-placeholder") ||
-          dom.attr(el, "title"),
-      );
-    return clip(
-      (dom.text(el) || "").trim() ||
-        dom.attr(el, "title") ||
-        dom.attr(el, "alt") ||
-        parts.caption(el),
-    );
-  };
-  // name="action"인 칸이 form.action을 가려도 브라우저가 해석한 실제 제출 주소를 읽는다.
-  const formAction = (form) =>
-    Object.getOwnPropertyDescriptor(
-      HTMLFormElement.prototype,
-      "action",
-    ).get.call(form);
-  const reasonOf = (el, kind, label) => {
-    if (kind === "input" || kind === "select" || kind === "textarea") {
-      return parts.secretField(el, label) ? "secret" : null;
-    }
-    return null;
-  };
-  const textField = (el) =>
-    el.tagName === "TEXTAREA" ||
-    (el.tagName === "INPUT" && ["text", "search", "url"].includes(el.type));
-  const identityFilled = parts.identityFilled();
-  const protectedValue = (el, row) =>
-    identityFilled ||
-    row.reason === "secret" ||
-    parts.wasPassword(el) ||
-    ["password", "email", "tel"].includes(el.type) ||
-    ["email", "tel"].includes(el.inputMode) ||
-    /^(?:disc|circle|square)$/.test(getComputedStyle(el).webkitTextSecurity) ||
-    /(?:^|\s)(?:username|email|tel(?:-[a-z]+)?)(?=\s|$)/i.test(
-      el.autocomplete || "",
-    );
-  // 합친 칸(rowspan, colspan)을 펼쳐 칸마다 차지하는 행과 열을 구한다. 큰 표를 칸마다 다시 훑지 않게 한 번만 구한다
-  const layoutOf = once((table) => {
-    const rows = Array.from(table.rows);
-    const places = new Map();
-    let section = null;
-    let filled = [];
-    for (const [y, row] of rows.entries()) {
-      if (dom.parent(row) !== section) {
-        section = dom.parent(row);
-        filled = [];
-      }
-      let x = 0;
-      for (const cell of row.cells) {
-        while (filled[x] > y) x += 1;
-        const right = x + cell.colSpan;
-        const bottom = y + (cell.rowSpan || Infinity);
-        places.set(cell, { x, right, y, bottom, section });
-        for (; x < right; x += 1) filled[x] = bottom;
-      }
-    }
-    const rowHeaders = Array.from(places).filter(
-      ([cell]) =>
-        cell.tagName === "TH" && !["col", "colgroup"].includes(cell.scope),
-    );
-    return { rows, places, rowHeaders };
-  });
-  const headerText = once((cell) => cell.innerText);
-  const headerRow = once(
-    (row) =>
-      dom.parent(row).tagName === "THEAD" ||
-      (row.querySelector(":scope > th") &&
-        Array.from(row.cells).every(
-          (cell, index) =>
-            cell.tagName === "TH" ||
-            (index === 0 &&
-              !cell.innerText.trim() &&
-              !cell.querySelector("input,textarea,select")),
-        )),
-  );
-  // 칸의 행 제목과 열 제목이다. 하나만 고르면 "1" 같은 행 번호만 남아 열의 용도가 빠진다
-  const tableHeaders = (el) => {
-    const cell = el.closest("td,th");
-    const table = cell?.closest("table");
-    if (!table) return [];
-    const { rows, places, rowHeaders } = layoutOf(table);
-    const at = places.get(cell);
-    if (!at) return [];
-    const named = (cell.headers || "")
-      .split(/\s+/)
-      .map((id) => cell.getRootNode().getElementById?.(id))
-      .filter(
-        (header) =>
-          header?.tagName === "TH" && header.closest("table") === table,
-      );
-    if (named.length) return named.map((header) => header.innerText);
-    let rowHeader = null;
-    for (const [header, place] of rowHeaders) {
-      if (
-        place.section === at.section &&
-        place.y <= at.y &&
-        at.y < place.bottom &&
-        place.right <= at.x &&
-        (!rowHeader || place.x > rowHeader.x)
-      )
-        rowHeader = { x: place.x, text: headerText(header) };
-    }
-    // 표 머리와, 이 칸 위로 가장 가까운 제목 행의 묶음을 본다
-    const above = rows.slice(0, at.y);
-    const near = new Set();
-    for (const row of above.toReversed()) {
-      if (headerRow(row)) near.add(row);
-      else if (near.size) break;
-    }
-    const columns = above
-      .filter((row) => near.has(row) || dom.parent(row).tagName === "THEAD")
-      .flatMap((row) => Array.from(row.cells))
-      .filter((header) => {
-        const place = places.get(header);
-        return place.x < at.right && at.x < place.right;
-      })
-      .map(headerText);
-    return [rowHeader?.text, ...columns];
-  };
-  const fieldContext = (el, row) => {
-    const description = el.closest("dd")?.previousElementSibling;
-    const context = [
-      ...Array.from(el.labels || [], (label) => label.innerText),
-      ...(el.getAttribute("aria-labelledby") || "")
-        .split(/\s+/)
-        .map((id) => el.getRootNode().getElementById?.(id))
-        .map((named) => named && dom.text(named)),
-      ...tableHeaders(el),
-      description?.tagName === "DT" ? description.innerText : "",
-      el.closest("fieldset")?.querySelector(":scope > legend")?.innerText,
-    ]
-      .map(clip)
-      .filter(Boolean);
-    return {
-      ref: row.ref,
-      kind: row.kind,
-      label: row.label,
-      context: [...new Set(context)].slice(0, 8),
-      type: clip(el.type),
-      name: clip(el.name),
-      id: clip(el.id),
-      autocomplete: clip(el.autocomplete),
-      inputmode: clip(el.inputMode),
-    };
-  };
-  const roleOf = (el) => (dom.attr(el, "role") || "").toLowerCase();
-  // 켜고 끄는 요소다. 누르면 상태가 뒤집히므로 늘 쓰기다
-  const toggleOf = (el, kind) =>
-    (kind === "input" && ["checkbox", "radio"].includes(el.type)) ||
-    ["checkbox", "radio", "switch"].includes(roleOf(el));
-  // 켜짐 상태다. 정할 수 없으면(mixed, 속성 없음) null 이다
-  const checkedOf = (el) => {
-    if (dom.tag(el).toLowerCase() === "input") return el.checked;
-    const aria = dom.attr(el, "aria-checked");
-    return aria === "true" ? true : aria === "false" ? false : null;
-  };
-  const withoutHash = (url) => String(url).split("#")[0];
-  // 양식을 제출하는 단추인가
-  const submitsForm = (el) =>
-    !!dom.get(el, "form") && ["submit", "image"].includes(dom.get(el, "type"));
+  const traits = functions.pageElement({ parts, text });
+  const {
+    keySelector,
+    submitSelector,
+    kindOf,
+    labelOf,
+    formAction,
+    searchInput,
+    reasonOf,
+    textField,
+    protectedValue,
+    fieldContext,
+    roleOf,
+    toggleOf,
+    checkedOf,
+    withoutHash,
+    submitsForm,
+  } = traits;
   // 쓰기가 아닌 누르기인가. 켜고 끄는 요소, 눌림 표시 단추, 선택지·탭 모양, aria-expanded 링크, 사람 몫, 꺼진 요소, 제출 단추는 늘 쓰기다
   const freeOf = (el, kind, row) => {
     const role = roleOf(el);
@@ -397,8 +228,6 @@ const readPage = (command, functions) => {
 
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
-  const keySelector =
-    "button,input[type=button],input[type=submit],[role=button]";
   // 비밀 칸이나 양식 옆에 별도로 뜬 키패드는 숫자와 확인 단추를 한 묶음으로 잠근다.
   const protectKeypad = (area) => {
     if (!area || dom.matches(area, "main,nav,article,aside,[role=navigation]"))
@@ -682,7 +511,6 @@ const readPage = (command, functions) => {
     else authenticationRules.add("heading");
   }
   const authenticationSignal = authenticationRules.size > 0;
-  const submitSelector = keySelector + ",a";
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
   const MAX_LINE_KEYS = 200;
@@ -1231,25 +1059,6 @@ const readPage = (command, functions) => {
       if (protectedGroups.has(area)) return true;
     }
     return false;
-  };
-  const searchInput = (form) => {
-    if (
-      !form ||
-      dom.get(form, "method") !== "get" ||
-      dom.get(form, "target") ||
-      new URL(formAction(form)).origin !== location.origin
-    )
-      return null;
-    const fields = Array.from(dom.fields(form)).filter(
-      (field) => field.name && !field.disabled,
-    );
-    const input = fields[0];
-    return fields.length === 1 &&
-      input.type === "search" &&
-      !input.readOnly &&
-      /^(q|query|keyword|search)$/i.test(input.name)
-      ? input
-      : null;
   };
   // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 입력과 추가 인증은 매 단계에서 다시 확인한다.
   if (keypad.size > 0) authenticationRules.add("keypad");
@@ -2298,6 +2107,7 @@ const pageFunctions = {
   submittableAddress,
   screenParts,
   pageText,
+  pageElement,
   loginScreen,
   photoSafe,
 };
