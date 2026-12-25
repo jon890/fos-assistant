@@ -39,6 +39,16 @@ import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
     @Test
+    @DisplayName("내기만 하는 요금이 여러 건이면 한 단계에 묶지 말고 결제마다 단계를 따로 두라고 안내한다")
+    void splitsBillsIntoOneStepPerPayment() {
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            assertThat(description(McpWorkTools.definitions(settings(20)), "agent_delegate_steps"))
+                .contains("요금이 여러 건이면 한 단계에 묶지 않고 결제마다 단계를 하나씩 두고", "그 요금 하나만 적는다");
+        }
+    }
+
+
+    @Test
     @DisplayName("신규 구매는 단일 맡기기와 단계 맡기기 안내 모두 외부 화면 확인 전에 범위를 등록한다")
     void givesPurchaseRegistrationPriorityOverLoginRead() {
         var tools = McpWorkTools.definitions(settings(20));
@@ -266,7 +276,7 @@ class McpToolCatalogTest {
     void offerComesBeforeHoldingSeats() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
-        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("예매는 좌석이나 자리를 잡기 전에 부른다");
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("예매는 좌석이나 자리를 잡기 전에 부른다", "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다", "좌석 옵션을 빼지 않는다");
     }
 
 
