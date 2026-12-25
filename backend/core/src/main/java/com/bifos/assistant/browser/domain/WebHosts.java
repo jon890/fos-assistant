@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.domain;
 import com.google.common.net.InternetDomainName;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -44,14 +45,20 @@ public final class WebHosts {
 
     /** 등록 도메인 앞에 붙은 이름들이다. {@code m.pay.example.co.kr} 이면 {@code m} 과 {@code pay} 다. 등록 도메인을 모르는 호스트는 끝의 두 이름을 뺀다. */
     static List<String> subdomains(String url) {
-        List<String> labels = List.of(host(url).split("\\."));
-        int registered = 2;
-        try {
-            InternetDomainName name = InternetDomainName.from(host(url));
-            registered = name.isUnderPublicSuffix() ? name.topPrivateDomain().parts().size() : registered;
-        } catch (IllegalArgumentException ex) {
-            // 밑줄이 든 호스트처럼 도메인 이름으로 읽지 못해도 Chrome 은 연다
-        }
+        String host = host(url);
+        List<String> labels = List.of(host.split("\\."));
+        int registered = registeredDomain(host).map(domain -> domain.split("\\.").length).orElse(2);
         return labels.subList(0, Math.max(0, labels.size() - registered));
+    }
+
+
+    /** 공개 접미사 목록의 사설 접미사까지 넣어 계산한 등록 도메인이다. IP 이거나 공개 접미사 아래가 아니거나 도메인 이름으로 읽지 못하면 빈 값이다. */
+    public static Optional<String> registeredDomain(String host) {
+        try {
+            InternetDomainName name = InternetDomainName.from(host);
+            return name.isUnderPublicSuffix() ? Optional.of(name.topPrivateDomain().toString()) : Optional.empty();
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return Optional.empty();
+        }
     }
 }

@@ -45,12 +45,10 @@ record LinkPath(boolean withheld, boolean identifies) {
         "(?:gift|coupon|voucher|redeem|ticket|unsub).*|pass(?:es)?|rsvp|clicks?|qna|opt-?out|preferences?");
     /** 본인 확인 화면의 낱말이다. */
     private static final Pattern IDENTITY_WORD = Pattern.compile("cert(?:ify|ification)?|ipin|identity");
-    /** 세 낱말 이상을 이은 숫자 없는 글 제목이다. 주소의 마지막이면 번호가 없어, 결제나 본인 확인의 낱말({@code samsung-pay-ring})이 들어도 준다. */
-    private static final Pattern LONG_TITLE = Pattern.compile("[\\p{L}]+(?:[-_][\\p{L}]+){2,}");
     /** 상품과 분류의 제목에 흔해, 그 자리에서는 막지 않는 낱말이다. */
     private static final Pattern GOODS_WORD = Pattern.compile("(?:gift|coupon|voucher|ticket|order|deliver).*|pass(?:es)?");
     private static final String GOODS_KOREAN = "주문";
-    private static final Pattern PRIVATE_KOREAN = Pattern.compile("주문|결제|예약|배송조회|비밀번호|초대|인증|마이페이지|문의|본인\\s*확인");
+    private static final Pattern PRIVATE_KOREAN = Pattern.compile("주문|결제|예약|배송조회|비밀번호|초대|인증|마이페이지|문의|본인[-_\\s]*확인");
 
     private static final Pattern WORD_BREAK = Pattern.compile("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])");
     private static final Pattern EXTENSION = Pattern.compile("(?i)\\.[a-z]{2,6}$");
@@ -100,7 +98,7 @@ record LinkPath(boolean withheld, boolean identifies) {
             String name = withoutExtension(names.get(at));
             boolean item = ITEM.matcher(before).matches();
             boolean goodsTitle = (item || CATEGORY.matcher(before).matches()) && title(name) && !NUMBER_IN_TITLE.matcher(name).find() && !code(name);
-            if (blocked(name, goodsTitle, at == names.size() - 1) || unknownCode(name, before, item, blog) || orderLike(name, item, false, personalPage)
+            if (blocked(name, goodsTitle) || unknownCode(name, before, item, blog) || orderLike(name, item, false, personalPage)
                 || personalData(names.get(at), name, item || STARTS_WITH_DATE.matcher(name).matches())) {
                 return WITHHELD;
             }
@@ -175,9 +173,9 @@ record LinkPath(boolean withheld, boolean identifies) {
     }
 
 
-    private static boolean blocked(String segment, boolean goodsTitle, boolean last) {
+    private static boolean blocked(String segment, boolean goodsTitle) {
         if (!goodsTitle) {
-            return privateSegment(segment) || (closedScreen(segment) && !(last && LONG_TITLE.matcher(segment).matches())) || words(segment).anyMatch(word -> PRIVATE_PATH_WORD.matcher(word).matches());
+            return privateSegment(segment) || closedScreen(segment) || words(segment).anyMatch(word -> PRIVATE_PATH_WORD.matcher(word).matches());
         }
         return PRIVATE_KOREAN.matcher(segment.replace(GOODS_KOREAN, "")).find() || words(segment).filter(word -> !GOODS_WORD.matcher(word).matches())
             .anyMatch(word -> PRIVATE_WORD.matcher(word).matches() || PRIVATE_PATH_WORD.matcher(word).matches());
