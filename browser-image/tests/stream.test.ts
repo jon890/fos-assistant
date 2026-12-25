@@ -232,6 +232,49 @@ test("크기 변경을 합치고 차지와 탭 종료 때 예약을 취소한다
     [600, 1920, 700],
   );
 });
+test("끼워진 화면이 많은 페이지가 멈춰도 입력 감시는 한 번에 하나만 보내고 글자는 모두 보낸다", async () => {
+  let waiting = 0;
+  let most = 0;
+  const typed: unknown[] = [];
+  const stopped = Promise.withResolvers<void>();
+  const input = new TabInputs(
+    async (method, params) => {
+      const reply = {
+        targetInfos: [],
+        entries: [],
+        currentIndex: 0,
+        executionContextId: 1,
+        frameTree: {
+          frame: { id: "top" },
+          childFrames: Array.from({ length: 40 }, (_, index) => ({
+            frame: { id: `f${index}` },
+          })),
+        },
+      };
+      if (method === "Input.insertText") typed.push(params?.text);
+      if (
+        method === "Page.getFrameTree" ||
+        params?.contextId ||
+        params?.frameId
+      ) {
+        most = Math.max(most, ++waiting);
+        await stopped.promise;
+        waiting--;
+      }
+      return reply;
+    },
+    {},
+    async () => {},
+    async () => true,
+  );
+  const words = Array.from({ length: 60 }, (_, index) => `글자${index}`);
+  for (const text of words) await input.run({ type: "text", text });
+  stopped.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(typed, words);
+  assert.equal(most, 1);
+  assert.equal(waiting, 0);
+});
 test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 기다리지 않고 확인 창에 답한다", async () => {
   const history = Promise.withResolvers<Awaited<ReturnType<Command>>>();
   const methods: string[] = [];

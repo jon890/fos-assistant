@@ -4,7 +4,7 @@ import {
   type ScreenInput,
   type ScreenEvent,
 } from "./protocol.ts";
-import type { Command, FrameTree } from "./stream-cdp.ts";
+import type { Command } from "./stream-cdp.ts";
 import { pressCharacter } from "./text-input.ts";
 
 /**
@@ -49,6 +49,8 @@ export class TabInputs {
   private down = false;
   private claimed?: boolean;
   private closed = false;
+  private watching = false;
+  private rewatch = false;
   private resize?: { discard: () => void };
   private send: Command;
   private sizes: { last?: Size };
@@ -85,24 +87,41 @@ export class TabInputs {
     ]);
     return sent ? "done" : "discarded";
   }
-  /** 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 표시가 남는다. 입력을 늦추지 않으려고 기다리지 않는다. */
+  /**
+   * 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 표시가 남는다. 입력은 이것을 기다리지 않는다.
+   * 화면이 멈춘 동안 명령이 쌓여 글자를 밀어내지 않도록 한 번에 하나만 보내고, 도는 중에 온 부탁은 한 번으로 합친다.
+   */
   private async watchFrames() {
-    const visit = async (tree?: FrameTree): Promise<void> => {
-      await Promise.all(
-        (tree?.childFrames ?? []).map(async (child) => {
-          const { executionContextId } = await this.send(
-            "Page.createIsolatedWorld",
-            { frameId: child.frame.id, worldName: "fos-typed" },
-          );
-          await this.send("Runtime.evaluate", {
-            expression: WATCH_TYPED,
-            contextId: executionContextId,
-          });
-          await visit(child);
-        }),
-      );
-    };
-    await visit((await this.send("Page.getFrameTree")).frameTree);
+    this.rewatch = true;
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      while (this.rewatch && !this.closed) {
+        this.rewatch = false;
+        const { frameTree } = await this.send("Page.getFrameTree");
+        const frames = [...(frameTree?.childFrames ?? [])];
+        for (const { frame, childFrames } of frames) {
+          if (this.closed) return;
+          frames.push(...(childFrames ?? []));
+          // 그 사이 사라진 화면은 건너뛴다
+          await this.send("Page.createIsolatedWorld", {
+            frameId: frame.id,
+            worldName: "fos-typed",
+          })
+            .then(({ executionContextId }) =>
+              this.send("Runtime.evaluate", {
+                expression: WATCH_TYPED,
+                contextId: executionContextId,
+              }),
+            )
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // 연결이 끊기면 다음 탭의 입력이 다시 건다
+    } finally {
+      this.watching = false;
+    }
   }
   private metrics({ width, height }: Size) {
     return this.send("Emulation.setDeviceMetricsOverride", {
@@ -174,7 +193,7 @@ export class TabInputs {
             buttons: this.down ? 1 : 0,
             ...(click ? { clickCount: 1 } : {}),
           });
-          if (input.action === "up") void this.watchFrames().catch(() => {});
+          if (input.action === "up") void this.watchFrames();
         }
         break;
       }
@@ -201,7 +220,7 @@ export class TabInputs {
         void send("Runtime.evaluate", { expression: MARK_TYPED }).catch(
           () => {},
         );
-        void this.watchFrames().catch(() => {});
+        void this.watchFrames();
         // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
         await (pressCharacter(send, input.text) ??
           send("Input.insertText", { text: input.text }));
