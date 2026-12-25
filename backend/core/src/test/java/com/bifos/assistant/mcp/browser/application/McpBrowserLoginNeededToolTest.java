@@ -510,6 +510,19 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
+    @DisplayName("계정 화면을 열다 앞 화면의 응답을 기다리게 되면 로그인 주소를 이어 열지 않고 그 상태를 그대로 돌려준다")
+    void accountOpenWaitingStops() {
+        when(pageTools.openAccount(caller, ORDERS))
+            .thenReturn(McpToolService.waiting(Map.of("status", "page_waiting"), ToolFailureText.alternative("page_waiting", "다시 읽는다")));
+
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("page_waiting");
+
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("계정 화면 열기가 실패했거나 주소가 유효하지 않으면 로그인 주소로 이어 간다")
     void accountOpenFailureFallsBack() {
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));

@@ -767,20 +767,32 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("예약 작업 turn 은 보기만 하는 기준을 받고, 최신 정보와 출처 절과 날짜 줄, 단계가 붙은 부탁의 안내는 받지 않는다")
-    void excludesSearchInstructionsAndDateFromScheduledTurn() {
+    @DisplayName("아침 8시의 예약 작업 turn 은 보기만 하는 기준을 받고 지시가 한국 날짜로 끝나며 날짜가 달라도 지문이 같고, 최신 정보와 출처 절과 단계가 붙은 부탁의 안내는 받지 않는다")
+    void endsScheduledTurnWithKoreanDateWithoutSearchInstructions() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         ChatTurn turn = chat.send(dad, null, "안녕", "dad");
 
-        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
+        // 한국 시간 아침 8시는 UTC 로 전날 23시다. Hermes 가 스스로 넣는 날짜는 이때 전날이다
+        clock.set(Instant.parse("2026-11-17T23:00:00Z"));
+        ChatTurn first = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
+        });
+        String morning = stub().received().getLast().instructions();
+        clock.set(Instant.parse("2026-11-18T23:00:00Z"));
+        ChatTurn next = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
         });
 
         assertThat(stub().received().getFirst().instructions()).as("같은 대화에서 사용자가 보낸 turn")
             .doesNotContain(UnattendedInstructions.SECTION);
-        assertThat(stub().received().getLast().instructions())
+        assertThat(morning)
             .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION, UnattendedInstructions.SECTION)
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ", TaskStepsGuide.GUIDE);
+            .doesNotContain("# 최신 정보와 출처", TaskStepsGuide.GUIDE)
+            .endsWith("\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(stub().received().getLast().instructions())
+            .endsWith("\n\n오늘은 2026년 11월 19일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(executions.findById(next.executionId()).orElseThrow().instructionsHash())
+            .isNotNull()
+            .isEqualTo(executions.findById(first.executionId()).orElseThrow().instructionsHash());
     }
 
 

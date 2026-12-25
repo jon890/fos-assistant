@@ -9,14 +9,15 @@ import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -56,6 +57,8 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     private static final AskContent PROCEED = question("회차", "이 회차로 진행할까요?", "진행");
     private static final AskContent COMPANION = question("동승자", "동승자 이름은 무엇인가요?", "김하나");
 
+    @Autowired
+    DelegatedAskOpening askOpening;
     @Autowired
     DelegatedAsks asks;
 
@@ -708,7 +711,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     private Long open(DelegatedSubtask line, AskContent content) {
         Long executionId = row(workId, 0).currentExecutionId();
         assertThat(line.id()).isEqualTo(row(workId, 0).id());
-        assertThat(Boolean.TRUE.equals(transactions.execute(status -> asks.open(executionId, content)))).isTrue();
+        assertThat(Boolean.TRUE.equals(transactions.execute(status -> askOpening.open(executionId, content)))).isTrue();
         return executionId;
     }
 

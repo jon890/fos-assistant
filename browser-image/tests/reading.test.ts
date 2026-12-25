@@ -302,6 +302,65 @@ test(
         assert.equal(field.shown_code, shown, html);
       }
 
+      // 메뉴가 많은 사이트가 문서 끝에 띄운 로그인 창이다. 요소 수 상한 때문에 코드와 입력 칸이 사라지지 않는다
+      const many = Array.from(
+        { length: 400 },
+        (_, n) => `<button>메뉴 ${n}</button><input name="찜${n}">`,
+      ).join("");
+      const code = `<div><span>7자리 인증코드</span><div><input type=tel readonly value="1364319"></div></div>`;
+      const popup = `<div role=dialog style="position:fixed;top:0;left:0;background:#fff;z-index:9">${code}
+        <input placeholder="받는 곳"><select aria-label="지역"><option>서울</option></select><textarea aria-label="남길 말"></textarea><button>확인</button></div>`;
+      await page.setContent(`<main>${many}</main>${popup}`);
+      const crowded = await read();
+      assert.equal(crowded.elements.length, limits.MAX_ELEMENTS);
+      assert.deepEqual(
+        crowded.elements
+          .slice(-5)
+          .map((row: Record<string, unknown>) => [
+            row.kind,
+            row.label,
+            row.shown_code,
+          ]),
+        [
+          ["input", "", "1364319"],
+          ["input", "받는 곳", undefined],
+          ["select", "지역", undefined],
+          ["textarea", "남길 말", undefined],
+          ["button", "확인", undefined],
+        ],
+      );
+      // 상한 뒤의 비밀 칸이 목록에 들어와도 값은 주지 않고 사람 몫으로 표시한다
+      const secretFields = `<input type=password aria-label="결제 비밀번호" value="probe-pay-pin"><input aria-label="카드 번호" value="4111-1111-1111-1111"><input readonly aria-label="비밀번호" value="730194">`;
+      await page.setContent(
+        `<main>${many}</main>${popup.replace("<button>확인", `${secretFields}<button>확인`)}`,
+      );
+      const guarded = await read();
+      assert.doesNotMatch(
+        JSON.stringify(guarded),
+        /probe-pay-pin|4111-1111|730194/,
+      );
+      for (const label of ["결제 비밀번호", "카드 번호", "비밀번호"]) {
+        const row = guarded.elements.find(
+          (each: { label: string }) => each.label === label,
+        );
+        assert.equal(row.value_withheld, true, label);
+        assert.equal(row.shown_code, undefined, label);
+      }
+      assert.equal(
+        guarded.elements.find(
+          (each: { label: string }) => each.label === "결제 비밀번호",
+        ).human_only,
+        true,
+      );
+
+      await page.setContent(`<main>${many}<section>${code}</section></main>`);
+      assert.deepEqual(
+        (await read()).elements.flatMap(
+          (row: { shown_code?: string }) => row.shown_code ?? [],
+        ),
+        ["1364319"],
+      );
+
       const secrets = [
         ["<input type=password>", "probe-password"],
         ["<input autocomplete=one-time-code>", "787878"],

@@ -13,7 +13,7 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 
 처음 볼 곳은 이렇다.
 
-- 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java`
+- 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java`
 - 처음 채우기(멈춤): `backend/core/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java`
 - 화면의 문서 읽기: `web/src/lib/memory-document.ts`
 

@@ -9,12 +9,13 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -87,7 +88,7 @@ class BriefingStopsTest {
     DelegatedSubtaskRepository subtasks;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -240,7 +241,7 @@ class BriefingStopsTest {
         AgentExecution turn = turn(room, null);
         ChatMessage ask = assistant(room, turn, STORE);
         ResultDelivery delivery = deliveries.save(ResultDelivery.opened(room.id(),
-            "{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + delegated.id() + "\"}]}", null, turn.startedAt()));
+            List.of(new DeliveryItem("DELEGATION", String.valueOf(delegated.id()))), null, turn.startedAt()));
         jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", turn.id(), delivery.id());
 
         List<Stop> stops = collect();
@@ -276,7 +277,7 @@ class BriefingStopsTest {
     void collectsOpenQuestion() {
         AgentExecution answer = turn(room, "가계부 정리해 줘");
         AgentExecution run = workRun(answer, "카드 내역 정리", "PAUSED");
-        transactions.executeWithoutResult(status -> asks.open(run.id(), AskContent.of(List.of(
+        transactions.executeWithoutResult(status -> askOpening.open(run.id(), AskContent.of(List.of(
             new AskContent.Question("카드", "어느 카드부터 볼까요?", "정리 순서를 정하려고요", false,
                 List.of(new AskContent.Option("신용", null, null, true), new AskContent.Option("체크", null, null, false)), "더 자주 써요")))));
         Instant asked = run.startedAt().plusSeconds(5);
@@ -301,7 +302,7 @@ class BriefingStopsTest {
         AgentExecution stopped = workRun(answer, "카드 내역 정리", "STOPPED");
         AgentExecution failed = workRun(answer, "통장 내역 정리", "FAILED");
         for (AgentExecution run : List.of(stopped, failed)) {
-            transactions.executeWithoutResult(status -> asks.open(run.id(), AskContent.of(List.of(
+            transactions.executeWithoutResult(status -> askOpening.open(run.id(), AskContent.of(List.of(
                 new AskContent.Question("카드", "어느 카드부터 볼까요?", "정리 순서를 정하려고요", false,
                     List.of(new AskContent.Option("신용", null, null, true), new AskContent.Option("체크", null, null, false)), "더 자주 써요")))));
             jdbc.update("UPDATE agent_execution SET asked_at = ? WHERE id = ?", Timestamp.from(run.startedAt().plusSeconds(5)), run.id());

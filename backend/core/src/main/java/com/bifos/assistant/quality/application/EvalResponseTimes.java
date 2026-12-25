@@ -9,7 +9,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
-import com.bifos.assistant.usage.responsetime.application.dto.Percentiles;
+import com.bifos.assistant.usage.responsetime.domain.Percentiles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;

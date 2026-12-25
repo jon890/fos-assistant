@@ -6,25 +6,26 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.application.dto.DelegationWait;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkLine;
-import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.application.dto.WorkWait;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -101,6 +102,7 @@ public class McpWorkTools {
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
     private final DelegatedAsks asks;
+    private final WorkMembership membership;
     private final SubtaskWaits waits;
     private final PurchaseReachNotices reachNotices;
 
@@ -200,8 +202,8 @@ public class McpWorkTools {
 
     private String askNote(McpCaller caller, Long executionId, AskState state) {
         return switch (state) {
-            case OPEN -> asks.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
-                : asks.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
+            case OPEN -> membership.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
+                : membership.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
             case ANSWERED -> ASK_ANSWERED;
             case CLOSED -> ASK_CLOSED;
         };

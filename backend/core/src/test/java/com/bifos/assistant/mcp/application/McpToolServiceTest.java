@@ -33,8 +33,8 @@ import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.application.MemoryRelevance;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -45,13 +45,14 @@ import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkLine;
-import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
-import com.bifos.assistant.orchestration.application.dto.WorkWait;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -59,6 +60,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import com.bifos.assistant.memory.application.dto.MemorySearchItem;
+import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -99,7 +102,7 @@ class McpToolServiceTest {
     void alreadyDeliveredFailureComesInLaterTurn() {
         WorkDelegations works = mock(WorkDelegations.class);
         DelegationWaiter waiter = mock(DelegationWaiter.class);
-        McpWorkTools workTools = new McpWorkTools(tools, works, null, waiter, null, null, null, Clock.systemUTC(), null, null, null);
+        McpWorkTools workTools = new McpWorkTools(tools, works, null, waiter, null, null, null, Clock.systemUTC(), null, null, null, null);
         when(parent.profileName()).thenReturn("assistant");
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), eq(Map.of())))
@@ -119,7 +122,7 @@ class McpToolServiceTest {
         WorkDelegations works = mock(WorkDelegations.class);
         DelegationWaiter waiter = mock(DelegationWaiter.class);
         WorkViews views = mock(WorkViews.class);
-        McpWorkTools workTools = new McpWorkTools(tools, works, views, waiter, null, null, null, Clock.systemUTC(), null, null, null);
+        McpWorkTools workTools = new McpWorkTools(tools, works, views, waiter, null, null, null, Clock.systemUTC(), null, null, null, null);
         when(parent.profileName()).thenReturn("fos");
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("요금 납부"), eq(null), eq(Map.of())))
@@ -167,6 +170,17 @@ class McpToolServiceTest {
         verify(memories, times(2)).searchFor(any(), any(), eq("바퀴 언제 바꿨지"), eq(10), eq(cursor), vectors.capture());
         assertThat(vectors.getAllValues().get(0)).hasValueSatisfying(vector -> assertThat(vector).containsExactly(1f, 0f));
         assertThat(vectors.getAllValues().get(1)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기억 검색은 고친 시각을 UTC 가 아니라 서비스 시간대로 준다")
+    void searchGivesServiceTime() {
+        when(memories.searchFor(any(), any(), any(), anyInt(), any(), any())).thenReturn(new MemorySearchPage(
+            List.of(new MemorySearchItem(3L, "바퀴", 2, Instant.parse("2026-12-13T13:40:00Z"), List.of("career"))), null, MemoryRelevance.SEARCH_KEYWORD));
+
+        assertThat(resultText(tools.searchMemory(caller, "바퀴", 10, MemorySearchCursor.first("바퀴"))))
+            .contains("2026-12-13T22:40+09:00", "\"kinds\":[\"career\"]").doesNotContain("13:40");
     }
 
 
@@ -336,6 +350,7 @@ class McpToolServiceTest {
     void memoryReadUsesParentRunUserAndLogsRunId() {
         Memory memory = mock(Memory.class);
         when(memories.contentOf(memory)).thenReturn("본문");
+        when(memory.kinds()).thenReturn(MemoryKinds.NONE);
         when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
 
         assertThat(tools.readMemory(caller, 5L).get("isError")).isEqualTo(false);

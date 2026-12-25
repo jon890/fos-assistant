@@ -7,7 +7,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 
 ## 브리핑 순서 개정
 
-모델이 브리핑의 소식과 멈춘 일을 사용자 지침에 맞춰 함께 배치한다. `ProactiveCheckInstructions` 에서 멈춘 일과 로그인 줄을 앞에 고정하는 문장을 지운다. `BriefingAnswerLines` 는 모델이 붙인 `login` 속성을 읽고 서버에서도 해당 서비스가 로그인 필요 상태인지 확인한다. 확인한 안내의 자리에 [이어 하기] 를 붙인다. 이어 하기 번호는 서버가 검증한 로그인 상태와 등록한 서비스에만 연결한다. 멈춘 일의 보완은 [어제 멈춘 일 설계](../resume-yesterday/design.md#브리핑-순서-개정)에서 정한다.
+모델이 브리핑의 소식과 멈춘 일을 사용자 지침에 맞춰 함께 배치한다. `BriefingInstructions` 에서 멈춘 일과 로그인 줄을 앞에 고정하는 문장을 지운다. `BriefingAnswerLines` 는 모델이 붙인 `login` 속성을 읽고 서버에서도 해당 서비스가 로그인 필요 상태인지 확인한다. 확인한 안내의 자리에 [이어 하기] 를 붙인다. 이어 하기 번호는 서버가 검증한 로그인 상태와 등록한 서비스에만 연결한다. 멈춘 일의 보완은 [어제 멈춘 일 설계](../resume-yesterday/design.md#브리핑-순서-개정)에서 정한다.
 
 확인한 안내는 모델이 정한 위치와 문장을 유지한다. 빠진 안내는 멈춘 일을 보완한 뒤 마지막 줄 목록의 맨 뒤에 붙인다. 멈춘 일 보완으로 새 목록이 생겼으면 그 목록을 기준으로 삼는다. 목록이 가득 차면 기존 항목을 두고 그 목록 바로 뒤에 새 블록을 쓴다. 목록이 없으면 닫히지 않은 블록 또는 코드 펜스 앞에 붙이며, 둘 다 없으면 답 끝에 붙인다. 이 변경은 브리핑 서버 PR 에 담는다.
 
@@ -16,9 +16,9 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | 무엇 | 지금(2026-12-11 main) |
 | --- | --- |
 | 브리핑 설정 | 사용자마다 하나인 `task` 줄(`kind = BRIEFING`)이다. `instruction` 은 비어 있고 켜짐과 시각만 쓴다(`BriefingSchedules`). 플러그인별 켜짐은 `connector_connection.briefing_enabled` 다 |
-| 브리핑 입력 | `ProactiveCheckRun.briefingInput` 이 시작 문구, `지금 시각: <날짜시각> (Asia/Seoul)`, 맡길 수 있는 에이전트, `BriefingInput.sections` 의 구역(멈춘 일, 플러그인 줄, 안내, 보지 않는 서비스)을 넣는다. 요일은 없다 |
-| 브리핑 지시 | `ProactiveCheckInstructions.briefing(context)` 가 `BRIEFING_RULES` 뒤에 구역이 있을 때만 줄을 더한다. 기본 지시에 안전 경계와 셸, 파일, 코드 실행, 브라우저 읽기 허용 안내를 넣는다 |
-| 답 고치기 | `ProactiveCheckResults.briefingAnswer` 가 당시의 답 고치기로 멈춘 일 줄을 첫 줄 목록 블록 맨 앞에 둔다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
+| 브리핑 입력 | `BriefingCheck.input` 이 시작 문구, `지금 시각: <날짜시각> (Asia/Seoul)`, 맡길 수 있는 에이전트, `BriefingInput.sections` 의 구역(멈춘 일, 플러그인 줄, 안내, 보지 않는 서비스)을 넣는다. 요일은 없다 |
+| 브리핑 지시 | `BriefingInstructions.briefing(context)` 가 `BRIEFING_RULES` 뒤에 구역이 있을 때만 줄을 더한다. 기본 지시에 안전 경계와 셸, 파일, 코드 실행, 브라우저 읽기 허용 안내를 넣는다 |
+| 답 고치기 | `BriefingCheck.answer` 가 당시의 답 고치기로 멈춘 일 줄을 첫 줄 목록 블록 맨 앞에 둔다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
 | 브리핑의 시간 한도 | 브리핑은 살펴보기의 시간 상한(`max-duration`)과 도구 호출 상한을 받지 않는다(`CheckTrigger.limited`). 사람이 없는 실행의 Hermes 실행 한도(`hermes.background-run-timeout`)만 걸린다 |
 | Hermes 내장 도구의 판정 | fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 내장 도구를 Control Plane 에 묻고, `EventToolGuard` 가 브리핑 트리면 막는다. **Control Plane MCP 도구는 묻지 않는다**(`hooks.event_guard` 의 머리 주석) |
 | 브리핑 트리의 Control Plane 브라우저 도구 | `McpController` 가 `McpBrowserTabCalls.NAMES` 를 살펴보기 도구 판정에서 뺀다. `BrowserStartPolicy` 가 살펴보기 트리에서 꺼진 브라우저를 켜지 않고, 브리핑은 `directWritesAllowed` 가 거짓이라 `browser_page_act` 가 거절된다. 이미 켜진 브라우저의 읽기, 열기, 카드 없는 누르기를 막는 코드는 없고 지시 글만 있다 |
@@ -35,7 +35,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | --- | --- |
 | REQ1 | (PR1) 전체 지침은 브리핑 `task` 줄의 `instruction` 칸에 둔다. `GET /api/v1/briefing` 이 `instruction` 을 주고 `PUT /api/v1/briefing/instruction` 이 바꾼다. `BriefingInput` 이 입력 맨 끝에 "사용자 지침" 구역을 붙인다. `briefingInput` 의 지금 시각 줄에 요일을 늘 넣는다. 아래 "저장", "API", "브리핑 입력과 지시" |
 | REQ2 | (PR1) 서비스 지침은 `task.briefing_items` JSON 의 `connectors` 에 플러그인 id 마다 둔다. `PUT /api/v1/briefing/connectors/{connectorId}/instruction` 이 바꾼다. `BriefingTargets` 가 켜진 대상 연결의 지침만 `BriefingContext.userGuides` 에 넣는다. 맡기기는 `AgentDelegationService` 가 포트로 그 에이전트에 붙은 켜진 서비스의 지침을 받아 맡기는 글 뒤에 붙인다. 아래 "맡긴 에이전트에 서비스 지침 넘기기" |
-| REQ3 | (PR1) 지시(`ProactiveCheckInstructions.GUIDE_RULES`)에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 기존 코드(플러그인 정책, `BriefingTargets`, 브리핑 답 고치기)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
+| REQ3 | (PR1) 지시(`BriefingInstructions.GUIDE_RULES`)에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 기존 코드(플러그인 정책, `BriefingTargets`, 브리핑 답 고치기)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
 | REQ4 | (PR1) 지시에 "기억의 선호와 사용자 지침이 다르면 사용자 지침을 따른다" 를 둔다. 기억을 읽는 길은 바꾸지 않는다 |
 | REQ5 | (PR3 서버, PR4 화면) 웹 서비스 항목은 `task.briefing_items` 의 `web` 목록이다. `POST`, `PATCH`, `DELETE /api/v1/briefing/web-services` 가 바꾸고, 더할 때 주소를 검사한다. 아래 "웹 서비스 항목", "설정 화면의 웹 서비스 줄" |
 | REQ6 | (PR3) 켜진 웹 서비스가 있으면 입력에 "웹 서비스" 구역이 생기고 기본 비서가 직접 읽는다. 브리핑 트리의 브라우저 도구는 `BriefingBrowserScope` 가 판정한다. 브리핑이 연 공개 웹 화면에서 읽기와 넓힌 누르기를 받는다. 맡긴 실행도 일반 읽기를 할 수 있다. 꺼진 브라우저를 켜고 자리가 차면 기다린다. 작업 지식과 기억 쓰기는 자체 권한을 따른다. 아래 "브리핑 트리의 브라우저 경계", "브라우저 켜기와 자리 기다림", "작업 지식 쓰기" |
@@ -54,8 +54,8 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | `task.presentation` `BriefingController` | 새 API 들. 응답은 지금처럼 `BriefingSetting` 한 모양이다 |
 | `task.application` `BriefingTargets` | 서비스 지침과 켜진 웹 서비스를 `BriefingContext` 에 넣는다. 웹 서비스만 있어도 브리핑을 연다(스펙 DECISION18). 브라우저 스위치가 꺼졌으면 웹 서비스를 읽을 것으로 넣지 않고 그 까닭을 결과로 넘긴다 |
 | `proactive.check.application.dto` `BriefingContext` | `userGuide`(전체 지침), `userGuides`(켜진 대상 서비스마다 사용자 지침, 플러그인 제목과 글), `web`(웹 서비스) 를 더 갖는다 |
-| `proactive.check.application` `BriefingInput`, `ProactiveCheckInstructions` | 요일, "웹 서비스" 구역, "사용자 지침" 구역(구역 머리는 포트 `BriefingDelegateGuides.HEADING` 하나를 함께 쓴다)과 지시 줄 |
-| `proactive.check.application` 의 `BriefingAnswerLines` | 확인한 로그인 안내의 위치를 살리고 빠진 로그인과 "읽지 못했어요" 줄을 채운다. `login` 과 `web` 속성은 저장 전에 지운다 |
+| `proactive.check.briefing.application` `BriefingInput`, `BriefingInstructions` | 요일, "웹 서비스" 구역, "사용자 지침" 구역(구역 머리는 포트 `BriefingDelegateGuides.HEADING` 하나를 함께 쓴다)과 지시 줄 |
+| `proactive.check.briefing.application` 의 `BriefingAnswerLines` | 확인한 로그인 안내의 위치를 살리고 빠진 로그인과 "읽지 못했어요" 줄을 채운다. `login` 과 `web` 속성은 저장 전에 지운다 |
 | `proactive.check.application.port` 새 `BriefingDelegateGuides` | 맡기는 글 뒤에 붙일 서비스 지침을 묻는 포트. `task` 의 `BriefingTargets` 가 구현한다. `orchestration` 이 `task` 를 부를 수 없어 포트로 둔다. 맡기는 글에 붙일 구역 글은 포트의 `section` 이 만든다 |
 | `mcp.browser.application` 새 `BriefingBrowserScope` | 브리핑 트리와 [이어 하기] 읽기 turn 의 브라우저 판정. 범위를 찾고, 연 화면과 서비스마다의 시작 시각과 결과를 루트 실행마다 메모리에 둔다 |
 | `mcp.application` `McpBrowserTabTools`, `mcp.browser.application` `BrowserToolAccess`, `McpBrowserLoginNeededTool`, `proactive.check.application` `BrowserStartPolicy` | 도구마다 범위 판정을 부르고, 범위가 있는 루트의 브라우저 켜기를 허락하고, 범위의 로그인 알림을 카드 대신 결과로 돌린다 |
@@ -139,7 +139,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 **요일(PR1).** `briefingInput` 의 지금 시각 줄을 `지금 시각: 2026-12-11T07:00 (Asia/Seoul, 금요일)` 로 바꾼다. 서비스 시간대의 요일을 `DayOfWeek` 의 한국어 이름으로 쓴다. 지침이 빈 사용자도 늘 들어간다(스펙 REQ1).
 
-**사용자 지침(PR1).** 사용자가 쓴 글은 `BriefingInput` 이 입력의 맨 끝에 붙이고, 지침이 바꾸지 못하는 것은 지시(`ProactiveCheckInstructions.GUIDE_RULES`)가 갖는다. 전체 지침도 서비스 지침도 없으면 둘 다 붙이지 않는다.
+**사용자 지침(PR1).** 사용자가 쓴 글은 `BriefingInput` 이 입력의 맨 끝에 붙이고, 지침이 바꾸지 못하는 것은 지시(`BriefingInstructions.GUIDE_RULES`)가 갖는다. 전체 지침도 서비스 지침도 없으면 둘 다 붙이지 않는다.
 
 처음에는 사용자 글도 지시에 두었다. 브리핑은 같은 기본 대화에 쌓이는데 지침을 바꿔도 입력은 시각만 달라, 실제 모델이 지난 브리핑의 순서를 되풀이했다(2026-12-24 실측: 순서를 번갈아 바꾼 칸이 1/3). 그래서 지침을 매번 입력에 넣는다. 지침을 지운 날에 앞 입력의 지침을 따르지 않도록 이번 입력의 구역만 따른다는 규칙은 지침이 없는 날의 지시에도 있다.
 
@@ -278,7 +278,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 ### 답 고치기(PR3)
 
-`ProactiveCheckResults.briefingAnswer` 가 웹 서비스마다 위 표의 결과를 모아 `BriefingAnswerLines` 에 준다. 멈춘 일 줄과 로그인 줄을 모두 다듬은 다음 결과 블록을 확인한다. 웹 서비스가 없는 날의 `login` 줄과 모르는 번호의 실행 속성도 지운다.
+`BriefingCheck.answer` 가 웹 서비스마다 위 표의 결과를 모아 `BriefingAnswerLines` 에 준다. 멈춘 일 줄과 로그인 줄을 모두 다듬은 다음 결과 블록을 확인한다. 웹 서비스가 없는 날의 `login` 줄과 모르는 번호의 실행 속성도 지운다.
 
 1. 코드 블록 밖의 항목 줄에서 `resume`, `login`, `web` 을 읽는다. 확인된 멈춘 일의 `resume` 은 로그인과 웹 속성보다 우선한다. 그 밖에는 `login` 이 `web` 보다 우선하며, 같은 줄을 웹 소식으로 다시 처리하지 않는다. 등록되지 않았거나 서버에서 로그인 필요를 확인하지 못한 `login` 줄은 제거한다. 다만 그 줄의 `web` 이 이번에 읽은 서비스를 가리키면 `login` 속성만 지우고 소식은 남긴다. 알 수 없는 `web` 번호는 속성만 지운다.
 2. 로그인 필요를 확인한 안내는 블록 전체를 검사하기 전에 `value` 를 지우고 제목을 등록한 서비스 이름으로 채운다. 모델이 쓴 설명이 비어 있으면 "로그인이 풀려 읽지 못했어요" 로 채운다. 유효한 줄 목록에 있는 안내는 원래 위치와 설명을 유지하고 `resume` 번호를 붙인다. 번호는 입력의 멈춘 일 번호 다음부터 센다. 다른 항목의 값이 남아 영수증 모양이면 안내 줄만 빼고 목록에 보완한다. 같은 서비스의 안내는 첫 유효한 한 줄만 남긴다. 이어 하기 줄을 담은 목록의 `focus` 를 지워 화면이 단추가 있는 줄 목록으로 그리게 한다. 안내가 빠지면 `<item emoji="🔑" note="로그인이 풀려 읽지 못했어요" resume="r<n>"><이름></item>` 으로 보완한다(스펙 DECISION20).
@@ -331,7 +331,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 ### 작업 지식 쓰기(PR3)
 
-브리핑 루트와 맡긴 실행에서 작업 지식 쓰기를 허용한다. 기억과 지식 문서도 실제 기억 권한을 따르고, `delegatedAsks.memoryReadOnly` 판정은 유지한다.
+브리핑 루트와 맡긴 실행에서 작업 지식 쓰기를 허용한다. 기억과 지식 문서도 실제 기억 권한을 따르고, `WorkMembership.memoryReadOnly` 판정은 유지한다.
 공용 playbook 과 overlay 의 구분, 쓰기 상한, 작업 기록은 [작업 지식](../../memory/task-knowledge/README.md) 의 지금 규칙을 따른다.
 
 ### 설정 화면의 웹 서비스 줄(PR4)

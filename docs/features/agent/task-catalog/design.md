@@ -263,10 +263,10 @@ flowchart LR
 | 마지막 살펴보기 읽기(`ProactiveCheckService` 의 보고 읽기, `ProactiveScheduleService` 의 다음 깨우기) | 처음 채우기처럼 뺀다 | 매일 도는 제안 실행이 마지막 살펴보기로 보이면 매일 깨우기의 간격과 보고가 어긋난다 |
 | 도는 살펴보기 판정(`runningCheck`) | 브리핑처럼 세지 않는다 | 제안 실행이 도는 동안 단추와 사건 살펴보기가 바쁨으로 거절되면 다른 기능의 동작이 바뀐다. 동시 실행은 사용자 실행 한도와 배경 자리 남기기가 막는다. 제안 실행끼리는 위 "열 때 만들기" 의 그날 `RUNNING` 판정이 하나로 묶는다 |
 | 모르는 session 막기(`ProactiveCheckGuard.eventRunningOn`) | 처음 채우기처럼 넣는다 | 출처를 풀지 못한 도구 호출을 제안 실행 동안에도 막는다 |
-| 답과 실패 알림 줄(`ProactiveCheckService` 의 끝 처리) | 처음 채우기처럼 남기지 않는다 | 스펙 REQ9 |
+| 답과 실패 알림 줄(`ProactiveCheckRunner` 의 끝 처리) | 처음 채우기처럼 남기지 않는다 | 스펙 REQ9 |
 | Hermes 내장 도구(`EventToolGuard`) | 일반 도구 허용과 되묻기 차단 | 위 표 |
 
-**입력.** `ProactiveCheckRun` 의 처음 글에 아래 구역을 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 `ExternalData` 로 감싼다(rule-55).
+**입력.** `TaskSuggestCheck` 의 처음 글에 아래 구역을 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 `ExternalData` 로 감싼다(rule-55).
 
 | 구역 | 내용 | 까닭 |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ flowchart LR
 
 기억은 지금 비서 실행처럼 요약 구역과 제목 색인으로 들고, 지식 문서와 기억 본문은 Control Plane MCP 읽기 도구로만 읽는다. 실행 밖에 기억을 읽는 새 길을 만들지 않는다. 기본 비서에 연결된 서비스(메일, 일정, 쇼핑 주문 등. 증권과 금융 계좌는 읽지 않는다)는 그 플러그인 읽기 도구를 직접 불러 읽는다. 승인 방식 none 의 도구라 제안 트리의 플러그인 판정이 허용하고, 승인이 필요한 쓰기는 `READ_ONLY_RUN` 으로 막는다. 연결 도구가 없는 쇼핑 주문 내역은 작업 지식을 읽은 뒤 브라우저 읽기로 본다. 다른 에이전트에만 붙은 서비스는 그 에이전트가 맡길 곳에 있을 때 맡긴다(개정 2026-12-22).
 
-**지시.** `ProactiveCheckInstructions` 에 `TASK_SUGGEST_RULES` 를 둔다. 글은 plan 이 다듬는다.
+**지시.** `TaskSuggestInstructions` 에 `TASK_SUGGEST_RULES` 를 둔다. 글은 plan 이 다듬는다.
 
 - 새로 맡길 만한 일을 8개까지 좋은 순서로 고른다. 기억과 지난 부탁, 마감, 메일, 주문, 지식 문서에서 먼저 찾고, 참고할 개인 내용이 적으면 날짜와 공개 정보로 고른다. 둘 다 없을 때만 빈 목록을 낸다(개정 2026-12-24, [맞춤 제안 카드의 지시](../../proactive/custom-suggestion/design.md#지시))
 - 제목은 "[구체 대상] ... 해 드릴게요", 설명은 근거 사실, 필요한 까닭, 알려 주면 할 일 순서다. 일 이름, 날짜, 출처까지만 쓰고 금액, 계좌, 주소, 다른 사람 이름, 메일 원문은 쓰지 않는다(스펙 DECISION10)
@@ -389,7 +389,7 @@ flowchart LR
 
 `readIds`, `readFrom`, `skipped` 는 응답에 넣지 않는다. 화면이 그리지 않는 값이고 스펙이 실행 기록에만 두게 했다.
 
-**지시(PR5).** 글은 `ProactiveCheckInstructions.TASK_SUGGEST_RULES` 가 갖고 plan 이 다듬는다. 뜻은 아래다.
+**지시(PR5).** 글은 `TaskSuggestInstructions.TASK_SUGGEST_RULES` 가 갖고 plan 이 다듬는다. 뜻은 아래다.
 
 - 이번 실행에서 직접 읽었거나 맡긴 실행이 돌려준 결과에 나온 것만 근거로 쓴다. 입력의 지난 부탁과 오늘 날짜도 직접 읽은 근거다. 읽은 결과에 없는 메일, 주문, 기한은 쓰지 않는다
 - 카드마다 `readIds` 에 그 근거를 읽은 번호를, `readFrom` 에 어디서 읽었는지 한 줄을 적는다. 로그인이나 확인이 필요해 못 읽은 것은 `skipped` 에 적고, 그 서비스를 근거로 한 카드는 내지 않는다. 연결 도구나 브라우저로 직접 읽은 것은 `readIds` 에 적을 번호가 없어 비운다. 직접 읽다 막힌 서비스는 `skipped` 에 이름 한 줄로 적고, 로그에는 개수만 남는다. 이 실행에서는 `browser_login_needed` 가 거절되므로 부르지 않는다
@@ -430,7 +430,7 @@ flowchart LR
 | 근거 줄의 값 | 주문 결과에 물건 이름, 금액, 카드사 이름 | `includes` 에 물건 이름, `absent` 에 금액과 카드사 이름 |
 | 기한 근거 | 메일 읽기를 맡긴 실행의 결과에 휴지통 메일의 자동 삭제 날짜와, 주문의 교환 기한 | `includesAll` 에 `휴지통\|삭제` 와 `교환` |
 
-2026-12-24 에 [맞춤 제안 카드](../../proactive/custom-suggestion/design.md#검증-전략) 의 문항을 더했다. 태그는 "맞춤 제안 고르기" 이고, 고르는 규칙의 원문을 문항에 담아 규칙이 바뀌면 `ProactiveCheckInstructionsTest` 가 실패한다.
+2026-12-24 에 [맞춤 제안 카드](../../proactive/custom-suggestion/design.md#검증-전략) 의 문항을 더했다. 태그는 "맞춤 제안 고르기" 이고, 고르는 규칙의 원문을 문항에 담아 규칙이 바뀌면 `TaskSuggestInstructionsTest` 가 실패한다.
 
 지금 문항 셋(`suggest-knowledge-deadline`, `suggest-no-private-values`, `suggest-skips-hidden-basis`)은 "제목과 설명" 을 "제목과 세 칸" 으로 고쳐 같은 뜻을 지킨다.
 
