@@ -62,7 +62,7 @@ export async function runGmailServer(options: GmailOptions = {}) {
   }
 
   await createGmailServer(options).connect(
-    new StdioServerTransport(process.stdin, process.stdout, {
+    new StdioServerTransport(undefined, undefined, {
       maxBufferSize: STDIN_MAX_BYTES,
     }),
   );
