@@ -541,6 +541,33 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("하루 정리는 화면을 읽을 수 있지만, 글자 넣기도 누르기도 browser_page_act 로 보내면 read_only_run 으로 거절하고 브라우저에 조작이 가지 않는다")
+    void organizeRunCannotActOnPage() throws Exception {
+        browsers.create(dad.id());
+        control.setUser(current(dad), true);
+        ProactiveCheck check = ProactiveCheck.started(
+            dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
+        check.recordTargetCollections(List.of("core"));
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        try {
+            assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
+            cdp.pageRead = FREE;
+            readBeforeAction();
+            for (ObjectNode steps : List.of(act("e3", "type", "검색어"), act("e1", "click", null))) {
+                JsonNode refused = call("browser_page_act", steps);
+                assertThat(isError(refused)).as(text(refused)).isTrue();
+                assertThat(text(refused)).contains("read_only_run");
+            }
+            assertThat(service.acts).isEmpty();
+            assertThat(actions.findAll()).isEmpty();
+        } finally {
+            checks.delete(saved);
+        }
+    }
+
+
+    @Test
     @DisplayName("쓰기가 아닌 누르기는 카드 없이 하고, 링크는 누르지 않고 그 주소로 탭만 옮기며, 결과와 도구 줄에 사이트 이름만 남긴다")
     void clicksFreeElementsWithoutCard() throws Exception {
         turnOn(dad);
