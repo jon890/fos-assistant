@@ -138,7 +138,9 @@ export const scheduledTaskScenario: Scenario = {
         `발화 줄에 대화가 없다: ${JSON.stringify(finished)}`,
       );
 
-      step("예약 실행은 읽기 도구만 실행하고, 쓰기 도구는 승인 카드 없이 거절한다");
+      step(
+        "예약 실행은 읽기 도구만 실행하고, 쓰기 도구는 승인 카드 없이 거절한다",
+      );
       const calls = context.hermes
         .connectorToolCalls()
         .filter((entry) => entry.profile === agent.profile);
