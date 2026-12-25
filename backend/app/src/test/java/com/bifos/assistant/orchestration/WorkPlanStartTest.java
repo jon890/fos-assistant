@@ -456,26 +456,36 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     @DisplayName("원문을 넘긴 계획의 끝난 단계를 원문을 붙여 다시 맡기면 새 원문 안내만 한 번 받는다")
     void redoWithOriginalKeepsSingleNotice() throws Exception {
         AgentExecution origin = originTurn();
-        // 다른 단계가 아직 돌아야 일이 열려 있어 끝난 단계를 다시 맡길 수 있다
-        String running = held("[STILL-RUNNING]");
-        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
-            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, "[FIRST-ORIGINAL]", List.of()),
-                new PlanStep("b", "살펴보기", "살펴볼 단계", WORKER, running, List.of())),
-            List.of(), List.of(), null, "준비 계획", true));
-        assertThat(saved.accepted()).as("%s", saved).isTrue();
-        Long id = saved.workId();
-        assertThat(start(origin, id, row(id, 0).plannedAt(), Map.of()).getStatus()).isEqualTo(200);
-        eventually(() -> row(id, 0).status() == SubtaskStatus.SUCCEEDED, "계획의 단계가 끝난다");
+        Long id = originalPlanWithFirstStepDone(origin, held("[STILL-RUNNING]"));
         String notice = SentTextHandover.ofFile("/workspace/attachments/다시 보낸 글.txt").prefix();
 
-        WorkCreated redone = works.create(dad, origin, UUID.randomUUID().toString(), List.of(
-            new WorkStep("a", "다시 준비", WORKER, "[REDO-ORIGINAL]", List.of(), List.of(), row(id, 0).id())), null, null, Map.of(WORKER, notice));
+        WorkCreated redone = redoFirstStep(origin, id, "[REDO-ORIGINAL]", List.of(), notice);
 
         assertThat(redone.accepted()).as("%s", redone).isTrue();
         eventually(() -> submitted("[REDO-ORIGINAL]"), "다시 맡긴 단계가 제출된다");
         assertThat(stub().received().stream().filter(run -> run.input().contains("[REDO-ORIGINAL]")))
             .singleElement().satisfies(run -> assertThat(run.input())
                 .containsOnlyOnce(notice + "[REDO-ORIGINAL]").containsOnlyOnce("사용자가 보낸 글의 원문 파일"));
+    }
+
+
+    @Test
+    @DisplayName("원문을 붙여 다시 맡긴 계획 단계가 기다리는 동안 에이전트가 공용이 되면 실행하지 않고 까닭을 남긴다")
+    void redoWithOriginalStaysWithinPrivateAgents() throws Exception {
+        AgentExecution origin = originTurn();
+        String running = held("[REDO-WAITS-FOR]");
+        Long id = originalPlanWithFirstStepDone(origin, running);
+        WorkCreated redone = redoFirstStep(origin, id, "[REDO-SHARED]", List.of(row(id, 1).id()),
+            SentTextHandover.ofFile("/workspace/attachments/다시 보낸 글.txt").prefix());
+        assertThat(redone.accepted()).as("%s", redone).isTrue();
+
+        worker.changeAccess(true, AgentVisibility.GROUP, dad.id());
+        agents.saveAndFlush(worker);
+        release(running);
+
+        eventually(() -> row(id, 0).status() == SubtaskStatus.FAILED, "권한이 바뀐 단계를 실행하지 않고 끝낸다");
+        assertThat(views.report(row(id, 0))).hasValueSatisfying(report -> assertThat(report.summary()).contains("비공개 에이전트"));
+        assertThat(submitted("[REDO-SHARED]")).isFalse();
     }
 
 
@@ -519,6 +529,26 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         var denied = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
         assertThat(denied.getStatus()).isEqualTo(404);
         assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    /** 원문을 넘긴 두 단계 계획을 시작해 첫 단계만 끝낸다. {@code running} 단계가 아직 돌아야 일이 열려 있어 끝난 단계를 다시 맡길 수 있다. */
+    private Long originalPlanWithFirstStepDone(AgentExecution origin, String running) throws Exception {
+        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, "[FIRST-ORIGINAL]", List.of()),
+                new PlanStep("b", "살펴보기", "살펴볼 단계", WORKER, running, List.of())),
+            List.of(), List.of(), null, "준비 계획", true));
+        assertThat(saved.accepted()).as("%s", saved).isTrue();
+        Long id = saved.workId();
+        assertThat(start(origin, id, row(id, 0).plannedAt(), Map.of()).getStatus()).isEqualTo(200);
+        eventually(() -> row(id, 0).status() == SubtaskStatus.SUCCEEDED, "계획의 단계가 끝난다");
+        return id;
+    }
+
+
+    private WorkCreated redoFirstStep(AgentExecution origin, Long id, String work, List<Long> after, String notice) {
+        return works.create(dad, origin, UUID.randomUUID().toString(), List.of(
+            new WorkStep("a", "다시 준비", WORKER, work, List.of(), after, row(id, 0).id())), null, null, Map.of(WORKER, notice));
     }
 
 

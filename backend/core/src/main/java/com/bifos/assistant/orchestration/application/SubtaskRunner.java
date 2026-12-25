@@ -129,9 +129,7 @@ public class SubtaskRunner {
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
             RunInput input = grandchild.map(row -> RunInput.of(grandchildInput(subtask, row))).orElseGet(() -> inputOf(subtask, agent));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
-            // 원문을 붙여 다시 맡긴 단계는 저장한 지시에 이미 안내가 있다. 두 번 붙이면 서로 다른 파일을 둘 다 원본으로 쓰라고 하게 된다
-            if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null
-                && !SentTextHandover.hasNotice(texts.task(subtask))) {
+            if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
                     "사용자에게 원문을 넘기지 못했다고 알린다");
                 if (!original.accepted()) {
@@ -143,7 +141,10 @@ public class SubtaskRunner {
                     }
                     return;
                 }
-                input = input.prefixed(original.prefix());
+                // 원문을 붙여 다시 맡긴 단계는 저장한 지시에 이미 안내가 있다. 두 번 붙이면 서로 다른 파일을 둘 다 원본으로 쓰라고 하게 된다. 위의 권한 확인은 그때도 한다
+                if (!SentTextHandover.hasNotice(texts.task(subtask))) {
+                    input = input.prefixed(original.prefix());
+                }
             }
             Handoff handoff = new Handoff();
             RunSession session = grandchild
