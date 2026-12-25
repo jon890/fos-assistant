@@ -25,7 +25,7 @@ public record NotificationEvent(
     }
 
 
-    /** 알림 하나나 전부를 읽음으로 표시했다. */
+    /** 알림의 읽음 표시가 바뀌었다. 끝난 일이 다시 사용자를 기다려 읽지 않음으로 되돌린 때도 든다. */
     public static NotificationEvent read(long unreadCount) {
         return new NotificationEvent(READ, null, unreadCount);
     }

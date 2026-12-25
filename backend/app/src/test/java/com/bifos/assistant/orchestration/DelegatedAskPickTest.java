@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -11,10 +12,12 @@ import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -34,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 고르기 카드와 질문 카드가 함께 열린 하위 작업이 카드에서 고르면 이어 가고, 남은 질문의 답을 잃지 않는지 본다(docs/features/agent/delegated-ask/design.md 의
@@ -44,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 class DelegatedAskPickTest extends SubtaskTestSupport {
 
     private static final String UNANSWERED = "아래 질문에는 아직 답하지 않았다";
+    private static final String PURCHASE_CONFIRMED = "이 구매의 결제 확인은 카드의 마지막 선택으로 끝났다";
     private static final String ANSWERED = "사람이 질문 카드에 답했다";
     private static final AskContent PROCEED = question("회차", "이 회차로 진행할까요?", "진행");
     private static final AskContent COMPANION = question("동승자", "동승자 이름은 무엇인가요?", "김하나");
@@ -62,6 +67,12 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
     @Autowired
     ProductOffers offers;
+
+    @Autowired
+    LastChoiceOffers lastChoices;
+
+    @Autowired
+    SubtaskWaits waits;
 
     @Autowired
     WorkViews works;
@@ -249,11 +260,144 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
         assertThat(runs(line).get(1).input())
             .contains(text, "답하지 않은 것을 허락으로 보지 않는다", "답을 받기 전에는 하지 않는다", "구매 승인은 카드의 마지막 선택만 받는다")
-            .doesNotContain(ANSWERED, "확인: 네");
+            .doesNotContain(ANSWERED, "확인: 네", PURCHASE_CONFIRMED);
         assertThat(asks.stateOf(askId)).contains(AskState.OPEN);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM agent_execution WHERE id = ? AND ask_answered_at IS NULL", Long.class, askId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE user_id = ? AND status IS NOT NULL", Long.class, dad.id()))
             .as("승인 줄이 생기지 않는다").isZero();
+        stop(line);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("오른 금액을 수락한 뒤 전송하지 못했거나 인증이 만료돼 서버가 다시 준비시키면, 답 없는 확인 질문이 계속 막고 답한 뒤에 이어 간다")
+    void serverResumeKeepsQuestionBlocking(boolean expired) {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        AgentExecution caller = executions.findById(line.currentExecutionId()).orElseThrow();
+        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900), false);
+        offers.confirmPrice(dad, offer, 5, true);
+        Long root = submitted(line, offer);
+        transactions.executeWithoutResult(status -> {
+            if (expired) {
+                lastChoices.recover(dad.id(), offer, root, Instant.now(), Instant.now().plusSeconds(600));
+            } else {
+                lastChoices.prepareAgain(dad.id(), offer, root, Instant.now(), false);
+            }
+        });
+        Long askId = open(line, question("확인", "가족에게 메일을 보낼까요?", "네"));
+
+        release("1");
+
+        eventually(() -> status() == SubtaskStatus.PAUSED, "사람이 누르지 않았으므로 질문을 기다려 멈춘다");
+        scheduler.sweepOnce();
+        assertThat(status()).isEqualTo(SubtaskStatus.PAUSED);
+        assertThat(runs(line)).hasSize(1);
+        answer(askId, "네");
+        eventually(() -> runs(line).size() == 2, "답하면 이어 간다");
+        assertThat(runs(line).get(1).input()).contains("사람이 마지막 선택을 마쳤다", "확인: 네").doesNotContain(UNANSWERED);
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택을 마쳐 이어 가는 실행에는 이 구매의 결제 확인이 끝났다고 알리고, 보내기와 지우기, 다른 결제는 답을 기다리게 한다")
+    void separatesFinishedPurchaseFromOtherConfirmations() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        open(line, question("확인", "가족에게 메일을 보낼까요?", "네"));
+
+        release("1");
+
+        eventually(() -> runs(line).size() == 2, "마지막 선택으로 이어 간다");
+        assertThat(runs(line).get(1).input())
+            .contains("사람이 마지막 선택을 마쳤다", UNANSWERED, PURCHASE_CONFIRMED, "다른 결제는 답을 받기 전에 하지 않는다", "구매 승인은 카드의 마지막 선택만 받는다")
+            .doesNotContain("결제, 보내기, 지우기");
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("질문을 다시 올린 실행이 실패하면 앞 질문이 다시 열려 답할 질문이 하나 남고, 알림도 되살아나며 그 답을 다음 실행이 받는다")
+    void failedRepeatReopensEarlierQuestion() {
+        failing.add("2");
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long first = open(line, COMPANION);
+        release("1");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "멈춘다");
+        pick(offer);
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "이어 간다");
+        endPick(offer);
+        Long second = open(line, COMPANION);
+        assertThat(asks.stateOf(first)).as("도는 동안은 새 질문이 대신한다").contains(AskState.CLOSED);
+
+        release("2");
+
+        eventually(() -> runs(line).size() == 3, "실패한 실행을 다시 한다");
+        assertThat(asks.stateOf(first)).contains(AskState.OPEN);
+        assertThat(asks.stateOf(second)).contains(AskState.CLOSED);
+        assertThat(asks.waiting(dad.id(), origin.conversationId())).extracting(ask -> ask.askId()).containsExactly(first);
+        assertThat(asks.views(List.of(first, second), works.of(dad.id(), origin.conversationId())))
+            .filteredOn(view -> view.state() == AskState.OPEN).extracting(view -> view.askId()).containsExactly(first);
+        assertThat(askRows.existsOpenSince(dad.id(), Instant.EPOCH)).isTrue();
+        assertThat(askRows.hasOpenForBrowser(dad.id(), line.id(), origin.id(), Instant.EPOCH)).isTrue();
+        assertThat(unread()).as("앞 질문의 알림만 되살아난다").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION' AND read_at IS NULL"
+            + " AND id = (SELECT MIN(id) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION')", Long.class, dad.id(), dad.id())).isEqualTo(1);
+        jdbc.update("UPDATE agent_execution SET ask_notified_at = NULL WHERE id IN (?, ?)", first, second);
+        assertThat(askRows.pendingNotices(dad.id())).as("아직 알리지 않았으면 앞 질문만 미룬 알림에 든다").containsExactly(first);
+
+        answer(first, "김하나");
+        assertThatThrownBy(() -> answer(second, "김하나"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));
+        release("3");
+        eventually(() -> runs(line).size() == 4, "답을 받아 이어 간다");
+        assertThat(runs(line).get(3).input()).contains(ANSWERED, "동승자: 김하나");
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("후보를 골랐지만 맡을 에이전트를 쓸 수 없어 실행을 시작하지 못하고 끝나면, 닫힌 질문의 알림도 읽음이 된다")
+    void resolvesNoticeWhenRunCannotStart() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long askId = open(line, COMPANION);
+        pick(offer);
+        assertThat(unread()).isEqualTo(1);
+        jdbc.update("UPDATE agent SET enabled = FALSE WHERE id = ?", worker.id());
+
+        release("1");
+
+        eventually(() -> status() == SubtaskStatus.FAILED, "실행을 시작하지 못하고 끝난다");
+        assertThat(runs(line)).hasSize(1);
+        assertThat(asks.stateOf(askId)).contains(AskState.CLOSED);
+        assertThat(unread()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("후보를 골라 지나온 질문은 열려 있어도 줄이 답을 기다리는 것으로 세지 않고, 이어 간 실행이 새로 올린 질문은 센다")
+    void passedQuestionIsNotAsking() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long first = open(line, COMPANION);
+        assertThat(asks.asking(List.of(row(workId, 0)))).as("도는 실행이 올린 질문").isTrue();
+        release("1");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "멈춘다");
+        assertThat(asks.asking(List.of(row(workId, 0)))).as("멈춰 답을 기다리는 질문").isTrue();
+
+        pick(offer);
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "이어 간다");
+
+        assertThat(asks.stateOf(first)).contains(AskState.OPEN);
+        assertThat(asks.asking(List.of(row(workId, 0)))).as("지나온 질문").isFalse();
+        open(line, PROCEED);
+        assertThat(asks.asking(List.of(row(workId, 0)))).as("새로 올린 질문").isTrue();
         stop(line);
     }
 
@@ -270,10 +414,12 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         List.of("1", "2", "3", "4").forEach(this::held);
         AtomicInteger turn = new AtomicInteger();
         stub().willAnswer(command -> {
-            if (!command.input().contains(RESULT_ANSWER)) {
-                await(gates.get(String.valueOf(turn.incrementAndGet())));
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "답");
             }
-            return result(command.sessionId(), "completed", "답");
+            String mark = String.valueOf(turn.incrementAndGet());
+            await(gates.get(mark));
+            return result(command.sessionId(), failing.contains(mark) ? "failed" : "completed", "답");
         });
         workId = create(origin, step("공연 예매"));
         eventually(() -> row(workId, 0).currentExecutionId() != null, "실행 줄이 붙는다");
@@ -303,6 +449,32 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     private void pick(UUID offer) {
         markPurchase();
         offers.preview(dad, offer, 1, new LastChoice.Selection("cup", List.of(), 1, 0, null));
+    }
+
+
+    /** 후보를 고르고 비서가 조건을 보고한 뒤 사람이 결제까지 맡기는 마지막 선택을 마친다. 카드의 개정은 4 가 된다. */
+    private void choosePurchase(DelegatedSubtask line, UUID offer) {
+        pick(offer);
+        String input = waits.of(line.id(), Instant.EPOCH).inputs().getFirst();
+        var report = (ObjectNode)JsonMapper.shared().readTree("""
+            {"shippingKrw":0,"discountKrw":0,"orderSubtotalKrw":18900,"orderTotalKrw":18900,"destination":"집","quantity":1,"options":[],
+             "pointsSupported":false,"cardsSupported":true,"ready":true,"cards":[{"issuer":"가족카드","lastFour":"1234"}],
+             "combinations":[{"pointsKrw":0,"discountKrw":0,"orderTotalKrw":18900}]}
+            """);
+        report.put("offerId", offer.toString()).put("revision", 2)
+            .put("lookupId", JsonMapper.shared().readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1)).path("lookupId").asString());
+        assertThat(candidates.report(executions.findById(line.currentExecutionId()).orElseThrow(), report)).contains("조건을 카드에 표시했다");
+        UUID card = offers.list(dad, origin.conversationId()).getFirst().lastChoice().conditions().cards().getFirst().id();
+        offers.commitChoice(dad, offer, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card), ChoiceIntent.BUY);
+    }
+
+
+    /** 고른 카드로 한 번 제출한 것처럼 시도 기록을 붙인다. */
+    private Long submitted(DelegatedSubtask line, UUID offer) {
+        UUID action = insertAction(line.currentExecutionId(), origin.conversationId(), null, null, null, null);
+        Long id = jdbc.queryForObject("SELECT id FROM connector_action WHERE public_id = ?", Long.class, bytes(action));
+        jdbc.update("UPDATE product_offer SET action_id = ? WHERE public_id = ?", id, bytes(offer));
+        return id;
     }
 
 

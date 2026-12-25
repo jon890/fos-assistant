@@ -17,7 +17,7 @@ import org.springframework.data.repository.query.Param;
  * 있다(rule-68). 쓰기는 여기 native update 가 칸마다 비었을 때만 한다. 읽기는 JPQL 이라 시각이 DB 종류와 상관없이 {@code Instant} 로 온다.
  * 트랜잭션은 부르는 쪽이 연다.
  *
- * <p>같은 session 이 뒤에 새 질문을 올렸으면 답하지 않은 앞 질문은 새 질문이 대신해 닫힌 것이다({@code DelegatedAsks} 와 같은 규칙).
+ * <p>같은 session 이 뒤에 새 질문을 올렸으면 답하지 않은 앞 질문은 새 질문이 대신해 닫힌 것이다. 답 없이 실패한 실행의 질문은 닫혔으므로 앞 질문을 대신하지 않는다({@code DelegatedAsks} 와 같은 규칙).
  */
 public interface DelegatedAskRepository extends Repository<AgentExecution, Long> {
 
@@ -28,7 +28,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
               and ((:subtaskId is not null and e.subtaskId = :subtaskId)
                 or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId)))
               and not exists (select later.id from AgentExecution later where later.subtaskId = e.subtaskId
-                    and later.hermesSessionId = e.hermesSessionId and later.ask.askedAt > e.ask.askedAt)
+                    and later.hermesSessionId = e.hermesSessionId and later.ask.askedAt > e.ask.askedAt
+                    and (later.status <> 'FAILED' or later.ask.answeredAt is not null))
             """)
     boolean hasOpenForBrowser(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("rootId") Long rootId,
         @Param("since") Instant since);
@@ -41,7 +42,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
               and exists (select s.id from DelegatedSubtask s
                     where s.id = e.subtaskId and e.ask.askedAt >= s.queuedAt and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT'))
               and not exists (select later.id from AgentExecution later where later.subtaskId = e.subtaskId
-                    and later.hermesSessionId = e.hermesSessionId and later.ask.askedAt > e.ask.askedAt)
+                    and later.hermesSessionId = e.hermesSessionId and later.ask.askedAt > e.ask.askedAt
+                    and (later.status <> 'FAILED' or later.ask.answeredAt is not null))
             """)
     boolean existsOpenSince(@Param("userId") Long userId, @Param("since") Instant since);
 
@@ -70,7 +72,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
                 and e.ask_answered_at is null and e.ask_text is not null
                 and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')
                 and not exists (select 1 from agent_execution later where later.subtask_id = e.subtask_id
-                    and later.hermes_session_id = e.hermes_session_id and later.asked_at > e.asked_at)
+                    and later.hermes_session_id = e.hermes_session_id and later.asked_at > e.asked_at
+                    and (later.status <> 'FAILED' or later.ask_answered_at is not null))
             order by e.id
             """, nativeQuery = true)
     List<Long> pendingNotices(@Param("userId") Long userId);

@@ -336,6 +336,15 @@ public class NotificationService {
     }
 
 
+    /** {@link #resolve} 로 끝낸 일이 다시 사용자를 기다릴 때 그 알림을 읽지 않음으로 되돌린다. 새 알림을 만들지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revive(Long userId, NotificationKind kind, UUID sourcePublicId) {
+        if (notifications.markUnreadBySource(userId, kind, sourcePublicId) > 0) {
+            afterCommit(userId, NotificationEvent::read);
+        }
+    }
+
+
     /** 번호로 알림을 읽는다. 기본 대화의 알림 줄이 종류와 갈 곳을 판정하고 응답에 갈 곳을 붙일 때 쓴다. 없으면 빠진다. */
     @Transactional(readOnly = true)
     public Map<Long, Notification> byIds(Collection<Long> ids) {

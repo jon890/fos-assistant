@@ -424,10 +424,14 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    /** 같은 session 이 뒤에 질문을 다시 올렸다. 답하지 않은 앞 질문은 새 질문이 대신한다. */
+    /**
+     * 같은 session 이 뒤에 질문을 다시 올렸다. 답하지 않은 앞 질문은 새 질문이 대신한다. 새 질문이 답 없이 실패한 실행의 것이면 함께 닫혀 답할 질문이 남지 않으므로
+     * 대신하지 않는다. {@link DelegatedAskRepository} 의 쿼리도 같은 규칙이다.
+     */
     private static boolean replaced(DelegatedAskRow row, List<DelegatedAskRow> rows) {
         return row.getAnsweredAt() == null && rows.stream().anyMatch(later -> Objects.equals(later.getSubtaskId(), row.getSubtaskId())
-            && Objects.equals(later.getHermesSessionId(), row.getHermesSessionId()) && later.getAskedAt().isAfter(row.getAskedAt()));
+            && Objects.equals(later.getHermesSessionId(), row.getHermesSessionId()) && later.getAskedAt().isAfter(row.getAskedAt())
+            && !failedQuestion(later));
     }
 
 
@@ -439,6 +443,22 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         List<DelegatedAskRow> rows = asks.findBySubtask(subtaskId);
         rows.stream().filter(row -> replaced(row, rows)).forEach(row -> deferredNotices.resolve(execution.userId(), row));
+    }
+
+
+    /** 그 실행이 다시 올린 질문이 답 없이 실패해 닫혔으면, 그 질문이 대신했던 앞 질문이 다시 열린다. 그 알림도 읽지 않음으로 되살린다. */
+    @Transactional
+    public void reviveReplaced(Long userId, Long subtaskId, Long failedExecutionId) {
+        DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
+        List<DelegatedAskRow> rows = asks.findBySubtask(subtaskId);
+        DelegatedAskRow failed = rows.stream().filter(row -> row.getExecutionId().equals(failedExecutionId) && failedQuestion(row)).findFirst().orElse(null);
+        if (subtask == null || failed == null) {
+            return;
+        }
+        rows.stream()
+            .filter(row -> row.getAnsweredAt() == null && !closedQuestion(row, subtask.queuedAt()) && !replaced(row, rows))
+            .filter(row -> Objects.equals(row.getHermesSessionId(), failed.getHermesSessionId()) && row.getAskedAt().isBefore(failed.getAskedAt()))
+            .forEach(row -> deferredNotices.revive(userId, row));
     }
 
 
