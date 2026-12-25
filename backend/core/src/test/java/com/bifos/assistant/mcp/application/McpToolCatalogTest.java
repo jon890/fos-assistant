@@ -262,14 +262,16 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("고른 뒤의 조건 조회는 결제 승인 전이어도 주문서를 열어 읽고, 고르기 전과 열면 주문이 확정되는 사이트에서는 열지 않는다고 안내한다")
+    @DisplayName("고른 뒤의 조건 조회는 주문서로 옮겨 가기만 하는 단추만 결제 승인 전에 누르고, 주문이 확정될 수 있거나 구분할 수 없는 단추는 누르지 않는다고 안내한다")
     void previewOpensOrderSheetWithoutOrdering() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
         var tools = catalog(settings).tools();
-        assertThat(description(tools, PurchaseCandidates.OFFER)).contains("사람이 고를 때까지 주문서를 열거나 구매하지 않는다", "결제 승인 전이어도 purchase_preview_report 의 설명대로 주문서를 열어 읽는다");
-        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("주문서로 가는 단추를 눌러 주문서를 열고 읽는다", "연 주문서에서 결제하기나 주문 확정은 누르지 않는다",
-            "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다", "포인트를 실제로 쓰거나 주문하지 않는다");
+        assertThat(description(tools, PurchaseCandidates.OFFER)).contains("사람이 고를 때까지 주문서를 열거나 구매하지 않는다",
+            "그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.");
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추는 누르지 않고 상품 화면과 결제수단 관리 화면에서 읽는다. "
+            + "browser_page_read 에서 free_click 이 참인 링크이거나 단추의 글이나 화면의 안내에서 주문서로 옮겨 가기만 한다는 것을 확인했고, 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 그 단추를 눌러 주문서를 열고 읽는다. "
+            + "이렇게 주문서를 여는 것은 이 조건 조회에 들어 있어 결제 승인을 기다리지 않는다. 연 주문서에서 결제하기나 주문 확정은 누르지 않는다.", "포인트를 실제로 쓰거나 주문하지 않는다");
     }
 
 
