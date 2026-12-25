@@ -18,7 +18,7 @@ config:
 ---
 flowchart TD
   want{비서가 무엇을 누를지 고른다}:::llm
-  keypad{달력이 아닌 숫자 단추가 10개 이상 모였거나 인증 안내가 보이는가}:::rule
+  secret{비밀번호나 인증 앱처럼 사람이 할 화면인가}:::llm
   names{결제나 송금으로 보이는 이름과 화면인가}:::rule
   blocked[화면의 조작을 모두 거절한다]:::cp
   give[탭을 사람에게 넘긴다]:::web
@@ -30,9 +30,9 @@ flowchart TD
   pay[비서가 결제 단추를 누른다]:::hermes
   stop[결제하지 않는다]:::web
 
-  want -- "{단추 번호, 목적}" --> keypad
-  keypad -- 예 --> blocked
-  keypad -- 아니오 --> entrusted
+  want -- "{단추 번호, 목적}" --> secret
+  secret -- "사람이 할 화면 {종류, 안내}" --> give
+  secret -- "비서가 이어 갈 화면" --> entrusted
   entrusted -- 예 --> raise
   entrusted -- 아니오 --> names
   names -- 예 --> blocked
@@ -49,12 +49,12 @@ flowchart TD
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
-  linkStyle 1,5 stroke:#dc2626,stroke-width:3px
+  linkStyle 5 stroke:#dc2626,stroke-width:3px
 ```
 
 | 단계 | 맡는 층 | 지금 코드 |
 | --- | --- | --- |
-| 숫자 단추와 인증 안내 찾기 | 브라우저 서비스 | `browser-image/service/page-read.ts` 의 `keypad`, `authenticationSignal`. 달력과 한 줄짜리 상품 그림 목록은 뺀다. 결과는 `authentication_required` 다 |
+| 사람이 할 화면 고르기 | 비서 | 도구 글 `browser-image/service/agent-tools.ts` 의 `PERSON_ACTION`. 숫자 단추 수나 인증 안내로 화면을 잠그는 서버 규칙은 없다. 비밀번호, 인증번호, 카드 번호 칸에 글자를 넣는 것은 `acts.ts` 가 거절한다 |
 | 결제와 송금 화면 찾기 | 브라우저 서비스 | 같은 파일의 `submitLike`, `confirmsTransfer`, `paymentRule`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
 | 조작 거절과 넘기기 | Control Plane | `McpBrowserTabTools.actPage`, `McpBrowserClicks.click` |
 | 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 비서가 `humanConfirms=false` 를 보냈을 때만 사람에게 묻는다 |

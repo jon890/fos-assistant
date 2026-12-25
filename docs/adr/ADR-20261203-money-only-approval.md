@@ -8,6 +8,7 @@
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ9, REQ10 과 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29, [설계](../features/agent/open-agent-tools/design.md) 의 "PR4 돈만 승인". 구현한 뒤에는 `ToolPolicyDecision` 과 [플러그인 정책](../features/connectors/connector-policy/flow.md) 의 "도구 호출 판정"
 - [ADR-049](../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 판정 표에서 승인 필요 갈래, [ADR-065](ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md) 와 [ADR-20261012 / conversation-grant](ADR-20261012-conversation-grant.md) 의 허락, [ADR-20261201 / browser-write-approval](../../backend/docs/adr/ADR-20261201-browser-write-approval.md) 의 쓰기 단계 카드, [ADR-20261013 / unknown-retry-key](ADR-20261013-unknown-retry-key.md) 의 "결과를 모르는 쓰기를 다시 보내면 사람이 다시 본다" 를 대체한다. 아직 구현하지 않았다.
 - 개정 2026-12-17: 금융 도메인 목록에 따른 제출과 확인 단추 차단과 호스트와 경로 이름에 따른 화면 열기 제한을 없앤다. 공개 HTTP와 HTTPS 화면에서 일반 조회와 입력을 한다. 결제와 이체의 마지막 확인, 결제 양식의 실제 제출, 구매 승인, 비밀 칸과 키패드, 계정 정보가 든 URL 은 기존 안전 경계에서 처리한다. 모델이 조작의 결과를 판단하기 어려우면 사람에게 넘긴다.
+- 개정 2026-12-24(사용자 결정): 숫자 키패드 잠금과 본인 인증 문구에 따른 화면 잠금을 없앤다. 그 화면인지는 모델이 정해 사람에게 넘긴다. 비밀번호, 인증번호, 카드 번호 칸은 그 칸만 막는다.
 
 - 개정 2026-12-20(사용자 결정): Control Plane 이 하는 동작 가운데 예약 작업 지우기(`task_delete`), 연결 붙이기(`connector_attach`), 원고 임시저장(`content_draft_save`)도 승인 카드 없이 바로 한다. 무엇을 할지 분명하지 않을 때만 모델이 대화로 묻는다. 사람이 없는 먼저 살펴보기에서는 세 동작을 계속 거절한다.
 - 2026-12-21 개정(코디네이터 결정): 예약 작업 지우기, 연결 붙이기, 원고 임시저장은 도구를 호출한 실행이나 트리 루트가 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다.
