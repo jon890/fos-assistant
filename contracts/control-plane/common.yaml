@@ -65,7 +65,7 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
-      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills, installStalled]
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills, installStalled, preparing]
       properties:
         connectorId:
           type: string
@@ -102,6 +102,9 @@ components:
         installStalled:
           type: boolean
           description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. 바인딩이 없으면 거짓이다
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중인가. 거짓인 PENDING 은 기다려도 끝나지 않는다. 바인딩이 없으면 거짓이다
     SkippedSkillResponse:
       type: object
       required: [name, reasons]
@@ -1709,6 +1712,9 @@ components:
       - TASK_NOT_FOUND
       - TASK_STALE
       - TASK_LIMIT_REACHED
+      - TASK_DAILY_LIMIT_REACHED
+      - TASK_WATCH_BLOCKED
+      - TASK_WATCH_INSTRUCTION_LOCKED
       - TASK_SCHEDULE_INVALID
       - BRIEFING_ITEMS_UNREADABLE
       - BRIEFING_WEB_READ_REQUIRED

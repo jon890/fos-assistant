@@ -118,6 +118,18 @@ export function formatRelative(value: string, now: Date): string {
   }).format(date);
 }
 
+/** 날짜를 따로 적은 묶음 안의 시각이다. 「오전 9:12」 처럼 서비스 시간대로 적는다. */
+export function formatTimeOfDay(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: SERVICE_TIME_ZONE,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+}
+
 /** 마우스를 올렸을 때 보이는 전체 시각이다. 서비스 시간대로 적는다. */
 export function formatFullTime(value: string): string {
   const date = new Date(value);

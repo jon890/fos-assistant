@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -109,7 +111,7 @@ class McpMemorySimilarTest {
 
         String result = text(call("knowledge_write", write("moving-2027", "이사 준비 일정", "이사 준비는 15일까지 끝낸다")));
 
-        assertThat(result).startsWith("status=similar_found").contains("번호 " + moving).contains("이사 준비");
+        assertThat(result).startsWith("saved=false status=similar_found\n").contains("번호 " + moving).contains("이사 준비");
         assertThat(own()).hasSize(1);
     }
 
@@ -120,11 +122,11 @@ class McpMemorySimilarTest {
         created(call("knowledge_write", write("moving", "이사 준비", "다음 달 15일까지 판교로 이사 준비")));
         newTurn();
         assertThat(text(call("knowledge_write", write("moving-2027", "이사 준비 일정", "이사 준비는 15일까지 끝낸다"))))
-            .startsWith("status=similar_found");
+            .startsWith("saved=false status=similar_found\n");
 
         String again = text(call("knowledge_write", write("moving-boxes", "이사 준비 짐", "이사 준비로 짐 상자를 산다")));
 
-        assertThat(again).startsWith("지식 문서를 남겼다");
+        assertThat(again).startsWith("saved=true status=created");
         assertThat(own()).hasSize(2);
     }
 
@@ -136,11 +138,11 @@ class McpMemorySimilarTest {
         newTurn();
         Long food = created(call("memory_remember", remember("음식 선호", "매운 음식을 못 먹는다")));
         newTurn();
-        assertThat(text(call("knowledge_write", write("moving-2027", "이사 준비 일정", "판교 이사 일정")))).startsWith("status=similar_found");
+        assertThat(text(call("knowledge_write", write("moving-2027", "이사 준비 일정", "판교 이사 일정")))).startsWith("saved=false status=similar_found\n");
 
         String second = text(call("memory_remember", remember("음식 취향", "매운 음식은 못 먹고 순한 음식을 좋아한다")));
 
-        assertThat(second).startsWith("status=similar_found").contains("번호 " + food).contains("memory_remember 로 고친다");
+        assertThat(second).startsWith("saved=false status=similar_found\n").contains("번호 " + food).contains("memory_remember 로 고친다");
     }
 
 
@@ -152,7 +154,7 @@ class McpMemorySimilarTest {
 
         String result = text(call("memory_remember", remember("판교 이사", "다음 달 판교로 이사한다")));
 
-        assertThat(result).startsWith("status=similar_found").contains("번호 " + moving).contains("(문서 knowledge, knowledge_write 로 고친다)");
+        assertThat(result).startsWith("saved=false status=similar_found\n").contains("번호 " + moving).contains("(문서 knowledge, knowledge_write 로 고친다)");
     }
 
 
@@ -163,10 +165,10 @@ class McpMemorySimilarTest {
         newTurn();
 
         assertThat(text(call("memory_remember", remember("음식 선호", "매운 음식과 땅콩을 못 먹는다").put("memory_id", food))))
-            .startsWith("기존 기억을 고쳤다");
+            .startsWith("saved=true status=updated");
         ObjectNode merge = remember("음식 선호 정리", "매운 음식과 땅콩을 못 먹는다");
         merge.putArray("replaces").add(food);
-        assertThat(text(call("memory_remember", merge))).startsWith("기억했다");
+        assertThat(text(call("memory_remember", merge))).startsWith("saved=true status=created");
     }
 
 
@@ -176,7 +178,7 @@ class McpMemorySimilarTest {
         created(call("memory_remember", remember("음식 선호", "매운 음식을 못 먹는다")));
         newTurn();
 
-        assertThat(text(call("memory_remember", remember("음식 선호", "매운 음식을 못 먹는다")))).startsWith("이미 같은 내용을 기억하고 있다");
+        assertThat(text(call("memory_remember", remember("음식 선호", "매운 음식을 못 먹는다")))).startsWith("saved=true status=already_saved");
     }
 
 
@@ -187,7 +189,7 @@ class McpMemorySimilarTest {
         call("knowledge_archive", json.createObjectNode().put("memory_id", moving));
         newTurn();
 
-        assertThat(text(call("knowledge_write", write("moving-2027", "이사 준비 일정", "판교 이사 일정")))).startsWith("지식 문서를 남겼다");
+        assertThat(text(call("knowledge_write", write("moving-2027", "이사 준비 일정", "판교 이사 일정")))).startsWith("saved=true status=created");
     }
 
 
@@ -198,12 +200,12 @@ class McpMemorySimilarTest {
         newTurn();
         // 대조: 같은 글을 일반 key 로 쓰면 그 문서로 돌려보낸다
         assertThat(text(call("knowledge_write", write("accountbook-after", "가계부 등록 습관", "구매 뒤 가계부 등록을 제안한다"))))
-            .startsWith("status=similar_found");
+            .startsWith("saved=false status=similar_found\n");
         newTurn();
 
         String result = text(call("knowledge_write", write("next-step-purchase-accountbook", "가계부 등록 습관", "구매 뒤 가계부 등록을 제안한다")));
 
-        assertThat(result).startsWith("지식 문서를 남겼다");
+        assertThat(result).startsWith("saved=true status=created");
         assertThat(own()).hasSize(2);
     }
 
@@ -216,7 +218,7 @@ class McpMemorySimilarTest {
 
         String result = text(call("knowledge_write", write("next-step-order-accountbook", "가계부 등록 제안", "구매 뒤 가계부 등록을 제안한다")));
 
-        assertThat(result).startsWith("status=similar_found").contains("번호 " + habit);
+        assertThat(result).startsWith("saved=false status=similar_found\n").contains("번호 " + habit);
     }
 
 
@@ -227,10 +229,10 @@ class McpMemorySimilarTest {
         newTurn();
 
         assertThat(text(call("knowledge_write", write("accountbook", "가계부 등록 기준", "구매 뒤 가계부 등록은 생활비로 분류한다"))))
-            .startsWith("지식 문서를 남겼다");
+            .startsWith("saved=true status=created");
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ? AND document_key = 'accountbook'", dad.id());
         newTurn();
-        assertThat(text(call("memory_remember", remember("가계부 분류 취향", "구매 뒤 가계부 등록은 생활비로 분류한다")))).startsWith("기억했다");
+        assertThat(text(call("memory_remember", remember("가계부 분류 취향", "구매 뒤 가계부 등록은 생활비로 분류한다")))).startsWith("saved=true status=created");
     }
 
 
@@ -244,8 +246,8 @@ class McpMemorySimilarTest {
         newTurn();
 
         ObjectNode another = write("linked-record-movie-2", "딸린 기록: 영화 별빛 항해(12월 28일 예매)", "영화 별빛 항해 예매 19시");
-        assertThat(text(call("knowledge_write", another))).startsWith("status=similar_found").contains("번호 " + first + " ", "12월 26일 예매");
-        assertThat(text(call("knowledge_write", another))).startsWith("지식 문서를 남겼다");
+        assertThat(text(call("knowledge_write", another))).startsWith("saved=false status=similar_found\n").contains("번호 " + first + " ", "12월 26일 예매");
+        assertThat(text(call("knowledge_write", another))).startsWith("saved=true status=created");
         assertThat(own()).hasSize(4);
     }
 
@@ -257,11 +259,11 @@ class McpMemorySimilarTest {
         for (ObjectNode other : List.of(write("movie-taste", "영화 별빛 항해 예매", "영화 별빛 항해 예매를 좋아한다"),
             write("next-step-movie", "영화 별빛 항해 예매 습관", "영화 별빛 항해 예매 뒤 장부에 적는다"))) {
             newTurn();
-            assertThat(text(call("knowledge_write", other))).startsWith("지식 문서를 남겼다");
+            assertThat(text(call("knowledge_write", other))).startsWith("saved=true status=created");
         }
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ? AND document_key = 'movie-taste'", dad.id());
         newTurn();
-        assertThat(text(call("memory_remember", remember("영화 별빛 항해 취향", "영화 별빛 항해 예매를 좋아한다")))).startsWith("기억했다");
+        assertThat(text(call("memory_remember", remember("영화 별빛 항해 취향", "영화 별빛 항해 예매를 좋아한다")))).startsWith("saved=true status=created");
     }
 
 
@@ -276,14 +278,35 @@ class McpMemorySimilarTest {
         ObjectNode sameKey = write("linked-record-movie-1", "딸린 기록: 새 영화", "새 영화 예매");
         sameKey.putArray("replaces").add(linked);
 
-        assertThat(text(call("knowledge_write", document))).startsWith("지식 문서를 남겼다").contains(String.valueOf(linked));
-        assertThat(text(call("memory_remember", memory))).startsWith("기억했다").contains(String.valueOf(linked));
+        assertThat(text(call("knowledge_write", document))).startsWith("saved=true status=created").contains(" not_replaced=" + linked + "\n");
+        assertThat(text(call("memory_remember", memory))).startsWith("saved=true status=created").contains(" not_replaced=" + linked + "\n");
         assertThat(call("knowledge_write", sameKey).path("isError").asBoolean()).as("key 도 넘겨주지 않는다").isTrue();
 
         Memory kept = memories.findById(linked).orElseThrow();
         assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(kept.documentKey()).isEqualTo("linked-record-movie-1");
         assertThat(kept.content()).isEqualTo("영화 별빛 항해 예매 15시");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"linked-record-movie", "next-step-movie"})
+    @DisplayName("제목과 본문이 똑같아도 묶음이나 습관 문서는 일반 문서와 서로 이미 저장된 글로 보지 않고, 같은 종류끼리는 already_saved 다")
+    void sameTextDoesNotMixKinds(String kindKey) throws Exception {
+        Long plain = created(call("knowledge_write", write("movie", "영화 별빛 항해 예매", "15시, 19,000원")));
+        newTurn();
+        Long special = created(call("knowledge_write", write(kindKey, "영화 별빛 항해 예매", "15시, 19,000원")));
+        assertThat(special).isNotEqualTo(plain);
+
+        for (String key : List.of(kindKey, kindKey + "-2")) {
+            newTurn();
+            assertThat(text(call("knowledge_write", write(key, "영화 별빛 항해 예매", "15시, 19,000원"))))
+                .startsWith("saved=true status=already_saved memory_id=" + special + "\n");
+        }
+        newTurn();
+        assertThat(text(call("memory_remember", remember("영화 별빛 항해 예매", "15시, 19,000원"))))
+            .startsWith("saved=true status=already_saved memory_id=" + plain + "\n");
+        assertThat(own()).extracting(Memory::id).containsExactlyInAnyOrder(plain, special);
     }
 
 
@@ -304,7 +327,7 @@ class McpMemorySimilarTest {
 
     /** 새로 남긴 결과의 번호다. 결과 글 끝의 번호를 읽지 않고 가장 최근 줄로 찾는다. */
     private Long created(JsonNode result) {
-        assertThat(text(result)).doesNotStartWith("status=similar_found");
+        assertThat(text(result)).doesNotStartWith("saved=false");
         return own().stream().map(Memory::id).max(Long::compare).orElseThrow();
     }
 

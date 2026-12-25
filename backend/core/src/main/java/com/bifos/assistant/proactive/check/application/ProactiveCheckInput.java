@@ -27,6 +27,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -48,6 +49,8 @@ class ProactiveCheckInput {
     static final int REPORTED_EVENT_FINDINGS_MAX = 100;
     /** 입력에 싣는 받아들인 문제 키의 최대 수다. 발견과 따로 센다. */
     static final int REPORTED_PROBLEMS_MAX = 100;
+    /** 알린 사실이 상한을 넘어 다 싣지 못했다는 표시다. {@code ProactiveCheckInstructions} 가 이 글의 뜻을 모델에 알린다. */
+    static final String FACTS_CUT = " (상한을 넘어 일부가 잘렸다)";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
 
     /** 입력에 싣는 제안 줄의 상태 낱말이다. */
@@ -200,18 +203,18 @@ class ProactiveCheckInput {
      * {@code <external-data>} 로 감싼다. 제목과 사실, 문제 키가 모델이 쓴 글이기 때문이다.
      *
      * <p>이미 알렸는지는 모델이 이 목록만 보고 정하므로 기간 안의 것을 모두 싣는다. 주제 키와 원문 주소가 같은 발견과 같은 문제 키는 마지막에
-     * 알린 한 줄로 합친다. 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
+     * 알린 한 줄로 합친다. 주소가 다르면 같은 소식도 여러 줄로 남고, 어느 줄과 견줄지는 모델이 고르므로 계기를 가리지 않고 최근에 알린 줄부터 적는다. 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
      *
      * <p>메시지 수는 그 보고를 남긴 살펴보기가 끝난 뒤부터 센다. 같은 살펴보기의 발견은 한 번만 센다.
      */
     private String recentReported(Instant now) {
         List<ProactiveCheck> reported = deps.checks()
-            .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+            .findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
                 owner.id(), agentId, now.minus(deps.properties().current().digestWindow()), CheckTrigger.SPOT_TRIGGERS);
         Map<AnnouncedTopic, Announced> findings = new LinkedHashMap<>();
         Map<String, ProactiveCheck> problems = new LinkedHashMap<>();
         for (ProactiveCheck previous : reported) {
-            CheckReport report = previous.report();
+            CheckReport report = deps.reports().of(previous).orElse(null);
             if (report == null) {
                 continue;
             }
@@ -229,6 +232,7 @@ class ProactiveCheckInput {
         Map<Long, String> countsByCheck = new HashMap<>();
         String lines = Stream.concat(
             Stream.concat(checked.stream().limit(REPORTED_FINDINGS_MAX), events.stream().limit(REPORTED_EVENT_FINDINGS_MAX))
+                .sorted(Comparator.comparing((Announced each) -> each.check().id()).reversed())
                 .map(each -> announcedLine(each, countsByCheck)),
             problems.entrySet().stream().limit(REPORTED_PROBLEMS_MAX)
                 .map(each -> "- 받아들인 문제 키 · " + each.getKey() + " · 알린 날 " + DATE.format(each.getValue().startedAt())))
@@ -248,7 +252,20 @@ class ProactiveCheckInput {
             + " · " + orDash(finding.sourceUrl())
             + " · 알린 날 " + DATE.format(check.startedAt())
             + " · 그 뒤 사용자 메시지 " + countsByCheck.computeIfAbsent(check.id(), id -> userMessagesAfter(check.finishedAt()));
-        return finding.fact() == null || finding.fact().isBlank() ? line : line + " · 알린 사실: " + finding.fact();
+        return line + announcedFacts(finding);
+    }
+
+
+    /** 알린 사실 모두를 번호와 함께 적는다. 기록할 때 상한을 넘었으면 잘렸다고 적는다. 사실이 없으면 빈 글이다. */
+    private static String announcedFacts(ReportedFinding finding) {
+        if (finding.facts().isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder(" · 알린 사실:");
+        for (int i = 0; i < finding.facts().size(); i++) {
+            text.append(" (").append(i + 1).append(") ").append(finding.facts().get(i));
+        }
+        return finding.factsCut() ? text.append(FACTS_CUT).toString() : text.toString();
     }
 
 

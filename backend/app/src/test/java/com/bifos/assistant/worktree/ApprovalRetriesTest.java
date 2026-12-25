@@ -189,6 +189,8 @@ class ApprovalRetriesTest {
         assertThat(said).extracting(ChatMessage::content).containsExactly("실행하지 못한 \"upload\"(a@example.com)을 다시 해 줘");
         // 대기 줄로 간 글은 가리킨 메시지를 글 조각에 둔다. 화면은 이 값으로 대기 말풍선의 답장 인용 상자를 그린다(설계 DECISION11).
         assertThat(said.getFirst().sentParts().parts()).extracting(SentParts.Part::replyMessageId).containsExactly(answerMessage.id());
+        assertThat(said.getFirst().sentParts().parts()).extracting(SentParts.Part::card).as("말풍선을 그대로 그린다").containsOnlyNulls();
+        assertThat(said.getFirst().typed()).as("모델이 쓴 인자 값이 든 글은 직접 쓴 글로 세지 않는다").isEmpty();
         assertThat(stub().received()).as("다시 시도 글로 연 turn").hasSize(1);
 
         assertThatThrownBy(() -> retries.retry(owner, lost, room.publicId()))
