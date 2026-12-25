@@ -73,7 +73,7 @@ Hermes 는 이 기능에 닿지 않는다.
 
 **등록 주소는 알려진 푸시 서비스의 `https` 주소만 받는다.** Control Plane 이 사용자가 준 주소로 POST 하므로, 막지 않으면 내부망으로 요청을 보내는 길이 된다.
 
-- 호스트는 허용 목록의 항목과 정확히 같거나, 항목이 `.` 으로 시작하면 그 접미사로 끝나야 한다(`.notify.windows.com` 은 `a.notify.windows.com` 을 받고 `evilnotify.windows.com` 은 받지 않는다). 기본 목록(FCM, Mozilla, Apple, Microsoft)은 `PushProperties` 가 갖고 설정으로 바꾼다
+- 호스트는 허용 목록의 항목과 정확히 같거나, 항목이 `.` 으로 시작하면 그 접미사로 끝나야 한다(`.notify.windows.com` 은 `a.notify.windows.com` 을 받고 `evilnotify.windows.com` 은 받지 않는다). 기본 목록(FCM, Mozilla, Apple, Microsoft)은 `application.yml` 의 `assistant.push.allowed-endpoint-hosts` 가 갖는다
 - Chromium 이 쓰는 FCM 스테이징 호스트 `jmt17.google.com` 은 `/fcm/send/<구독 토큰>` 경로만 받는다. 토큰은 영문자, 숫자, `_`, `-`, `:` 로 이루어진 한 구간이며 쿼리와 fragment 는 받지 않는다. [Chromium 푸시 주소 정의](https://chromium.googlesource.com/chromium/src/+/refs/tags/148.0.7734.4/components/push_messaging/push_messaging_constants.cc)
 - 스킴은 `https`, 포트는 없거나 443, userinfo 와 IP 리터럴은 받지 않는다
 - 보낼 때 저장된 주소를 같은 규칙으로 다시 검사한다. 설정에서 호스트를 빼면 그때부터 보내지 않는다
@@ -99,7 +99,7 @@ Hermes 는 이 기능에 닿지 않는다.
 1. 그 사용자의 기기 목록을 잠그지 않고 읽는다. 비었거나 서버에 키가 없으면 끝낸다
 2. 받는 사람의 조용한 시간이면 끝낸다. 기기 목록보다 먼저 본다. (아직 없음) 끈 묶음이면 끝낸다
 3. 글 `{"title","body","url","tag"}` 를 만든다. `url` 은 `/n/<공개 식별자>`, `tag` 는 공개 식별자다. 글은 RFC 8291(`aes128gcm`)로 기기마다 암호화한다
-4. 기기마다 POST 한다. 머리는 VAPID(RFC 8292, ES256) `Authorization`, `TTL: 86400`, `Urgency: normal` 이다. 연결과 응답 제한 시간은 `PushProperties` 가 갖는다
+4. 기기마다 POST 한다. 머리는 VAPID(RFC 8292, ES256) `Authorization`, `TTL: 86400`, `Urgency: normal` 이다. 연결과 응답 제한 시간은 `application.yml` 의 `assistant.push` 가 갖는다
 
 | 응답 | 처리 |
 | --- | --- |

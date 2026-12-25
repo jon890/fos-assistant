@@ -95,6 +95,8 @@ public class McpBrowserActPlan {
 
     /** 결제를 넘긴 동안 화면 조작을 거절한 상태 값이다. */
     static final String PAYMENT_HANDOFF_OPEN = "payment_handoff_open";
+    /** 마지막 선택 방식의 실행이 결제 화면을 누르려 해 거절한 상태다. */
+    static final String PAYMENT_SCREEN = "payment_screen";
     /** 결제 뒤 정리에서 팝업 단추가 아닌 요소를 거절한 상태 값이다. */
     static final String PAYMENT_POPUP_REFUSED = "payment_popup_refused";
     private final McpBrowserTabDefinitions resources;
@@ -192,27 +194,21 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 이전 방식의 실행과 모의 판매처에서 결제 화면을 읽은 결과에 붙이는 글이다. 구매 단계를 아는 실행은 {@code BrowserPurchaseGrant.paymentScreenNext} 의 글을 쓴다. */
+    public static String paymentScreen(McpBrowserTabDefinitions resources) {
+        return "결제 화면이다. " + resources.text(BrowserToolText.PAYMENT_SCREEN_NEXT) + ".";
+    }
+
+
     /**
-     * 결제 화면을 만났을 때의 다음 행동이다. 화면 읽기, 누르기와 조작의 거절, 화면 넘기기의 거절이 모두 이 글을 쓴다. 보낸 결제의 결과를 기다리는 중이면 같은 주문을 다시
-     * 넘기지 않게 주문 내역부터 보게 한다.
+     * 결제 화면이라 누르거나 조작하지 않은 결과다.
+     *
+     * @param choiceNext 마지막 선택 방식이면 지금 단계에서 할 일. 비어 있으면 이전 방식이라 결제 단추 앞에서 넘기는 방법을 준다
      */
-    static String paymentNext(McpBrowserTabDefinitions resources, boolean checkingOrders) {
-        return checkingOrders ? resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT)
-            : resources.text(BrowserToolText.PAYMENT_SCREEN_NEXT);
-    }
-
-
-    /** 결제 화면을 읽은 결과에 붙이는 글이다. 모의 판매처의 읽기도 같은 글을 쓴다. */
-    public static String paymentScreen(McpBrowserTabDefinitions resources, boolean checkingOrders) {
-        return "결제 화면이다. " + paymentNext(resources, checkingOrders) + ".";
-    }
-
-
-    /** 결제 화면이라 누르거나 조작하지 않은 결과다. */
-    public static Map<String, Object> paymentRequired(McpBrowserTabDefinitions resources, boolean checkingOrders) {
-        String status = checkingOrders ? CHECKING_ORDERS : "payment_handoff_required";
-        return McpToolService.jsonFailure(Map.of("status", status, "message", "결제 화면은 직접 조작하지 않는다."),
-            ToolFailureText.alternative(status, paymentNext(resources, checkingOrders)));
+    public static Map<String, Object> paymentRequired(McpBrowserTabDefinitions resources, Optional<String> choiceNext) {
+        String status = choiceNext.isPresent() ? PAYMENT_SCREEN : "payment_handoff_required";
+        return McpToolService.jsonFailure(Map.of("status", status, "message", "결제 화면이라 누르지 않았다."),
+            ToolFailureText.alternative(status, choiceNext.orElseGet(() -> resources.text(BrowserToolText.PAYMENT_SCREEN_NEXT))));
     }
 
 

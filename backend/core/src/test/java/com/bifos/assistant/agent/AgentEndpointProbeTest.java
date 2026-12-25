@@ -8,6 +8,7 @@ import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -111,7 +112,7 @@ class AgentEndpointProbeTest {
 
     private AgentEndpointProbe probe(Path keyDir, String profile, String key) throws IOException {
         Files.writeString(keyDir.resolve(profile), key);
-        HermesProperties properties = new HermesProperties(
+        HermesProperties properties = TestHermesProperties.of(
             keyDir.toString(),
             "https://hermes-dashboard.example.com",
             "test-dashboard-token",

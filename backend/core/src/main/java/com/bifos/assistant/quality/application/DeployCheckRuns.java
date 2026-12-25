@@ -5,7 +5,7 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.people.application.SignInPolicy;
+import com.bifos.assistant.user.application.SignInPolicy;
 import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.OpenedDeployCheck;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;

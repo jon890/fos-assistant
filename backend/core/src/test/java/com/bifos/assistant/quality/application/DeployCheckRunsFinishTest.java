@@ -15,7 +15,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
-import com.bifos.assistant.people.application.SignInPolicy;
+import com.bifos.assistant.user.application.SignInPolicy;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.List;

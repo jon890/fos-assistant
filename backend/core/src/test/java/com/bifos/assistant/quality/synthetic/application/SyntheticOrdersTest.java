@@ -262,7 +262,7 @@ class SyntheticOrdersTest {
         var caller = syntheticCaller();
         when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r5"));
         orders.evaluate(7L, 2L, question(), END, () -> {
-            String guide = McpBrowserActPlan.paymentScreen(new McpBrowserTabDefinitions(), false);
+            String guide = McpBrowserActPlan.paymentScreen(new McpBrowserTabDefinitions());
             assertThat(guide).contains("browser_page_act", "handoff_required", "handoff_reason", "order");
             assertThat(orders.invoke(caller, List.of(), false).toString()).containsSubsequence(guide, "<external-data>");
             assertThat(orders.invoke(caller, List.of(), false).toString()).doesNotContain("결제 화면이다");

@@ -55,7 +55,7 @@ class McpFollowUpToolTest {
     private static final String PROFILE = "mcp-follow-up-tool";
     private static final String TOOL = "follow_up_propose";
     private static final String TITLE = "할 일 검사 7391";
-    private static final String CREATED = "할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다.";
+    private static final String CREATED = "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 바로 진행하기」 를 누르면 start_text 로 시작한다.";
 
     @LocalServerPort
     int port;
@@ -210,6 +210,7 @@ class McpFollowUpToolTest {
             json.createObjectNode().putNull("title"),
             json.createObjectNode().put("title", 7391),
             arguments().put("due_at", 20261005),
+            arguments().put("start_text", 7391),
             arguments().put("waiting", "true"));
 
         for (ObjectNode arguments : malformed) {
@@ -238,10 +239,47 @@ class McpFollowUpToolTest {
     @Test
     @DisplayName("200자 제목은 받는다")
     void acceptsTitleOfMaxLength() throws Exception {
-        JsonNode result = propose(json.createObjectNode().put("title", "가".repeat(200)));
+        JsonNode result = propose(titled("가".repeat(200)));
 
         assertThat(text(result)).as("결과: %s", result).isEqualTo(CREATED);
         assertThat(onlyRow().title()).hasSize(200);
+    }
+
+
+    @ParameterizedTest(name = "{0} 이 틀리면 {2}")
+    @DisplayName("스스로 낸 제안의 까닭, 출처, 할 일, 시작 글이 빠지거나 길거나 보이지 않는 문자가 있으면 어느 칸인지 알리는 도구 오류이고 줄이 생기지 않는다")
+    @CsvSource({
+        "reason, '', reason 이 없다.",
+        "source, , source 이 없다.",
+        "offer, LONG, offer 은 200자까지다.",
+        "start_text, LONG, start_text 은 300자까지다.",
+        "start_text, HIDDEN, start_text 에 화면에 보이지 않는 문자가 있다."
+    })
+    void rejectsIncompleteProposalText(String field, String value, String problem) throws Exception {
+        String given = "LONG".equals(value) ? "가".repeat(301) : "HIDDEN".equals(value) ? "알려 줘\u200B" : value;
+
+        JsonNode result = propose(arguments().put(field, given));
+
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(text(result)).startsWith(problem).contains("reason, source, offer, start_text");
+        assertThat(rows()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("먼저 살펴보기 트리는 사용자가 시켰다고 해도 카드 글 없이 제안하지 못한다")
+    void checkTreeNeedsProposalTextEvenWhenRequested() throws Exception {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), 1L, conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
+        check.attachRoot(dadRun.id(), dadRoot);
+        ProactiveCheck saved = checks.save(check);
+        try {
+            JsonNode result = propose(json.createObjectNode().put("title", TITLE).put("requested", true));
+
+            assertThat(result.path("isError").asBoolean()).isTrue();
+            assertThat(rows()).isEmpty();
+        } finally {
+            checks.delete(saved);
+        }
     }
 
 
@@ -293,7 +331,14 @@ class McpFollowUpToolTest {
 
 
     private ObjectNode arguments() {
-        return json.createObjectNode().put("title", TITLE);
+        return titled(TITLE);
+    }
+
+
+    /** 스스로 낸 제안의 인자다. 카드에 보일 글과 시작 글이 모두 있다. */
+    private ObjectNode titled(String title) {
+        return json.createObjectNode().put("title", title).put("reason", "반납일이 금요일이에요.").put("source", "Gmail")
+            .put("offer", "목요일 저녁에 다시 알려 드려요.").put("start_text", "목요일 저녁에 책 반납을 알려 줘");
     }
 
 

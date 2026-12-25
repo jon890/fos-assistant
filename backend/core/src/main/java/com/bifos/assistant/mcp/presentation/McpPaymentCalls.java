@@ -61,7 +61,8 @@ public class McpPaymentCalls {
             || !STAGES.contains(arguments.get("stage").asString())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        if (orderOf(arguments.get("order")).isEmpty()) {
+        Optional<Optional<PaymentHandoffs.Order>> order = orderOf(arguments.get("order"));
+        if (order.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String tab = arguments.get("tab").asString();
@@ -70,7 +71,7 @@ public class McpPaymentCalls {
             // 격리 문항의 인증 넘기기는 제출 응답에서 시작하고, 주문서는 화면 조작 도구로 넘긴다
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.handoff(caller, tab, stage));
+        return response(id, tools.handoff(caller, tab, stage, order.get().orElse(null)));
     }
 
 

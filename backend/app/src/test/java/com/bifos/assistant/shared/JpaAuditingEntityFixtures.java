@@ -38,7 +38,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;

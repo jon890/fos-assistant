@@ -33,7 +33,7 @@ class AttachmentStoreIsolationTest {
     @BeforeEach
     void setUp() {
         root = temporary.resolve("attachments");
-        store = new AttachmentStore(new AttachmentProperties(root.toString(), "/images", null, null, null));
+        store = new AttachmentStore(new AttachmentProperties(root.toString(), "/images", 30, 20_971_520L, 30));
     }
 
 

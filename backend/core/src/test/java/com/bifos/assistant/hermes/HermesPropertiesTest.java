@@ -7,12 +7,14 @@ import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-/** Hermes 실행 한도 두 값의 기본값과 관계를 고정한다(docs/features/agent/execution/flow.md 의 「실행 한도」). */
+/** Hermes 실행 한도 두 값의 관계를 고정한다(docs/features/agent/execution/flow.md 의 「실행 한도」). */
 class HermesPropertiesTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
+        .withInitializer(new ConfigDataApplicationContextInitializer())
         .withUserConfiguration(Bind.class)
         .withPropertyValues(
             "hermes.profile-key-dir=keys",

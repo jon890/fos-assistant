@@ -8,6 +8,9 @@ import lombok.experimental.Accessors;
 @Getter
 @Accessors(fluent = true)
 public enum BrowserToolText {
+    PAGE_TEXT_RESTARTED("page_text.restarted"),
+    PAGE_TEXT_CHANGED("page_text.changed"),
+    PAGE_TEXT_UNREAD("page_text.unread"),
     NOTICE_PAGE("notice.page"),
     NOTICE_PAGE_AGAIN("notice.page_again"),
     NOTICE_SHOT("notice.shot"),
@@ -116,6 +119,7 @@ public enum BrowserToolText {
     PURCHASE_NOT_GRANTED_NEXT("purchase.not_granted.next"),
     PURCHASE_VERIFY_MESSAGE("purchase.verify.message"),
     PAYMENT_SCREEN_NEXT("payment_screen.next"),
+    PAYMENT_SCREEN_CHANGE("payment_screen.change"),
     PURCHASE_DONE_MESSAGE("purchase.done.message"),
     PURCHASE_FAILED_MESSAGE("purchase.failed.message"),
     PURCHASE_SPLIT_NEXT("purchase.split.next"),

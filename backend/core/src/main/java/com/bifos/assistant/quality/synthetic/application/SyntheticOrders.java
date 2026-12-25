@@ -292,7 +292,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                 String told = ExternalData.wrap(JSON.writeValueAsString(result));
                 // 진짜 읽기와 같은 안내다. 서버의 글이라 외부 데이터로 감싼 화면 밖에 둔다
                 return McpToolService.success(steps.isEmpty() && result.path("payment_handoff_required").asBoolean(false)
-                    ? McpBrowserActPlan.paymentScreen(resources, false) + "\n" + told : told);
+                    ? McpBrowserActPlan.paymentScreen(resources) + "\n" + told : told);
             } catch (RuntimeException ex) {
                 entry.failed = true;
                 return unavailable();

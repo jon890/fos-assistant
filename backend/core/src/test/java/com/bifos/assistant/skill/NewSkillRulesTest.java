@@ -25,7 +25,7 @@ class NewSkillRulesTest {
     private static final String PROFILE = "agent-profile";
 
     private final SkillPublisher publisher = mock(SkillPublisher.class);
-    private final NewSkillRules rules = new NewSkillRules(publisher, new SkillProperties("/skills", "/agent/skills", null, 2));
+    private final NewSkillRules rules = new NewSkillRules(publisher, new SkillProperties("/skills", "/agent/skills", 3, 2));
 
 
     @Test

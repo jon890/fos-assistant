@@ -1,10 +1,12 @@
 package com.bifos.assistant.worklog.application;
 
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,8 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 다른 칸이라 서로 덮지 않는다(rule-68). 모두 부르는 쪽 트랜잭션에 참여한다.
  */
 @Service
+@Order(100)
 @RequiredArgsConstructor
-public class WorkLogResults {
+public class WorkLogResults implements UserPurgeParticipant {
 
     /** 결과를 실행 기록 hook 이 보내는 줄의 키 앞붙임이다. 실행이 끝나면 빈 결과를 결과 모름으로 채운다. */
     public static final String HOOK_PREFIX = "hook:";
@@ -56,9 +59,10 @@ public class WorkLogResults {
     }
 
 
-    /** 사용자 정리가 그 사용자의 줄을 지운다. */
+    /** 사용자 정리가 그 사용자의 줄을 지운다. 작업 기록은 사용자를 지울 때까지 남으므로 사용자 줄을 지우는 단계에서 한 번 더 불린다. */
+    @Override
     @Transactional
-    public int purgeUser(Long userId) {
-        return logs.deleteByUser(userId);
+    public void purgeUser(Long userId) {
+        logs.deleteByUser(userId);
     }
 }
