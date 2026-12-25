@@ -98,7 +98,7 @@ export const loginForm = (command) => {
       if (count("password") === 0 && unread.length > 0) {
         if (typeof window[binding] === "function")
           window[binding](
-            `${location.href}\n${JSON.stringify({ unread: true, document: performance.timeOrigin })}`,
+            `${location.href}\n${JSON.stringify({ unread: true })}`,
           );
         return;
       }
@@ -125,7 +125,6 @@ export const loginForm = (command) => {
         username: user >= 0 ? inputs[user].value : "",
         password,
         field: fieldOf(passwordInput),
-        document: performance.timeOrigin,
       });
       if (password && typeof window[binding] === "function")
         window[binding](`${location.href}\n${keepLine}${values}`);

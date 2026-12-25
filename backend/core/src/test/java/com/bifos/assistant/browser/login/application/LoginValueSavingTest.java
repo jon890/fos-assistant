@@ -42,7 +42,6 @@ import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
@@ -212,7 +211,7 @@ class LoginValueSavingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"cert-field", ""})
-    @DisplayName("사이트에 넣지 못한 카드의 아이디와 비밀번호를 쥔 채 원격 화면에서 인증서 암호를 내고 끝나면, 인증서 암호가 아니라 쥔 값을 확인 안 됨으로 저장한다")
+    @DisplayName("사이트에 넣지 못한 카드의 아이디와 비밀번호를 쥔 채 원격 화면에서 인증서 암호를 내고 끝나면, 어느 것이 로그인 비밀번호인지 몰라 저장하지 않고 다시 묻는다")
     void certificatePasswordIsNotJoinedToHeldUsername(String field) {
         UUID key = submitted(BOT);
         logins.screen(BROWSER, key, STUCK, ORIGIN);
@@ -220,17 +219,9 @@ class LoginValueSavingTest {
             new LoginValues(new HashMap<>(Map.of("password", bytes("cert-secret")))).fromPasswordField(field.isEmpty() ? null : field), NOW.plusSeconds(5), SITE,
             HOST);
         judge.answer.set("{\"login\": false, \"done\": true}");
-        List<String> stored = new ArrayList<>();
-        when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenAnswer(call -> {
-            LoginCredentials credentials = call.getArgument(3);
-            stored.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8) + "/"
-                + call.getArgument(4));
-            return SaveOutcome.SAVED;
-        });
 
-        logins.done(BROWSER, key);
-
-        assertThat(stored).containsExactly("test-user/test-secret/UNVERIFIED");
+        assertThat(logins.done(BROWSER, key).notice()).isEqualTo("reenter");
+        verifyNotSaved();
     }
 
 
@@ -956,6 +947,7 @@ class LoginValueSavingTest {
     @DisplayName("로그인을 처음부터 다시 시작하면 카드로 냈거나 원격 화면에서 받은 앞선 값도, 앞서 넣은 저장값도 이번 로그인을 끝낸 값이 아니다")
     void startedOverLeavesNoFinishedValues() {
         LoginEntry entry = entry();
+        entry.wipeCurrent();
         entry.capture(new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
         assertThat(entry.captured.get()).isNotNull();
         entry.savedValuesSite = SITE;
@@ -973,6 +965,7 @@ class LoginValueSavingTest {
     @DisplayName("원격 화면에서 받아 아직 거두지 않은 값도 카드 글과 판단 입력에서 가린다")
     void masksCapturedValues() {
         LoginEntry entry = entry();
+        entry.wipeCurrent();
         entry.capture(new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
 
         assertThat(LoginJudging.held(entry)).contains("test-user", "screen-secret");

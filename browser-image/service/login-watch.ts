@@ -203,11 +203,8 @@ export function loginWatch(
           check(
             allowed(url, { ...m, purpose: "auth", site: m.host }) === m.host,
           );
-          const { field, unread, document, ...values } = JSON.parse(body ?? line);
-          // 판단한 문서에서 냈는지 견줄 문서의 시작 시각이다
-          check(Number.isFinite(document));
-          if (unread === true)
-            return send({ type: "unread", host: m.host, document });
+          const { field, unread, ...values } = JSON.parse(body ?? line);
+          if (unread === true) return send({ type: "unread", host: m.host });
           check(typeof field === "string");
           // 칸 이름은 넘기지 않고 같은 칸인지 견줄 해시만 넘긴다. 알아볼 정보가 없는 칸이면 뺀다
           const hash = passwordFieldHash(field);
@@ -222,7 +219,6 @@ export function loginWatch(
             type: "submitted",
             host: m.host,
             values,
-            document,
             ...(hash ? { field: hash } : {}),
             ...(body ? { keep: line === "keep:1" } : {}),
           });

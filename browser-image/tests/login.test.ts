@@ -899,7 +899,7 @@ async function watchSubmits(t, html: (path: string) => string) {
 }
 
 test(
-  "원격 화면의 읽기 전용 비밀번호 칸은 값을 보내지 않고, 읽지 못한 칸이 있었다는 것과 문서 시작 시각만 알린다",
+  "원격 화면의 읽기 전용 비밀번호 칸은 값을 보내지 않고, 읽지 못한 칸이 있었다는 것만 알린다",
   { skip: !executablePath, timeout: 20000 },
   async (t) => {
     const { page, submitted, unread } = await watchSubmits(
@@ -914,10 +914,6 @@ test(
       await delay(25);
     }
     assert.equal(submitted.length, 0);
-    assert.equal(
-      unread[0].document,
-      await page.evaluate(() => performance.timeOrigin),
-    );
     assert.ok(!("field" in unread[0]), "칸 해시를 알렸다");
     assert.ok(!JSON.stringify(unread).includes("keypad-secret"));
     assert.ok(!JSON.stringify(unread).includes(secret));
@@ -969,11 +965,6 @@ test(
       assert.ok(
         (event.values.username === "user") === (path === "/login"),
         `${path} 의 아이디가 다르다`,
-      );
-      assert.equal(
-        event.document,
-        await page.evaluate(() => performance.timeOrigin),
-        `${path} 의 문서 시작 시각이 다르다`,
       );
       return event.field;
     };

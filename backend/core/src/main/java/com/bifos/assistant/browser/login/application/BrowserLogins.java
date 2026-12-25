@@ -601,7 +601,7 @@ public class BrowserLogins {
             entry.refuse(moved.get());
             entry.dropHeld();
         }
-        if (filled.submitted()) {
+        if (credentials && filled.submitted()) {
             // 넣은 뒤의 고리가 다음 화면을 판단하므로 그 전에 지운다. 뒤에 지우면 방금 본 2차 비밀번호 화면을 잊는다
             entry.forgetSecondPassword();
         }

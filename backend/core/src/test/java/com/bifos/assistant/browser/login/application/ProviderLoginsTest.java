@@ -45,7 +45,6 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
@@ -3168,23 +3167,16 @@ class ProviderLoginsTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("간편 로그인으로 돌아온 사이트의 화면에서 낸 값은 판단이 로그인 화면이라고 보았으면 원래 사이트에 저장하고, 보지 못했으면 2차 비밀번호일 수 있어 저장하지 않는다")
-    void screenAfterProvider(boolean judged) {
+    @Test
+    @DisplayName("돌아온 사이트에서 화면으로 직접 제출한 값은 원래 사이트에 저장한다")
+    void screenAfterProvider() {
         returnsThroughAccountTo(SITE_LINK);
         choose(LABEL);
         assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
-        if (judged) {
-            LoginJudgment password = mock(LoginJudgment.class);
-            when(password.login()).thenReturn(true);
-            when(password.password()).thenReturn(1);
-            logins.entry(browser(OWNER), KEY).orElseThrow().judgedPassword(password, 7, judgeClock.instant());
-        }
-        captured.accept(values("username", USER, "password", SECRET).inDocument(7.0));
+        captured.accept(values("username", USER, "password", SECRET));
         loginTabReturns();
         assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
-        assertThat(savedSites).isEqualTo(judged ? List.of("example.com@www.shop.example.com") : List.of());
+        assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
     }
 
 
