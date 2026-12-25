@@ -52,6 +52,7 @@ public class SavedLoginFill {
     private static final int MAX_AUTO = 2;
 
     private final SavedLogins savedLogins;
+    private final LoginValueSaving saving;
     private final BrowserLoginDriver driver;
     private final SavedLoginWorkLogs workLogs;
     private final LoginScreens elements;
@@ -77,6 +78,7 @@ public class SavedLoginFill {
     public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step, boolean humanRetry) {
         Long userId = entry.userId;
         String site = entry.site;
+        int submitted = entry.submits;
         if (!savedLogins.available()) {
             return Optional.empty();
         }
@@ -92,6 +94,10 @@ public class SavedLoginFill {
             return Optional.empty();
         }
         Optional<Judged> last = forPerson(entry, humanRetry);
+        if (entry.submits == submitted && !entry.savingAllowed(site)) {
+            // 저장하지 않는 사이트라 넣지 않았다. 실패로 적지 않고 카드가 칸을 다시 보인다
+            return Optional.empty();
+        }
         last.ifPresent(judged -> {
             SavedLoginReason reason = result(userId, site, judged);
             confirmed(entry, site, reason, judged);
@@ -116,6 +122,9 @@ public class SavedLoginFill {
         Optional<SavedLoginTarget> target = savedLogins.target(userId, accountSite).filter(SavedLoginTarget::hasValues);
         if (target.isEmpty() || BrowserTabControl.nonPublicAddress(form.url()) || !form.https() || !LoginSites.belongs(form.host(), accountSite)
             || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
+            return Optional.empty();
+        }
+        if (entry.valueSaving(accountSite) == LoginJudgment.ValueSaving.NEVER) {
             return Optional.empty();
         }
         if (count) {
@@ -229,6 +238,11 @@ public class SavedLoginFill {
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
             // 비서의 다시 로그인이면 넣기마다 사람이 가져갔는지 다시 본다. 가져갔으면 사람 차지가 된 브라우저에 더 넣지 않는다
             if (!fillable || entry.taken.getAsBoolean()) {
+                break;
+            }
+            if (!saving.allowed(entry, site)) {
+                // 저장한 값이 있어도 저장하지 않는 사이트에는 넣지 않는다. 값을 풀지 않고 지우지도 않는다
+                log.info("saved login not filled site={}", site);
                 break;
             }
             openLog(entry.userId, site, executionId, workLog);

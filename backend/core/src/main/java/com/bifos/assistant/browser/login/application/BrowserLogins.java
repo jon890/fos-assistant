@@ -296,6 +296,13 @@ public class BrowserLogins {
     }
 
 
+    /** 응답으로 나가는 카드에 이 로그인의 값을 저장하는지를 붙인다. */
+    public LoginCardState withSaving(Long userId, UUID key, LoginCardState card) {
+        LoginEntry entry = entries.get(key);
+        return cards.withSaving(userId, entry != null && Objects.equals(entry.userId, userId) ? entry : null, card);
+    }
+
+
     /** 그 카드에 연결한 전용 탭의 확인된 호스트다. 연결을 확인할 수 없으면 빈 값이다. */
     public String displayHost(Long userId, UUID key, String site, boolean provider) {
         LoginEntry entry = entries.get(key);

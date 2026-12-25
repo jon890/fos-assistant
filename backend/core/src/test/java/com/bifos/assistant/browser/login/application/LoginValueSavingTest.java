@@ -1,0 +1,300 @@
+package com.bifos.assistant.browser.login.application;
+
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
+import com.bifos.assistant.browser.login.application.port.LoginValueRules;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginJudgment.ValueSaving;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+@DisplayName("로그인 값을 저장해도 되는지의 검사")
+class LoginValueSavingTest {
+
+    private static final Long OWNER = 7L;
+    private static final Long ORIGIN = 11L;
+    private static final String STUCK = "STUCK";
+    private static final String SITE = "example.com";
+    private static final String HOST = "login.example.com";
+    private static final String LOGIN = "https://login.example.com/login";
+    private static final Instant NOW = Instant.parse("2026-12-25T00:00:00Z");
+    private static final BrowserKey BROWSER = browser(OWNER);
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final SavedLogins saved = mock(SavedLogins.class);
+    private final LoginValueRules rules = mock(LoginValueRules.class);
+    private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
+    private final JudgeDoubles judge = new JudgeDoubles();
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final LoginTab tab = new LoginTab("LOGIN1", HOST, () -> {
+    }, LOGIN, STUCK, "https://www.example.com/work");
+    private final LoginValueSaving saving = new LoginValueSaving(saved, rules);
+    private LoginCards cards;
+    private BrowserLogins logins;
+
+
+    @BeforeEach
+    void setUp() {
+        cards = new LoginCards(driver, saved, saving, clock);
+        // 판단의 답을 고치지 않는 판단기다. 저장해도 되는지의 칸은 테스트가 정한 그대로다
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
+        ProviderSteps steps = mock(ProviderSteps.class);
+        when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards, steps, clock);
+        when(saved.available()).thenReturn(true);
+        when(saved.savesFor(OWNER, SITE)).thenReturn(true);
+        when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        when(driver.inspect(BROWSER, STUCK)).thenReturn(Optional.of(form()));
+        when(driver.open(BROWSER, STUCK)).thenReturn(Optional.of(tab));
+        when(driver.progress(eq(BROWSER), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        when(driver.close(any(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(any(), any())).thenReturn(true);
+        when(watcher.watch(any(), any(), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(BROWSER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form(), LoginForm.Progress.FRESH));
+        when(elements.digest(eq(BROWSER), anyString())).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
+    }
+
+
+    private static LoginForm form() {
+        return new LoginForm(LOGIN, 1, false, List.of(new LoginForm.Field(0, "username", true, false), new LoginForm.Field(1, "password", true, false)));
+    }
+
+
+    private static byte[] bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+
+    private static LoginValues values() {
+        return new LoginValues(new HashMap<>(Map.of("username", bytes("test-user"), "password", bytes("test-secret"))));
+    }
+
+
+    /** 아이디와 비밀번호를 받아 넣은 진행 기록이다. */
+    private LoginEntry entry(ValueSaving answer) {
+        LoginEntry entry = new LoginEntry(BROWSER, NOW);
+        entry.site = SITE;
+        entry.tab = tab;
+        entry.username = bytes("test-user");
+        entry.usePassword(bytes("test-secret"));
+        entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(answer));
+        return entry;
+    }
+
+
+    private void verifyNotSaved() {
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장해도 된다는 답이면 끝난 로그인과 사이트가 거부한 로그인의 값을 저장한다")
+    void savesWhenAllowed() {
+        assertThat(cards.save(entry(ValueSaving.ALLOWED))).isEqualTo(SaveOutcome.SAVED);
+        verify(saved).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+
+        LoginEntry rejected = entry(ValueSaving.ALLOWED);
+        cards.saveRejected(rejected);
+        verify(saved).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
+        assertThat(rejected.password).isNotNull();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장하지 말라는 답이거나 답이 없으면 끝난 로그인도 사이트가 거부한 로그인도 저장하지 않고 받은 값을 지운다")
+    void doesNotSaveWithoutPermission(boolean never) {
+        ValueSaving answer = never ? ValueSaving.NEVER : null;
+        LoginEntry done = entry(answer);
+        byte[] password = done.password;
+
+        assertThat(cards.save(done)).isEqualTo(SaveOutcome.WITHHELD);
+        assertThat(password).containsOnly((byte)0);
+        assertThat(done.withheldReason).isEqualTo(never ? ValueSavingState.Reason.FINANCIAL : ValueSavingState.Reason.UNJUDGED);
+
+        LoginEntry rejected = entry(answer);
+        cards.saveRejected(rejected);
+        assertThat(rejected.password).isNull();
+        verifyNotSaved();
+    }
+
+
+    @Test
+    @DisplayName("작업 지식의 표시는 저장해도 된다는 판단보다 앞서고, 작업 지식을 읽지 못해도 저장하지 않는다")
+    void rulesBeatJudgment() {
+        when(rules.never(SITE)).thenReturn(true);
+        LoginEntry marked = entry(ValueSaving.ALLOWED);
+        assertThat(cards.save(marked)).isEqualTo(SaveOutcome.WITHHELD);
+        assertThat(marked.withheldReason).isEqualTo(ValueSavingState.Reason.FINANCIAL);
+
+        LoginValueRules broken = mock(LoginValueRules.class);
+        when(broken.never(anyString())).thenThrow(new IllegalStateException("읽기 실패"));
+        LoginEntry unread = entry(ValueSaving.ALLOWED);
+        SaveOutcome outcome = new LoginValueSaving(saved, broken).save(unread, SITE, HOST, new LoginCredentials(bytes("a"), bytes("b")), SavedLoginStatus.READY);
+        assertThat(outcome).isEqualTo(SaveOutcome.WITHHELD);
+        assertThat(unread.withheldReason).isEqualTo(ValueSavingState.Reason.UNJUDGED);
+        verifyNotSaved();
+    }
+
+
+    @Test
+    @DisplayName("한 번이라도 저장하지 말라는 답이 나오면 뒤에 저장해도 된다는 답이 와도 끝까지 저장하지 않는다")
+    void neverSticks() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(ValueSaving.NEVER));
+        entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(ValueSaving.ALLOWED));
+
+        assertThat(cards.save(entry)).isEqualTo(SaveOutcome.WITHHELD);
+        verifyNotSaved();
+    }
+
+
+    @Test
+    @DisplayName("로그인 주소와 도메인이 다른 서비스 화면의 저장하지 말라는 답은 원래 사이트에도 걸리고, 제공자 화면의 답은 제공자에만 걸린다")
+    void neverOfServiceScreenReachesLoginSite() {
+        LoginEntry moved = entry(ValueSaving.ALLOWED);
+        moved.noteValueSaving("www.example-service.com", LoginJudgment.notLogin().withValueSaving(ValueSaving.NEVER));
+        assertThat(moved.savingAllowed(SITE)).isFalse();
+
+        LoginEntry provider = entry(ValueSaving.ALLOWED);
+        provider.noteValueSaving("accounts.example-id.com", LoginJudgment.notLogin(new LoginJudgment.Flow(false, LoginJudgment.Service.PROVIDER, false, null), null, null)
+            .withValueSaving(ValueSaving.NEVER));
+        assertThat(provider.savingAllowed(SITE)).isTrue();
+        assertThat(provider.savingAllowed("example-id.com")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("저장해도 된다는 답은 다른 사이트로 넓히지 않는다")
+    void allowedStaysOnItsSite() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+
+        assertThat(saving.allowed(entry, "example-id.com")).isFalse();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"login\": false, \"done\": true, \"value_saving\": \"never\"}", "{\"login\": false, \"done\": true}",
+        "{\"login\": false, \"done\": true, \"value_saving\": \"maybe\"}"})
+    @DisplayName("저장하지 않는 사이트를 화면 열기로 마치면 값을 다시 묻지 않고 저장 없이 끝내고 하던 일로 돌아간다")
+    void screenLoginEndsWithoutReenter(String answer) {
+        judge.answer.set(answer);
+        UUID key = UUID.randomUUID();
+        logins.screen(BROWSER, key, STUCK, ORIGIN);
+
+        LoginCardState done = logins.done(BROWSER, key);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.asksAgain()).isFalse();
+        assertThat(done.fields()).isEmpty();
+        assertThat(logins.withSaving(OWNER, key, done).valueSaving()).isEqualTo(new ValueSavingState(ValueSavingState.NOT_SAVED,
+            answer.contains("never") ? ValueSavingState.Reason.FINANCIAL : ValueSavingState.Reason.UNJUDGED, false));
+        logins.end(key, true);
+        verify(driver).resumeWork(BROWSER, tab);
+        verifyNotSaved();
+    }
+
+
+    @Test
+    @DisplayName("저장하는 사이트를 화면 열기로 마치면 지금처럼 값을 다시 묻고, 받은 값을 저장했다고 알린다")
+    void screenLoginStillAsksWhenAllowed() {
+        judge.answer.set("{\"login\": false, \"done\": true, \"value_saving\": \"allowed\"}");
+        UUID key = UUID.randomUUID();
+        logins.screen(BROWSER, key, STUCK, ORIGIN);
+
+        LoginCardState asked = logins.done(BROWSER, key);
+        assertThat(asked.asksAgain()).isTrue();
+        assertThat(logins.withSaving(OWNER, key, asked).valueSaving().state()).isEqualTo(ValueSavingState.SAVED);
+
+        LoginCardState done = logins.submit(BROWSER, key, STUCK, values());
+        assertThat(done.notice()).isEqualTo("saved");
+        assertThat(logins.withSaving(OWNER, key, done).valueSaving()).isEqualTo(new ValueSavingState(ValueSavingState.SAVED, null, false));
+    }
+
+
+    @Test
+    @DisplayName("화면을 판단하기 전 카드는 아직 모름이고, 작업 지식의 표시가 있거나 스위치가 꺼졌으면 저장하지 않음이다")
+    void stateBeforeJudgment() {
+        LoginCardState card = new LoginCardState(SITE, "예시", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
+        assertThat(saving.state(OWNER, null, card)).isEqualTo(new ValueSavingState(ValueSavingState.UNKNOWN, null, false));
+
+        when(saved.savesFor(OWNER, SITE)).thenReturn(false);
+        assertThat(saving.state(OWNER, null, card)).isEqualTo(new ValueSavingState(ValueSavingState.NOT_SAVED, null, false));
+
+        when(saved.savesFor(OWNER, SITE)).thenReturn(true);
+        when(rules.never(SITE)).thenReturn(true);
+        assertThat(saving.state(OWNER, null, card)).isEqualTo(new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false));
+    }
+
+
+    @Test
+    @DisplayName("전에 저장한 값이 있는 금융 사이트의 카드는 그 값을 넣지 않았다고 알리고 저장한 줄은 건드리지 않는다")
+    void tellsStoredValuesAreUnused() {
+        when(saved.target(OWNER, SITE)).thenReturn(Optional.of(new SavedLoginTarget(HOST, 0, null)));
+        LoginEntry entry = entry(ValueSaving.NEVER);
+        entry.savedFilled = true;
+        LoginCardState card = new LoginCardState(SITE, "예시", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
+
+        assertThat(saving.state(OWNER, entry, card)).isEqualTo(new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, true));
+        assertThat(cards.savedRefillable(entry)).isFalse();
+        assertThat(cards.savedRefill(entry, List.of("password"))).isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("저장하지 않는 사이트에서는 로그인 유지 선택과 유지 질문의 단추를 누르지 않는다")
+    void doesNotTurnOnKeep() {
+        // 막지 않으면 연결이 없는 대역이 화면을 읽으려다 던진다
+        BrowserLoginDriver real = mock(BrowserLoginDriver.class, CALLS_REAL_METHODS);
+
+        assertThat(real.keep(entry(ValueSaving.NEVER), null, false)).isEqualTo(KeepPress.NONE);
+        assertThat(real.keep(entry(null), null, true)).isEqualTo(KeepPress.NONE);
+    }
+}

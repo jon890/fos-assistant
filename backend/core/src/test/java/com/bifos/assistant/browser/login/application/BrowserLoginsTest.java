@@ -127,9 +127,18 @@ class BrowserLoginsTest {
     /** 간편 로그인 단계가 받은 판정을 그대로 돌려주는 대역이다. */
     static ProviderSteps passthroughSteps() {
         ProviderSteps steps = mock(ProviderSteps.class);
-        when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.settle(any(), any())).thenAnswer(call -> allowed(call.getArgument(0), call.getArgument(1)));
+        when(steps.afterFill(any(), any())).thenAnswer(call -> allowed(call.getArgument(0), call.getArgument(1)));
         return steps;
+    }
+
+
+    /** 드라이버 대역이 판단 없이 정한 단계도 저장해도 된다는 판단을 받은 화면으로 친다. 저장하지 않는 화면은 {@code LoginValueSavingTest} 가 본다. */
+    private static Judged allowed(LoginEntry entry, Judged judged) {
+        if (judged.step() == LoginStep.DONE) {
+            JudgeDoubles.allow(entry, entry.site);
+        }
+        return judged;
     }
 
 
@@ -141,7 +150,7 @@ class BrowserLoginsTest {
 
     /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, Clock clock) {
-        return new LoginCards(driver, saved, clock);
+        return new LoginCards(driver, saved, JudgeDoubles.saving(saved), clock);
     }
 
 
@@ -1207,6 +1216,7 @@ class BrowserLoginsTest {
         entry.username = USER.getBytes(StandardCharsets.UTF_8);
         entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
 
+        JudgeDoubles.allow(entry, "naver.com");
         cards(driver, saved).save(entry);
 
         verify(saved).save(eq(OWNER), eq("naver.com"), anyString(), any(), eq(SavedLoginStatus.READY));

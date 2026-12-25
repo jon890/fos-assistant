@@ -178,6 +178,12 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /** 그 사이트의 값을 저장할 수 있는 상태인가. 저장을 쓸 수 없거나 사용자가 그 사이트의 스위치를 껐으면 거짓이다. */
+    public boolean savesFor(Long userId, String site) {
+        return available() && repository.findByUserIdAndSite(userId, LoginSites.key(site)).map(BrowserSavedLogin::enabled).orElse(true);
+    }
+
+
     /** 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계에서 멈췄는가({@link SavedLoginHistory#lastNeededHuman}). 줄이 없으면 거짓이다. */
     public boolean lastNeededHuman(Long userId, String site) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().lastNeededHuman()).isPresent();

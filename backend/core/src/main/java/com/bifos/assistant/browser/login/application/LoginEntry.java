@@ -353,6 +353,19 @@ final class LoginEntry {
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
     Runnable dialogWatch;
     /**
+     * 사이트(등록 도메인)마다 로그인 값을 저장해도 되는지의 답이다. 한 번 {@code NEVER} 면 이 로그인이 끝날 때까지 {@code NEVER} 다. 뒤에서 도는 판단도 적는다.
+     * 값이 아니라 {@link #wipe()} 가 지우지 않는다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」).
+     */
+    private final Map<String, LoginJudgment.ValueSaving> valueSaving = new ConcurrentHashMap<>();
+    /** 화면을 판단한 사이트다. 답이 없던 판단도 든다. */
+    private final Set<String> judgedSaving = ConcurrentHashMap.newKeySet();
+    /** 작업 지식의 표시를 읽지 못한 사이트다. 표시가 있는지 몰라 저장하지 않는다. */
+    private final Set<String> unreadableRules = ConcurrentHashMap.newKeySet();
+    /** 받은 값을 저장하지 않은 까닭이다. {@code ValueSavingState.Reason} 의 상수이고 없으면 null 이다. */
+    volatile String withheldReason;
+    /** 이 로그인에서 받은 값을 저장했는가. */
+    volatile boolean valuesStored;
+    /**
      * 이 로그인 흐름에서 로그인 상태 유지를 켠 채 제출한 사이트(등록 도메인)다. 켠 차례를 지킨다. 값이 아니라 {@link #wipe()} 가 지우지 않고, 로그인이 끝날 때
      * 실행 사건과 답 끝 안내에 쓴다(login-keep 설계 「켠 사실의 기록」).
      */
@@ -547,6 +560,65 @@ final class LoginEntry {
             return working();
         }
         return provider.returned != null ? provider.returned : provider.current != null ? provider.current : working();
+    }
+
+
+    /**
+     * 그 화면의 판단이 로그인 값을 저장해도 된다고 했는지 적는다. 답은 화면을 연 사이트의 것이고, 제공자 화면이 아닌데 {@code NEVER} 면 로그인 주소의
+     * 도메인이 달라도 이 로그인의 원래 사이트에도 적는다. {@code ALLOWED} 는 다른 사이트로 넓히지 않는다. 답이 없으면 앞 답을 바꾸지 않는다.
+     */
+    void noteValueSaving(String host, LoginJudgment judgment) {
+        String screen = LoginSites.site(host).orElse(host);
+        judgedSaving.add(screen);
+        if (judgment.valueSaving() == LoginJudgment.ValueSaving.ALLOWED) {
+            valueSaving.putIfAbsent(screen, LoginJudgment.ValueSaving.ALLOWED);
+        } else if (judgment.valueSaving() == LoginJudgment.ValueSaving.NEVER) {
+            neverSave(screen);
+            ProviderStage stage = provider;
+            if (site != null && judgment.flow().service() != LoginJudgment.Service.PROVIDER && (stage == null || !stage.isAccount(screen))) {
+                neverSave(site);
+            }
+        }
+    }
+
+
+    /** 그 사이트의 로그인 값을 이 로그인이 끝날 때까지 저장하지 않는다. */
+    void neverSave(String each) {
+        valueSaving.put(LoginSites.site(each).orElse(each), LoginJudgment.ValueSaving.NEVER);
+    }
+
+
+    /** 작업 지식의 표시를 읽지 못했다. */
+    void unreadableRule(String each) {
+        unreadableRules.add(LoginSites.site(each).orElse(each));
+    }
+
+
+    /** 그 사이트의 화면을 판단했는가. */
+    boolean judgedSaving(String each) {
+        return judgedSaving.contains(LoginSites.site(each).orElse(each));
+    }
+
+
+    /** 그 사이트의 답이다. 표시를 읽지 못했거나 받은 답이 없으면 null 이다. */
+    LoginJudgment.ValueSaving valueSaving(String each) {
+        String key = LoginSites.site(each).orElse(each);
+        LoginJudgment.ValueSaving answered = valueSaving.get(key);
+        return answered == LoginJudgment.ValueSaving.ALLOWED && unreadableRules.contains(key) ? null : answered;
+    }
+
+
+    /** 그 사이트의 로그인 값을 저장하고, 저장한 값을 넣고, 유지 선택을 켜도 되는가. */
+    boolean savingAllowed(String each) {
+        return each != null && valueSaving(each) == LoginJudgment.ValueSaving.ALLOWED;
+    }
+
+
+    /** 다른 진행 기록이 받은 답을 옮긴다. 멈춘 탭의 판단을 이어 쓰는 기록에 쓴다. */
+    void copyValueSaving(LoginEntry from) {
+        valueSaving.putAll(from.valueSaving);
+        judgedSaving.addAll(from.judgedSaving);
+        unreadableRules.addAll(from.unreadableRules);
     }
 
 

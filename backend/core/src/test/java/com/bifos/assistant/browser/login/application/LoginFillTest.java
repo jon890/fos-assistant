@@ -126,6 +126,7 @@ class LoginFillTest {
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());
+        JudgeDoubles.allow(entry, "example.com");
         return entry;
     }
 

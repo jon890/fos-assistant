@@ -412,6 +412,7 @@ public class LoginJudging {
         try {
             judged = judge.judge(ask, digest);
         } finally {
+            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print);
@@ -453,9 +454,19 @@ public class LoginJudging {
         try {
             judged = judge.judge(ask, digest);
         } finally {
+            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print).filter(result -> result.judgment() != null);
+    }
+
+
+    /** 이 화면의 값을 저장해도 되는지의 답을 적는다. 판단을 끝냈다고 알리기 전에 적어, 그 판단으로 이어 가는 쪽이 앞 답을 보지 않게 한다. */
+    private void noteSaving(LoginEntry entry, LoginScreenDigest digest, Optional<LoginJudgment> judged) {
+        judged.ifPresent(found -> {
+            entry.noteValueSaving(digest.host(), found);
+            cards.markSaving(entry, digest.host());
+        });
     }
 
 
@@ -504,6 +515,7 @@ public class LoginJudging {
                 try {
                     judged = judge.judge(ask, digest);
                 } finally {
+                    noteSaving(entry, digest, judged);
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
                     judged.ifPresent(found -> note(entry, tab, digest, found));
                 }

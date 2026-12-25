@@ -123,7 +123,7 @@ class BrowserReloginTest {
     /** 멈춘 탭의 판단이 돌려줄 화면이다. null 이면 판단 실패다. */
     private void stuckJudged(JudgeSlot.Result result) {
         when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
-            judgedEntries.add(call.getArgument(0));
+            judgedEntries.add(JudgeDoubles.allow(call.getArgument(0), "naver.com"));
             return Optional.ofNullable(result);
         });
     }
@@ -261,6 +261,22 @@ class BrowserReloginTest {
         relogin.attempt(browser(OWNER), STUCK, 11L);
 
         verify(driver, never()).noteJudgedScreen(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("멈춘 화면이 저장하지 않는 사이트면 저장한 값이 있어도 로그인 탭을 열거나 시도로 세지 않고 카드로 간다")
+    void skipsSavedValuesOfUnsavedSite() {
+        JudgeSlot.Result result = screen(true, JudgeStage.CREDENTIALS, 3, 4);
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            call.<LoginEntry>getArgument(0).neverSave("naver.com");
+            return Optional.of(result);
+        });
+
+        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+        verify(driver, never()).open(any(), anyString());
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(fill, never()).fillAll(any(), any());
     }
 
 

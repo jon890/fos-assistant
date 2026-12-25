@@ -69,7 +69,7 @@ class SavedLoginFillTest {
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, keepRecords);
+    private final SavedLoginFill fill = new SavedLoginFill(saved, JudgeDoubles.saving(saved), driver, workLogs, elements, judging, loginFill, keepRecords);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -104,6 +104,7 @@ class SavedLoginFillTest {
         entry.tab = tab;
         entry.site = "naver.com";
         entry.judgeOrigin = 11L;
+        JudgeDoubles.allow(entry, "naver.com", "kakao.com");
     }
 
 
@@ -121,6 +122,31 @@ class SavedLoginFillTest {
 
     private void screens(JudgeSlot.Result... results) {
         screens.addAll(Arrays.asList(results));
+    }
+
+
+    @Test
+    @DisplayName("저장하지 않는 사이트로 판단했거나 답을 받지 못했으면 저장한 값을 풀지 않고, 작업 기록과 실패 기록도 남기지 않으며 카드가 칸을 다시 보인다")
+    void doesNotFillWithoutPermission() {
+        for (boolean never : new boolean[] {true, false}) {
+            LoginEntry blocked = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
+            blocked.tab = tab;
+            blocked.site = "naver.com";
+            blocked.judgeOrigin = 11L;
+            if (never) {
+                JudgeDoubles.allow(blocked, "naver.com").neverSave("naver.com");
+            }
+            screens.clear();
+            screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+
+            assertThat(fill.card(blocked, form, LoginStep.CREDENTIALS)).isEmpty();
+            assertThat(fill.fillAll(blocked, 11L).submitted()).isFalse();
+        }
+
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(saved, never()).record(anyLong(), anyString(), any(), any());
+        verify(workLogs, never()).opening(any(), any(), anyString());
+        verify(loginFill, never()).fill(any(), any());
     }
 
 
@@ -256,6 +282,7 @@ class SavedLoginFillTest {
         fresh.tab = tab;
         fresh.site = "naver.com";
         fresh.judgeOrigin = 11L;
+        JudgeDoubles.allow(fresh, "naver.com", "kakao.com");
         screens(screen(true, JudgeStage.CREDENTIALS, null, 5));
 
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
@@ -311,6 +338,7 @@ class SavedLoginFillTest {
         fresh.tab = tab;
         fresh.site = "naver.com";
         fresh.judgeOrigin = 11L;
+        JudgeDoubles.allow(fresh, "naver.com", "kakao.com");
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.ACCOUNT, null, null));
 
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.ACCOUNT);
@@ -342,6 +370,7 @@ class SavedLoginFillTest {
         other.tab = tab;
         other.site = "naver.com";
         other.judgeOrigin = 11L;
+        JudgeDoubles.allow(other, "naver.com", "kakao.com");
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.REJECTED, null, null));
         Judged rejected = fill.fillAll(other, 11L);
 
@@ -446,6 +475,7 @@ class SavedLoginFillTest {
         again.tab = tab;
         again.site = "naver.com";
         again.judgeOrigin = 11L;
+        JudgeDoubles.allow(again, "naver.com", "kakao.com");
         assertThat(fill.fillAll(again, 11L).step()).isEqualTo(LoginStep.DONE);
     }
 

@@ -49,7 +49,7 @@ class LoginJudgingRejectedTest {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         int[] at = {0};
-        return new LoginJudging(elements, new LoginJudge(run -> {
+        return new LoginJudging(elements, JudgeDoubles.judge(run -> {
             inputs.add(run.input());
             return Optional.of(answers[Math.min(at[0]++, answers.length - 1)]);
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(NOW, ZoneOffset.UTC));

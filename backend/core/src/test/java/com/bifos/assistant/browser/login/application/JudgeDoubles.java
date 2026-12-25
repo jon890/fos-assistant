@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
@@ -52,12 +53,34 @@ final class JudgeDoubles {
 
 
     LoginJudging judging(LoginScreens elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, JudgeDoubles.accountPicks(), keepDriver, clock);
+        return new LoginJudging(elements, JudgeDoubles.judge(port), cards, NOW, JudgeDoubles.accountPicks(), keepDriver, clock);
     }
 
 
     LoginFill fill(BrowserLoginDriver driver, LoginJudging judging) {
         return new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class));
+    }
+
+
+    /** 판단이 저장해도 된다고 답하는 판단기다. 답에 {@code value_saving} 이 이미 있으면 그대로 둔다. */
+    static LoginJudge judge(LoginJudgeRuns runs) {
+        return new LoginJudge(run -> runs.run(run).map(answer -> answer.contains("\"value_saving\"") ? answer
+            : answer.replaceFirst("\\{\\s*\"login\"", "{\"value_saving\": \"allowed\", \"login\"")));
+    }
+
+
+    /** 그 사이트의 화면을 판단해 저장해도 된다는 답을 받은 기록으로 만든다. 판단기를 거치지 않는 테스트가 쓴다. */
+    static LoginEntry allow(LoginEntry entry, String... sites) {
+        for (String site : sites) {
+            entry.noteValueSaving(site, LoginJudgment.notLogin().withValueSaving(LoginJudgment.ValueSaving.ALLOWED));
+        }
+        return entry;
+    }
+
+
+    /** 작업 지식에 저장하지 않음 표시가 없는 저장 검사다. */
+    static LoginValueSaving saving(SavedLogins saved) {
+        return new LoginValueSaving(saved, site -> false);
     }
 
 

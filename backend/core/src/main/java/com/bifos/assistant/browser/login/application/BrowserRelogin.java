@@ -307,8 +307,8 @@ public class BrowserRelogin {
             savedLogins.record(browserKey.userId(), site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         }
         List<String> providerSites = remembered.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
-        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null
-            || SavedLoginFill.opensSiteLogin(base, judgment), remembered,
+        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, base.savingAllowed(site) && (judgment.username() != null || judgment.password() != null
+            || SavedLoginFill.opensSiteLogin(base, judgment)), remembered,
             savedLogins.rows(browserKey.userId(), providerSites), provider -> blocked.test("https://" + provider + "/"));
         if (ways.isEmpty()) {
             if (atLoginUrl && !buttons.isEmpty()) {
@@ -383,6 +383,7 @@ public class BrowserRelogin {
         entry.savedSiteLogin = base.savedSiteLogin;
         entry.shown = base.shown;
         entry.shownTab = base.shownTab;
+        entry.copyValueSaving(base);
         return entry;
     }
 
