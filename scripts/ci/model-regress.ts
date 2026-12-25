@@ -1,0 +1,542 @@
+#!/usr/bin/env node
+// 사람이 시작한 `실제 모델 회귀` workflow(.github/workflows/model-regress.yml)의 단계들이다. CI 만 부른다.
+// 설계와 토큰을 쓰는 범위는 infra/local/README.md 의 "GitHub Actions 에서 한 번 돌리기" 가 갖는다.
+//
+//   pull       PR 이 이 저장소의 열린 PR 인지 보고, 돌릴 커밋을 고정한다
+//   scenario   시나리오 이름을 저장소의 목록, 허용 목록과 대조한다
+//   up         스택을 띄운다. 토큰은 없다
+//   token      Claude 구독 토큰을 스택의 "AI 구독" 에 넣는다. 토큰을 받는 유일한 단계다
+//   run        시나리오를 돌린다
+//   report     허용한 칸만 골라 표로 남기고 결론을 종료 코드로 낸다
+//
+// 이 파일은 기본 브랜치의 것이 돈다. PR 이 허용 목록이나 공개할 칸을 바꿔도 그 PR 의 실행에는 쓰이지 않는다.
+// 실행 로그는 누구나 읽는다. 스택과 회귀 실행기의 출력은 파일로만 받고, 여기서 정한 글만 화면에 낸다.
+import { spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
+
+/** 출력해도 되는 글만 담은 오류다. 그 밖의 오류는 까닭을 숨기고 끝낸다. */
+export class PublicError extends Error {}
+
+const SHA = /^[0-9a-f]{40}$/;
+
+// ---------- PR 확인 ----------
+
+export type PullView = {
+  state?: unknown;
+  head?: { sha?: unknown; repo?: { full_name?: unknown } | null };
+};
+
+export function pullNumber(text: string): string {
+  if (!/^[1-9][0-9]{0,8}$/.test(text))
+    throw new PublicError("PR 번호는 숫자만 받는다");
+  return text;
+}
+
+/** 돌려도 되는 PR 의 커밋이다. 다른 저장소의 PR 은 코드를 받기 전에 거절한다. 원본 저장소가 지워진 PR 도 거절한다. */
+export function pinnedCommit(pull: PullView, repository: string): string {
+  if (pull.head?.repo?.full_name !== repository)
+    throw new PublicError("이 저장소의 브랜치가 아닌 PR 은 돌리지 않는다");
+  if (pull.state !== "open") throw new PublicError("열린 PR 만 돌린다");
+  const sha = pull.head.sha;
+  if (typeof sha !== "string" || !SHA.test(sha))
+    throw new PublicError("PR 의 커밋을 읽지 못했다");
+  return sha;
+}
+
+// ---------- 시나리오 ----------
+
+/**
+ * 지어낸 자료만 쓰는 것을 문항마다 읽어 확인한 시나리오다. 실제 사이트를 열거나 사람이 필요하거나 스택을 비우는 것은 넣지 않는다.
+ * 새 시나리오는 문항을 읽어 확인한 뒤 여기 더하고, 기본 브랜치에 들어간 뒤에 돈다.
+ */
+export const ALLOWED_SCENARIOS: readonly string[] = [
+  "chat-today-date",
+  "connected-facts",
+  "custom-suggestion",
+  "exclusion-memory",
+  "invest-hypothesis-register",
+  "memory-save-result",
+  "next-step-habit",
+  "next-step-habit-purchase",
+  "purchase-default-card",
+  "purchase-last-choice-server",
+  "purchase-refusal-text",
+  "stopped-with-reason",
+  "subtask-empty-result",
+  "subtask-retry",
+  "workspace-shell",
+];
+
+/** 저장소의 가짜 플러그인이다(infra/local/fake-plugins). */
+const FAKE_CONNECTORS = new Set([
+  "valuation-ontology",
+  "gasang-securities",
+  "gasang-ledger",
+]);
+const RESERVED_HOST =
+  /^(?:(?:.+\.)?example\.(?:com|net|org)|(?:.+\.)?(?:example|test|invalid|localhost))$/i;
+
+export type CheckedScenario = { repeat: number; questions: string[] };
+
+type RawScenario = {
+  human?: unknown;
+  disabled?: unknown;
+  freshProfile?: unknown;
+  intervalMinutes?: unknown;
+  repeat?: unknown;
+  connectors?: unknown;
+  useBundle?: string;
+  bundle?: { questions: { id: string; turns: unknown }[] };
+};
+
+/** 그 checkout 의 묶음에서 시나리오를 읽어 돌려도 되는지 본다. PR 이 문항을 바꿨을 수 있어 허용한 이름도 모양을 다시 본다. */
+export function checkScenario(
+  name: string,
+  { scenarios, files }: ReturnType<typeof readQualityBundles>,
+): CheckedScenario {
+  const found = scenarios.get(name);
+  if (!found) throw new PublicError("그 이름의 시나리오가 PR 의 목록에 없다");
+  if (!ALLOWED_SCENARIOS.includes(name))
+    throw new PublicError(
+      "이 시나리오는 GitHub Actions 에서 돌리지 않는다. 실제 사이트나 사람이 필요하거나 아직 확인하지 않은 것이다",
+    );
+  const raw = JSON.parse(found.text) as RawScenario;
+  if (raw.human || raw.disabled || raw.freshProfile || raw.intervalMinutes)
+    throw new PublicError(
+      "사람이 필요하거나, 꺼졌거나, 스택을 비우거나, 사이에 쉬어야 하는 시나리오는 돌리지 않는다",
+    );
+  const connectors = Array.isArray(raw.connectors) ? raw.connectors : [];
+  if (!connectors.every((id) => FAKE_CONNECTORS.has(id as string)))
+    throw new PublicError("가짜 플러그인만 쓰는 시나리오를 돌린다");
+  const bundle =
+    raw.bundle ??
+    (JSON.parse(files.get(`${raw.useBundle}.json`)!) as NonNullable<
+      RawScenario["bundle"]
+    >);
+  const turns = JSON.stringify(bundle.questions.map((it) => it.turns));
+  const hosts = [
+    ...turns.matchAll(/https?:\/\/(?:[^\s/"'\\@]*@)?([^\s/:?#"'\\)]+)/gi),
+  ].map((match) => match[1]);
+  if (!hosts.every((host) => RESERVED_HOST.test(host)))
+    throw new PublicError("실제 사이트 주소가 있는 시나리오는 돌리지 않는다");
+  if (turns.includes("내 브라우저"))
+    throw new PublicError("사용자의 브라우저를 여는 시나리오는 돌리지 않는다");
+  return {
+    repeat: raw.repeat === undefined ? 3 : Number(raw.repeat),
+    questions: bundle.questions.map((it) => it.id),
+  };
+}
+
+// ---------- 공개할 결과 ----------
+
+/** 표에 적는 실패 종류의 전부다. 여기 없는 글은 나가지 않는다. */
+export const FAILURE_KINDS = [
+  "모델 한도",
+  "실행 실패",
+  "시간 초과",
+  "판정 실행 실패",
+  "기준 미달",
+  "환경 문제",
+  "판정한 문항 없음",
+] as const;
+export type FailureKind = (typeof FAILURE_KINDS)[number];
+
+const LIMIT = /\b(?:PROVIDER_BLOCKED|MODEL_QUOTA_EXHAUSTED)\b/;
+
+/** 회귀 실행기가 적은 실패 글을 정해진 종류로 바꾼다. 글 자체는 버린다. */
+export function failureKind(question: string, failure: string): FailureKind {
+  if (question === "(실행)") return "환경 문제";
+  if (question === "(칸 없음)") return "판정한 문항 없음";
+  const codes = /^실행 실패\(([^)]*)\)/.exec(failure)?.[1];
+  if (codes !== undefined) {
+    if (LIMIT.test(codes)) return "모델 한도";
+    return /\bTIMED_OUT\b/.test(codes) ? "시간 초과" : "실행 실패";
+  }
+  if (failure.startsWith("TIMED_OUT")) return "시간 초과";
+  if (failure.startsWith("JUDGE_FAILED")) return "판정 실행 실패";
+  return "기준 미달";
+}
+
+/** 스택은 Claude 구독으로만 돈다. 그 이름의 꼴이 아니면 적지 않는다. */
+function publicModel(served: unknown): string {
+  const model = String(served).split("/").at(-1)!;
+  return /^(?:claude-[a-z]{1,20}(?:-[0-9]{1,8}){1,4}|sonnet)$/.test(model)
+    ? model
+    : "모름";
+}
+
+const count = (value: unknown): number => {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 0)
+    throw new PublicError("결과 파일의 모양이 다르다");
+  return number;
+};
+
+export type PublicCell = {
+  name: string;
+  passed: number;
+  runs: number;
+  seconds: number;
+  models: string[];
+  failures: Partial<Record<FailureKind, number>>;
+};
+export type PublicResult = {
+  outcome: "통과" | "실패" | "멈춤";
+  /** 표 밖의 까닭이다. 정해진 글만 담는다 */
+  reason?: string;
+  cells: PublicCell[];
+};
+
+/** 회귀 결과(`result.json`)에서 공개할 칸만 골라 새로 만든다. 모르는 칸 이름과 자유로운 글은 옮기지 않는다. */
+export function publicResult(
+  record: unknown,
+  scenario: string,
+  questions: string[],
+  commit: string,
+): PublicResult {
+  const raw = record as {
+    commit?: unknown;
+    cells?: Record<string, unknown>[];
+    stopped?: { reason?: unknown };
+  };
+  if (raw?.commit !== commit || !Array.isArray(raw.cells))
+    return { outcome: "실패", reason: "이 커밋의 결과가 없다", cells: [] };
+  const cells = raw.cells.map((cell): PublicCell => {
+    const question = String(cell.question);
+    const known =
+      questions.includes(question) ||
+      question === "(실행)" ||
+      question === "(칸 없음)";
+    if (cell.scenario !== scenario || !known)
+      throw new PublicError("결과에 모르는 칸이 있다");
+    const failures: PublicCell["failures"] = {};
+    for (const failure of cell.failures as unknown[]) {
+      const kind = failureKind(question, String(failure));
+      failures[kind] = (failures[kind] ?? 0) + 1;
+    }
+    return {
+      name: `${scenario}/${question}`,
+      passed: count(cell.passed),
+      runs: count(cell.runs),
+      seconds: Math.round(count(cell.elapsedMs) / 1000),
+      models: [...new Set((cell.models as unknown[]).map(publicModel))],
+      failures,
+    };
+  });
+  const limited =
+    LIMIT.test(String(raw.stopped?.reason ?? "")) ||
+    cells.some((cell) => cell.failures["모델 한도"]);
+  // 한도에 걸린 반복에서는 함께 돌던 문항도 실행 실패로 끝난다. 판정까지 간 실패와 환경 실패만 한도와 상관없이 실패다
+  const failed = cells.some((cell) =>
+    Object.keys(cell.failures).some(
+      (kind) => kind !== "모델 한도" && !(limited && kind === "실행 실패"),
+    ),
+  );
+  if (failed) return { outcome: "실패", cells };
+  if (limited)
+    return { outcome: "멈춤", reason: "모델 한도에 걸려 멈췄다", cells };
+  // 합격 기준은 회귀 실행기와 같다. 칸이 없으면 확인한 것이 없으므로 통과가 아니다
+  const passed =
+    !raw.stopped &&
+    cells.length > 0 &&
+    cells.every((cell) => cell.passed === cell.runs);
+  return { outcome: passed ? "통과" : "실패", cells };
+}
+
+export function renderPublic(
+  result: PublicResult,
+  about: { commit: string; scenario: string; repeat: number },
+): string {
+  const models = [...new Set(result.cells.flatMap((cell) => cell.models))];
+  const lines = [
+    `## 실제 모델 회귀: ${result.outcome}`,
+    "",
+    `- 시나리오: \`${about.scenario}\``,
+    `- 커밋: \`${about.commit}\``,
+    `- 모델: ${models.join(", ") || "모름"}`,
+    `- 정한 반복: ${about.repeat}번`,
+    ...(result.reason ? [`- 까닭: ${result.reason}`] : []),
+  ];
+  if (result.cells.length > 0)
+    lines.push(
+      "",
+      "| 칸 | 통과 | 실패 종류 | 모델 | 걸린 시간(초) |",
+      "| --- | --- | --- | --- | --- |",
+      ...result.cells.map((cell) => {
+        const failures = FAILURE_KINDS.filter((kind) => cell.failures[kind])
+          .map((kind) => `${kind} ${cell.failures[kind]}번`)
+          .join(", ");
+        return `| ${cell.name} | ${cell.passed}/${cell.runs} | ${failures || "-"} | ${cell.models.join(", ") || "-"} | ${cell.seconds} |`;
+      }),
+    );
+  return lines.join("\n") + "\n";
+}
+
+// ---------- 스택 ----------
+
+/** `local-stack.ts` 의 오래 걸리는 단계 이름이다. 띄우다 멈춘 자리를 알릴 때 이 이름만 적는다. */
+export const STACK_STAGES = [
+  "build-hermes-base",
+  "build-browser",
+  "build-browser-user",
+  "build-connectors",
+  "build-sandbox",
+  "build-backend",
+  "build-images",
+  "network-up",
+  "compose-up",
+  "restart-hermes",
+  "wait-hermes",
+];
+
+/** 띄우기의 기록에서 정해진 까닭만 고른다. 기록 자체는 보이지 않는다. */
+export function stackFailure(log: string): string {
+  const stage = STACK_STAGES.find((name) =>
+    log.includes(`${name} 실패 (exit `),
+  );
+  const disk = /no space left on device/i.test(log);
+  return `스택을 띄우지 못했다(${stage ?? "단계 모름"}${disk ? ", 디스크 부족" : ""})`;
+}
+
+/** 스택과 회귀 실행기에 줄 환경이다. PR 의 코드이므로 workflow 의 토큰과 명령 파일 자리를 넘기지 않는다. */
+export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) =>
+        !/^(?:GITHUB_|ACTIONS_|RUNNER_|GH_|MODEL_REGRESS_|CLAUDE_|ANTHROPIC_)/.test(
+          key,
+        ),
+    ),
+  );
+}
+
+const required = (key: string): string => {
+  const value = process.env[key];
+  if (!value) throw new PublicError(`${key} 가 없다`);
+  return value;
+};
+
+const workFile = (name: string): string => {
+  const dir = required("MODEL_REGRESS_WORK");
+  mkdirSync(dir, { recursive: true });
+  return join(dir, name);
+};
+
+/** 앞 단계가 멈춘 까닭을 남겨 report 가 적게 한다. */
+function stop(reason: string): never {
+  writeFileSync(workFile("stopped.txt"), reason);
+  throw new PublicError(reason);
+}
+
+/** PR checkout 의 스크립트를 돌린다. 출력은 파일로만 받는다. */
+function runTarget(
+  name: string,
+  args: string[],
+  minutes: number,
+): { status: number | null; log: string } {
+  const file = workFile(`${name}.log`);
+  const out = openSync(file, "w", 0o600);
+  const result = spawnSync(process.execPath, args, {
+    cwd: required("MODEL_REGRESS_TARGET"),
+    env: childEnv(process.env),
+    stdio: ["ignore", out, out],
+    timeout: minutes * 60_000,
+  });
+  closeSync(out);
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT")
+    stop(`${name} 단계가 시간 상한 ${minutes}분을 넘었다`);
+  return { status: result.status, log: readFileSync(file, "utf-8") };
+}
+
+const target = () =>
+  checkScenario(
+    required("SCENARIO"),
+    readQualityBundles(required("MODEL_REGRESS_TARGET")),
+  );
+
+async function pull(): Promise<void> {
+  const number = pullNumber(process.env.PR_NUMBER ?? "");
+  const repository = required("GITHUB_REPOSITORY");
+  const response = await fetch(
+    `https://api.github.com/repos/${repository}/pulls/${number}`,
+    {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${required("GH_TOKEN")}`,
+      },
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!response.ok)
+    throw new PublicError(`PR 을 읽지 못했다 (HTTP ${response.status})`);
+  const sha = pinnedCommit((await response.json()) as PullView, repository);
+  appendFileSync(required("GITHUB_OUTPUT"), `sha=${sha}\n`);
+  console.log(`PR ${number} 의 커밋 ${sha} 로 고정했다`);
+}
+
+function up(): void {
+  workFile("");
+  // 로그인하지 않는 자리표시 주소다. 관리자 호출은 스택이 만든 비밀값으로 서명한다
+  writeFileSync(
+    required("FOS_LOCAL_ENV"),
+    "ASSISTANT_FIRST_ADMIN_EMAIL=regress@quality.invalid\n",
+    { mode: 0o600 },
+  );
+  const { status, log } = runTarget(
+    "up",
+    ["infra/local/local-stack.ts", "up"],
+    70,
+  );
+  if (status !== 0) stop(stackFailure(log));
+  console.log("스택을 띄웠다");
+}
+
+type Request = (
+  token: string,
+  method: string,
+  route: string,
+  body?: unknown,
+) => Promise<Response>;
+
+/** 토큰을 요청 본문으로만 넣는다. Claude 범주가 켜지기 전이면 409 이므로 감시가 켤 때까지 다시 한다. */
+export async function saveToken(
+  value: string,
+  provider: string,
+  admin: () => string,
+  request: Request,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<void> {
+  let status = 0;
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    if (attempt > 0) await wait(5_000);
+    const response = await request(
+      admin(),
+      "PUT",
+      `/ai-subscriptions/${provider}`,
+      {
+        value,
+      },
+    );
+    await response.body?.cancel();
+    if (response.ok) return;
+    status = response.status;
+    if (status !== 409) break;
+  }
+  throw new PublicError(`토큰을 저장하지 못했다 (HTTP ${status})`);
+}
+
+async function token(): Promise<void> {
+  const value = required("CLAUDE_CODE_OAUTH_TOKEN");
+  // 슬롯의 자리는 환경 변수로 정해지므로 쓰는 단계에서만 불러온다
+  const { adminToken, call } = await import("../../infra/local/shared/api.ts");
+  const { DATA_ROOT, dataPaths } =
+    await import("../../infra/local/shared/config.ts");
+  const { SUBSCRIPTION, sourceToken } =
+    await import("../../infra/local/model-account/personal-subscription.ts");
+  try {
+    await saveToken(value, SUBSCRIPTION.id, adminToken, call);
+  } catch (error) {
+    stop(
+      error instanceof PublicError
+        ? error.message
+        : "토큰을 저장하지 못했다(스택이 답하지 않음)",
+    );
+  }
+  // 회귀 실행기는 관리자 profile 에 토큰이 있을 때 모델을 Claude 로 맞춘다. 반영이 늦으면 여기서 기다린다
+  const home = dataPaths(DATA_ROOT).hermesHome;
+  for (let i = 0; i < 24 && sourceToken(home) === undefined; i += 1)
+    await sleep(5_000);
+  if (sourceToken(home) === undefined)
+    stop("저장한 토큰이 스택에 반영되지 않았다");
+  console.log("토큰을 스택에 넣었다");
+}
+
+function run(): void {
+  const scenario = required("SCENARIO");
+  const { status } = runTarget(
+    "run",
+    ["scripts/dev/local-regress.ts", "--scenario", scenario],
+    90,
+  );
+  // 1 은 통과하지 못한 칸이 있다는 뜻이다. 결론은 report 가 낸다
+  if (status !== 0 && status !== 1) stop("회귀 실행기가 돌지 못했다");
+  console.log("시나리오를 돌렸다");
+}
+
+/** 결과 자리의 가장 최근 `result.json` 이다. */
+function readRecord(): unknown {
+  const root = required("FOS_LOCAL_REGRESS_HOME");
+  const latest = existsSync(root)
+    ? readdirSync(root)
+        .map((dir) => join(root, dir, "result.json"))
+        .filter((file) => existsSync(file))
+        .sort()
+        .at(-1)
+    : undefined;
+  return latest ? JSON.parse(readFileSync(latest, "utf-8")) : undefined;
+}
+
+function report(): number {
+  const commit = required("TARGET_SHA");
+  if (!SHA.test(commit)) throw new PublicError("커밋이 틀렸다");
+  const { repeat, questions } = target();
+  const scenario = required("SCENARIO");
+  const stopped = workFile("stopped.txt");
+  const result: PublicResult = existsSync(stopped)
+    ? {
+        outcome: "실패",
+        reason: readFileSync(stopped, "utf-8"),
+        cells: [],
+      }
+    : publicResult(readRecord(), scenario, questions, commit);
+  const text = renderPublic(result, { commit, scenario, repeat });
+  console.log(text);
+  appendFileSync(required("GITHUB_STEP_SUMMARY"), text);
+  if (result.outcome === "멈춤")
+    console.log("::warning::모델 한도에 걸려 끝까지 돌지 못했다");
+  return result.outcome === "실패" ? 1 : 0;
+}
+
+if (import.meta.main) {
+  const steps: Record<string, () => unknown> = {
+    pull,
+    scenario: () => {
+      target();
+      console.log("시나리오를 확인했다");
+    },
+    up,
+    token,
+    run,
+    report,
+  };
+  try {
+    const step = steps[process.argv[2] ?? ""];
+    if (!step)
+      throw new PublicError(
+        "pull, scenario, up, token, run, report 중 하나를 준다",
+      );
+    const code = await step();
+    process.exit(typeof code === "number" ? code : 0);
+  } catch (error) {
+    // 정해진 글이 아니면 내용이 섞였을 수 있어 종류만 알린다
+    console.error(
+      error instanceof PublicError
+        ? error.message
+        : "예상하지 못한 오류로 멈췄다",
+    );
+    process.exit(2);
+  }
+}
