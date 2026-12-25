@@ -329,6 +329,30 @@ test(
           ["button", "확인", undefined],
         ],
       );
+      // 상한 뒤의 비밀 칸이 목록에 들어와도 값은 주지 않고 사람 몫으로 표시한다
+      const secretFields = `<input type=password aria-label="결제 비밀번호" value="probe-pay-pin"><input aria-label="카드 번호" value="4111-1111-1111-1111"><input readonly aria-label="비밀번호" value="730194">`;
+      await page.setContent(
+        `<main>${many}</main>${popup.replace("<button>확인", `${secretFields}<button>확인`)}`,
+      );
+      const guarded = await read();
+      assert.doesNotMatch(
+        JSON.stringify(guarded),
+        /probe-pay-pin|4111-1111|730194/,
+      );
+      for (const label of ["결제 비밀번호", "카드 번호", "비밀번호"]) {
+        const row = guarded.elements.find(
+          (each: { label: string }) => each.label === label,
+        );
+        assert.equal(row.value_withheld, true, label);
+        assert.equal(row.shown_code, undefined, label);
+      }
+      assert.equal(
+        guarded.elements.find(
+          (each: { label: string }) => each.label === "결제 비밀번호",
+        ).human_only,
+        true,
+      );
+
       await page.setContent(`<main>${many}<section>${code}</section></main>`);
       assert.deepEqual(
         (await read()).elements.flatMap(
