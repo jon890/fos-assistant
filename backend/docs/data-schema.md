@@ -334,7 +334,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `browser_agent_off_at` 은 사용자가 비서의 브라우저 사용을 끈 시각이다. 비어 있으면 켜져 있다. 브라우저를 지워도 남고 전용 갱신으로만 바뀐다.
 
-실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주의 provider 선언 id 다. 이 칸만 비면 공용 범주를 고른 것이고, 두 칸이 모두 비면 고른 적이 없어 그룹 기본 범주와 칸을 따른다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
+실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주의 provider 선언 id 다. 이 칸만 비면 공용 범주를 고른 것이고, 두 칸이 모두 비면 고른 적이 없어(모두 빈 공용 범주를 골라도 칸 이름을 남긴다) 그룹 기본 범주와 칸을 따른다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
 
 #### 저장 감사 시각
 
