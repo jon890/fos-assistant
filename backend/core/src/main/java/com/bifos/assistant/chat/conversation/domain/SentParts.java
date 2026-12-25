@@ -106,6 +106,12 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     }
 
 
+    /** 모든 글이 카드 단추가 만든 이어 가기 글인가. 사용자가 쓴 글이 하나라도 함께 있으면 아니다. */
+    boolean cardOnly() {
+        return parts.stream().allMatch(part -> Boolean.TRUE.equals(part.card()));
+    }
+
+
     /** 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다. */
     public static SentParts of(TextSource source, String content, Instant sentAt) {
         return source == TextSource.PERSON ? null

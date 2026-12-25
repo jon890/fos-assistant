@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -189,6 +190,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     ConnectorActionRepository actions;
+
+    @Autowired
+    PaymentFlowCodec paymentCodec;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -888,6 +892,36 @@ class McpBrowserTabToolsTest {
         assertThat(takenCards()).isEmpty();
         assertThat(service.acts).as("서버가 다시 누르지 않는다").hasSize(1);
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
+    }
+
+
+    @Test
+    @DisplayName("결제로 넘기는 조작 도중 가져가면 결제 카드를 만들지 않고, 돌려준 뒤 다시 부르면 주문 요약이 그 카드에 남는다")
+    void paymentHandoffKeepsOrderAfterGiveBack() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"input","label":"수량","input_type":"text","effect":"blocked"},
+            {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
+        readBeforeAction();
+        service.acting = act -> {
+            CompletableFuture.runAsync(() -> {
+                handovers.takeOver(dad.id(), null);
+                handovers.giveBack(dad.id(), null);
+            }).orTimeout(10, TimeUnit.SECONDS).join();
+            return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN));
+        };
+        ObjectNode arguments = act("e1", "type", "1").put("handoff_required", true).put("handoff_reason", "payment");
+        ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
+        arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000);
+
+        assertThat(text(call("browser_page_act", arguments))).contains("given_back", "browser_page_read").doesNotContain("handed_off");
+        assertThat(actions.findAll()).as("멈춘 조작은 결제 카드를 만들지 않는다").isEmpty();
+
+        service.acting = FakeBrowserScreens::allDone;
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(paymentCodec.open(actions.findById(card.paymentRootId()).orElseThrow()).orElseThrow().productName()).hasValue("컵");
     }
 
 

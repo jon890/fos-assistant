@@ -46,6 +46,9 @@ import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -160,6 +163,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final Clock clock;
     private final TurnCancellation turns;
     private final AgentExecutionRepository executions;
+    private final ChatMessageRepository messages;
     private final ExecutionEventRepository events;
     private final DeployIntake intake;
     private final PaymentFollowUps followUps;
@@ -299,9 +303,26 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (Objects.equals(first.originExecutionId(), origin.id())) {
             return true;
         }
-        Long questionId = origin.questionMessageId();
+        Long questionId = purchaseQuestion(origin);
         return questionId != null && first.originExecutionId() != null && executions.findById(first.originExecutionId())
-            .map(source -> Objects.equals(source.questionMessageId(), questionId)).orElse(false);
+            .map(source -> Objects.equals(purchaseQuestion(source), questionId)).orElse(false);
+    }
+
+
+    /**
+     * 그 실행이 하던 일을 부탁한 질문이다. 돌려주기나 「다 했어요」 가 넣은 카드 글로 이어 간 실행은 그 글이 아니라 앞서 부탁한 질문을 쓴다. 카드 뒤에 사람이 글을 보냈으면
+     * 이어 가지 않으므로 카드 글 바로 앞의 질문이 그 부탁이다.
+     */
+    private Long purchaseQuestion(AgentExecution run) {
+        if (run.questionMessageId() == null) {
+            return null;
+        }
+        ChatMessage question = messages.findById(run.questionMessageId()).orElse(null);
+        while (question != null && question.cardContinuation()) {
+            question = messages.findFirstByConversationIdAndIdLessThanAndRoleInAndSteerStateIsNullOrderByIdDesc(
+                question.conversationId(), question.id(), List.of(MessageRole.USER)).orElse(null);
+        }
+        return question == null ? run.questionMessageId() : question.id();
     }
 
 

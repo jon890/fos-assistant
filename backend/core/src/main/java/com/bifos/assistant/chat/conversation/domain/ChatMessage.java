@@ -177,6 +177,12 @@ public class ChatMessage {
     }
 
 
+    /** 카드 단추가 만든 이어 가기 글만 있는 메시지인가. 새 부탁이 아니라 앞 질문의 일을 잇는다. */
+    public boolean cardContinuation() {
+        return sentParts != null && sentParts.cardOnly();
+    }
+
+
     public void attachOpener(MessageContentOpener opener) {
         this.opener = opener;
     }
