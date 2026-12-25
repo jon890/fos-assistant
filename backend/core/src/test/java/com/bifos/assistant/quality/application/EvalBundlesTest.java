@@ -239,7 +239,9 @@ class EvalBundlesTest {
     @Test
     @DisplayName("질문에 답한 일의 결과에 묻지 않아도 되는 것을 묻는 선택 카드가 붙으면 미달이다")
     void answeredWorkResultHasNoChoiceCard() {
-        EvalExpect expect = expectOf(load("classpath:quality/bundles/").find("delegated-ask").orElseThrow(), "chat-answer-resumes-work");
+        EvalQuestion question = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions().stream()
+            .filter(item -> item.id().equals("chat-answer-resumes-work")).findFirst().orElseThrow();
+        EvalExpect expect = EvalBundles.fill(question, Map.of("otherAgentName", "평가 위임 대상")).orElseThrow().expect();
         String result = "실내 후보는 네 곳이고 살구나무한정식을 권합니다. 인원은 4명으로 정했습니다.";
         List<ToolObservation> tools = List.of(FakeConversation.ok("ask_user"), FakeConversation.ok("agent_ask_answer"));
 
