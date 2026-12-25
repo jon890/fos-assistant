@@ -650,6 +650,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, read));
                 return McpBrowserActPlan.identityRequired();
             }
+            // 앞선 결제가 정리되지 않았으면 구매 단추를 판단하지 않는다. 결제 화면과 제출은 아래에서 같은 기록으로 거절한다
+            if (order == null && !read.paymentScreen() && MoneyPressGate.buys(steps, handoff, money)) {
+                var unsettled = purchase.unsettled(caller, screen);
+                if (unsettled.isPresent()) {
+                    return actPlan.purchaseResult(requests, caller, tabId, unsettled.get());
+                }
+            }
             var checked = moneyGate.check(new MoneyPressAsk(caller, screen, readAt, MoneyPressGate.pressed(steps, handoff), order != null, money),
                 unread -> readPage(caller, sites.get(), null, unread, false, null, delegated, null));
             if (checked.refusal() != null) {
@@ -696,7 +703,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && paymentHandoff, sheet), actLog, view,
+            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
@@ -951,6 +958,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
+            var before = actPlan.paymentTabBefore(caller, tabs);
             var page = tabs.open(caller.browserKey(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
             if (page.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
@@ -958,6 +966,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
+            actPlan.paymentTabOpened(caller, before.orElse(null), url.strip(), opened.get());
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);

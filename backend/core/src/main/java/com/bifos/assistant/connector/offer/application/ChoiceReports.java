@@ -35,7 +35,7 @@ final class ChoiceReports {
 
 
     static List<Candidate> candidates(JsonNode source) {
-        fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons");
+        fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons", "differentOrder");
         return rows(source, "candidates", CANDIDATES_MAX, ChoiceReports::candidate);
     }
 
@@ -50,6 +50,12 @@ final class ChoiceReports {
         return new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url", LastChoice.LINK_RANGE),
             givenLink(candidate, "imageUrl"), givenLink(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
             given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants);
+    }
+
+
+    /** 사용자가 닫은 결제와 다른 주문이라고 비서가 밝혔는가. */
+    static boolean differentOrder(JsonNode source) {
+        return source.hasNonNull("differentOrder") && flag(source, "differentOrder");
     }
 
 

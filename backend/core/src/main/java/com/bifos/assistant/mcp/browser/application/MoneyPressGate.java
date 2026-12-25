@@ -67,6 +67,12 @@ public class MoneyPressGate {
     }
 
 
+    /** 비서가 구매를 시작하거나 돈을 낸다고 적은 단추를 실제로 누르려 하는가. */
+    public static boolean buys(List<PageStep> steps, boolean handoff, MoneyPress money) {
+        return money != null && !pressed(steps, handoff).isEmpty() && (money.purchaseButton() || money.kind() == Kind.PAYMENT);
+    }
+
+
     /**
      * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 승인한 구매를 이어 가는 호출은 결과가 없어도 받는다.
      *
