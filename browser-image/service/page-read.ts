@@ -1961,7 +1961,8 @@ const readPage = (
       const el = nodes[index];
       const same = JSON.stringify([row.kind, row.label, aroundText(el)]);
       const last = before?.get(el);
-      if (command?.acting && last?.same === same) row.was = last.ref;
+      if (command?.acting && last?.same === same && last.ref !== row.ref)
+        row.was = last.ref;
       globalThis.fosSeen.set(el, { ref: row.ref, same });
     });
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
