@@ -51,7 +51,9 @@ import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.port.LoginValueRules;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginJudgment.ValueSaving;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -1035,6 +1037,60 @@ class LoginValueSavingTest {
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(done.valueSaving()).isEqualTo(financial
             ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    @DisplayName("카드 제출로 만든 기록과 다시 로그인에서 이어받은 기록 모두, 글 없이 돌아온 값은 원격 화면의 입력 없이 끝나면 저장하고 입력이 있었으면 저장하지 않는다")
+    void cardRecordsKnowScreenInput(boolean adopted, boolean typed) {
+        UUID key = UUID.randomUUID();
+        if (adopted) {
+            logins.adopt(key, BROWSER, new Relogin(ReloginOutcome.FAILED, null, false, SITE, LoginStep.CREDENTIALS, LoginForm.Progress.FRESH, tab));
+        }
+        LoginForm.Progress sent = new LoginForm.Progress(HOST, Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+        Judged same = new Judged(LoginStep.CREDENTIALS, form(), sent, true);
+        when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(same);
+        when(driver.judge(eq(BROWSER), eq(tab), any())).thenReturn(same);
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"value_saving\": \"allowed\"}");
+
+        logins.submit(BROWSER, key, STUCK, values(), ORIGIN);
+        LoginEntry entry = logins.entry(BROWSER, key).orElseThrow();
+        entry.judgeOrigin = ORIGIN;
+        logins.followTab(entry, BROWSER);
+        assertThat(entry.awaitsAnswer()).as("글 없이 돌아와 결과를 모른다").isTrue();
+        screenInput = typed ? Optional.of(NOW.plusSeconds(5)) : Optional.empty();
+        logins.finish(entry);
+
+        verify(saved, times(typed ? 0 : 1)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭에서 본 끝도 저장 상태를 정하는 동안 잠금 없이 읽은 카드는 끝났다고 하지 않고, 정한 뒤에 끝났다고 한다")
+    void stuckTabEndIsShownOnlyWithSaving() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = logins.lockedLoginEntry(BROWSER, key);
+        entry.lock.unlock();
+        entry.approvalSeen = true;
+        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "로그인", 1, List.of(), List.of(), List.of());
+        entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\": false, \"done\": true}", digest).orElseThrow(), digest, NOW);
+        entry.saving.never(SITE);
+        List<Boolean> ended = new ArrayList<>();
+        when(saved.target(OWNER, SITE)).thenAnswer(call -> {
+            LoginCardState seen = LoginCards.lastKnown(entry);
+            ended.add(entry.finished || seen != null && seen.step() == LoginStep.DONE);
+            return Optional.empty();
+        });
+
+        LoginCardState done = cards.watched(entry, new LoginCardState(SITE, "예시", LoginStep.HUMAN, List.of(), null, STUCK));
+
+        assertThat(ended).isNotEmpty().containsOnly(false);
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.valueSaving()).isEqualTo(new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false));
     }
 
 
