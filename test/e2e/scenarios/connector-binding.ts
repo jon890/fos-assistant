@@ -34,6 +34,7 @@ import {
   connectionPath,
   DEMO_VALUES,
   probeTool,
+  unbind,
   useConnectorPolicy,
   type AgentConnectionsView,
   type ConnectionView,
@@ -568,7 +569,7 @@ export const connectorBindingScenario: Scenario = {
       const reachedBeforeUnbind = mine().length;
       const requestsAtUnbind = context.hermes.connectorRequests().length;
       expectStatus(
-        await call(context, path, { method: "DELETE", token: owner }),
+        await unbind(context, owner, agent.code, DEMO_CONNECTOR.id),
         204,
         "떼기",
       );

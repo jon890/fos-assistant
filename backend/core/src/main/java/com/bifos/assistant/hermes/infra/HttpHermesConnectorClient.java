@@ -97,7 +97,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         executeFactory.setReadTimeout(EXECUTE_READ_TIMEOUT);
         // 읽기 제한만 다르다. 나머지 구성은 위의 클라이언트와 함께 쓴다.
         this.executeClient = client.mutate().requestFactory(executeFactory).build();
-        this.prepareClient = HttpHermesConnectorGuard.prepareClient(client, properties);
+        this.prepareClient = HttpHermesConnectorGuard.prepareClient(client, properties, HttpHermesConnectorGuard.PREPARE_READ_TIMEOUT);
         this.offerClient = HttpHermesConnectorGuard.offerClient(client, properties);
         this.baseUrl = properties.dashboardBaseUrl().replaceAll("/$", "");
         this.token = properties.dashboardToken();

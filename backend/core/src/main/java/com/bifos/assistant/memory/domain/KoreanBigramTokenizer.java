@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.domain;
 
 import java.text.Normalizer;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -39,10 +40,56 @@ public final class KoreanBigramTokenizer {
     }
 
 
+    /**
+     * 글에서 {@code wanted} 토큰이 나온 횟수와 문서 길이만 센다. 값은 {@link #documentTermCounts} 와 같다. 글 전체의 토큰을 만들지 않아 수천 건을 한 번에
+     * 볼 때 쓴다.
+     */
+    public static TermMatches documentMatches(String text, Set<String> wanted) {
+        Map<Long, String> keys = new HashMap<>();
+        for (String token : wanted) {
+            int first = token.codePointAt(0);
+            int next = Character.charCount(first);
+            keys.put(next == token.length() ? first : key(first, token.codePointAt(next)), token);
+        }
+        Map<String, Integer> frequencies = new HashMap<>();
+        int[] length = {0};
+        eachWord(text, (codePoints, start, end) -> {
+            length[0] += end - start == 1 ? 1 : 2 * (end - start) - 1;
+            for (int i = start; i < end; i++) {
+                count(keys, codePoints[i], frequencies);
+                if (i + 1 < end) {
+                    count(keys, key(codePoints[i], codePoints[i + 1]), frequencies);
+                }
+            }
+        });
+        return new TermMatches(frequencies, length[0]);
+    }
+
+
+    private static void count(Map<Long, String> keys, long key, Map<String, Integer> frequencies) {
+        String token = keys.get(key);
+        if (token != null) {
+            frequencies.merge(token, 1, Integer::sum);
+        }
+    }
+
+
+    private static long key(int first, int second) {
+        return (long)first << 32 | second;
+    }
+
+
     private static Map<String, Integer> counts(String text, boolean withCharacters) {
         Map<String, Integer> counts = new LinkedHashMap<>();
+        eachWord(text, (codePoints, start, end) -> addWord(codePoints, start, end, counts, withCharacters));
+        return counts;
+    }
+
+
+    /** 정규화한 글의 낱말마다 부른다. 빈 낱말은 부르지 않는다. */
+    private static void eachWord(String text, WordVisitor visitor) {
         if (text == null || text.isEmpty()) {
-            return counts;
+            return;
         }
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
         int[] codePoints = normalized.codePoints().toArray();
@@ -51,18 +98,16 @@ public final class KoreanBigramTokenizer {
             if (i < codePoints.length && Character.isLetterOrDigit(codePoints[i])) {
                 continue;
             }
-            addWord(codePoints, start, i, counts, withCharacters);
+            if (i > start) {
+                visitor.visit(codePoints, start, i);
+            }
             start = i + 1;
         }
-        return counts;
     }
 
 
     private static void addWord(int[] codePoints, int start, int end, Map<String, Integer> counts, boolean withCharacters) {
         int length = end - start;
-        if (length <= 0) {
-            return;
-        }
         if (length == 1) {
             counts.merge(new String(codePoints, start, 1), 1, Integer::sum);
             return;
@@ -75,5 +120,20 @@ public final class KoreanBigramTokenizer {
                 counts.merge(new String(codePoints, i, 1), 1, Integer::sum);
             }
         }
+    }
+
+
+    /**
+     * 글 하나에서 센 값이다.
+     *
+     * @param frequencies 찾은 토큰마다 나온 횟수. 없는 토큰은 빠진다
+     * @param length 문서 길이. 글의 모든 토큰 수다
+     */
+    public record TermMatches(Map<String, Integer> frequencies, int length) {
+    }
+
+    @FunctionalInterface
+    private interface WordVisitor {
+        void visit(int[] codePoints, int start, int end);
     }
 }

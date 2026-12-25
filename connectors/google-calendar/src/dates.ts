@@ -32,6 +32,46 @@ export function localTime(time: number) {
   return `${new Date(time + OFFSET_MS).toISOString().slice(0, 19)}${TIME_ZONE_OFFSET}`;
 }
 
+export interface Moment {
+  allDay: boolean;
+  /** 종일이면 `YYYY-MM-DD`, 아니면 서비스 시간대의 시각이다. */
+  value: string;
+}
+
+/** 날짜만 있으면 종일, 시각이 있으면 시간 있는 일정의 값으로 읽는다. 시차를 적지 않은 시각은 서비스 시간대로 본다. */
+export function moment(value: string): Moment | null {
+  if (isDate(value)) return { allDay: true, value };
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d{1,6})?)?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)?$/.exec(
+      value,
+    );
+  if (!match || !isDate(match[1])) return null;
+  const [, date, hour, minute, second = "00", offset = TIME_ZONE_OFFSET] =
+    match;
+  return {
+    allDay: false,
+    value: localTime(
+      Date.parse(`${date}T${hour}:${minute}:${second}${offset}`),
+    ),
+  };
+}
+
+/** 두 값의 간격이다. 종일이면 날 수, 아니면 밀리초다. */
+export function distance(from: Moment, to: Moment) {
+  const time = ({ allDay, value }: Moment) =>
+    Date.parse(allDay ? `${value}T00:00:00Z` : value);
+  return (time(to) - time(from)) / (from.allDay ? DAY_MS : 1);
+}
+
+export function shift(from: Moment, by: number): Moment {
+  return {
+    allDay: from.allDay,
+    value: from.allDay
+      ? addDays(from.value, by)
+      : localTime(Date.parse(from.value) + by),
+  };
+}
+
 /**
  * 마지막 날까지 포함한 날짜 범위를 검사하고, 끝을 포함하지 않는 Google 의 조회 범위로 바꾼다.
  * Google 은 끝 시각이 `timeMin` 과 같은 일정을 뺀다. 첫날 자정에 시작해 자정에 끝나는 0분 일정이 빠지지 않게 1초 앞에서 읽고,

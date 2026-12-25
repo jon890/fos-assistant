@@ -184,6 +184,15 @@ public class ProactiveCheck {
     }
 
 
+    /**
+     * 하루 정리 실행인가. 하루 정리와 그 하위 실행은 바깥 서비스를 읽기만 한다. 플러그인 쓰기, 로그인 부탁, 예약 작업 바꾸기처럼 쓰기로 이어지는 길을 막는 곳이
+     * 모두 이 판정을 쓴다({@code docs/features/proactive/linked-change/design.md} 의 「하루 정리의 플러그인 쓰기」).
+     */
+    public boolean organizesMemory() {
+        return trigger == CheckTrigger.MEMORY_ORGANIZE;
+    }
+
+
     /** 하루 정리 실행의 collection 집합을 적는다. 줄을 저장한 같은 트랜잭션에서 한 번 부르고 그 뒤에는 바꾸지 않는다. */
     public void recordTargetCollections(Collection<String> collections) {
         targetCollections = collections.stream().distinct().sorted().toList();
@@ -195,7 +204,7 @@ public class ProactiveCheck {
      * 하나로 읽는다. 둘 다 비어 있으면 빈 집합이라 그 실행의 기억 쓰기는 모두 거절된다. 하루 정리가 아니면 null 이다.
      */
     public Set<String> organizeCollections() {
-        if (trigger != CheckTrigger.MEMORY_ORGANIZE) {
+        if (!organizesMemory()) {
             return null;
         }
         if (targetCollections != null && !targetCollections.isEmpty()) {
@@ -207,7 +216,7 @@ public class ProactiveCheck {
 
     /** 기본 비서가 받는 영역 전부를 보는 전체 하루 정리 실행인가. 영역 하나만 보는 실행과 배포 전 줄은 아니다. */
     public boolean organizesAllAreas() {
-        return trigger == CheckTrigger.MEMORY_ORGANIZE && targetCollection == null && targetCollections != null;
+        return organizesMemory() && targetCollection == null && targetCollections != null;
     }
 
 

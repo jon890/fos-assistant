@@ -1,5 +1,6 @@
 // 코드 규칙: rule-69. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import { expect, test } from "./fixtures.ts";
+import { messagePages } from "./message-pages.ts";
 import { startNextCondition } from "./next-condition.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
@@ -243,6 +244,59 @@ test("올리는 중 페이지를 떠나려 하면 경고하고 취소하면 사�
   ).toBe(false);
   await upload!.continue();
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+});
+
+test("올리는 중에 답 안의 같은 대화 링크를 누르면 확인 없이 그 메시지로 가고 쓰던 글과 사진을 보존한다", async ({
+  page,
+}) => {
+  // 첫 화면에서 시작한 대화다. 주소만 바뀌어 있어, 링크가 주소를 옮기면 화면이 새로 만들어진다.
+  await page.goto("/");
+  let id = 0;
+  await page.route(messagePages("*"), async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      messages: { id: number; role: string; content: string }[];
+    };
+    const conversationId = new URL(page.url()).pathname.split("/").at(-1);
+    id ||= body.messages.find((message) => message.role === "USER")?.id ?? 0;
+    for (const message of body.messages)
+      if (message.role === "ASSISTANT")
+        message.content = `[그날 대화](/chat/${conversationId}?atMessage=${id})`;
+    return route.fulfill({ response, json: body });
+  });
+  await input(page).fill("첫 질문");
+  await send(page).click();
+  const link = page.getByRole("link", { name: "그날 대화" });
+  await expect(link).toBeVisible();
+  let upload: Route | undefined;
+  await page.route(UPLOAD_ROUTE, (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    upload = route;
+  });
+  await page
+    .getByTestId("attachment-input")
+    .setInputFiles([photo("same-place.png")]);
+  await expect.poll(() => upload !== undefined).toBe(true);
+  await input(page).fill("사진과 함께 보낼 글");
+  await send(page).click();
+  await expect(page.getByTestId("outgoing-uploading")).toHaveCount(1);
+  await input(page).fill("새로 쓰는 글");
+
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await link.click();
+  await expect(page.locator(`[data-message-id="${id}"]`)).toHaveAttribute(
+    "data-highlight",
+    "true",
+  );
+  expect(dialogs).toEqual([]);
+  await expect(input(page)).toHaveValue("새로 쓰는 글");
+  await expect(page.getByTestId("outgoing-uploading")).toHaveCount(1);
+  await upload!.continue();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
 });
 
 test("올리는 중 뒤로 가기를 취소하면 주소와 메시지가 그대로 남는다", async ({
