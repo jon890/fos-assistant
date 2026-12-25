@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   CLOCK_SKEW_MS,
-  ISSUE_BODY_MAX_CHARS,
   LABEL_COLOR,
   LABEL_DESCRIPTION_MAX_CHARS,
   LABEL_NAME_MAX_CHARS,
@@ -13,7 +12,6 @@ import {
 import { GithubError, type GithubErrorCode } from "./errors.ts";
 import type { GithubCall, GithubData } from "./github-client.ts";
 import {
-  codePoints,
   labelsArg,
   link,
   normalizeTitle,
@@ -126,11 +124,12 @@ async function findSameTitle(
 const ISSUE_STATES = new Set(["open", "closed"]);
 const CLOSE_REASONS = new Set(["completed", "not_planned"]);
 
-/** GitHub 은 본문의 줄 끝을 바꾸고 빈 본문을 null 로 줄 수 있다. */
-const sameBody = (actual: string | null | undefined, sent: string) => {
-  const plain = (text: string) => text.replaceAll("\r\n", "\n").trim();
-  return plain(actual ?? "") === plain(sent);
-};
+/** GitHub 은 본문의 줄 끝을 바꿔 저장할 수 있어 줄 끝을 맞춰 견주고 찾는다. */
+const plain = (text: string | null | undefined) =>
+  (text ?? "").replaceAll("\r\n", "\n");
+/** GitHub 은 본문 앞뒤의 공백을 빼고 저장할 수 있다. */
+const sameBody = (actual: string | null | undefined, sent: string) =>
+  plain(actual).trim() === plain(sent).trim();
 
 const issueResult = (issue: GithubData) => ({
   number: issue?.number,
@@ -221,24 +220,25 @@ export function registerWriteTools(register: RegisterTool) {
       repo: z.string().default(""),
       number: z.number().int().default(0),
       title: z.string().optional(),
-      body: z.string().optional(),
+      old_text: z.string().optional(),
+      new_text: z.string().optional(),
+      append_text: z.string().optional(),
       state: z.string().optional(),
       state_reason: z.string().optional(),
     },
-    async ({ repo, number, title, body, state, state_reason }, call) => {
-      const target = repoArg(repo);
-      const issueNumber = numberArg(number);
-      const changes = {
-        ...(title === undefined
-          ? {}
-          : { title: textArg(title, TITLE_MAX_CHARS) }),
-        ...(body === undefined
-          ? {}
-          : { body: textArg(body, WRITE_BODY_MAX_CHARS, false) }),
-        ...(state === undefined ? {} : { state }),
-      };
+    async (args, call) => {
+      const { title, old_text, new_text, append_text, state, state_reason } =
+        args;
+      const target = repoArg(args.repo);
+      const issueNumber = numberArg(args.number);
+      if (title !== undefined) textArg(title, TITLE_MAX_CHARS);
+      if (append_text !== undefined) textArg(append_text, WRITE_BODY_MAX_CHARS);
       if (
-        !Object.keys(changes).length ||
+        [title, old_text, append_text, state].every(
+          (value) => value === undefined,
+        ) ||
+        old_text === "" ||
+        (old_text === undefined) !== (new_text === undefined) ||
         (state !== undefined && !ISSUE_STATES.has(state)) ||
         (state_reason !== undefined &&
           (state !== "closed" || !CLOSE_REASONS.has(state_reason)))
@@ -246,28 +246,59 @@ export function registerWriteTools(register: RegisterTool) {
         throw new GithubError("GITHUB_INVALID_INPUT");
       const before = await readIssue(call, target, issueNumber);
       // GitHub 은 PR 번호도 이 경로로 닫고 고친다. 이 도구는 이슈만 바꾼다.
-      // 읽기 도구가 자르는 긴 본문은 모델이 끝까지 읽지 못했으므로 통째로 바꾸면 뒷부분이 사라진다.
-      if (
-        isPullRequest(before) ||
-        (body !== undefined &&
-          codePoints(before.body ?? "") > ISSUE_BODY_MAX_CHARS)
-      )
-        throw new GithubError("GITHUB_INVALID_INPUT");
+      if (isPullRequest(before)) throw new GithubError("GITHUB_INVALID_INPUT");
+
+      const view = (issue: GithubData) => ({
+        ...issueResult(issue),
+        state: short(issue.state, 20),
+        state_reason: short(issue.state_reason, 40) || null,
+        previous_state: short(before.state, 20),
+      });
+      let body: string | undefined;
+      if (old_text !== undefined || append_text !== undefined) {
+        body = plain(before.body);
+        if (old_text !== undefined) {
+          const old = plain(old_text);
+          const at = body.indexOf(old);
+          // 모델이 읽은 뒤 본문이 바뀌었거나, 잘려서 못 본 뒤쪽에 같은 글이 또 있다. 아무것도 바꾸지 않는다.
+          if (at < 0 || at !== body.lastIndexOf(old))
+            return {
+              ...view(before),
+              updated: false,
+              reason: at < 0 ? "old_text_not_found" : "old_text_repeated",
+            };
+          body =
+            body.slice(0, at) + plain(new_text) + body.slice(at + old.length);
+        }
+        if (append_text !== undefined)
+          body = body.trim()
+            ? `${body.trimEnd()}\n\n${append_text}`
+            : append_text;
+        textArg(body, WRITE_BODY_MAX_CHARS, false);
+      }
       const applied = (issue: GithubData) =>
         (title === undefined || issue.title === title.trim()) &&
         (body === undefined || sameBody(issue.body, body)) &&
-        (state === undefined || issue.state === state);
-      const view = (issue: GithubData, verified: boolean) => ({
-        ...issueResult(issue),
-        state: short(issue.state, 20),
-        verified,
-      });
+        (state === undefined || issue.state === state) &&
+        (state_reason === undefined || issue.state_reason === state_reason);
+      if (applied(before))
+        return {
+          ...view(before),
+          updated: false,
+          reason: "already",
+          verified: true,
+        };
       let posted: GithubData | undefined;
       try {
         posted = (
           await call.api("PATCH", `/repos/${target}/issues/${issueNumber}`, {
             repo: target,
-            body: { ...changes, ...(state_reason ? { state_reason } : {}) },
+            body: {
+              ...(title === undefined ? {} : { title }),
+              ...(body === undefined ? {} : { body }),
+              ...(state === undefined ? {} : { state }),
+              ...(state_reason === undefined ? {} : { state_reason }),
+            },
           })
         ).data;
       } catch (error) {
@@ -282,12 +313,16 @@ export function registerWriteTools(register: RegisterTool) {
             stage: "update",
             ...error.diagnostic,
           });
-        return view(read, true);
+        return { ...view(read), updated: true, verified: true };
       }
       const read = await readIssue(call, target, issueNumber).catch(
         () => undefined,
       );
-      return read ? view(read, applied(read)) : view(posted ?? before, false);
+      return {
+        ...view(read ?? posted ?? before),
+        updated: true,
+        verified: read !== undefined && applied(read),
+      };
     },
   );
 

@@ -64,6 +64,7 @@ export interface GithubData {
   patch?: string;
   commit_id?: string;
   submitted_at?: string;
+  state_reason?: string | null;
   in_reply_to_id?: number;
   path?: string;
   line?: number | null;

@@ -318,6 +318,9 @@ describe("이슈 고치고 닫기", () => {
       expect(body).toMatchObject({
         number: 5,
         state: "closed",
+        state_reason: "completed",
+        previous_state: "open",
+        updated: true,
         verified: true,
       });
       expect(JSON.parse(fake.seen("PATCH", ISSUE)[0]!.body)).toEqual({
@@ -327,24 +330,129 @@ describe("이슈 고치고 닫기", () => {
     });
   });
 
-  test("제목과 본문만 주면 그 칸만 바꾸고 상태는 보내지 않는다", async () => {
-    await run(tokenServer, editable, async (client, fake) => {
-      const { body } = await tool(client, "update_github_issue", {
-        repo: REPO,
-        number: 5,
-        title: "새 제목",
-        body: "새 본문",
-      });
-      expect(body).toMatchObject({
-        title: "새 제목",
-        state: "open",
-        verified: true,
-      });
-      expect(JSON.parse(fake.seen("PATCH", ISSUE)[0]!.body)).toEqual({
-        title: "새 제목",
-        body: "새 본문",
-      });
-    });
+  test.each([
+    [
+      "본문의 한 부분",
+      "앞\r\n할 일 $&\r\n뒤",
+      { old_text: "할 일 $&\n", new_text: "끝낸 일 $1\n" },
+      "앞\n끝낸 일 $1\n뒤",
+    ],
+    [
+      "그사이 다른 곳이 바뀐 본문",
+      "남이 더한 줄\n할 일",
+      { old_text: "할 일", new_text: "끝낸 일" },
+      "남이 더한 줄\n끝낸 일",
+    ],
+    [
+      "뒤가 잘려 읽히는 본문",
+      `할 일\n${"가".repeat(20_001)}`,
+      { old_text: "할 일", new_text: "끝낸 일" },
+      `끝낸 일\n${"가".repeat(20_001)}`,
+    ],
+    ["끝에 덧붙이기", "본문", { append_text: "더한 글" }, "본문\n\n더한 글"],
+    ["빈 본문에 덧붙이기", null, { append_text: "더한 글" }, "더한 글"],
+  ])(
+    "%s 는 그 부분만 바꾸고 나머지를 남긴다",
+    async (_name, before, args, after) => {
+      await run(
+        tokenServer,
+        (fake) => editable(fake, { body: before }),
+        async (client, fake) => {
+          const { body } = await tool(client, "update_github_issue", {
+            repo: REPO,
+            number: 5,
+            title: "새 제목",
+            ...args,
+          });
+          expect(body).toMatchObject({
+            title: "새 제목",
+            state: "open",
+            updated: true,
+            verified: true,
+          });
+          expect(JSON.parse(fake.seen("PATCH", ISSUE)[0]!.body)).toEqual({
+            title: "새 제목",
+            body: after,
+          });
+        },
+      );
+    },
+  );
+
+  test.each([
+    ["읽은 뒤 바뀌어 옛 글이 없는 본문", "남이 고친 글", "old_text_not_found"],
+    [
+      "잘려서 못 본 뒤에 같은 글이 또 있는 본문",
+      `할 일\n${"가".repeat(20_001)}\n할 일`,
+      "old_text_repeated",
+    ],
+  ])(
+    "%s 는 상태와 함께 아무것도 바꾸지 않는다",
+    async (_name, before, reason) => {
+      await run(
+        tokenServer,
+        (fake) => editable(fake, { body: before }),
+        async (client, fake) => {
+          const { body } = await tool(client, "update_github_issue", {
+            repo: REPO,
+            number: 5,
+            state: "closed",
+            old_text: "할 일",
+            new_text: "끝낸 일",
+          });
+          expect(body).toMatchObject({ updated: false, reason, state: "open" });
+          expect(fake.writes()).toHaveLength(0);
+        },
+      );
+    },
+  );
+
+  test("이미 닫힌 이슈는 다시 보내지 않고 already 로 답한다", async () => {
+    await run(
+      tokenServer,
+      (fake) => editable(fake, { state: "closed", state_reason: "completed" }),
+      async (client, fake) => {
+        const { body } = await tool(client, "update_github_issue", {
+          repo: REPO,
+          number: 5,
+          state: "closed",
+        });
+        expect(body).toMatchObject({
+          updated: false,
+          reason: "already",
+          state: "closed",
+          previous_state: "closed",
+        });
+        expect(fake.writes()).toHaveLength(0);
+      },
+    );
+  });
+
+  test("닫는 까닭이 적용되지 않으면 verified 가 거짓이고 실제 까닭을 답한다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        const closed = issue(5, "이슈", {
+          state: "closed",
+          state_reason: "completed",
+        });
+        fake.on("GET", ISSUE, closed);
+        fake.on("PATCH", ISSUE, closed);
+      },
+      async (client) => {
+        const { body } = await tool(client, "update_github_issue", {
+          repo: REPO,
+          number: 5,
+          state: "closed",
+          state_reason: "not_planned",
+        });
+        expect(body).toMatchObject({
+          previous_state: "closed",
+          state_reason: "completed",
+          verified: false,
+        });
+      },
+    );
   });
 
   test("답을 받지 못했어도 다시 읽어 닫혀 있으면 성공이고 다시 보내지 않는다", async () => {
@@ -384,7 +492,13 @@ describe("이슈 고치고 닫기", () => {
 
   test.each([
     ["PR 번호", { pull_request: {} }, { state: "closed" }],
-    ["잘려 읽히는 본문", { body: "가".repeat(20_001) }, { body: "짧은 본문" }],
+    ["새 글이 없는 옛 글", {}, { old_text: "본문" }],
+    ["빈 옛 글", {}, { old_text: "", new_text: "새 글" }],
+    [
+      "상한을 넘게 되는 본문",
+      { body: "가".repeat(65_536) },
+      { append_text: "더" },
+    ],
     ["바꿀 칸이 없는 인자", {}, {}],
     ["모르는 상태", {}, { state: "deleted" }],
     ["열면서 준 닫는 까닭", {}, { state: "open", state_reason: "completed" }],
