@@ -535,6 +535,7 @@ public class LoginCards {
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
         entry.step = LoginStep.DONE;
         entry.finished = true;
+        entry.doneScreen = entry.shown.digest();
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }

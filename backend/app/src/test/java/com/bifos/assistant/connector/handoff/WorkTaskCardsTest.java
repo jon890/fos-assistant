@@ -955,7 +955,7 @@ class WorkTaskCardsTest {
         assertNotReopenable(older);
 
         var confirmed = loginCard(null);
-        loginTurns.confirmed(confirmed, owner.id());
+        loginTurns.confirmedOnSite(loginCards.findByPublicId(confirmed).orElseThrow());
         closeDone(confirmed);
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
     }

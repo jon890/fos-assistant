@@ -5,14 +5,17 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -28,6 +31,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 /** 플러그인이 낸 로그인 카드에 사이트를 적는지 본다(docs/features/browser/login-card-reopen/design.md 의 "카드의 사이트"). */
@@ -36,12 +41,14 @@ class HandoffLoginTurnsSiteTest {
     private static final Long USER = 7L;
     private static final String NAVER_LOGIN = "https://nid.naver.com/nidlogin.login";
 
+    private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
+    private final CardLoginFinish finish = mock(CardLoginFinish.class);
     private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);
     private final BrowserLeftTabs tabs = mock(BrowserLeftTabs.class);
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final HandoffLoginTurns turns = new HandoffLoginTurns(mock(AgentExecutionRepository.class), mock(BrowserTurns.class),
-        mock(ConnectorHandoffRepository.class), mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class),
-        Clock.systemUTC(), mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class), closer, tabs, catalog, cardKeys());
+        handoffs, mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class),
+        Clock.systemUTC(), mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class), closer, tabs, catalog, cardKeys(), finish);
 
 
     private static ConnectorAction card(String connectorId, String tab) {
@@ -87,5 +94,26 @@ class HandoffLoginTurnsSiteTest {
         turns.noteSite(action, "T1");
 
         verify(closer, never()).noteLoginSite(any(), any());
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+        "coupang.com, coupang.com, true",
+        "wanted.jobs, wanted.co.kr, true",
+        "coupang.com, example.org, false",
+        "coupang.com, -, false",
+        "-, coupang.com, false"
+    })
+    @DisplayName("확인한 로그인이 카드의 사이트이거나 그 사이트의 서비스 도메인일 때만 성공을 적고, 다른 사이트이거나 어느 쪽이든 모르면 적지 않는다")
+    void recordsOnlyLoginOfCardSite(String cardSite, String loggedIn, boolean recorded) {
+        ConnectorAction action = card("sample-shopping", "T1");
+        when(action.loginSite()).thenReturn(cardSite);
+        when(finish.doneSite(browser(USER), action.publicId())).thenReturn(Optional.ofNullable(loggedIn));
+
+        assertThat(turns.onCardSite(action)).isEqualTo(recorded);
+        turns.confirmed(action);
+
+        verify(handoffs, times(recorded ? 1 : 0)).confirmLogin(action.publicId(), USER);
     }
 }

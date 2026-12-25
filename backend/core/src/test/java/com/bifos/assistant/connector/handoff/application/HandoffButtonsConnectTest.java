@@ -128,13 +128,13 @@ class HandoffButtonsConnectTest {
         UUID claimed = card(false);
         when(logins.confirmApproval(eq(browser(7L)), eq(confirmed), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(logins.confirmApproval(eq(browser(7L)), eq(claimed), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
-        when(logins.doneOnSite(browser(7L), confirmed, "timetreeapp.com")).thenReturn(true);
+        when(turns.onCardSite(any())).thenReturn(true);
 
         buttons.close(OWNER, 40L, confirmed, HandoffCloseOutcome.DONE);
         buttons.close(OWNER, 40L, claimed, HandoffCloseOutcome.DONE);
 
-        verify(turns).confirmed(confirmed, 7L);
-        verify(turns, never()).confirmed(claimed, 7L);
+        verify(turns).confirmedOnSite(repository.findByPublicId(confirmed).orElseThrow());
+        verify(turns, never()).confirmedOnSite(repository.findByPublicId(claimed).orElseThrow());
     }
 
 
@@ -184,11 +184,11 @@ class HandoffButtonsConnectTest {
         when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
         when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
-        when(logins.doneOnSite(any(), any(), any())).thenReturn(false);
+        when(turns.onCardSite(any())).thenReturn(false);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
 
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmedOnSite(any());
         ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
         verify(continuation).resume(request.capture());
         assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_BLOCKED);
@@ -204,13 +204,13 @@ class HandoffButtonsConnectTest {
         when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
         when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
-        when(logins.confirmBlocked(any(), any(), any(), any(), any())).thenReturn(loggedIn);
-        when(logins.doneOnSite(any(), any(), any())).thenReturn(true);
+        when(logins.confirmBlocked(any(), any(), any(), any())).thenReturn(loggedIn);
+        when(turns.onCardSite(any())).thenReturn(true);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
 
-        verify(logins, times(blocked ? 1 : 0)).confirmBlocked(eq(browser(7L)), eq(id), any(), any(), eq("timetreeapp.com"));
-        verify(turns, times(blocked && loggedIn ? 1 : 0)).confirmed(id, 7L);
+        verify(logins, times(blocked ? 1 : 0)).confirmBlocked(eq(browser(7L)), eq(id), any(), any());
+        verify(turns, times(blocked && loggedIn ? 1 : 0)).confirmedOnSite(any());
     }
 
 
@@ -326,7 +326,7 @@ class HandoffButtonsConnectTest {
         // 연결 화면의 등록과 같이 붙은 곳이 없으면 전문 에이전트를 만들어 붙인다(chat-service-connection 스펙 REQ2)
         order.verify(readyFollowUps).afterReady(OWNER, "gmail");
         // 확인 도구가 로그인을 확인한 것도 확인한 성공이다
-        verify(turns).confirmed(id, 7L);
+        verify(turns).confirmedOnSite(any());
     }
 
 

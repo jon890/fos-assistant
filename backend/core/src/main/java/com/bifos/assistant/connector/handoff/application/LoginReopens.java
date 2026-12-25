@@ -163,6 +163,17 @@ public class LoginReopens implements LoginCardReopenable {
     }
 
 
+    /**
+     * 확인한 로그인이 그 카드의 사이트인가. 카드에 성공을 적는 곳은 모두 이 비교를 거친다. 그 표시가 같은 사이트의 막힘을 풀기 때문이다. 카드의 사이트를 모르면
+     * 거짓이다.
+     *
+     * @param loggedIn 로그인을 확인한 사이트. 모르면 null
+     */
+    public static boolean loggedInTo(ConnectorAction card, String loggedIn) {
+        return siteOf(card).flatMap(site -> LoginSites.serviceSite(site, loggedIn)).isPresent();
+    }
+
+
     /** 그 카드 한 장만 보고 정한 상태다. */
     private LoginReopen own(ConnectorAction card) {
         if (!expired(card) || card.loginDispatch() == null) {

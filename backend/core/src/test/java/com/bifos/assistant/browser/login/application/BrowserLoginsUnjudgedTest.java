@@ -261,33 +261,33 @@ class BrowserLoginsUnjudgedTest {
         assertThat(judge.runs).isEmpty();
 
         stuckTabShows("마이쿠팡 로그아웃", "{\"login\": false, \"done\": true}");
-        assertThat(finish.confirmBlocked(browser(OWNER), loggedIn, STUCK, ORIGIN, "coupang.com")).isTrue();
+        assertThat(finish.confirmBlocked(browser(OWNER), loggedIn, STUCK, ORIGIN)).isTrue();
         assertThat(judge.runs).as("같은 화면을 두 번 묻지 않는다").hasSize(1);
 
         logins.unjudged(blocked, browser(OWNER), "coupang.com");
         stuckTabShows("비정상적인 접근이 감지되었습니다", "{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
-        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN, "coupang.com")).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN)).isFalse();
     }
 
 
     @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
-        "coupang.com, https://my.coupang.com/orders, true",
-        "wanted.jobs, https://www.wanted.co.kr/, true",
-        "coupang.com, https://mail.example.org/, false",
-        "coupang.com, about:blank, false",
-        "-, https://www.coupang.com/, false"
+        "https://my.coupang.com/orders, coupang.com",
+        "https://mail.example.org/, example.org",
+        "about:blank, -"
     })
-    @DisplayName("비서가 보던 탭이 로그인된 화면이어도 카드의 사이트가 아니거나 카드의 사이트를 모르면 막힌 사이트에 로그인했다고 답하지 않는다")
-    void loggedInElsewhereDoesNotConfirm(String site, String url, boolean confirmed) {
-        UUID key = UUID.randomUUID();
-        logins.unjudged(key, browser(OWNER), "coupang.com");
+    @DisplayName("비서가 보던 탭으로 로그인을 확인하면, 카드의 사이트가 아니라 그 화면의 사이트에 로그인한 것으로 답한다")
+    void doneSiteIsTheShownScreen(String url, String site) {
+        UUID blocked = UUID.randomUUID();
+        UUID judged = UUID.randomUUID();
+        logins.unjudged(blocked, browser(OWNER), "coupang.com");
         stuckTabShows(url, "내 정보 로그아웃", "{\"login\": false, \"done\": true}");
 
-        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN, site)).isEqualTo(confirmed);
-        // 새로 판단해 확인한 카드도 같은 화면을 본다
-        assertThat(finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.CONFIRMED);
-        assertThat(finish.doneOnSite(browser(OWNER), key, site)).isEqualTo(confirmed);
+        assertThat(finish.doneSite(browser(OWNER), blocked)).as("진행 기록이 없다").isEmpty();
+        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN)).isTrue();
+        assertThat(finish.doneSite(browser(OWNER), blocked)).isEqualTo(Optional.ofNullable(site));
+        assertThat(finish.confirmApproval(browser(OWNER), judged, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.CONFIRMED);
+        assertThat(finish.doneSite(browser(OWNER), judged)).isEqualTo(Optional.ofNullable(site));
     }
 
 
@@ -298,8 +298,8 @@ class BrowserLoginsUnjudgedTest {
         logins.unjudged(key, browser(OWNER), "coupang.com");
         when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.empty());
 
-        assertThat(finish.confirmBlocked(browser(OWNER), key, null, ORIGIN, "coupang.com")).isFalse();
-        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN, "coupang.com")).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), key, null, ORIGIN)).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN)).isFalse();
     }
 
 

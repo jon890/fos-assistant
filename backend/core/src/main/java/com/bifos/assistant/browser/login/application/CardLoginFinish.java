@@ -91,10 +91,9 @@ public class CardLoginFinish {
      * 사이트가 막은 카드를 사람이 마쳤다고 했고 {@link #confirmApproval} 이 화면을 보지 않고 그 말을 믿었다. 막힘은 서버가 확인한 로그인으로만 풀리므로 지금 화면을 한
      * 번 판단한다. "판단 전" 카드는 진행 기록이 없어 그 표시를 빼고 기록을 만든다. 로그인되지 않았거나 판단하지 못해도 거절하지 않는다.
      *
-     * @param site 카드의 사이트. 모르면 null 이고, 로그인 탭이 없는 카드는 확인하지 못한 것으로 본다
-     * @return 지금 화면이 그 사이트의 로그인된 화면이면 참
+     * @return 지금 화면이 로그인된 화면이면 참. 카드의 사이트인지는 {@link #doneSite} 로 따로 본다
      */
-    public boolean confirmBlocked(BrowserKey browserKey, UUID key, String stuckTab, Long origin, String site) {
+    public boolean confirmBlocked(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
         if (stuckTab == null || origin == null) {
             return false;
         }
@@ -107,7 +106,7 @@ public class CardLoginFinish {
         }
         try {
             if (entry.finished || entry.ended) {
-                return entry.finished && onSite(entry, site);
+                return entry.finished;
             }
             if (entry.tab != null) {
                 return logins.confirmApproval(entry).filter(JudgeStatus.DONE::equals).isPresent();
@@ -115,26 +114,20 @@ public class CardLoginFinish {
             if (!judgedNow) {
                 judging.forgetUnfinished(entry, stuckTab);
             }
-            return judging.statusOn(entry, stuckTab).filter(JudgeStatus.DONE::equals).isPresent() && onSite(entry, site);
+            return judging.statusOn(entry, stuckTab).filter(JudgeStatus.DONE::equals).isPresent();
         } finally {
             entry.lock.unlock();
         }
     }
 
 
-    /** 끝을 본 화면이 그 사이트의 것인가. 확인한 로그인으로 그 사이트의 막힘을 풀어도 되는지 정한다. 진행 기록이 없거나 사이트를 모르면 거짓이다. */
-    public boolean doneOnSite(BrowserKey browserKey, UUID key, String site) {
-        return logins.entry(browserKey, key).filter(entry -> onSite(entry, site)).isPresent();
-    }
-
-
     /**
-     * 로그인 탭은 그 카드의 로그인을 하려고 연 탭이라 간편 로그인 뒤 도메인이 달라도 묻지 않는다. 비서가 보던 탭에는 로그인된 다른 사이트가 떠 있을 수 있어 화면의
-     * 등록 도메인이 그 사이트의 서비스 도메인인지 본다.
+     * 그 카드가 확인한 로그인의 사이트다. 로그인 탭이 있으면 탭을 열 때의 사이트다. 간편 로그인으로 화면의 도메인이 바뀌어도 그대로다. 로그인 탭이 없으면 비서가
+     * 보던 탭에서 끝을 본 화면의 등록 도메인이다. 진행 기록이나 끝을 본 화면이 없으면 비어 있다.
      */
-    private static boolean onSite(LoginEntry entry, String site) {
-        return entry.tab != null || entry.doneScreen != null
-            && LoginSites.urlSite(entry.doneScreen.url()).flatMap(shown -> LoginSites.serviceSite(site, shown)).isPresent();
+    public Optional<String> doneSite(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).flatMap(entry -> entry.tab != null ? Optional.of(entry.site).filter(site -> !site.isBlank())
+            : Optional.ofNullable(entry.doneScreen).flatMap(screen -> LoginSites.urlSite(screen.url())));
     }
 
 

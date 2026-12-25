@@ -194,7 +194,7 @@ public class HandoffLogins implements LoginCardSignals {
     private LoginCardState followed(ConnectorAction action, LoginCardState state) {
         if (state.step() == LoginStep.DONE && !state.asksAgain()) {
             // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
-            turns.confirmed(action.publicId(), action.userId());
+            turns.confirmed(action);
         }
         if (state.step() == LoginStep.WORKING) {
             follow.start(keys.of(action), action.publicId(), this);
@@ -226,7 +226,7 @@ public class HandoffLogins implements LoginCardSignals {
      */
     @Override
     public void finished(UUID handoffId, BrowserKey browserKey) {
-        turns.confirmed(handoffId, browserKey.userId());
+        actions.findByPublicId(handoffId).filter(found -> Objects.equals(found.userId(), browserKey.userId())).ifPresent(turns::confirmed);
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
