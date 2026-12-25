@@ -134,6 +134,32 @@ function headerPath(line: string): string {
   return rest.slice((rest.length + 1) / 2 + 2);
 }
 
+// 한 번에 읽힐 diff 의 크기. 한글은 글자마다 3바이트라 바이트가 토큰 수에 더 가깝다.
+// 896KB 까지는 잰 리뷰가 모두 끝까지 읽었고, 1.2MB 에서 처음 실패가 나왔고, 2.3MB 는 읽지 못했다(2026-12-26 실측).
+export const PART_BYTES = 300_000;
+
+/**
+ * 리뷰할 파일을 크기에 맞춰 나눈다. 순서를 지켜 같은 폴더의 파일을 함께 두고, 파일 하나는 쪼개지 않는다.
+ * 크기를 넘는 파일은 혼자 한 부분이 된다. 볼 파일이 없어도 앞 지적을 확인하도록 빈 부분 하나를 낸다.
+ */
+export function splitFiles(
+  files: DiffFile[],
+  limit = PART_BYTES,
+): DiffFile[][] {
+  const parts: DiffFile[][] = [[]];
+  let size = 0;
+  for (const file of files.filter(({ path }) => !generated(path))) {
+    const bytes = Buffer.byteLength(renderDiff([file]).diff);
+    if (size > 0 && size + bytes > limit) {
+      parts.push([]);
+      size = 0;
+    }
+    parts.at(-1)!.push(file);
+    size += bytes;
+  }
+  return parts;
+}
+
 /** 모델이 읽을 diff 와 파일 목록. 줄 앞에 새 파일의 줄 번호를 붙여 모델이 번호를 셈하지 않게 한다. */
 export function renderDiff(files: DiffFile[]): {
   diff: string;
