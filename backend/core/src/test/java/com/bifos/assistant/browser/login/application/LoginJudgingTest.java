@@ -530,7 +530,7 @@ class LoginJudgingTest {
             LoginEntry entry = providerEntry();
             entry.site = "example.com";
             entry.provider.returned = entry.tab;
-            entry.valuesSite = submitted;
+            entry.credentialsSite = submitted;
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());

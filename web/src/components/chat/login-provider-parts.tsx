@@ -16,15 +16,42 @@ import { ServiceIcon } from "./service-icon";
 /** 고른 간편 로그인의 계정 로그인 칸 위 줄이다. 제공자 아이콘과 「<제공자> 계정으로 로그인」 을 보인다. */
 export function ProviderHead({ provider }: { provider: LoginProvider }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <ServiceIcon
-        mark={serviceMark(provider.site, provider.name)}
-        className="size-7"
-      />
-      <p data-testid="login-card-provider" className="text-base font-semibold">
-        {provider.name} 계정으로 로그인
-      </p>
+    <div className="space-y-2">
+      <div className="flex items-center gap-2.5">
+        <ServiceIcon
+          mark={serviceMark(provider.site, provider.name)}
+          className="size-7"
+        />
+        <p
+          data-testid="login-card-provider"
+          className="text-base font-semibold"
+        >
+          {provider.name} 계정으로 로그인
+        </p>
+      </div>
+      <ProviderAddress provider={provider} />
     </div>
+  );
+}
+
+/** 열린 화면이 고른 서비스의 것인지 확인하지 못했을 때 실제 도메인을 보이는 줄이다. 값을 넣는 자리마다 함께 둔다. */
+export function ProviderAddress({
+  provider,
+}: {
+  provider: LoginProvider | null;
+}) {
+  if (!provider?.confirmSite) return null;
+  return (
+    <p
+      data-testid="login-card-provider-address"
+      className="text-sm text-foreground-soft"
+    >
+      실제 주소:{" "}
+      <strong className="font-semibold break-all text-foreground">
+        {provider.site}
+      </strong>
+      . 고른 서비스의 주소가 맞는지 확인한 뒤 계속해 주세요.
+    </p>
   );
 }
 

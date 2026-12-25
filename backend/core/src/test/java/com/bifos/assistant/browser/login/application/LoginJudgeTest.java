@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -99,7 +100,7 @@ class LoginJudgeTest {
         judge(null).judgeScreen(first(null), SCREEN);
 
         assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
-            "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "{{")
+            "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "`pressedProvider`", "{{")
             .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
     }
 
@@ -111,6 +112,7 @@ class LoginJudgeTest {
             first(null).withLoginRequested(), "로그인 진입 단추를 열어 달라고",
             first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
             first("간편 로그인"), "`rememberedProvider` 가 있으면",
+            first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")), "`pressedProvider` 는 방금",
             first(null).withRememberedAccount(2), "`rememberedAccount` 가 있으면",
             first(null).withProviderReturned(true), "`providerReturned` 가 true",
             first(null).withBlocked(Map.of("reason", "element_missing")), "`blockedBefore` 가 있으면");
@@ -144,6 +146,17 @@ class LoginJudgeTest {
     @DisplayName("인증 방법을 고르거나 휴대폰 승인을 기다리는 화면은 넣을 칸이 없어도 로그인 화면이라고 알린다")
     void methodChoiceAndApprovalAreLoginScreens() {
         assertThat(LoginJudge.instructions(first(null))).contains("본인 인증의 방법을 고르게 하는 화면", "승인을 기다리는 화면도 넣을 칸이 없어도");
+    }
+
+
+    @Test
+    @DisplayName("방금 누른 간편 로그인 단추가 있으면 단추 글과 그 서비스의 도메인을 판단 맥락에 넣고, 도메인을 모르면 null 로 알린다")
+    void pressedProviderInContext() {
+        judge(null).judge(first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net")), SCREEN);
+        judge(null).judge(first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")), SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"pressedProvider\":{\"label\":\"모모로 계속\",\"site\":\"momo-id.net\"}");
+        assertThat(runs.getLast().input()).contains("\"pressedProvider\":{\"label\":\"모모로 계속\",\"site\":null}");
     }
 
 

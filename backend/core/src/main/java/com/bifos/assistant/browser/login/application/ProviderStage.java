@@ -1,10 +1,15 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.Optional;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -31,11 +36,14 @@ final class ProviderStage {
     volatile LoginTab account;
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
-    /** 계정 단계에서 원래 사이트로 돌아왔을 때 저장할 값이다. */
-    LoginCredentials accountValues;
-    boolean accountTyped;
-    boolean accountSaveable;
-    boolean savedAccountValues;
+    /**
+     * 계정 사이트마다 받은 값과 그 표시다. 열쇠가 저장할 줄이라, 계정 로그인 탭이 다른 등록 도메인으로 바뀌어도 앞에서 받은 값이 새 도메인의 줄로 가지 않는다.
+     */
+    private final Map<String, AccountRow> accounts = new LinkedHashMap<>();
+    /** 지금 계정 로그인 탭의 화면을 캐시와 서비스 워커 없이 새로 열었는가. 값 칸은 새로 연 화면에만 보인다. */
+    boolean fresh;
+    /** {@link #found} 의 화면이 값 칸을 보이는가. 그러면 계정 로그인 탭으로 둘 때 새로 연다. */
+    boolean foundFields;
     /** 원래 사이트로 돌아오며 제공자 값을 한 번 분리했는가. 두 번째 복귀는 앞 표시를 덮지 않는다. */
     boolean separated;
     /** 제공자 계정에서 마지막으로 제출한 진행 횟수다. 이후 원래 사이트에서 새 입력을 받았는지 구분한다. */
@@ -56,6 +64,11 @@ final class ProviderStage {
     String returnedSite;
     /** 카드 읽기와 고리가 마지막으로 고른 판단할 탭이다(로그인 탭이 연 살아 있는 가장 새 탭, 없으면 로그인 탭). 고르기 전에는 null 이다. */
     LoginTab current;
+    /**
+     * 카드 읽기의 판단이 제공자 화면이라고 답했지만 아직 계정 로그인 탭으로 두지 못한 탭과 그 화면의 호스트다. 단추를 누른 직후의 판단이 실패하면 생긴다. 다음
+     * 카드 읽기가 계정 로그인 탭으로 두면({@link ProviderSteps#settle}) null 이 되고, 그전에는 카드가 이 호스트의 사이트만 보이고 값을 받지 않는다.
+     */
+    LoginTab found;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
@@ -65,6 +78,89 @@ final class ProviderStage {
      * 고르기」). 끝까지 가지 못한 고르기는 기억하지 않는다.
      */
     List<String> chosenAccount = List.of();
+
+
+    /** 계정 사이트 하나에서 받은 값이다. 받은 사이트와 호스트를 함께 들고, 같은 사이트의 값끼리만 합친다. */
+    static final class AccountRow {
+        /** 값을 받은 화면의 등록 도메인이고 저장할 줄이다. */
+        final String site;
+        String host;
+        LoginCredentials values;
+        /** 이 계정 사이트에 아이디나 비밀번호를 넣었다. */
+        boolean typed;
+        boolean saveable;
+        /** 이 계정 사이트 줄의 저장값을 넣었다. */
+        boolean savedUsed;
+
+
+        private AccountRow(String site) {
+            this.site = site;
+        }
+
+
+        /**
+         * 이 사이트의 화면에서 받은 값의 사본을 둔다. 받지 않은 칸은 같은 사이트에서 앞서 받은 값을 쓴다. 다른 아이디만 받았으면 앞 비밀번호는 그 아이디의 것이
+         * 아니므로 지운다. 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다.
+         */
+        void receive(String receivedHost, byte[] username, byte[] password, boolean newPassword) {
+            LoginCredentials previous = values;
+            byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
+            boolean otherName = previous == null || !Arrays.equals(previous.username(), name);
+            byte[] secret = password != null ? password.clone() : otherName ? new byte[0] : previous.password().clone();
+            wipe();
+            savedUsed = false;
+            host = receivedHost;
+            values = new LoginCredentials(name, secret);
+            saveable = !newPassword && name.length > 0 && secret.length > 0;
+        }
+
+
+        /** 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
+        boolean storable() {
+            return values != null && saveable && LoginSites.belongs(host, site);
+        }
+
+
+        void wipe() {
+            Optional.ofNullable(values).ifPresent(LoginCredentials::wipe);
+            values = null;
+        }
+    }
+
+
+    /** 그 계정 사이트에서 받은 값을 두는 자리다. 없으면 만든다. */
+    AccountRow row(String accountRowSite) {
+        return accounts.computeIfAbsent(accountRowSite, AccountRow::new);
+    }
+
+
+    /** 이 흐름에서 계정 로그인 탭이 거친 계정 사이트들의 자리다. */
+    Collection<AccountRow> rows() {
+        return List.copyOf(accounts.values());
+    }
+
+
+    /** 이 흐름에서 계정 로그인 탭이 거친 계정 사이트인가. 지금 계정 사이트를 포함한다. */
+    boolean isAccount(String candidate) {
+        return candidate != null && (candidate.equals(accountSite) || accounts.containsKey(candidate));
+    }
+
+
+    /** 계정 사이트에서 받아 둔 값이 있는가. */
+    boolean holdsValues() {
+        return accounts.values().stream().anyMatch(row -> row.values != null);
+    }
+
+
+    /** 이 흐름에서 계정 사이트에 아이디나 비밀번호를 넣었는가. */
+    boolean typed() {
+        return accounts.values().stream().anyMatch(row -> row.typed);
+    }
+
+
+    void wipeValues() {
+        accounts.values().forEach(AccountRow::wipe);
+    }
 
 
     ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin, boolean userSelected) {
@@ -89,6 +185,48 @@ final class ProviderStage {
             method = method.confirmedByUser();
         }
         return typed && chosenAccount.isEmpty() ? method.replacingAccount() : method;
+    }
+
+
+    /**
+     * 판단에 알릴 누른 단추다. 알려 주지 않으면 판단은 다른 서비스로 로그인하는 중인지 몰라 그 서비스의 로그인 화면을 원래 사이트의 화면으로 본다. 계정 사이트가
+     * 누른 서비스의 것으로 확인됐거나 원래 사이트로 돌아왔으면 null 이다. 확인되지 않은 동안은 다시 판단할 때도 같은 근거로 주소를 보게 계속 알린다.
+     */
+    LoginMethod.Option pressed() {
+        return !sameSite && returned == null && (accountSite == null || siteUnconfirmed()) ? new LoginMethod.Option(name, label, pressedSite()) : null;
+    }
+
+
+    /**
+     * 열린 계정 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 단추의 도메인을 모르거나, 계정 사이트가 그 서비스가 함께 쓰는 도메인
+     * ({@link LoginSites#serviceDomains})이 아니면 참이다. 카드가 실제 도메인을 보이는 데만 쓰고 판단의 답은 바꾸지 않는다.
+     */
+    boolean siteUnconfirmed() {
+        return siteUnconfirmed(accountSite);
+    }
+
+
+    /** 그 사이트가 누른 단추의 서비스인지 서버가 확인하지 못했는가. 뜻은 {@link #siteUnconfirmed()} 와 같다. */
+    private boolean siteUnconfirmed(String opened) {
+        String expected = pressedSite();
+        return expected == null || !LoginSites.serviceDomains(LoginSites.key(expected)).contains(LoginSites.key(opened));
+    }
+
+
+    /**
+     * 카드에 보일 계정 사이트다. 아직 계정 로그인 탭으로 두지 못한 제공자 화면이 있으면 그 화면에 실제로 열린 주소의 사이트다. 계정 화면을 찾지 못했거나 원래
+     * 사이트로 돌아왔으면 null 이다.
+     */
+    LoginCardState.Provider shown(String entrySite) {
+        String opened = found != null ? LoginSites.site(found.loginHost()).orElse(found.loginHost()) : account != null ? accountSite : null;
+        return opened == null || opened.isEmpty() || returned != null || opened.equals(entrySite) ? null
+            : new LoginCardState.Provider(opened, LoginSites.name(opened), name).withConfirmSite(siteUnconfirmed(opened));
+    }
+
+
+    /** 고른 단추의 서비스 도메인이다. 도메인 없이 저장된 옛 기록이면 이름표에서 이름으로 찾고, 없으면 null 이다. */
+    private String pressedSite() {
+        return site != null ? site : LoginSites.siteOfName(name).orElse(null);
     }
 
 

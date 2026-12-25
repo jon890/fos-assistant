@@ -239,7 +239,7 @@ public class LoginFill {
         request.put("documents", screen.documents());
         request.put("frameId", frameId);
         request.put("mode", "judged");
-        request.put("submitted", entry.progress.submitted().isPresent());
+        request.put("submitted", entry.submittedInFlow());
         request.put("submit", submit(screen, picks, frameId).map(LoginElementPick::request).orElse(null));
         Optional<LoginElementPick> keep = keep(entry, source, screen, frameId);
         keep.ifPresent(pick -> request.put("keep", pick.request()));
@@ -471,9 +471,12 @@ public class LoginFill {
     }
 
 
-    /** 한 번 쓰는 값을 넣을 수 있는 화면인가. 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없다. 아니면 다시 골라도 막힌다. */
+    /**
+     * 한 번 쓰는 값을 넣을 수 있는 화면인가. 이 흐름에서 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없다. 아니면 다시 골라도 막힌다. 계정 로그인 탭이 다른 도메인으로
+     * 옮겨 가면 진행 기록이 새로 잡히므로 지금 화면의 진행이 아니라 흐름 전체의 제출을 본다.
+     */
     private static boolean oneTimeScreen(LoginEntry entry, LoginScreenDigest digest) {
-        return entry.progress.submitted().isPresent() && digest.passwords() == 0;
+        return entry.submittedInFlow() && digest.passwords() == 0;
     }
 
 
@@ -512,7 +515,7 @@ public class LoginFill {
 
     /** 인증번호, 보안 질문의 답, 그림 글자만 넣는 칸의 경계다. 그 흐름에서 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없는 문서의 글자 칸이다. */
     private static boolean oneTime(LoginEntry entry, LoginScreenDigest digest, LoginScreenDigest.Element element) {
-        return element.tag().equals("input") && CODE_TYPES.contains(element.type()) && entry.progress.submitted().isPresent() && digest.passwords() == 0;
+        return element.tag().equals("input") && CODE_TYPES.contains(element.type()) && oneTimeScreen(entry, digest);
     }
 
 

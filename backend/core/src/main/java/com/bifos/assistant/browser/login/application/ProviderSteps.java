@@ -186,6 +186,7 @@ public class ProviderSteps {
             entry.markSubmitted();
         }
         boolean wasBack = entry.provider.returned != null;
+        LoginTab account = entry.provider.account;
         entry.following = given.submitted();
         Judged after;
         try {
@@ -195,7 +196,13 @@ public class ProviderSteps {
         }
         // 이번에 원래 사이트로 돌아왔으면 제공자의 제출 진행을 사이트 화면에 옮기지 않는다
         boolean returnedNow = !wasBack && entry.provider != null && entry.provider.returned != null;
-        return new Judged(after.step(), after.form(), returnedNow ? entry.progress : given.progress(), given.submitted());
+        return new Judged(after.step(), after.form(), returnedNow || moved(entry, account) ? entry.progress : given.progress(), given.submitted());
+    }
+
+
+    /** 값을 낸 뒤 계정 로그인 탭을 다시 두었는가. 그러면 제출 진행도 새로 잡혔으므로 앞 화면의 진행을 옮기지 않는다. */
+    private static boolean moved(LoginEntry entry, LoginTab before) {
+        return before != null && entry.provider != null && entry.provider.account != before;
     }
 
 
@@ -207,10 +214,81 @@ public class ProviderSteps {
         if (entry.provider == null) {
             return given;
         }
-        if (tabs.running(entry.browserKey).isPresent()) {
+        tabs.running(entry.browserKey).ifPresent(running -> {
             entry.provider.current = pick(entry);
-        }
+            place(entry, running.browser().id());
+        });
         return notEnded(given);
+    }
+
+
+    /**
+     * 카드 읽기의 판단이 제공자 화면이라고 답한 탭({@link #found})을 첫 판단과 같은 방법으로 계정 로그인 탭으로 둔다. 사이트는 판단 답이 아니라 지금 열린
+     * 주소로 정한다. 값 칸이면 넣기 전에 캐시와 서비스 워커 없이 새로 열고, 휴대폰 승인이나 인증번호처럼 이미 진행 중인 단계면 끊기지 않게 그대로 둔다. 값 칸을
+     * 사람이 원격 화면으로 쥐고 있으면 입력을 지우지 않게 화면을 돌려줄 때까지 두지 않는다. 그사이 다른 사이트로 옮겨 갔으면 바뀐 화면의 판단을 기다린다.
+     */
+    private void place(LoginEntry entry, Long browserId) {
+        ProviderStage stage = entry.provider;
+        LoginTab seen = stage.found;
+        if (seen == null || (stage.foundFields && entry.screenHeld)) {
+            return;
+        }
+        String url = urlOf(entry, seen);
+        if (!seen.tab().equals(stage.current.tab()) || (!url.isEmpty() && !site(url).equals(site(seen.startUrl())))) {
+            stage.found = null;
+            return;
+        }
+        account(entry, stage.current, browserId, stage.foundFields);
+    }
+
+
+    /**
+     * 카드 읽기의 판단이 아직 계정 로그인 탭으로 두지 않은 탭을 제공자 화면이라고 답했으면 적어 두고 참이다. 단추를 누른 직후의 판단이 실패하면 고리가 그 탭을
+     * 정하지 못한 채 끝나므로, 카드 읽기의 판단({@link LoginJudging})이 부르고 다음 카드 읽기가 {@link #settle} 에서 둔다.
+     */
+    static boolean found(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        ProviderStage stage = entry.provider;
+        if (stage == null || result.judgment() == null) {
+            return false;
+        }
+        boolean fields = asksFields(result);
+        if (!unplaced(stage, tab, result)) {
+            stage.found = null;
+            return false;
+        }
+        stage.foundFields = fields;
+        stage.found = new LoginTab(tab, result.digest().host(), () -> {
+        }, result.digest().url());
+        stage.returned = null;
+        stage.returnedSite = null;
+        entry.refreshWatch.run();
+        return true;
+    }
+
+
+    /** 판단이 제공자 화면이라고 답했는가. */
+    private static boolean provider(JudgeSlot.Result result) {
+        return result.judgment().flow().service() == LoginJudgment.Service.PROVIDER;
+    }
+
+
+    /** 판단이 아이디나 비밀번호 칸이라고 답했는가. */
+    private static boolean asksFields(JudgeSlot.Result result) {
+        JudgeStage stage = result.judgment().stage();
+        return stage == JudgeStage.CREDENTIALS || stage == JudgeStage.WRONG;
+    }
+
+
+    /**
+     * 판단이 제공자 화면이라고 답한 탭을 계정 로그인 탭으로 새로 두어야 하는가. 아직 두지 않은 탭이거나, 둔 탭이 다른 등록 도메인으로 옮겨 갔으면 참이다. 탭
+     * 번호만 보면 카드가 앞 도메인을 실제 주소로 보인다. 새로 열지 않고 둔 탭에 값 칸이 나왔을 때도 참이다. 값은 새로 연 화면에만 넣는다.
+     */
+    private static boolean unplaced(ProviderStage stage, String tab, JudgeSlot.Result result) {
+        if (!provider(result)) {
+            return false;
+        }
+        return stage.account == null || !stage.account.tab().equals(tab) || !site(result.digest().url()).equals(stage.accountSite)
+            || (!stage.sameSite && !stage.fresh && asksFields(result));
     }
 
 
@@ -338,10 +416,12 @@ public class ProviderSteps {
                 continue;
             }
             movingSince = 0;
-            boolean provider = judgment.flow().service() == LoginJudgment.Service.PROVIDER;
-            if (provider && (stage.account == null || !stage.account.tab().equals(tab.tab()))) {
-                // 제공자 화면을 처음 본 탭이다. 계정 로그인 탭으로 두고 캐시 없이 새로 연 화면을 다시 판단한다
-                if (!account(entry, tab, browserId)) {
+            boolean provider = provider(shown.get());
+            if (unplaced(stage, tab.tab(), shown.get())) {
+                // 제공자 화면을 처음 봤거나 다른 등록 도메인으로 옮겨 간 탭이다. 계정 로그인 탭으로 두고 캐시 없이 새로 연 화면을 다시 판단한다
+                // 같은 탭이 옮겨 갔으면 값을 낸 뒤의 승인이나 인증번호 화면일 수 있어, 값 칸일 때만 새로 연다
+                boolean same = stage.account != null && stage.account.tab().equals(tab.tab());
+                if (!account(entry, tab, browserId, !same || asksFields(shown.get()))) {
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
                 }
                 continue;
@@ -492,12 +572,14 @@ public class ProviderSteps {
     }
 
 
-    /** 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고, 쿠키 지킴을 잡은 뒤 캐시와 서비스 워커 없이 새로 연다. 새로 열지 못하면 거짓이다. */
-    private boolean account(LoginEntry entry, LoginTab found, Long browserId) {
+    /**
+     * 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고 쿠키 지킴을 잡는다. {@code reopen} 이면 캐시와 서비스 워커 없이 새로 연다. 새로 열지 못하면 거짓이다. 앞 계정
+     * 사이트에서 받은 값은 그 사이트의 자리에 남고 새 사이트로 옮기지 않는다({@link ProviderStage#row}).
+     */
+    private boolean account(LoginEntry entry, LoginTab found, Long browserId, boolean reopen) {
         ProviderStage stage = entry.provider;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
-        String url = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(found.tab())).map(CdpTarget::url)
-            .findFirst().orElse("");
+        String url = urlOf(entry, found);
         String host = WebHosts.host(url);
         if (host.isEmpty()) {
             return false;
@@ -506,22 +588,46 @@ public class ProviderSteps {
         if (stage.account != null) {
             stage.account.release().close();
         }
-        // 새로 연 계정 창에는 아직 낸 값이 없다
-        entry.following = false;
         stage.account = new LoginTab(found.tab(), host, hold, url);
         stage.accountSite = site(url);
+        stage.row(stage.accountSite);
+        stage.sameSite = false;
         stage.accountStep = true;
         stage.returned = null;
         stage.returnedSite = null;
+        log.info("provider login account tab site={} reopen={}", stage.accountSite, reopen);
+        if (!reopen) {
+            // 앞에서 낸 값의 결과로 이어진 화면일 수 있다. 낸 기록은 두고 호스트만 바꾼다
+            LoginForm.Progress before = entry.progress;
+            entry.progress = driver.progress(entry.browserKey, host, before.submitted(), before.submittedOrigin(), before.filled());
+            stage.fresh = false;
+            stage.found = null;
+            return true;
+        }
+        // 새로 연 계정 창에는 아직 낸 값이 없다. 앞 화면에 냈다는 것은 흐름의 기록으로 남긴다
+        entry.keepSubmitted();
+        entry.following = false;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
-        log.info("provider login account tab site={}", stage.accountSite);
-        return driver.reopen(entry.browserKey, stage.account);
+        stage.fresh = driver.reopen(entry.browserKey, stage.account);
+        if (stage.fresh) {
+            // 새로 열지 못했으면 적어 둔 채로 두어 카드가 값을 받지 않는다
+            stage.found = null;
+        }
+        return stage.fresh;
+    }
+
+
+    /** 그 탭에 지금 열린 주소다. 읽지 못하면 빈 글이다. */
+    private String urlOf(LoginEntry entry, LoginTab tab) {
+        return driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(tab.tab())).map(CdpTarget::url)
+            .findFirst().orElse("");
     }
 
 
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 둔다. 그 팝업의 일반 로그인이고 방식은 기록하지 않는다. */
     private void sameSite(LoginEntry entry, LoginTab popup) {
         ProviderStage stage = entry.provider;
+        entry.keepSubmitted();
         entry.following = false;
         stage.account = popup;
         stage.accountSite = entry.site;
@@ -536,6 +642,7 @@ public class ProviderSteps {
      */
     private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
         LoginTab account = entry.provider.account;
+        String filledSite = entry.workingSite();
         Judged form = driver.judge(entry.browserKey, account, entry.progress);
         if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
             return Optional.empty();
@@ -547,8 +654,12 @@ public class ProviderSteps {
         Judged last = null;
         try {
             Judged after = track(entry, browserId, deadline, count);
-            last = new Judged(after.step(), after.form(), filled.get().judged().progress(), filled.get().judged().submitted());
-            SavedLoginFill.confirmed(entry, fill.result(entry.userId, entry.provider.accountSite, last), last);
+            Judged given = filled.get().judged();
+            last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
+            // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
+            boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
+            Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;
+            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry.userId, filledSite, outcome), outcome);
             return Optional.of(last);
         } finally {
             fill.finishProvider(filled.get(), last);

@@ -630,7 +630,8 @@ public class LoginJudging {
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
-                .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
+                .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
+                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed());
     }
 
 
@@ -640,13 +641,11 @@ public class LoginJudging {
         List<byte[]> values = new ArrayList<>(entry.oneTime);
         values.add(entry.username);
         values.add(entry.password);
-        if (entry.providerValues != null) {
-            values.add(entry.providerValues.values().username());
-            values.add(entry.providerValues.values().password());
-        }
-        if (entry.provider != null && entry.provider.accountValues != null) {
-            values.add(entry.provider.accountValues.username());
-            values.add(entry.provider.accountValues.password());
+        if (entry.provider != null) {
+            entry.provider.rows().stream().filter(row -> row.values != null).forEach(row -> {
+                values.add(row.values.username());
+                values.add(row.values.password());
+            });
         }
         values.add(entry.savedUsername);
         values.addAll(entry.heldToMask());
@@ -692,6 +691,13 @@ public class LoginJudging {
             entry.judges.again(printOf(entry, result.digest()));
             entry.actions.clear();
             return judgingState(formState);
+        }
+        boolean waited = entry.provider != null && entry.provider.found != null;
+        if (status != JudgeStatus.MOVING && ProviderSteps.found(entry, tab, result)) {
+            // 아직 계정 로그인 탭으로 두지 않은 제공자 화면이다. 다음 카드 읽기가 지금 열린 주소로 탭을 정한 뒤 다시 판단한다. 한 번 더 읽어도 정하지 못했으면
+            // 어느 사이트의 값인지 모르므로 값 칸 없이 실제 도메인과 화면 열기만 보인다
+            entry.actions.clear();
+            return (waited ? unknown(entry, formState) : judgingState(formState)).withProvider(entry.provider.shown(entry.site));
         }
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result, driver)) {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
@@ -1133,10 +1139,10 @@ public class LoginJudging {
     }
 
 
-    /** 마지막으로 넣고 제출한 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
+    /** 마지막으로 넣고 제출한 사이트가 그 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
     private static boolean cameBack(LoginEntry entry, List<String> fields) {
         List<String> asked = fields.stream().filter(field -> !"captcha".equals(field)).toList();
-        return entry.progress.submitted().isPresent() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
+        return entry.progress.submitted().isPresent() && entry.submittedHere() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
     }
 
 
@@ -1240,9 +1246,9 @@ public class LoginJudging {
         if (entry.requestedAt == entry.submits) {
             return "already_requested";
         }
-        if (entry.provider != null && entry.provider.backOnSite() && !entry.workingSite().equals(entry.valuesSite)) {
-            // 제공자에서 제출한 기록만으로 돌아온 사이트의 인증번호를 보내지 않는다.
-            return "returned_site";
+        if (entry.provider != null && !entry.submittedHere()) {
+            // 제공자에 값을 낸 뒤 원래 사이트로 돌아왔거나 다른 도메인으로 옮겨 갔다. 지금 사이트에는 낸 값이 없으므로 요청할지 사람이 정한다
+            return "submitted_elsewhere";
         }
         Optional<String> site = LoginSites.site(digest.host());
         if (site.isEmpty() || !site.equals(LoginSites.site(entry.working().loginHost()))) {
