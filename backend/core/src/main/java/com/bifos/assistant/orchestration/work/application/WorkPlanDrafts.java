@@ -51,6 +51,7 @@ import org.springframework.stereotype.Service;
 public class WorkPlanDrafts {
 
     private final WorkDelegations works;
+    private final RedelegationLimit redelegations;
     private final Subtasks store;
     private final SubtaskCreation creation;
     private final DelegatedSubtaskRepository subtasks;
@@ -118,7 +119,7 @@ public class WorkPlanDrafts {
                     Long workId = existing.get().workId();
                     return WorkCreated.saved(workId, idsBySeq(workId));
                 }
-                Optional<WorkCreated> refusal = works.redelegationRefusal(origin)
+                Optional<WorkCreated> refusal = redelegations.refusalOf(origin)
                     .or(() -> originalProblem(user, origin.conversationId(), origin.id(), news, plan));
                 if (refusal.isPresent()) {
                     return refusal.get();
