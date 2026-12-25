@@ -399,6 +399,51 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   });
 });
 
+test("질문과 왜 묻는지에 든 줄바꿈은 답하기 전과 답한 뒤의 카드에서 줄로 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `여러 줄 질문 ${Date.now()}`,
+  );
+  const text =
+    "아래 전문으로 등록할까요?\n\n상태: 지켜보는 중\n다음 확인일: 2027-05-18";
+  const why = "함께 쓰는 사람도 보는 글입니다.\n주문이 아닙니다.";
+  const open = ask(42, {
+    agent: null,
+    questions: [{ ...CARD_QUESTION, text, why }],
+  });
+  let cards = [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(1, "가설 적기", "NEEDS_ACTION", { agent: LEDGER, asks: [open] }),
+    ]),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+
+  // innerText 는 그려진 줄을 준다. 줄바꿈이 빈칸으로 접히면 한 줄로 나온다.
+  const card = page.getByTestId("task-card").getByTestId("delegated-ask");
+  await expect(card.locator("legend")).toContainText("아래 전문으로");
+  const drawn = (found: Locator) =>
+    found.evaluate((node: HTMLElement) => node.innerText);
+  expect(await drawn(card.locator("legend"))).toContain(text);
+  expect(await drawn(card.getByTestId("ask-why"))).toBe(why);
+  await page.screenshot({ path: testInfo.outputPath("ask-lines.png") });
+
+  cards = [
+    workCard(executionId, "RUNNING", [
+      line(1, "가설 적기", "RUNNING", {
+        agent: LEDGER,
+        asks: [{ ...open, state: "ANSWERED", answers: [["국민카드"]] }],
+      }),
+    ]),
+  ];
+  await page.reload();
+  await card.getByTestId("ask-answered").click();
+  expect(await drawn(card)).toContain(text);
+  expect(await drawn(card.getByTestId("ask-why"))).toBe(why);
+});
+
 test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 번만 보내고, 이미 답한 질문이면 알리고 카드를 다시 읽는다", async ({
   page,
 }) => {
@@ -447,6 +492,62 @@ test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 �
   );
   await expect.poll(() => reads.count).toBeGreaterThan(before);
   expect(calls.map((call) => call.body)).toEqual([{ answers: [["국민카드"]] }]);
+});
+
+test("저장 선택지는 저장할 긴 글을 줄바꿈까지 자르지 않고 보인다 @both", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `저장할 글 ${Date.now()}`,
+  );
+  const lines = Array.from({ length: 60 }, (_, at) => `- 찾는 직무 ${at + 1}`);
+  const description = `고르면 기존 기억을 이 내용으로 바꿔요(기본). 「커리어: 역할 선호」\n${lines.join("\n")}`;
+  const cards = [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(5, "공고 추천", "NEEDS_ACTION", {
+        asks: [
+          ask(51, {
+            questions: [
+              {
+                ...CARD_QUESTION,
+                options: [
+                  {
+                    label: "이번만 쓰기",
+                    emoji: null,
+                    description: null,
+                    recommended: true,
+                  },
+                  {
+                    label: "저장하고 추천",
+                    emoji: null,
+                    description,
+                    recommended: false,
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      }),
+    ]),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+
+  const option = page
+    .getByTestId("task-card")
+    .getByTestId("delegated-ask")
+    .getByRole("button", { name: /저장하고 추천/ });
+  await expect(option).toContainText("찾는 직무 60");
+  const shown = await option.evaluate((button: HTMLElement) => ({
+    text: button.innerText,
+    hidden:
+      button.scrollHeight > button.clientHeight + 1 ||
+      button.scrollWidth > button.clientWidth + 1,
+  }));
+  expect(shown.text).toContain(lines.join("\n"));
+  expect(shown.hidden).toBe(false);
 });
 
 test("아침 브리핑이 물은 일은 대화 끝에 질문 카드를 보이고 카드에서 답을 보낸다", async ({

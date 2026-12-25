@@ -22,7 +22,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.chat.conversation.application.dto.SourceReadSummary;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -52,7 +51,7 @@ class SourceReadMessagesTest {
     private final CurrentUser user = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ChatController controller = new ChatController(
-        chat, currentUser, null, access, new ChatEventStreams(Duration.ofSeconds(1)), mock(ModelTierService.class), List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, mock(UserDisplayNameService.class), sourceReads, new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class)));
+        chat, currentUser, null, access, new ChatEventStreams(Duration.ofSeconds(1)), List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, mock(UserDisplayNameService.class), sourceReads, new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class)));
 
 
     @Test
