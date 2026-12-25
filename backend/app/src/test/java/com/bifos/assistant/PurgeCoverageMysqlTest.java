@@ -205,7 +205,8 @@ class PurgeCoverageMysqlTest {
         jdbc.update("UPDATE connector_action SET status = ?, risk = 'FINANCIAL' WHERE id = ?", status.name(), target);
         refreshActionBefore();
         long closed = insertClosedAction(target);
-        chat.delete(currentUser(), target);
+        // 대화를 지우면 승인 대기를 바로 거절한다. 거절하기 전에 정리가 먼저 닿은 순서를 보려고 지운 시각만 적는다
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), target);
 
         assertThat(conversations.purgeDue(NOW)).isEqualTo(1);
         assertThat(value("conversation", "purged_at")).isNotNull();
