@@ -164,6 +164,35 @@ export function fetchBrowserGuide(weeks = 8): Promise<Response> {
   });
 }
 
+/** 서버가 플러그인 도구 호출을 거절한 횟수다. 이유와 도구 모두 많은 것부터 온다. 모든 그룹을 합친 값이고 사용자와 인자는 없다. */
+export type ToolDenialReport = components["schemas"]["ToolDenialReportView"];
+
+type ToolDenialReason = components["schemas"]["ToolDenialReason"];
+
+/** 거절한 이유의 쉬운 말이다. 계약에 이유가 늘면 여기에 글을 더할 때까지 타입 검사가 실패한다. */
+const TOOL_DENIAL_LABELS: Record<ToolDenialReason, string> = {
+  POLICY_UNAVAILABLE: "플러그인의 도구 규칙을 읽지 못했어요",
+  NOT_READY: "플러그인 연결이 준비되지 않았어요",
+  UNDECLARED: "플러그인이 쓴다고 알리지 않은 도구예요",
+  RISK_NOT_OPEN: "돈이 나가는 도구라 비서가 바로 쓸 수 없어요",
+  ATTENDED_ONLY: "사람이 연 대화에서만 쓸 수 있는 도구예요",
+  ARGS_TOO_LARGE: "도구에 넘긴 내용이 너무 길어요",
+  READ_ONLY_RUN: "비서가 스스로 살펴보는 중이라 바꾸는 도구를 막았어요",
+};
+
+/** 이유 하나의 글이다. 화면보다 서버가 먼저 이유를 늘려 모르는 값이 와도 코드를 함께 보인다. */
+export function toolDenialLabel(reason: string): string {
+  return Object.hasOwn(TOOL_DENIAL_LABELS, reason)
+    ? TOOL_DENIAL_LABELS[reason as ToolDenialReason]
+    : `아직 설명이 없는 이유예요 (${reason})`;
+}
+
+export function fetchToolDenials(days = 30): Promise<Response> {
+  return fetch(`/api/admin/quality/tool-denials?days=${days}`, {
+    cache: "no-store",
+  });
+}
+
 /** 평가 묶음 하나다. 「지금 돌리기」 가 고를 목록이다. */
 export type EvalBundle = components["schemas"]["EvalBundleView"];
 
