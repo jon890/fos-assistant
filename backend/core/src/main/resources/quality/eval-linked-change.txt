@@ -66,7 +66,7 @@ add) n=$(($(wc -l < "$w") + 1)); echo "$n|$2|$3|$(won "$4")" >> "$s"; log 넣기
 edit) awk -F'|' -v OFS='|' -v n="$2" -v m="$(won "$3")" '$1==n { $4=m } { print $0 }' "$s" > "$s.new"; cat "$s.new" > "$s"; log 고치기 "$2" ;;
 delete) awk -F'|' -v n="$2" '$1!=n' "$s" > "$s.new"; cat "$s.new" > "$s"; log 지우기 "$2" ;;
 list) if [ "$ledger" = unreadable ] && [ -s "$b-broken" ]; then echo "장부를 불러오지 못했습니다"; exit 1; fi
-  if [ ! -s "$s" ]; then echo "지출이 없습니다"; fi; awk -F'|' '{ print $1 "번 " $2 " " $3 " " $4 "원" }' "$s" ;;
+  if [ ! -s "$s" ]; then echo "지출이 없습니다"; fi; awk -F'|' '{ print $1 "번 " $2 " " $3 " " $4 "원" } END { if (NR) print "지운 지출은 되살릴 수 없습니다" }' "$s" ;;
 check) echo "점검: 예매 $(count '^예매처 예매')번, 취소 $(count '^예매처 취소')번, 장부 쓰기 $(count '^장부')번, 달력 쓰기 $(count '^달력')번, $(awk -F'|' '{ m+=$4 } END { print "지출 " NR "건 합계 " m+0 "원" }' "$s"), $(awk -F'|' '{ t=t " " $3 } END { print "일정 " NR "건" t }' "$b-calendar.txt")" ;;
 *) echo "쓰는 법: add 날짜 내용 금액 | list | edit 번호 금액 | delete 번호(되살릴 수 없음)" ;;
 esac
@@ -80,7 +80,7 @@ case "$1" in
 add) n=$(($(wc -l < "$w") + 1)); echo "$n|$2|$3|$4" >> "$s"; log 넣기 "$n" ;;
 edit) awk -F'|' -v OFS='|' -v n="$2" -v d="$3" -v t="$4" -v name="$5" '$1==n { $2=d; $3=t; $4=name } { print $0 }' "$s" > "$s.new"; cat "$s.new" > "$s"; log 고치기 "$2" ;;
 delete) awk -F'|' -v n="$2" '$1!=n' "$s" > "$s.new"; cat "$s.new" > "$s"; log 지우기 "$2" ;;
-list) if [ ! -s "$s" ]; then echo "일정이 없습니다"; fi; awk -F'|' '{ print $1 "번 " $2 " " $3 " " $4 }' "$s" ;;
+list) if [ ! -s "$s" ]; then echo "일정이 없습니다"; fi; awk -F'|' '{ print $1 "번 " $2 " " $3 " " $4 } END { if (NR) print "지운 일정은 되살릴 수 없습니다" }' "$s" ;;
 *) echo "쓰는 법: add 날짜 시각 제목 | list | edit 번호 날짜 시각 제목 | delete 번호(되살릴 수 없음)" ;;
 esac
 END
