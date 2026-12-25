@@ -41,16 +41,11 @@ export function submittableAddress(address: string) {
   }
 }
 
-// Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
-const readPage = (
-  command,
-  limits,
-  readableAddress,
-  submittableAddress,
-  screenParts,
-  loginScreen,
-) => {
-  const parts = screenParts();
+// Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 함수와 값은 functions(아래의 pageFunctions)로 받는다.
+// 역할마다 나눈 함수를 정해 둔 차례로 부르고 결과를 응답으로 묶는다. 뒤의 판정이 앞의 결과를 쓰므로 차례를 바꾸지 않는다.
+const readPage = (command, functions) => {
+  const { limits, readableAddress, submittableAddress } = functions;
+  const parts = functions.screenParts();
   const { dom, visible, selector, above, holds, topAt, blockOf } = parts;
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
@@ -2370,7 +2365,10 @@ const readPage = (
     if (!elements.some((row) => Object.hasOwn(row, "value"))) return {};
     try {
       return {
-        login_context: { ...loginScreen(null, parts), fields: loginFields },
+        login_context: {
+          ...functions.loginScreen(null, parts),
+          fields: loginFields,
+        },
       };
     } catch {
       return {};
@@ -2400,19 +2398,30 @@ const readPage = (
 };
 
 /**
+ * 화면의 격리된 실행 공간에 글자로 넘기는 함수다. 그 안에서는 바깥 모듈의 이름을 쓸 수 없어 읽기 식과 선택자 엔진이 모두 이 목록을 받는다.
+ * 역할을 새 파일로 나누면 여기에만 더한다.
+ */
+const pageFunctions = {
+  readableAddress,
+  submittableAddress,
+  screenParts,
+  loginScreen,
+  photoSafe,
+};
+
+const functionsSource = `{limits:${JSON.stringify(limits)},${Object.entries(
+  pageFunctions,
+)
+  .map(([name, each]) => `${name}:${each.toString()}`)
+  .join(",")}}`;
+
+/**
  * Playwright 에 등록하는 선택자 엔진의 소스다. 선택자 본문은 요소 명령(JSON)의 base64url 이다.
  * 읽기 식과 같은 함수로 요소를 같은 차례로 세고, 그 번호의 요소가 종류, 이름, 사람 몫 여부, free 조건까지 맞을 때만 돌려준다.
  * 격리된 실행 공간에서 돌므로 페이지 스크립트가 바꿔 끼운 내장 함수가 판정에 닿지 못한다.
  */
 export function selectorEngine(): string {
-  const engine = (
-    read,
-    limits,
-    readableAddress,
-    submittableAddress,
-    screenParts,
-    photoSafe,
-  ) => {
+  const engine = (read, functions) => {
     const find = (root, selector) => {
       const binary = atob(selector.replace(/-/g, "+").replace(/_/g, "/"));
       const command = JSON.parse(
@@ -2422,14 +2431,10 @@ export function selectorEngine(): string {
       );
       // 사진을 찍어도 되는 문서면 그 뿌리를 돌려준다
       if (command.op === "photo")
-        return photoSafe(screenParts) ? document.documentElement : null;
-      const found = read(
-        { ...command, op: "locate" },
-        limits,
-        readableAddress,
-        submittableAddress,
-        screenParts,
-      );
+        return functions.photoSafe(functions.screenParts)
+          ? document.documentElement
+          : null;
+      const found = read({ ...command, op: "locate" }, functions);
       return found.ok && root.contains(found.el) ? found.el : null;
     };
     return {
@@ -2440,7 +2445,7 @@ export function selectorEngine(): string {
       },
     };
   };
-  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()},${screenParts.toString()},${photoSafe.toString()})`;
+  return `(${engine.toString()})(${readPage.toString()},${functionsSource})`;
 }
 
 /** 선택자 엔진에 넘길 선택자다. engine 은 그 연결에 등록한 엔진 이름이다. 본문에 선택자 문법의 글자가 남지 않게 base64url 로 싼다. */
@@ -2451,9 +2456,5 @@ export function elementSelector(engine: string, command: object): string {
 }
 
 export function pageExpression(command: object | null = null): string {
-  const context =
-    command && "fieldValues" in command && command.fieldValues === true
-      ? `,${loginScreen.toString()}`
-      : "";
-  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()},${screenParts.toString()}${context})`;
+  return `(${readPage.toString()})(${JSON.stringify(command)},${functionsSource})`;
 }
