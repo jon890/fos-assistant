@@ -37,6 +37,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -270,20 +271,34 @@ class McpReportToolTest {
 
 
     @Test
-    @DisplayName("하위 작업이 다시 맡긴 실행이 필요 없는 연결 카드를 보고하면 저장하지 않고, 결과 글에 적어 맡긴 쪽에 알리라고 답한다")
-    void grandchildIsToldToWriteUnneededConnectionInItsAnswer() throws Exception {
+    @DisplayName("하위 작업이 다시 맡긴 실행이 필요 없는 연결 카드를 보고하면 보고는 저장하지 않고 카드를 닫았다고 답하며, 닫을 카드가 없으면 NOT_ALLOWED 다")
+    void grandchildClosesItsOwnUnneededConnection() throws Exception {
         DelegatedSubtask line = runningLine();
         String session = McpCallSigner.newRoot();
         AgentExecution grandchild = McpCallSigner.running(executions, user.id(), line.conversationId(), TARGET_PROFILE, session);
         jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", line.id(), grandchild.id());
         ObjectNode arguments = json.createObjectNode().put("summary", "다 했어요");
 
-        String plain = refusal(call("agent_report", arguments, targetToken, session, session)).toString();
-        String unneeded = refusal(call("agent_report", arguments.deepCopy().put("connection_not_needed", true), targetToken, session, session)).toString();
+        ObjectNode unneeded = arguments.deepCopy().put("connection_not_needed", true);
+        String dedupeKey = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, expires_at, handoff_need, handoff_at)"
+            + " VALUES (?, ?, ?, 'google-calendar', 'list', 'mcp__google_calendar__list', 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, 'CONNECTION', ?)",
+            ByteBuffer.allocate(16).putLong(UUID.randomUUID().getMostSignificantBits()).putLong(UUID.randomUUID().getLeastSignificantBits()).array(),
+            user.id(), agents.findByCode(TARGET_CODE).orElseThrow().id(), grandchild.id(), line.conversationId(), dedupeKey, "0".repeat(64),
+            Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(600)), Timestamp.from(Instant.now()));
+
+        JsonNode plain = refusal(call("agent_report", arguments, targetToken, session, session));
+        JsonNode closed = result(call("agent_report", unneeded, targetToken, session, session));
+        String outcome = jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE dedupe_key = ?", String.class, dedupeKey);
+        JsonNode again = refusal(call("agent_report", unneeded, targetToken, session, session));
 
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", grandchild.id());
-        assertThat(unneeded).contains("NOT_ALLOWED", "글 끝에 맡은 일에 필요 없는 연결 카드가 떴다고 한 줄 적는다");
-        assertThat(plain).contains("NOT_ALLOWED").doesNotContain("연결 카드");
+        assertThat(plain.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(closed.path("saved").asBoolean()).isFalse();
+        assertThat(closed.path("note").asString()).contains("연결 카드를 닫았다", "결과는 답 글로 돌려준다");
+        assertThat(outcome).isEqualTo("NOT_NEEDED");
+        assertThat(again.path("code").asString()).isEqualTo("NOT_ALLOWED");
         assertThat(views.report(subtasks.findById(line.id()).orElseThrow())).isEmpty();
     }
 

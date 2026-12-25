@@ -23,6 +23,7 @@ import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -471,28 +472,59 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("다시 맡긴 실행이 띄운 연결 카드는 그 실행의 보고로 닫히지 않고, 맡긴 하위 작업이 필요 없다고 보고하면 닫혀 일이 끝까지 간다")
-    void unneededConnectionOfGrandchildIsClosedByItsParent() {
+    @DisplayName("다시 맡긴 실행이 연결이 필요 없다고 보고하면 보고는 저장하지 않고 그 실행이 띄운 연결 카드만 닫으며, 맡긴 하위 작업의 카드와 로그인 카드는 그대로다")
+    void grandchildClosesOnlyItsOwnUnneededConnection() {
         AgentExecution origin = originTurn();
         String mark = held("다시맡긴작업");
         Long workId = create(origin, step(mark));
         DelegatedSubtask running = runningRow(workId);
-        AgentExecution grandchild = McpCallSigner.running(executions, dad.id(), origin.conversationId(), worker.hermesProfile(),
-            "fos-" + UUID.randomUUID());
-        jdbc.update("UPDATE agent_execution SET subtask_id = ?, parent_execution_id = ?, status = 'SUCCEEDED', finished_at = ? WHERE id = ?",
-            running.id(), running.currentExecutionId(), Timestamp.from(Instant.now()), grandchild.id());
-        UUID connection = insertAction(grandchild.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        AgentExecution grandchild = grandchildOf(running, origin.conversationId());
+        UUID own = insertAction(grandchild.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        UUID login = insertAction(grandchild.id(), origin.conversationId(), null, "LOGIN", null, null);
+        UUID parents = insertAction(running.currentExecutionId(), origin.conversationId(), null, "CONNECTION", null, null);
+
+        assertThat(views.recordReport(dad.id(), grandchild.id(), summaryOnly("말이 없는 보고"), false).kind())
+            .isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+        assertThat(outcome(own)).as("말이 없으면 닫지 않는다").isNull();
 
         assertThat(views.recordReport(dad.id(), grandchild.id(), summaryOnly("연결 없이 찾았어요"), true).kind())
-            .isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
-        assertThat(outcome(connection)).as("다시 맡긴 실행의 보고는 카드를 닫지 못한다").isNull();
-        assertThat(waits.of(running.id(), null).human()).as("맡긴 하위 작업이 그 카드를 기다린다").isTrue();
+            .isEqualTo(ReportOutcome.Kind.CONNECTION_CLOSED);
 
-        views.recordReport(dad.id(), running.currentExecutionId(), summaryOnly("연결 없이 마쳤어요"), true);
+        assertThat(outcome(own)).isEqualTo("NOT_NEEDED");
+        assertThat(outcome(login)).as("로그인 카드는 닫지 않는다").isNull();
+        assertThat(outcome(parents)).as("맡긴 하위 작업이 띄운 카드는 닫지 않는다").isNull();
+        assertThat(views.report(row(workId, 0))).as("다시 맡긴 실행의 보고는 저장하지 않는다").isEmpty();
+        assertThat(views.recordReport(dad.id(), grandchild.id(), summaryOnly("한 번 더"), true).kind())
+            .as("닫을 카드가 없으면 거절한다").isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+        finishHandoffs(origin.conversationId(), List.of(login, parents));
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), grandchild.id());
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 하위 작업이 결과를 기다리지 않고 먼저 끝나도, 다시 맡긴 실행이 연결이 필요 없다고 보고하면 일이 멈추지 않고 끝난다")
+    void grandchildReportAfterParentRunEndsDoesNotPause() {
+        AgentExecution origin = originTurn();
+        String mark = held("먼저끝난작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        AgentExecution grandchild = grandchildOf(running, origin.conversationId());
+        UUID connection = insertAction(grandchild.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        release(mark);
+        eventually(() -> executions.findById(running.currentExecutionId()).orElseThrow().status() == ExecutionStatus.SUCCEEDED,
+            "맡긴 하위 작업의 실행이 먼저 끝난다");
+        assertThat(row(workId, 0).status()).as("다시 맡긴 실행이 도는 동안은 끝나지 않는다").isEqualTo(SubtaskStatus.RUNNING);
+
+        assertThat(views.recordReport(dad.id(), grandchild.id(), summaryOnly("연결 없이 찾았어요"), true).kind())
+            .isEqualTo(ReportOutcome.Kind.CONNECTION_CLOSED);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), grandchild.id());
+        scheduler.sweepOnce();
 
         assertThat(outcome(connection)).isEqualTo("NOT_NEEDED");
-        release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "멈추지 않고 끝난다");
+        assertThat(subtaskRuns(running)).as("같은 일을 다시 실행하지 않는다").hasSize(1);
     }
 
 
@@ -544,6 +576,15 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         cards.forEach(card -> jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
             Timestamp.from(Instant.now()), bytes(card)));
         cards.forEach(card -> events.publishEvent(new ConnectorActionChanged(conversationId, card)));
+    }
+
+
+    /** 하위 작업이 다시 맡긴 도는 실행이다. */
+    private AgentExecution grandchildOf(DelegatedSubtask subtask, Long conversationId) {
+        AgentExecution grandchild = McpCallSigner.running(executions, dad.id(), conversationId, worker.hermesProfile(), "fos-" + UUID.randomUUID());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, parent_execution_id = ? WHERE id = ?", subtask.id(), subtask.currentExecutionId(),
+            grandchild.id());
+        return grandchild;
     }
 
 

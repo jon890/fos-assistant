@@ -4,7 +4,7 @@ package com.bifos.assistant.orchestration.application.dto;
  * 맡은 에이전트의 보고({@code agent_report})를 저장한 결과다.
  *
  * @param kind 저장했는지와 거절한 까닭
- * @param message 거절이면 모델에게 줄 다음 할 일. 저장했으면 null
+ * @param message 거절이면 모델에게 줄 다음 할 일. 저장했거나 연결 카드만 닫았으면 null
  */
 public record ReportOutcome(Kind kind, String message) {
 
@@ -22,6 +22,11 @@ public record ReportOutcome(Kind kind, String message) {
     }
 
 
+    public static ReportOutcome connectionClosed() {
+        return new ReportOutcome(Kind.CONNECTION_CLOSED, null);
+    }
+
+
     public static ReportOutcome invalid(String message) {
         return new ReportOutcome(Kind.INVALID, message);
     }
@@ -30,6 +35,8 @@ public record ReportOutcome(Kind kind, String message) {
     /** 저장 결과의 종류다. */
     public enum Kind {
         SAVED,
+        /** 하위 작업이 다시 맡긴 실행의 보고라 저장하지 않고, 그 실행이 띄운 필요 없는 연결 카드만 닫았다. */
+        CONNECTION_CLOSED,
         NOT_SUBTASK,
         INVALID
     }

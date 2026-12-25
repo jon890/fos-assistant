@@ -69,10 +69,10 @@ class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("다시 맡긴 실행처럼 보고를 저장하지 못하면 필요 없는 연결 카드가 떴다고 결과 글에 적게 한다")
-    void unneededConnectionIsToldInTheAnswer() {
-        assertThat(instructions(InstructionScope.CONVERSATION)).contains(
-            "agent_report 가 저장되지 않는 실행이면 결과 글 끝에 맡은 일에 필요 없는 연결 카드가 떴다고 한 줄 적는다");
+    @DisplayName("맡은 에이전트가 스스로 한 읽기로 연결 카드를 띄웠으면 agent_report 로 필요 없다고 알리게 한다")
+    void unneededConnectionIsReported() {
+        assertThat(instructions(InstructionScope.CONVERSATION))
+            .contains("스스로 한 읽기가 연결 카드를 띄웠으면 agent_report 의 connection_not_needed 로 알린다");
     }
 
 

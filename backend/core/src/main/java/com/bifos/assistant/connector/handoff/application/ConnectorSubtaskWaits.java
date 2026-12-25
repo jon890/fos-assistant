@@ -187,10 +187,23 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Override
     @Transactional
     public void dropUnneededConnections(Long userId, Long subtaskId) {
-        // 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 두고, 도구 호출이 바로 낸 연결 카드만 닫는다
-        actions.findOwnedBySubtask(userId, subtaskId).stream()
-            .filter(action -> openHandoff(action) && action.status() == null && action.handoff().need() == HandoffNeed.CONNECTION)
-            .forEach(action -> handoffs.close(action, true, HandoffOutcome.NOT_NEEDED));
+        openConnections(userId, subtaskId).forEach(action -> handoffs.close(action, true, HandoffOutcome.NOT_NEEDED));
+    }
+
+
+    @Override
+    @Transactional
+    public boolean dropUnneededConnectionsOf(Long userId, Long subtaskId, Long executionId) {
+        List<ConnectorAction> found = openConnections(userId, subtaskId).filter(action -> executionId.equals(action.originExecutionId())).toList();
+        found.forEach(action -> handoffs.close(action, true, HandoffOutcome.NOT_NEEDED));
+        return !found.isEmpty();
+    }
+
+
+    /** 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 빼고, 도구 호출이 바로 낸 연결 카드만 준다. */
+    private Stream<ConnectorAction> openConnections(Long userId, Long subtaskId) {
+        return actions.findOwnedBySubtask(userId, subtaskId).stream()
+            .filter(action -> openHandoff(action) && action.status() == null && action.handoff().need() == HandoffNeed.CONNECTION);
     }
 
 
