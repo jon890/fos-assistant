@@ -13,12 +13,14 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
  * 결제 창의 요청 단추를 누른 뒤 새로 뜬 창을 찾는다. 요청 앞에 이미 있던 창은 세지 않는다. 열린 창을 보기만 하고 누르거나 닫지 않는다
  * (docs/features/connectors/purchase-flow/design.md 의 「요청 뒤에 새로 뜬 창」).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentOpenedWindows {
@@ -34,7 +36,7 @@ public class PaymentOpenedWindows {
 
     /** 요청 단추를 누르기 직전에 열린 창이다. 읽지 못했으면 빈 값이고, 그러면 어느 창이 새로 떴는지 정하지 않는다. */
     public Optional<Map<String, CdpTarget>> before(McpCaller caller) {
-        return tabs.windows(caller.browserKey()).map(PaymentOpenedWindows::byId);
+        return windows(caller).map(PaymentOpenedWindows::byId);
     }
 
 
@@ -55,10 +57,21 @@ public class PaymentOpenedWindows {
         long deadline = System.nanoTime() + wait.toNanos();
         OpenedPaymentWindow last = OpenedPaymentWindow.NONE;
         while (true) {
-            last = tabs.windows(caller.browserKey()).map(now -> look(paymentTab, paymentSite, before, now)).orElse(last);
+            last = windows(caller).map(now -> look(paymentTab, paymentSite, before, now)).orElse(last);
             if (last.tab() != null || System.nanoTime() >= deadline || !pause()) {
                 return last;
             }
+        }
+    }
+
+
+    /** 브라우저를 찾다 난 오류도 읽지 못한 것으로 본다. 결제 창의 차례를 잡은 채 도구가 오류로 끝나면 그 창을 채우지도 사람에게 넘기지도 못한다. */
+    private Optional<List<CdpTarget>> windows(McpCaller caller) {
+        try {
+            return tabs.windows(caller.browserKey());
+        } catch (RuntimeException ex) {
+            log.warn("payment windows lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return Optional.empty();
         }
     }
 

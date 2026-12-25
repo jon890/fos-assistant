@@ -13,7 +13,6 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.payment.application.dto.OpenedPaymentWindow;
-import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.List;
@@ -219,9 +218,9 @@ public class McpPaymentIdentityTool {
             if (shown || opened.unsure() && opened.paymentOpen()) {
                 return handed(caller, tab, opened, "결제 앱으로 요청됐는지 확인하지 못했다. 다시 요청하지 않는다." + beside(opened));
             }
-        } catch (ApiException ex) {
-            // 사람이 브라우저를 가져가 화면을 볼 수 없다
-            log.info("payment window not readable executionId={} code={}", caller.executionId(), ex.code());
+        } catch (RuntimeException ex) {
+            // 사람이 브라우저를 가져갔거나 브라우저를 찾지 못해 화면을 볼 수 없다. 이미 요청했을 수 있어 오류로 끝내지 않는다
+            log.warn("payment window not readable executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
         }
         purchase.leavePaymentWindow(caller);
         return told("checking_orders", "결제 앱으로 요청됐는지 확인하지 못했고 결제 창도 더 볼 수 없다. 다시 요청하거나 결제 단추를 누르지 않는다. 휴대폰의 결제 앱에 승인 요청이 왔는지 봐 달라고 "

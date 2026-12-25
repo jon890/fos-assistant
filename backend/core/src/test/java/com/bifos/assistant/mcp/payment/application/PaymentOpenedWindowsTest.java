@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -77,6 +78,19 @@ class PaymentOpenedWindowsTest {
     void waitsForLateWindow() {
         var blank = new CdpTarget("AUTH", "", "about:blank", "PAY");
         assertThat(after(List.of(SHEET, PAY), List.of(SHEET, PAY), List.of(SHEET, PAY, blank), List.of(SHEET, PAY, AUTH)).tab()).isEqualTo("AUTH");
+    }
+
+
+    @Test
+    @DisplayName("창 목록을 읽다 오류가 나도 도구를 오류로 끝내지 않는다. 누르기 전이면 읽지 못한 것으로 보고, 누른 뒤면 다음 번에 다시 읽어 새 창을 찾는다")
+    void lookupErrorIsUnread() {
+        when(tabs.windows(any())).thenThrow(new IllegalStateException("proxy"));
+        assertThat(windows.before(caller)).isEmpty();
+
+        doReturn(Optional.of(List.of(SHEET, PAY))).when(tabs).windows(any());
+        var before = windows.before(caller).orElseThrow();
+        when(tabs.windows(any())).thenThrow(new IllegalStateException("proxy")).thenReturn(Optional.of(List.of(SHEET, PAY, AUTH)));
+        assertThat(windows.find(caller, "PAY", before, Duration.ofSeconds(30)).tab()).isEqualTo("AUTH");
     }
 
 

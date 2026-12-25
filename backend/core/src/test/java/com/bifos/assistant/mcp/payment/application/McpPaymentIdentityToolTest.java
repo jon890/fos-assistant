@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.PaymentWindow;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -287,6 +288,37 @@ class McpPaymentIdentityToolTest {
         when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNSURE);
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "human"));
+
+        assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다");
+        verify(purchase).leavePaymentWindow(caller);
+    }
+
+
+    @Test
+    @DisplayName("창 목록 조회가 계속 오류여도, 값을 보내지 못했으면 이어서 사람에게 넘길 수 있고, 요청을 보냈으면 앱 승인 카드로 끝나며 다시 요청하지 말라고 한다")
+    void windowLookupErrorKeepsHandoffAndApproval() {
+        var tabs = mock(BrowserTabControl.class);
+        when(tabs.windows(any())).thenThrow(new IllegalStateException("proxy"));
+        var real = new McpPaymentIdentityTool(browser, purchase, identities, requests, new PaymentOpenedWindows(tabs));
+        var fill = McpPaymentIdentityTool.callOf(JSON.readTree(FILL)).orElseThrow();
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNREADABLE, PaymentIdentityOutcome.REQUESTED);
+
+        assertThat(real.call(caller, fill).toString()).contains("refused", "한 번만 다시");
+        assertThat(real.call(caller, fill).toString()).contains("approval_requested", "다시 요청하지 않는다");
+        verify(purchase).handPaymentWindow(caller, "PAY", true);
+
+        purchase.releasePaymentWindow(caller);
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.INVALID);
+        assertThat(real.call(caller, fill).toString()).contains("refused");
+        assertThat(real.call(caller, McpPaymentIdentityTool.callOf(JSON.readTree("{\"handoff\":true}")).orElseThrow()).toString()).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("보낸 뒤 브라우저를 찾다 오류가 나도 도구 오류로 끝나지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
+    void checksOrdersWhenBrowserLookupFailsAfterSending() {
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2")).thenThrow(new IllegalStateException("proxy"));
 
         assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다");
         verify(purchase).leavePaymentWindow(caller);
