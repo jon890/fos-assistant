@@ -170,7 +170,8 @@ class ScenarioRunnerTest {
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
-                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures),
+            mock(BackgroundTasks.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),
             pastAsks, clock);
