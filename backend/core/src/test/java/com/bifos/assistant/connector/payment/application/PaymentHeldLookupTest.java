@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
@@ -26,9 +27,11 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -43,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 첫 결제의 내역을 확인하는 중에 같은 대화에서 둘째 결제 화면을 넘겼을 때, 첫 확인을 언제 시키고 언제까지 기다리는지 본다. */
 class PaymentHeldLookupTest {
@@ -51,6 +55,7 @@ class PaymentHeldLookupTest {
     private static final Long FIRST = 11L;
     private static final Long SECOND = 12L;
     private static final Instant NOW = Instant.parse("2026-12-26T03:00:00Z");
+    private static final Duration HOLD_LIMIT = Duration.ofMinutes(30);
     private static final Set<PaymentOrderReport.Source> ORDERS = Set.of(PaymentOrderReport.Source.ORDERS);
 
     private final BrowserScreens screens = mock(BrowserScreens.class);
@@ -80,6 +85,7 @@ class PaymentHeldLookupTest {
         AppUser user = mock(AppUser.class);
         when(user.id()).thenReturn(OWNER);
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(OWNER)).thenReturn(Optional.of(user));
         ServiceTimeProperties time = mock(ServiceTimeProperties.class);
         when(time.zone()).thenReturn(ZoneId.of("Asia/Seoul"));
         when(conversations.continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any())).thenAnswer(call -> {
@@ -99,7 +105,8 @@ class PaymentHeldLookupTest {
             return true;
         });
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
-            time, background, mock(SubtaskExecutionRepository.class), provider);
+            time, background, mock(SubtaskExecutionRepository.class), provider, mock(PlatformTransactionManager.class),
+            Clock.fixed(NOW, ZoneOffset.UTC));
         ConnectorAction first = root(FIRST);
         ConnectorAction second = root(SECOND);
         when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(second, first));
@@ -120,6 +127,7 @@ class PaymentHeldLookupTest {
         continuations.request(SECOND, ORDERS);
 
         assertThat(started).containsExactly(FIRST, SECOND);
+        verify(codec).seal(eq(actions.findById(FIRST).orElseThrow()), any(), eq(NOW));
         continuations.resumeHeld();
         assertThat(started).as("다시 시키지 않는다").hasSize(2);
     }
@@ -188,17 +196,41 @@ class PaymentHeldLookupTest {
     @DisplayName("첫 결제의 시간 제한은 둘째 결제 화면이 열려 있는 동안 세지 않고, 닫히거나 내역 읽기로 넘어간 때부터 다시 센다")
     void countsLimitFromSecondScreenEnd() {
         ConnectorAction first = actions.findById(FIRST).orElseThrow();
-        assertThat(continuations.lookupHeldSince(first, NOW)).as("열려 있음").isTrue();
+        assertThat(held(first, NOW)).as("열려 있음").isTrue();
 
         flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
-        assertThat(continuations.lookupHeldSince(first, NOW)).as("방금 닫힘").isTrue();
-        assertThat(continuations.lookupHeldSince(first, NOW.plusSeconds(1))).as("닫힌 지 시간 제한이 지남").isFalse();
+        assertThat(held(first, NOW)).as("방금 닫힘").isTrue();
+        assertThat(held(first, NOW.plusSeconds(1))).as("닫힌 지 시간 제한이 지남").isFalse();
 
         flow(SECOND, lookup(SECOND, PaymentEntry.OPEN), open());
         ConnectorAction second = actions.findById(SECOND).orElseThrow();
         when(second.paymentWaitSince()).thenReturn(NOW);
-        assertThat(continuations.lookupHeldSince(first, NOW)).as("방금 비서 차례가 됨").isTrue();
-        assertThat(continuations.lookupHeldSince(first, NOW.plus(Duration.ofSeconds(1)))).as("비서 차례가 된 지 시간 제한이 지남").isFalse();
+        assertThat(held(first, NOW)).as("방금 비서 차례가 됨").isTrue();
+        assertThat(held(first, NOW.plusSeconds(1))).as("비서 차례가 된 지 시간 제한이 지남").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("둘째 화면이 계속 열려 있어도 미루기 시작한 때부터 상한이 지나면 끝난 것으로 보고, 다른 화면을 더 넘겨도 상한은 늘지 않는다")
+    void stopsHoldingAfterLimit() {
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        Instant ends = NOW.plusSeconds(60).plus(HOLD_LIMIT);
+        flow(SECOND, orderSheet(), ActionHandoff.open(HandoffNeed.PAYMENT, "TAB", NOW.plusSeconds(60)));
+        assertThat(held(first, ends)).as("상한까지").isTrue();
+        assertThat(held(first, ends.plusSeconds(1))).as("상한이 지남").isFalse();
+
+        ActionHandoff ended = closed(ends);
+        when(ended.at()).thenReturn(NOW.plusSeconds(60));
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), ended);
+        ConnectorAction third = root(13L);
+        when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(third, actions.findById(SECOND).orElseThrow(), first));
+        flow(13L, orderSheet(), ActionHandoff.open(HandoffNeed.PAYMENT, "TAB", ends));
+        assertThat(held(first, ends.plusSeconds(1))).as("화면을 하나 더 넘김").isFalse();
+    }
+
+
+    private boolean held(ConnectorAction first, Instant before) {
+        return continuations.lookupHeldSince(first, NOW, before, HOLD_LIMIT);
     }
 
 
@@ -220,6 +252,8 @@ class PaymentHeldLookupTest {
         when(row.productOfferId()).thenReturn(null);
         when(row.paymentWaitSince()).thenReturn(NOW.minusSeconds(60));
         when(actions.findById(id)).thenReturn(Optional.of(row));
+        when(actions.findUserIdById(id)).thenReturn(Optional.of(OWNER));
+        when(actions.findByIdForUpdate(id)).thenReturn(Optional.of(row));
         when(actions.findByPaymentRootIdOrderByIdAsc(id)).thenReturn(List.of(row));
         return row;
     }
@@ -268,6 +302,7 @@ class PaymentHeldLookupTest {
         ActionHandoff handoff = mock(ActionHandoff.class);
         when(handoff.need()).thenReturn(HandoffNeed.PAYMENT);
         when(handoff.closedAt()).thenReturn(at);
+        when(handoff.at()).thenReturn(NOW.minusSeconds(120));
         return handoff;
     }
 }

@@ -94,6 +94,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -1958,6 +1959,49 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 같은 사용자의 다른 일이 결제를 보내는 중인 승인 줄이다. */
+    @Test
+    @DisplayName("마지막 선택 결제의 인증 화면을 열었다 접고 그대로 두면, 같은 대화에서 확인하던 앞 결제를 30분까지만 미루고 그 뒤 10분이 지나면 결과 모름으로 닫는다")
+    void closesOtherLookupWhenOpenedVerificationIsLeft() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        ConnectorAction verification = handoff();
+        Instant handed = clock.instant();
+        ConnectorAction earlier = lookingSheet(handed.minusSeconds(1));
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(screens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), verification.publicId(), true);
+        flows.view(user.id(), conversationId(), verification.publicId(), false);
+
+        reminders.remind(handed.plus(Duration.ofMinutes(39)));
+        limits.closeOverdue(handed.plus(Duration.ofMinutes(39)));
+        assertThat(phaseOf(earlier)).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(phaseOf(verification)).as("연 적 있어 할 일로 내리지 않는다").isEqualTo(PaymentPhase.HANDED);
+
+        limits.closeOverdue(handed.plus(Duration.ofMinutes(41)));
+        assertThat(phaseOf(earlier)).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(phaseOf(verification)).isEqualTo(PaymentPhase.HANDED);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 같은 대화에서 답이 직접 넘긴 주문서다. 사람이 마쳐 비서가 내역을 확인하는 중이다. */
+    private ConnectorAction lookingSheet(Instant since) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            var row = actions.saveAndFlush(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__sheet", "sheet",
+                new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE), true, UUID.randomUUID().toString(), "b".repeat(64), since));
+            row.joinPayment(row.id());
+            var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.FINISH, since, false);
+            codec.seal(row, PaymentFlow.orderSheet(new PaymentFlow.Scope(null, conversationId()), since, null).lookingUp(lookup), since);
+            return actions.saveAndFlush(row);
+        });
+    }
+
+
+    private PaymentPhase phaseOf(ConnectorAction row) {
+        Long root = actions.findById(row.id()).orElseThrow().paymentRootId();
+        return codec.open(actions.findById(root).orElseThrow()).orElseThrow().phase();
+    }
+
+
     private Long otherPurchaseSubmitting() {
         var row = actions.save(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__pay_order", "pay_order",
             new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS), false, UUID.randomUUID().toString(),

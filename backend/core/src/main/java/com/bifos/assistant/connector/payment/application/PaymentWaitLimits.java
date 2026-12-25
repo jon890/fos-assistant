@@ -73,8 +73,8 @@ public class PaymentWaitLimits {
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
             case LOOKUP -> {
-                // 다른 결제 화면이 열려 있던 동안은 비서가 내역을 읽지 못한다. 그 화면이 끝난 때부터 다시 센다
-                if (continuations.lookupHeldSince(locked.first(), before)) {
+                // 다른 결제 화면이 열려 있던 동안은 비서가 내역을 읽지 못한다. 그 화면이 끝난 때부터 다시 세되, 화면을 열지 않은 결제를 할 일로 내리는 시간까지만 미룬다
+                if (continuations.lookupHeldSince(locked.first(), flow.lookup().startedAt(), before, properties.deferAfter())) {
                     return false;
                 }
                 close(locked, now);

@@ -30,7 +30,9 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 만료된 결제 화면을 사람이 보는 동안과 닫은 뒤에 비서의 내역 읽기를 언제 시키는지 본다. */
 class PaymentScreenTurnsTest {
@@ -88,7 +91,8 @@ class PaymentScreenTurnsTest {
         when(user.id()).thenReturn(OWNER);
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
-            mock(ServiceTimeProperties.class), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider);
+            mock(ServiceTimeProperties.class), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider,
+            mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
         turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, events, background);
     }
 

@@ -22,6 +22,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -44,6 +46,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 결제 묶음의 일을 이어 간다(docs/features/connectors/payment-handoff/design.md 의 「두 경계」 의 이어 가기). 맡긴 일이면 그 하위 작업을 다시 실행하고, 없으면
@@ -77,6 +81,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final BackgroundTasks tasks;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ObjectProvider<BrowserScreens> screens;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
     /** 화면을 닫은 뒤 이어 간 묶음과 그때의 기다림 시각이다. 같은 기다림을 두 번 시키지 않는다. */
     private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
     /** 같은 대화의 다른 결제 화면을 사람이 쥐어 내역 읽기를 미룬 묶음과 그 대화다. 앞서 넘긴 결제부터 시킨다. 서버가 다시 뜨면 기동 정리가 그 묶음을 닫는다. */
@@ -189,12 +195,27 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 if (flow == null || flow.phase() != PaymentPhase.LOOKUP) {
                     heldLookups.remove(rootId);
                 } else if (!otherScreenHeld(first) && heldLookups.remove(rootId) != null) {
+                    restartWait(rootId);
                     resume(rootId);
                 }
             } catch (RuntimeException ex) {
                 log.warn("미룬 결제 내역 읽기를 시키지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
             }
         });
+    }
+
+
+    /** 미룬 내역 읽기를 이제 시키므로 시간 제한을 처음부터 센다. */
+    private void restartWait(Long rootId) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            Long userId = actions.findUserIdById(rootId).orElseThrow();
+            users.findByIdForUpdate(userId).orElseThrow();
+            ConnectorAction first = actions.findByIdForUpdate(rootId).orElseThrow();
+            codec.open(first).filter(flow -> flow.phase() == PaymentPhase.LOOKUP).ifPresent(flow -> codec.seal(first, flow, now));
+        });
+        // 화면을 닫은 뒤 이미 시킨 기다림이면, 늦게 온 닫힘 알림이 바뀐 시각을 새 기다림으로 보고 또 시키지 않게 한다
+        resumedAfterView.computeIfPresent(rootId, (id, since) -> now);
     }
 
 
@@ -234,10 +255,20 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /**
      * 다른 결제 화면 때문에 이 결제의 내역을 읽을 시간이 모자랐는가. 그 화면이 열려 있거나, 닫히거나 비서 차례가 된 지 시간 제한이 지나지 않았으면 참이다.
      *
+     * <p>사람이 화면을 열고 그대로 떠나면 그 화면은 끝나는 때가 없다. 그래서 미루기 시작한 때부터 {@code holdLimit} 가 지나면 열려 있어도 그때 끝난 것으로 본다. 미루기 시작한 때는
+     * 내역 읽기를 시작한 뒤 처음 넘긴 다른 화면의 시각이라, 화면을 거듭 넘겨도 늘어나지 않는다.
+     *
+     * @param startedAt 이 결제의 내역 읽기를 시작한 시각
      * @param before 시간 제한이 지난 것으로 보는 시각
      */
-    boolean lookupHeldSince(ConnectorAction first, Instant before) {
-        return otherRoots(first).anyMatch(other -> codec.open(other).filter(flow -> screenHeld(other, flow)
+    boolean lookupHeldSince(ConnectorAction first, Instant startedAt, Instant before, Duration holdLimit) {
+        List<ConnectorAction> others = otherRoots(first).toList();
+        Instant heldFrom = others.stream().flatMap(this::bundleHandoffs).filter(handoff -> handoff.closedAt() == null || !handoff.closedAt().isBefore(startedAt))
+            .map(ActionHandoff::at).min(Comparator.naturalOrder()).filter(at -> at.isAfter(startedAt)).orElse(startedAt);
+        if (heldFrom.plus(holdLimit).isBefore(before)) {
+            return false;
+        }
+        return others.stream().anyMatch(other -> codec.open(other).filter(flow -> screenHeld(other, flow)
             || flow.phase() == PaymentPhase.LOOKUP && other.paymentWaitSince() != null && !other.paymentWaitSince().isBefore(before)
             || bundleHandoffs(other).anyMatch(handoff -> handoff.closedAt() != null && !handoff.closedAt().isBefore(before))).isPresent());
     }
