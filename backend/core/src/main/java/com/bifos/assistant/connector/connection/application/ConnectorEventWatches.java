@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.application.dto.EventWatchBinding;

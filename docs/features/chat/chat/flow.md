@@ -212,13 +212,14 @@ effect cleanup은 번호를 무효화하고 진행 중 표시를 비운다. 개�
 이 helper는 저장을 마친 `ChatTurn`의 취소 여부와 식별자만 읽어 `done` 또는 `stopped`를 고른다.
 사건을 보내는 시점과 잠금을 닫는 순서는 `ChatService`가 유지하고, 종료 사건은 `ChatEvent.ended`로 만든다.
 
-실행 기록의 공개 메서드는 `ExecutionRecorder`에 둔다. 시작과 실행 한도, 문맥 출처, 관측 상태와 시각 표시는 이 서비스가 맡는다.
+실행을 돌리는 쪽은 `ExecutionRecorder`를 부른다. 도는 동안의 관측 상태와 시각 표시는 이 서비스가 맡는다.
+`ExecutionStarter`는 실행 한도를 보고 `RUNNING` 줄을 만든다. 하위 작업 배정과 문맥 출처도 함께 적는다. 시작할 때 적을 값은 `ExecutionStart` 하나로 받는다.
 `ExecutionCompletionRecorder`는 완료, 실패, 취소 때 실제 provider와 모델, 사용량, 당시 가격과 버전, 종료 상태와 답을 같은 실행 줄에 저장한다.
 provider와 모델을 고르는 순서는 [Hermes 계약의 "조회 응답의 `model` 은 실제로 돈 모델이 아니다"](../../../../hermes/docs/contract/runs-api.md#조회-응답의-model-은-실제로-돈-모델이-아니다)가 갖는다.
-최종 결과 없는 실패, 취소는 이미 저장한 사용량을 보존하고, 취소의 후속 저장은 기존 종료 시각을 보존한다. 두 서비스 사이에 새 트랜잭션을 두지 않는다.
+최종 결과 없는 실패, 취소는 이미 저장한 사용량을 보존하고, 취소의 후속 저장은 기존 종료 시각을 보존한다. `ExecutionRecorder`와 완료 서비스 사이에 새 트랜잭션을 두지 않는다.
 
-`AgentExecution`은 실행 한 줄의 상태 전이와 사용량 대입을 맡는다. 성공, 실패, 취소가 받은 provider와 모델,
-토큰 네 칸은 private `recordUsage`에서 같은 순서로 적고, 비용과 종료 시각, 관측 종료와 상태 변경은 각 종료 메서드가 맡는다.
+`AgentExecution`은 실행 한 줄의 상태 전이와 사용량 대입을 맡는다. 성공, 실패, 취소의 종료 메서드가 provider와 모델,
+종료 시각, 관측 종료와 상태를 적고, 토큰과 금액은 `settled`가 정산한 값으로 맞춘다.
 공개 중첩 Builder와 JPA 필드 매핑은 유지하며, getter는 클래스의 `@Getter`가 만든다.
 
 ### 실행 지시문의 조립 순서
