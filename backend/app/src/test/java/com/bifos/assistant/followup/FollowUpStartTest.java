@@ -70,6 +70,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -412,13 +414,14 @@ class FollowUpStartTest {
     }
 
 
-    @Test
-    @DisplayName("로그인 뒤 서버가 이어 간 실행이 돌거나 그 실행이 다시 카드를 띄웠으면 보내지 않고, 그 뒤의 관계없는 질문이 띄운 카드는 막지 않는다")
-    void followsContinuationAfterLogin() {
+    @ParameterizedTest
+    @ValueSource(strings = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("로그인 뒤나 로그인을 확인하지 못한 채 이어서 하라고 한 뒤 서버가 이어 간 실행이 돌거나 다시 카드를 띄웠으면 보내지 않고, 관계없는 질문이 띄운 카드는 막지 않는다")
+    void followsContinuationAfterLogin(String outcome) {
         UUID id = startable();
         AgentExecution run = startedRun(id);
         Instant closedAt = Instant.now();
-        fixture.handoff(run, closedAt, closedAt, "DONE");
+        fixture.handoff(run, closedAt, closedAt, outcome);
         AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
         ask(continued, sent().getLast());
 

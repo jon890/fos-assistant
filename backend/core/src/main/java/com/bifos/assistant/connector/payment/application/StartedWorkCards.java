@@ -96,7 +96,7 @@ public class StartedWorkCards implements StartedWorkStates {
             }
             // 하위 작업의 카드는 그 하위 작업이 이어 간다. 답의 카드만 새 turn 을 연다
             Set<Long> answers = tree.stream().filter(run -> run.subtaskId() == null).map(AgentExecution::id).collect(Collectors.toSet());
-            for (TaskActionRow done : its.stream().filter(row -> row.outcome() == HandoffOutcome.DONE && answers.contains(row.originExecutionId())).toList()) {
+            for (TaskActionRow done : its.stream().filter(row -> HandoffOutcome.continues(row.outcome()) && answers.contains(row.originExecutionId())).toList()) {
                 Optional<Long> continued = continued(user.id(), conversationId, root, done);
                 if (continued.isEmpty() && turns.findByConversation(conversationId).isPresent()) {
                     // 카드를 닫고 이어 가는 turn 의 실행 줄을 만들기 전일 수 있다

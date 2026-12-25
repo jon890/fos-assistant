@@ -317,14 +317,13 @@ class McpTaskToolsTest {
         String visible = "명세서를 정리해 줘\n끝나면 알려 줘 👨\u200D👩\u200D👧";
         assertThat(isError(call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", visible)))).isFalse();
 
-        // 태그 문자, 이체자 선택자, 글 방향을 바꾸는 문자, 폭이 없는 빈칸, 문단 구분 문자
-        for (int hidden : List.of(0xE0041, 0xE0101, 0x202E, 0x200B, 0x2029)) {
+        for (int hidden : List.of(0xE0041, 0xFE00, 0x202E, 0x3164)) {
             String text = "명세서를 정리해 줘" + Character.toString(hidden) + "부탁해";
             for (JsonNode result : List.of(
                 call("task_create", create("다른 알림", "0 8 * * *").put("start_text", text)),
                 call("task_update", update().put("title", "바뀐 이름").put("start_text", text)))) {
                 assertThat(isError(result)).as(Integer.toHexString(hidden)).isTrue();
-                assertThat(text(result)).contains("start_text_hidden_characters");
+                assertThat(text(result)).contains("start_text_hidden_characters", "새로 적어 다시 부른다");
             }
         }
         assertThat(tasks.findAll()).singleElement().satisfies(task -> {
