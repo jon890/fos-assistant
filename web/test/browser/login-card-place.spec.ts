@@ -575,43 +575,6 @@ async function enterShortCard(page: Page) {
   return { card, release, list: page.getByTestId("message-scroll") };
 }
 
-test("알림으로 들어온 뒤 로그인 칸이 늦게 나와 카드가 길어져도 카드 전체가 보인다 @both", async ({
-  page,
-}) => {
-  const { card, release } = await enterShortCard(page);
-  // 카드가 옮겨진 뒤 높이를 따라가는 시간(600ms)이 지나 다른 맞춤이 가리지 않을 때 길어진다
-  await still(page, 900);
-  release();
-  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
-  await expect(card).toBeInViewport({ ratio: 0.99 });
-  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
-});
-
-test("맨 아래로 옮긴 스크롤의 사건이 오기 전에 카드가 길어져도 사람이 올린 것으로 보지 않고 맨 아래를 따라간다 @both", async ({
-  page,
-}) => {
-  const { card } = await enterShortCard(page);
-  await still(page, 900);
-  await card.evaluate(async (element) => {
-    const frame = () =>
-      new Promise((resolve) => requestAnimationFrame(resolve));
-    const grow = (height: number) => {
-      const filler = document.createElement("div");
-      filler.style.height = `${height}px`;
-      element.append(filler);
-    };
-    await frame();
-    // 이 그림에서 목록이 맨 아래로 옮긴다. 그 스크롤의 사건은 다음 그림에 온다
-    grow(40);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    grow(160);
-    await frame();
-    await frame();
-  });
-  await expect(card).toBeInViewport({ ratio: 0.99 });
-  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
-});
-
 test("위로 올려 읽는 중에는 로그인 칸이 나와 카드가 길어져도 화면을 움직이지 않는다 @both", async ({
   page,
 }) => {
@@ -676,21 +639,6 @@ test("「최근 대화로」 로 내려가다 중간에 멈추면 카드가 길�
   expect(await topNow()).toBe(stopped);
 });
 
-test("「최근 대화로」 로 끝까지 내려가면 그 뒤 카드가 길어져도 계속 맨 아래를 따라간다 @both", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const { card, release } = await enterShortCard(page);
-  await (await goUp(page)).click();
-  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
-  await still(page, 300);
-
-  release();
-  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
-  await expect(card).toBeInViewport({ ratio: 0.99 });
-  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
-});
-
 test("맨 아래에서 펼친 긴 내용을 조금 내려 읽는 중이면 카드가 길어져도 화면을 움직이지 않는다 @both", async ({
   page,
 }) => {
@@ -711,4 +659,87 @@ test("맨 아래에서 펼친 긴 내용을 조금 내려 읽는 중이면 카�
   await expect(card.getByLabel("비밀번호")).toHaveCount(1);
   await still(page, 300);
   expect(await list.evaluate((element) => element.scrollTop)).toBe(top);
+});
+
+test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 를 누르면 맨 아래까지 내려가 계속 따라간다 @both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { url } = await longConversation(page, 6, { ids: [], lines: 14 });
+  await page.goto(url);
+  await still(page, 500);
+  // 답을 50ms 마다 한 조각씩 흘린다
+  await page.evaluate(
+    (conversationId) => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        if (input !== "/api/chat/stream" || init?.method !== "POST")
+          return original(input, init);
+        let count = 0;
+        const stream = new ReadableStream({
+          start(controller) {
+            const put = (event: object) =>
+              controller.enqueue(
+                new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
+              );
+            put({ type: "started", conversationId, executionId: 987654 });
+            const timer = setInterval(() => {
+              put({ type: "delta", text: `조각 ${count++}\n\n` });
+              if (count > 200) clearInterval(timer);
+            }, 50);
+          },
+        });
+        return Promise.resolve(
+          new Response(stream, {
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+        );
+      };
+    },
+    url.split("/").at(-1)!,
+  );
+  await send(page, "이어지는 답");
+  await expect(page.getByText("조각 3", { exact: true })).toHaveCount(1);
+  const latest = page
+    .getByRole("button", { name: /최근 대화로|새 메시지/ })
+    .first();
+  // 올린 스크롤의 사건이 오기 전에 조각이 오면 목록이 도로 내린다. 단추가 뜰 때까지 올린다
+  await expect(async () => {
+    await page
+      .getByTestId("message-scroll")
+      .evaluate((element) => element.scrollTo({ top: 0 }));
+    await expect(latest).toBeVisible({ timeout: 200 });
+  }).toPass();
+  await latest.click();
+  await expect(page.getByText("조각 200", { exact: true })).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
+});
+
+test("알림으로 들어온 뒤 로그인 카드가 화면보다 길어져도 사이트 도메인이 있는 카드 위쪽이 가려지지 않는다 @both", async ({
+  page,
+}) => {
+  const { card, release, list } = await enterShortCard(page);
+  // 간편 로그인 단추가 많은 사이트처럼 카드를 길게 한다
+  await page.addStyleTag({
+    content:
+      '[data-handoff-card] input[type="password"] { margin-bottom: 500px }',
+  });
+  await still(page, 900);
+  release();
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await still(page, 300);
+  const place = await list.evaluate((element, id) => {
+    const box = element
+      .querySelector(`[data-handoff-card="${id}"]`)!
+      .getBoundingClientRect();
+    return {
+      top: box.top - element.getBoundingClientRect().top,
+      taller: box.height > element.clientHeight,
+    };
+  }, ID);
+  expect(place.taller).toBe(true);
+  expect(place.top).toBeGreaterThanOrEqual(0);
 });
