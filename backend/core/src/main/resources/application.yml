@@ -588,3 +588,5 @@ hermes:
 logging:
   level:
     com.bifos.assistant: INFO
+    # 로그인 사이트의 SVG 아이콘을 그리는 라이브러리다. 깨진 그림의 내용과 스택을 로그에 남기지 않는다. 실패는 표시 확인 로그가 적는다
+    com.github.weisj.jsvg: "OFF"
