@@ -326,6 +326,11 @@ public class McpController {
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
         if (check.isPresent()) {
             ProactiveCheck run = check.get();
+            // 종류는 비서나 사용자가 바꿀 때만 바뀐다. 하루 정리는 합치기의 상속만 한다(docs/features/memory/career-doc-types/spec.md 의 DECISION8)
+            if (run.organizesMemory() && savesMemory(toolName)
+                && (McpMemoryKindsTool.NAME.equals(toolName) || McpMemoryKindsTool.given(arguments))) {
+                return refused(id, toolName, tools.noKindsInOrganize(McpMemoryKindsTool.NAME.equals(toolName)));
+            }
             if (ProactiveCheckGuard.restrictedMemory(run)
                 && (!run.organizesMemory() || !rules.contains(McpToolRule.MEMORY_JOB)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
@@ -335,11 +340,6 @@ public class McpController {
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
                 && rules.contains(McpToolRule.MEMORY_JOB)) {
                 caller = caller.organizing(run.organizeCollections());
-            }
-            // 종류는 비서나 사용자가 바꿀 때만 바뀐다. 하루 정리는 합치기의 상속만 한다(docs/features/memory/career-doc-types/spec.md 의 DECISION8)
-            if (run.organizesMemory() && savesMemory(toolName)
-                && (McpMemoryKindsTool.NAME.equals(toolName) || McpMemoryKindsTool.given(arguments))) {
-                return refused(id, toolName, tools.notAllowedInOrganize());
             }
             if (run.organizesMemory() && (rules.contains(McpToolRule.OPENS_NEW_RUN) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName))) {
                 return response(id, tools.opensNoRunInOrganize());

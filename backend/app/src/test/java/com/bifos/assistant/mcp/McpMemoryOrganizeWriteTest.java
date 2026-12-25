@@ -625,8 +625,10 @@ class McpMemoryOrganizeWriteTest {
         given.putArray("kinds").add("resume");
         ObjectNode set = json.createObjectNode().put("memory_id", first.id());
         set.putArray("kinds");
-        assertThat(text(call("memory_remember", given))).startsWith("saved=false status=not_allowed\n");
-        assertThat(text(call("memory_set_kinds", set))).startsWith("saved=false status=not_allowed\n");
+        assertThat(text(call("memory_remember", given))).startsWith("saved=false status=not_allowed\n")
+            .contains("kinds 없이 같은 호출을 다시 부른다").doesNotContain("사용자에게 바로 알린다");
+        assertThat(text(call("memory_set_kinds", set))).startsWith("saved=false status=not_allowed\n")
+            .contains("다시 부르지 않고 남은 정리를 이어 간다").doesNotContain("사용자에게 바로 알린다");
         assertThat(memories.findById(first.id()).orElseThrow().kinds().keys()).containsExactly("career");
 
         assertThat(text(call("memory_remember", merge))).startsWith("saved=true status=created").contains(" kinds=career,study\n");

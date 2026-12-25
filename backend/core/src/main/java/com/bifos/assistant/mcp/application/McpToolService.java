@@ -160,7 +160,20 @@ public class McpToolService {
 
     /** 하루 정리 트리에서 기억 도구 밖의 도구를 부른 호출의 도구 결과다. 도구는 돌리지 않는다(ADR-20261204 / memory-job-runs). */
     public Map<String, Object> notAllowedInOrganize() {
-        return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓰고 종류(kinds)를 바꾸지 않는다."));
+        return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓴다."));
+    }
+
+
+    /**
+     * 하루 정리 트리에서 종류를 주거나 바꾸려 한 호출의 도구 결과다. 정리를 멈추지 않고 이어 가게 다음 일을 알린다.
+     *
+     * @param kindsOnly 종류만 바꾸는 도구면 참이다. 저장 도구면 거짓이고 종류를 빼고 다시 부르게 한다
+     */
+    public Map<String, Object> noKindsInOrganize(boolean kindsOnly) {
+        return failure(kindsOnly
+            ? ToolFailureText.alternative("기억 정리에서는 종류(kinds)를 바꾸지 않는다. 바꾸지 않았다.", "이 도구를 다시 부르지 않고 남은 정리를 이어 간다")
+            : ToolFailureText.alternative("기억 정리에서는 종류(kinds)를 주지 않는다. 저장하지 않았다.",
+                "kinds 없이 같은 호출을 다시 부른다. 합치면 옛 문서의 종류를 저절로 이어받는다"));
     }
 
 
