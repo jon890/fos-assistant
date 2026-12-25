@@ -212,7 +212,7 @@ stateDiagram-v2
 | `SUCCEEDED` 이고 이 실행에서 브라우저 차례 때문에 막힌 뒤 브라우저 호출이 통과한 적이 없다(PR3) | `BROWSER_WAIT` |
 | `SUCCEEDED` 이고 남은 기다림은 없는데, 이 실행이 만든 기다림 가운데 사람이나 Control Plane 이 끝낸 것이 있다(사람이 닫은 넘기기, 다시 로그인, 끝난 승인) | `WAITING`(`resumed_at` 적음). 그 실행은 끝난 결과를 모르므로 바로 다시 실행한다 |
 | `SUCCEEDED` 이고 기다림과 이어 갈 일이 없으며 이번 실행이 마지막 보고에 `achieved: false` 를 남겼다 | `FAILED`. 뒤에 이어지는 줄은 못 함으로 끝난다 |
-| `SUCCEEDED` 이고 위 조건에 들지 않는다 | `SUCCEEDED`, `result_execution_id` 는 그 실행. 같은 플러그인의 다음 호출이 닫은 넘기기(`PLUGIN_SUCCEEDED`, `SUPERSEDED`)는 그 실행 안에서 이어 간 것이라 다시 실행하지 않는다 필요 없다고 보고한 연결 카드(`NOT_NEEDED`)도 같다 |
+| `SUCCEEDED` 이고 위 조건에 들지 않는다 | `SUCCEEDED`, `result_execution_id` 는 그 실행. 같은 플러그인의 다음 호출이 닫은 넘기기(`PLUGIN_SUCCEEDED`, `SUPERSEDED`)는 그 실행 안에서 이어 간 것이라 다시 실행하지 않는다. 필요 없다고 보고한 연결 카드(`NOT_NEEDED`)도 같다 |
 | `FAILED` 이고 오류가 `HERMES_BUSY` | `WAITING`(`resumed_at` 적음) |
 | `FAILED` | `FAILED`. 같은 잠금 안에서 그 뒤에 이어지는 끝나지 않은 하위 작업을 모두 `SKIPPED` 로 바꾸고 일의 마무리를 본다. 4자리가 차 있어도 일이 끝난다 |
 | `CANCELLED` | `STOPPED`. 그만두기가 먼저 바꿨으면 이미 `STOPPED` 다 |
