@@ -34,6 +34,22 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 - 결정과 근거는 [ADR-20261015 / package-layout](docs/adr/ADR-20261015-package-layout.md), 층 방향과 하위 기능의 순서는 [`code-architecture.md`](docs/code-architecture.md) 의 「패키지 배치 규칙」 이 갖는다.
 - 하위 기능의 경계와 한 서비스의 일이 관리자 전용인지는 규칙이 판정하지 못한다. 리뷰가 본다([rule-79](../docs/code-rules/rule-79.md)).
 
+### `mcp` 의 패키지
+
+비서가 부르는 도구는 하는 일마다 한 패키지에 모은다.
+
+| 패키지 | 두는 것 |
+| --- | --- |
+| `mcp.server` | 요청 처리와 JSON-RPC, 토큰 인증, 요청자 판정 |
+| `mcp.registry` | 도구의 정의와 등록 |
+| `mcp.tool.<주제>` | 도구 하나하나. 입력, 결과, 구현, port 를 함께 둔다. 안의 층은 다른 기능과 같다 |
+
+지금은 `mcp.tool` 만 있고, 나머지 파일은 `mcp` 바로 아래의 층 패키지와 `mcp.browser` 같은 옛 하위 기능에 있다. 주제마다 PR 하나로 옮긴다.
+
+옮기기가 끝나면 `mcp` 를 별도 Gradle 모듈로 뗀다(사용자 결정 2026-12-25). 그래서 다른 기능은 `mcp` 의 `port` 와 `dto` 만 쓰게 한다. `connector` 처럼 port 를 구현하는 기능이 `mcp` 를 보고, `mcp` 는 구현한 쪽을 모른다.
+
+새 파일은 `mcp` 바로 아래의 `application`, `domain`, `infra`, `presentation` 에 두지 않는다. 구조 규칙([rule-70](../docs/code-rules/rule-70.md))이 거절한다. 그 자리의 파일을 옮기면 기준 파일도 같은 커밋에서 줄인다.
+
 ## 품질 검사
 
 저장소 root 에서 `mise install`(또는 `asdf install`)로 Java 버전을 맞춘 뒤 Gradle 을 돌린다.

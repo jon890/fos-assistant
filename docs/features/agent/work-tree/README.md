@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com/bifos/assistant/worktree/`, `backend/core/src/main/java/com/bifos/assistant/mcp/worktree/`, `web/src/components/todo/`, `web/src/lib/work-tree.ts`, `web/src/components/chat/unexecuted-approval.tsx`, `web/src/components/chat/use-approval-retry.ts`
+covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com/bifos/assistant/worktree/`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/worktree/`, `web/src/components/todo/`, `web/src/lib/work-tree.ts`, `web/src/components/chat/unexecuted-approval.tsx`, `web/src/components/chat/use-approval-retry.ts`
 
 사용자가 맡기거나 챙기는 일마다 항목, 단계, 상태, 연결(실행, 카드, 파일)을 담은 요약(작업 트리)을 서버가 만들고, 비서가 그 요약을 읽어 "지난주 맡긴 구매 어떻게 됐어?" 에 바로 답하며, 사용자는 "할 일" 화면을 바꾼 칸반 보드에서 대기, 진행 중, 완료로 나뉜 작업을 훑는 기능이다.
 요구와 결정은 [스펙](spec.md), 구조와 데이터, PR 나누기는 [설계](design.md) 가 갖는다. 비서 쪽 동작은 품질 묶음 `work-tree` 로 확인한다.
@@ -17,7 +17,7 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 처음 볼 곳은 이렇다.
 
 - 조립: `backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeService.java`, 열 판정은 같은 폴더의 `WorkTreeItems.java`, 매 실행 구역은 `WorkTreeSection.java`
-- 비서의 조회 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/worktree/application/McpWorkTreeTools.java`
+- 비서의 조회 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/worktree/application/McpWorkTreeTools.java`
 - 보드 화면: `web/src/components/todo/work-board.tsx`, 실행하지 못한 승인은 `web/src/components/chat/unexecuted-approval.tsx` 와 `web/src/components/chat/use-approval-retry.ts`
 
 ## 남은 확인

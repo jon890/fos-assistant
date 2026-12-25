@@ -48,6 +48,23 @@ class PackageLayoutRulesTest {
 
 
     @Test
+    @DisplayName("mcp 바로 아래의 층 패키지에 둔 타입은 거절하고 mcp.tool, mcp.registry, mcp.server 아래의 타입은 통과한다")
+    void mcpRootLayersRejectNewTypes() throws IOException {
+        JavaClasses fixture = compile(
+            "mcp.application.OldTool", "public class OldTool { record Inner() {} }",
+            "mcp.application.dto.OldValue", "public record OldValue() {}",
+            "mcp.tool.a.application.NewTool", "public class NewTool {}",
+            "mcp.registry.domain.NewRegistry", "public class NewRegistry {}",
+            "mcp.server.presentation.NewServer", "public class NewServer {}");
+
+        String report = failure(PackageLayoutRules.mcpRootLayersTakeNoNewTypes(ROOT), fixture);
+
+        assertThat(report).contains("mcp.application.OldTool 는", "mcp.application.dto.OldValue 는", "mcp.tool.<주제>")
+            .doesNotContain("Inner", "NewTool", "NewRegistry", "NewServer");
+    }
+
+
+    @Test
     @DisplayName("application 직하의 빈은 허용하고 package-private 도우미와 설정 값도 건드리지 않는다")
     void acceptsBeansAtApplicationRoot() throws IOException {
         JavaClasses fixture = compile(

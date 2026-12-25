@@ -61,6 +61,25 @@ final class PackageLayoutRules {
 
 
     /** rule-70: 빈이 아닌 타입은 application 직하에 두지 않는다. */
+    /** {@code mcp} 바로 아래의 층 패키지는 비워 가는 자리다. 여기 있던 파일은 기준 파일이 갖고, 새 파일은 거절한다. */
+    static ArchRule mcpRootLayersTakeNoNewTypes(String root) {
+        return classes()
+            .that()
+            .resideInAnyPackage(root + ".mcp.application..", root + ".mcp.domain..", root + ".mcp.infra..", root + ".mcp.presentation..")
+            .should(new ArchCondition<JavaClass>("mcp 바로 아래의 층 패키지에 새 타입을 두지 않는다") {
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (item.getEnclosingClass().isEmpty()) {
+                        report(item, events, item.getName() + " 는 mcp 바로 아래의 층 패키지에 있다. 도구는 " + root
+                            + ".mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.");
+                    }
+                }
+            })
+            .allowEmptyShould(true)
+            .as("mcp 바로 아래의 층 패키지에 새 타입을 두지 않는다");
+    }
+
+
     static ArchRule applicationRootHoldsOnlyBeans(String root) {
         return classes()
             .that()
