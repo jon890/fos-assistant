@@ -52,7 +52,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static final String PLUGIN = "plugin";
     private static final String ENABLED = "enabled";
     private static final String RESTART_REQUIRED = "restart_required";
-    private static final String TOOL = "tool";
     /** 구매 도구가 사이트에 접속해 답을 읽었다는 뜻의 {@code status} 다. 여기 없는 상태는 끝났는지 알 수 없는 것으로 본다. */
     private static final Set<String> PURCHASE_ANSWERS = Set.of(
         "READY", "NAVIGATE", "NOT_SHEET", "CHANGED", "SHEET_MISMATCH", "ORDER_SHEET_READY", "CONFIRMED");
@@ -125,21 +124,13 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     @Override
     public CallResult call(String connectorId, String tool, Map<String, String> values) {
-        return postCall(connectorId, Map.of(TOOL, tool, "values", values));
+        return call(connectorId, tool, values, null);
     }
 
 
     @Override
     public CallResult call(String connectorId, String tool, Map<String, String> values, String oauthTokenUrl) {
-        if (oauthTokenUrl == null) {
-            return call(connectorId, tool, values);
-        }
-        return postCall(connectorId,
-            Map.of(TOOL, tool, "values", values, "oauth_token_url", oauthTokenUrl));
-    }
-
-
-    private CallResult postCall(String connectorId, Map<String, Object> request) {
+        ConnectorCallBody request = ConnectorCallBody.call(tool, values, oauthTokenUrl);
         JsonNode body = request(() -> client.post()
             .uri(baseUrl + "/api/connectors/{id}/call", connectorId)
             .header(AUTHORIZATION, bearer())
@@ -153,7 +144,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     @Override
     public ConnectorToolListing listTools(String connectorId, Map<String, String> values) {
-        return HttpHermesConnectorToolList.post(client, baseUrl, token, connectorId, Map.of("values", values));
+        return HttpHermesConnectorToolList.post(client, baseUrl, token, connectorId, ConnectorCallBody.list(values));
     }
 
 
@@ -282,29 +273,14 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         } catch (HermesRequestRejected ex) {
             log.warn("커넥터 주인의 첨부 디렉터리를 만들지 못해 확인을 대시보드에 맡긴다 profile={} connector={}", profile, connectorId);
         }
-        return refusable(
-
-            Map.of(
-                PROFILE,
-                profile,
-                PLUGIN,
-                connectorId,
-                ENABLED,
-                true,
-                "bind",
-                HermesConnectorBodies.bind(vault, guard, cycleOff, values),
-                "sandbox_owner",
-                sandboxOwner),
-            profile,
-            connectorId,
-            true);
+        ConnectorBindBody bind = ConnectorBindBody.of(vault, guard, cycleOff, values);
+        return refusable(ConnectorInstallBody.attach(profile, connectorId, bind, sandboxOwner));
     }
 
 
     @Override
     public InstallResult unbindConnector(String profile, String connectorId, String sandboxOwner) {
-        return refusable(
-            Map.of(PROFILE, profile, PLUGIN, connectorId, ENABLED, false, "sandbox_owner", sandboxOwner), profile, connectorId, false);
+        return refusable(ConnectorInstallBody.detach(profile, connectorId, sandboxOwner));
     }
 
 
@@ -313,7 +289,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
      * {@code sandbox_unavailable} 이면 {@link ConnectorSandboxUnavailable}, 그 밖이면 {@link ConnectorInstallConflict} 다.
      * 401 은 {@link ConnectorProfileRejected} 이고, 그 밖의 실패는 원문 없이 까닭만 담은 {@link DashboardCallFailed} 다.
      */
-    private InstallResult refusable(Map<String, Object> request, String profile, String connectorId, boolean enabled) {
+    private InstallResult refusable(ConnectorInstallBody request) {
         final JsonNode body;
         try {
             body = client.put()
@@ -338,7 +314,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         if (body == null) {
             throw DashboardCallFailed.emptyBody();
         }
-        return HermesConnectorReplies.installResult(body, profile, connectorId, enabled);
+        return HermesConnectorReplies.installResult(body, request.profile(), request.plugin(), request.enabled());
     }
 
 
@@ -410,7 +386,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             .uri(baseUrl + "/api/env")
             .header(AUTHORIZATION, bearer())
             .contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of(PROFILE, profile, "key", key, "value", value))
+            .body(new ProfileEnvBody(profile, key, value))
             .retrieve()
             .body(JsonNode.class));
         requireText(body, PROFILE, profile);

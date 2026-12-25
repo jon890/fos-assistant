@@ -4,8 +4,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -59,9 +58,7 @@ final class HermesSessionRuns {
      * 다른 실패도 올린다. 부르는 쪽은 다음 조회에서 다시 해제한다.
      */
     void resolve(String apiBaseUrl, String apiKey, String profileName, String runId, JsonNode run) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("admission_id", run.path("admission_id").asText());
-        body.put("execution_generation", run.path("execution_generation").asLong());
+        ResolveBody body = new ResolveBody(run.path("admission_id").asText(), run.path("execution_generation").asLong());
         try {
             restClient
                 .post()
@@ -80,6 +77,12 @@ final class HermesSessionRuns {
         }
         terminals.markSettled(profileName, runId);
         log.info("Hermes 가 재기동으로 잃은 실행을 해제했다 profile={} runId={}", profileName, runId);
+    }
+
+
+    /** 잃은 실행 해제의 본문이다. 실행 조회가 준 두 값을 그대로 돌려준다. */
+    private record ResolveBody(
+        @JsonProperty("admission_id") String admissionId, @JsonProperty("execution_generation") long executionGeneration) {
     }
 
 
