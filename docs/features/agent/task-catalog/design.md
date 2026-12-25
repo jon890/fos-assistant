@@ -263,7 +263,7 @@ flowchart LR
 | 마지막 살펴보기 읽기(`ProactiveCheckService` 의 보고 읽기, `ProactiveScheduleService` 의 다음 깨우기) | 처음 채우기처럼 뺀다 | 매일 도는 제안 실행이 마지막 살펴보기로 보이면 매일 깨우기의 간격과 보고가 어긋난다 |
 | 도는 살펴보기 판정(`runningCheck`) | 브리핑처럼 세지 않는다 | 제안 실행이 도는 동안 단추와 사건 살펴보기가 바쁨으로 거절되면 다른 기능의 동작이 바뀐다. 동시 실행은 사용자 실행 한도와 배경 자리 남기기가 막는다. 제안 실행끼리는 위 "열 때 만들기" 의 그날 `RUNNING` 판정이 하나로 묶는다 |
 | 모르는 session 막기(`ProactiveCheckGuard.eventRunningOn`) | 처음 채우기처럼 넣는다 | 출처를 풀지 못한 도구 호출을 제안 실행 동안에도 막는다 |
-| 답과 실패 알림 줄(`ProactiveCheckService` 의 끝 처리) | 처음 채우기처럼 남기지 않는다 | 스펙 REQ9 |
+| 답과 실패 알림 줄(`ProactiveCheckRunner` 의 끝 처리) | 처음 채우기처럼 남기지 않는다 | 스펙 REQ9 |
 | Hermes 내장 도구(`EventToolGuard`) | 일반 도구 허용과 되묻기 차단 | 위 표 |
 
 **입력.** `TaskSuggestCheck` 의 처음 글에 아래 구역을 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 `ExternalData` 로 감싼다(rule-55).

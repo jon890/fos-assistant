@@ -352,7 +352,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 도구 계약(Memory)
 
-도구 정의와 입력 스키마, 값 검사, 결과 글과 `isError` 는 `McpMemoryRemember` 가 갖는다.
+인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 `backend/core/src/main/resources/mcp/tools/memory_remember.md`, 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
 
 - **저장 결과.** `memory_remember` 와 `knowledge_write` 의 글로 된 결과는 첫 줄이 `saved=true status=created memory_id=<번호>` 꼴이고 둘째 줄부터 할 일을 적는다. `memory_set_kinds` 도 같다. 문서에 종류가 있으면 첫 줄에 `kinds=career,resume` 처럼 key 를 적는다
   - 상태의 목록은 `MemorySaveStatus` 가, 상태마다의 뜻은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "저장 결과" 가 갖는다. 결과 enum 마다의 짝은 두 도구의 `statusOf` 가 정한다
@@ -366,7 +366,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 옛 인자 `evidence`, `sensitive`, `propose_only`, `archivable` 은 도구 정의에 없고, 오면 모양만 보고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
 - `memory_id` 는 같은 사실을 고칠 기존 항목 번호이고, 지시문의 요약 구역이나 색인에 있는 번호다. 그 항목의 본문을 바로 고친다
 - `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 `already_saved` 다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
-- `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다(`McpDtos.MemoryRememberArguments.validReplaces`)
+- `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다
 - `kinds` 는 커리어 문서의 종류 key 1~6개다. `knowledge_write` 도 받는다. 주지 않거나 `null` 이면 지금 종류를 두고, 주면 그 값으로 바꾼다. 빈 배열, 여섯 밖의 key, 겹친 값은 비슷한 주제를 보기 전에 인자 오류로 거절한다. 종류만 고칠 때는 `memory_set_kinds(memory_id, kinds)` 를 쓰고 빈 배열이면 모두 뗀다. 종류 목록과 규칙은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류 목록" 과 "저장" 이 갖는다
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
 - 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `saved=false status=secret_refused` 로 답한다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
@@ -382,7 +382,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 지식 문서
 
-에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `KnowledgeWriteArguments` 와 `KnowledgeArchiveArguments`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER` 다. 인자로 받지 않고 모르는 칸은 인자 오류라 그룹 문서를 쓰는 길이 없다
 - 새 문서의 `collection` 은 모델이 고르고 주지 않으면 `knowledge` 다. 그 실행이 받지 않는 영역이나 작업 지식이면 `COLLECTION_NOT_ALLOWED` 로 거절한다. 상태가 바뀌는 이슈(예: 건강 영역의 발목)는 그 영역에 이슈마다 문서 하나로 둔다([영역 아래 이슈 문서](../memory-topic-thread/README.md))

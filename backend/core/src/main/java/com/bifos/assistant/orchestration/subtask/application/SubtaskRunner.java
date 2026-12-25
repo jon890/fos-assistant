@@ -70,7 +70,7 @@ import org.springframework.stereotype.Service;
 public class SubtaskRunner {
 
     private final DelegatedSubtaskRepository subtasks;
-    private final Subtasks store;
+    private final SubtaskAttempts attempts;
     private final AgentDelegationService delegations;
     private final ChildExecutionRunner children;
     private final AgentService agents;
@@ -90,7 +90,7 @@ public class SubtaskRunner {
     private final WorkViews views;
     private final SubtaskWaits waits;
     private final BrowserTurns browserTurns;
-    private final DelegatedAsks asks;
+    private final DelegatedAskResumes resumes;
     private final LiveProperties<DelegationProperties> properties;
     private final UnattendedOrigins origins;
 
@@ -112,14 +112,14 @@ public class SubtaskRunner {
             Optional<Conversation> conversation = conversations.findByIdAndUserIdAndDeletedAtIsNull(subtask.conversationId(), userId);
             Optional<AppUser> owner = users.findById(userId);
             if (conversation.isEmpty() || owner.isEmpty()) {
-                store.endBeforeRun(userId, subtaskId, SubtaskStatus.STOPPED, startedAt);
+                attempts.endBeforeRun(userId, subtaskId, SubtaskStatus.STOPPED, startedAt);
                 return;
             }
             CurrentUser user = new CurrentUser(
                 owner.get().id(), owner.get().email(), owner.get().displayName(), owner.get().groupId(), owner.get().role());
             // 답했지만 아직 이어 가지 않은 손자 질문이 있으면 이번 시도는 그 손자 session 으로 손자 에이전트를 돌린다(docs/features/agent/delegated-ask/
             // design.md 의 「손자의 질문」). 부모는 물은 손자의 부모라 하위 작업 자신의 실행으로 세지 않는다.
-            Optional<DelegatedAskRow> grandchild = asks.nextGrandchild(subtask);
+            Optional<DelegatedAskRow> grandchild = resumes.nextGrandchild(subtask);
             Long originId = grandchild.map(DelegatedAskRow::getParentExecutionId).orElse(subtask.originExecutionId());
             AgentExecution origin = originId == null ? null : executions.findById(originId).orElse(null);
             Agent agent = startableAgent(user, grandchild.map(DelegatedAskRow::getAgentId).orElse(subtask.agentId()));
@@ -127,21 +127,21 @@ public class SubtaskRunner {
             boolean unparented = subtask.promoted() || grandchild.isEmpty() && subtask.originExecutionId() == null;
             if (agent == null || origin == null && !unparented) {
                 String cause = agent == null ? "맡을 에이전트를 사용할 수 없다" : "맡긴 실행을 찾지 못했다";
-                store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt, row -> views.recordStartFailure(row, cause));
+                attempts.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt, row -> views.recordStartFailure(row, cause));
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
             RunInput input = grandchild.map(row -> RunInput.of(grandchildInput(subtask, row))).orElseGet(() -> inputOf(subtask, agent));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
-            if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null) {
+            if (plan.map(WorkPlan::withUserMessage).orElse(false) && attempts.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
                     "사용자에게 원문을 넘기지 못했다고 알린다");
                 if (!original.accepted()) {
                     Consumer<DelegatedSubtask> record = row -> views.recordStartFailure(row, original.message());
                     if ("NOT_SAVED".equals(original.code())) {
-                        store.failBeforeRun(userId, subtaskId, startedAt, record);
+                        attempts.failBeforeRun(userId, subtaskId, startedAt, record);
                     } else {
-                        store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt, record);
+                        attempts.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt, record);
                     }
                     return;
                 }
@@ -160,7 +160,7 @@ public class SubtaskRunner {
             Consumer<String> onSession = grandchild.isPresent()
                 ? next -> {
                 }
-                : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
+                : next -> attempts.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             RunOrigin known = new RunOrigin(
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
             handedOff = true;
@@ -180,7 +180,7 @@ public class SubtaskRunner {
         } catch (RuntimeException ex) {
             log.warn("하위 작업을 시작하지 못했다 subtaskId={}", subtaskId, ex);
             if (!handedOff && startedAt != null) {
-                store.failBeforeRun(userId, subtaskId, startedAt, row -> views.recordStartFailure(row, "실행을 준비하지 못했다"));
+                attempts.failBeforeRun(userId, subtaskId, startedAt, row -> views.recordStartFailure(row, "실행을 준비하지 못했다"));
             }
         } finally {
             if (!handedOff) {
@@ -194,7 +194,7 @@ public class SubtaskRunner {
     private Consumer<AgentExecution> onRowCreated(Long userId, DelegatedSubtask subtask, boolean unparented) {
         boolean firstRun = subtask.currentExecutionId() == null;
         return execution -> {
-            if (!store.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
+            if (!attempts.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
                 log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtask.id(), execution.id());
                 delegations.runs().markStopping(execution);
             } else if (unparented && firstRun && subtask.questionMessageId() != null) {
@@ -207,9 +207,9 @@ public class SubtaskRunner {
     /** 실행 줄을 만들기 전에 끝났다. 사용자 한도에 닿았거나 같은 키가 먼저 있으면 다시 줄 서고, 그 밖은 상한 안에서 한 번 더 한 뒤 실패다. */
     private void afterNoRow(Long userId, Long subtaskId, Instant startedAt, RuntimeException failure) {
         if (DelegationRuns.isUserBusy(failure) || failure instanceof DataIntegrityViolationException) {
-            store.requeue(userId, subtaskId, startedAt);
+            attempts.requeue(userId, subtaskId, startedAt);
         } else {
-            store.failBeforeRun(userId, subtaskId, startedAt, row -> views.recordStartFailure(row, "실행 기록을 만들지 못했다"));
+            attempts.failBeforeRun(userId, subtaskId, startedAt, row -> views.recordStartFailure(row, "실행 기록을 만들지 못했다"));
         }
     }
 
@@ -270,7 +270,7 @@ public class SubtaskRunner {
 
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        String answer = asks.grandchildInput(subtask, row);
+        String answer = resumes.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
             ? BROWSER_TURN_RESUME + "\n\n" + answer
             : answer;
@@ -283,7 +283,7 @@ public class SubtaskRunner {
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
     private RunInput inputOf(DelegatedSubtask subtask, Agent agent) {
-        Instant since = store.resumeSince(subtask);
+        Instant since = attempts.resumeSince(subtask);
         // 다시 하는 시도는 앞 시도가 못 한 까닭을 받는다. 다시 한 적이 없는 줄은 읽지 않는다
         String retry = subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
             .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
@@ -292,14 +292,14 @@ public class SubtaskRunner {
                 + purchaseQuestion(subtask, agent) + compose(subtask);
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
-            String answered = subtask.retryCount() == 0 ? "" : asks.resumeInput(subtask, null);
+            String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
             return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
-        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since),
-            asks.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
+        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), resumes.resumeInput(subtask, since),
+            resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
         int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));

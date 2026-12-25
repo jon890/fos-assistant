@@ -56,11 +56,9 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
     private final LiveProperties<DelegationProperties> delegationProperties;
-    private final McpMemoryRemember memoryRemember;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
-    private final McpKnowledgeTools knowledgeTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -114,8 +112,8 @@ public class McpToolCatalog {
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
     private List<KeptBlock> declarations(DelegationProperties delegation) {
-        return List.of(new KeptBlock(10, joined(
-            List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
+        return List.of(new KeptBlock(20, joined(
+            List.of(McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, joined(
@@ -123,13 +121,11 @@ public class McpToolCatalog {
                 keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
                 List.of(McpFollowUpTools.proposeDeclaration()))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
             new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
-                keptHere(browserSimpleAuth.definitions()),
-                knowledgeTools.declarations())),
+                keptHere(browserSimpleAuth.definitions()))),
             new KeptBlock(610, taskKnowledgeWrites.declarations()));
     }
 

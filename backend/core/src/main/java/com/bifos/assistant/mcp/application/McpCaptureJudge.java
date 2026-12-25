@@ -222,7 +222,7 @@ public class McpCaptureJudge {
      * <p>기본 대화는 지금 Hermes session 의 첫 실행부터 본다. 아침 브리핑이 메일을 읽은 날은 그날 내내 표시가 붙고, 다음 날 새 session 에서는
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
-    boolean externalRead(Long conversationId) {
+    public boolean externalRead(Long conversationId) {
         return externalReadOutsidePaste(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
     }
 

@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.AgentMemoryCollection;
+import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -14,6 +16,8 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.userprofile.application.dto.SeedBatch;
 import com.bifos.assistant.proactive.check.memoryjob.application.ProfileSeedTurns;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
@@ -30,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -38,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** 살펴보기 종류마다 Hermes 에 보내는 입력 글 전체를 고정하고, 그 종류의 지시가 나갔는지 본다. 모든 값은 합성이다. */
@@ -59,6 +65,9 @@ class CheckKindInputTest extends ProactiveTestSupport {
 
     @Autowired
     MemoryService memories;
+
+    @Autowired
+    AgentMemoryCollectionRepository grants;
 
     @Autowired
     ArtifactService artifacts;
@@ -83,6 +92,7 @@ class CheckKindInputTest extends ProactiveTestSupport {
 
     @AfterEach
     void cleanMemory() {
+        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", primary.id());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
@@ -111,6 +121,34 @@ class CheckKindInputTest extends ProactiveTestSupport {
         HermesRunCommand sent = ((StubHermesRunsClient)hermes).received().getLast();
         assertThat(sent.input().replaceAll("번호 \\d+, 영역", "번호 <제안>, 영역")).isEqualTo(preamble(workFolder) + expected(kind));
         assertThat(sent.instructions()).contains(rule);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"manual", "scheduled", "event"})
+    @DisplayName("한국 시간 아침 8시에 연 살펴보기는 지금 시각과 지난 살펴보기, 바뀐 기억, 알린 날을 모두 한국의 오늘로 적는다")
+    void writesKoreanTimesInTheMorning(String kind) throws Exception {
+        grants.save(AgentMemoryCollection.of(primary.id(), "core"));
+        clock.set(Instant.parse("2026-11-02T22:30:00Z"));
+        startManual(user, primary, candidateOutput());
+        jdbc.update("UPDATE proactive_check SET report_opened_at = finished_at WHERE user_id = ?", user.id());
+        clock.set(Instant.parse("2026-11-02T22:40:00Z"));
+        memories.create(user, MemoryScope.USER, "주말 계획", "산책", "core", MemoryRetrieval.SEARCH);
+
+        clock.set(Instant.parse("2026-11-02T23:00:00Z"));
+        open(kind);
+        awaitIdle();
+
+        assertThat(((StubHermesRunsClient)hermes).received()).hasSize(2);
+        String input = ((StubHermesRunsClient)hermes).received().getLast().input();
+        assertThat(input)
+            .contains("\n\n지금 시각: 2026-11-03T08:00 (Asia/Seoul, 화요일)\n")
+            .contains("- 지난 살펴보기: 2026-11-03T07:30 (Asia/Seoul, 화요일)\n")
+            .contains("주말 계획 · 바뀜 2026-11-03\n")
+            .contains("예시 회사 지원 마감 하루 전 · https://example.com/position/example-deadline · 알린 날 2026-11-03 · ")
+            .contains("- 받아들인 문제 키 · " + CANDIDATE_KEY + " · 알린 날 2026-11-03")
+            .doesNotContain("2026-11-02")
+            .doesNotContainPattern("\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?Z");
     }
 
 

@@ -38,6 +38,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
@@ -97,6 +98,9 @@ abstract class SubtaskTestSupport {
 
     @Autowired
     Subtasks store;
+
+    @Autowired
+    SubtaskCreation creation;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;

@@ -86,10 +86,12 @@ final class ToolArguments {
             ToolField field = fieldOf(component);
             JsonNode value = arguments.get(nameOf(component));
             boolean absent = value == null || value.isNull() || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
-            if (absent && (!nullable(component) || value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED)) {
+            boolean optional = nullable(component) || !field.defaults().isEmpty() && value == null;
+            if (absent && (!optional || value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED)) {
                 throw new McpArgumentsRejected();
             }
-            values[i] = absent ? null : value(component.getGenericType(), field, value);
+            JsonNode given = absent && !field.defaults().isEmpty() ? JSON.readTree(field.defaults()) : value;
+            values[i] = absent && field.defaults().isEmpty() ? null : value(component.getGenericType(), field, given);
         }
         ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
         accept(choice == null || chosenOne(groupsOf(choice), IntStream.range(0, components.length)
@@ -106,7 +108,9 @@ final class ToolArguments {
             ToolField field = fieldOf(component);
             require(!nullable(component) || !component.getType().isPrimitive(), component, "기본형에는 @Nullable 을 붙일 수 없다");
             require(!field.blankAsAbsent() || nullable(component), component, "blankAsAbsent 는 @Nullable 칸에만 쓴다");
-            require(field.maxItems() == 0 || component.getType() == List.class, component, "maxItems 는 목록에만 쓴다");
+            require(field.minItems() == 0 && field.maxItems() == 0 && !field.uniqueItems() || component.getType() == List.class, component, "minItems, maxItems, uniqueItems 는 목록에만 쓴다");
+            require(field.defaults().isEmpty() || !nullable(component), component, "defaults 는 @Nullable 이 아닌 칸에만 쓴다");
+            require(!field.hidden() || nullable(component), component, "hidden 은 @Nullable 칸에만 쓴다");
             require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class, component, "길이 한도는 글에만 쓴다");
             require(field.min() == Long.MIN_VALUE && field.max() == Long.MAX_VALUE || integer(component.getType()), component, "min 과 max 는 정수에만 쓴다");
             require(field.pattern().isEmpty() || !field.asGiven() && (component.getType() == String.class || component.getType() == UUID.class), component, "pattern 은 글과 UUID 에만 쓰고 asGiven 과 함께 쓰지 않는다");
@@ -115,8 +119,12 @@ final class ToolArguments {
             require(!field.ignoreCase() || component.getType().isEnum(), component, "ignoreCase 는 enum 에만 쓴다");
             require(!field.asGiven() || component.getType() == String.class && !field.blankAsAbsent(), component, "asGiven 은 글에만 쓰고 blankAsAbsent 와 함께 쓰지 않는다");
             require(field.values().length == 0 || field.asGiven(), component, "values 는 asGiven 과 함께 쓴다");
-            require(properties.put(name, schema(component.getGenericType(), field)) == null, component, "칸 이름이 겹친다");
-            if (!nullable(component)) {
+            ToolSchema schema = schema(component.getGenericType(), field);
+            if (field.hidden()) {
+                continue;
+            }
+            require(properties.put(name, schema) == null, component, "칸 이름이 겹친다");
+            if (!nullable(component) && field.defaults().isEmpty()) {
                 required.add(name);
             }
         }
@@ -126,7 +134,7 @@ final class ToolArguments {
         if (!properties.keySet().containsAll(chosen) || !Collections.disjoint(required, chosen)) {
             throw new IllegalStateException(type.getName() + ": ToolOneOf 에는 이 record 의 @Nullable 칸만 쓴다");
         }
-        return ToolSchema.builder().type(List.of("object")).properties(properties).required(required)
+        return ToolSchema.builder().type(List.of("object")).properties(properties).required(required.isEmpty() ? null : required)
             .oneOf(choice == null ? null : groups.stream().map(group -> choice(group, choice.groups().length == 0 ? List.of()
                 : chosen.stream().filter(name -> !group.contains(name)).toList())).toList());
     }
@@ -161,7 +169,8 @@ final class ToolArguments {
     private static ToolSchema schema(Type type, ToolField field) {
         ToolSchema.ToolSchemaBuilder schema;
         if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
-            schema = ToolSchema.builder().type(List.of("array")).items(schema(list.getActualTypeArguments()[0], PLAIN)).maxItems(limit(field.maxItems()));
+            schema = ToolSchema.builder().type(List.of("array")).items(schema(list.getActualTypeArguments()[0], PLAIN))
+                .minItems(limit(field.minItems())).maxItems(limit(field.maxItems())).uniqueItems(field.uniqueItems() ? true : null);
         } else if (type == String.class) {
             schema = ToolSchema.builder().type(List.of("string")).minLength(limit(field.minLength())).maxLength(limit(field.maxLength()))
                 .values(field.values().length == 0 ? null : List.of(field.values()));
@@ -183,7 +192,8 @@ final class ToolArguments {
         } else {
             throw new IllegalStateException("도구 인자로 쓸 수 없는 타입이다: " + type.getTypeName());
         }
-        ToolSchema built = schema.description(field.value().isEmpty() ? null : field.value()).pattern(field.pattern().isEmpty() ? null : field.pattern()).build();
+        ToolSchema built = schema.description(field.value().isEmpty() ? null : field.value()).pattern(field.pattern().isEmpty() ? null : field.pattern())
+            .defaults(field.defaults().isEmpty() ? null : JSON.readTree(field.defaults())).build();
         return field.nulls() == ToolField.Nulls.SHOWN ? schema.type(List.of(built.type().getFirst(), "null")).build() : built;
     }
 
@@ -202,8 +212,10 @@ final class ToolArguments {
     /** {@link #schema} 가 받은 타입만 온다. */
     private static Object value(Type type, ToolField field, JsonNode value) {
         if (type instanceof ParameterizedType list) {
-            accept(value.isArray() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
-            return value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            accept(value.isArray() && value.size() >= field.minItems() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
+            List<Object> items = value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            accept(!field.uniqueItems() || Set.copyOf(items).size() == items.size());
+            return items;
         }
         if (type == long.class || type == Long.class) {
             accept(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= field.min() && value.longValue() <= field.max());

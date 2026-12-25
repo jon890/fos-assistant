@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -23,16 +22,6 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.domain.ProposalText;
-import com.bifos.assistant.memory.application.KnowledgeDocuments;
-import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.application.dto.MemoryAccess;
-import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
-import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
-import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
-import com.bifos.assistant.memory.application.dto.MemorySearchPage;
-import com.bifos.assistant.memory.application.QueryEmbedder;
-import com.bifos.assistant.memory.domain.MemoryKinds;
-import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
@@ -44,8 +33,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
-import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
-import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
@@ -69,8 +56,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpToolService {
-    public static final String MEMORY_READ = "memory_read";
-    public static final String MEMORY_SEARCH = "memory_search";
     public static final String ARTIFACT_WRITE = "artifact_write";
     public static final String AGENT_LIST = "agent_list";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -113,8 +98,6 @@ public class McpToolService {
         "due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다.", "형식에 맞게 고쳐 다시 부른다");
     private static final ToolFailureText ARTIFACT_FAILED = ToolFailureText.alternative("결과물을 저장할 수 없습니다.", SERVER_FAILURE_NEXT);
 
-    private final MemoryService memories;
-    private final QueryEmbedder queryEmbedder;
     private final ArtifactWriteService artifacts;
     private final AgentDelegationService delegations;
     private final SentTextAttachments sentTexts;
@@ -122,14 +105,11 @@ public class McpToolService {
     private final AgentCapabilitiesReader capabilitiesReader;
     private final ExecutionDeliveryWriter deliveryWriter;
     private final ExecutionOutputs executionOutputs;
-    /** {@code memory_read} 로 본문을 낸 항목을 그 실행의 문맥 기록 끝에 덧붙인다. */
-    private final ExecutionContextSourceWriter contextSourceWriter;
 
     private final AgentRepository agents;
     private final AgentConnectorBindings bindings;
     private final McpFollowUpTools followUpTools;
     private final McpToolCatalog catalog;
-    private final KnowledgeDocuments knowledge;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
     private final ExecutionProgress executionProgress;
@@ -198,117 +178,6 @@ public class McpToolService {
         return failure(ToolFailureText.alternative(
             "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
             "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
-    }
-
-
-    static McpToolDeclaration memoryReadDeclaration() {
-        return new McpToolDeclaration(MEMORY_READ, "Read the full body of a saved memory item by its id.",
-            "지금 묻는 사람의 Memory 항목 본문을 번호로 읽는다. 번호는 지시문의 요약 구역이나 색인, memory_search 결과에 있다. "
-                + "커리어 종류가 붙은 글이면 끝에 지금 종류를 한 줄로 알린다.",
-            Map.of(
-                "type",
-                "object",
-                "properties",
-                Map.of("id", Map.of("type", "integer")),
-                "required",
-                List.of("id")),
-            McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
-    }
-
-
-    public Map<String, Object> readMemory(McpCaller caller, Long id) {
-        CurrentUser user = caller.user();
-        try {
-            MemoryAccess access = caller.memoryAccess(memories::accessOf);
-            Memory memory = memories.bodyFor(user, access, id);
-            // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
-            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory)
-                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "") + MemoryKindArguments.lineOf(memory.kinds());
-            log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
-            // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
-            ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");
-            contextSourceWriter.append(caller.executionId(), read, caller.context().toolCallId());
-            return success(content);
-        } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.MEMORY_NOT_FOUND) {
-                return failure(ToolFailureText.alternative("Memory 항목을 읽을 수 없습니다.", "memory_search 로 다른 항목을 찾는다"));
-            }
-            throw ex;
-        }
-    }
-
-
-    static McpToolDeclaration memorySearchDeclaration() {
-        return new McpToolDeclaration(MEMORY_SEARCH, "Search saved memories and documents by text, or list career documents by kind.",
-            "query 와 kinds 가운데 하나만 준다. 커리어 문서(경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비)를 모을 때는 query 없이 kinds 를 준다. "
-                + "종류가 하나라도 겹치는 개인 기억과 문서를 번호가 큰 것부터 내고, 여러 종류를 한 번에 찾는다. 결과의 kinds 가 그 문서의 종류다. "
-                + "query 는 색인에 없는 기억도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과의 id로 memory_read를 불러 본문을 읽는다. nextCursor가 있으면 cursor에 넣어 다음 페이지를 읽는다.",
-            Map.of(
-                "type",
-                "object",
-                "additionalProperties",
-                false,
-                "properties",
-                Map.of(
-                    "query", Map.of("type", "string", "minLength", 1, "maxLength", 200),
-                    MemoryKindArguments.FIELD, MemoryKindArguments.schema(1),
-                    "limit",
-                    Map.of(
-                        "type", "integer", "minimum", 1, "maximum", 50,
-                        "default", 10),
-                    "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200))),
-            McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
-    }
-
-
-    /** 제목만 반환한다. 본문 사용 기록은 뒤이은 성공한 memory_read가 남긴다. */
-    public Map<String, Object> searchMemory(McpCaller caller, String query, int limit, MemorySearchCursor cursor) {
-        // 질문 임베딩은 검색의 2초 트랜잭션 밖에서 한다. 늦거나 실패하면 키워드 점수만 쓴다
-        // 키워드만으로 매긴 검색의 다음 페이지는 같은 규칙으로 잇도록 임베딩하지 않는다
-        Optional<float[]> queryVector = cursor.needsQueryVector() ? queryEmbedder.embed(query) : Optional.empty();
-        MemorySearchPage page = memories.searchFor(
-            caller.user(), caller.memoryAccess(memories::accessOf), query, limit, cursor, queryVector);
-        Map<String, Object> data = new LinkedHashMap<>();
-        // 모델이 시각을 그대로 옮길 수 있어 서비스 시간대로 적는다
-        data.put("items", page.items().stream().map(item -> {
-            Map<String, Object> line = new LinkedHashMap<>();
-            line.put("id", item.id());
-            line.put("title", item.title());
-            line.put("revision", item.revision());
-            line.put("updatedAt", serviceTimeOf(item.updatedAt()));
-            line.put("kinds", item.kinds());
-            return line;
-        }).toList());
-        data.put("nextCursor", page.nextCursor());
-        log.info(
-            "memory search executionId={} resultCount={} selector={}",
-            caller.executionId(),
-            page.items().size(),
-            page.selector());
-        return success(ExternalData.wrap(JSON.writeValueAsString(data)));
-    }
-
-
-    private String serviceTimeOf(Instant at) {
-        return at == null ? null : at.atZone(serviceTime.zone()).toOffsetDateTime().toString();
-    }
-
-
-    /** 종류로 찾는다. 고르는 규칙과 받는 칸은 {@code docs/features/memory/career-doc-types/design.md} 의 「종류로 찾기」 가 갖는다. 종류는 로그에 남기지 않는다. */
-    public Map<String, Object> findMemoryByKinds(McpCaller caller, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
-        MemoryKindsPage page = memories.findByKinds(caller.user(), caller.memoryAccess(memories::accessOf), kinds, limit, cursor);
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", page.items().stream().map(item -> {
-            Map<String, Object> line = new LinkedHashMap<>();
-            line.put("id", item.id());
-            line.put("title", item.title());
-            line.put("kinds", item.kinds());
-            line.put("updatedAt", serviceTimeOf(item.updatedAt()));
-            return line;
-        }).toList());
-        data.put("nextCursor", page.nextCursor());
-        log.info("memory kinds search executionId={} resultCount={}", caller.executionId(), page.items().size());
-        return success(ExternalData.wrap(JSON.writeValueAsString(data)));
     }
 
 
@@ -684,20 +553,7 @@ public class McpToolService {
 
     /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
     public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
-        return saveResult(status, null, List.of(), List.of(), result);
-    }
-
-
-    /**
-     * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
-     *
-     * @param memoryId 알릴 번호. 없으면 null 이다
-     * @param kinds 저장한 뒤 그 줄의 종류 key
-     * @param notReplaced 합치기에서 대신하지 못한 번호
-     */
-    public static Map<String, Object> saveResult(
-        MemorySaveStatus status, Long memoryId, List<String> kinds, List<Long> notReplaced, Map<String, Object> result) {
-        return toolResult(status.line(memoryId, kinds, notReplaced) + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
+        return toolResult(status.line() + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
     }
 
 

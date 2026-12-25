@@ -12,7 +12,7 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
@@ -67,7 +67,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
     BrowserHumanCharge charge;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     TransactionTemplate transactions;
@@ -227,7 +227,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         assertThat(requests.refusal(execution(ahead))).isEmpty();
         assertThat(requests.refusal(execution(behind))).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
 
-        Boolean opened = transactions.execute(status -> asks.open(ahead.currentExecutionId(), QUESTION));
+        Boolean opened = transactions.execute(status -> askOpening.open(ahead.currentExecutionId(), QUESTION));
         assertThat(opened).isTrue();
         release(first);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "질문을 연 하위 작업이 멈춘다");
