@@ -361,6 +361,27 @@ test(
         ["1364319"],
       );
 
+      // 앞에 뜬 입력 칸이나 결제 단추가 제 몫을 다 써도 코드는 남는다
+      const fieldsBefore = Array.from(
+        { length: 12 },
+        (_, n) => `<input placeholder="칸 ${n}">`,
+      ).join("");
+      const ordersBefore = Array.from(
+        { length: 40 },
+        (_, n) => `<button>주문하기 ${n}</button>`,
+      ).join("");
+      for (const before of [fieldsBefore, ordersBefore]) {
+        await page.setContent(
+          `<main>${many}</main>${popup.replace(code, `${before}${code}`)}`,
+        );
+        assert.deepEqual(
+          (await read()).elements.flatMap(
+            (row: { shown_code?: string }) => row.shown_code ?? [],
+          ),
+          ["1364319"],
+        );
+      }
+
       const secrets = [
         ["<input type=password>", "probe-password"],
         ["<input autocomplete=one-time-code>", "787878"],
