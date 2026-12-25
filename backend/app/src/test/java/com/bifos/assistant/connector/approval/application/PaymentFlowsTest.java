@@ -9,7 +9,9 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -19,6 +21,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
@@ -39,6 +42,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,6 +56,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -85,6 +90,10 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     AgentExecutionRepository executions;
     @Autowired
     StoppedWorkRelease stoppedWork;
+    @Autowired
+    ChatService chat;
+    @Autowired
+    AppUserRepository appUsers;
 
 
     @BeforeEach
@@ -724,6 +733,45 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 카드가 열린 대화를 지우면 카드는 닫히고 제출한 결제의 승인 기록과 묶음은 결과 모름으로 남는다")
+    void deletingConversationKeepsSubmittedPaymentRecord() throws Exception {
+        var waiting = authenticationHanded();
+        int before = messages.findByConversationIdOrderByIdAsc(conversationId()).size();
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        var kept = reload(waiting);
+        assertThat(kept.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(kept.handoff().closedAt()).as("기다림을 끝내며 새로 연 탭 확인 카드도 닫는다").isNotNull();
+        assertThat(kept.handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).as("지운 대화에 글을 남기지 않는다").hasSize(before);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("카드를 닫지 못해도 대화 지우기는 끝나고, 남은 결제 카드는 훑기가 지운 대화에서도 찾아 닫는다")
+    void sweepClosesCardLeftByFailedRelease() throws Exception {
+        var waiting = authenticationHanded();
+        doThrow(new QueryTimeoutException("사용자 줄을 잠그지 못했다")).when(appUsers).findByIdForUpdate(any());
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(jdbc.queryForObject("select deleted_at from conversation where id = ?", Instant.class, conversationId())).isNotNull();
+        assertThat(reload(waiting).handoff().closedAt()).as("닫지 못한 카드가 남았다").isNull();
+
+        reset(appUsers);
+        stoppedWork.sweepDeleted();
+
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.UNKNOWN);
     }
 
 
