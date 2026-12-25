@@ -181,10 +181,10 @@ class HandoffLoginsTest {
             .thenReturn(new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of(), null, null));
 
         assertThat(api.retry(OWNER, CONVERSATION, HANDOFF)).isEqualTo(reenter);
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
 
         api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef");
-        verify(turns).confirmed(HANDOFF, OWNER.id());
+        verify(turns).confirmed(actions.findByPublicId(HANDOFF).orElseThrow());
     }
 
 

@@ -36,9 +36,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
@@ -123,6 +125,10 @@ final class LoginEntry {
     boolean savedSiteLogin;
     boolean newPassword;
     volatile boolean finished;
+    /** 이 기록을 쓰는 카드의 넘기기 공개 번호다. 카드에 넘기기 전의 다시 로그인이면 null 이다. */
+    volatile UUID card;
+    /** 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았는가. 다시 로그인이 방식마다 새로 만든 기록은 같은 표시를 함께 쓴다. 한 번 참이면 되돌리지 않는다. */
+    AtomicBoolean siteBlocked = new AtomicBoolean();
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
     volatile boolean ended;
     volatile String notice;

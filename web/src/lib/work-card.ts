@@ -6,6 +6,7 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "./delegation.ts";
+import { safeExpiredLogin, type ExpiredLogin } from "./closed-login.ts";
 import { safeDelegatedAsks, type DelegatedAsk } from "./delegated-ask.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { taskStateText, type TaskCard } from "./task-card.ts";
@@ -72,6 +73,8 @@ export type SubtaskLine = {
   /** 시간 지남 줄의 까닭이다. `BROWSER` 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. LOGIN 은 로그인 카드가 만료된 줄이다 */
   timedOut?: "BROWSER" | "LOGIN" | null;
   loginExpiredSubtaskId?: number | null;
+  /** 로그인 만료로 끝난 줄의 로그인 카드다. "다시 열기" 를 이 카드로 보낸다. 그 밖의 줄은 null 이거나 칸이 없다 */
+  expiredLogin?: ExpiredLogin | null;
 };
 
 /** 줄 결과 읽기의 답이다. `text` 는 맡은 에이전트가 쓴 글이라 화면은 바깥 글로 그린다 */
@@ -279,6 +282,9 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
       row.timedOut === "BROWSER" || row.timedOut === "LOGIN"
         ? row.timedOut
         : null,
+    ...("expiredLogin" in row
+      ? { expiredLogin: safeExpiredLogin(row.expiredLogin) }
+      : {}),
     ...("loginExpiredSubtaskId" in row
       ? {
           loginExpiredSubtaskId:
