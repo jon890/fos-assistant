@@ -4,6 +4,7 @@ import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,6 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -52,9 +54,10 @@ public class ResultDelivery extends CreatedAtEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** 묶음에 든 결과들의 JSON 문자열이다. 모양은 {@code ResultDeliveryRecorder} 가 정한다. */
+    /** 묶음에 든 결과들이다. 넣은 순서다. */
+    @Convert(converter = DeliveryItemsConverter.class)
     @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
-    private String itemsJson;
+    private List<DeliveryItem> items;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "last_attempt_status", nullable = false, length = 20)
@@ -88,12 +91,12 @@ public class ResultDelivery extends CreatedAtEntity {
     private Long workId;
 
 
-    private ResultDelivery(Long conversationId, String itemsJson, Long noticeMessageId, Instant now) {
+    private ResultDelivery(Long conversationId, List<DeliveryItem> items, Long noticeMessageId, Instant now) {
         this.conversationId = conversationId;
         this.status = DeliveryStatus.DELIVERING;
         this.attemptCount = 1;
         this.updatedAt = now;
-        this.itemsJson = itemsJson;
+        this.items = List.copyOf(items);
         this.lastAttemptStatus = DeliveryAttemptStatus.RUNNING;
         this.lastAttemptNoticeMessageId = noticeMessageId;
         this.lastAttemptStartedAt = now;
@@ -103,11 +106,11 @@ public class ResultDelivery extends CreatedAtEntity {
     /**
      * 첫 시도가 도는 중인 묶음이다. 실행 줄은 만든 뒤에 잇는다.
      *
-     * @param itemsJson 묶음에 든 결과들의 JSON 문자열
+     * @param items 묶음에 든 결과들
      * @param noticeMessageId 첫 시도가 저장한 마지막 알림 줄
      */
-    public static ResultDelivery opened(Long conversationId, String itemsJson, Long noticeMessageId, Instant now) {
-        return new ResultDelivery(conversationId, itemsJson, noticeMessageId, now);
+    public static ResultDelivery opened(Long conversationId, List<DeliveryItem> items, Long noticeMessageId, Instant now) {
+        return new ResultDelivery(conversationId, items, noticeMessageId, now);
     }
 
 
@@ -117,16 +120,16 @@ public class ResultDelivery extends CreatedAtEntity {
      * @param delegationNoticeMessageId 첫 시도가 저장한 위임 결과 알림 줄. 위임 결과가 없으면 null
      */
     public static ResultDelivery opened(
-        Long conversationId, String itemsJson, Long noticeMessageId, Long delegationNoticeMessageId, Instant now) {
-        ResultDelivery delivery = new ResultDelivery(conversationId, itemsJson, noticeMessageId, now);
+        Long conversationId, List<DeliveryItem> items, Long noticeMessageId, Long delegationNoticeMessageId, Instant now) {
+        ResultDelivery delivery = new ResultDelivery(conversationId, items, noticeMessageId, now);
         delivery.delegationNoticeMessageId = delegationNoticeMessageId;
         return delivery;
     }
 
 
     /** 일의 결과 답을 전하는 첫 시도의 묶음이다. 알림 줄이 없으면 {@code noticeMessageId} 가 null 이다. */
-    public static ResultDelivery openedForWork(Long conversationId, String itemsJson, Long noticeMessageId, Long workId, Instant now) {
-        ResultDelivery delivery = new ResultDelivery(conversationId, itemsJson, noticeMessageId, now);
+    public static ResultDelivery openedForWork(Long conversationId, List<DeliveryItem> items, Long noticeMessageId, Long workId, Instant now) {
+        ResultDelivery delivery = new ResultDelivery(conversationId, items, noticeMessageId, now);
         delivery.workId = workId;
         return delivery;
     }
@@ -138,13 +141,19 @@ public class ResultDelivery extends CreatedAtEntity {
      *
      * @param errorCode 열 수 없던 까닭
      */
-    public static ResultDelivery failedWithoutRun(Long conversationId, String itemsJson, Long workId, String errorCode, Instant now) {
-        ResultDelivery delivery = new ResultDelivery(conversationId, itemsJson, null, now);
+    public static ResultDelivery failedWithoutRun(Long conversationId, List<DeliveryItem> items, Long workId, String errorCode, Instant now) {
+        ResultDelivery delivery = new ResultDelivery(conversationId, items, null, now);
         delivery.workId = workId;
         delivery.status = DeliveryStatus.FAILED;
         delivery.lastAttemptStatus = DeliveryAttemptStatus.FAILED;
         delivery.lastAttemptErrorCode = errorCode;
         delivery.lastAttemptFinishedAt = now;
         return delivery;
+    }
+
+
+    /** 저장한 모양의 글이다. 칸의 모양을 확인하는 검사가 쓴다. */
+    public String itemsJson() {
+        return new DeliveryItemsConverter().convertToDatabaseColumn(items);
     }
 }
