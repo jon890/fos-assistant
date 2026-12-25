@@ -213,6 +213,19 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
+    @Test
+    @DisplayName("브라우저가 꺼져 있으면 사용자에게 켜 달라고 하지 않고, 비서가 사이트를 다시 열어 로그인 화면까지 들어간 뒤 다시 부르게 한다")
+    void stoppedBrowserIsReopenedByAssistant() {
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.empty());
+
+        Map<String, Object> result = tool.notify(caller, null, null);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("browser_stopped", "browser_page_open", "켜 달라고 하지 않는다", "다시 부른다").doesNotContain("바로 알린다");
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+    }
+
+
     private void loginCard() {
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
