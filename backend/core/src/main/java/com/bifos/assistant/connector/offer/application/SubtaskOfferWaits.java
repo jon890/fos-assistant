@@ -251,8 +251,8 @@ public class SubtaskOfferWaits {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void releaseExpiredChoice(Long userId, Long subtaskId, Instant loginAt) {
-        newestChoiceBefore(subtaskId, loginAt).filter(found -> found.status() != OfferStatus.RETRIED)
-            .flatMap(found -> offers.findByPublicIdAndUserIdForUpdate(found.publicId(), userId)).filter(this::pickedAndExpired)
+        offers.findNewestPublicIdOfSubtask(subtaskId).flatMap(id -> offers.findByPublicIdAndUserIdForUpdate(id, userId))
+            .filter(offer -> choiceBefore(offer, loginAt) && offer.status() != OfferStatus.RETRIED).filter(this::pickedAndExpired)
             .ifPresent(offer -> offer.retry("{}"));
     }
 
@@ -260,14 +260,15 @@ public class SubtaskOfferWaits {
     /** 그 시각에 뜬 로그인 카드를 다시 열면서 시간이 지난 선택 카드를 끝냈는가({@link #releaseExpiredChoice}). 새 후보 카드가 뜨면 거짓이 된다. */
     @Transactional(readOnly = true)
     public boolean choiceReleased(Long subtaskId, Instant loginAt) {
-        return newestChoiceBefore(subtaskId, loginAt).filter(offer -> offer.status() == OfferStatus.RETRIED && at(offer, "retried_at") == null).isPresent();
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        return !found.isEmpty() && choiceBefore(found.getLast(), loginAt) && found.getLast().status() == OfferStatus.RETRIED
+            && at(found.getLast(), "retried_at") == null;
     }
 
 
-    private Optional<ProductOffer> newestChoiceBefore(Long subtaskId, Instant loginAt) {
-        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
-        return found.isEmpty() ? Optional.empty()
-            : Optional.of(found.getLast()).filter(offer -> offer.lastChoice() && offer.actionId() == null && offer.createdAt().isBefore(loginAt));
+    /** 그 시각보다 먼저 뜨고 결제 시도가 붙지 않은 마지막 선택 카드인가. */
+    private static boolean choiceBefore(ProductOffer offer, Instant loginAt) {
+        return offer.lastChoice() && offer.actionId() == null && offer.createdAt().isBefore(loginAt);
     }
 
 
