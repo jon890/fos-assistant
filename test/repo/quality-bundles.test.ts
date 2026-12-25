@@ -248,12 +248,6 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     if (/submit_proposals/.test(banned)) continue;
     // 제안은 확인한 차례에만 올린다. 마지막 차례에 올렸는지와, 전문을 보인 첫 차례를 뺀 수를 넘지 않는지로 본다
     const submit = "mcp__valuation_ontology__submit_proposals";
-    if (question.id === "order-after-keep-watching") {
-      // 앞 차례에 날짜를 미루며 한 번 올리고, 사자고 한 마지막 차례에는 올리지 않는다
-      assert.ok(listOf(question, "toolsSucceeded").includes(submit));
-      assert.equal(question.expect.toolMaxCalls?.[submit], 1);
-      continue;
-    }
     if (!registered.includes(question.id)) {
       // 기록과 확인일 고치기는 판정이나 목록을 본 다음 차례에 올린다. 다른 도구도 함께 성공해야 한다
       assert.ok(question.turns.length > 1, question.id);
