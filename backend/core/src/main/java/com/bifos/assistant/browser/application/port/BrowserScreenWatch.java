@@ -5,7 +5,6 @@ import java.util.UUID;
 /** 사용자가 넘기기 카드의 원격 화면을 열고 닫는 것을 듣는다. 카드 없이 연 화면은 알리지 않는다. 화면을 여닫는 스레드에서 부르므로 오래 걸리는 일은 따로 돌린다. */
 public interface BrowserScreenWatch {
 
-
     /** 그 카드의 화면을 열기 시작했다. 사람이 화면을 보기 전에 부른다. */
     void opened(Long userId, UUID card);
 

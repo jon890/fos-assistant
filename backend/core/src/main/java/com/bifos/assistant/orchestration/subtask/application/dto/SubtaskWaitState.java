@@ -19,6 +19,7 @@ import java.util.stream.Stream;
  */
 public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut, boolean picked, Instant purchaseChosenAt, String pending) {
 
+
     public static final SubtaskWaitState NONE = new SubtaskWaitState(false, false, List.of());
 
     public SubtaskWaitState {

@@ -2230,7 +2230,7 @@ class McpBrowserTabToolsTest {
         choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
         openPaymentScreen();
 
-        assertPaymentScreenStep("승인받은 구매", "submission");
+        assertPaymentScreenStep("승인받은 구매", "submission", "승인한 대로 결제할 수 없거나 사용자가 직접 결제하겠다고 넘겨 달라고 했으면", "handoff_required");
 
         // 승인에 묶인 화면은 브라우저가 구매용으로 읽어 결제 화면 표시 없이 맡길 수 있는 단추로 준다. 안내대로 제출하면 한 번 눌린다
         cdp.pageRead = page("https://mail.example.com/inbox", """

@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 class SubtaskWaitStateTest {
 
-
     @Test
     @DisplayName("마치지 못한 지시만 남으면 다시 실행하지 않고, 질문의 답이 생기면 그 지시를 앞에 붙여 함께 넘긴다")
     void joinsPendingInstructionWithAnswer() {
