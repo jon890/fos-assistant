@@ -264,6 +264,8 @@ public class LoginCards {
         if (!LoginSites.belongs(entry.shown.digest().host(), entry.workingSite())) {
             log.info("card login first values dropped reason=site_changed site={}", entry.site);
             entry.dropHeld();
+            // 기록의 사이트는 원래 사이트 그대로라, 카드에 알릴 옮겨 간 사이트를 화면에서 정한다
+            movedTo(entry.shown.digest().host(), entry.workingSite()).ifPresent(moved -> entry.strayedSite = moved);
             return logins.refuse(entry, browserKey);
         }
         if (!judgment.login() || judgment.stage() == JudgeStage.HUMAN) {

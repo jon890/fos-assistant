@@ -23,6 +23,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -56,6 +57,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -119,11 +122,12 @@ class HandoffButtonsConnectTest {
 
 
     @Test
-    @DisplayName("마침 단추로 닫을 때 서버가 로그인을 확인했으면 카드에 성공을 남기고, 확인하지 못했으면 남기지 않는다")
+    @DisplayName("마침 단추로 닫을 때 서버가 로그인을 확인했으면 카드에 성공을 남기고, 사용자의 말만 믿었으면 남기지 않는다")
     void recordsOnlyConfirmedLogin() {
         UUID confirmed = card(false);
         UUID claimed = card(false);
-        when(logins.loggedIn(browser(7L), confirmed)).thenReturn(true);
+        when(logins.confirmApproval(eq(browser(7L)), eq(confirmed), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        when(logins.confirmApproval(eq(browser(7L)), eq(claimed), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
 
         buttons.close(OWNER, 40L, confirmed, HandoffCloseOutcome.DONE);
         buttons.close(OWNER, 40L, claimed, HandoffCloseOutcome.DONE);
@@ -282,6 +286,8 @@ class HandoffButtonsConnectTest {
         order.verify(connectionService).register(OWNER, "gmail", Map.of());
         // 연결 화면의 등록과 같이 붙은 곳이 없으면 전문 에이전트를 만들어 붙인다(chat-service-connection 스펙 REQ2)
         order.verify(readyFollowUps).afterReady(OWNER, "gmail");
+        // 확인 도구가 로그인을 확인한 것도 확인한 성공이다
+        verify(turns).confirmed(id, 7L);
     }
 
 
@@ -295,6 +301,63 @@ class HandoffButtonsConnectTest {
         buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE);
 
         verify(readyFollowUps, never()).afterReady(any(), anyString());
+    }
+
+
+    /** 비서가 이어 가는 글과 닫은 까닭을 본다. */
+    private void assertClosed(UUID id, HandoffOutcome outcome) {
+        ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
+        verify(continuation).resume(request.capture());
+        boolean done = outcome == HandoffOutcome.DONE;
+        assertThat(request.getValue().text().contains(HandoffNeed.LOGIN.done())).as("로그인을 마쳤다는 글").isEqualTo(done);
+        assertThat(request.getValue().text().contains(HandoffButtons.LOGIN_UNCONFIRMED)).as("확인하지 못했다는 글").isEqualTo(!done);
+        request.getValue().close().getAsBoolean();
+        verify(handoffs).close(repository.findByPublicId(id).orElseThrow(), false, outcome);
+    }
+
+
+    @Test
+    @DisplayName("이대로 이어서 하기가 연결 확인 장애로 실패해 로그인 기록이 지워진 뒤 다시 마침을 누르면, 확인 도구가 로그인 전이라 답할 때 로그인을 마친 것으로 닫지 않는다")
+    void retryAfterVerifyFailureIsNotDone() {
+        UUID id = card(ServiceConnectArgs.plugin("gmail", true), HandoffNeed.LOGIN, "TAB1");
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+        when(connectionService.register(OWNER, "gmail", Map.of()))
+            .thenThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "verify failed"))
+            .thenThrow(new ApiException(ErrorCode.CONNECTOR_LOGIN_REQUIRED, "login"));
+
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_UNCONFIRMED))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));
+        verify(logins).release(id, true);
+        verify(handoffs, never()).close(any(), anyBoolean(), any());
+
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.UNCONFIRMED);
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        assertClosed(id, HandoffOutcome.DONE_UNCONFIRMED);
+    }
+
+
+    @ParameterizedTest(name = "화면의 근거 {0}, 확인 도구의 답 {1} 이면 {2}")
+    @CsvSource({"UNCONFIRMED,READY,DONE", "UNCONFIRMED,PENDING,DONE_UNCONFIRMED", "UNCONFIRMED,,DONE_UNCONFIRMED",
+        "TRUSTED,READY,DONE", "TRUSTED,PENDING,DONE", "TRUSTED,,DONE_UNCONFIRMED",
+        "CONFIRMED,PENDING,DONE", "CONFIRMED,,DONE_UNCONFIRMED"})
+    @DisplayName("플러그인 로그인 카드는 확인 도구가 분명히 답하면 그 답으로, 아니면 화면의 근거로 닫는 까닭과 비서의 글을 정한다. 답이 비면 로그인 전이라는 답이다")
+    void verifyAnswerDecidesPluginLogin(LoginProof proof, ConnectionStatus answer, HandoffOutcome outcome) {
+        UUID id = card(ServiceConnectArgs.plugin("gmail", true), HandoffNeed.LOGIN, "TAB1");
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(proof);
+        if (answer == null) {
+            when(connectionService.register(OWNER, "gmail", Map.of())).thenThrow(new ApiException(ErrorCode.CONNECTOR_LOGIN_REQUIRED, "login"));
+        } else {
+            ConnectionSnapshot registered = snapshot(answer);
+            when(connectionService.register(OWNER, "gmail", Map.of())).thenReturn(registered);
+        }
+
+        buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE);
+
+        assertClosed(id, outcome);
     }
 
 
