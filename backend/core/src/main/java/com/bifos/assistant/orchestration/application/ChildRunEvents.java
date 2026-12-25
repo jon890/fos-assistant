@@ -268,7 +268,8 @@ public class ChildRunEvents {
             if (kind == RunEventKind.TOOL_COMPLETED && pending != null && pending == 0) {
                 return;
             }
-            if (recording.closed && !recording.acceptsLateTool(kind, pending)) {
+            if (recording.closed && !ChildRunRecording.completesPendingTool(kind, pending)) {
+                recording.dropped(kind);
                 return;
             }
             boolean interim = kind == RunEventKind.MESSAGE_INTERIM;
