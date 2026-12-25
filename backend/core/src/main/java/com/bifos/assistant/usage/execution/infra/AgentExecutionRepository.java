@@ -312,13 +312,19 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * <p>구독 경로 실행은 실제 청구액이 비어 있는지가 아니라 {@code costMode} 로 센다. 가격표에 없는
      * 모델로 돈 API 경로 실행은 환산액과 실제 청구액이 모두 비어 있어, 금액으로 세면 구독 경로로
      * 잘못 세어진다. 그런 실행은 {@code unpricedExecutions} 로만 세어진다.
+     *
+     * <p>금액을 확정하기 전인 실행은 1분쯤 뒤 확정되므로 {@code unpricedExecutions} 로 세지 않는다. 받은 왕복이
+     * 없어 금액이 빈 것만 {@code awaitingExecutions} 로 따로 세어, 실행 건수에서 빠지지 않게 한다.
      */
     @Query("""
             select new com.bifos.assistant.usage.execution.domain.MonthlyCostDetail(
                 sum(e.estimatedCostMicros),
                 sum(e.actualCostMicros),
                 sum(case when e.estimatedCostMicros is null then 0L else 1L end),
-                sum(case when e.estimatedCostMicros is null then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and (e.costBasis is null or e.costBasis <> com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS) then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and e.costBasis = com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS then 1L else 0L end),
                 sum(case when e.costMode = com.bifos.assistant.agent.domain.type.CostMode.SUBSCRIPTION then 1L else 0L end))
             from AgentExecution e
             where e.userId = :userId and e.startedAt >= :from and e.startedAt < :to

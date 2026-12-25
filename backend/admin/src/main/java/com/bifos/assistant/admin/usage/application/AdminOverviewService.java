@@ -81,11 +81,11 @@ public class AdminOverviewService {
         OverviewMonthly.Evaluation evaluation = evaluationId
             .map(id -> summaries.monthly(Set.of(id), from, to))
             .map(found -> new OverviewMonthly.Evaluation(
-                found.pricedExecutions() + found.unpricedExecutions(), found.actualMicros(), incomplete(found)))
+                found.totalExecutions(), found.actualMicros(), incomplete(found)))
             .orElse(null);
         return new OverviewMonthly(
             month.toString(),
-            sum.pricedExecutions() + sum.unpricedExecutions(),
+            sum.totalExecutions(),
             sum.subscriptionExecutions(),
             sum.actualMicros(),
             incomplete(sum),
