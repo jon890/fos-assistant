@@ -45,7 +45,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -75,14 +74,7 @@ class DeployCheckObserver {
     private final WorkViews works;
     private final PlaybookExecutionReads playbookReads;
     private final BrowserGuideReads guideReads;
-    private LoginJudgeExecutions judges;
-
-
-    /** 판단 실행의 표시를 읽는 곳이다. 모델을 비교할 때만 쓴다. */
-    @Autowired
-    void setJudges(LoginJudgeExecutions judges) {
-        this.judges = judges;
-    }
+    private final LoginJudgeExecutions judges;
 
 
     /** 그 대화의 루트 실행이다. 만든 순서다. 사진 조회의 두 turn, 위임의 자동 turn 이 모두 든다. */
