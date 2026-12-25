@@ -151,7 +151,12 @@ const people = [
 ];
 
 /** 부른 순서를 남기는 슬롯이다. `running` 은 도는 실행 수, `purge` 는 물을 때마다 남은 대화 수다. */
-function fakeSlot({ same = 1, running = 0, purge = [0] } = {}) {
+function fakeSlot({
+  same = 1,
+  running = 0,
+  purge = [0],
+  missing = [] as string[],
+} = {}) {
   const calls: string[] = [];
   let clock = 0;
   const request = (async (token: string, method: string, route: string) => {
@@ -162,7 +167,7 @@ function fakeSlot({ same = 1, running = 0, purge = [0] } = {}) {
         { id: "a", myStatus: "READY", bindings: [] },
         { id: "b", myStatus: "DISCONNECTED", bindings: [] },
       ]);
-    return Response.json({});
+    return Response.json({ missing });
   }) as unknown as typeof call;
   const query = (sql: string) => {
     if (sql.includes("FROM app_user WHERE")) return `${same}\n`;
@@ -200,6 +205,27 @@ test("연결을 해제하고 DB 를 비운 뒤 대화 정리를 기다리고 평
     "admin POST /admin/quality/evaluation-user",
   ]);
   assert.ok(it.lines.includes("DB 에서 지웠다: 대화 1"));
+});
+
+test("평가 사용자를 다시 채우지 못했으면 실패로 끝나고, 기다리면 되는 것은 알린다", async () => {
+  await assert.rejects(
+    fakeSlot({ missing: ["WRITE_TOOL_UNBOUND"] }).run("evaluation"),
+    /다시 채우지 못했다\(WRITE_TOOL_UNBOUND\)/,
+  );
+  const applying = fakeSlot({ missing: ["WRITE_TOOL_APPLYING"] });
+  await applying.run("evaluation");
+  assert.match(
+    applying.lines.join("\n"),
+    /WRITE_TOOL_APPLYING.*wait-connections/,
+  );
+});
+
+test("연결을 남기면 그 연결이 만든 정기 작업도 남긴다", () => {
+  assert.match(
+    resetSql(1, true),
+    /DELETE FROM task WHERE owner_user_id = 1 AND connector_task_key IS NULL;/,
+  );
+  assert.match(resetSql(1), /DELETE FROM task WHERE owner_user_id = 1;/);
 });
 
 test("--keep-connections 면 연결을 그대로 두고, 관리자는 평가 사용자를 채우지 않는다", async () => {

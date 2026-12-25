@@ -459,7 +459,10 @@ test("--no-reattach 는 backend 를 띄울 때만 받고, 주지 않으면 칸�
     noReattach: true,
   });
   assert.equal(parseUpArgs(["backend", "--no-reattach"]).noReattach, true);
-  assert.throws(() => parseUpArgs(["web", "--no-reattach"]), /backend/);
+  // web 을 띄우면 compose 가 backend 도 다시 만든다
+  assert.equal(parseUpArgs(["web", "--no-reattach"]).noReattach, true);
+  for (const args of [["hermes"], ["web", "--no-deps"]])
+    assert.throws(() => parseUpArgs([...args, "--no-reattach"]), /backend/);
   assert.deepEqual(reattachEnv(true), {});
   const [[key, value]] = Object.entries(reattachEnv(false));
   assert.equal(value, "-");

@@ -113,8 +113,12 @@ export const runningSql = (userId: number): string =>
 export const unpurgedSql = (userId: number): string =>
   `SELECT COUNT(*) FROM conversation WHERE user_id = ${checkedId(userId)} AND deleted_at IS NOT NULL AND purged_at IS NULL;`;
 
-/** 처음 상태로 되돌리는 한 트랜잭션이다. 문장마다 이름과 바뀐 줄 수를 한 줄로 낸다. */
-export function resetSql(userId: number): string {
+/**
+ * 처음 상태로 되돌리는 한 트랜잭션이다. 문장마다 이름과 바뀐 줄 수를 한 줄로 낸다.
+ *
+ * @param keepConnections 연결을 남기면 그 연결이 만든 정기 작업도 남긴다. 다시 연결하기 전에는 평가 사용자의 것을 다시 만들지 않는다
+ */
+export function resetSql(userId: number, keepConnections = false): string {
   const id = checkedId(userId);
   const steps: [string, string][] = [
     [
@@ -136,7 +140,10 @@ export function resetSql(userId: number): string {
     ["알림", `DELETE FROM notification WHERE user_id = ${id}`],
     ["살펴보기", `DELETE FROM proactive_check WHERE user_id = ${id}`],
     ["예약 작업 실행", `DELETE FROM task_run WHERE owner_user_id = ${id}`],
-    ["예약 작업", `DELETE FROM task WHERE owner_user_id = ${id}`],
+    [
+      "예약 작업",
+      `DELETE FROM task WHERE owner_user_id = ${id}${keepConnections ? " AND connector_task_key IS NULL" : ""}`,
+    ],
     ["상품 후보", `DELETE FROM product_offer WHERE user_id = ${id}`],
     ["연결 도구 기록", `DELETE FROM connector_action WHERE user_id = ${id}`],
     ["작업 기록", `DELETE FROM work_log WHERE user_id = ${id}`],
@@ -178,6 +185,14 @@ export function pickPerson(people: SlotPerson[], who: string): SlotPerson {
     );
   return found;
 }
+
+/** 평가 사용자 준비가 200 으로 답해도 `missing` 에 이 값이 있으면 기다려도 채워지지 않는다. */
+const NOT_REFILLED = [
+  "PRIMARY_AGENT",
+  "MEMORY",
+  "WRITE_TOOL_UNBOUND",
+  "WRITE_TOOL_APPLY_FAILED",
+];
 
 const DISCONNECT_TRIES = 3;
 const POLL_MS = 5_000;
@@ -254,7 +269,7 @@ export async function resetUser(
     );
   if (!keepConnections)
     write(`연결 ${await disconnectAll(person, request, wait)}개를 해제했다`);
-  const changed = query(resetSql(id))
+  const changed = query(resetSql(id, keepConnections))
     .split("\n")
     .filter(Boolean)
     .map((line) => line.split("\t"))
@@ -276,7 +291,17 @@ export async function resetUser(
       throw new LocalApiError(
         `평가 사용자의 기본 기억과 연결을 다시 채우지 못했다 (HTTP ${response.status})`,
       );
-    write("평가 사용자의 기본 기억과 연결을 다시 채웠다");
+    const { missing } = (await response.json()) as { missing: string[] };
+    const failed = missing.filter((it) => NOT_REFILLED.includes(it));
+    if (failed.length > 0)
+      throw new LocalApiError(
+        `대화와 기억은 되돌렸지만 평가 사용자의 기본 기억이나 연결을 다시 채우지 못했다(${failed.join(", ")}). logs backend 를 보고 같은 명령을 다시 부른다`,
+      );
+    write(
+      missing.length === 0
+        ? "평가 사용자의 기본 기억과 연결을 다시 채웠다"
+        : `평가 사용자의 기본 기억과 연결을 다시 채웠다. 아직 준비되지 않은 것: ${missing.join(", ")}. 연결은 wait-connections 로 기다린다`,
+    );
   }
   write(
     `처음 상태로 되돌렸다: ${person.name}. 다음 메시지는 새 대화방에서 시작한다`,

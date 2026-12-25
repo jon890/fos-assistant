@@ -1806,7 +1806,13 @@ export function readSlotOwner(file: string): SlotOwner | undefined {
  */
 export function slotOwnerProblem(
   owner: SlotOwner | undefined,
-  current: { worktree: string; running: boolean; slot: string },
+  current: {
+    worktree: string;
+    running: boolean;
+    slot: string;
+    /** 이어받는 명령이다. `--take-over` 를 받지 않는 명령이 준다. */
+    takeOver?: string;
+  },
 ): string | undefined {
   if (!owner || !current.running || !existsSync(owner.worktree))
     return undefined;
@@ -1818,7 +1824,7 @@ export function slotOwnerProblem(
   return (
     `슬롯 ${current.slot} 은 다른 워크트리가 쓰고 있다. 워크트리: ${owner.worktree}, 브랜치: ${owner.branch}, 띄운 시각: ${since} KST. ` +
     "덮어쓰지 않으려면 전용 슬롯을 쓴다(node infra/local/local-stack.ts --slot <이름> up). " +
-    "그 작업이 끝난 것을 확인했으면 --take-over 를 주어 이어받는다"
+    `그 작업이 끝난 것을 확인했으면 ${current.takeOver ?? "--take-over 를 주어"} 이어받는다`
   );
 }
 
@@ -1962,7 +1968,12 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  if (noReattach && services.length > 0 && !services.includes("backend"))
+  // web 은 backend 에 기대므로 --no-deps 가 아니면 compose 가 backend 도 다시 만든다
+  const withBackend =
+    services.length === 0 ||
+    services.includes("backend") ||
+    (services.includes("web") && !noDeps);
+  if (noReattach && !withBackend)
     throw new StackError(
       "--no-reattach 는 backend 를 함께 띄울 때만 쓴다(up --no-reattach, up backend --no-reattach)",
     );
@@ -1986,6 +1997,16 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   let pluginSynced: string[] = [];
   const start = () => {
     beforePrepare?.();
+    const backendEnv = join(PATHS.run, "backend.env");
+    const [reattachKey] = Object.keys(reattachEnv(false));
+    if (
+      !noReattach &&
+      existsSync(backendEnv) &&
+      parseEnvFile(readFileSync(backendEnv, "utf-8")).has(reattachKey)
+    )
+      log(
+        "--no-reattach 가 없어 연결을 기본 비서에 다시 붙이는 예약이 Control Plane 을 다시 만들 때 켜진다",
+      );
     const values = prepare(services, !noReattach);
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
@@ -2626,6 +2647,7 @@ async function resetSlotUser(args: string[]): Promise<void> {
       worktree: ROOT,
       running: true,
       slot: SLOT.name,
+      takeOver: "up --take-over 를 먼저 돌려",
     });
   if (problem) throw new StackError(problem);
   await resetUser(parsed, (sql) => slotQuery(mysql, sql), log);

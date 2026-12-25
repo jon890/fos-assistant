@@ -8,8 +8,11 @@ import { type SlotPerson, slotPeople } from "./people.ts";
 /** 붙인 연결은 반영 지연(150초)을 한두 번 지나 준비된다. 5분을 조금 넘는 일이 잦아 넉넉히 둔다. */
 export const CONNECTION_WAIT_MINUTES = 10;
 const POLL_MS = 5_000;
-/** 막 등록한 연결은 값을 확인하는 동안 잠깐 PENDING 이다. 이만큼 이어지면 확인에 실패해 멈춘 것으로 본다. */
-const UNCHECKED_LIMIT_MS = 30_000;
+/**
+ * 막 등록한 연결은 값을 확인하고 에이전트에 붙이는 동안 잠깐 PENDING 이거나 붙은 곳이 없다. 둘 다 등록 요청 안에서 끝나므로,
+ * 이만큼 이어지면 확인에 실패했거나 떼어 둔 연결로 보고 기다리지 않는다.
+ */
+const UNSETTLED_LIMIT_MS = 30_000;
 
 type Binding = {
   agentCode: string;
@@ -30,8 +33,8 @@ export type Connector = {
 export type ConnectionState = {
   /** 관리자, 평가 사용자처럼 개인 정보가 없는 이름과 연결 id 다. */
   name: string;
-  /** `unchecked` 는 값 확인이 끝나지 않은 연결이다. 이어지면 멈춘 것으로 본다. */
-  state: "ready" | "waiting" | "unchecked" | "stopped";
+  /** `unsettled` 는 값 확인이나 붙이기가 끝나지 않은 연결이다. 이어지면 멈춘 것으로 본다. */
+  state: "ready" | "waiting" | "unsettled" | "stopped";
   detail: string;
 };
 
@@ -65,12 +68,12 @@ export function connectionStates(
   if (connector.myStatus === "DISCONNECTED") return [];
   if (connector.myStatus === "PENDING")
     return [
-      { name, state: "unchecked", detail: "연결 값을 확인하지 못한 상태다" },
+      { name, state: "unsettled", detail: "연결 값을 확인하지 못한 상태다" },
     ];
   if (connector.bindings.length === 0)
     return [
       attachFailure === undefined
-        ? { name, state: "waiting", detail: "아직 에이전트에 붙지 않았다" }
+        ? { name, state: "unsettled", detail: "에이전트에 붙어 있지 않다" }
         : {
             name,
             state: "stopped",
@@ -119,7 +122,7 @@ async function readStates(
 const LABELS = {
   ready: "준비됨",
   waiting: "준비 안 됨",
-  unchecked: "준비 안 됨",
+  unsettled: "준비 안 됨",
   stopped: "멈춤",
 };
 
@@ -162,7 +165,7 @@ export async function waitConnections(
   const targets = await people();
   const deadline = now() + minutes * 60_000;
   const announced = new Set<string>();
-  const uncheckedSince = new Map<string, number>();
+  const unsettledSince = new Map<string, number>();
   for (;;) {
     const states: ConnectionState[] = [];
     const unread: string[] = [];
@@ -172,16 +175,16 @@ export async function waitConnections(
       else unread.push(person.name);
     }
     for (const it of states) {
-      if (it.state !== "unchecked") {
-        uncheckedSince.delete(it.name);
+      if (it.state !== "unsettled") {
+        unsettledSince.delete(it.name);
         continue;
       }
-      const since = uncheckedSince.get(it.name) ?? now();
-      uncheckedSince.set(it.name, since);
-      if (now() - since >= UNCHECKED_LIMIT_MS) it.state = "stopped";
+      const since = unsettledSince.get(it.name) ?? now();
+      unsettledSince.set(it.name, since);
+      if (now() - since >= UNSETTLED_LIMIT_MS) it.state = "stopped";
     }
     const left = states.filter(
-      (it) => it.state === "waiting" || it.state === "unchecked",
+      (it) => it.state === "waiting" || it.state === "unsettled",
     );
     const done = left.length === 0 && unread.length === 0;
     if (done || now() >= deadline) {

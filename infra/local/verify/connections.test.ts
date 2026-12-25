@@ -119,6 +119,16 @@ test("값 확인이 끝나지 않은 연결은 잠깐 기다리고, 이어지면
   assert.match(stuck.lines.at(-1)!, /^멈춤 {2}관리자 a/);
 });
 
+test("떼어 둔 연결은 잠깐만 기다리고 붙어 있지 않다고 알리며 끝난다", async () => {
+  const it = server([[connector("a"), connector("b", ready)]]);
+  assert.equal(await it.run(), false);
+  assert.equal(it.clock(), 30_000);
+  assert.deepEqual(it.lines, [
+    "멈춤  관리자 a: 에이전트에 붙어 있지 않다",
+    "준비됨  관리자 b → main",
+  ]);
+});
+
 test("시간이 다 되면 준비되지 않은 연결의 상태를 내고 실패로 끝난다", async () => {
   const it = server([[connector("a", ready), connector("b", binding)]]);
   assert.equal(await it.run(1), false);
