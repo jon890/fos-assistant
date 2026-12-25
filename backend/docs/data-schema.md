@@ -719,9 +719,9 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - `provider` 와 `model` 은 Hermes 의 session 이 답한 값이고, 읽지 못하면 요청한 값이다. 기본값으로 보냈고 둘 다 읽지 못하면 비어 있다. Hermes 가 아닌 런타임은 서버 설정(`assistant.runtime.acp.runtimes.<종류>.model`, `provider`)의 값이고 비면 `unknown` 이다
 - `reasoning_effort` 가 비면 기본값으로 보낸 것이다. `reasoning_defaults_checked_at` 은 그때 profile 기본값을 정상 응답으로 읽은 시각이고, 조회가 실패하면 비워 다시 시도한다. `reasoning_effort_source` 는 이 칸이 생기기 전의 실행에서 비어 있고 추정해 채우지 않는다
 - `instructions_hash` 는 공통 답변 지침과 Memory 문맥의 지문이다. 본문은 개인 Memory 를 담을 수 있어 저장하지 않는다. `runtime_fingerprint` 는 그 값을 주는 Hermes 경로가 아직 없어 늘 비어 있다
-- `cost_basis` 는 금액을 무엇으로 셌는지다. `TOTAL_USAGE` 는 Hermes 가 준 전체 사용량, `COMPLETE_CALLS` 는 빠짐없이 받은 모델 왕복, `PARTIAL_CALLS` 는 전체 사용량이 없거나 받은 왕복의 합보다 적어 받은 왕복만, `NO_USAGE` 는 둘 다 없음이다. 도는 중이거나 이 칸이 생기기 전에 끝난 실행은 비어 있다. 뒤의 것은 왕복이 와도 다시 계산하지 않는다
-- 토큰 네 칸, `estimated_cost_micros`, `actual_cost_micros`, `cost_currency`, `pricing_version`, `cost_basis` 는 `AgentExecutionRepository.updateSettlement` 로만 바꾼다. 엔티티에는 `updatable = false` 로 매핑해 다른 흐름의 엔티티 저장이 덮지 않는다. 종료와 늦은 왕복이 실행 줄을 잠그고 부른다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md))
-- 입력·출력 토큰 중 하나라도 누락되면 환산액·실제 청구액·통화·가격표 버전은 비운다. 보고된 토큰과 실행 상태는 보존하며, 월 합계는 이 실행을 `unpricedExecutions`로 센다. 명시적인 0은 누락과 구분하고 캐시 수 누락은 입력 전체에 일반 단가를 적용한다
+- `cost_basis` 는 금액을 무엇으로 셌는지다. `TOTAL_USAGE` 는 Hermes 가 준 전체 사용량이며, 받은 왕복이 있으면 그것은 호출마다 세고 모자란 토큰만 정가로 더한다. `COMPLETE_CALLS` 는 빠짐없이 받은 모델 왕복, `PARTIAL_CALLS` 는 전체 사용량이 없거나 받은 왕복의 합보다 적어 받은 왕복만, `NO_USAGE` 는 둘 다 없음이다. `AWAITING_CALLS` 는 확정 전이다. 전체 사용량에 캐시 양이 없고 왕복이 더 올 수 있어 금액은 받은 왕복만, 토큰은 전체 사용량이며, 끝나고 1분이 지나도 왕복이 모자라면 `WaitingCostCloser` 가 `TOTAL_USAGE` 로 확정한다. 도는 중이거나 이 칸이 생기기 전에 끝난 실행은 비어 있다. 뒤의 것은 왕복이 와도 다시 계산하지 않는다
+- 토큰 네 칸, `estimated_cost_micros`, `actual_cost_micros`, `cost_currency`, `pricing_version`, `cost_basis` 는 `AgentExecutionRepository.updateSettlement` 로만 바꾼다. 엔티티에는 `updatable = false` 로 매핑해 다른 흐름의 엔티티 저장이 덮지 않는다. 종료, 늦은 왕복, 기다림을 끝내는 작업이 실행 줄을 잠그고 부른다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md))
+- 입력·출력 토큰 중 하나라도 누락되면 환산액·실제 청구액·통화·가격표 버전은 비운다. 보고된 토큰과 실행 상태는 보존하며, 월 합계는 이 실행을 `unpricedExecutions`로 센다. 금액이 빈 `AWAITING_CALLS` 는 확정될 때까지 여기에 세지 않고 실행 건수에만 넣는다. 명시적인 0은 누락과 구분하고 캐시 수 누락은 입력 전체에 일반 단가를 적용한다
 - 토큰 칸은 provider 가 알려준 것만 채우고(왕복으로 셌으면 받은 왕복의 합), `actual_cost_micros` 는 구독 경로에서 비어 있다. 금액을 0 으로 채우지 않는다. 0 은 공짜라는 뜻으로 읽히기 때문이다([ADR-014](adr/ADR-014-실제-청구액과-환산액을-나눠-적는다.md))
 
 **`result_delivered_at` 은 위임 실행의 끝난 결과를 부모에게 전한 시각이다.** 비어 있고 `SUCCEEDED` 나 `FAILED` 인 위임 실행이 부모 대화를 깨울 대상이다([ADR-040](adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
@@ -948,7 +948,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `task_common_overlap`(JSON) 은 배포 마이그레이션이 한 번 계산한, 브라우저 공통 요령과 같은 채 남은 공용 사이트 파일의 줄 목록이다. 관리자가 고친 파일에만 채운다. 엔티티는 읽기만 하고 관리자 저장과 되돌리기, 제안 반영, 그대로 두기가 같은 트랜잭션의 전용 `UPDATE` 로 비운다. 저장할 때 다시 계산하지 않는다([브라우저 공통 요령 설계](../../docs/features/browser/browser-playbook/design.md) 의 "배포가 사이트 파일을 한 번 정리하기").
 - `always_inject` 는 `retrieval` 로 옮긴 옛 칸이다. `retrieval` 이 `ALWAYS` 일 때만 참으로 적고 읽지 않는다. 지우는 마이그레이션은 아직 없다
 - `source_type` 과 `source_ref` 는 사람이 직접 적었으면 비어 있다. `source_type` 이 `brain` 인 줄은 예전에 기존 개인 지식에서 들인 것이고, 지금 코드에는 줄을 들이는 경로가 없다
-- `proposal_dedup_key` 는 제안하거나 바로 저장한 사용자, 제목, 본문을 그 사용자의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.proposalDedupKey`). 평문의 해시를 두지 않는다. KEK 가 없는 설치는 SHA-256 이다. 직접 등록한 항목은 비어 있다. 출처별 지우기로 지우기 대기가 된 줄은 비우고, 되돌리면 같은 글의 다른 줄이 없을 때 다시 낸다
+- `proposal_dedup_key` 는 공용 작업 지식의 제안만 쓴다. 개인 기억과 문서는 쓰지 않는다. 새 줄은 비워 두고, 예전에 에이전트가 남긴 기억에 남은 값(주인 데이터 key 에서 뽑은 HMAC)은 고칠 때 비운다. 같은 글은 이 칸이 아니라 저장된 제목과 본문을 풀어 비교해 찾는다([커리어 문서의 종류 설계](../../docs/features/memory/career-doc-types/design.md) 의 "같은 글 검사")
 - `document_key` 는 문서의 이름이자 주제 문서의 key 다. 개인 기억 항목은 저장할 때 `memory-<번호>` 를 받고, 같은 주인과 `collection` 에 그 key 가 있으면 무작위 꼬리를 붙인다. `V20261206142726` 이 그 전의 개인 기억에 같은 key 를 넣었다(겹치는 줄은 건너뛰고 다음에 고칠 때 받는다). `memory-` 로 시작하는 새 key 는 문서가 받지 않는다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "주제 문서 한 꼴")
 - `embedding_model`, `embedding_fingerprint`, `embedding_vector` 는 그 항목의 의미 검색용 벡터다. 옛 `memory_embedding` 테이블은 지웠다. 벡터는 옮기지 않고 채우는 작업이 다시 계산했고 `V20261103024545` 가 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 세 칸은 함께 채우고 함께 비우며, 비어 있으면 벡터가 없다. 엔티티는 이 칸을 매핑하지 않고 임베딩을 채우는 작업(`MemoryEmbeddingRefresher`)과 벡터 캐시가 `MemoryEmbeddingRepository` 의 native 쿼리로 읽고 쓴다. 벡터를 쓸 때 `updated_at` 과 `revision` 은 바꾸지 않는다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md))
   - `embedding_model` 은 임베딩 서비스에 보낸 모델 이름, `embedding_vector` 는 float32 를 little-endian 으로 이어 붙인 값이다. 차원은 길이를 4로 나눈 값이다. 운영의 BGE-M3 는 1024차원이라 한 항목이 4KiB 다. 한 번에 한 모델만 쓰므로 모델을 바꾸면 같은 칸을 새 모델의 값으로 덮어쓴다
@@ -967,7 +967,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 | 유일 제약 | 막는 것 |
 | --- | --- |
-| `uk_memory_proposal_dedup` | 같은 제안이 동시에 들어와 두 행이 되는 것 |
+| `uk_memory_proposal_dedup` | 공용 작업 지식의 같은 제안이 동시에 들어와 두 행이 되는 것 |
 | `uk_memory_user_document` | 한 사용자의 한 `collection` 에 같은 이름의 문서가 둘 생기는 것 |
 | `uk_memory_group_document` | 한 그룹의 한 `collection` 에 같은 이름의 문서가 둘 생기는 것 |
 | `uk_memory_user_source` | 한 사용자의 같은 출처가 두 줄이 되는 것. 출처가 없는 줄은 `source_ref` 가 비어 걸리지 않는다 |

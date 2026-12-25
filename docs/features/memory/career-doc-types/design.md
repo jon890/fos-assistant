@@ -128,6 +128,7 @@ Control Plane 은 커리어 플러그인의 이름, 번호, 붙음 여부로 갈
 - **찾는 방법.** 주인 줄을 잠근 뒤 그 사용자의 받아들인 기억과 문서를 풀어 제목과 본문을 그대로 비교한다. 비슷한 주제 검사도 이미 이렇게 비교한다. 작업 지식은 대상이 아니다. 비교할 글은 엔티티로 올리지 않고 읽고, 찾은 줄은 쓰기 잠금으로 다시 읽어 여전히 같은지 확인한다.
 - **옮기기와 합치기.** 찾은 줄이 이번 `replaces` 에 있고 대신할 수 있는 문서(`MemoryMerges.replaceable`)면 검사에서 뺀다. 두 도구 모두 같다. 그래서 본문을 그대로 두고 영역만 옮기는 저장은 `already_saved` 로 끝나지 않고 새 줄을 만들어 옛 줄을 대신한다. `replaces` 에 없거나 대신할 수 없는 같은 글이 있으면 그대로 검사에 걸린다.
 - **여럿일 때.** 이 실행이 받는 영역의 쓰는 중 문서, 보관한 문서, 받지 않는 영역의 문서 순으로 하나를 골라 답한다.
+- **습관 문서와 딸린 기록의 묶음.** 이어서 할 일 습관 문서(`next-step-`)와 예매나 구매마다 하나인 묶음(`linked-record-`)은 같은 종류하고만 비교한다. 일반 문서와 글이 같아도 서로 이미 저장된 글로 보지 않는다. 섞으면 저장했다고 답하면서 일반 문서만 남아 습관이나 묶음으로 쓰이지 못하고, 합치기와 하루 정리에서 보호받지 못한다. 기준은 비슷한 주제 검사와 함께 쓰는 `MemoryTopics.comparable` 이 갖는다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "비슷한 문서로 돌려보내지 않기", [딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "합쳐지지 않게 하기").
 - **중복 키.** 개인 기억과 문서는 `proposal_dedup_key` 를 더 쓰지 않는다. 새 줄은 비워 두고, 고칠 때도 비운다. 새로 적는 값이 없으므로 옮기거나 고쳐서 같은 글이 둘이 되어도 저장이 유일 제약의 오류로 끝나지 않는다. 칸과 제약은 공용 작업 지식의 제안이 계속 쓴다.
 - **이미 있는 줄.** 값을 채우거나 지우는 이전 작업을 하지 않는다. 문서는 비어 있어도 글로 찾아지고, 기억에 남은 옛 값은 고칠 때 비워진다.
 - **지우기 대기, 거절, 남은 제안.** `memory_remember` 가 같은 글을 만났을 때의 처리는 지금과 같고 찾는 방법만 글 비교로 바꾼다. 쓰는 중이거나 보관한 같은 글이 없을 때만 본다. 출처별로 지운 대기는 지금처럼 확정하지 않고 새 줄을 만든다.
@@ -173,7 +174,7 @@ saved=false status=similar_found
 | `false` | `profile_field`, `secret_refused` | 프로필 칸의 글, 비밀값 | 프로필 도구로 쓰거나, 저장하지 않은 까닭을 말한다 |
 | `false` | `archived_copy`, `superseded_copy` | 같은 글이나 고칠 문서가 보관됐거나 다른 문서가 대신하고 있다. 아무것도 바꾸지 않는다 | 저장되지 않았고 지금은 쓰이지 않는다고 말한다. 보관이면 기억 화면에서 되살릴 수 있다고 알린다 |
 | `false` | `wrong_tool` | 준 번호가 다른 도구로 고칠 문서다 | 결과가 알려 준 도구로 같은 번호를 고친다. 새로 만들지 않는다 |
-| `false` | `kind_not_allowed`, `target_not_found`, `not_allowed`, `invalid_arguments`, `key_exists`, `key_forgotten`, `no_source`, `held`, `limit`, `unavailable` | 그 밖의 거절 | 고쳐 다시 부르거나 까닭을 말한다 |
+| `false` | `kind_not_allowed`, `target_not_found`, `not_allowed`, `invalid_arguments`, `key_exists`, `key_forgotten`, `no_source`, `linked_record`, `held`, `limit`, `unavailable` | 그 밖의 거절 | 고쳐 다시 부르거나 까닭을 말한다 |
 | `unknown` | `unconfirmed` | 서버 오류나 시간 초과로 결과를 확인하지 못했다 | 종류나 글로 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다 |
 
 - PR1 이 결과 enum 마다 `saved` 와 `status` 를 짝지어 빠진 것이 있으면 컴파일이나 테스트가 실패하게 한다. 고치면서 가린 구절을 다시 붙인 결과(`UPDATED_HELD`)는 `updated` 다. 요청자 확인 실패, 읽기만 하는 실행, 하루 정리의 거절은 저장하기 전에 끝나므로 `unknown` 이 아니라 `saved=false` 다.
