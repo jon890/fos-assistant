@@ -988,7 +988,19 @@ test(
           // 같은 화면도 맡는 플러그인이 없는 사이트면 닫고 글을 준다
           await fresh();
           const { answer: opened } = await go(path);
-          assert.equal(told(opened, (await read()).answer).length, 1, path);
+          assert.equal(opened.ok, true, JSON.stringify(opened));
+          // 이동이 끝난 직후에는 Chromium 의 탭 목록에 주소가 잠시 비어 있고, 그때 읽으면 서비스가 blocked_site 로 거절한다
+          await until(async () =>
+            (await live.tabs()).some(
+              ({ id, url }) => id === opened.result!.tabId && url,
+            ),
+          );
+          const { answer: seenAgain } = await read();
+          assert.equal(
+            told(opened, seenAgain).length,
+            1,
+            `${path} ${JSON.stringify([opened, seenAgain])}`,
+          );
         }
       },
     );
