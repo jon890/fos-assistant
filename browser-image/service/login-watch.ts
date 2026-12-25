@@ -203,21 +203,27 @@ export function loginWatch(
           check(
             allowed(url, { ...m, purpose: "auth", site: m.host }) === m.host,
           );
-          const { field, ...values } = JSON.parse(body ?? line);
+          const { field, unread, ...values } = JSON.parse(body ?? line);
+          check(typeof field === "string");
+          // 칸 이름은 넘기지 않고 같은 칸인지 견줄 해시만 넘긴다. 알아볼 정보가 없는 칸이면 뺀다
+          const hash = passwordFieldHash(field);
+          if (unread === true)
+            return send({
+              type: "unread",
+              host: m.host,
+              ...(hash ? { field: hash } : {}),
+            });
           check(
-            typeof field === "string" &&
-              typeof values.username === "string" &&
+            typeof values.username === "string" &&
               typeof values.password === "string" &&
               values.password &&
               Buffer.byteLength(values.username) <= 512 &&
               Buffer.byteLength(values.password) <= 512,
           );
-          const hash = passwordFieldHash(field);
           send({
             type: "submitted",
             host: m.host,
             values,
-            // 칸 이름은 넘기지 않고 같은 칸인지 견줄 해시만 넘긴다. 알아볼 정보가 없는 칸이면 뺀다
             ...(hash ? { field: hash } : {}),
             ...(body ? { keep: line === "keep:1" } : {}),
           });

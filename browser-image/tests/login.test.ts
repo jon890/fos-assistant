@@ -830,6 +830,7 @@ async function watchSubmits(t, html: (path: string) => string) {
   const sender = new StreamCodec(key, nonce, "request", "login.watch");
   const receiver = new StreamCodec(key, nonce, "response", "login.watch");
   const submitted = [];
+  const unread = [];
   const events = new EventEmitter();
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0,
@@ -837,6 +838,7 @@ async function watchSubmits(t, html: (path: string) => string) {
     send: (bytes, callback) => {
       const message = receiver.open(bytes);
       if (message.type === "submitted") submitted.push(message);
+      if (message.type === "unread") unread.push(message);
       events.emit(message.type);
       callback();
     },
@@ -882,8 +884,30 @@ async function watchSubmits(t, html: (path: string) => string) {
     }
     return submitted.at(-1);
   };
-  return { page, submit };
+  return { page, submit, submitted, unread };
 }
+
+test(
+  "원격 화면의 읽기 전용 비밀번호 칸은 값을 보내지 않고, 읽지 못한 칸이 있었다는 것과 칸 해시만 알린다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const { page, submitted, unread } = await watchSubmits(
+      t,
+      () => `<form onsubmit="return false"><input name="username">
+          <input type="password" name="keypad-secret" value="${secret}" readonly><button>로그인</button></form>`,
+    );
+    await page.getByRole("button", { name: "로그인" }).click();
+    const end = performance.now() + 3000;
+    while (!unread.length) {
+      assert.ok(performance.now() < end, "읽지 못한 칸을 알리지 않았다");
+      await delay(25);
+    }
+    assert.equal(submitted.length, 0);
+    assert.match(unread[0].field, /^[0-9a-f]{64}$/);
+    assert.ok(!JSON.stringify(unread).includes("keypad-secret"));
+    assert.ok(!JSON.stringify(unread).includes(secret));
+  },
+);
 
 test(
   "원격 화면 로그인은 다른 단추를 누르거나 틀린 값을 낸 뒤 다시 낸 값도 전한다",
