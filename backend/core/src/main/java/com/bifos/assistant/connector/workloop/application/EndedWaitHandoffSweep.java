@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.handoff.application;
+package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 주문서 채우기의 기다림이 이어 가지 않고 끝나({@code FAILED}, {@code resume_ended}) 열린 채 남은 넘기기를 기동 뒤 한 번 {@code UNAVAILABLE} 로 닫는다.
  * 지금은 기다림을 끝낼 때 같이 닫으므로 그 전에 끝난 줄만 남는다. 닫지 않으면 끝난 줄의 카드가 대화에 계속 열려 보인다. {@code LOGIN} 넘기기는 다시 로그인과
- * {@link LeftLoginTabSweep} 이 끝낸 결과를 다시 전하며 닫으므로 빼고, 그래서 두 점검이 고르는 줄은 겹치지 않는다.
+ * {@code LeftLoginTabSweep} 이 끝낸 결과를 다시 전하며 닫으므로 빼고, 그래서 두 점검이 고르는 줄은 겹치지 않는다.
  */
 @Slf4j
 @Component

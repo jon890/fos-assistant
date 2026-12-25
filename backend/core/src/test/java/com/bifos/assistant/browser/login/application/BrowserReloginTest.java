@@ -243,6 +243,24 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("해 보던 화면을 사이트가 막았으면 결과에 막힘을 담고, 그 뒤에 오류가 나도 막힘을 잃지 않는다")
+    void keepsSiteBlock() {
+        siteRow(0, LoginMethod.site());
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            call.<LoginEntry>getArgument(0).siteBlocked.set(true);
+            return Optional.of(screen(true, JudgeStage.HUMAN, null, null));
+        });
+        assertThat(relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 11L).siteBlocked()).isTrue();
+
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            call.<LoginEntry>getArgument(0).siteBlocked.set(true);
+            throw new IllegalStateException("judge");
+        });
+        assertThat(relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 11L).siteBlocked()).as("막힘을 본 뒤 오류").isTrue();
+    }
+
+
+    @Test
     @DisplayName("아이디와 비밀번호 칸이 없어도 로그인 화면으로 본 문서의 공개 표시를 읽기 시작한다")
     void notesPublicDisplayWithoutInputFields() {
         siteRow(0, LoginMethod.site());
@@ -298,6 +316,28 @@ class BrowserReloginTest {
         Relogin failed = relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 12L);
         assertThat(failed.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         assertThat(failed.saving().answer("naver.com")).isEqualTo(LoginJudgment.ValueSaving.NEVER);
+    }
+
+
+    @Test
+    @DisplayName("저장하지 말라는 답을 받은 화면이 막히기도 했으면 결과가 둘을 함께 담고, 그 뒤에 오류가 나거나 탭을 빼도 잃지 않는다")
+    void resultCarriesAnswersAndBlock() {
+        for (boolean fails : List.of(false, true)) {
+            when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+                LoginEntry entry = call.getArgument(0);
+                entry.saving.never("naver.com");
+                entry.siteBlocked.set(true);
+                if (fails) {
+                    throw new IllegalStateException("판단 실패");
+                }
+                return Optional.of(screen(true, JudgeStage.HUMAN, null, null));
+            });
+
+            Relogin result = relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 11L).withTries(List.of()).withoutTab();
+
+            assertThat(result.siteBlocked()).as("오류 %s", fails).isTrue();
+            assertThat(result.saving().answer("naver.com")).as("오류 %s", fails).isEqualTo(LoginJudgment.ValueSaving.NEVER);
+        }
     }
 
 

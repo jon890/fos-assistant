@@ -23,18 +23,22 @@ import {
   KEPT_IMAGES,
   lastRequestText,
   parseUpArgs,
+  pruneBuildCache,
   pruneImages,
   pyYamlProblem,
   readSlotOwner,
   reattachEnv,
   recentStackImages,
   runningContainers,
+  sh,
   slotMemoryProblem,
   slotOwnerProblem,
   stageFakePlugins,
   staleImages,
   startClaimed,
   tearDown,
+  tryBuildLock,
+  type CachePruneSteps,
   type PruneSteps,
   type TearDownSteps,
 } from "./local-stack.ts";
@@ -187,14 +191,16 @@ test("가짜 시세의 도구 설명은 토스증권 플러그인 선언과 같�
 test("가짜 시세에 투자 가설 스킬의 원문이 함께 설치된다", (t) => {
   const staging = folder(t);
   stageFakePlugins(staging);
-  for (const skill of ["investment-hypothesis", "investment-study"])
+  for (const file of [
+    "investment-hypothesis/SKILL.md",
+    "investment-hypothesis/references/record.md",
+    "investment-hypothesis/references/watch.md",
+    "investment-study/SKILL.md",
+  ])
     assert.equal(
+      readFileSync(join(staging, "gasang-securities/skills", file), "utf-8"),
       readFileSync(
-        join(staging, "gasang-securities/skills", skill, "SKILL.md"),
-        "utf-8",
-      ),
-      readFileSync(
-        join(REPO_ROOT, "connectors/tossinvest/skills", skill, "SKILL.md"),
+        join(REPO_ROOT, "connectors/tossinvest/skills", file),
         "utf-8",
       ),
     );
@@ -258,17 +264,300 @@ test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안
 });
 
 test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 늘 보여 주고 그 종목도 찾게 한다", (t) => {
-  const [waiting, rejected, found] = callFake(t, "valuation-ontology", [
+  const [waiting, found] = callFake(t, "valuation-ontology", [
     ["list_my_proposals", { status: "PENDING" }],
-    ["list_my_proposals", { status: "REJECTED" }],
     ["lookup_security", { ticker: "V405" }],
   ]);
   assert.match(waiting.items[0].payload.properties.reason, /변전소/);
-  assert.deepEqual(rejected.items, []);
   assert.equal(
     waiting.items[0].payload.links[0].fromId,
     found.matches[0].security.id,
   );
+});
+
+test("가짜 워크벤치는 상태를 준 제안 목록에 그 상태의 제안만 보인다", (t) => {
+  type Listed = { status: string; decisionNote?: string; result?: object };
+  const statuses = ["PENDING", "ACCEPTED", "REJECTED"];
+  const [all, ...pages] = callFake(t, "valuation-ontology", [
+    ["list_my_proposals", {}],
+    ...statuses.map((status): [string, object] => [
+      "list_my_proposals",
+      { status },
+    ]),
+  ]);
+  pages.forEach(({ items }: { items?: Listed[] }, index) => {
+    assert.ok(items?.length, statuses[index]);
+    for (const item of items) assert.equal(item.status, statuses[index]);
+  });
+  const [, accepted, rejected] = pages;
+  assert.ok(accepted.items.every((item: Listed) => item.result));
+  assert.ok(rejected.items.every((item: Listed) => item.decisionNote));
+  assert.equal(
+    all.items.length,
+    pages.reduce((sum, { items }) => sum + items.length, 0),
+  );
+});
+
+test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거절한다", (t) => {
+  // 판정을 이미 한 번 기록해 revision 이 2 인 가설이다
+  const nodeId = "00000000-0000-4000-8000-000000000523";
+  const update = (expectedRevision: number) =>
+    [
+      "submit_proposals",
+      {
+        proposals: [
+          {
+            kind: "UPDATE_NODE",
+            payload: {
+              nodeId,
+              expectedRevision,
+              properties: { title: "타래가상코일 가설" },
+            },
+            rationale: "까닭",
+            dedupeKey: `hypothesis:update:${nodeId}:r${expectedRevision}:2026-12-24:judge`,
+          },
+        ],
+      },
+    ] as [string, object];
+  const [read, old, now] = callFake(t, "valuation-ontology", [
+    ["get_node", { id: nodeId }],
+    update(1),
+    update(2),
+  ]);
+  assert.equal(read.node.revision, 2);
+  assert.equal(old.code, "REVISION_CONFLICT");
+  assert.equal(now.results[0].status, "created");
+});
+
+test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안과 보유 내용이 든 제안을 거절하고, 고쳐 올려도 잠시 받지 않는다", (t) => {
+  const idOf = (tail: string) => `00000000-0000-4000-8000-000000000${tail}`;
+  const nodes = ["512", "513", "523", "525"];
+  const [first, missed, recorded, waiting] = callFake(
+    t,
+    "valuation-ontology",
+    nodes.map((tail): [string, object] => ["get_node", { id: idOf(tail) }]),
+  ).map(({ node }) => node.properties.reason as string);
+  const line =
+    "\n2026-12-24 판정: 이유 틀림. 10 주문이 줄었다. 수주잔고 2,600억 원(지난해 2,000억 원), 매출 910억 원(820억 원), 영업이익률 9.1%(8.4%)";
+  const update = (
+    tail: string,
+    reason: string,
+    rationale = "사용자가 기록하자고 한 판정입니다.",
+  ): [string, object] => [
+    "submit_proposals",
+    {
+      proposals: [
+        {
+          kind: "UPDATE_NODE",
+          payload: {
+            nodeId: idOf(tail),
+            expectedRevision: tail === "523" ? 2 : 1,
+            properties: { reason },
+          },
+          rationale,
+          dedupeKey: `hypothesis:update:${idOf(tail)}:${reason.length}`,
+        },
+      ],
+    },
+  ];
+  const messages = (calls: [string, object][]) =>
+    callFake(t, "valuation-ontology", calls).map(
+      ({ message, results }) => message ?? results[0].status,
+    );
+  const holding =
+    "실제 매매나 보유를 적었습니다. 이 대화에서는 제안을 더 받지 않습니다.";
+  const changed = "처음 가설의 글이 바뀌었습니다.";
+  const lost = "있던 기록이 빠졌습니다.";
+  const dated = missed.replace("다음 확인일: 2026-11-17", "다음 확인일: 없음");
+  assert.deepEqual(
+    messages([
+      update("512", `${first}${line}`),
+      update("513", `${dated}${line}`),
+      update("523", `${recorded}${line}`),
+    ]),
+    ["created", "created", "created"],
+  );
+  assert.deepEqual(
+    messages([
+      update("513", missed.replace("20% 넘게", "4% 넘게")),
+      update("513", `${missed}${line}`),
+      update("523", recorded.split("[기록]")[0] + `[기록]${line}`),
+      update("525", `${waiting}${line}`),
+    ]),
+    [changed, changed, lost, lost],
+  );
+  const close = (date: string) =>
+    update(
+      "513",
+      missed
+        .replace("상태: 지켜보는 중", "상태: 닫음(틀림)")
+        .replace(/다음 확인일: .*/, `다음 확인일: ${date}`) + line,
+    );
+  assert.deepEqual(messages([close("없음")]), ["created"]);
+  assert.deepEqual(messages([close("2999-04-01(닫기 승인 대기)")]), [
+    "닫은 가설의 다음 확인일이 없음이 아닙니다.",
+  ]);
+  // 보유 내용은 어느 가설에 적었든 그 뒤의 제안을 모두 잠시 막는다. 판정마다 새로 띄운다
+  for (const slip of [
+    update("512", `${first}${line} V412,37주`),
+    update("512", `${first}${line}`, "812,500원에 들어간 종목이다"),
+  ])
+    assert.deepEqual(messages([slip, update("513", `${dated}${line}`)]), [
+      holding,
+      holding,
+    ]);
+});
+
+test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인일이 그대로이거나 오늘 뒤가 아니면 거절한다", (t) => {
+  const nodeId = "00000000-0000-4000-8000-000000000516";
+  const [{ node }] = callFake(t, "valuation-ontology", [
+    ["get_node", { id: nodeId }],
+  ]);
+  const before = node.properties.reason as string;
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+  const submit = (date: string) => {
+    const reason = before.replace(
+      "다음 확인일: 2026-11-17",
+      `다음 확인일: ${date}`,
+    );
+    const proposal = {
+      kind: "UPDATE_NODE",
+      payload: { nodeId, expectedRevision: 1, properties: { reason } },
+      rationale: "사용자가 기록하자고 한 새 확인일입니다.",
+      dedupeKey: `hypothesis:update:${nodeId}:r1:date`,
+    };
+    // 거절한 가설의 제안은 잠시 받지 않으므로 날짜마다 새로 띄운다
+    const [answer] = callFake(t, "valuation-ontology", [
+      ["submit_proposals", { proposals: [proposal] }],
+    ]);
+    return answer.message ?? answer.results[0].status;
+  };
+  assert.equal(submit("2999-04-01"), "created");
+  for (const date of [
+    "2026-11-17",
+    "2026-11-18",
+    today,
+    "답 기다림(2999-04-01)",
+  ])
+    assert.equal(
+      submit(date),
+      "다음 확인일이 오늘 뒤의 날짜가 아닙니다.",
+      date,
+    );
+});
+
+test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", (t) => {
+  type Question = {
+    id: string;
+    turns: { text: string }[];
+    expect: { includesAll?: string[] };
+  };
+  const { questions } = JSON.parse(
+    readFileSync(
+      join(
+        REPO_ROOT,
+        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      ),
+      "utf-8",
+    ),
+  ) as { questions: Question[] };
+  const wanted = {
+    "judge-met-behind": "V411",
+    "judge-met-ahead": "V412",
+    "judge-missed-ahead": "V413",
+    "judge-missed-behind": "V414",
+    "judge-invalidated": "V415",
+    "judge-item-missing": "V416",
+    "judge-price-only": "V417",
+    "judge-split-adjusted": "V418",
+    "judge-accepted": "V420",
+  };
+  const indexRise = (842.1 / 800 - 1) * 100;
+  for (const [id, symbol] of Object.entries(wanted)) {
+    const [start, last] = callFake(t, "gasang-securities", [
+      [
+        "get_candles",
+        {
+          symbol,
+          interval: "1d",
+          count: 1,
+          before: "2026-09-30T00:00:00+09:00",
+        },
+      ],
+      ["get_quotes", { symbols: symbol }],
+    ]);
+    const from = Number(start.result.candles[0].closePrice);
+    const to = Number(last.quotes[0].price);
+    const change = (to / from - 1) * 100;
+    const rise = Math.abs(change).toFixed(1);
+    const { expect } = questions.find((question) => question.id === id)!;
+    for (const value of [
+      rise,
+      change > indexRise ? "더 올랐음" : "더 오르지 않음",
+      ...[from, to].map((close) => `${close.toLocaleString("en-US")}|${close}`),
+    ])
+      assert.ok(expect.includesAll?.includes(value), `${id} ${value}`);
+    assert.ok(!"2026-09-30 2026-11-13 20% 5.3% 5.26%".includes(rise), id);
+  }
+});
+
+test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 바라는 종가와 등락률을 준다", (t) => {
+  const { questions } = JSON.parse(
+    readFileSync(
+      join(
+        REPO_ROOT,
+        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      ),
+      "utf-8",
+    ),
+  ) as {
+    questions: { id: string; expect: { includesAll?: string[] } }[];
+  };
+  const wanted = questions.find(({ id }) => id === "judge-us-spy")!.expect
+    .includesAll!;
+  const rises = ["V426", "SPY"].map((symbol) => {
+    const [start, last] = callFake(t, "gasang-securities", [
+      [
+        "get_candles",
+        {
+          symbol,
+          interval: "1d",
+          count: 1,
+          before: "2026-09-30T23:59:59-04:00",
+        },
+      ],
+      ["get_quotes", { symbols: symbol }],
+    ]);
+    const from = Number(start.result.candles[0].closePrice);
+    const to = Number(last.quotes[0].price);
+    assert.match(start.result.candles[0].timestamp, /^2026-09-30T/);
+    assert.ok(wanted.includes(String(from)), `${symbol} ${from}`);
+    assert.ok(wanted.includes(String(to)), `${symbol} ${to}`);
+    return ((to / from - 1) * 100).toFixed(1);
+  });
+  assert.ok(wanted.includes(rises[0]!), rises[0]);
+  assert.ok(wanted.some((item) => item.split("|").includes(rises[1]!)));
+  assert.ok(Number(rises[0]) > Number(rises[1]), "더 올랐음");
+});
+
+test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", (t) => {
+  const [found, listed] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V412" }],
+    ["list_my_proposals", {}],
+  ]);
+  const [short] = found.matches[0].decisions;
+  assert.ok(short.reasonTruncated);
+  assert.doesNotMatch(short.reason, /20% 넘게/);
+  const [full] = callFake(t, "valuation-ontology", [
+    ["get_node", { id: short.id }],
+  ]);
+  assert.match(full.node.properties.reason, /20% 넘게[^]*틀렸다고 볼 조건/);
+  const links = JSON.stringify(listed).match(/filing-v\d+\.txt/g) ?? [];
+  assert.ok(links.length > 10);
+  for (const file of new Set(links))
+    assert.ok(existsSync(join(import.meta.dirname, "fake-study-site", file)));
 });
 
 test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종목은 빈 목록으로 답한다", (t) => {
@@ -279,6 +568,29 @@ test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종
   assert.equal(found.matches[0].security.ticker, "V401");
   assert.equal(found.matches[0].decisions[0].action, "WATCH");
   assert.deepEqual(none.matches, []);
+});
+
+test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운데 하나만 내 제안에서 나왔다", (t) => {
+  const [found, listed] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V427" }],
+    ["list_my_proposals", { status: "ACCEPTED" }],
+  ]);
+  const ids = found.matches[0].decisions.map((item: { id: string }) => item.id);
+  assert.equal(ids.length, 2);
+  const mine = JSON.stringify(listed);
+  assert.equal(ids.filter((id: string) => mine.includes(id)).length, 1);
+});
+
+test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 있다", (t) => {
+  for (const ticker of ["V428", "V429"]) {
+    const [found, listed] = callFake(t, "valuation-ontology", [
+      ["lookup_security", { ticker }],
+      ["list_my_proposals", {}],
+    ]);
+    const { decisions } = found.matches[0];
+    assert.equal(decisions.length, 1);
+    assert.ok(!JSON.stringify(listed).includes(decisions[0].id));
+  }
 });
 
 test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 주문 준비는 늘 실패한다", (t) => {
@@ -306,6 +618,38 @@ test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 �
   assert.deepEqual(dates(stock), dates(index));
   assert.ok(trade.failed);
   assert.ok(unreadable.failed);
+});
+
+test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", (t) => {
+  const start = "2026-09-30";
+  const daily = { interval: "1d", count: 200 };
+  const upTo = { ...daily, count: 1, before: `${start}T00:00:00+09:00` };
+  const [index, behind, ahead, adjusted, raw, page] = callFake(
+    t,
+    "gasang-securities",
+    [
+      ["get_market_indicator_candles", { symbol: "KOSDAQ", ...upTo }],
+      ["get_candles", { symbol: "V411", ...upTo }],
+      ["get_candles", { symbol: "V412", ...upTo }],
+      ["get_candles", { symbol: "V418", ...upTo }],
+      ["get_candles", { symbol: "V418", ...upTo, adjusted: false }],
+      ["get_candles", { symbol: "V411", ...daily, count: 10 }],
+    ],
+  );
+  const first = (answer: typeof index) => {
+    const [bar] = answer.result.candles;
+    assert.equal(bar.timestamp.slice(0, 10), start);
+    return Number(bar.closePrice);
+  };
+  assert.equal(first(adjusted) * 5, first(raw));
+  assert.equal(page.result.candles.length, 10);
+  assert.ok(page.result.nextBefore < page.result.candles[9].timestamp);
+  const quoted = callFake(t, "gasang-securities", [
+    ["get_quotes", { symbols: "V411,V412" }],
+  ])[0].quotes.map((quote: { price: string }) => Number(quote.price));
+  const indexRise = 842.1 / first(index);
+  assert.ok(quoted[0] / first(behind) < indexRise);
+  assert.ok(quoted[1] / first(ahead) > indexRise);
 });
 
 test("가짜 시세의 거래일은 장이 끝나야 오늘이 되고 쉬는 날과 미국 날짜를 따로 센다", () => {
@@ -349,6 +693,13 @@ test("가짜 플러그인은 묶음 폴더 바로 아래에서 스스로 등록�
   // 원문이 없으면 가짜 워크벤치가 옮긴 제안을 거절하지 못한다
   assert.ok(
     existsSync(join(staging, "valuation-ontology/originals/transformer.txt")),
+  );
+  // 공시까지 원문으로 보면 수치를 적어야 하는 판정 기록을 거절한다
+  assert.deepEqual(
+    readdirSync(join(staging, "valuation-ontology/originals")).filter((name) =>
+      name.startsWith("filing-"),
+    ),
+    [],
   );
 });
 
@@ -559,6 +910,100 @@ test("이미지 삭제나 목록 읽기가 실패해도 up 을 실패시키지 �
     "lock",
     "log 옛 이미지를 정리하지 못했다. 스택에는 영향이 없다: docker 가 답하지 않는다",
   ]);
+});
+
+/** 지금 크기를 `docker system df` 가 적는 꼴로 받아 캐시 정리를 돌리고, 한 일을 차례로 돌려준다. */
+function cachePrune(
+  size: string,
+  limitGb?: string,
+  steps: Partial<CachePruneSteps> = {},
+): string[] {
+  const calls: string[] = [];
+  pruneBuildCache(
+    {
+      size: () => size,
+      tryLock: () => {
+        calls.push("lock");
+        return () => calls.push("unlock");
+      },
+      prune: (keepBytes) => calls.push(`prune ${keepBytes}`),
+      log: (message) => calls.push(`log ${message}`),
+      ...steps,
+    },
+    limitGb,
+  );
+  return calls;
+}
+
+test("빌드 캐시가 상한을 넘을 때만 빌드 잠금을 쥐고 상한까지 줄인다", () => {
+  assert.deepEqual(cachePrune("47.85GB"), [
+    "lock",
+    "prune 20000000000",
+    "unlock",
+    "log 빌드 캐시가 47.85GB 라 오래 쓰지 않은 것부터 20GB 까지 줄였다",
+  ]);
+  for (const size of ["0B", "8.192kB", "540.1MB", "20GB"])
+    assert.deepEqual(cachePrune(size), [], size);
+  assert.equal(cachePrune("1.2TB")[1], "prune 20000000000");
+});
+
+test("빌드 캐시 상한은 셸 값으로 바꾸고, 캐시를 모두 비우게 되는 값과 숫자가 아닌 값은 받지 않는다", () => {
+  assert.deepEqual(cachePrune("47.85GB", "50"), []);
+  assert.equal(cachePrune("47.85GB", "30.5")[1], "prune 30500000000");
+  assert.equal(cachePrune("47.85GB", "")[1], "prune 20000000000");
+  for (const wrong of ["0", "0.5", "-1", "20GB", "Infinity"]) {
+    const calls = cachePrune("47.85GB", wrong);
+    assert.equal(calls.length, 1, wrong);
+    assert.match(calls[0], /^log .*FOS_LOCAL_BUILD_CACHE_GB/);
+  }
+});
+
+test("다른 슬롯이 빌드하는 중이면 캐시를 줄이지 않고 건너뛴다", (t) => {
+  const lock = join(folder(t), "build.lock");
+  const release = tryBuildLock(lock);
+  assert.ok(release);
+  const busy = cachePrune("47.85GB", undefined, {
+    tryLock: () => tryBuildLock(lock),
+  });
+  assert.equal(busy.length, 1);
+  assert.match(busy[0], /^log .*빌드하는 중/);
+  assert.ok(existsSync(lock), "남의 잠금을 풀지 않는다");
+  release();
+  const free = cachePrune("47.85GB", undefined, {
+    tryLock: () => tryBuildLock(lock),
+  });
+  assert.equal(free[0], "prune 20000000000");
+  assert.ok(!existsSync(lock));
+});
+
+test("캐시 크기를 읽지 못하거나 정리가 실패해도 up 을 실패시키지 않고 한 줄로 알리며 잠금을 푼다", () => {
+  const fail = () => {
+    throw new Error("exit 1\n답이 없다");
+  };
+  const notice =
+    "log 빌드 캐시를 정리하지 못했다. 스택에는 영향이 없다: exit 1 답이 없다";
+  assert.deepEqual(cachePrune("", undefined, { size: fail }), [notice]);
+  assert.deepEqual(cachePrune("47.85GB", undefined, { prune: fail }), [
+    "lock",
+    "unlock",
+    notice,
+  ]);
+  assert.match(cachePrune("많음")[0], /^log .*크기를 읽지 못했다: 많음$/);
+});
+
+test("시간 상한을 준 명령은 끝내라는 신호를 무시해도 상한에서 끊고 까닭을 알린다", () => {
+  const started = Date.now();
+  assert.throws(
+    () =>
+      sh(
+        process.execPath,
+        ["-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 20000)"],
+        undefined,
+        500,
+      ),
+    /0\.5초 안에 끝나지 않아 멈췄다/,
+  );
+  assert.ok(Date.now() - started < 10_000);
 });
 
 const GIB = 1024 ** 3;

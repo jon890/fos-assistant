@@ -1,10 +1,17 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -15,6 +22,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +48,18 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
     @Autowired
     TrackingBackgroundTasks background;
+
+    @Autowired
+    LoginCardReopens reopens;
+
+    @Autowired
+    LoginReopens logins;
+
+    @Autowired
+    ConnectorHandoffRepository actions;
+
+    @Autowired
+    ConversationAccess access;
 
 
     @AfterEach
@@ -167,6 +187,45 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
         assertThat(statuses(workId)).containsExactly(SubtaskStatus.SUCCEEDED);
         assertThat(stub().received()).as("이어 가는 실행이 로그인을 다시 청하라는 글을 받는다")
             .anyMatch(command -> command.input().contains("로그인이 필요하면 다시 요청하고"));
+    }
+
+
+    @ParameterizedTest(name = "만료된 뒤 지우기={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("로그인 카드가 열린 채로 지우거나 시간이 지나 닫힌 뒤 지운 대화는 접근 검사가 다시 열기 요청을 먼저 거절해, 카드와 하위 작업과 실행이 그대로다")
+    void neverReopensLoginCardOfDeletedConversation(boolean expiredBefore) throws Exception {
+        AgentExecution origin = archivedTurn();
+        String mark = held("로그인하던일");
+        Long workId = create(origin, step(mark));
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        UUID card = insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        jdbc.update("UPDATE connector_action SET login_site = 'example.com' WHERE public_id = ?", bytes(card));
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+        UUID conversation = conversations.findById(origin.conversationId()).orElseThrow().publicId();
+        if (expiredBefore) {
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'LOGIN_EXPIRED', login_dispatch = 'REOPENABLE' WHERE public_id = ?",
+                Timestamp.from(Instant.now()), bytes(card));
+            jdbc.update("UPDATE delegated_subtask SET status = 'LOGIN_EXPIRED', login_expired_subtask_id = id, ended_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now()), row(workId, 0).id());
+            assertThat(logins.reopenable(actions.findByPublicId(card).orElseThrow())).as("지우기 전에는 다시 열 수 있다").isTrue();
+            chat.delete(dad, origin.conversationId());
+        } else {
+            deleteAndAwaitClosed(origin, card);
+        }
+        background.awaitIdle(WAIT_LIMIT);
+        List<SubtaskStatus> before = statuses(workId);
+        String dispatch = column("login_dispatch", card);
+        long executionsBefore = executions.count();
+
+        assertThatThrownBy(() -> reopens.reopen(dad, access.requireOwnId(dad, conversation), card))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        background.awaitIdle(WAIT_LIMIT);
+
+        assertThat(outcome(card)).isEqualTo(expiredBefore ? "LOGIN_EXPIRED" : "STOPPED");
+        assertThat(column("login_dispatch", card)).as("여는 중으로 바뀌지 않는다").isEqualTo(dispatch);
+        assertThat(statuses(workId)).isEqualTo(before).containsExactly(expiredBefore ? SubtaskStatus.LOGIN_EXPIRED : SubtaskStatus.STOPPED);
+        assertThat(executions.count()).isEqualTo(executionsBefore);
     }
 
 
