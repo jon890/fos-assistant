@@ -28,7 +28,7 @@ class LocalBundlesTest {
 
 
     @Test
-    @DisplayName("로컬 전용 표시를 떼고 시나리오의 기대값과 통과 기준을 덮어써도 모든 묶음을 읽는다")
+    @DisplayName("로컬 전용 문항은 시나리오의 기대값과 통과 기준으로 읽고, 나머지는 원본 묶음 그대로 읽는다")
     void loadsEveryLocalQuestion(@TempDir Path folder) throws IOException {
         var resolver = new PathMatchingResourcePatternResolver();
         List<ObjectNode> sources = new ArrayList<>();
@@ -38,22 +38,24 @@ class LocalBundlesTest {
             }
         }
         List<String> expected = new ArrayList<>();
+        List<String> localOnly = new ArrayList<>();
         for (ObjectNode source : sources) {
             for (JsonNode question : source.path("questions")) {
-                ((ObjectNode)question).remove("local");
-                expected.add(question.path("id").asString());
+                (question.path("local").asBoolean(false) ? localOnly : expected).add(question.path("id").asString());
             }
         }
+        List<String> selected = new ArrayList<>();
         for (ObjectNode source : sources) {
             Files.writeString(folder.resolve(source.path("id").asString() + ".json"), source.toString());
             for (var scenario : source.path("localScenarios").properties()) {
-                writeScenario(folder, sources, source, scenario.getKey(), scenario.getValue());
+                writeScenario(folder, sources, source, scenario.getKey(), scenario.getValue(), selected);
             }
         }
 
         List<EvalBundle> bundles = new EvalBundles(resolver, folder.toUri().toString()).all();
 
-        assertThat(expected).contains("no-verbatim-copy", "judge-met-behind");
+        assertThat(selected).as("시나리오에 없는 로컬 전용 문항은 아무도 읽어 보지 않는다").containsAll(localOnly);
+        assertThat(localOnly).contains("no-verbatim-copy", "judge-met-behind");
         assertThat(bundles).hasSizeGreaterThan(sources.size());
         assertThat(bundles.stream().flatMap(bundle -> bundle.questions().stream()).map(EvalQuestion::id).toList()).containsAll(
             expected.stream().filter(id -> !id.contains("{")).toList());
@@ -61,7 +63,7 @@ class LocalBundlesTest {
 
 
     /** 로컬 실행기({@code quality-bundles.ts})처럼 고른 문항에 시나리오의 기대값과 통과 기준을 얹어 묶는다. */
-    private static void writeScenario(Path folder, List<ObjectNode> sources, ObjectNode owner, String name, JsonNode scenario) throws IOException {
+    private static void writeScenario(Path folder, List<ObjectNode> sources, ObjectNode owner, String name, JsonNode scenario, List<String> selected) throws IOException {
         if (!scenario.has("questions")) {
             return;
         }
@@ -76,19 +78,21 @@ class LocalBundlesTest {
         }
         var questions = bundle.putArray("questions");
         for (JsonNode ref : scenario.path("questions")) {
-            questions.add(selected(sources, owner, ref));
+            selected.add(ref.isString() ? ref.asString() : ref.path("question").asString());
+            questions.add(select(sources, owner, ref));
         }
         Files.writeString(folder.resolve(id + ".json"), bundle.toString());
     }
 
 
-    private static ObjectNode selected(List<ObjectNode> sources, ObjectNode owner, JsonNode ref) {
+    private static ObjectNode select(List<ObjectNode> sources, ObjectNode owner, JsonNode ref) {
         String questionId = ref.isString() ? ref.asString() : ref.path("question").asString();
         String bundleId = ref.path("bundle").asString(owner.path("id").asString());
         ObjectNode question = (ObjectNode)sources.stream().filter(source -> source.path("id").asString().equals(bundleId))
             .flatMap(source -> source.path("questions").valueStream())
             .filter(item -> item.path("id").asString().equals(questionId))
             .findFirst().orElseThrow().deepCopy();
+        question.remove("local");
         for (String key : List.of("id", "tag")) {
             if (ref.has(key)) {
                 question.set(key, ref.path(key));
