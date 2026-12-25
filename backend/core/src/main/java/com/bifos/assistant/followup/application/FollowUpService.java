@@ -69,7 +69,7 @@ public class FollowUpService {
     /** 같은 대화에서 거절한 제목을 다시 받지 않는 기간이다. */
     static final Duration REJECTED_COOLDOWN = Duration.ofDays(30);
 
-    /** 한 대화에 받아들이기를 기다리는 제안의 상한이다. */
+    /** 비서가 스스로 낸 제안을 받을 때 보는, 한 대화에 받아들이기를 기다리는 제안의 상한이다. 살펴보기 제안은 따로 센다. */
     static final int MAX_OPEN_PROPOSALS_PER_CONVERSATION = 3;
 
     /** 한 실행이 제안할 수 있는 줄의 상한이다. */
@@ -206,11 +206,28 @@ public class FollowUpService {
      */
     public FollowUpProposalOutcome propose(
         CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting) {
+        return propose(owner, conversationId, executionId, title, dueAt, waiting, false);
+    }
+
+
+    /**
+     * 사용자가 직접 시켰지만 바로 챙기는 상태로 만들 수 없는 할 일을 제안 카드로 남긴다. 대화의 제안 상한과 거절한 제목의 쉬는 기간을 보지 않는다. 한 실행의 상한은
+     * {@link #propose} 와 같이 지켜, 바깥 글에 속은 모델이 시켰다고 해도 카드 몇 장에서 끝난다. 살펴보기 실행에는 시킨 사람이 없으므로 {@link #propose} 와 같다.
+     */
+    public FollowUpProposalOutcome proposeRequested(
+        CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting) {
+        return propose(owner, conversationId, executionId, title, dueAt, waiting, true);
+    }
+
+
+    private FollowUpProposalOutcome propose(
+        CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting, boolean requested) {
         String stripped = requireTitle(title);
         String key = titleKey(stripped);
         Instant now = clock.instant();
         ProposalHome home = homes.of(owner.id(), conversationId, executionId)
             .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
+        boolean askedByUser = requested && !home.fromCheck();
         Optional<String> startText = startTexts.ofExecution(executionId);
         FollowUpProposalOutcome outcome;
         try {
@@ -224,10 +241,10 @@ public class FollowUpService {
                     .isPresent()) {
                     return FollowUpProposalOutcome.DUPLICATE;
                 }
-                if (homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {
+                if (!askedByUser && homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {
                     return FollowUpProposalOutcome.DECLINED_BEFORE;
                 }
-                if (homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
+                if (!askedByUser && homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
                     return FollowUpProposalOutcome.TOO_MANY_PROPOSALS;
                 }
                 long made = followUps.countByProposedByExecutionId(executionId);

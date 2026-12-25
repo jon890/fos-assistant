@@ -72,7 +72,16 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         Long conversationId, String titleKey, FollowUpStatus status, Instant closedAfter);
 
 
-    long countByConversationIdAndStatus(Long conversationId, FollowUpStatus status);
+    /**
+     * 그 대화의 실행이 낸 그 상태의 줄 수다. 살펴보기 제안은 기본 대화에 저장되지만 점검 자리의 실행이 냈으므로 세지 않는다. 점검 자리를 지운 뒤에도 가릴 수 있게 대화
+     * 종류가 아니라 실행의 대화 번호로 본다.
+     */
+    @Query("""
+            select count(f) from FollowUp f, AgentExecution e
+             where f.conversationId = :conversationId and f.status = :status
+               and e.id = f.proposedByExecutionId and e.conversationId = f.conversationId
+            """)
+    long countProposedInConversation(@Param("conversationId") Long conversationId, @Param("status") FollowUpStatus status);
 
 
     /** 점검 대화에서 제안 상한을 셀 때 최근 제안만 포함한다. */

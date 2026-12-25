@@ -63,14 +63,14 @@ public class ProposalHomes {
     }
 
 
-    /** 받아들이기를 기다리는 제안 수. 보통 대화는 그 대화의 모든 열린 제안, 살펴보기 제안은 같은 에이전트의 최근 7일 제안을 센다. */
+    /** 받아들이기를 기다리는 제안 수. 보통 대화는 그 대화의 실행이 낸 열린 제안만, 살펴보기 제안은 같은 에이전트의 최근 7일 제안을 센다. */
     public long openCount(CurrentUser owner, ProposalHome home, Instant now) {
         if (home.fromCheck()) {
             return followUps.countOfCheckAgent(
                 owner.id(), home.checkAgentId(), FollowUpStatus.PROPOSED, now.minus(CHECK_PROPOSAL_WINDOW));
         }
         conversations.requireOwn(owner, home.conversationId());
-        return followUps.countByConversationIdAndStatus(home.conversationId(), FollowUpStatus.PROPOSED);
+        return followUps.countProposedInConversation(home.conversationId(), FollowUpStatus.PROPOSED);
     }
 
 }

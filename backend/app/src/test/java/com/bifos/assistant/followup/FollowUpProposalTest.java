@@ -24,6 +24,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -233,6 +234,44 @@ class FollowUpProposalTest {
 
 
     @Test
+    @DisplayName("살펴보기 제안 셋이 기본 대화에 있어도 그 대화의 보통 제안이 만들어지고, 점검 자리를 지운 뒤에도 같다")
+    void checkProposalsLeaveChatLimit() {
+        primaries.make(dad, agent);
+        Conversation check = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검 제안 검사", agent.id(), NOW));
+        conversation = check;
+        for (int i = 1; i <= 3; i++) {
+            assertThat(propose(run(), "점검 할 일 " + i)).isEqualTo(FollowUpProposalOutcome.CREATED);
+        }
+        Long room = rowsOf(dad).getFirst().conversationId();
+        assertThat(room).isNotEqualTo(check.id());
+        conversation = conversations.findById(room).orElseThrow();
+
+        assertThat(propose(run(), "보통 할 일 1")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), check.id());
+        assertThat(propose(run(), "보통 할 일 2")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        assertThat(propose(run(), "보통 할 일 3")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        assertThat(propose(run(), "보통 할 일 4")).as("보통 제안 셋은 그대로 센다").isEqualTo(FollowUpProposalOutcome.TOO_MANY_PROPOSALS);
+    }
+
+
+    @Test
+    @DisplayName("살펴보기 실행은 직접 시킨 할 일이라고 해도 살펴보기 제안의 상한과 거절한 제목의 쉬는 기간을 지킨다")
+    void checkRunCannotClaimRequest() {
+        primaries.make(dad, agent);
+        conversation = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검 제안 검사", agent.id(), NOW));
+        propose(run(), TITLE);
+        followUps.reject(dad, rowsOf(dad).getFirst().publicId());
+
+        assertThat(proposeRequested(run(), TITLE)).isEqualTo(FollowUpProposalOutcome.DECLINED_BEFORE);
+
+        for (int i = 1; i <= 3; i++) {
+            propose(run(), "점검 할 일 " + i);
+        }
+        assertThat(proposeRequested(run(), "점검 할 일 4")).isEqualTo(FollowUpProposalOutcome.TOO_MANY_PROPOSALS);
+    }
+
+
+    @Test
     @DisplayName("한 실행이 다른 제목 셋을 제안하면 셋째가 TOO_MANY_IN_RUN 이다")
     void limitsProposalsPerExecution() {
         AgentExecution run = run();
@@ -288,6 +327,11 @@ class FollowUpProposalTest {
 
     private FollowUpProposalOutcome propose(AgentExecution run, String title) {
         return followUps.propose(dad, conversation.id(), run.id(), title, null, false);
+    }
+
+
+    private FollowUpProposalOutcome proposeRequested(AgentExecution run, String title) {
+        return followUps.proposeRequested(dad, conversation.id(), run.id(), title, null, false);
     }
 
 

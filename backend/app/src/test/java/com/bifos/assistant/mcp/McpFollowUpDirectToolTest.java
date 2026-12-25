@@ -226,6 +226,57 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("바깥 글을 읽은 대화에 누르지 않은 제안이 셋이면 스스로 낸 제안은 거절하고, 직접 시킨 할 일은 제안 카드로 만든다")
+    void requestedFollowUpPassesConversationCap() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        fillProposals();
+
+        JsonNode inferred = call(PROPOSE, json.createObjectNode().put("title", OTHER_TITLE));
+        assertThat(isError(inferred)).isTrue();
+        assertThat(rows()).hasSize(3);
+
+        JsonNode asked = call(PROPOSE, requested(TITLE));
+
+        assertThat(isError(asked)).as(text(asked)).isFalse();
+        assertThat(rows()).hasSize(4).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+        assertThat(rows().getLast().title()).isEqualTo(TITLE);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서 거절한 제목은 스스로 다시 내면 거절하고, 직접 다시 시키면 제안 카드로 만든다")
+    void requestedFollowUpPassesRejectedCooldown() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(PROPOSE, requested(TITLE));
+        followUpService.reject(current(dad), onlyRow().publicId());
+
+        assertThat(isError(call(PROPOSE, json.createObjectNode().put("title", TITLE)))).isTrue();
+        assertThat(rows()).hasSize(1);
+
+        assertThat(isError(call(PROPOSE, requested(TITLE)))).isFalse();
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.REJECTED, FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서 한 실행이 직접 시킨 할 일이라며 셋을 내면 셋째는 적지 않았다는 실패 결과다")
+    void requestedProposalsKeepRunCap() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        assertThat(isError(call(PROPOSE, requested(TITLE + " 1")))).isFalse();
+        assertThat(isError(call(PROPOSE, requested(TITLE + " 2")))).isFalse();
+
+        JsonNode over = call(PROPOSE, requested(TITLE + " 3"));
+
+        assertThat(isError(over)).isTrue();
+        assertThat(text(over)).contains("더 적지 않았다");
+        assertThat(rows()).hasSize(2).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
     @DisplayName("예약 작업의 실행이 바깥 글을 읽고 만든 지시문의 할 일은 바로 챙기는 상태다")
     void opensFollowUpRequestedByScheduledRun() throws Exception {
         deliveryWriter.markUnattended(run.id());
@@ -796,6 +847,16 @@ class McpFollowUpDirectToolTest {
         askedInRoom(today);
 
         assertRoomJudgedExternal(today);
+    }
+
+
+    /** 이 대화의 다른 실행들이 스스로 낸 제안 셋을 답을 기다리는 채로 둔다. */
+    private void fillProposals() {
+        for (int i = 1; i <= 3; i++) {
+            AgentExecution other = McpCallSigner.running(
+                executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+            followUpService.propose(current(dad), conversation.id(), other.id(), "기다리는 제안 " + i, null, false);
+        }
     }
 
 
