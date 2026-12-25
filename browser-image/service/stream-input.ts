@@ -9,6 +9,13 @@ import { pressCharacter } from "./text-input.ts";
 
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
+/** 주소로 여는 이동을 보내고 요청이 나가면 끝난다(openings.ts 의 open). 보내지 않았으면 false 다. */
+type Open = (
+  method: string,
+  params: Record<string, unknown>,
+  expected: string | undefined,
+  allowed: () => boolean,
+) => Promise<boolean>;
 
 // 탭 하나에만 속한다. 앞 입력의 응답이 확인 창을 기다려도 다음 응답 명령을 바로 보낸다.
 export class TabInputs {
@@ -20,11 +27,17 @@ export class TabInputs {
   private send: Command;
   private sizes: { last?: Size };
   private answer: (accept: boolean) => Promise<void>;
+  private open: Open;
+  /** 이동은 탭을 떠난 뒤에도 이어진다. 그 입력의 결과는 기다리지 않는다. */
+  private readonly gone = Promise.withResolvers<never>();
   constructor(
     send: Command,
     sizes: { last?: Size },
     answer: (accept: boolean) => Promise<void>,
+    open: Open,
   ) {
+    void this.gone.promise.catch(() => {});
+    this.open = open;
     this.answer = answer;
     this.send = send;
     this.sizes = sizes;
@@ -32,6 +45,19 @@ export class TabInputs {
   close() {
     this.closed = true;
     this.resize?.discard();
+    this.gone.reject(new Error("closed"));
+  }
+  private async move(
+    method: string,
+    params: Record<string, unknown>,
+    expected?: string,
+  ): Promise<Result> {
+    const allowed = () => !this.closed && !this.claimed;
+    const sent = await Promise.race([
+      this.open(method, params, expected, allowed),
+      this.gone.promise,
+    ]);
+    return sent ? "done" : "discarded";
   }
   private metrics({ width, height }: Size) {
     return this.send("Emulation.setDeviceMetricsOverride", {
@@ -139,17 +165,23 @@ export class TabInputs {
         });
         break;
       case "navigate":
-        await send("Page.navigate", { url: input.url });
-        break;
-      case "reload":
-        await send("Page.reload");
-        break;
+        return this.move("Page.navigate", { url: input.url });
+      case "reload": {
+        const { entries, currentIndex } = await send(
+          "Page.getNavigationHistory",
+        );
+        return this.move("Page.reload", {}, entries[currentIndex]?.url);
+      }
       case "back": {
         const history = await send("Page.getNavigationHistory");
         if (this.closed || this.claimed) return "discarded";
         const entry = history.entries[history.currentIndex - 1];
         if (entry)
-          await send("Page.navigateToHistoryEntry", { entryId: entry.id });
+          return this.move(
+            "Page.navigateToHistoryEntry",
+            { entryId: entry.id },
+            entry.url,
+          );
         break;
       }
       case "dialog":
