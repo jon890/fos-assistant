@@ -2,6 +2,9 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -21,6 +24,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +76,9 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    SimpleAuths auths;
 
 
     @AfterEach
@@ -165,6 +172,41 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "카드가 끝나면 밀린 하위 작업이 이어 가 끝난다");
         assertThat(subtaskRuns(subtask).getLast().input()).startsWith(TURN_RESUME);
+    }
+
+
+    @Test
+    @DisplayName("같은 대화의 오래된 간편인증 카드에 사람이 값을 내면 브라우저를 쓰던 새 답은 못 한 일을 알리며 끝나고, 카드를 마치면 그 대화가 이어 간다")
+    void valueInOldCardOfSameConversationEndsNewAnswer() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        assertThat(requests.refusal(origin)).as("카드를 띄울 답이 브라우저를 쓴다").isEmpty();
+        UUID card = insertAction(origin.id(), origin.conversationId(), null, "SIMPLE_AUTH", null, null);
+        turns.refresh(dad.id());
+        assertThat(turns.ahead(dad.id(), BrowserTurnKeys.of(origin))).as("카드를 띄운 답이 자리를 맡는다").contains(0);
+        // 10분이 지나 사람 차지가 풀렸고 주기 점검은 아직 돌지 않았다. 같은 대화의 새 답이 그 자리를 물려받아, 화면이 넘어간 것으로 적히지 않고 옛 카드가 살아 있다
+        jdbc.update("UPDATE connector_action SET handoff_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().minus(Duration.ofMinutes(11))), bytes(card));
+        jdbc.update("UPDATE user_browser SET screen_passed_at = NULL WHERE user_id = ?", dad.id());
+        charge.refresh(dad.id());
+        String mark = held("새부탁");
+        CompletableFuture<Void> answer = CompletableFuture.runAsync(() -> chat.send(dad, origin.conversationId(), mark + " 를 한다", CHIEF));
+        AgentExecution turn = runningTurn();
+        assertThat(requests.refusal(turn)).as("10분이 지난 카드는 차례를 막지 않는다").isEmpty();
+
+        SimpleAuthPlan plan = new SimpleAuthPlan("example.com", List.of(new SimpleAuthPlan.Target("app", "인증 앱")), List.of(),
+            new SimpleAuthPlan.Target("submit", "인증 요청"), null);
+        auths.submit(BrowserTurnKeys.browser(origin), card, "example.com", plan, null, new SimpleAuthValues(Map.of()), null);
+        charge.refresh(dad.id());
+
+        assertThat(requests.refusal(turn).orElseThrow()).as("기다리면 카드를 마쳐도 이어 갈 수 없다").startsWith(BrowserTurnRequests.HANDED).contains("못 했는지");
+        release(mark);
+        answer.join();
+        int before = stub().received().size();
+        buttons.view(new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role()), origin.conversationId(), card,
+            HandoffCloseOutcome.DONE);
+
+        eventually(() -> stub().received().size() > before, "카드를 마치면 그 대화가 이어 간다");
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card))).startsWith("DONE");
     }
 
 

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
@@ -325,7 +326,7 @@ class UserBrowserRevivalTest {
         // 다시 확인하는 동안 넘기기 카드가 열린다. 카드는 브라우저 줄의 버전을 올리지 않는다
         probe = address -> {
             if (calls.incrementAndGet() == 2) {
-                when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of("turn:1")));
+                when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
             }
             return false;
         };
@@ -391,7 +392,7 @@ class UserBrowserRevivalTest {
     void leavesHumanHeldBrowser() {
         service.create(USER);
         service.start(USER);
-        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of("turn:1")));
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         refusing.add("c1");
 
         ReachableBrowser reached = revival.ensureReachable(USER);
@@ -484,7 +485,7 @@ class UserBrowserRevivalTest {
     void restartsHumanHeldBrowserWhoseServiceFailed() {
         service.create(USER);
         service.start(USER);
-        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of("turn:1")));
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         runtime.exit("c1", 76);
 
         ReachableBrowser reached = revival.ensureReachable(USER);

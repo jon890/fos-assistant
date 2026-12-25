@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -63,10 +64,16 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<String> holding(Long userId, Instant since, Instant humanActiveAt) {
+    public Set<HumanCard> holding(Long userId, Instant since, Instant humanActiveAt) {
         Instant cutoff = clock.instant().minus(LOGIN_HOLD);
         return handoffs.findOpenHandoffsSince(userId, since).stream()
-            .filter(card -> holds(card, cutoff, humanActiveAt)).map(card -> keys.of(card).work()).collect(Collectors.toUnmodifiableSet());
+            .filter(card -> holds(card, cutoff, humanActiveAt)).map(this::humanCard).collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    private HumanCard humanCard(ConnectorAction card) {
+        String work = keys.of(card).work();
+        return new HumanCard(work, BrowserTurnKeys.rootId(work).isPresent() ? card.conversationId() : null);
     }
 
 

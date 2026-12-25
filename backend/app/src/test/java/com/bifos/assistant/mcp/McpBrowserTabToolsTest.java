@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -917,6 +918,25 @@ class McpBrowserTabToolsTest {
 
         assertThat(stopped).contains("카드", "browser_page_read").doesNotContain("이미 마쳤다", "\"status\":\"ok\"");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
+        closeHandoffs();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act"})
+    @DisplayName("브라우저를 쓰던 답이 다른 대화의 카드에 밀리면 끝내지 않고 browser_turn_wait 로 기다리게 하고, 그 카드가 끝나면 차례를 돌려받아 이어 간다")
+    void otherWorkCardMakesTurnWait(String tool) throws Exception {
+        turnOn(dad);
+        Conversation elsewhere = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, conversation.agentId(), Instant.now()));
+        AgentExecution other = McpCallSigner.running(executions, agents, dad.id(), elsewhere.id(), PROFILE, McpCallSigner.newRoot());
+
+        String stopped = text(callWhile(tool, () -> openHandoff(other)));
+
+        assertThat(stopped).as("카드를 띄운 적이 없는 일이다").contains("browser_turn_wait").doesNotContain("넘긴 카드가 열려 있다", "\"status\":\"ok\"");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains(BrowserTurnRequests.TURN_HUMAN);
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", other.id());
         closeHandoffs();
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
     }
@@ -2079,11 +2099,17 @@ class McpBrowserTabToolsTest {
     }
 
 
-    /** 다른 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
+    /** 이 답이 띄운 넘기기 카드 하나를 연다. */
     private void openHandoff() {
+        openHandoff(run);
+    }
+
+
+    /** 그 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
+    private void openHandoff(AgentExecution owner) {
         Instant now = Instant.now();
         var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
-        var action = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__open", "open", decision, true,
+        var action = ConnectorAction.decided(dad.id(), "test-shop", owner.agentId(), owner, "mcp__test-shop__open", "open", decision, true,
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);

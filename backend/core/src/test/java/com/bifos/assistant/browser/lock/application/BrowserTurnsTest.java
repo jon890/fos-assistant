@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import static org.mockito.ArgumentMatchers.any;
@@ -301,7 +302,7 @@ class BrowserTurnsTest {
     @Test
     @DisplayName("일회성 주문 조회 뒤 차례를 맡겨 두지 않아 다른 대화가 바로 브라우저를 쓴다")
     void releasesOneOffLookupWithoutReservingItsTurn() {
-        human.set(Optional.of(new HumanCharge(true, false, clock.instant(), null, Set.of("turn:9"))));
+        human.set(Optional.of(new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:9", 99L)))));
         assertThat(turns.request(USER, "retirement:1", 10L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
         assertThat(turns.known(USER, "retirement:1")).isTrue();
 
@@ -1117,9 +1118,65 @@ class BrowserTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("같은 대화의 옛 카드로 사람이 화면을 쓰면 새 답은 기다리지 않고 짧게 끝나, 사람이 카드를 마치면 그 대화가 이어 간다")
+    void answerEndsForOldCardOfSameConversation() {
+        turns.request(USER, "turn:2", 10L, false);
+        openCardOf("turn:1", 10L);
+
+        assertThat(turns.request(USER, "turn:2", 10L, false).reason()).as("기다리면 카드를 마쳐도 대화가 바빠 이어 가지 못한다").isEqualTo(BrowserTurnReason.HANDED);
+        assertThat(turns.await(USER, "turn:2", 10L, Duration.ofMillis(30)).reason()).isEqualTo(BrowserTurnReason.HANDED);
+
+        states.put("turn:2", HolderState.GONE);
+        turns.refresh(USER);
+        finishCardOf("turn:1");
+        turns.handOver(USER, "turn:1", "turn:5");
+        assertThat(turns.request(USER, "turn:5", 10L, false).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("같은 대화라도 하위 작업이 끼면 기다린다. 하위 작업의 카드에 밀린 답도, 답의 카드에 밀린 하위 작업도 HUMAN 이다")
+    void subtaskOfSameConversationStillWaits() {
+        turns.request(USER, "subtask:2", 10L, true);
+        openCardOf("turn:1", 10L);
+        assertThat(turns.request(USER, "subtask:2", 10L, true).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.GONE);
+        states.put("subtask:2", HolderState.GONE);
+        when(holders.handoffSeat(anyLong(), any())).thenReturn(Optional.empty());
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:3", 10L, false).granted()).isTrue();
+        openCardOf("subtask:4", 10L);
+        assertThat(turns.request(USER, "turn:3", 10L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("같은 대화의 답이 카드 주인의 자리를 받으면 제가 맡아 둔 자리도 함께 빠져, 이어 가는 답에 넘긴 뒤 줄에 남지 않는다")
+    void takingSeatDropsOwnReservedSeat() {
+        for (boolean promoted : new boolean[] {true, false}) {
+            BrowserTurnLine line = new BrowserTurnLine();
+            line.remember("turn:1", 10L);
+            line.remember("turn:2", 10L);
+            line.reserved.put("turn:1", BrowserTurnLine.BrowserSeatCause.HANDED);
+            line.reserved.put("turn:2", BrowserTurnLine.BrowserSeatCause.DISPLACED);
+            if (promoted) {
+                line.promote(clock.instant());
+            }
+
+            assertThat(line.peek("turn:2", 10L, clock.instant()).granted()).as("먼저 자리를 준 뒤인가: " + promoted).isTrue();
+            line.replace("turn:2", "turn:5", clock.instant());
+
+            assertThat(line.inLine("turn:2")).as("먼저 자리를 준 뒤인가: " + promoted).isFalse();
+        }
+    }
+
+
     /** 그 일이 전에 띄운 카드에서 사람이 화면을 열어 사람 차지가 시작된다. */
     private void openCardOf(String key, Long conversationId) {
-        human.set(Optional.of(card(key)));
+        human.set(Optional.of(card(key, conversationId)));
         states.put(key, HolderState.HANDED);
         when(holders.handoffSeat(anyLong(), any())).thenReturn(Optional.of(new BrowserTurnHolders.HandoffSeat(key, conversationId, clock.instant())));
         turns.refresh(USER);
@@ -1137,7 +1194,12 @@ class BrowserTurnsTest {
 
     /** 그 일이 띄운 넘기기 카드가 만든 사람 차지다. */
     private HumanCharge card(String key) {
-        return new HumanCharge(true, false, clock.instant().minusSeconds(600), null, Set.of(key));
+        return card(key, 99L);
+    }
+
+
+    private HumanCharge card(String key, Long conversationId) {
+        return new HumanCharge(true, false, clock.instant().minusSeconds(600), null, Set.of(new HumanCard(key, key.startsWith("subtask:") ? null : conversationId)));
     }
 
 

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
@@ -198,7 +199,7 @@ class UserBrowserVersionMatchTest {
     @DisplayName("사람이 쥔 브라우저는 버전이 맞지 않아도 자동이 끄지 않는다")
     void defersWhileHumanHolds() {
         start();
-        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of("turn:1")));
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         lacking.add("c1");
 
         ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
@@ -254,7 +255,7 @@ class UserBrowserVersionMatchTest {
     void humanScreenRestartsWhileCardIsOpen() {
         link.using(BOTH);
         start();
-        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of("turn:1")));
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         handoff.set(true);
         lacking.add("c1");
 
@@ -403,7 +404,7 @@ class UserBrowserVersionMatchTest {
     void toolCallDuringRestartWaitsForNewBrowser() throws Exception {
         link.using(BOTH);
         start();
-        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of("turn:1")));
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         lacking.add("c1");
         CountDownLatch starting = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

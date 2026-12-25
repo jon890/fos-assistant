@@ -96,7 +96,7 @@ public class BrowserToolAccess {
             : "지금 단계에서 멈추고 짧게 끝낸다. 이어 할 때는 ") + READ_FIRST;
         return switch (reason) {
             case GRANTED -> held(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
-            case HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, false),
+            case HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null),
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
             case HUMAN -> held(HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
             case OTHER, HELD -> held(NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);

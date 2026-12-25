@@ -45,6 +45,8 @@ public class BrowserTurnRequests {
     static final Duration RUN_MARGIN = Duration.ofMinutes(1);
     /** 이 일이 사람에게 넘긴 카드가 열려 있을 때의 글이다. */
     public static final String HANDED = "사용자에게 넘긴 카드가 열려 있다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 카드를 마치면 이어 간다.";
+    /** 하위 작업이 아닌 실행에는 못 한 일을 알리게 한다. 같은 대화의 앞 답이 띄운 카드 때문에 새 부탁을 못 했을 수 있다. */
+    public static final String TURN_HANDED = HANDED + " 이번 부탁에서 아직 하지 못한 일이 있으면 무엇을 못 했는지와, 카드를 마치면 이어 한다는 것을 사용자에게 알린다.";
 
     private final BrowserTurns turns;
     private final LiveProperties<BrowserTurnProperties> properties;
@@ -86,7 +88,7 @@ public class BrowserTurnRequests {
         return switch (reason) {
             case HELD -> "다른 작업이 확인을 기다리며 브라우저 화면을 쓰고 있다. " + (subtask ? SUBTASK_BLOCKED : TURN_BLOCKED);
             case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
-            case HANDED -> HANDED;
+            case HANDED -> subtask ? HANDED : TURN_HANDED;
             case GAVE_UP -> GAVE_UP;
             case GRANTED, OTHER -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
         };

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
@@ -136,7 +137,7 @@ class BrowserHumanChargeTest {
     /** 사람이 쥔 열린 넘기기 카드가 있는지를 정한다. */
     private void store(boolean held) {
         // 이미 답을 정한 자리를 다시 정할 때 앞의 답이 돌지 않게 doReturn 을 쓴다
-        doReturn(held ? Set.of("turn:9") : Set.of()).when(cards).holding(any(), any(), any());
+        doReturn(held ? Set.of(new HumanCard("turn:9", 99L)) : Set.of()).when(cards).holding(any(), any(), any());
     }
 
 

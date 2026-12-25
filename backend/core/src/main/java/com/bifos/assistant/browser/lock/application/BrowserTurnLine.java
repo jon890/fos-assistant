@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
@@ -129,11 +130,18 @@ final class BrowserTurnLine {
 
     /**
      * 맡아 둔 자리마다 사람 차지를 만든 카드가 그 일의 것인지 다시 적는다. 남의 카드에 밀린 일을 {@code HANDED} 로 두면 마칠 카드가 없는데도 끝내 이어 가지
-     * 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
+     * 못한다. 같은 대화의 앞 답이 띄운 카드는 자기 카드로 본다. 기다리면 도는 답 때문에 사람이 카드를 마쳐도 그 대화가 이어 가지 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
      */
-    void settleCauses(Set<String> cards) {
+    void settleCauses(Set<HumanCard> cards) {
         reserved.replaceAll((key, cause) -> cause == BrowserSeatCause.PENDING ? cause
-            : cards.contains(key) || cards.contains(approvalOrigins.getOrDefault(key, key)) ? BrowserSeatCause.HANDED : BrowserSeatCause.DISPLACED);
+            : cards.stream().anyMatch(card -> ownCard(key, card)) ? BrowserSeatCause.HANDED : BrowserSeatCause.DISPLACED);
+    }
+
+
+    /** 그 카드가 그 일의 것인가. 대화의 답끼리는 같은 대화면 자기 카드로 본다. 하위 작업은 대화 번호가 같아도 따로 이어 가므로 세지 않는다. */
+    private boolean ownCard(String key, HumanCard card) {
+        return card.work().equals(key) || card.work().equals(approvalOrigins.get(key))
+            || !parking.contains(key) && card.answerConversationId() != null && card.answerConversationId().equals(conversations.get(key));
     }
 
 
@@ -289,6 +297,7 @@ final class BrowserTurnLine {
             }
             resumed = true;
             reserved.remove(owner);
+            reserved.remove(key);
             reservedSince.remove(owner);
             waiting.remove(key);
         }
@@ -303,6 +312,7 @@ final class BrowserTurnLine {
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId) && !parking.contains(holder.key)
             && !parking.contains(key)) {
+            reserved.remove(key);
             waiting.remove(key);
             since.remove(key);
             holder = new BrowserTurnHolder(key, now);

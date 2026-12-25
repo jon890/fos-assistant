@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
 import com.bifos.assistant.browser.application.port.BrowserApprovedRuns;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -162,7 +163,7 @@ public class BrowserHumanCharge {
 
 
     private HumanCharge chargeOf(Long userId, UserBrowser browser, Instant activeAt) {
-        Set<String> works = browser.screenSince() == null ? Set.of() : cards.holding(userId, browser.screenSince(), activeAt);
+        Set<HumanCard> works = browser.screenSince() == null ? Set.of() : cards.holding(userId, browser.screenSince(), activeAt);
         boolean human = !works.isEmpty();
         return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), activeAt, works);
     }

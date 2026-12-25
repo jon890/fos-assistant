@@ -88,7 +88,7 @@ final class BrowserTurnRefresh {
 
 
     /**
-     * 사람 차지 동안 쥔 쪽을 맡아 둔 자리로 옮기고, 자리마다 자기 카드인지 남의 카드인지 적는다. 사람 차지를 읽지 못했으면 어느 일의 카드인지 모르므로 남의 카드로
+     * 사람 차지 동안 쥔 쪽을 맡아 둔 자리로 옮기고, 자리마다 자기 카드(같은 대화의 앞 답이 띄운 카드도 든다)인지 남의 카드인지 적는다. 사람 차지를 읽지 못했으면 어느 일의 카드인지 모르므로 남의 카드로
      * 보고 기다리게 한다. 읽게 되면 바로잡는다.
      */
     static void holdForHuman(BrowserTurnLine line, Optional<HumanCharge> human) {
