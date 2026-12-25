@@ -648,9 +648,10 @@ class McpBrowserPageReadTest {
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", "", false, ""));
 
-        assertThat(text(tools.read(caller))).doesNotContain("VERIFY");
+        // 공통 안내문에도 VERIFY 가 있어, 결제를 보낸 뒤에만 나오는 문구로 가른다
+        assertThat(text(tools.read(caller))).doesNotContain("결제를 보냈다", "사람이 할 결제 인증이 남았으면");
         when(purchase.awaitingPayment(caller)).thenReturn(true);
-        assertThat(text(tools.read(caller))).contains("사람이 할 결제 인증이 남았으면", "VERIFY");
+        assertThat(text(tools.read(caller))).contains("결제를 보냈다", "사람이 할 결제 인증이 남았으면");
     }
 
 
