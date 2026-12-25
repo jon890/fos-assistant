@@ -507,4 +507,25 @@ class LoginJudgmentReaderTest {
         assertThat(read(answer.formatted("\"resend\": null, " + continued)).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted(others)).orElseThrow().flow().auto()).isEqualTo(3);
     }
+
+
+    @Test
+    @DisplayName("같은 단추를 이어 가기와 탈퇴, 결제처럼 다른 쓰임으로 함께 답하면 적은 순서와 상관없이 스스로 누르지 않고, 다른 단추의 쓰임이면 누른다")
+    void autoRefusesContinueWithConflictingUse() {
+        String continued = "{\"n\": 3, \"use\": \"continue\"}";
+        String human = "{\"login\": true, \"stage\": \"human\", \"buttons\": [%s, %s], \"auto\": 3}";
+        for (String use : List.of("\"withdraw\"", "\"payment\"", "\"consent\"", "\"secret\"", "\"cancel\"", "\"other_method\"", "\"unknown_use\"", "7")) {
+            String row = "{\"n\": 3, \"use\": " + use + "}";
+            for (String answer : List.of(human.formatted(continued, row), human.formatted(row, continued))) {
+                LoginJudgment judged = read(answer).orElseThrow();
+                assertThat(judged.flow().auto()).as(answer).isNull();
+                assertThat(judged.flow().autoDropped()).as(answer).isTrue();
+            }
+            String other = human.formatted(continued, "{\"n\": 4, \"use\": " + use + "}");
+            assertThat(read(other).orElseThrow().flow().auto()).as(other).isEqualTo(3);
+        }
+        for (String same : List.of(continued, "3", "{\"n\": 3, \"use\": null}")) {
+            assertThat(read(human.formatted(continued, same)).orElseThrow().flow().auto()).as(same).isEqualTo(3);
+        }
+    }
 }

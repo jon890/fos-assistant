@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.dto.ConversationDeleted;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -24,6 +25,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /** 대화의 제목과 모델 선택, 생성과 삭제를 맡는다. */
@@ -44,6 +46,7 @@ class ChatConversationManagement {
     private final CheckReportErasure checkReports;
     private final ConversationEntry entry;
     private final RoomConversations rooms;
+    private final ApplicationEventPublisher events;
 
 
     /** 예약 작업 발화가 미리 만들었다가 쓰지 않은 대화만 부른다. 메시지가 있으면 지우지 않는다. */
@@ -115,6 +118,8 @@ class ChatConversationManagement {
         feedback.forgetConversation(user.id(), conversationId);
         // 살펴보기 보고에는 메일에서 읽은 사실이 들 수 있다. 사용자가 점검 자리를 지우면 그 보고도 함께 지운다
         checkReports.eraseReports(user.id(), conversationId);
+        // 지운 대화의 카드는 사람이 닫을 수 없다. 열어 두면 브라우저가 사람 차지로 남으므로 커밋한 뒤 받는 쪽이 닫는다.
+        events.publishEvent(new ConversationDeleted(conversationId));
     }
 
 
