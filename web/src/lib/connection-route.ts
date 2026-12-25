@@ -347,6 +347,8 @@ function safeAdmin(value: unknown) {
     applyFailed: bool(item.applyFailed),
     waitingSince: waiting,
     recheckable: bool(item.recheckable),
+    installStalled: bool(item.installStalled),
+    preparing: bool(item.preparing),
   };
 }
 
