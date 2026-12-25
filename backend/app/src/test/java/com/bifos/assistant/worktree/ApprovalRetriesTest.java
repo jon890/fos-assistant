@@ -60,6 +60,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -190,12 +192,32 @@ class ApprovalRetriesTest {
         // 대기 줄로 간 글은 가리킨 메시지를 글 조각에 둔다. 화면은 이 값으로 대기 말풍선의 답장 인용 상자를 그린다(설계 DECISION11).
         assertThat(said.getFirst().sentParts().parts()).extracting(SentParts.Part::replyMessageId).containsExactly(answerMessage.id());
         assertThat(said.getFirst().sentParts().parts()).extracting(SentParts.Part::card).as("말풍선을 그대로 그린다").containsOnlyNulls();
+        assertThat(said.getFirst().sentParts().parts()).extracting(SentParts.Part::originExecutionId).as("그 승인을 띄운 실행").containsExactly(answer.id());
         assertThat(said.getFirst().typed()).as("모델이 쓴 인자 값이 든 글은 직접 쓴 글로 세지 않는다").isEmpty();
         assertThat(stub().received()).as("다시 시도 글로 연 turn").hasSize(1);
 
         assertThatThrownBy(() -> retries.retry(owner, lost, room.publicId()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_ACTION_NOT_RETRYABLE));
         assertThat(userMessages()).hasSize(1);
+    }
+
+
+    @ParameterizedTest(name = "원래 실행이 보기만 함 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("다른 대화의 승인을 기본 대화에서 다시 시도하면 그 승인을 띄운 실행이 사람이 시작한 것이면 쓸 수 있고 예약 작업이면 보기만 한다")
+    void retriesOtherConversationApprovalWithItsOriginBoundary(boolean viewOnly) {
+        Conversation other = fixture.archive(owner, agent, NOW.minusSeconds(86400));
+        AgentExecution answer = fixture.root(owner, agent, other, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE agent_execution SET view_only = ? WHERE id = ?", viewOnly, answer.id());
+        UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
+        fixture.refuse(lost, ConnectorAction.NOT_EXECUTABLE, null);
+
+        retries.retry(owner, lost, room.publicId());
+        awaitIdle(room.id());
+
+        assertThat(userMessages()).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT view_only FROM agent_execution WHERE conversation_id = ?", Boolean.class, room.id()))
+            .as("다시 시도로 이어진 답").containsExactly(viewOnly);
     }
 
 

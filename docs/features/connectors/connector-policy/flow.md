@@ -59,7 +59,7 @@ flowchart TD
 - 토큰이나 서명이 틀리면 403 이고 hook 이 막는다. 실행이나 바인딩을 찾지 못해도 줄 없이 막는다.
 - 바인딩이 `READY` 가 아니면 `NOT_READY` 로 막고, 모델에게 주는 글은 반영 예정, 재시작 대기, 그 밖으로 갈린다.
 - Control Plane 이 hook 의 기다리는 시간 안에 답하지 않으면 hook 이 막는다.
-- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 브리핑, 비서 제안과 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 하루 정리 트리는 승인 방식이 `none` 이어도 위험도가 `READ` 가 아니면 같은 까닭으로 거절한다.
+- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 사람이 시작하지 않은 실행(예약 작업, 브리핑, 비서 제안, 하루 정리와 그 밖의 살펴보기)의 쓰기와 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 쓰기를 거절할 때는 카드로 제안하라고 알린다.
 - 승인한 실행의 결과를 모르면(`UNKNOWN`) 다시 실행하지 않고 카드가 "확인했어요" 를 받는다.
 
 ## 요구
@@ -302,7 +302,8 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
 - `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
-- 브리핑, 비서 제안과 살펴보기 트리에서는 승인 방식이 `none` 인 도구를 허용한다. 계정 안에서 되돌릴 수 있는 일반 쓰기도 명시적으로 `none` 을 선언할 수 있다. 나머지는 거절하고 승인 줄을 만들지 않는다. 하루 정리(계기 `MEMORY_ORGANIZE`)의 트리는 더 좁아 위험도가 `READ` 이고 승인 방식이 `none` 인 도구만 허용한다. 맡긴 하위 실행도 트리의 루트로 판정하므로 같다. 이 트리의 호출이 로그인 화면에서 멈춰도 넘기기를 남기지 않는다. 로그인 뒤 이어 가는 실행이 새 루트로 열려 이 경계를 벗어나기 때문이다. 사용자가 맡긴 일반 예약 작업은 작업을 맡긴 행위를 승인으로 보아 승인 필요 도구도 허용한다. 단 금융과 구매 확정, `attended_only` 도구는 계속 거절한다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
+- 사람이 시작하지 않은 실행과 그것이 맡긴 실행은 위험도가 `READ` 인 도구만 허용한다. 실행 줄의 `view_only` 로 판정한다. 승인 방식이 `none` 인 쓰기도 거절하고 카드로 제안하라고 알리며, 승인 줄을 만들지 않는다. 플러그인이 선언하지 않은 도구는 읽기인지 알 수 없어 거절한다. 질문 카드에 답하거나 계획 카드에서 시작한 뒤의 실행도 이 경계를 받는다. 할 일 카드나 제안 카드를 눌러 사람이 시작한 실행은 받지 않는다. 실행 종류와 까닭은 [기본 열린 도구 설계](../../agent/open-agent-tools/design.md)의 "제안만 하는 실행" 이 갖는다.
+- 살펴보기 트리에서는 거기에 더해 승인 방식이 `none` 이 아닌 도구를 읽기도 거절한다. 사용자가 단추로 연 살펴보기는 승인 방식이 `none` 인 쓰기를 허용한다. 계정 안에서 되돌릴 수 있는 일반 쓰기는 명시적으로 `none` 을 선언할 수 있다. 하루 정리(계기 `MEMORY_ORGANIZE`) 트리의 호출이 로그인 화면에서 멈춰도 넘기기를 남기지 않는다. 로그인 뒤 이어 가는 실행이 새 루트로 열려 이 트리를 벗어나기 때문이다. 예약 작업은 살펴보기 트리가 아니라 승인 방식이 `none` 이 아닌 읽기 도구도 허용한다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
 - 허용한 호출의 플러그인이 `owner_browser_env` 를 선언했으면(사용자의 브라우저를 쓴다) 줄을 남기기 전에 브라우저 차례를 청한다(`BrowserTurnRequests`). 사용자마다 브라우저가 하나라 한 건씩 쓴다. 차례가 아니면 줄 없이 막고 작업 과정에 막은 줄을 남긴다. 막는 글은 사유마다 다르다. 다른 일이 쓰거나 사람이 쓰는 중이면 하위 작업에는 지금 단계에서 멈추라는 글을, 그 밖의 실행에는 `browser_turn_wait` 로 기다린 뒤 다시 부르라는 글을 준다. 사람이 가져갔으면(`TAKEN`) 브라우저를 다시 부르지 않고 짧게 끝내라는 글이고, 사람에게 넘긴 카드가 열렸으면(`HANDED`) 카드를 마칠 때까지 기다리라는 글이며, 너무 오래 기다렸으면(`GAVE_UP`) 포기했다고 알리라는 글이다. 승인한 실행은 판정이 아니라 승인 길에서 줄에 선다. 줄과 사유는 [브라우저 잠금 설계](../../browser/browser-lock/design.md) 의 "차례 줄의 바뀜", "승인한 실행의 줄 서기" 가 갖는다
 - 같은 호출이 다시 오면 처음 판정을 그대로 돌려준다. 같은 호출인지는 profile, 루트 session, session, `tool_call_id` 로 만든 `dedupe_key` 로 안다
 - `dedupe_key` 가 같아도 `hermes_tool` 이나 인자의 해시가 처음 줄과 다르면 막고 새 줄을 남기지 않는다. 앞의 허용이 다른 도구나 다른 인자에 나가지 않게 한다
@@ -897,7 +898,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 | `PER_CALL_APPROVAL` | 사용자 승인 | 호출마다 사람이 인자를 보고 승인해야 나간다 |
 | `PROPOSAL_ONLY` | 사용자 승인 | 제안으로만 남고 사람이 받아들여야 효력이 생긴다 |
 | `RISK_NOT_OPEN` | 거절 | 위험도가 `FINANCIAL` 이나 `PURCHASE` 라 직접 호출을 늘 거절한다 |
-| `READ_ONLY_RUN` | 거절 | 먼저 살펴보기 트리라 승인 방식이 `none` 인 도구만 받는다. 하루 정리 트리는 그 가운데 위험도가 `READ` 인 것만 받는다 |
+| `READ_ONLY_RUN` | 거절 | 사람이 시작하지 않은 실행이라 위험도가 `READ` 인 도구만 받는다. 먼저 살펴보기 트리는 승인 방식이 `none` 인 도구만 받는다 |
 | `NO_SESSION` | 거절 | 실행 맥락이 없는 플러그인 호출이다. `execute_code` 안의 호출이 여기 온다 |
 | `CREDENTIAL_ABSENT` | 거절 | 실행 공간에 비밀값이 없어 닿을 것이 없다 |
 | `ALLOWED` | 허용 | 돈이 나가지 않는 호출이라 승인 없이 나간다. 글의 출처는 보지 않는다 |
@@ -916,11 +917,11 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | --- | --- | --- | --- | --- | --- |
 | RF-01 | READ 결과가 모델 문맥으로 | 허용 | `WRAPPED_CONTEXT` | `fos-ctx` `transform_tool_result` | `test_read_data_flow` `test_read_result_reaches_model_inside_external_data`, `test_fos_ctx` `TransformToolResultTest` |
 | RF-02 | 최종 답과 대화 기록으로 | 허용 | `SAME_OWNER_SINK` | 대화 주인 확인 | 별도 시험 없음. 대화 읽기 권한 시험이 본다 |
-| RF-03 | 같은 플러그인의 밖으로 나가는 쓰기로 (메일 보내기, 답장) | 허용. 사람이 연 대화에서는 승인 카드 없이 나간다. 사람이 없는 실행에서는 `attended_only` 를 선언한 도구를, 읽기만 받는 살펴보기에서는 승인을 선언한 도구를 거절한다 | `ALLOWED` | Control Plane 판정. `outbound` 와 `"grant": false` 선언은 판정을 바꾸지 않는다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
+| RF-03 | 같은 플러그인의 밖으로 나가는 쓰기로 (메일 보내기, 답장) | 허용. 사람이 연 대화에서는 승인 카드 없이 나간다. 사람이 시작하지 않은 실행에서는 거절한다. 사용자가 단추로 연 살펴보기에서는 승인을 선언한 도구를 거절한다 | `ALLOWED` | Control Plane 판정. `outbound` 와 `"grant": false` 선언은 판정을 바꾸지 않는다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-04 | 다른 플러그인의 쓰기로 (이슈 등록, 블로그 임시저장, 메일 초안) | 허용. 조건은 RF-03 과 같다. 상시 허락과 대화 허락이 있는지 보지 않는다 | `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-05 | 선언하지 않은 도구로 | 표준 플러그인의 도구는 쓰기로 보고 RF-04 처럼 허용한다. 도구를 선언하는 플러그인의 선언 밖 도구는 거절한다 | `ALLOWED`, `UNDECLARED` | Control Plane 판정 | `ToolPolicyDecisionTest` |
 | RF-06 | `FINANCIAL`, `PURCHASE` 도구로 | 직접 호출은 거절. 준비 도구가 만든 승인 카드를 사람이 한 건씩 승인해야 실행한다. `DESTRUCTIVE` 도구는 RF-03 과 같다 | `RISK_NOT_OPEN` | Control Plane 판정. 설치가 모델에게서 뺀다 | `ToolPolicyDecisionTest` |
-| RF-07 | 먼저 살펴보기 트리 안에서 쓰기로 | 승인이 필요한 쓰기는 거절. 승인 방식이 `none` 인 쓰기는 허용하되 하루 정리에서는 거절 | `READ_ONLY_RUN`, `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `ConnectorPolicyEndpointTest`, `WakeWriteBoundaryContractTest` |
+| RF-07 | 사람이 시작하지 않은 실행이나 먼저 살펴보기 트리 안에서 쓰기로 | 사람이 시작하지 않은 실행은 승인 방식과 관계없이 거절하고 카드로 제안하게 한다. 사용자가 단추로 연 살펴보기는 승인 방식이 `none` 인 쓰기만 허용 | `READ_ONLY_RUN`, `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `ConnectorPolicyEndpointTest`, `WakeWriteBoundaryContractTest` |
 | RF-08 | 셸과 `execute_code` 를 거쳐 인터넷으로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 셸 계열은 관리자 등급이다. 사건 실행은 셸 계열 호출을 받고 작업 기록에 남긴다([ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md)). 도구 판정은 셸 계열 인자를 작업 기록의 원문으로만 받고 판정에 쓰지 않는다([ADR-20261203 / work-log](../../../adr/ADR-20261203-work-log.md)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
 | RF-08a | `execute_code` 스크립트 안에서 플러그인 도구로 | 거절 | `NO_SESSION` | `fos-ctx` `pre_tool_call` | `test_read_data_flow` `test_connector_call_from_code_has_no_session_and_is_blocked` |
 | RF-09 | `web` 도구의 검색어나 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 연결이 붙은 에이전트에서도 `web`은 주인 등급으로 둔다. 숨은 지시로 본문이 검색어나 주소에 실려 나갈 수 있는 위험을 감당한다(2026-10-08 사용자 결정(#320)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |

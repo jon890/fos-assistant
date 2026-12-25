@@ -128,6 +128,21 @@ class BrowserOwnershipTest {
 
 
     @Test
+    @DisplayName("사람이 원격 화면에 마지막으로 입력한 시각은 브라우저를 돌려줘 사람 차지가 끝나도 남고, 입력한 적이 없으면 비어 있다")
+    void lastHumanInputSurvivesGivingBack() {
+        assertThat(ownership.lastHumanInput(USER)).isEmpty();
+        cardOpen.set(true);
+        ownership.refreshed(USER);
+        ownership.humanInput(USER);
+        Optional<Instant> input = ownership.lastHumanInput(USER);
+        cardOpen.set(false);
+
+        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.NONE);
+        assertThat(ownership.lastHumanInput(USER)).isPresent().isEqualTo(input);
+    }
+
+
+    @Test
     @DisplayName("가져오기를 막는 승인한 실행이 돌면 주인이 승인한 실행이다")
     void approvedRunOwns() {
         approvedRun.set(true);
