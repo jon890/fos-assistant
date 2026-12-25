@@ -24,6 +24,7 @@ import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -75,6 +76,7 @@ class McpFileSpaceReadTreeTest {
 
     @BeforeEach
     void setUp() {
+        TestToolCatalogs.answerRules(tools);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             artifacts, fileSpace, callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),

@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.application;
 import static com.bifos.assistant.mcp.application.McpToolService.saveResult;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
@@ -49,11 +51,15 @@ public class McpMemoryKindsTool {
     private final MemoryService memories;
 
 
-    Map<String, Object> definition() {
-        return Map.of("name", NAME, "description", DESCRIPTION, "inputSchema", Map.of(
-            "type", "object", "additionalProperties", false,
-            "properties", Map.of("memory_id", Map.of("type", "integer"), FIELD, schema(0)),
-            "required", List.of("memory_id", FIELD)));
+    McpToolDeclaration declaration() {
+        return new McpToolDeclaration(
+            NAME, "Set the career document kinds of a saved memory without changing its text.",
+            DESCRIPTION,
+            Map.of(
+                "type", "object", "additionalProperties", false,
+                "properties", Map.of("memory_id", Map.of("type", "integer"), FIELD, schema(0)),
+                "required", List.of("memory_id", FIELD)),
+            McpToolRule.WRITES_MEMORY, McpToolRule.REPORTS_SAVE);
     }
 
 

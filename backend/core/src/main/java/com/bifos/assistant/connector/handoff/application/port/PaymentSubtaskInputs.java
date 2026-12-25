@@ -26,6 +26,10 @@ public interface PaymentSubtaskInputs {
     Optional<String> endedPayment(Long subtaskId, Instant since);
 
 
+    /** {@code since} 뒤에 넘기거나 제출한 결제 가운데 서버가 완료를 확인한 결제의 사실이다. 결과를 전하는 답이 받는다. */
+    Optional<String> confirmedPayment(Long subtaskId, Instant since);
+
+
     /**
      * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다

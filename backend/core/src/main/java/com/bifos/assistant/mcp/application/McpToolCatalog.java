@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -8,8 +10,6 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
-import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
@@ -22,11 +22,13 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 호출 시점의 설정과 각 도구 서비스의 정의를 기존 순서로 모은다. 실행 handler는 갖지 않는다. */
+/** 호출 시점의 설정과 도구 곁의 선언을 모델이 받는 순서로 모은다. 실행 handler는 갖지 않는다. */
 @Service
 @RequiredArgsConstructor
 public class McpToolCatalog {
@@ -37,67 +39,18 @@ public class McpToolCatalog {
     private static final int REWARDS_MAX = 60;
     private static final int COMBINATIONS_MAX = 60;
     /**
-     * 도구 설명 첫 문장에 붙이는 영어 요지다. Hermes 의 도구 검색은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서,
-     * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
-     * 화면 도구의 요지는 생성 리소스에서 읽는다. 다른 도구를 더하면 여기에 더한다. {@code McpToolCatalogTest} 가 모든 도구의 첫 문장을 검사한다.
+     * 아직 도구 곁으로 옮기지 않은 브라우저와 결제, 구매 도구의 영어 요지다. 화면 도구의 요지는 생성 리소스에서 읽는다. 다른 도구의 요지는 도구 곁의
+     * {@link McpToolDeclaration} 이 갖는다. 새 도구를 여기에 더하지 않는다.
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
-        Map.entry("memory_read", "Read the full body of a saved memory item by its id."),
-        Map.entry("memory_search", "Search saved memories and documents by text, or list career documents by kind."),
-        Map.entry("memory_remember", "Remember a lasting fact or preference about the user as a memory."),
-        Map.entry("memory_set_kinds", "Set the career document kinds of a saved memory without changing its text."),
-        Map.entry("memory_forget", "Forget (delete) a memory the user explicitly asked to remove."),
-        Map.entry("knowledge_write", "Write, update, or merge a personal document of the user in a chosen memory area."),
-        Map.entry("knowledge_archive", "Archive a knowledge document or memory so it can be restored later."),
-        Map.entry("user_profile_read", "Read the user profile fields such as name, tone, place, and birthdays."),
-        Map.entry("user_profile_update", "Update user profile fields when the user states a change about themselves."),
-        Map.entry("task_knowledge_read", "Read site or topic task knowledge before starting work on a website."),
-        Map.entry("task_knowledge_write", "Write a personal task tip or propose a change to shared task knowledge."),
-        Map.entry("task_knowledge_result", "Record whether the task knowledge you followed actually worked."),
-        Map.entry("artifact_write", "Write an HTML, CSS, or image file as a conversation artifact."),
-        Map.entry("file_space_put", "Put an artifact or workspace file into the user file space (my files)."),
-        Map.entry("file_space_search", "Search the user file space (my files) by words, kind, or date."),
-        Map.entry("file_space_read", "Read the text of one file in the user file space (my files) by its link."),
-        Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
-        Map.entry("agent_delegate", "Delegate one task per unrelated result to another agent."),
-        Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
-        Map.entry("agent_status", "Check the status of delegated work and its agent executions."),
-        Map.entry("agent_stop", "Stop delegated agent work, a subtask, or a single execution."),
-        Map.entry("agent_report", "Report whether delegated work achieved its goal, the summary and changed fields."),
-        Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
-        Map.entry("agent_ask_answer", "Pass the user chat answer to a question a delegated agent is waiting on."),
-        Map.entry("work_tree_list", "List or search work items on the user work tree board."),
-        Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
-        Map.entry("conversation_search", "Search the user's own past conversations by words or dates."),
-        Map.entry("conversation_read", "Read one past message with the lines around it."),
-        Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),
-        Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
-        Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
-        Map.entry("task_list", "List the scheduled tasks of the user."),
-        Map.entry("task_read", "Read one scheduled task of the user with its full instruction."),
-        Map.entry("task_create", "Create a scheduled task that runs once or on a cron schedule."),
-        Map.entry("task_update", "Update the title, instruction, schedule, or notify setting of a scheduled task."),
-        Map.entry("task_set_state", "Pause or resume a scheduled task by setting its state."),
-        Map.entry("task_delete", "Delete a scheduled task the user asked to remove."),
-        Map.entry("list_media_observations", "List the photo observations recorded in this conversation."),
-        Map.entry("record_media_observation", "Record what you observed in an attached photo."),
-        Map.entry("content_draft_write", "Write or revise the content draft of this conversation."),
-        Map.entry("content_draft_read", "Read the content draft of this conversation, optionally at a revision."),
-        Map.entry("content_draft_image", "Turn an image made in this conversation into a draft photo."),
-        Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
-        Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
-        Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
-        Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."),
         Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),
         Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."),
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
-
-    private static final Map<String, Object> SEARCH_KINDS = McpMemoryKindsTool.schema(1);
 
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpMemoryRemember memoryRemember;
@@ -122,160 +75,63 @@ public class McpToolCatalog {
     private final McpWorkTreeTools workTree;
     private final McpConversationTools pastConversations;
     private final McpBrowserTabDefinitions browserDefinitions;
+    private volatile Map<String, Set<McpToolRule>> rules;
 
 
     public List<Map<String, Object>> tools() {
-        DelegationProperties delegation = delegationProperties.current();
-        return Stream.of(List.<Map<String, Object>>of(
-            Map.of(
-                "name",
-                "memory_read",
-                "description",
-                "지금 묻는 사람의 Memory 항목 본문을 번호로 읽는다. 번호는 지시문의 요약 구역이나 색인, memory_search 결과에 있다.",
-                "inputSchema",
-                Map.of(
-                    "type",
-                    "object",
-                    "properties",
-                    Map.of("id", Map.of("type", "integer")),
-                    "required",
-                    List.of("id"))),
-            Map.of(
-                "name",
-                "artifact_write",
-                "description",
-                "대화의 결과물에 쓸 파일을 저장한다. conversation_id는 비우면 지금 대화에 쓴다. 다른 대화에 쓰려면 그 대화 UUID를 넣는다. path에는 폴더 안 상대 경로를 준다. content로 html 또는 css 본문을 쓰거나 source_url로 png, jpg, jpeg, gif, webp 이미지를 가져온다. 두 방식은 하나만 쓰며 파일 하나는 5MB를 넘을 수 없다. 실행 공간의 파일은 content에 본문을 넣는다. source_url에 file 주소는 넣지 않는다. 같은 path는 새 내용으로 바뀐다. HTML에는 title에 짧은 한국어 제목, description에 한 줄 설명을 붙인다. 사용자의 파일 공간(내 파일)에 그 제목으로 보인다.",
-                "inputSchema",
-                Map.of(
-                    "type", "object",
-                    "additionalProperties", false,
-                    "properties",
-                    Map.of(
-                        "conversation_id", Map.of("type", "string"),
-                        "path", Map.of("type", "string"),
-                        "content", Map.of("type", "string"),
-                        "source_url", Map.of("type", "string"),
-                        "title", Map.of("type", "string"),
-                        "description", Map.of("type", "string")),
-                    "required", List.of("path"),
-                    "oneOf",
-                    List.of(
-                        Map.of(
-                            "required",
-                            List.of("content"),
-                            "not",
-                            Map.of("required", List.of("source_url"))),
-                        Map.of(
-                            "required",
-                            List.of("source_url"),
-                            "not",
-                            Map.of("required", List.of("content")))))),
-            Map.of(
-                "name",
-                "agent_list",
-                "description",
-                "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. detached_connectors 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 빠진다.",
-                "inputSchema",
-                Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
-            McpWorkTools.definitions(delegation),
-            AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.<Map<String, Object>>of(),
-            List.of(McpReportTool.definition(), McpAskTool.definition(), McpAskReplyTool.definition()),
-            List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)),
-            List.<Map<String, Object>>of(
-                Map.of(
-                    "name",
-                    "follow_up_propose",
-                    "description",
-                    "사용자가 나중에 해야 하거나 끝나기를 기다리는 일을 할 일로 남긴다. 사용자가 이번 메시지에서 적어 달라고 직접 시켰거나"
-                        + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
-                        + "할 일이 된다. 시키지 않았는데 스스로 판단한 후속 작업은 requested 없이 부른다. 그러면 제안으로 남고 사용자가 받아들여야 챙긴다. "
-                        + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
-                        + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 마감 날짜는 현재 날짜를 기준으로 계산한다. "
-                        + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
-                    "inputSchema",
-                    Map.of(
-                        "type",
-                        "object",
-                        "additionalProperties",
-                        false,
-                        "properties",
-                        Map.of(
-                            "title",
-                            Map.of(
-                                "type",
-                                "string",
-                                "minLength",
-                                1,
-                                "maxLength",
-                                FollowUpService.TITLE_MAX),
-                            "due_at",
-                            Map.of("type", "string"),
-                            "waiting",
-                            Map.of("type", "boolean"),
-                            "requested",
-                            Map.of("type", "boolean")),
-                        "required",
-                        List.of("title"))),
-                mediaObservations.listDefinition(),
-                mediaObservations.recordDefinition(),
-                contentDrafts.writeDefinition(),
-                contentDrafts.readDefinition(),
-                contentDrafts.imageDefinition(),
-                contentSnapshots.previewDefinition(),
-                contentSnapshots.saveDefinition(),
-                approvalResume.definition(),
-                fileSpace.definition(),
-                McpFileSpaceSearch.definition(),
-                McpFileSpaceRead.definition(),
-                connectorList.definition(),
-                memoryRemember.definition(),
-                Map.of(
-                    "name", "memory_search",
-                    "description",
-                    "query 와 kinds 가운데 하나만 준다. 커리어 문서(경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비)를 모을 때는 query 없이 kinds 를 준다. "
-                        + "종류가 하나라도 겹치는 개인 기억과 문서를 번호가 큰 것부터 내고, 여러 종류를 한 번에 찾는다. 결과의 kinds 가 그 문서의 종류다. "
-                        + "query 는 색인에 없는 기억도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과의 id로 memory_read를 불러 본문을 읽는다. nextCursor가 있으면 cursor에 넣어 다음 페이지를 읽는다.",
-                    "inputSchema",
-                    Map.of(
-                        "type",
-                        "object",
-                        "additionalProperties",
-                        false,
-                        "properties",
-                        Map.of(
-                            "query", Map.of("type", "string", "minLength", 1, "maxLength", 200),
-                            McpMemoryKindsTool.FIELD, SEARCH_KINDS,
-                            "limit",
-                            Map.of(
-                                "type", "integer", "minimum", 1, "maximum", 50,
-                                "default", 10),
-                            "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)))),
-                memoryKinds.definition()),
-            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(), pastConversations.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
-            browserSimpleAuth.definitions(),
-            knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
-            .flatMap(List::stream)
+        return declarations(delegationProperties.current()).stream()
+            .map(McpToolDeclaration::definition)
             .map(tool -> submissionContract(tool, AgentExecution.LAST_CHOICE_INTAKE))
-            .map(tool -> prependEnglishLead(tool, delegation.planPreview()))
             .map(McpToolCatalog::allowRuntimeContext).toList();
     }
 
 
-    /**
-     * 요지가 있으면 설명 앞에 붙인 새 정의를, 없으면 받은 정의를 그대로 돌려준다. 빠진 도구는 테스트가 잡는다. 계획 카드가 켜져 있으면
-     * {@code agent_delegate_steps} 의 요지는 단계가 일 카드에 보이고 바로 시작한다는 문장으로 바꾼다. 매 실행 목록에는 이
-     * 문장만 들어간다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」).
-     */
-    private Map<String, Object> prependEnglishLead(Map<String, Object> tool, boolean planPreview) {
-        String name = String.valueOf(tool.get("name"));
-        String lead = planPreview && McpWorkTools.DELEGATE_STEPS.equals(name) ? McpPlanTools.STEPS_LEAD : browserDefinitions.leads().getOrDefault(name, ENGLISH_LEADS.get(name));
-        if (lead == null || !(tool.get("description") instanceof String description)) {
-            return tool;
+    /** 그 도구를 부를 수 있는 조건이다. 설정이 바뀌어도 조건은 같으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
+    public Set<McpToolRule> rulesOf(String name) {
+        Map<String, Set<McpToolRule>> collected = rules;
+        if (collected == null) {
+            collected = declarations(delegationProperties.current()).stream()
+                .collect(Collectors.toUnmodifiableMap(McpToolDeclaration::name, McpToolDeclaration::rules));
+            rules = collected;
         }
-        var definition = new LinkedHashMap<>(tool);
-        definition.put("description", lead + " " + description);
-        return definition;
+        return collected.getOrDefault(name, Set.of());
+    }
+
+
+    /** 모델이 받는 순서다. */
+    private List<McpToolDeclaration> declarations(DelegationProperties delegation) {
+        return Stream.of(
+            List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
+            McpWorkTools.declarations(delegation),
+            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()),
+            List.of(McpReportTool.declaration(), McpAskTool.declaration(), McpAskReplyTool.declaration()),
+            keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
+            List.of(McpFollowUpTools.proposeDeclaration(),
+                mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
+                contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
+                contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
+                approvalResume.declaration(),
+                fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration(),
+                connectorList.declaration(),
+                memoryRemember.declaration(), McpToolService.memorySearchDeclaration(), memoryKinds.declaration()),
+            taskTools.declarations(), followUpTools.declarations(), workTree.declarations(), pastConversations.declarations(),
+            List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
+            keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
+            keptHere(browserDefinitions.all()),
+            keptHere(browserSimpleAuth.definitions()),
+            knowledgeTools.declarations(), List.of(taskKnowledge.declaration()), taskKnowledgeWrites.declarations())
+            .flatMap(List::stream).toList();
+    }
+
+
+    /** 아직 도구 곁으로 옮기지 않은 브라우저와 결제, 구매 도구의 정의에 요지를 붙인다. 이 도구들의 조건은 {@code McpController} 가 갖는다. */
+    private List<McpToolDeclaration> keptHere(List<Map<String, Object>> definitions) {
+        return definitions.stream().map(tool -> {
+            String name = (String)tool.get("name");
+            @SuppressWarnings("unchecked")
+            var schema = (Map<String, Object>)tool.get("inputSchema");
+            return new McpToolDeclaration(name, browserDefinitions.leads().getOrDefault(name, ENGLISH_LEADS.get(name)), (String)tool.get("description"), schema);
+        }).toList();
     }
 
 
@@ -317,7 +173,7 @@ public class McpToolCatalog {
             "required", List.of("id", "title", "store", "url", "priceKrw", "available", "options"),
             "properties", Map.ofEntries(Map.entry("id", text), Map.entry("title", text), Map.entry("store", text), Map.entry("url", text),
                 Map.entry("priceKrw", number), Map.entry("available", flag), Map.entry("imageUrl", text), Map.entry("compareUrl", text),
-                Map.entry("shippingKrw", number), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
+                Map.entry("shippingKrw", number), Map.entry("noShipping", flag), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
                 Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option))));
         var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
             "properties", Map.of("issuer", Map.of("type", "string", "pattern", "^[가-힣A-Za-z .&-]{1,40}$"), "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
@@ -343,6 +199,7 @@ public class McpToolCatalog {
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "영화 예매나 모바일 이용권처럼 배송이 없는 상품이면 noShipping=true 로 넣고 shippingKrw 를 비운다. 무료배송이면 shippingKrw 에 0 을 넣는다. 배송이 있는데 배송비를 읽지 못했거나 배송이 있는지 모르면 두 칸을 모두 비운다. "
                 + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
@@ -367,6 +224,7 @@ public class McpToolCatalog {
                 + "주문서 화면을 실제로 열어 이 조건을 읽었으면 orderSheet=true, 상품 화면이나 장바구니, 결제수단 관리 화면에서만 읽었으면 false 다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
+                + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "

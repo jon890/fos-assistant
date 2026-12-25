@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
@@ -92,41 +93,11 @@ public class McpController {
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final ToolFailureText CONVERSATION_RESTART = ToolFailureText.alternative(
         "이어 볼 자리가 이 질문이나 기간의 것이 아닙니다.", "cursor 없이 다시 찾는다");
-    private static final String MEMORY_READ = "memory_read";
-    private static final String MEMORY_SEARCH = "memory_search";
-    private static final String ARTIFACT_WRITE = "artifact_write";
-    private static final String AGENT_LIST = "agent_list";
-    private static final String AGENT_STATUS = McpWorkTools.STATUS;
-    private static final String AGENT_DELEGATE = McpWorkTools.DELEGATE;
-    private static final String AGENT_STOP = McpWorkTools.STOP;
-    private static final String FOLLOW_UP_PROPOSE = "follow_up_propose";
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
-    private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
-    /** 결과를 확인하지 못했을 때 같은 인자로 다시 부를 수 있는 도구만 둔다. */
-    private static final Set<String> RETRYABLE_TOOLS = Set.of(
-        MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
-        McpFileSpaceCalls.READ, McpFileSpaceCalls.SEARCH, McpFollowUpTools.LIST, McpConnectorListTool.NAME,
-        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpConversationTools.SEARCH, McpConversationTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.READ, McpTaskTools.SET_STATE,
-        McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
-
-    /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
-    private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
-        MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE,
-        McpMemoryKindsTool.NAME);
-    /** 권한 밖 기억을 정리하는 실행의 기억 도구다. */
-    private static final Set<String> MEMORY_JOB_TOOLS = Set.of(
-        MEMORY_SEARCH, MEMORY_READ, MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
-    /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
+    /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
-        McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
-        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
-
-    /** 하루 정리 트리가 부르면 읽기 경계 밖의 새 루트 실행으로 이어지는 도구다. 로그인 뒤 이어 가는 turn 과 예약 작업의 실행이 그것이다. */
-    private static final Set<String> ORGANIZE_NEW_RUN_TOOLS = Set.of(
-        McpBrowserTabCalls.LOGIN_NEEDED, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE);
-
-    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpContentDraftSnapshots.SAVE);
+        McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -166,22 +137,22 @@ public class McpController {
     /** 받아들이는 도구 이름과 그 처리. 이름 검사와 분기가 이 한 곳에서 정해진다. */
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
-            Map.entry(MEMORY_READ, this::readMemory),
-            Map.entry(MEMORY_SEARCH, this::searchMemory),
+            Map.entry(McpToolService.MEMORY_READ, this::readMemory),
+            Map.entry(McpToolService.MEMORY_SEARCH, this::searchMemory),
             Map.entry(McpTaskKnowledgeRead.NAME, (caller, id, args) -> McpTaskKnowledgeRead.accepts(args)
                 ? response(id, taskKnowledge.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.WRITE, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsWrite(args)
                 ? response(id, taskKnowledgeWrites.write(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
                 ? response(id, taskKnowledgeWrites.record(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
-            Map.entry(ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
+            Map.entry(McpToolService.ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(McpFileSpaceCalls.PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
             Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
             Map.entry(McpFileSpaceCalls.READ, (caller, id, args) -> fileSpaceCalls.read(caller, id, args)),
-            Map.entry(AGENT_LIST, this::listAgents),
+            Map.entry(McpToolService.AGENT_LIST, this::listAgents),
             Map.entry(McpConnectorListTool.NAME, this::listConnectors),
-            Map.entry(AGENT_STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
-            Map.entry(AGENT_DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
+            Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
+            Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
             Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
@@ -189,9 +160,9 @@ public class McpController {
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
-            Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
-            Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
-            Map.entry(MEMORY_REMEMBER, this::remember),
+            Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
+            Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
+            Map.entry(McpMemoryRemember.NAME, this::remember),
             Map.entry(McpMemoryKindsTool.NAME, (caller, id, args) -> McpMemoryKindsTool.accepts(args)
                 ? response(id, memoryKinds.set(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpMediaObservationTools.LIST, (caller, id, args) -> validated(id, args,
@@ -351,17 +322,18 @@ public class McpController {
             return refused(id, toolName, tools.invalidContext());
         }
         McpCallLog.bind(caller);
+        Set<McpToolRule> rules = tools.rulesOf(toolName);
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
         if (check.isPresent()) {
             ProactiveCheck run = check.get();
             if (ProactiveCheckGuard.restrictedMemory(run)
-                && (!run.organizesMemory() || !MEMORY_JOB_TOOLS.contains(toolName)
+                && (!run.organizesMemory() || !rules.contains(McpToolRule.MEMORY_JOB)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
                 return refused(id, toolName, tools.notAllowedInOrganize());
             }
             if (run.organizesMemory()
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
-                && MEMORY_JOB_TOOLS.contains(toolName)) {
+                && rules.contains(McpToolRule.MEMORY_JOB)) {
                 caller = caller.organizing(run.organizeCollections());
             }
             // 종류는 비서나 사용자가 바꿀 때만 바뀐다. 하루 정리는 합치기의 상속만 한다(docs/features/memory/career-doc-types/spec.md 의 DECISION8)
@@ -369,21 +341,21 @@ public class McpController {
                 && (McpMemoryKindsTool.NAME.equals(toolName) || McpMemoryKindsTool.given(arguments))) {
                 return refused(id, toolName, tools.notAllowedInOrganize());
             }
-            if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
+            if (run.organizesMemory() && (rules.contains(McpToolRule.OPENS_NEW_RUN) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName))) {
                 return response(id, tools.opensNoRunInOrganize());
             }
             boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
-                && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (askingUser || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+                && (rules.contains(McpToolRule.ASKS_USER) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
+            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
-        if (ATTENDED_ONLY.contains(toolName) && callers.unattended(caller)) {
+        if (rules.contains(McpToolRule.ATTENDED_ONLY) && callers.unattended(caller)) {
             return response(id, McpToolService.failure(ToolFailureText.alternative(
                 "사람이 없는 예약 실행이나 그 실행에서 맡긴 일에서는 이 작업을 할 수 없다.",
                 "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));
         }
-        if (MEMORY_WRITE_TOOLS.contains(toolName)
+        if (rules.contains(McpToolRule.WRITES_MEMORY)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
             if (!answersPersonStartedWork(caller)) {
                 return refused(id, toolName, tools.memoryWriteInPromotedWork());
@@ -401,7 +373,7 @@ public class McpController {
             return handler.handle(caller, id, McpCallContext.strip(arguments));
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
-            if (McpToolService.temporaryFailure(ex) && RETRYABLE_TOOLS.contains(toolName)) {
+            if (McpToolService.temporaryFailure(ex) && rules.contains(McpToolRule.RETRYABLE)) {
                 return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
             }
             return serverFailure(id, toolName, ex);
@@ -409,14 +381,14 @@ public class McpController {
     }
 
 
-    /** 결과가 저장 여부와 상태를 갖는 도구인가. 새 저장 도구는 여기에 더한다(docs/features/memory/career-doc-types/design.md 의 「저장 결과」). */
-    private static boolean savesMemory(String toolName) {
-        return MEMORY_REMEMBER.equals(toolName) || McpKnowledgeTools.WRITE.equals(toolName) || McpMemoryKindsTool.NAME.equals(toolName);
+    /** 결과가 저장 여부와 상태를 갖는 도구인가. */
+    private boolean savesMemory(String toolName) {
+        return tools.rulesOf(toolName).contains(McpToolRule.REPORTS_SAVE);
     }
 
 
     /** 도구를 부르기 전에 거절한 답이다. 저장 도구면 저장하기 전에 끝났으므로 저장하지 않았다고 적는다. */
-    private static Map<String, Object> refused(JsonNode id, String toolName, Map<String, Object> result) {
+    private Map<String, Object> refused(JsonNode id, String toolName, Map<String, Object> result) {
         return response(id, savesMemory(toolName) ? McpToolService.saveResult(MemorySaveStatus.NOT_ALLOWED, result) : result);
     }
 
@@ -451,7 +423,7 @@ public class McpController {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
-        return !ARTIFACT_WRITE.equals(toolName) || McpArtifactCalls.allowedOnCheckConversation(
+        return !McpToolService.ARTIFACT_WRITE.equals(toolName) || McpArtifactCalls.allowedOnCheckConversation(
             check.conversationId(), caller.originExecution().conversationId(), arguments,
             id -> checkGuard.isCheckConversation(check, id));
     }

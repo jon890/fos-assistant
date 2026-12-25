@@ -6,6 +6,8 @@ import static com.bifos.assistant.mcp.application.McpToolService.success;
 
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -87,7 +89,7 @@ public class McpKnowledgeTools {
     private final McpCaptureJudge judge;
 
 
-    public List<Map<String, Object>> definitions() {
+    public List<McpToolDeclaration> declarations() {
         Map<String, Object> writeProperties = new LinkedHashMap<>();
         writeProperties.put("document_key", Map.of("type", "string", "pattern", DOCUMENT_KEY.pattern()));
         writeProperties.put("title", Map.of("type", "string", "minLength", 1, "maxLength", TITLE_MAX));
@@ -99,12 +101,14 @@ public class McpKnowledgeTools {
         writeProperties.put("replaces", Map.of(
             "type", "array", "items", Map.of("type", "integer"), "minItems", 1, "maxItems", REPLACES_MAX, "uniqueItems", true));
         return List.of(
-            Map.of("name", WRITE, "description", WRITE_DESCRIPTION, "inputSchema", Map.of(
-                "type", "object", "additionalProperties", false, "properties", writeProperties, "required", List.of("title", "content"))),
-            Map.of("name", ARCHIVE, "description", ARCHIVE_DESCRIPTION, "inputSchema", Map.of(
+            new McpToolDeclaration(WRITE, "Write, update, or merge a personal document of the user in a chosen memory area.", WRITE_DESCRIPTION, Map.of(
+                "type", "object", "additionalProperties", false, "properties", writeProperties, "required", List.of("title", "content")),
+                McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE),
+            new McpToolDeclaration(ARCHIVE, "Archive a knowledge document or memory so it can be restored later.", ARCHIVE_DESCRIPTION, Map.of(
                 "type", "object", "additionalProperties", false,
                 "properties", Map.of("memory_id", Map.of("type", "integer")),
-                "required", List.of("memory_id"))));
+                "required", List.of("memory_id")),
+                McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB));
     }
 
 
