@@ -43,8 +43,12 @@ type Berth = {
 export class CardDock {
   private readonly berths = new Map<string, Berth>();
   private readonly listeners = new Set<() => void>();
-  /** 화면이 따라가는 카드의 번호와, 사람이 움직이는지 듣는 것을 멈추는 손잡이다 */
-  private followed: { id: string; person: AbortController } | null = null;
+  /** 화면이 따라가는 카드의 번호와 새로 뜬 카드인지, 사람이 움직이는지 듣는 것을 멈추는 손잡이다 */
+  private followed: {
+    id: string;
+    fresh: boolean;
+    person: AbortController;
+  } | null = null;
   /** 카드의 첫 자리를 정하는 목록을 다 받았는가 */
   private settled = false;
 
@@ -67,13 +71,15 @@ export class CardDock {
     berth.slots.push(slot);
     this.move(berth, slot);
     // 첫 자리에 놓일 때는 카드가 아직 그려지지 않았고, 그려지면서 카드의 이동 신호가 화면을 옮긴다
-    if (this.followed?.id === id && berth.host.hasChildNodes())
+    if (this.followed?.id === id && berth.host.hasChildNodes()) {
       // 이번 그리기의 스크롤 맞춤이 끝난 바로 뒤에 알린다. 먼저 알리면 목록이 따라가기를 멈춘 것으로 보고 「새 메시지」 단추를 켠다
       queueMicrotask(() =>
         berth.host.dispatchEvent(
           new Event(CARD_MOVED_EVENT, { bubbles: true }),
         ),
       );
+      if (this.followed.fresh) this.unfollow();
+    }
     this.notify();
     return () => {
       berth.slots = berth.slots.filter((item) => item !== slot);
@@ -95,13 +101,13 @@ export class CardDock {
 
   /**
    * 화면을 이 카드로 옮겼다. 첫 자리가 정해질 때까지(`settle`) 카드가 옮겨지면 화면도 따라간다. 카드가 다시 만들어지지 않아 카드의 이동 신호는
-   * 옮긴 자리에서 다시 돌지 않는다. 그사이 사람이 스크롤하거나 누르거나 글쇠를 치면 그만둔다.
+   * 옮긴 자리에서 다시 돌지 않는다. 대화를 보는 중에 새로 뜬 카드(`fresh`)는 목록을 이미 다 받은 뒤라 한 번 옮겨질 때까지 따라간다. 그사이 사람이 스크롤하거나 누르거나 글쇠를 치면 그만둔다.
    */
-  follow(id: string) {
+  follow(id: string, fresh = false) {
     this.unfollow();
-    if (this.settled) return;
+    if (this.settled && !fresh) return;
     const person = new AbortController();
-    this.followed = { id, person };
+    this.followed = { id, fresh, person };
     onPerson([...PERSON_MOVES, "keydown"], () => this.unfollow(), person);
   }
 
@@ -113,7 +119,7 @@ export class CardDock {
   /** 첫 자리를 정하는 목록을 다 받았는지 알린다. 받은 목록으로 카드를 옮긴 뒤에 부른다. */
   settle(settled: boolean) {
     this.settled = settled;
-    if (settled) this.unfollow();
+    if (settled && !this.followed?.fresh) this.unfollow();
   }
 
   private move(berth: Berth, slot: HTMLElement) {

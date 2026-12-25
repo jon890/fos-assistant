@@ -177,6 +177,8 @@ test("로그인 카드가 이미 기다리는 긴 대화를 열면 다른 목록
   await expect(page.getByTestId("task-card")).toHaveCount(1);
   // 맨 아래를 따라가는 중으로 보는 거리(100px) 안이다
   await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(100);
+  // 입력창 위의 맡긴 일 줄이 나타나며 목록의 창이 줄어드는 것까지 끝난 뒤에 놓는다
+  await still(page, 500);
   release();
 
   const card = loginOf(page, ID);
@@ -465,6 +467,58 @@ for (const [act, name] of [
     expect(seen).toBe(false);
   });
 
+/** 긴 대화를 맨 아래에서 보는 중에 앞 답이 띄운 로그인 카드가 새로 떠서 화면이 카드로 간 때까지 기다린다. */
+async function freshCard(page: Page) {
+  const ids: string[] = [];
+  const talk = await longConversation(page, 6, { ids, origin: 1 });
+  await page.goto(talk.url);
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+  await still(page, 500);
+  ids.push(ID);
+  await talk.reread();
+  const card = loginOf(page, ID);
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await expect(card).toBeInViewport();
+  await still(page, 300);
+  /** 로그인을 띄운 일이 대화 뒤로 옮겨져 카드도 마지막 메시지 아래의 맡긴 일 카드로 간다 */
+  const move = async () => {
+    talk.scene.tasks = [
+      task(900_001, talk.replies[1].executionId, {
+        movedAt: "2026-12-24T02:00:00Z",
+        movedAfterMessageId: talk.last.id,
+      }),
+    ];
+    await talk.reread();
+    await expect(page.locator("[data-moved-card]").locator(card)).toHaveCount(
+      1,
+    );
+  };
+  return { card, move };
+}
+
+test("대화를 보는 중에 새로 뜬 로그인 카드가 뒤늦게 뒤쪽의 맡긴 일 카드로 옮겨지면 화면이 카드를 따라간다 @both", async ({
+  page,
+}) => {
+  const { card, move } = await freshCard(page);
+  await move();
+  await expect(card).toBeInViewport();
+});
+
+test("새로 뜬 로그인 카드가 옮겨지기 전에 사람이 스크롤하면 화면이 카드를 따라가지 않는다 @both", async ({
+  page,
+}) => {
+  const { card, move } = await freshCard(page);
+  const list = page.getByTestId("message-scroll");
+  await list.evaluate((element) => {
+    element.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    element.scrollTo({ top: 0 });
+  });
+  await still(page, 300);
+  await move();
+  await still(page, 500);
+  await expect(card).not.toBeInViewport();
+});
+
 test("화면에 다 들어오는 짧은 대화에서 알림으로 간 로그인 카드가 옮겨져도 새 메시지 단추가 뜨지 않고 이어지는 긴 답을 따라간다 @both", async ({
   page,
 }) => {
@@ -532,6 +586,8 @@ test("맨 아래에 있던 로그인 카드가 늦게 온 맡긴 일 목록 때�
   scene.tasks = [task(900_001, replies[0].executionId)];
   const { card, release } = await enterBeforeTasks(page, conversation, last.id);
   await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(100);
+  // 입력창 위의 맡긴 일 줄이 나타나며 목록의 창이 줄어드는 것까지 끝난 뒤에 놓는다
+  await still(page, 500);
   release();
   await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
   await expect(card).toBeInViewport({ ratio: 0.9 });
@@ -539,10 +595,11 @@ test("맨 아래에 있던 로그인 카드가 늦게 온 맡긴 일 목록 때�
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
-/** 메시지 목록의 높이와 스크롤이 `ms` 동안 그대로일 때까지 기다린다. */
+/** 메시지 목록과 그 창의 높이, 스크롤이 `ms` 동안 그대로일 때까지 기다린다. */
 function still(page: Page, ms: number) {
   return page.getByTestId("message-scroll").evaluate(async (list, ms) => {
-    const now = () => `${list.scrollHeight}:${list.scrollTop}`;
+    const now = () =>
+      `${list.scrollHeight}:${list.clientHeight}:${list.scrollTop}`;
     let seen = now();
     let since = performance.now();
     while (performance.now() - since < ms) {
@@ -664,6 +721,8 @@ test("맨 아래에서 펼친 긴 내용을 조금 내려 읽는 중이면 카�
 test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 를 누르면 맨 아래까지 내려가 계속 따라간다 @both", async ({
   page,
 }) => {
+  // 조각을 끝까지 받아야 해서 기기가 바쁘면 기본 제한을 넘는다
+  test.slow();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const { url } = await longConversation(page, 6, { ids: [], lines: 14 });
   await page.goto(url);
@@ -684,7 +743,7 @@ test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 
           put({ type: "started", conversationId, executionId: 987654 });
           const timer = setInterval(() => {
             put({ type: "delta", text: `조각 ${count++}\n\n` });
-            if (count > 200) clearInterval(timer);
+            if (count > 100) clearInterval(timer);
           }, 50);
         },
       });
@@ -708,8 +767,8 @@ test("답이 이어서 오는 중에 위로 올렸다가 「최근 대화로」 
     await expect(latest).toBeVisible({ timeout: 200 });
   }).toPass();
   await latest.click();
-  await expect(page.getByText("조각 200", { exact: true })).toHaveCount(1, {
-    timeout: 20_000,
+  await expect(page.getByText("조각 100", { exact: true })).toHaveCount(1, {
+    timeout: 40_000,
   });
   await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);

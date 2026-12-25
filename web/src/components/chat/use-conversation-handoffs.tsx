@@ -205,7 +205,7 @@ export function useConversationHandoffs({
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
       if (writable && fresh && inChatHandoff(fresh.need)) {
         setLoginJump(handoffKey(fresh));
-        dock.follow(fresh.handoffId);
+        dock.follow(fresh.handoffId, true);
       }
       seen.current = {
         conversationId,
