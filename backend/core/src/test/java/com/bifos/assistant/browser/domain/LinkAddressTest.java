@@ -350,10 +350,34 @@ class LinkAddressTest {
         "https://shop.example.com/search?q=cup&orderBy=latest",
         "https://shop.example.com/search?q=cup&order_by=price%20desc",
         "https://shop.example.com/category/45?sortOrder=low-price",
-        "https://shop.example.com/category/45?ordering=newest"})
-    @DisplayName("order 라는 이름으로 정렬한 공개 목록은 개인 화면으로 보지 않아 상품 링크를 그대로 준다")
+        "https://shop.example.com/category/45?ordering=newest",
+        "https://shop.example.com/category/45?sort=order_count",
+        "https://shop.example.com/category/45?sortBy=-delivery_fee",
+        "https://shop.example.com/search?q=cup&freeDelivery=Y",
+        "https://shop.example.com/search?q=cup&filter=free_delivery",
+        "https://shop.example.com/search?q=cup&deliveryType=dawn",
+        "https://shop.example.com/search?q=cup&channel=user"})
+    @DisplayName("정렬하거나 배송 조건으로 좁힌 공개 목록은 개인 화면으로 보지 않아 상품 링크를 그대로 준다")
     void keepsSortedListPublic(String address) {
         assertThat(LinkAddress.personalPage(address)).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/index?menu=orders",
+        "https://shop.example.com/index?page=mypage",
+        "https://shop.example.com/index?menu=delivery",
+        "https://shop.example.com/index?menu=user",
+        "https://shop.example.com/index?delivery=tracking",
+        "https://shop.example.com/index?deliveryNo=483920",
+        "https://shop.example.com/index?deliveryStatus=Y",
+        "https://shop.example.com/index?channel=user&menu=orders",
+        "https://shop.example.com/freeDelivery/orders",
+        "https://shop.example.com/index?sort=202612250001&orderNo=202612250001"})
+    @DisplayName("정렬이나 배송 조건과 비슷해도 주문, 배송 조회, 계정 화면의 주소는 개인 화면으로 본다")
+    void keepsPersonalScreens(String address) {
+        assertThat(LinkAddress.personalPage(address)).isTrue();
     }
 
 
@@ -361,5 +385,6 @@ class LinkAddressTest {
     @DisplayName("사이트가 정렬 값을 아주 길게 이어 붙여도 오류 없이 판정한다")
     void readsVeryLongSortValue() {
         assertThat(LinkAddress.personalPage("https://shop.example.com/category/45?order=a" + "_a".repeat(200_000))).isFalse();
+        assertThat(LinkAddress.personalPage("https://shop.example.com/category/45?sort=a" + "_a".repeat(200_000))).isFalse();
     }
 }

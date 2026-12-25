@@ -5,25 +5,28 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * 읽기 결과의 요소에 비서가 답에 붙일 링크 주소를 단다(docs/features/browser/agent-browser/design.md 의 「링크 주소」). 원래 주소는 이 밖으로 내보내지 않는다.
  *
  * @param elements 모델에 줄 요소. 링크에 {@link #URL} 이나 {@link #URL_WITHHELD} 가 붙는다
  * @param truncated 상한을 넘어 주소를 붙이지 못한 링크가 있는가
+ * @param chosen 주소를 붙인 요소의 번호. 먼저 줄 순서다
  */
-public record PageLinks(List<Map<String, Object>> elements, boolean truncated) {
+public record PageLinks(List<Map<String, Object>> elements, boolean truncated, List<Object> chosen) {
 
     public static final String URL = "url";
     public static final String URL_WITHHELD = "url_withheld";
     /** 한 번 읽을 때 주는 주소 수의 상한이다. */
     static final int MAX_LINKS = 60;
+    /** 주소를 뺐다는 표시({@code links_truncated})가 결과에서 차지하는 글자 수보다 크게 잡은 값이다. */
+    private static final int TRUNCATED_CHARS = 40;
 
 
     /**
@@ -46,9 +49,45 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated) {
             .sorted(Comparator.comparing((Map<String, Object> each) -> !found.contains(each.get("ref")))
                 .thenComparing(each -> -String.valueOf(each.get("label")).length()))
             .forEach(each -> owners.putIfAbsent(addresses.get(each.get("ref")).orElseThrow(), each.get("ref")));
-        Set<Object> chosen = owners.values().stream().limit(MAX_LINKS).collect(Collectors.toSet());
+        List<Object> chosen = owners.values().stream().limit(MAX_LINKS).toList();
         List<Map<String, Object>> elements = shown.stream().map(each -> with(each, addresses.get(each.get("ref")), chosen)).toList();
-        return new PageLinks(elements, owners.size() > MAX_LINKS);
+        return new PageLinks(elements, owners.size() > MAX_LINKS, chosen);
+    }
+
+
+    /**
+     * 결과가 길어 잘릴 때, 먼저 줄 순서의 뒤에서부터 주소를 뺀다. 주소보다 화면의 글과 요소 번호가 먼저다.
+     *
+     * @param over 결과에서 줄여야 할 글자 수
+     */
+    public PageLinks shortened(int over) {
+        Map<Object, Object> urls = new HashMap<>();
+        elements.stream().filter(each -> each.containsKey(URL)).forEach(each -> urls.put(each.get("ref"), each.get(URL)));
+        Set<Object> dropped = new HashSet<>();
+        int left = over + TRUNCATED_CHARS;
+        for (Object ref : chosen.reversed()) {
+            if (left > 0 && urls.containsKey(ref)) {
+                dropped.add(ref);
+                left -= urls.get(ref).toString().length();
+            }
+        }
+        return dropped.isEmpty() ? this : new PageLinks(elements.stream().map(each -> dropped.contains(each.get("ref")) ? withoutUrl(each) : each).toList(), true, chosen);
+    }
+
+
+    /** 요소와, 주소를 다 붙이지 못했다는 표시를 결과에 넣는다. */
+    public void putElements(Map<String, Object> body) {
+        body.put("elements", elements);
+        if (truncated) {
+            body.put("links_truncated", true);
+        }
+    }
+
+
+    private static Map<String, Object> withoutUrl(Map<String, Object> element) {
+        Map<String, Object> copy = new LinkedHashMap<>(element);
+        copy.remove(URL);
+        return Collections.unmodifiableMap(copy);
     }
 
 
@@ -73,7 +112,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated) {
     }
 
 
-    private static Map<String, Object> with(Map<String, Object> element, Optional<String> address, Set<Object> chosen) {
+    private static Map<String, Object> with(Map<String, Object> element, Optional<String> address, Collection<Object> chosen) {
         if (address == null || (address.isPresent() && !chosen.contains(element.get("ref")))) {
             return element;
         }

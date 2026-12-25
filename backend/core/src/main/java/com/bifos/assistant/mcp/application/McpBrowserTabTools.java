@@ -401,17 +401,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
         List<String> found = find == null ? List.of() : read.refsNamed(find);
         PageLinks links = PageLinks.of(screen, read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields), found);
-        body.put("elements", links.elements());
+        links.putElements(body);
         body.put("elements_truncated", read.elementsTruncated());
-        if (links.truncated()) {
-            body.put("links_truncated", true);
-        }
         if (find != null) {
             body.put("found", found);
         }
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
         String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
+        int over = JSON.writeValueAsString(result).length() - DELIVERED_MAX;
+        if (over > 0) {
+            links.shortened(over).putElements(body);
+            result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
+        }
         if (!received && JSON.writeValueAsString(result).length() <= DELIVERED_MAX) {
             readNotices.gave(caller);
         }

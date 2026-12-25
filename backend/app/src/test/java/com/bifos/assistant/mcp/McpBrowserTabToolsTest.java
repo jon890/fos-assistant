@@ -103,6 +103,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -604,6 +605,27 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         // 도구 줄은 원래 인자와 결과를 버리고 MCP 도구가 적은 사이트 이름만 남긴다(BrowserToolSites)
         assertThat(WithheldToolContent.browser(McpBrowserTabTools.CLICK)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("글과 상품 링크가 많은 화면도 결과가 미리보기로 잘리지 않게 주소를 줄여, 요소 번호와 안내를 모두 준다")
+    void shortensLinksToKeepWholeResult() throws Exception {
+        turnOn(dad);
+        String links = IntStream.range(0, 150).mapToObj(at -> """
+            {"ref":"e%d","kind":"link","label":"가상 머그컵 %d","href":"https://shop.example.com/products/%s/%d"}""".formatted(at, at, "%EC%BB%B5-".repeat(25), 1000 + at))
+            .collect(Collectors.joining(","));
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"%s","elements":[%s]}}}""".formatted("가".repeat(20_000), links);
+
+        String read = text(call("browser_page_read", json.createObjectNode()));
+
+        JsonNode page = json.readTree(read);
+        assertThat(json.writeValueAsString(read).length()).isLessThanOrEqualTo(48_000);
+        assertThat(page.path("elements")).hasSize(150);
+        assertThat(page.path("links_truncated").asBoolean()).isTrue();
+        assertThat(page.path("notice").asString()).isNotBlank();
+        assertThat(page.path("elements").get(0).path("url").asString()).startsWith("https://shop.example.com/products/");
     }
 
 

@@ -36,9 +36,17 @@ public final class LinkAddress {
     private static final Pattern NEWS_NAME = Pattern.compile("(?:article|news)" + NUMBER_SUFFIX + "|idxno");
     /** 화면을 좁히거나 차례를 정하지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
     private static final Pattern GROUP_NAME = Pattern.compile("(?:option|brand|category|cate|cat|dispcat|board|bbs)" + NUMBER_SUFFIX + "|sort");
+    private static final String WORDS = "(?:[+-]?[a-z]++(?:[_.,:+ -][a-z]++)*+|\\d{1,2})";
     /** 이름이 주문과 같은 낱말인 정렬 값이다. {@code order=주문번호} 도 있어 값이 정렬에 쓰는 낱말이나 짧은 번호일 때만 정렬로 보고, 주문 화면의 이름({@code order=list})은 뺀다. */
-    private static final Pattern ORDERING = Pattern.compile("(?i)(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?="
-        + "(?!(?:list|detail|view)$)(?:[+-]?[a-z]++(?:[_.,:+ -][a-z]++)*+|\\d{1,2})");
+    private static final Pattern ORDERING = Pattern.compile("(?i)(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?=(?!(?:list|detail|view)$)" + WORDS);
+    /** 받는 방법으로 목록을 좁히는 값({@code deliveryType=dawn})이다. 배송 번호와 배송 조회는 이름이나 값이 달라 여기 들지 않는다. */
+    private static final Pattern DELIVERY_FILTER = Pattern.compile("(?i)delivery(?:[_-]?(?:type|fee|method|option|day))?=" + WORDS);
+    /** 이름만으로 차례를 뜻하는 정렬이다. 값이 {@code order_count}(주문 많은 순) 여도 화면의 종류가 아니다. */
+    private static final Pattern SORTING = Pattern.compile("(?i)sort(?:[_-]?(?:by|type|key|field|option|method))?=" + WORDS);
+    /** 들어온 길이나 볼 대상을 적은 값이다. {@code channel=user} 의 사용자는 계정 화면이 아니다. */
+    private static final Pattern AUDIENCE = Pattern.compile("(?i)(?:channel|target|audience|source|medium|from|ref|referrer)=(?:user|member|customer)s?");
+    /** 상품의 배송 조건을 적은 낱말이다. 배송 조회 화면의 이름과 나눈다. */
+    private static final Pattern DELIVERY_TERM = Pattern.compile("(?i)(?:free|fast|today|tomorrow|dawn|rocket|overseas|same[_-]?day)[_-]?delivery");
     private static final Pattern SEARCH_NAME = Pattern.compile("q|query|kwd|keyword|search|searchword|searchkeyword|searchquery");
     private static final Pattern PAGE_NAME = Pattern.compile("p|pg|page|pageno|pagenum|pagenumber|pageindex");
     /** 지워도 같은 화면을 여는 질의 이름이다. 광고 추적과 세션 번호다. */
@@ -113,11 +121,21 @@ public final class LinkAddress {
         }
         try {
             return Stream.of(address.substring(slash).split("[/?#;&]")).filter(part -> !search(part))
-                .map(LinkAddress::decode).map(part -> ORDERING.matcher(part).matches() ? part.substring(part.indexOf('=') + 1) : part)
+                .map(LinkAddress::decode).map(LinkAddress::screenWords)
                 .flatMap(part -> Stream.of(part.split("[/?#;&=]"))).anyMatch(LinkPath::privateSegment);
         } catch (IllegalArgumentException ex) {
             return true;
         }
+    }
+
+
+    /** 목록의 차례와 거르기를 적은 부분을 빼고, 화면의 종류를 말할 수 있는 글만 남긴다. */
+    private static String screenWords(String part) {
+        if (SORTING.matcher(part).matches() || AUDIENCE.matcher(part).matches()) {
+            return "";
+        }
+        String text = ORDERING.matcher(part).matches() || DELIVERY_FILTER.matcher(part).matches() ? part.substring(part.indexOf('=') + 1) : part;
+        return DELIVERY_TERM.matcher(text).replaceAll("");
     }
 
 

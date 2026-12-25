@@ -48,6 +48,23 @@ class PageLinksTest {
 
 
     @Test
+    @DisplayName("결과가 길면 먼저 줄 순서의 뒤에서부터 필요한 만큼만 주소를 빼고, 요소는 남기고 잘렸다고 알린다")
+    void dropsLastAddressesFirst() {
+        PageLinks full = links(false, List.of("e9"), rows(10));
+        PageLinks fitted = full.shortened(80);
+        Map<String, Object> body = new HashMap<>();
+        fitted.putElements(body);
+
+        assertThat(body).containsEntry("links_truncated", true);
+        assertThat(fitted.elements()).hasSize(10);
+        assertThat(full.elements().toString().length() - fitted.elements().toString().length()).isGreaterThanOrEqualTo(80);
+        assertThat(fitted.elements().getFirst()).containsKey("url");
+        assertThat(fitted.elements().getLast()).as("찾은 링크").containsKey("url");
+        assertThat(fitted.elements().get(8)).doesNotContainKeys("url", "url_withheld");
+    }
+
+
+    @Test
     @DisplayName("결제 화면에서는 링크와 화면의 주소를 모두 주지 않는다")
     void withholdsOnPaymentScreen() {
         assertThat(links(true, List.of(), link("e1", "가상 머그컵", PRODUCT)).elements().getFirst()).containsEntry("url_withheld", true).doesNotContainKey("url");
