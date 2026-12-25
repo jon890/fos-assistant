@@ -247,6 +247,27 @@ class NextStepHabitTurnTest {
 
 
     @Test
+    @DisplayName("예약 작업과 그 로그인 뒤 답, 다시 시도한 답은 시키지 않은 맞추기를 하지 말라는 글을 받고, 사람 대화의 답은 받지 않는다")
+    void unattendedTurnsNeverProposeLinkedRecords() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+        Long scheduled = scheduledTurn();
+        assertNoLinkedRecords(true);
+        continueAfterLogin(scheduled);
+        assertNoLinkedRecords(true);
+
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+        assertNoLinkedRecords(false);
+        continueAfterLogin(human);
+        assertNoLinkedRecords(false);
+
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(this::scheduledTurn).isInstanceOf(ApiException.class);
+        retry();
+        assertNoLinkedRecords(true);
+    }
+
+
+    @Test
     @DisplayName("답을 받지 못한 질문을 다시 시도하면 사람의 질문은 습관 문서를 받고, 예약 작업의 지시는 받지 않는다")
     void retryKeepsOrigin() {
         stub().willReturn(result("run", "failed", null));
@@ -293,7 +314,7 @@ class NextStepHabitTurnTest {
         List<HermesRunCommand> sent = stub().received();
         assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
-            .contains(TurnIntent.OWN_RESULT_RULE)
+            .contains(TurnIntent.OWN_RESULT_RULE, UnattendedInstructions.NO_LINKED_RECORDS)
             .doesNotContain(LINKED_SECTION, SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE));
     }
 
@@ -541,6 +562,11 @@ class NextStepHabitTurnTest {
     }
 
 
+    private void assertNoLinkedRecords(boolean expected) {
+        assertThat(lastInstructions().contains(UnattendedInstructions.NO_LINKED_RECORDS)).as("시키지 않은 맞추기를 하지 말라는 글").isEqualTo(expected);
+    }
+
+
     private Long scheduledTurn() {
         return chat.runScheduledTurn(dad, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
         }).executionId();
@@ -596,6 +622,8 @@ class NextStepHabitTurnTest {
         assertThat(sent).extracting(command -> command.instructions().contains(HABIT)).containsExactly(first, retried);
         assertThat(sent).as("이어서 할 일 절").extracting(command -> command.instructions().contains(SECTION)).containsExactly(first, retried);
         assertThat(sent).as("딸린 기록 맞추기 절").extracting(command -> command.instructions().contains(LINKED_SECTION)).containsExactly(first, retried);
+        assertThat(sent).as("시키지 않은 맞추기를 하지 말라는 글")
+            .extracting(command -> command.instructions().contains(UnattendedInstructions.NO_LINKED_RECORDS)).containsExactly(!first, !retried);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions()).contains(OTHER));
         assertThat(latest().startedFromUnattendedWork(executions::findById)).isEqualTo(!retried);
     }
