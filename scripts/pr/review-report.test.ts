@@ -540,8 +540,52 @@ test("부분이 하나면 요약과 바뀐 것을 그대로 쓰고 부분 이름
   );
 });
 
-test("줄 머리의 백틱 세 개가 한 줄 코드면 닫는 줄을 붙이지 않는다", () => {
-  assert.equal(plain("```x``` 를 고친다"), "```x``` 를 고친다");
+test("한 줄 안의 백틱 세 개는 블록을 열지 못하게 글자로 바꾼다", () => {
+  const ticks = "&#96;".repeat(3);
+  assert.equal(plain("```x``` 를 고친다"), `${ticks}x${ticks} 를 고친다`);
+});
+
+test("길이가 다르거나 짝이 맞지 않는 백틱이 있는 줄은 코드로 보지 않고 HTML 을 모두 글자로 바꾼다", () => {
+  for (const text of ["`` <b> ` <i> ``", "` <b>", "\\`<b>`", "```<b>` <i>"])
+    assert.doesNotMatch(plain(text), /[<`]/, text);
+  assert.equal(plain("`<b>` 와 `<i>`"), "`<b>` 와 `<i>`");
+  assert.equal(plain("``<b>``"), "``<b>``");
+});
+
+test("인용이나 깊은 들여쓰기 안의 코드 블록 표시는 글자로 바꾸고 뒤의 글을 삼키지 않는다", () => {
+  const ticks = "&#96;".repeat(3);
+  assert.equal(
+    plain("> ```ts\n> a\n> ```\n뒤"),
+    `> ${ticks}ts\n> a\n> ${ticks}\n뒤`,
+  );
+  assert.equal(plain("글\n      ```").includes("`"), false);
+  assert.equal(plain("글\n     ~~~\n뒤").includes("~~~"), false);
+});
+
+test("어떤 모양을 섞어도 우리가 연 블록만 열리고, 연 만큼 닫히고, 낱말이 남는다", () => {
+  const before = ["", "  ", "    ", "\t", "- ", "1. ", "> ", "- - ", "> - "];
+  const marks = ["```", "````", "~~~", "```ts", "```x```", "~~~ a`b", "`"];
+  const shapes = before.flatMap((space) => marks.map((mark) => space + mark));
+  for (const first of shapes)
+    for (const second of shapes) {
+      const text = `앞말\n${first}\n가운데 <b>\n${second}\n뒷말`;
+      const result = plain(text);
+      let open = "";
+      for (const line of result.split("\n")) {
+        const run = /^[ \t]*(`{3,})[ \t]*$/.exec(line)?.[1] ?? "";
+        if (open) {
+          if (run.length >= open.length) {
+            assert.equal(line, open, text);
+            open = "";
+          }
+        } else if (/^`{3}/.test(line)) open = /^`+/.exec(line)![0];
+        else assert.doesNotMatch(line, /`{3}|~{3}/, text);
+      }
+      assert.equal(open, "", text);
+      for (const word of ["앞말", "가운데", "뒷말"])
+        assert.ok(result.includes(word), text);
+      assert.equal(plain(closed(text)), result, text);
+    }
 });
 
 test("백틱 네 개 블록 안의 백틱 세 개는 블록을 닫거나 새로 열지 않는다", () => {
