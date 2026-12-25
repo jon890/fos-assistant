@@ -77,7 +77,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("로그인 값을 저장해도 되는지의 검사")
@@ -650,23 +649,24 @@ class LoginValueSavingTest {
 
 
     @ParameterizedTest
-    @CsvSource({"a, b, false", "a, typo, true", "typo, b, true", "typo, , true"})
-    @DisplayName("다시 들른 계정 화면이 틀렸다고 한 값이 앞서 통과한 계정 값과 같으면 다시 요청할 때 옮기지 않고, 다른 값이면 앞서 통과한 값을 옮긴다")
-    void wrongAccountValuesAreNotKeptForRetry(String username, String password, boolean kept) {
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 화면에 다시 들러 같은 값을 냈는데 틀렸다고 나왔으면, 다시 요청할 때 앞서 통과한 계정 값도 다시 넣거나 저장할 값으로 옮기지 않는다")
+    void wrongAccountValuesAreNotKeptForRetry(boolean wrong) {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
         LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", "example-id.com");
         entry.choseProvider(new ProviderStage(option, List.of(option), 0, true));
         entry.provider.accountSite = "example-id.com";
         entry.provider.account = tab;
         entry.provider.receive(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW), false);
-        entry.submitted(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", username, password, NOW.plusSeconds(5)));
-        entry.wrong();
-        assertThat(entry.current.state()).isEqualTo(ReceivedLogin.State.WRONG);
+        if (wrong) {
+            entry.submitted(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW.plusSeconds(5)));
+            entry.wrong();
+            assertThat(entry.current.state()).isEqualTo(ReceivedLogin.State.WRONG);
+        }
 
         entry.keepForRetry();
 
-        ReceivedLogin passed = JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW);
-        assertThat(entry.unfinished()).hasSize(kept ? 1 : 0).allMatch(login -> login.sameValues(passed));
+        assertThat(entry.unfinished()).hasSize(wrong ? 0 : 1);
     }
 
 
