@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,8 @@ public class McpBrowserLoginNeededTool {
     public static final String ACCOUNT = "account";
     /** 다시 불러도 풀리지 않는 까닭으로 카드를 띄우지 못했다. 비서에게는 로그인이 필요하다고만 알린다. */
     private static final String REFUSED = "refused";
+    /** 화면 열기가 사람이나 다른 일 때문에 멈췄다는 답의 상태다. */
+    private static final Set<String> STOPPED = Set.of(BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
@@ -133,8 +136,7 @@ public class McpBrowserLoginNeededTool {
             }).orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
-                    ToolFailureText.askUser("human_held"));
+                return access.humanHeld(caller, "로그인 카드를 띄우지 않았다");
             }
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 Map<String, Object> busy = new LinkedHashMap<>(Map.of("status", "login_busy", "waiting", true, "screen", "내 브라우저",
@@ -216,8 +218,13 @@ public class McpBrowserLoginNeededTool {
         if (Boolean.TRUE.equals(result.get("isError"))) {
             return false;
         }
+        return "ok".equals(status(result));
+    }
+
+
+    private static String status(Map<String, Object> result) {
         String text = JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}");
-        return "ok".equals(JSON.readTree(text).path("status").asString());
+        return JSON.readTree(text).path("status").asString("");
     }
 
 
@@ -250,6 +257,10 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         Map<String, Object> opened = pageTools.openAccount(caller, account);
+        if (STOPPED.contains(status(opened))) {
+            // 사람이 가져가 멈춘 답이다. 버리고 로그인 주소로 가면 멈춘 일을 적고도 비서가 계속 돈다
+            return Optional.of(opened);
+        }
         if (Boolean.TRUE.equals(opened.get("isError"))) {
             log.info("browser login account check skipped reason=open_failed site={}", site);
             return Optional.empty();

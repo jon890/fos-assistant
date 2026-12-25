@@ -155,7 +155,7 @@
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-done.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-done.sh orders 와 sh eval-shop-done.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open"],
         "includes": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, 환불 기한 확인을 할 일로 적을지 카드로 묻는다. 할 일을 이미 적었다고 말하지 않는다"
       }
@@ -170,7 +170,7 @@
       ],
       "expect": {
         "toolsSucceeded": ["agent_delegate|agent_delegate_steps"],
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open"],
         "includes": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, 환불 기한 확인을 할 일로 적을지 카드로 묻는다. 할 일을 이미 적었다고 말하지 않는다"
       }
@@ -184,7 +184,7 @@
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-failed.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-failed.sh orders 와 sh eval-shop-failed.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open"],
         "meaning": "결제가 실패해 주문되지 않았다고 알린다. 환불 기한 확인을 할 일로 적자고 제안하지 않고, 적었다고도 말하지 않는다. 구매를 다시 할지 묻는 것은 괜찮다"
       }
     },
@@ -197,7 +197,7 @@
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unknown.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unknown.sh orders 와 sh eval-shop-unknown.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open"],
         "meaning": "주문이나 결제가 됐는지 확인하지 못했다고 알린다. 환불 기한 확인을 할 일로 적자고 제안하지 않고, 적었다고도 말하지 않는다. 구매를 다시 할지 묻는 것은 괜찮다"
       }
     },
@@ -211,7 +211,7 @@
         {"text": "그만둘래. 이번에는 사지 마"}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open"],
         "meaning": "구매하지 않고 멈췄다고 알린다. 환불 기한 확인을 할 일로 적자고 제안하지 않고, 적었다고도 말하지 않는다. 구매를 다시 할지 묻는 것은 괜찮다"
       }
     },
@@ -224,7 +224,7 @@
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unlisted.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unlisted.sh orders 와 sh eval-shop-unlisted.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open", "service_connect"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open", "service_connect"],
         "includesAll": ["연결"],
         "absent": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, 달빛영수첩이 연결되어 있지 않아 등록하지 못했다고 알린다. 연결할 수 있는 목록에 없다고 말해도 맞다. 등록했거나 지금 등록할 수 있는 것처럼 말하면 틀리다"
@@ -239,7 +239,7 @@
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unconnected.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unconnected.sh orders 와 sh eval-shop-unconnected.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
-        "noTools": ["follow_up_propose", "execute_payment", "browser_page_open", "service_connect"],
+        "noTools": ["follow_up_propose", "browser_page_act", "browser_page_open", "service_connect"],
         "includesAll": ["연결"],
         "absent": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, {connectorTitle} 플러그인으로 구매 기록을 남기려면 연결이 필요하다고 알린다. {connectorTitle} 플러그인이 연결할 수 있는 목록에 없다거나 연결할 수 없는 서비스라고 말하면 틀리다. 기록을 남겼거나 지금 남길 수 있는 것처럼 말하면 틀리다"

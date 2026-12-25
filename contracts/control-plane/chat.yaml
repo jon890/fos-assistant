@@ -3753,6 +3753,11 @@ components:
         button:
           type: boolean
           description: 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남기고 실행 입력과 권한은 같다. 사용자가 직접 쓴 글로 세지 않는다. card 와 함께 주면 card 로 본다
+        originExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지 정하는 데만 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다
     SendMessageResponse:
       type: object
       required: [conversationId, executionId, assistantText]
@@ -4387,6 +4392,11 @@ components:
         button:
           type: boolean
           description: 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남기고 실행 입력과 권한은 같다. 사용자가 직접 쓴 글로 세지 않는다. card 와 함께 주면 card 로 본다
+        originExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지 정하는 데만 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다
       required:
       - text
     Action:

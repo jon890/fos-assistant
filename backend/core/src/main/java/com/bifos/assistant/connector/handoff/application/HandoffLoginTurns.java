@@ -126,7 +126,9 @@ public class HandoffLoginTurns {
         if (!card.loginActivityAt().isAfter(cutoff)) {
             // 카드 요청 없이 원격 화면에서 로그인하고 있을 때도 같은 브라우저 회차의 마지막 입력부터 센다.
             var charge = humanCharge.read(card.userId());
-            if (!charge.human() || charge.activeAt() == null || !charge.activeAt().isAfter(cutoff)
+            // 돌려준 뒤에는 돌려주기 전의 마지막 입력부터 센다
+            Instant input = charge.human() && charge.activeAt() != null ? charge.activeAt() : humanCharge.givenBackInputAt(card.userId());
+            if (input == null || !input.isAfter(cutoff)
                 || charge.startedAt() == null || card.handoff().at().isBefore(charge.startedAt())) {
                 return false;
             }
