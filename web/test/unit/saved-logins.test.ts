@@ -26,7 +26,7 @@ function item(extra: Partial<SavedLoginItem>): SavedLoginItem {
 }
 
 test("저장한 값이 유효한지에 따라 상태를 표시한다", () => {
-  assert.equal(savedLoginStatusView(item({})).label, "쓸 수 있음");
+  assert.equal(savedLoginStatusView(item({})).label, "로그인 저장됨");
   assert.equal(
     savedLoginStatusView(item({ status: "RECHECK" })).label,
     "다시 확인 필요",
