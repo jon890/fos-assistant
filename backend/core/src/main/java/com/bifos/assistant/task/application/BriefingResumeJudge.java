@@ -64,7 +64,7 @@ public class BriefingResumeJudge {
     /** 열쇠가 멈춘 때보다 앞당겨 보는 여유다. 브리핑 모으기의 기록 여유와 같다. */
     private static final Duration STOP_MARGIN = Duration.ofDays(1);
     private static final String ASK = "ask:";
-    private static final String QUESTION = "question:";
+    static final String QUESTION = "question:";
     private static final int VERSION_LIMIT = 50;
 
     private final ChatMessageRepository messages;

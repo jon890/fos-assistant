@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -88,6 +89,24 @@ class BriefingResumeRecordsTest {
     }
 
 
+    @Test
+    @DisplayName("새 일을 고른 할 일 지금 하기와 지켜보기 이어서 하기는 쓸 수 있고, 멈춘 일은 처음 연 실행을 모두 확인했을 때만 쓸 수 있다")
+    void onlyConfirmedOrNewWorkWrites() {
+        UnattendedOrigins origins = mock(UnattendedOrigins.class);
+        CurrentUser user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(3L);
+        when(origins.writable(3L, 7L)).thenReturn(true);
+        BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), origins);
+
+        assertThat(records.viewOnly(user, 1L, ResumeRef.followUp(UUID.randomUUID()))).as("할 일 지금 하기").isFalse();
+        assertThat(records.viewOnly(user, 1L, ResumeRef.watch(5L))).as("지켜보기 이어서 하기").isFalse();
+        assertThat(records.viewOnly(user, 1L, ResumeRef.catalog("question:7", List.of("question:7")))).as("사람이 시작한 일").isFalse();
+        assertThat(records.viewOnly(user, 1L, ResumeRef.catalog("question:7", List.of("question:7", "question:8")))).as("하나라도 확인하지 못한 일").isTrue();
+        assertThat(records.viewOnly(user, 1L, ResumeRef.catalog("other:7", List.of("other:7")))).as("모르는 종류의 멈춤").isTrue();
+        assertThat(records.viewOnly(user, 1L, new ResumeRef(5L, "r1"))).as("찾을 수 없는 브리핑 항목").isTrue();
+    }
+
+
     /** 대기 줄을 합친 메시지가 저장된 대화에서 만든 구역이다. */
     private static String sectionOf(PendingMessages queue, List<ResumeRef> refs) {
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
@@ -99,8 +118,13 @@ class BriefingResumeRecordsTest {
 
 
     private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches) {
+        return records(messages, watches, mock(UnattendedOrigins.class));
+    }
+
+
+    private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins) {
         return new BriefingResumeRecords(mock(BriefingResumeJudge.class), mock(BriefingStops.class),
             mock(ProactiveCheckRepository.class), messages, mock(StoppedWorkReads.class), mock(ServiceTimeProperties.class),
-            Clock.systemUTC(), mock(BriefingWebReads.class), watches);
+            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins);
     }
 }
