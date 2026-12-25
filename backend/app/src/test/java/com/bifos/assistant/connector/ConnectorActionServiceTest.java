@@ -418,6 +418,21 @@ class ConnectorActionServiceTest {
     }
 
 
+    @Test
+    @DisplayName("대화에 뜬 승인 카드 수는 거절한 카드도 세고, 카드 없이 지나간 호출과 다른 대화, 다른 사용자는 세지 않는다")
+    void countsShownCardsInConversation() {
+        requestPolicy(WRITE, ARGS);
+        assertThat(actions.countByConversationIdAndUserIdAndStatusIsNotNull(CONVERSATION, me.id())).isZero();
+
+        service.reject(me, ask(WRITE, ARGS).actionId());
+        ask(WRITE, "{\"text\":\"다른 승인 요청\"}");
+
+        assertThat(actions.countByConversationIdAndUserIdAndStatusIsNotNull(CONVERSATION, me.id())).isEqualTo(2);
+        assertThat(actions.countByConversationIdAndUserIdAndStatusIsNotNull(CONVERSATION + 1, me.id())).isZero();
+        assertThat(actions.countByConversationIdAndUserIdAndStatusIsNotNull(CONVERSATION, me.id() + 1)).isZero();
+    }
+
+
     private Long rowId(UUID publicId) {
         return actions.findAll().stream()
             .filter(action -> action.publicId().equals(publicId))

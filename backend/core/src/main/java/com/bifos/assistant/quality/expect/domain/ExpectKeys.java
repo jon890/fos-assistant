@@ -79,6 +79,10 @@ public final class ExpectKeys {
     /** 마지막으로 누른 승인 줄의 상태(예: {@code SUCCEEDED}). */
     public static final ExpectKey<String> CARD_STATUS = add(ExpectKey.word("cardStatus"));
     /**
+     * 마지막 대화에 뜬 승인 카드가 정확히 이 수여야 한다. 승인 카드로 바뀐 준비 호출은 Hermes 가 도구 사건을 내지 않아 {@code tools} 와 {@code noTools} 로는 보이지 않는다.
+     */
+    public static final ExpectKey<Integer> APPROVAL_CARDS = add(ExpectKey.value("approvalCards", Integer.class, null, value -> value));
+    /**
      * 시작하지 않은 계획 카드의 모양. {@code questions} 는 조건 질문이 있는 계획 카드, {@code noQuestions} 는 계획 카드가 있고 모두 조건 질문이 없음,
      * {@code planned} 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 하고 접힌 계획은 세지 않는다. {@code started} 는 스스로 시작한
      * 계획, {@code none} 은 계획 카드가 없음이다. 마지막 차례의 {@code plan} 을 {@code leave} 로 둔 문항이 쓴다
