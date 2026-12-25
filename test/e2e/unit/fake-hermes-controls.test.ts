@@ -64,6 +64,10 @@ const MEMORY_INSTRUCTIONS = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
   import.meta.url,
 );
+const CALENDAR = new URL(
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/CalendarInstructions.java",
+  import.meta.url,
+);
 const RESULT_BLOCK = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
   import.meta.url,
@@ -94,7 +98,7 @@ test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승
 });
 
 test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드와 다시 로그인과 연결 카드(ApprovalCardInstructions 의 세 상수), 작업 지식(TaskKnowledgeInstructions), 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식과 이어서 할 일과 작업 마무리(MemoryInstructions 의 상수)를 이 순서로 잇는다.
+  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드와 다시 로그인과 연결 카드(ApprovalCardInstructions 의 세 상수), 작업 지식(TaskKnowledgeInstructions), 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식(MemoryInstructions), 일정(CalendarInstructions), 이어서 할 일과 작업 마무리(MemoryInstructions)를 이 순서로 잇는다.
   // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
   const parts: [URL, string][] = [
     [ANSWER_FORMAT, "RESPONSE_INSTRUCTIONS"],
@@ -112,6 +116,7 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [CONNECTED_FACTS, "SECTION"],
     [MEMORY_INSTRUCTIONS, "SECTION"],
     [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
+    [CALENDAR, "SECTION"],
     [MEMORY_INSTRUCTIONS, "NEXT_STEP_HABIT"],
     [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
   ];

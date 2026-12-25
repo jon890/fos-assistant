@@ -27,6 +27,7 @@ public enum InstructionSectionKey {
     CONNECTED_FACTS,
     MEMORY,
     PERSONAL_KNOWLEDGE,
+    CALENDAR,
     NEXT_STEP_HABIT,
     WORK_WRAPUP;
 
