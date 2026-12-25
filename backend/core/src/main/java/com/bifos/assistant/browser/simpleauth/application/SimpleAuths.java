@@ -248,6 +248,8 @@ public class SimpleAuths {
     private SimpleAuthCardState request(Entry entry, String stuckTab, SimpleAuthValues given, Long executionId) {
         // 넣는 데 걸리는 동안 사용자가 한 벌을 지워도 알 수 있게, 값을 받은 때를 먼저 적는다
         Instant receivedAt = clock.instant();
+        // 저장하지 않는다고 알리고 받은 값은 승인을 기다리는 동안 스위치를 켜도 저장하지 않게, 받을 때 정한다
+        boolean keep = !given.fields().isEmpty() && identities.saving(entry.userId);
         SimpleAuthPlan plan = entry.plan;
         Set<String> kinds = plan.kinds();
         boolean needsSaved = !given.fields().containsAll(kinds) || given.get(SimpleAuthValues.APP).isEmpty();
@@ -272,7 +274,6 @@ public class SimpleAuths {
                 return state(entry);
             }
             boolean usedSaved = opened.isPresent() && (kinds.stream().anyMatch(kind -> given.get(kind).isEmpty()) || given.get(SimpleAuthValues.APP).isEmpty());
-            boolean fresh = !given.fields().isEmpty();
             Optional<LoginTab> tab = driver.open(entry.browserKey, stuckTab).filter(open -> {
                 if (open.loginHost().equals(plan.host())) {
                     return true;
@@ -309,7 +310,7 @@ public class SimpleAuths {
             entry.usedSaved = usedSaved;
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             // 카드로 받은 값만 둔다. 저장한 값을 함께 두면 기다리는 동안 지운 것이 되살아난다
-            entry.pending = fresh ? storable(given.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8))) : null;
+            entry.pending = keep ? storable(given.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8))) : null;
             entry.receivedAt = receivedAt;
             entry.notice = requested.get().unsure() ? UNSURE : null;
             // 단계를 마지막에 바꾼다. 잠금 없이 단계를 읽는 쪽이 보낸 때와 안내를 함께 본다

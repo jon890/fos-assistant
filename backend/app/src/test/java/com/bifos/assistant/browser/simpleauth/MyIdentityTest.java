@@ -373,6 +373,25 @@ class MyIdentityTest {
 
 
     @Test
+    @DisplayName("스위치를 끈 채 카드로 보낸 값은 휴대폰 승인 전에 스위치를 켜도 저장하지 않고 저장했다고 알리지 않는다")
+    void doesNotKeepValuesReceivedWhileDisabled() {
+        SimpleAuthPlan plan = plan("cert.other.example", field("name"));
+        SimpleAuths auths = screen("cert.other.example", plan);
+        UUID card = UUID.randomUUID();
+        identities.setEnabled(owner, false);
+        assertThat(auths.submit(browser(owner), card, "other.example", plan, STUCK, values("app", "a0", "name", "가짜이름"), null).step()).isEqualTo(Step.APPROVAL);
+
+        identities.setEnabled(owner, true);
+
+        assertThat(auths.view(browser(owner), card, "other.example", plan)).satisfies(done -> {
+            assertThat(done.step()).isEqualTo(Step.DONE);
+            assertThat(done.notice()).isNull();
+        });
+        assertThat(identities.view(owner).saved()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("카드는 스위치가 켜졌을 때만 넣은 값을 저장한다고 알린다")
     void cardTellsWhetherItSaves() {
         SimpleAuthPlan plan = plan("cert.other.example", field("name"));

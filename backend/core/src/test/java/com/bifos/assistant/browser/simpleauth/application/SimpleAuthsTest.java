@@ -124,6 +124,7 @@ class SimpleAuthsTest {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
         when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        when(identities.saving(OWNER)).thenReturn(true);
     }
 
 
