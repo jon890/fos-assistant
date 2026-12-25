@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -539,5 +540,61 @@ class LoginJudgmentReaderTest {
         for (String same : List.of(continued, "3", "{\"n\": 3, \"use\": null}")) {
             assertThat(read(human.formatted(continued, same)).orElseThrow().flow().auto()).as(same).isEqualTo(3);
         }
+    }
+
+
+    @Test
+    @DisplayName("로그인 방법은 판단이 적은 쉬운 차례로 읽고, 화면에 있는데 빠뜨린 방법은 뒤에 채운다")
+    void readsWaysInOrder() {
+        JudgedWays ways = read("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
+            + "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], \"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 3}, "
+            + "{\"kind\": \"qr\", \"n\": 5, \"text\": 4}], \"whyEasy\": \"숫자만 넣으면 돼요\", \"appCode\": {\"texts\": [7], \"refresh\": 3}}")
+            .orElseThrow().ways();
+
+        assertThat(ways.options()).extracting(JudgedWays.Option::kind).containsExactly(WayKind.CODE, WayKind.QR, WayKind.ID, WayKind.PROVIDER);
+        assertThat(ways.option(WayKind.QR).orElseThrow().press()).isEqualTo(5);
+        assertThat(ways.why()).isEqualTo("숫자만 넣으면 돼요");
+        assertThat(ways.code()).containsExactly(7);
+        assertThat(ways.refresh()).isEqualTo(3);
+        assertThat(ways.asks()).isTrue();
+        assertThat(ways.shows(WayKind.CODE)).isTrue();
+        assertThat(ways.shows(WayKind.QR)).as("탭을 눌러야 나오는 QR").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("방법도 코드도 QR 도 고르지 않은 답은 간편 로그인 단추가 있어도 방법을 묻지 않는다")
+    void noWaysKeepsOldCard() {
+        String providers = "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}, {\"n\": 7, \"site\": \"google.com\"}]";
+
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + providers + "}").orElseThrow().ways()).isEqualTo(JudgedWays.NONE);
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + providers
+            + ", \"ways\": [{\"kind\": \"provider\", \"n\": 4}, {\"kind\": \"provider\", \"n\": 7}]}").orElseThrow().ways().asks())
+            .as("간편 로그인만 여럿이면 지금의 선택지 카드가 맡는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("모르는 종류, 화면에 없는 번호, 그림이 아닌 QR 은 그 칸만 버리고 나머지 판단은 남긴다")
+    void dropsWrongWays() {
+        LoginJudgment judged = read("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"ways\": ["
+            + "{\"kind\": \"sms\"}, {\"kind\": \"code\", \"n\": 99}, {\"kind\": \"provider\", \"n\": 4}, {\"kind\": \"id\", \"n\": null}], "
+            + "\"appCode\": {\"texts\": [55], \"refresh\": 1}, \"qr\": 3}").orElseThrow();
+
+        assertThat(judged.username()).isEqualTo(1);
+        assertThat(judged.ways().options()).extracting(JudgedWays.Option::kind).containsExactly(WayKind.ID);
+        assertThat(judged.ways().onPhone()).isFalse();
+        assertThat(judged.ways().refresh()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("판단이 안내 한 줄에 코드를 옮겨 쓰면 그 줄을 비운다. 코드는 카드의 코드 자리에만 보인다")
+    void removesCodeFromLines() {
+        LoginJudgment judged = read("{\"login\": true, \"stage\": \"approval\", \"message\": \"앱에 글7 을 넣어 주세요\", \"method\": \"앱에 코드 넣기\", "
+            + "\"appCode\": {\"texts\": [7]}}").orElseThrow();
+
+        assertThat(judged.message()).isNull();
+        assertThat(judged.method()).isEqualTo("앱에 코드 넣기");
     }
 }

@@ -79,7 +79,7 @@ public class BrowserLogins {
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    private final LoginTabCleanup cleanup = new LoginTabCleanup();
+    private final TabCleanup cleanup = new TabCleanup();
 
 
     /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. {@code before} 는 카드를 띄우기 전의 다시 로그인이다. */
@@ -180,7 +180,12 @@ public class BrowserLogins {
             }
             if (entry.tab == null) {
                 LoginCardState card = current(entry, stuckTab);
-                return basic.isPresent() ? cards.peeked(key, browserKey, basic.get(), card, stuckTab) : card;
+                LoginCardState shown = basic.isPresent() ? cards.peeked(key, browserKey, basic.get(), card, stuckTab) : card;
+                if (basic.isPresent() && shown == basic.get()) {
+                    // 방법을 읽느라 만든 기록이다. 남기면 사람이 마쳤다고 할 때 기본 칸 카드가 아니라 이 판단으로 거절한다
+                    entries.remove(key, entry);
+                }
+                return shown;
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
@@ -1277,5 +1282,62 @@ public class BrowserLogins {
 
     public static ApiException busy() {
         return new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
+    }
+
+    /** 로그인 탭과 팝업이 모두 닫힌 뒤 잠금을 놓는다. 확인하지 못한 탭은 다음 점검에 다시 닫는다. */
+    private static final class TabCleanup {
+
+        private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
+        private final Set<LoginEntry> unclosed = ConcurrentHashMap.newKeySet();
+
+
+        /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
+        void close(LoginEntry entry, Set<String> clear, BrowserLoginDriver driver, ProviderSteps steps) {
+            // 가리기용으로 쥔 저장 아이디는 로그인 탭이 닫힐 때까지만 둔다
+            entry.forgetSaved();
+            if (entry.tabClosed) {
+                return;
+            }
+            if (entry.watch != null) {
+                entry.watch.run();
+                entry.watch = null;
+                entry.watchKey = null;
+            }
+            entry.stopDialogs();
+            steps.close(entry, clear);
+            if (entry.tab == null) {
+                return;
+            }
+            boolean gone = false;
+            try {
+                gone = driver.close(entry.browserKey, entry.tab.tab(), clear);
+            } catch (RuntimeException ex) {
+                log.warn("card login tab close failed cause={}", FailureCause.trace(ex));
+            }
+            // 닫지 못했거나 찾지 못한 간편 로그인 팝업이 남았으면 다음 점검에서 함께 다시 닫는다
+            if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
+                entry.tabClosed = true;
+                unclosed.remove(entry);
+                if (entry.provider != null && entry.provider.account != null) {
+                    entry.provider.account.release().close();
+                }
+                entry.tab.release().close();
+            } else {
+                unclosed.add(entry);
+            }
+        }
+
+
+        void retry(BrowserLoginDriver driver, ProviderSteps steps) {
+            for (LoginEntry entry : unclosed) {
+                if (entry.lock.tryLock()) {
+                    try {
+                        close(entry, ALL_FIELDS, driver, steps);
+                    } finally {
+                        entry.lock.unlock();
+                    }
+                }
+            }
+        }
     }
 }

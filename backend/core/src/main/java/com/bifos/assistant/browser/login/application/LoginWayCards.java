@@ -72,11 +72,11 @@ final class LoginWayCards {
 
     /**
      * 방법을 고르거나 앱에 옮길 것이 있는 화면의 카드다. 값을 낸 뒤나 간편 로그인을 따라가는 중이거나, 방법이 하나뿐이고 앱 방법이 아니면 빈 값이고 지금의 단계
-     * 카드를 쓴다. 아이디와 비밀번호를 고른 화면이면 빈 값이고 {@link LoginWayStage#fields} 가 참이다.
+     * 카드를 쓴다. 아이디와 비밀번호를 고른 화면이면 빈 값이고 {@link LoginEntry.WayStage#fields} 가 참이다.
      */
     static Optional<LoginCardState> card(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState, LoginScreens elements,
         LoginCards cards, Instant now) {
-        LoginWayStage stage = entry.ways;
+        LoginEntry.WayStage stage = entry.ways;
         stage.fields = false;
         LoginJudgment judgment = result.judgment();
         if (!judgment.login() || !STAGES.contains(judgment.stage()) || entry.provider != null || entry.progress.submitted().isPresent()) {
@@ -122,7 +122,7 @@ final class LoginWayCards {
 
 
     /** 사람이 고른 방법이 먼저이고, 없으면 기억한 방법이다. 기억한 방법이 지금 화면에 나와 있지 않으면 고르지 않고 목록의 맨 앞에 둔다. */
-    private static WayKind picked(LoginWayStage stage, LoginJudgment judgment, List<JudgedWays.Option> options, LoginMethod remembered) {
+    private static WayKind picked(LoginEntry.WayStage stage, LoginJudgment judgment, List<JudgedWays.Option> options, LoginMethod remembered) {
         if (stage.chosen != null || remembered == null) {
             return stage.chosen;
         }
@@ -261,7 +261,7 @@ final class LoginWayCards {
      * 않으려는 것이다.
      */
     private static boolean rotated(LoginEntry entry, JudgeSlot.Result result, Optional<String> code) {
-        LoginWayStage stage = entry.ways;
+        LoginEntry.WayStage stage = entry.ways;
         if (code.isEmpty() || code.equals(code(result.judgment(), result.digest()))) {
             return false;
         }

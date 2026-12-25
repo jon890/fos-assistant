@@ -131,7 +131,7 @@ class LoginWayChoices {
     /** 새 코드를 받는다. 판단이 고른 단추가 있으면 누르고, 없으면 로그인 탭을 다시 열어 보이던 방법을 다시 찾는다. */
     private LoginCardState refresh(LoginEntry entry, String stuckTab) {
         Instant now = clock.instant();
-        LoginWayStage stage = entry.ways;
+        LoginEntry.WayStage stage = entry.ways;
         if (stage.refreshedAt != null && stage.refreshedAt.plus(REFRESH_GAP).isAfter(now)) {
             return logins.current(entry, stuckTab);
         }

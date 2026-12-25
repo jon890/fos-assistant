@@ -274,7 +274,8 @@ class ProviderLoginsTest {
             return (Runnable)() -> {
             };
         });
-        providers = new ProviderLogins(logins, driver, judging, steps, cards, saved, Clock.systemUTC());
+        providers = new ProviderLogins(logins, driver, judging, steps, cards, saved,
+            new LoginWayChoices(logins, driver, elements, judging, cards, steps, Clock.systemUTC()), Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved,
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),

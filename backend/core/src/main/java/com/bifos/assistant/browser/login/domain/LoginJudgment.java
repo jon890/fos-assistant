@@ -164,10 +164,10 @@ public record LoginJudgment(
     /** 판단이 쓴 글과 고른 안내, 이름에서 앱에 넣을 코드가 든 것을 뺀 판단이다. {@code kept} 는 코드가 든 글이면 null 을 준다. */
     LoginJudgment withoutCode(UnaryOperator<String> kept, List<Integer> texts) {
         List<JudgedWays.Option> options = ways.options().stream()
-            .map(option -> texts.contains(option.text()) ? new JudgedWays.Option(option.kind(), option.press(), null, option.site()) : option).toList();
+            .map(option -> option.text() != null && texts.contains(option.text()) ? new JudgedWays.Option(option.kind(), option.press(), null, option.site()) : option).toList();
         return new LoginJudgment(login, stage, username, password, submit, providers, code, codeRequests,
             guide.stream().filter(n -> !texts.contains(n)).toList(), remainingSeconds, expired, buttons, resend, error, consent, accounts, blocked, question,
-            answer, captcha, keep, kept.apply(method), kept.apply(message), texts.contains(title) ? null : title, flow, valueSaving,
+            answer, captcha, keep, kept.apply(method), kept.apply(message), title != null && texts.contains(title) ? null : title, flow, valueSaving,
             new JudgedWays(options, kept.apply(ways.why()), ways.code(), ways.refresh(), ways.qr()));
     }
 

@@ -600,7 +600,7 @@ public class LoginCards {
      * QR 은 남기지 않고 종류만 남긴다. 던지지 않는다.
      */
     private void rememberWay(LoginEntry entry) {
-        LoginWayStage stage = entry.ways;
+        LoginEntry.WayStage stage = entry.ways;
         boolean typed = entry.submits > 0;
         WayKind used = typed ? stage.chosen == WayKind.ID ? WayKind.ID : null : stage.onPhone;
         String host = entry.tab == null ? stage.host : entry.tab.loginHost();

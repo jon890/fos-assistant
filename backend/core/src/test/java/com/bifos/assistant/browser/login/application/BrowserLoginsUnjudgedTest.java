@@ -158,7 +158,7 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("판단 전 넘기기의 카드는 판단도 화면 읽기도 없이 비서가 준 주소의 사이트 이름, 아이디와 비밀번호 칸, 작은 화면 단추를 보인다")
+    @DisplayName("멈춘 탭의 화면을 읽지 못하면 판단 전 넘기기의 카드는 판단 없이 비서가 준 주소의 사이트 이름, 아이디와 비밀번호 칸, 작은 화면 단추를 보인다")
     void basicCardWithoutJudging() {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, browser(OWNER), "coupang.com", Relogin.skipped(""));
@@ -171,7 +171,20 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.screen()).isEqualTo(LoginCardState.SECONDARY);
         assertThat(judge.runs).as("판단을 부르지 않는다").isEmpty();
         verify(driver, never()).inspect(any(), anyString());
-        verify(elements, never()).digest(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭에 고를 방법이 없으면 한 번만 읽고 기본 칸 카드를 보이며, 사람이 마쳤다고 하면 그 말을 믿는다")
+    void screenWithoutWaysKeepsBasicCard() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com", Relogin.skipped(""));
+        stuckTabShows("비정상적인 접근이 감지되었습니다", "{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
+
+        assertThat(CardFollows.unfold(logins, OWNER, key, logins.view(browser(OWNER), key, STUCK, ORIGIN)).step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).fields()).containsExactly("username", "password");
+        assertThat(judge.runs).as("방법을 읽는 판단은 한 번뿐이다").hasSize(1);
+        assertThat(finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.TRUSTED);
     }
 
 

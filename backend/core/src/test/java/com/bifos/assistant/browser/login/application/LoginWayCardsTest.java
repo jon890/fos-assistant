@@ -1,0 +1,217 @@
+package com.bifos.assistant.browser.login.application;
+
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginWays;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
+import com.bifos.assistant.testsupport.TestClock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 판단이 고른 로그인 방법으로 만드는 카드를 본다(docs/features/browser/in-chat-login/flow.md 의 "로그인 방법 고르기"). */
+@DisplayName("로그인 방법 고르기 카드")
+class LoginWayCardsTest {
+
+    private static final String WAYS = "\"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 0}, {\"kind\": \"qr\", \"n\": 4, \"text\": 3}, "
+        + "{\"kind\": \"id\", \"n\": null, \"text\": 4}], \"whyEasy\": \"비밀번호 없이 숫자만 넣으면 돼요\"";
+    private static final String THREE = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3, "
+        + "\"guide\": [2], \"remainingSeconds\": 180, \"appCode\": {\"texts\": [1], \"refresh\": 5}, " + WAYS + "}";
+
+    private final TestClock clock = new TestClock();
+    private final LoginScreens elements = JudgeDoubles.screens();
+    private final LoginCards cards = mock(LoginCards.class);
+    private final LoginEntry entry = new LoginEntry(browser(7L), clock.instant());
+    private int calls;
+
+
+    @BeforeEach
+    void stopClock() {
+        clock.set(Instant.parse("2026-12-26T00:00:00Z"));
+    }
+
+
+    /** 코드, QR 탭, 아이디 칸이 있는 로그인 화면이다. */
+    private static LoginScreenDigest screen(String code) {
+        return new LoginScreenDigest("https://login.example.com/login", "로그인", 5,
+            List.of(new LoginScreenDigest.Text(0, "앱으로 로그인"), new LoginScreenDigest.Text(1, code),
+                new LoginScreenDigest.Text(2, "앱의 전체 메뉴에서 PC 로그인을 누르세요"), new LoginScreenDigest.Text(3, "QR 로그인"),
+                new LoginScreenDigest.Text(4, "아이디 로그인")),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
+                new LoginScreenDigest.Element(3, "button", "", "", "로그인"), new LoginScreenDigest.Element(4, "a", "", "tab", "QR 로그인"),
+                new LoginScreenDigest.Element(5, "button", "", "", "새 코드 받기"), new LoginScreenDigest.Element(6, "img", "", "", "QR")),
+            List.of());
+    }
+
+
+    private LoginCardState card(String answer, LoginScreenDigest screen) {
+        when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
+        entry.judgeOrigin = 11L;
+        entry.site = "example.com";
+        entry.tab = new LoginTab("T1", "login.example.com", null);
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+            calls++;
+            return Optional.of(answer);
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), driver, clock);
+        return judging.card(entry, "T1", new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of(), null, "T1"), true);
+    }
+
+
+    @Test
+    @DisplayName("코드, QR, 아이디 세 방법이 있는 화면은 칸보다 방법을 먼저 묻고, 쉬운 차례와 권하는 까닭, 화면의 이름을 보인다")
+    void asksWayFirst() {
+        LoginCardState shown = card(THREE, screen("482 913"));
+
+        assertThat(shown.step()).isEqualTo(LoginStep.METHOD);
+        assertThat(shown.fields()).isEmpty();
+        assertThat(shown.approval()).as("고르기 전에는 코드를 보이지 않는다").isNull();
+        assertThat(shown.ways().options()).extracting(LoginWays.Option::kind).containsExactly(WayKind.CODE, WayKind.QR, WayKind.ID);
+        assertThat(shown.ways().options()).extracting(LoginWays.Option::name).containsExactly("앱으로 로그인", "QR 로그인", "아이디 로그인");
+        assertThat(shown.ways().why()).isEqualTo("비밀번호 없이 숫자만 넣으면 돼요");
+    }
+
+
+    @Test
+    @DisplayName("코드를 고르면 코드와 넣는 자리, 남은 시간, 새 코드 단추, 다른 방법을 보인다")
+    void showsCode() {
+        entry.ways.choose(WayKind.CODE);
+
+        LoginCardState shown = card(THREE, screen("482 913"));
+
+        assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(shown.approval().code()).isEqualTo("482 913");
+        assertThat(shown.approval().guide()).containsExactly("앱의 전체 메뉴에서 PC 로그인을 누르세요");
+        assertThat(shown.approval().remaining()).isEqualTo(180);
+        assertThat(shown.approval().refresh()).isEqualTo(LoginWayCards.REFRESH);
+        assertThat(shown.ways().back()).isEqualTo(LoginWayCards.BACK);
+        assertThat(shown.approval().toString()).as("기록에 코드가 나가지 않는다").doesNotContain("482");
+    }
+
+
+    @Test
+    @DisplayName("화면의 코드가 바뀌면 카드도 새 코드를 보이고, 옛 코드의 남은 시간은 보이지 않는다")
+    void followsChangedCode() {
+        entry.ways.choose(WayKind.CODE);
+        card(THREE, screen("482 913"));
+        clock.advance(Duration.ofSeconds(5));
+
+        LoginCardState changed = card(THREE, screen("771 204"));
+
+        assertThat(changed.approval().code()).isEqualTo("771 204");
+    }
+
+
+    @Test
+    @DisplayName("아이디를 고르면 지금의 아이디와 비밀번호 칸 카드이고, 다른 방법으로 돌아갈 수 있다")
+    void showsFields() {
+        entry.ways.choose(WayKind.ID);
+
+        LoginCardState shown = card(THREE, screen("482 913"));
+
+        assertThat(shown.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(shown.fields()).containsExactly("username", "password");
+        assertThat(shown.ways().back()).isEqualTo(LoginWayCards.BACK);
+    }
+
+
+    @Test
+    @DisplayName("전에 코드로 로그인한 사이트는 묻지 않고 바로 코드를 보이고, 다른 방법을 누른 뒤에는 목록에서 코드를 맨 앞에 둔다")
+    void remembersWay() {
+        when(cards.rememberedWay(any(), any())).thenReturn(Optional.of(LoginMethod.way(WayKind.CODE)));
+        assertThat(card(THREE, screen("482 913")).approval().code()).isEqualTo("482 913");
+
+        entry.ways.back();
+
+        assertThat(card(THREE, screen("482 913")).step()).isEqualTo(LoginStep.METHOD);
+    }
+
+
+    @Test
+    @DisplayName("방법이 앱에 넣는 코드 하나뿐이면 묻지 않고 바로 코드를 보이고 다른 방법 단추는 없다")
+    void singleCodeSkipsQuestion() {
+        LoginCardState shown = card("{\"login\": true, \"stage\": \"approval\", \"appCode\": {\"texts\": [1], \"refresh\": null}}", screen("482 913"));
+
+        assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(shown.approval().code()).isEqualTo("482 913");
+        assertThat(shown.ways()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("QR 이 나온 화면에서 QR 을 고르면 그림을 보이고, 함께 있는 코드도 준다")
+    void showsQrWithCode() {
+        when(elements.capture(any(), anyString(), anyDouble(), any())).thenReturn(Optional.of("그림"));
+        entry.ways.choose(WayKind.QR);
+
+        LoginCardState shown = card(THREE.replace("\"n\": 4, \"text\": 3", "\"n\": null, \"text\": 3").replace("\"login\": true", "\"login\": true, \"qr\": 6"),
+            screen("482 913"));
+
+        assertThat(shown.approval().qr()).isEqualTo("그림");
+        assertThat(shown.approval().code()).isEqualTo("482 913");
+    }
+
+
+    @Test
+    @DisplayName("결제 단추가 있는 화면은 코드와 QR 을 카드에 보이지 않고 방법으로도 묻지 않는다")
+    void hidesCodeOnPayment() {
+        LoginCardState shown = card(THREE.replace("\"guide\": [2]", "\"guide\": [2], \"buttons\": [{\"n\": 3, \"use\": \"payment\"}]"), screen("482 913"));
+
+        assertThat(shown.step()).isNotEqualTo(LoginStep.METHOD);
+        assertThat(shown.approval() == null ? null : shown.approval().code()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("시간이 지난 코드면 코드 없이 시간 지남과 새 코드 단추만 보인다")
+    void expiredCode() {
+        entry.ways.choose(WayKind.CODE);
+
+        LoginCardState shown = card(THREE.replace("\"remainingSeconds\": 180", "\"expired\": true"), screen("482 913"));
+
+        assertThat(shown.approval().expired()).isTrue();
+        assertThat(shown.approval().code()).isNull();
+        assertThat(shown.approval().refresh()).isEqualTo(LoginWayCards.REFRESH);
+    }
+
+
+    @Test
+    @DisplayName("값을 이미 낸 뒤의 화면은 방법을 다시 묻지 않는다")
+    void doesNotAskAfterSubmit() {
+        entry.submits = 1;
+        entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+
+        assertThat(card(THREE, screen("482 913")).step()).isNotEqualTo(LoginStep.METHOD);
+    }
+
+
+    @Test
+    @DisplayName("같은 화면을 다시 읽어도 판단은 한 번만 부른다")
+    void judgesOnce() {
+        card(THREE, screen("482 913"));
+        card(THREE, screen("482 913"));
+
+        assertThat(calls).isEqualTo(1);
+    }
+}
