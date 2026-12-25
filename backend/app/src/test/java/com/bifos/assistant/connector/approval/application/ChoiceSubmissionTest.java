@@ -991,6 +991,72 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 인증이 만료돼 같은 승인으로 다시 준비하던 일이 로그인 카드를 띄우고, 사람이 그 카드의 화면을 열었다 닫는다. 카드는 열려 있다. */
+    private ConnectorAction loginCardViewedWhileReopening() {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        clock.advance(Duration.ofMinutes(1));
+        screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "other".equals(row.handoff().tab())).findFirst().orElseThrow();
+        openScreen(card.publicId());
+        assertThat(pay()).as("화면을 보는 동안").isFalse();
+        clock.advance(Duration.ofMinutes(1));
+        closeScreen();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        return card;
+    }
+
+
+    /** 로그인 카드의 다 했어요다. */
+    private void loginCardDone(ConnectorAction card) {
+        assertThat(handoffCards.close(card, false, HandoffOutcome.DONE)).isTrue();
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(pay()).as("내역을 새로 읽기 전").isFalse();
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 준비하던 중 띄운 로그인 카드를 마친 뒤 새로 읽은 내역에 이 주문이 있으면, 다시 제출하지 않고 결제 완료로 끝낸다")
+    void orderFoundAfterLoginCardWhileReopeningCompletes() {
+        loginCardDone(loginCardViewedWhileReopening());
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 주문됐다고 알린다");
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 준비하던 중 띄운 로그인 카드의 화면만 닫고 카드가 열려 있으면, 제출하지 않고 내역 확인도 시작하지 않고 기다린다")
+    void openLoginCardWhileReopeningHoldsSubmission() {
+        loginCardViewedWhileReopening();
+
+        assertThat(pay()).isFalse();
+        assertThat(refusal).contains("기다린다").doesNotContain("lookupId");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 준비하던 중 띄운 로그인 카드에서 로그인만 하고 돌아왔고 새로 읽은 내역에 이 주문이 없으면, 다시 승인받지 않고 한 번만 결제한다")
+    void paysOnceAfterLoginCardWhileReopening() {
+        loginCardDone(loginCardViewedWhileReopening());
+
+        assertThat(checked(true, List.of())).contains("이 주문이 없다", "다시 승인받지 않는다");
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).as("돌아온 뒤 한 번").hasValue(2);
+        assertThat(onlyCard().offerId()).as("같은 카드의 승인").isEqualTo(id);
+        assertThat(pay()).as("보낸 뒤").isFalse();
+        assertThat(clicks).hasValue(2);
+    }
+
+
     @Test
     @DisplayName("다른 사이트에서 다시 고른 뒤 화면을 돌려받고 찾은 주문이 어느 사이트의 것인지 가리지 못하면, 완료로 마무리하고 실제 결제는 어느 사이트에도 남기지 않는다")
     void skipsPaidSiteOfFoundOrderWhenUnclear() {
