@@ -223,6 +223,25 @@ class BrowserScreenSessionTest {
 
 
     @Test
+    @DisplayName("사람 차례가 아니면 넘긴 화면이 이미 없는 카드인지 주인보다 먼저 알리고, 바뀌었을 때만 다시 알린다")
+    void tellsPassedCardBeforeOwner() throws Exception {
+        currentOwner = BrowserOwner.HUMAN;
+        open();
+        await(() -> !sink.data("owner").isEmpty());
+        assertThat(sink.data("card")).as("사람 차례에는 알리지 않는다").isEmpty();
+
+        when(owners.screenPassed(2L, CARD)).thenReturn(true);
+        currentOwner = BrowserOwner.AGENT;
+        await(() -> sink.data("owner").size() == 2);
+        assertThat(sink.data("card")).containsExactly(Map.of("passed", true));
+
+        currentOwner = BrowserOwner.NONE;
+        await(() -> sink.data("owner").size() == 3);
+        assertThat(sink.data("card")).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("팝업에 붙으면 앞 창의 확인 창을 거두고 늦은 그림과 확인 창을 버린다")
     void switchesGeneration() throws Exception {
         currentOwner = BrowserOwner.HUMAN;

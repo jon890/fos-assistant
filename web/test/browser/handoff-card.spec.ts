@@ -946,7 +946,7 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
   expect(sent).toEqual([]);
 });
 
-test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알리고 누름을 원격에 보내지 않으며, 사람 차례가 되면 보낸다. 얇은 줄 아래의 사이트 주소는 지금 화면을 따라 바뀐다 @both", async ({
+test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알리고 누름을 원격에 보내지 않으며, 사람 차례가 되면 보낸다. 넘긴 화면이 이미 없는 카드면 다시 부탁하라고 알린다. 얇은 줄 아래의 사이트 주소는 지금 화면을 따라 바뀐다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -975,6 +975,15 @@ test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알
   await expect(site).toHaveText("example.com");
   await image.click();
   expect(ofType(fake.inputs, "mouse")).toEqual([]);
+
+  // 다른 일이 화면을 새로 받은 카드는 다시 열어도 입력할 수 없으므로 다시 열라고 하지 않는다
+  await fake.push([
+    ["card", { passed: true }],
+    ["owner", { owner: "NONE" }],
+  ]);
+  await expect(viewOnly).toHaveText(
+    "넘긴 화면이 바뀌어 이 카드로는 입력할 수 없어요. 카드를 끝내고 비서에게 다시 부탁해 주세요.",
+  );
 
   // 사람 차례가 되면 안내가 사라지고 누름이 원격으로 간다
   await fake.push([

@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -84,6 +85,15 @@ public class BrowserOwnership {
             case AGENT, APPROVED -> new BrowserOwnerView(owner, null, turns.holder(userId).flatMap(key -> named(() -> labels().work(userId, key)))
                 .orElse(null), 0);
         };
+    }
+
+
+    /**
+     * 카드가 넘긴 화면이 이미 없는가. 카드가 뜬 뒤 다른 일이 브라우저를 새로 받았거나 브라우저를 다시 켰으면 참이다. 그 카드는 화면을 다시 열어도 사람 차지가 되지 않아 입력을 받지 못한다. 마지막 판정을 쓰고, 카드를 읽지 못하면 거짓이다.
+     */
+    public boolean screenPassed(Long userId, UUID card) {
+        Instant since = charge.cached(userId).startedAt();
+        return since != null && named(() -> labels().handedAt(userId, card)).filter(at -> at.isBefore(since)).isPresent();
     }
 
 

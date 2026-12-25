@@ -67,6 +67,7 @@ export function useScreenStream({
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
   const [owner, setOwner] = useState<ScreenOwner | null>(null);
+  const [passed, setPassed] = useState(false);
   /** 열린 연결이 있을 때만 참이다. 끊긴 동안의 입력은 버린다. */
   const open = useRef(false);
   /** 연결마다 하나씩 늘린다. 앞 연결에 보낸 입력의 오류는 화면을 닫지 않는다. */
@@ -142,6 +143,7 @@ export function useScreenStream({
       });
     const onEvent = (message: ScreenEvent) => {
       if (message.event === "frame") setFrame(message.data);
+      else if (message.event === "card") setPassed(message.data.passed);
       else if (message.event === "owner") setOwner(message.data.owner);
       else if (message.event === "dialog") {
         setDialog(
@@ -244,5 +246,6 @@ export function useScreenStream({
     reopen,
     dialog,
     owner,
+    passed,
   };
 }

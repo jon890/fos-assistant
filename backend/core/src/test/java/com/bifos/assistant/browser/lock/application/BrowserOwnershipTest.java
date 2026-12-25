@@ -82,6 +82,12 @@ class BrowserOwnershipTest {
     private ObjectProvider<BrowserOwnerLabels> labelProvider() {
         BrowserOwnerLabels labels = new BrowserOwnerLabels() {
             @Override
+            public Optional<Instant> handedAt(Long userId, UUID card) {
+                return Optional.empty();
+            }
+
+
+            @Override
             public Optional<BrowserWork> work(Long userId, String holderKey) {
                 if (labelsFail.get()) {
                     throw new IllegalStateException("db");

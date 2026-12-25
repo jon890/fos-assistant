@@ -47,7 +47,8 @@ export function BrowserScreen({
   const stream = useScreenStream({ handoffId, onScreen, areaRef });
   const { frame, closed, notice, send, reopen, dialog } = stream;
   // 사람 차례가 아니면 보기 전용이다. 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
-  const viewOnly = closed === null ? viewOnlyText(stream.owner) : null;
+  const viewOnly =
+    closed === null ? viewOnlyText(stream.owner, stream.passed) : null;
   const inputOff = closed !== null || viewOnly !== null;
   const pointer = useScreenPointer({
     areaRef,

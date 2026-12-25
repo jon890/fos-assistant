@@ -81,6 +81,14 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
 
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> handedAt(Long userId, UUID card) {
+        return handoffs.findByPublicId(card).filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null)
+            .map(found -> found.handoff().at());
+    }
+
+
+    @Override
     public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
         // 사이트 이름이 탭 주소를 읽을 수 있어 트랜잭션 밖에서 부른다(HandoffSiteNames)
         List<ConnectorAction> cards = handoffs.findOpenHandoffsSince(userId, since).stream()

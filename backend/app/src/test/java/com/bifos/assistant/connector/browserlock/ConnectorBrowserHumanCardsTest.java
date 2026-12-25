@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -63,6 +64,9 @@ class ConnectorBrowserHumanCardsTest {
 
     @Autowired
     BrowserOwnership owners;
+
+    @Autowired
+    BrowserTurns turns;
 
     @Autowired
     BrowserLogins logins;
@@ -167,6 +171,25 @@ class ConnectorBrowserHumanCardsTest {
         assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.HUMAN);
         clock.set(NOW.plus(Duration.ofMinutes(11)));
         assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
+    }
+
+
+    @Test
+    @DisplayName("오래된 간편인증 카드가 놓은 브라우저를 다른 일이 새로 받은 뒤에는 화면을 열어도 입력을 받지 않고, 넘긴 화면이 이미 없다고 답한다")
+    void openingScreenAfterOtherWorkSaysPassed() {
+        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "d".repeat(64), Timestamp.from(STARTED), Timestamp.from(STARTED),
+            Timestamp.from(STARTED), Timestamp.from(STARTED));
+        UUID card = card("SIMPLE_AUTH", NOW.minus(Duration.ofMinutes(11)), null);
+        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
+        assertThat(owners.screenPassed(owner.id(), card)).as("다른 일이 받기 전이면 다시 열어 입력할 수 있다").isFalse();
+
+        assertThat(turns.request(owner.id(), "turn:987654321", null, false).granted()).isTrue();
+        owners.screenOpened(owner.id());
+
+        assertThat(owners.owner(owner.id())).as("사람 차지가 되지 않는다").isEqualTo(BrowserOwner.AGENT);
+        assertThat(owners.screenPassed(owner.id(), card)).isTrue();
+        assertThat(owners.screenPassed(owner.id(), UUID.randomUUID())).as("없는 카드").isFalse();
     }
 
 

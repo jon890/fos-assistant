@@ -84,7 +84,7 @@ public class BrowserScreens implements AutoCloseable {
     public void open(Long browserId, Long userId, UUID card, Target target, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
             browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(owners, userId), background);
+            new BrowserScreenHold(owners, userId, card), background);
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
