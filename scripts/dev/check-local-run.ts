@@ -236,6 +236,10 @@ export function checks(
   const docLength = cmd("node", [
     join(ROOT, "scripts/checks/check-doc-length.mjs"),
   ]);
+  // 새 소스 파일의 상한과 이미 큰 파일의 기준이다. CI 는 test/repo/file-length.test.ts 로 같은 검사를 돈다.
+  const fileLength = cmd("node", [
+    join(ROOT, "scripts/checks/check-file-length.ts"),
+  ]);
   const javaImports: Action = (out) =>
     checkJavaImports(ROOT, changedSinceBase(ROOT), out);
   const webInstall = cmd("pnpm", [
@@ -331,6 +335,7 @@ export function checks(
     step("public-safe", publicSafe);
     const prSizePassed = plan ? step("pr-size", checkPrSize, true) : true;
     step("doc-length", docLength);
+    step("file-length", fileLength);
     step("java-imports", javaImports);
     step(
       "migration-versions",

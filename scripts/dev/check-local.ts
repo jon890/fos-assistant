@@ -23,7 +23,7 @@
 //
 // 사용법: node scripts/dev/check-local.ts [--fast | --no-ci [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 push 전에 쓴다. 의존성을 설치하지 않는 가벼운 단계만 돈다.
-//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각, 바뀐 Java 파일의 중복 import 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
+//   공개 정보, PR 크기, 문서 길이 알림, 소스 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각, 바뀐 Java 파일의 중복 import 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   lint(oxlint)는 CI 의 quality job 이 lint 를 돌릴 변경이면 저장소 전체를 본다. web 의존성이 없으면 건너뛰고 알린다.
@@ -35,7 +35,7 @@
 //     CI 의 web job 이 돌지 않을 변경이면 web-typecheck, web-test 와 품질의 web 포맷 검사를 건너뛴다. 품질의 lint(oxlint)는 저장소 전체를 늘 본다.
 //     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
 //     CI 의 quality job 이 돌지 않을 변경이면 품질 단계 전체를 건너뛴다. 그래도 검사 대상이 바뀌었으면 lint 와 포맷은 따로 돈다.
-//     공개 정보, PR 크기, 문서 길이 알림, 중복 import, 단위 테스트는 늘 돈다.
+//     공개 정보, PR 크기, 문서 길이 알림, 소스 파일 길이, 중복 import, 단위 테스트는 늘 돈다.
 //   --all 을 함께 주면 바뀐 경로와 상관없이 빠른 검사를 모두 돈다. 전부터 쓰던 --fast --all 도 이 실행과 같다.
 //   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
