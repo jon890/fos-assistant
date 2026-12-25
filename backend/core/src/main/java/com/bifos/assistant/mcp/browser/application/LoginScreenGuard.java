@@ -92,7 +92,8 @@ public class LoginScreenGuard {
             case BLOCKED -> Optional.empty();
             case UNREADABLE -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
             case LIMIT -> Optional.of(refuse(resources, CHECK_LIMIT, resources.text(BrowserToolText.LOGIN_CHECK_LIMIT_MESSAGE)));
-            case FAILED, NOT_HTTPS -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
+            // 오류 페이지는 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
+            case FAILED, NOT_HTTPS, PAGE_ERROR -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
         };
     }
 

@@ -7,17 +7,23 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 평가 문항의 사용량 합과 고정 모델 불일치 판정을 본다. */
 class EvalUsageReaderTest {
+
+    private static final PinnedModel PINNED = new PinnedModel("openrouter", "vendor/model:free", null);
+
 
     @Test
     @DisplayName("실행 줄의 토큰과 금액을 더하고, 끝난 도구 사건만 세며, 실제로 돈 모델과 실패 코드를 겹치지 않게 모은다")
@@ -27,7 +33,7 @@ class EvalUsageReaderTest {
         List<ExecutionEvent> events = List.of(event(ExecutionEventType.TOOL_COMPLETED), event(ExecutionEventType.TOOL_STARTED),
             event(ExecutionEventType.TOOL_COMPLETED));
 
-        ItemUsage usage = EvalUsageReader.count(List.of(root, child), events);
+        ItemUsage usage = EvalUsageReader.count(List.of(root, child), events, Set.of());
 
         assertThat(usage.executions()).isEqualTo(2);
         assertThat(usage.toolCalls()).isEqualTo(2);
@@ -47,7 +53,7 @@ class EvalUsageReaderTest {
         AgentExecution child = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 50L, 5L, null, 3L);
         when(child.costBasis()).thenReturn(CostBasis.AWAITING_CALLS);
 
-        ItemUsage usage = EvalUsageReader.count(List.of(root, child), List.of());
+        ItemUsage usage = EvalUsageReader.count(List.of(root, child), List.of(), Set.of());
 
         assertThat(usage.costMicros()).isNull();
         assertThat(usage.currency()).isNull();
@@ -57,57 +63,61 @@ class EvalUsageReaderTest {
 
 
     @Test
-    @DisplayName("에이전트 번호가 없는 이전 답 중 글 판단은 토큰과 금액에는 더하되 실제로 돈 모델에는 넣지 않아 고정 모델 불일치로 만들지 않는다")
-    void legacyJudgeRunIsNotServedModel() {
-        AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 0L);
-        AgentExecution judge = execution("openai-codex", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 0L);
-        when(judge.agentId()).thenReturn(null);
+    @DisplayName("판단 실행은 모델 비교에서 빠져 문항이 통과하고, 토큰과 금액과 도구 호출 수에는 더한다")
+    void judgeRunIsCountedButNotServedModel() {
+        AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 7L);
+        when(root.id()).thenReturn(10L);
+        AgentExecution loginJudge = execution("judge-provider", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 3L);
+        when(loginJudge.id()).thenReturn(11L);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        ExecutionEventRepository events = mock(ExecutionEventRepository.class);
+        List<ExecutionEvent> found = List.of(event(ExecutionEventType.TOOL_COMPLETED), event(ExecutionEventType.TOOL_COMPLETED));
+        when(observer.roots(31L)).thenReturn(List.of(root));
+        when(observer.descendants(List.of(10L))).thenReturn(List.of(loginJudge));
+        when(observer.judgeIds(List.of(10L, 11L))).thenReturn(Set.of(11L));
+        when(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(10L, 11L))).thenReturn(found);
 
-        ItemUsage usage = EvalUsageReader.count(List.of(root, judge), List.of());
+        ItemUsage usage = new EvalUsageReader(observer, events).read(List.of(), 31L);
 
+        assertThat(usage.executions()).isEqualTo(2);
+        assertThat(usage.toolCalls()).isEqualTo(2);
         assertThat(usage.inputTokens()).isEqualTo(120);
+        assertThat(usage.outputTokens()).isEqualTo(12);
+        assertThat(usage.costMicros()).isEqualTo(10L);
         assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
-        assertThat(EvalUsageReader.mismatched(new PinnedModel("openrouter", "vendor/model:free", null), usage)).isFalse();
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false)).isNull();
     }
 
 
     @Test
-    @DisplayName("에이전트 번호가 있는 답 중 글 판단은 실제로 돈 모델에서 빼고, 다른 모델로 돈 일반 자식 실행은 고정 모델 불일치로 남긴다")
-    void judgedRunWithAgentIsNotServedModel() {
-        PinnedModel pinned = new PinnedModel("openrouter", "vendor/model:free", null);
+    @DisplayName("판단 실행이 섞여 있어도 다른 모델로 돈 하위 작업은 에이전트 번호가 비었더라도 고정 모델 불일치로 남긴다")
+    void delegatedRunOnOtherModelStillMismatches() {
         AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 0L);
         when(root.id()).thenReturn(10L);
-        AgentExecution judge = execution("openai-codex", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 0L);
+        AgentExecution judge = execution("judge-provider", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 0L);
         when(judge.id()).thenReturn(11L);
-        AgentExecution delegated = execution("openai-codex", "other-model", ExecutionStatus.SUCCEEDED, null, 5L, 1L, null, 0L);
+        AgentExecution delegated = execution("judge-provider", "judge-model", ExecutionStatus.SUCCEEDED, null, 5L, 1L, null, 0L);
         when(delegated.id()).thenReturn(12L);
-        ExecutionEvent judged = event(ExecutionEventType.INTENT_JUDGED);
-        when(judged.executionId()).thenReturn(11L);
-        ExecutionEvent tool = event(ExecutionEventType.TOOL_COMPLETED);
-        when(tool.executionId()).thenReturn(12L);
+        when(delegated.agentId()).thenReturn(null);
 
-        ItemUsage judgedOnly = EvalUsageReader.count(List.of(root, judge), List.of(judged));
-        ItemUsage withDelegated = EvalUsageReader.count(List.of(root, judge, delegated), List.of(judged, tool));
+        ItemUsage usage = EvalUsageReader.count(List.of(root, judge, delegated), List.of(), Set.of(11L));
 
-        assertThat(judgedOnly.inputTokens()).isEqualTo(120);
-        assertThat(judgedOnly.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
-        assertThat(EvalUsageReader.mismatched(pinned, judgedOnly)).isFalse();
-        assertThat(withDelegated.served()).containsExactly(
-            new ServedModel("openrouter", "vendor/model:free", null), new ServedModel("openai-codex", "other-model", null));
-        assertThat(EvalUsageReader.mismatched(pinned, withDelegated)).isTrue();
+        assertThat(usage.served()).containsExactly(
+            new ServedModel("openrouter", "vendor/model:free", null), new ServedModel("judge-provider", "judge-model", null));
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false))
+            .isEqualTo(EvalUsageReader.MODEL_MISMATCH);
     }
 
 
     @Test
     @DisplayName("고정한 provider 나 모델과 다른 실행이 하나라도 있으면 불일치이고, 고정하지 않았으면 불일치가 아니다")
     void mismatchNeedsPinnedModel() {
-        PinnedModel pinned = new PinnedModel("openrouter", "vendor/model:free", null);
         ItemUsage same = new ItemUsage(1, 0, 0, 0, null, null, List.of(new ServedModel("openrouter", "vendor/model:free", "low")), List.of());
         ItemUsage other = new ItemUsage(2, 0, 0, 0, null, null,
             List.of(new ServedModel("openrouter", "vendor/model:free", null), new ServedModel("openai-codex", "frontier", null)), List.of());
 
-        assertThat(EvalUsageReader.mismatched(pinned, same)).isFalse();
-        assertThat(EvalUsageReader.mismatched(pinned, other)).isTrue();
+        assertThat(EvalUsageReader.mismatched(PINNED, same)).isFalse();
+        assertThat(EvalUsageReader.mismatched(PINNED, other)).isTrue();
         assertThat(EvalUsageReader.mismatched(null, other)).isFalse();
     }
 

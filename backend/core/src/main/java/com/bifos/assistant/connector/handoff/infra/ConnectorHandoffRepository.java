@@ -21,6 +21,18 @@ import org.springframework.data.repository.query.Param;
 /** 판정 줄의 화면 넘기기 칸만 읽고 쓴다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「connector_action」 이 갖는다. */
 public interface ConnectorHandoffRepository extends Repository<ConnectorAction, Long> {
 
+    /**
+     * 대화를 지울 때 닫을 줄이다. 열린 넘기기, 승인 대기, 이어 가기를 기다리는 승인이다. 승인한 실행이 도는 줄과, 인증 화면이 닫혀 결제 결과를 확인하는 줄은
+     * 결과를 적을 때까지 둔다.
+     */
+    String LEFT_FOR_HUMAN = """
+            (a.status is null or a.status <> EXECUTING)
+              and (a.handoff.need is not null and a.handoff.closedAt is null
+                or a.status = PENDING
+                or a.status = WAITING and (a.handoff.need is null or a.handoff.need <> PAYMENT_AUTH))
+            """;
+
+
     Optional<ConnectorAction> findByDedupeKey(String dedupeKey);
 
 
@@ -72,6 +84,26 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             order by a.handoff.at desc, a.id desc
             """)
     List<ConnectorAction> findOpen(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
+
+
+    /** 지운 대화에 남아 닫을 줄이다({@link #LEFT_FOR_HUMAN}). 번호 순이다. */
+    @Query("select a from ConnectorAction a where a.conversationId = :conversationId and " + LEFT_FOR_HUMAN + " order by a.id")
+    List<ConnectorAction> findLeftForHuman(@Param("conversationId") Long conversationId);
+
+
+    /** 그 카드가 이 하위 작업의 대화가 아닌 다른 대화를 지워 닫혔는가. 두 대화가 같은 사이트의 로그인 카드를 함께 기다릴 때다. 지우기 전에 그만둔 카드는 거짓이다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a, Conversation c, DelegatedSubtask s
+            where a.id = :actionId and s.id = :subtaskId and c.id = a.conversationId and s.conversationId <> a.conversationId
+              and a.handoff.outcome = STOPPED and c.deletedAt <= a.handoff.closedAt
+            """)
+    boolean droppedWithOtherConversation(@Param("actionId") Long actionId, @Param("subtaskId") Long subtaskId);
+
+
+    /** 닫을 줄({@link #LEFT_FOR_HUMAN})이 남은 지운 대화의 번호다. */
+    @Query("select distinct a.conversationId from ConnectorAction a, Conversation c "
+        + "where a.conversationId = c.id and c.deletedAt is not null and " + LEFT_FOR_HUMAN)
+    List<Long> findDeletedConversationsWithLeft();
 
 
     /** 해당 차례에서 화면을 받은 뒤 만들었고 아직 끝나지 않은 승인 후보다. */

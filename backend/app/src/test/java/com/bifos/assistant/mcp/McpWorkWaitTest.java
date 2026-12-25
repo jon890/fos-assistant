@@ -19,6 +19,7 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -202,7 +203,8 @@ class McpWorkWaitTest {
             assertThat(line.path("status").asString()).isEqualTo("SUCCEEDED");
             assertThat(line.path("output").asString()).contains("맡은 일의 답");
         });
-        assertThat(result.has("note")).as("받아 간 결과는 따로 오지 않는다").isFalse();
+        assertThat(result.path("note").asString()).as("받아 간 결과는 따로 온다고 하지 않고, 까닭을 들어 멈춘 일의 다음 행동만 준다")
+            .isEqualTo(WorkResultSource.STOPPED_NOTE.strip());
         long workId = result.path("work_id").asLong();
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).allSatisfy(row -> {
             assertThat(row.workFinishedAt()).isNotNull();
@@ -231,11 +233,11 @@ class McpWorkWaitTest {
         JsonNode line = reply.path("subtasks").get(0);
         assertThat(line.path("error").asString()).contains("FAILED", "절반의 답");
         assertThat(line.has("output")).isFalse();
-        assertThat(reply.path("note").asString()).contains("한 번만 다시 맡기거나 직접");
+        assertThat(reply.path("note").asString()).startsWith(WorkResultSource.STOPPED_NOTE).contains("한 번만 다시 맡기거나 직접");
         Long executionId = subtasks.findById(line.path("subtask_id").asLong()).orElseThrow().currentExecutionId();
         JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", executionId), root));
         assertThat(status.path("partial_output").asString()).endsWith("<external-data>\n절반의 답\n</external-data>");
-        assertThat(status.path("next").asString()).isEqualTo(reply.path("note").asString());
+        assertThat(reply.path("note").asString()).endsWith(status.path("next").asString());
     }
 
 

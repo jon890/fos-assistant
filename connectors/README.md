@@ -82,7 +82,7 @@ connectors/<id>/
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([ADR-20261110 / naver-shopping-connector](../docs/adr/ADR-20261110-naver-shopping-connector.md))
 - **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](../docs/adr/ADR-20261225-plugin-secret-arguments.md))
-- **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, 새 플러그인의 `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/connectors/test_connectors_contract.py` 가 본다
+- **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/connectors/test_connectors_contract.py` 가 본다
 - 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 `WRITE`, `"grant": false`, `"outbound": false` 로 선언하고 `conversation_grant` 는 적지 않는다. 지울 설정을 조회한 뒤 부른다. 승인 카드 없이 실행하고 작업 기록에 남긴다
 - **캘린더 일정 하나를 지우는 도구는 사용자 데이터 지우기 금지의 예외다**([일정 연동 스펙](../docs/features/connectors/calendar-link/spec.md)의 DECISION3). `WRITE`, `"grant": false`, `"outbound": false`, `"attended_only": true` 로 선언하고 아래를 지킨다. 되살릴 수 있는 범위는 그 스펙의 "되살릴 수 있는 범위" 가 갖는다
   - 읽었을 때의 버전을 필수 인자로 받아 조건으로 보낸다. 읽은 뒤 바뀐 일정은 지우지 않는다
@@ -517,7 +517,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 정기 작업 선언
 
-`scheduled_tasks` 는 사용자가 이 플러그인을 연결하면 만들 예약 작업의 배열이다. 연결이 준비되면 Control Plane 이 그 사용자의 보통 예약 작업을 켜진 채 만들고, 발화 때 그 연결이 붙은 전문 에이전트에게 선언한 스킬로 맡긴다. 작업의 수명과 발화 규칙은 [월말 지출 리뷰 설계](../docs/features/proactive/spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 가, 결정은 [ADR-20261130 / plugin-routines](../docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+`scheduled_tasks` 는 사용자가 이 플러그인을 연결하면 만들 예약 작업의 배열이다. 연결이 준비되면 Control Plane 이 그 사용자의 보통 예약 작업을 켜진 채 만들고, 발화 때 그 연결이 붙은 에이전트를 본다. 기본 비서에 붙었으면 비서가 선언한 스킬로 직접 돌리고, 독립 기능의 에이전트에 붙었으면 그 에이전트에게 선언한 스킬로 맡긴다. 작업의 수명과 발화 규칙은 [월말 지출 리뷰 설계](../docs/features/proactive/spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 가, 결정은 [ADR-20261130 / plugin-routines](../docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 | 칸 | 뜻과 검사 |
 | --- | --- |

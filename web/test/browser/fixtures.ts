@@ -109,7 +109,12 @@ const PROFILE_KEYS: Record<string, string> = {
 export type FakeHermesControl = {
   /** 장애와 보류 설정을 비우고 기다리는 응답을 해제한다. profile과 기록은 보존한다. */
   resetControls(): Promise<void>;
-  holdNextRun(): Promise<void>;
+  /**
+   * 다음 실행 하나를 풀 때까지 도는 채로 둔다.
+   *
+   * @param input 이 글로 시작하는 실행만 붙잡는다. 앞 검사가 남긴 실행이 늦게 와도 가져가지 않는다
+   */
+  holdNextRun(input?: string): Promise<void>;
   waitForHeldRun(): Promise<void>;
   releaseHeldRun(): Promise<void>;
   /** 긴 작업 과정 입력의 스트림이 기다리는 자리를 푼다. 실행 상태는 그대로다. 기다리는 것이 없으면 아무것도 하지 않는다. */
@@ -143,14 +148,17 @@ export type FakeHermesControl = {
 
 async function fakeHermesControl(): Promise<FakeHermesControl> {
   const baseUrl = await hermesBaseUrl();
-  const call = async (path: string, method: "GET" | "POST") => {
-    const response = await fetch(`${baseUrl}${path}`, { method });
+  const call = async (path: string, method: "GET" | "POST", body?: unknown) => {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
     if (!response.ok)
       throw new Error(`가짜 Hermes 제어 요청이 실패했다: ${response.status}`);
   };
   return {
     resetControls: () => call("/__test/reset-controls", "POST"),
-    holdNextRun: () => call("/__test/hold-next-run", "POST"),
+    holdNextRun: (input) => call("/__test/hold-next-run", "POST", { input }),
     waitForHeldRun: () => call("/__test/wait-held-run", "GET"),
     releaseHeldRun: () => call("/__test/release-held-run", "POST"),
     releaseLongActivity: () => call("/__test/release-long-activity", "POST"),

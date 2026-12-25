@@ -215,7 +215,7 @@ const CLIENT_LISTS = [
     title: "예약 작업",
     url: "/tasks",
     api: "/api/tasks",
-    empty: [],
+    empty: { tasks: [], dailyUsed: 0, dailyLimit: 48 },
     emptyText: "아직 예약 작업이 없어요.",
   },
   {

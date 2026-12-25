@@ -56,8 +56,10 @@ final class McpRpc {
      *
      * <p>Hermes 는 JSON-RPC {@code error.data} 를 버리고 {@code MCPError: Invalid params} 만 모델에 넘겨, 모델이 고칠 방법을 받지 못한다.
      * 도구 결과의 글은 {@code {"code":"invalid_params","reason":…,"message":…,"next":…}} JSON 이고, {@code next} 가 REQ3 의 끝 줄이다.
+     *
+     * @param extra 그 도구의 결과에 더할 칸. 저장 도구면 저장 여부와 상태이고 아니면 비어 있다
      */
-    static Map<String, Object> asToolResult(Map<String, Object> body) {
+    static Map<String, Object> asToolResult(Map<String, Object> body, Map<String, Object> extra) {
         Optional<String> kind = invalidParamsReason(body);
         if (kind.isEmpty()) {
             return body;
@@ -68,6 +70,7 @@ final class McpRpc {
         fields.put("code", INVALID_PARAMS);
         fields.put(REASON, kind.get());
         fields.put("message", last < 0 ? text : text.substring(0, last));
+        fields.putAll(extra);
         String next = last < 0 ? "" : text.substring(last + 1);
         ToolFailureText ending = next.startsWith(ToolFailureText.NEXT_PREFIX)
             ? ToolFailureText.alternative("", next.substring(ToolFailureText.NEXT_PREFIX.length()))

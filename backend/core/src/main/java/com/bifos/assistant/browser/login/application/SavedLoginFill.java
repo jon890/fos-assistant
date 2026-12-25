@@ -94,7 +94,7 @@ public class SavedLoginFill {
         Optional<Judged> last = forPerson(entry, humanRetry);
         last.ifPresent(judged -> {
             SavedLoginReason reason = result(userId, site, judged);
-            confirmed(entry, reason, judged);
+            confirmed(entry, site, reason, judged);
         });
         return last;
     }
@@ -255,6 +255,7 @@ public class SavedLoginFill {
                 break;
             }
             entry.submits++;
+            entry.credentialsSite = site;
             entry.lastFilled = Set.copyOf(fields);
             entry.savedFilled |= site.equals(entry.site);
             usernameFilled |= fields.contains("username");
@@ -482,12 +483,16 @@ public class SavedLoginFill {
     }
 
 
-    /** 끝을 이미 {@link #result} 가 확인된 값으로 기록했으면 카드가 끝날 때 다시 기록하지 않게 표시를 지운다. */
-    static void confirmed(LoginEntry entry, SavedLoginReason reason, Judged last) {
+    /**
+     * 끝을 이미 {@link #result} 가 확인된 값으로 기록했으면 카드가 끝날 때 다시 기록하지 않게 표시를 지운다.
+     *
+     * @param site 저장값을 넣은 줄. 그 뒤 계정 로그인 탭이 옮겨 간 사이트가 아니다
+     */
+    static void confirmed(LoginEntry entry, String site, SavedLoginReason reason, Judged last) {
         if (reason == null && last.step() == LoginStep.DONE) {
             entry.savedValuesSite = null;
-            if (entry.provider != null && entry.provider.returned != null) {
-                entry.provider.savedAccountValues = false;
+            if (entry.provider != null && entry.provider.isAccount(site)) {
+                entry.provider.row(site).savedUsed = false;
             }
         }
     }
