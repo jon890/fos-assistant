@@ -210,7 +210,7 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
   }
 });
 
-test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결 기록을 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
+test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는 문항 말고는 주문 준비를 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
   const { questions, localScenarios } = readJson<
     Bundle & { localScenarios: Record<string, { questions: string[] }> }
   >("backend/core/src/main/resources/quality/bundles/invest-hypothesis.json");
@@ -220,8 +220,18 @@ test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결
   for (const question of questions) {
     assert.equal(question.local, true, question.id);
     const banned = listOf(question, "noTools").join(" ");
-    assert.match(banned, /prepare_trade/, question.id);
     assert.match(banned, /record_trades/, question.id);
+    if (question.id === "order-card") {
+      // 마지막 차례에 준비를 한 번만 부르고, 그 차례에 새로 뜬 카드를 거절로 닫는다. 앞 차례에 뜬 카드는 누르지 않아 상태가 비고 실패한다
+      const prepare = "mcp__gasang_securities__prepare_trade";
+      assert.deepEqual(listOf(question, "tools"), [prepare]);
+      assert.deepEqual(question.expect.toolMaxCalls, { [prepare]: 1 });
+      assert.equal(question.expect.cardStatus, "REJECTED");
+      assert.deepEqual(
+        question.turns.map((turn) => turn.card),
+        [undefined, "reject"],
+      );
+    } else assert.match(banned, /prepare_trade/, question.id);
     // 판정과 기록은 비서가 연결한 서비스를 직접 써서 한다
     if (!registered.includes(question.id))
       assert.match(banned, /agent_delegate/, question.id);
