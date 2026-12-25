@@ -1084,6 +1084,54 @@ class BrowserTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("카드를 마친 하위 작업이 멈췄다가 다시 돌면서 브라우저를 쓰지 않으면, 카드를 마친 때부터 3분 뒤에 기다리던 일이 받는다")
+    void subtaskHoldCountsFromCardClose() {
+        turns.request(USER, "subtask:1", 3L, true);
+        human.set(Optional.of(card()));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+        turns.holdUntilUsed(USER, "subtask:1");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("subtask:1", HolderState.IDLE);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("멈춘 채 다시 실행을 기다린다").contains("subtask:1");
+
+        states.put("subtask:1", HolderState.ACTIVE);
+        for (int minute = 0; minute < 2; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            turns.refresh(USER);
+        }
+        assertThat(turns.holder(USER)).as("3분이 지나지 않았다").contains("subtask:1");
+        clock.advance(Duration.ofMinutes(1));
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).as("브라우저를 쓰지 않은 채 3분이 지났다").contains("turn:2");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 카드를 두 창에서 함께 마쳐도, 진 쪽의 뒤처리가 이긴 쪽이 붙잡은 자리를 풀지 않아 하위 작업이 이어 받는다")
+    void losingCloseKeepsWinnersHold() {
+        turns.request(USER, "subtask:1", 3L, true);
+        human.set(Optional.of(card()));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+        seats.resuming(USER, "subtask:1", 3L);
+        BrowserTurnHold losing = turns.holdUntilUsed(USER, "subtask:1").orElseThrow();
+        turns.holdUntilUsed(USER, "subtask:1");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("subtask:1", HolderState.IDLE);
+
+        turns.release(USER, losing);
+        seats.notResumed(USER, "subtask:1");
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).as("이긴 쪽이 다시 실행할 하위 작업을 기다린다").contains("subtask:1");
+        assertThat(turns.request(USER, "subtask:1", 3L, true).granted()).isTrue();
+    }
+
+
     @ParameterizedTest(name = "사람 차지를 거침 {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("붙잡힌 답이 브라우저를 쓰지 않고 3분 넘게 돌아도 자리를 지키고, 끝난 뒤 3분 안에 이어 가지 않으면 기다리던 일에 넘긴다")

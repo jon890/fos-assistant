@@ -269,9 +269,9 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     }
 
 
-    /** 카드 단추가 만든 글이 온 실행이다. 줄 순서이고 겹치지 않는다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다. */
+    /** 카드 단추가 만든 글이 온 실행이다. 줄 순서이고, 같은 실행의 카드 글이 여럿이면 그 수만큼 있다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다. */
     public List<Long> cardOrigins() {
-        return parts.stream().filter(part -> part.source() == TextSource.CARD).map(Part::originExecutionId).filter(Objects::nonNull).distinct().toList();
+        return parts.stream().filter(part -> part.source() == TextSource.CARD).map(Part::originExecutionId).filter(Objects::nonNull).toList();
     }
 
 

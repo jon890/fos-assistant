@@ -68,6 +68,7 @@ import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -722,6 +723,42 @@ class BrowserGiveBackFlowTest {
         browserTurns.refresh(owner.id());
 
         assertThat(turnRequests.request(other).granted()).as("하위 작업이 끝났다").isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"띠", "카드"})
+    @DisplayName("멈춘 하위 작업의 카드를 마쳐 다시 실행됐는데 브라우저를 쓰지 않고 돌면, 카드를 마친 때부터 3분 뒤에 다른 대화의 일이 받는다")
+    void resumedSubtaskWithoutBrowserReleasesTurn(String from) throws Exception {
+        clock.set(now);
+        AgentExecution run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        DelegatedSubtask subtask = subtasks.saveAndFlush(DelegatedSubtask.waiting(null, 0, "give-back-" + UUID.randomUUID(), owner.id(), conversation.id(),
+            origin.id(), null, agent.id(), "이름", "지시", List.of(), "fos-" + UUID.randomUUID(), null, now));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'RUNNING', current_execution_id = ? WHERE id = ?", run.id(), subtask.id());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", subtask.id(), run.id());
+        assertThat(turnRequests.request(executions.findById(run.id()).orElseThrow()).granted()).isTrue();
+        UUID card = card("CAPTCHA", now, run, conversation);
+        // 카드가 뜨면 주인이 바뀐 사건으로 줄을 다시 본다. 쥐던 자리가 맡아 둔 자리로 간다
+        browserTurns.refresh(owner.id());
+        assertThat(browserTurns.holder(owner.id())).as("사람이 화면을 쓴다").isEmpty();
+        AgentExecution other = waitingElsewhere();
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", subtask.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+
+        assertThat(finish(from, card)).isEqualTo(HandoffCloseResult.RESUMED);
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(subtasks.findById(subtask.id()).orElseThrow().status()).as("멈춘 줄이 다시 실행됐다").isNotEqualTo(SubtaskStatus.PAUSED);
+        // 가짜 런타임의 끝과 상관없이 브라우저를 쓰지 않고 도는 구간을 본다
+        jdbc.update("UPDATE delegated_subtask SET status = 'RUNNING' WHERE id = ?", subtask.id());
+        for (int minute = 0; minute < 2; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            browserTurns.refresh(owner.id());
+        }
+        assertThat(turnRequests.request(other).granted()).as("3분이 지나지 않았다").isFalse();
+        clock.advance(Duration.ofMinutes(1));
+        browserTurns.refresh(owner.id());
+
+        assertThat(turnRequests.request(other).granted()).as("브라우저를 쓰지 않은 채 3분이 지났다").isTrue();
     }
 
 

@@ -89,7 +89,7 @@ public class BrowserTurns {
                 received = line.holder;
                 line.holder.used = true;
                 line.blocked.remove(key);
-                line.clearGivingBack(key);
+                line.clearOnGrant(key);
             } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.HUMAN)) {
                 line.blocked.add(key);
             }
@@ -333,6 +333,31 @@ public class BrowserTurns {
 
 
     /**
+     * 카드 글로 열린 답이 카드를 띄운 답의 자리를 물려받는다. 같은 답의 다른 카드가 이어 갈 몫이 남았으면 넘기지 않고, 새 답은 자기 차례를 따로 청한다.
+     *
+     * @param texts 새 답이 가져온 그 답의 카드 글 수. 글마다 표가 하나라, 표가 더 많으면 다른 쪽이 붙잡은 것이다
+     * @param otherOpen 그 답의 다른 카드가 열려 있는가. 열린 카드의 자리는 카드의 상태가 지키므로 카드 글 몫의 표만 푼다
+     */
+    public void handOverCardTurn(Long userId, String from, String to, int texts, boolean otherOpen) {
+        boolean shared = read(userId, true, line -> {
+            if (line.holdCount(from) > texts) {
+                return true;
+            }
+            if (otherOpen) {
+                line.resuming.remove(from);
+                return true;
+            }
+            // 확인과 넘기기 사이에 다른 카드가 새로 붙잡지 못하게 같은 잠금 안에서 넘긴다
+            handOver(userId, from, to);
+            return false;
+        });
+        if (shared) {
+            refresh(userId);
+        }
+    }
+
+
+    /**
      * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
      * {@link #handOver} 나 같은 대화로 받으면 풀리고, 여러 길이 함께 붙잡았으면 모두 {@link #release} 로 놓아야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면
      * 풀린다. 그 일이 아직 도는 동안은 이 시간을 세지 않고, 그 일이 브라우저를 다시 받아도 표는 남는다(설계의 「카드를 닫기 전의 표시」).
@@ -494,7 +519,7 @@ public class BrowserTurns {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
                 if (answer.granted()) {
-                    line.clearGivingBack(key);
+                    line.clearOnGrant(key);
                 }
             }
             answer = countHeld(line, key, answer);
