@@ -87,6 +87,7 @@ class ConnectorPolicyEndpointTest {
     private static final String PROPOSE_NEXT = "\n다음 방법: 이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남겨 사용자에게 카드로 제안한다. "
         + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
     private static final String PROPOSE_WRITE_MESSAGE = "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다." + PROPOSE_NEXT;
+    private static final String UNKNOWN_TOOL_MESSAGE = "플러그인이 이 도구를 읽기라고 알리지 않아 읽기인지 알 수 없어 막았다." + PROPOSE_NEXT;
     private static final String ATTENDED_WRITE_MESSAGE = "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다." + PROPOSE_NEXT;
     private static final String READ_ONLY_RUN_MESSAGE = "사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.\n사용자에게 바로 알린다.";
     private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
@@ -833,6 +834,20 @@ class ConnectorPolicyEndpointTest {
 
         assertAllowed(askIn(startViewOnlyRun(null), "mcp__demo__peek_note", "peek_note", ARGS));
         assertThat(onlyRow().get("STATUS")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에서 선언 없는 플러그인의 도구는 읽기인지 알 수 없어 막았다고 알리고 할 일 카드를 안내한다. 다시 물어도 같다")
+    void undeclaredToolSaysItCannotTellReads() throws Exception {
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(DEMO, "검사용 메모", "", List.of(), null, "demo", 3, List.of())));
+        connect(true);
+        String body = body(token, "mcp__demo__list_scopes", "list_scopes", startViewOnlyRun(null), newCall(), ARGS);
+
+        assertBlocked(send(token, body), UNKNOWN_TOOL_MESSAGE);
+        assertBlocked(send(token, body), UNKNOWN_TOOL_MESSAGE);
+        assertThat(onlyRow()).containsEntry("DENY_REASON", "READ_ONLY_RUN").containsEntry("RISK", null);
+        assertAllowed(askIn(startNormalRun(), "mcp__demo__list_scopes", "list_scopes", ARGS));
     }
 
 

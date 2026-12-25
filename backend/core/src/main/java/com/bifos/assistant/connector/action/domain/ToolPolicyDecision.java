@@ -128,6 +128,10 @@ public record ToolPolicyDecision(
             return denied(ActionDenyReason.UNDECLARED, null);
         }
         // 선언 없는 도구는 무엇을 하는지 알 수 없어 읽기 실행에서 허용하지 않는다.
+        // 위험도와 승인 방식을 비워, 쓰기라서가 아니라 읽기인지 알 수 없어 막았다고 알리게 한다.
+        if (declared.isEmpty() && boundary != CheckBoundary.NOT_CHECK) {
+            return denied(ActionDenyReason.READ_ONLY_RUN, null);
+        }
         ToolPolicy policy = declared.orElseGet(
             () -> new ToolPolicy(ToolRisk.WRITE, ToolApproval.REQUIRED, null, false));
         if (policy.risk() == ToolRisk.FINANCIAL || policy.risk() == ToolRisk.PURCHASE) {

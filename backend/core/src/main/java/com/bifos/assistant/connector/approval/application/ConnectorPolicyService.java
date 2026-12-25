@@ -104,6 +104,9 @@ public class ConnectorPolicyService {
         + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
     private static final ToolFailureText PROPOSE_WRITE_MESSAGE = ToolFailureText.alternative(
         "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.", PROPOSE_NEXT);
+    /** 플러그인이 도구를 선언하지 않았다. 읽기일 수도 있어 쓰기라고 하지 않는다. */
+    private static final ToolFailureText UNKNOWN_TOOL_MESSAGE = ToolFailureText.alternative(
+        "플러그인이 이 도구를 읽기라고 알리지 않아 읽기인지 알 수 없어 막았다.", PROPOSE_NEXT);
     private static final ToolFailureText ATTENDED_WRITE_MESSAGE = ToolFailureText.alternative(
         "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다.", PROPOSE_NEXT);
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
@@ -533,7 +536,8 @@ public class ConnectorPolicyService {
             case RISK_NOT_OPEN -> RISK_NOT_OPEN_MESSAGE;
             case ARGS_TOO_LARGE -> ARGS_TOO_LARGE_MESSAGE;
             // 쓰기는 카드로 제안하게 하고, 읽기는 대신할 길이 없어 사용자에게 알리게 한다
-            case READ_ONLY_RUN -> action.risk() == ToolRisk.READ ? READ_ONLY_RUN_MESSAGE : PROPOSE_WRITE_MESSAGE;
+            case READ_ONLY_RUN -> action.risk() == null ? UNKNOWN_TOOL_MESSAGE
+                : action.risk() == ToolRisk.READ ? READ_ONLY_RUN_MESSAGE : PROPOSE_WRITE_MESSAGE;
             case ATTENDED_ONLY -> action.risk() == ToolRisk.READ ? ATTENDED_ONLY_MESSAGE : ATTENDED_WRITE_MESSAGE;
         };
     }

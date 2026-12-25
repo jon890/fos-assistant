@@ -185,11 +185,11 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("예약 작업에서 선언 없는 도구는 무엇을 하는지 알 수 없어 쓰기로 보고 거절한다")
+    @DisplayName("예약 작업에서 선언 없는 도구는 읽기인지 알 수 없어 위험도를 비우고 거절한다")
     void viewOnlyRunDeniesUndeclaredTool() {
         for (int schema : new int[] {1, 3}) {
-            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, schema, Optional.empty(), false, 2, VIEW_ONLY).denyReason())
-                .as("schema %d", schema).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, schema, Optional.empty(), false, 2, VIEW_ONLY))
+                .as("schema %d", schema).isEqualTo(new ToolPolicyDecision(ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, null, null));
         }
     }
 
@@ -256,11 +256,10 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("살펴보기 트리에서 schema 1 의 선언 없는 도구는 WRITE 로 읽어 READ_ONLY_RUN 이다")
+    @DisplayName("살펴보기 트리에서 schema 1 의 선언 없는 도구는 읽기인지 알 수 없어 위험도를 비운 READ_ONLY_RUN 이다")
     void readOnlyRunDeniesUndeclaredToolOfLegacySchema() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 1, Optional.empty(), true, 2, READ_ONLY))
-            .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, ToolRisk.WRITE, ToolApproval.REQUIRED));
+            .isEqualTo(new ToolPolicyDecision(ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, null, null));
     }
 
 
