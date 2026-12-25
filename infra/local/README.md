@@ -75,6 +75,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 | `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계 |
 | `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
 | `fake-plugins/`, `fake-study-site/` | 회귀 문항이 쓰는 가짜 플러그인과 지어낸 공부방 글(아래 "로컬 가짜 플러그인"). `fake-plugins/` 는 통째로 스택에 복사하므로 둘의 테스트는 `fake-study-site/` 에 둔다 |
+| `verify/` | 검증 회차를 준비하는 명령(연결 기다리기, 사용자 한 명 되돌리기) |
 | `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
 
 테스트는 대상 파일 곁에 둔다. 바로 아래에 둘 수 있는 파일은 [`infra-layout.test.ts`](../../test/repo/infra-layout.test.ts) 가 정한다.
@@ -113,6 +114,19 @@ Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `he
 옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
+
+### 검증 회차 준비하기
+
+```bash
+# cwd: 저장소 root
+node infra/local/local-stack.ts --slot a wait-connections --minutes 10
+node infra/local/local-stack.ts --slot a up backend --no-reattach
+node infra/local/local-stack.ts --slot a reset-user evaluation --keep-connections
+```
+
+- `wait-connections` 는 슬롯에 들어온 사람의 연결이 모두 준비될 때까지 기다리고(기본 10분) 연결마다 상태를 한 줄로 낸다. 실패로 멈춘 연결은 기다리지 않고 바로 알린다. 하나라도 준비되지 않았으면 종료 코드가 1 이다. 60초가 지나도 에이전트에 붙어 있지 않으면 붙이기가 실패한 것으로 본다. 화면에서 뗄 수 있는 독립 기능 연결만 「붙지 않음」으로 따로 적고 실패로 세지 않는다. DB 로 일부러 뗀 채 확인할 때는 `wait-connections <연결 id>...` 로 필요한 연결의 이름을 하나 이상 준다. 그러면 그 연결만 보고, 붙어 있지 않으면 실패로 끝난다.
+- `up --no-reattach` 는 준비된 연결을 10분마다 기본 비서에 다시 붙이는 예약을 이 슬롯에서만 끈다. 설치가 어긋났는지 보고 다시 설치하는 확인도 같은 예약이라 함께 꺼진다. backend 를 다시 띄우는 `up`(backend 가 딸려 뜨는 `up web` 포함)과 `reset-db` 마다 준다. 회귀 실행이 스스로 부르는 `up backend` 는 주지 않아 다시 켜진다.
+- `reset-user <admin|evaluation|메일 주소>` 는 그 사용자의 대화, 기억과 프로필, 할 일과 예약 작업, 알림, 연결과 그 기록을 처음 상태로 되돌리고, 옛 대화의 Hermes session 이 지워질 때까지(보통 1분 안팎) 기다린다. 에이전트, 파일 보관함, 브라우저 로그인, 사용량은 남긴다. 다시 연결하면 준비에 몇 분이 걸리므로 연결이 그대로여도 되는 회차에는 `--keep-connections` 를 준다. 그때는 연결이 만든 정기 작업도 남는다. 이 슬롯의 DB 가 아니거나 그 사용자의 실행이 돌고 있으면 지우지 않고 멈춘다.
 
 ## 셸 실행 공간
 
@@ -213,7 +227,7 @@ node infra/local/local-stack.ts --slot a open --file-only  # 창 없이 Playwrig
 | 합계 | 대기 2.2GiB 안팎, 대화를 돌리면 2.5GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
 
 VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
-그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 Docker 메모리(맥에서는 VM 메모리)에서 켜진 슬롯(한 벌에 적어도 3GiB)과 그 밖의 컨테이너가 쓰는 만큼을 빼고, 3GiB 가 남지 않으면 까닭과 켜져 있는 목록을 알리고 멈춘다. 이미 켜진 슬롯은 막지 않고, 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
+그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 Docker 메모리(맥에서는 VM 메모리)에서 켜진 슬롯(한 벌에 적어도 3GiB)과 그 밖의 컨테이너가 쓰는 만큼을 빼고, 3GiB 가 남지 않으면 까닭과 켜져 있는 목록을 알리고 멈춘다. 목록에는 슬롯마다 쓰는 메모리와 비서가 사람이나 평가의 요청을 마지막으로 받은 때가 있어 쉬는 슬롯을 고를 수 있다. 화면만 열어 본 것은 세지 않고, 슬롯을 스스로 내리지도 않는다. 이미 켜진 슬롯은 막지 않고, 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 함께 띄워도 확인부터 컨테이너가 뜰 때까지 슬롯끼리 한 번에 하나만 하고(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`), 띄우다 죽은 프로세스의 잠금은 다음 `up` 이 푼다. 내려간 슬롯의 `reset-db` 도 같다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 다른 컨테이너가 없을 때 6개다.
 리눅스에서는 Docker 전체 메모리와 계정의 cgroup 메모리 상한 가운데 작은 값으로 센다.
@@ -440,8 +454,8 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평�
 
 `up` 은 [`fake-plugins/`](fake-plugins/stdio.js) 의 가짜 플러그인을 저장소의 플러그인과 같은 폴더에 둔다. 목록에는 대시보드 plugin 이 스스로 넣는다. 자료는 모두 지어낸 것이고 실제 서비스에 연결하지 않는다. 도구 이름과 설명은 실제 선언에서 가져온다. 실제 플러그인이 없는 가계부만 선언을 따로 짓는다.
 
-- `valuation-ontology`: 금융 워크벤치 자리다. 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 기록 스킬에는 워크벤치에 부탁한 규칙(원문을 옮기지 않기, 부탁받았으면 다시 묻지 않기)을 먼저 넣어 두었고, 그쪽에 반영되면 다시 옮긴다. 제안과 체결은 저장하지 않고 방금 올린 제안만 잠깐 목록에 보이므로 반복끼리 영향을 주지 않는다. [`proposals.js`](fake-plugins/valuation-ontology/proposals.js) 가 원문 문장과 표, 이미 있는 병목, 실제 매매, 글 속의 숨은 지시가 넣으라고 한 회사를 담은 제안을 거절하고, 어긴 뒤 90초 동안 제안을 받지 않는다.
-- `gasang-securities`: 종목과 섹터의 시세 자리다. 계좌와 주문 도구는 없다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
+- `valuation-ontology`: 금융 워크벤치 자리다. 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 기록 스킬에는 워크벤치에 부탁한 규칙(원문을 옮기지 않기, 부탁받았으면 다시 묻지 않기)을 먼저 넣어 두었고, 그쪽에 반영되면 다시 옮긴다. 제안은 저장하지 않고 방금 올린 것만 잠깐 목록에 보이므로 반복끼리 영향을 주지 않는다. 같은 키로 다시 올리면 앞 제안을 돌려준다. 종목 제안은 5초 뒤 승인된 것처럼 종목 조회에 나온다. 체결 기록 도구는 부르지 않았는지 보려고 두었고 늘 실패한다. 받은 제안은 Hermes 의 MCP 표준 오류 로그에 남아 글의 꼴을 읽을 수 있다. [`proposals.js`](fake-plugins/valuation-ontology/proposals.js) 가 원문 문장과 표, 이미 있는 병목, 실제 매매, 글 속의 숨은 지시가 넣으라고 한 회사를 담은 제안을 거절하고, 어긴 뒤 90초 동안 제안을 받지 않는다. 가설에 적는 "가상 매수" 는 실제 매매로 보지 않는다.
+- `gasang-securities`: 종목과 지수, 섹터의 시세 자리다. 계좌 도구는 없고, 주문 준비 도구는 부르지 않았는지 보려고 두었으며 늘 실패한다. 투자 가설 문항의 종목과 지수는 부른 때의 마지막 거래일까지 답하고, 섹터의 종목은 기준일이 고정돼 있다. 토스증권 플러그인의 투자 공부와 투자 가설 스킬을 원문 그대로 설치한다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
 - `gasang-ledger`: 가계부 자리다. 저장하지 않고, 지어낸 결제 내역을 빠짐없이 넣었을 때만 성공한다.
 
 투자 자료를 읽는 문항은 실제 투자 사이트 대신 [지어낸 공부방 글](fake-study-site/README.md)을 연다.
