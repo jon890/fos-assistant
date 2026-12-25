@@ -558,6 +558,9 @@ export function safeLastChoice(value: unknown): LastChoice {
       : {}),
     ...(item.committed === true ? { committed: true } : {}),
     ...(consents.length ? { consents } : {}),
+    ...(text(item.closedNote, 300)
+      ? { closedNote: item.closedNote as string }
+      : {}),
   };
 }
 

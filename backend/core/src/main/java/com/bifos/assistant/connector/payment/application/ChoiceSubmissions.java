@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissio
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -38,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 브라우저 호출 전후를 별도 트랜잭션으로 나눈다. 전송 결과가 끊겨도 앞선 시도는 소비된 상태로 남는다. */
 @Service
 @RequiredArgsConstructor
-public class ChoiceSubmissions implements PurchaseSubmissions {
+public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     private final LastChoiceOffers offers;
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
@@ -63,6 +64,10 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
         if (!submitting.free(caller.userId(), null)) {
             throw new AnotherSubmitting();
         }
+        // 카드를 받을 때와 같은 기준을 누르기 직전에도 본다
+        refusal(caller, offers.toldClosedPayment(caller.userId(), bound.offerId())).ifPresent(reason -> {
+            throw new SheetHanded(reason);
+        });
         var offer = offers.submitting(caller, bound, order, choice -> checks.require(caller, choice));
         if (offer.isEmpty()) {
             return Optional.empty();
@@ -95,6 +100,12 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
 
 
     @Override
+    public Optional<String> refusal(AgentExecution caller, boolean differentOrder) {
+        return flows.unsettledSheet(caller).or(() -> differentOrder ? Optional.empty() : PaymentHandoffService.closedChoice(flows.closedPayments(caller)));
+    }
+
+
+    @Override
     public String checkOrders(AgentExecution caller) {
         return checks.request(caller);
     }
@@ -108,6 +119,12 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     static ChoicePayment.Attempt attempt(Order order, Instant at) {
         return new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), at, order.product(), order.store(), order.options(),
             order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+    }
+
+
+    @Override
+    public Optional<String> closedNote(AgentExecution caller) {
+        return PaymentHandoffService.closedNote(flows.closedPayments(caller));
     }
 
 
@@ -165,6 +182,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Transactional(readOnly = true)
     public Optional<String> handedSheetEnded(AgentExecution caller) {
         return flows.handedSheetEnded(caller);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> reopeningSheet(AgentExecution caller) {
+        return flows.reopeningSheet(caller) ? Optional.of(PaymentHandoffService.SHEET_REOPENING) : Optional.empty();
     }
 
 

@@ -146,8 +146,16 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** @param closedNote 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글. 없으면 null 이다 */
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
-        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons) {
+        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote) {
+        /** 알릴 닫은 결제가 없는 카드다. */
+        public Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
+            String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons) {
+            this(questionId, workId, subtaskId, connectionId, bindingVersion, connectionVersion, scope, budgetKrw, quantity, candidates, recommendation, comparisons, null);
+        }
+
+
         public Listing {
             candidates = List.copyOf(candidates);
             comparisons = comparisons == null ? List.of() : List.copyOf(comparisons);

@@ -1,8 +1,10 @@
 // 모델이 낸 JSON 을 검사하고 GitHub 리뷰 한 건으로 바꾼다. 네트워크를 쓰지 않는다.
 import {
+  closed,
   flowchart,
   folded,
   inline,
+  labeled,
   plain,
   steps,
   table,
@@ -30,7 +32,11 @@ export type Result = {
   changes: Change[];
   findings: Finding[];
   previous: { id: number; status: PreviousStatus; note: string }[];
+  // 끝까지 보지 못한 부분의 이름. 한 번만 불렀으면 비어 있다.
+  unfinished: string[];
 };
+// 큰 PR 을 나눈 한 부분. name 은 한 번만 부르면 비어 있다. threads 는 이 부분이 확인할 앞 지적이다.
+export type Part = { number: number; name: string; threads: number[] };
 // 앞 리뷰가 단 줄 댓글 하나. id 는 스레드 첫 댓글의 번호다.
 export type Thread = {
   id: number;
@@ -63,6 +69,8 @@ const STATUS: Record<PreviousStatus, string> = {
 };
 const CHANGES_SHOWN = 5;
 const PREVIOUS_SHOWN = 3;
+// docs/code-review.md 가 정한 리뷰 하나의 P3 상한이다.
+const ADVICE_SHOWN = 3;
 
 // claude_args 는 작은따옴표로 감싸 넘기므로 설명에 작은따옴표를 쓰지 않는다.
 // 보기 좋게만 하는 칸(changes, title, steps, crosses)은 required 에 넣지 않는다. 빠져도 지적은 게시한다.
@@ -177,9 +185,10 @@ export function parseResult(text: string, threads: Thread[]): Result {
   if (threads.some(({ id }) => !answered.has(id))) value.complete = false;
   return {
     ...value,
-    changes: list(value.changes).filter(
-      (change) => filled(change?.area) && filled(change.behavior),
-    ),
+    changes: list(value.changes)
+      .filter((change) => filled(change?.area) && filled(change.behavior))
+      .slice(0, CHANGES_SHOWN),
+    unfinished: [],
     findings: value.findings.map((finding) => ({
       ...finding,
       title: filled(finding.title) ? finding.title : "",
@@ -187,6 +196,77 @@ export function parseResult(text: string, threads: Thread[]): Result {
       crosses: finding.crosses === true,
     })),
   };
+}
+
+/**
+ * 부분마다 낸 출력을 하나로 합친다. 모든 부분이 끝까지 봤을 때만 전체를 끝까지 본 것이다.
+ * 출력이 없거나 틀린 부분이 있으면 그 이름을 모아 실패한다. 나머지만 게시하면 다시 돌릴 때 같은 지적이 두 번 달린다.
+ */
+export function mergeResults(
+  parts: Part[],
+  outputs: Map<number, string>,
+  threads: Thread[],
+): Result {
+  if (parts.length === 0) throw new Error("리뷰한 부분이 없다");
+  const failed: string[] = [];
+  const results = parts.flatMap((part) => {
+    const mine = threads.filter(({ id }) => part.threads.includes(id));
+    try {
+      const result = parseResult(outputs.get(part.number) ?? "", mine);
+      // 다른 부분이 맡은 앞 지적의 상태는 받지 않는다.
+      const previous = result.previous.filter(({ id }) =>
+        part.threads.includes(id),
+      );
+      return [{ part, result: { ...result, previous } }];
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failed.push(part.name ? `${part.name}: ${reason}` : reason);
+      return [];
+    }
+  });
+  if (failed.length > 0) throw new Error(failed.join(" / "));
+
+  const assigned = new Set(parts.flatMap((part) => part.threads));
+  const missed = threads.some(({ id }) => !assigned.has(id));
+  const many = results.length > 1;
+  return {
+    complete: !missed && results.every(({ result }) => result.complete),
+    summary: many
+      ? results
+          .map(({ part, result }) =>
+            labeled(`**${part.name}**:`, closed(result.summary.trim())),
+          )
+          .join("\n\n")
+      : results[0].result.summary,
+    // 나눴으면 뒤 부분의 변경도 보이게 부분마다 앞의 둘만 쓴다.
+    changes: results.flatMap(({ result }) =>
+      many ? result.changes.slice(0, 2) : result.changes,
+    ),
+    findings: many
+      ? limitAdvice(results.map(({ result }) => result.findings))
+      : results[0].result.findings,
+    previous: results.flatMap(({ result }) => result.previous),
+    unfinished: [
+      ...results
+        .filter(({ part, result }) => part.name && !result.complete)
+        .map(({ part }) => part.name),
+      ...(missed ? ["리뷰를 시작한 뒤 생긴 앞 지적"] : []),
+    ],
+  };
+}
+
+/** P3 은 부분을 돌아가며 하나씩 골라 상한까지만 남긴다. 막는 지적은 모두 남긴다. */
+function limitAdvice(parts: Finding[][]): Finding[] {
+  const kept = parts
+    .flatMap((findings) =>
+      findings
+        .filter(({ severity }) => severity === "P3")
+        .map((finding, turn) => ({ finding, turn })),
+    )
+    .toSorted((a, b) => a.turn - b.turn)
+    .slice(0, ADVICE_SHOWN)
+    .map(({ finding }) => finding);
+  return [...parts.flat().filter(({ severity }) => severity !== "P3"), ...kept];
 }
 
 function list<T>(value: T[]): T[] {
@@ -235,6 +315,10 @@ export function buildReview(input: Input): {
   const settled = previous
     .filter(({ status, thread }) => status !== "open" || thread.resolved)
     .map(({ id }) => id);
+  const unfinished =
+    result.unfinished.length > 0
+      ? `(${inline(result.unfinished.join(", "))})`
+      : "";
   const sections = [
     `## ${verdict([...now, ...left], result.complete)}`,
     tally(now, left),
@@ -242,7 +326,7 @@ export function buildReview(input: Input): {
     ...(result.complete
       ? []
       : [
-          "⚠️ 볼 범위를 끝까지 보지 못했다. 체크를 실패로 두고 다음 실행이 다시 본다.",
+          `⚠️ 볼 범위를 끝까지 보지 못했다${unfinished}. 체크를 실패로 두고 다음 실행이 다시 본다.`,
         ]),
     ...changesSection(result.changes),
     ...findingsSection(findings, input),
@@ -293,9 +377,9 @@ function lineComments(
           [
             `${BADGES[finding.severity]} ${inline(finding.title)}`.trim(),
             ...(moved ? [`**위치**: \`${location(finding)}\``] : []),
-            `**문제**: ${described(finding)}`,
+            labeled("**문제**:", described(finding)),
             ...broken(finding),
-            `**수정**: ${plain(finding.fix)}`,
+            labeled("**수정**:", plain(finding.fix)),
           ].join("\n\n"),
         ),
       ),
@@ -309,7 +393,7 @@ function lineComments(
           thread.path,
           thread.line,
           () =>
-            `${badge}\n\n**문제**: 해결로 닫힌 [앞 지적](${thread.url})이 코드에 남아 있다. ${plain(note)}`,
+            `${badge}\n\n${labeled(`**문제**: 해결로 닫힌 [앞 지적](${thread.url})이 코드에 남아 있다.`, plain(note))}`,
         );
       }),
   ];
@@ -358,9 +442,10 @@ function tally(now: Severity[], left: Severity[]): string {
 
 function changesSection(changes: Change[]): string[] {
   if (changes.length === 0) return [];
-  const rows = changes
-    .slice(0, CHANGES_SHOWN)
-    .map(({ area, behavior }) => [inline(area), inline(behavior)]);
+  const rows = changes.map(({ area, behavior }) => [
+    inline(area),
+    inline(behavior),
+  ]);
   return ["### 바뀐 것", table(["영역", "바뀐 동작"], rows)];
 }
 
@@ -405,7 +490,7 @@ function adviceNote(finding: Finding, input: Input): string {
     [
       locationLink(finding, input),
       described(finding),
-      `**수정**: ${plain(finding.fix)}`,
+      labeled("**수정**:", plain(finding.fix)),
     ].join("\n\n"),
   );
 }
@@ -451,7 +536,7 @@ function locationLink(finding: Finding, { files, repo, head }: Input): string {
 
 function described({ rules, problem }: Finding): string {
   const tags = rules.map((rule) => `[${rule}]`).join("");
-  return tags ? `${tags} ${plain(problem)}` : plain(problem);
+  return tags ? labeled(tags, plain(problem)) : plain(problem);
 }
 
 function mark(value: Mark): string {

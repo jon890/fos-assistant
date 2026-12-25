@@ -52,12 +52,20 @@ public interface PurchaseSubmissions {
     final class AnotherSubmitting extends RuntimeException {
     }
 
+    /** 같은 일에서 사람에게 넘긴 주문서가 정리되지 않았거나, 카드에 알리지 않은 닫은 결제가 있다. 이번 시도는 기록하지 않았다. 글은 비서에게 줄 까닭이다. */
+    final class SheetHanded extends RuntimeException {
+        public SheetHanded(String reason) {
+            super(reason);
+        }
+    }
+
 
     /**
      * 제출 직전에 시도를 기록하고 누를 권한을 준다.
      *
      * @return 금액이 올라 사람의 확인을 기다리면 빈 값
      * @throws AnotherSubmitting 같은 사용자의 다른 구매가 제출 중이면
+     * @throws SheetHanded 넘긴 주문서로 같은 주문을 이미 결제했을 수 있으면
      */
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
 
@@ -71,6 +79,10 @@ public interface PurchaseSubmissions {
      * 주문을 두 번 결제할 수 있다. 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 준다. 주문이 없다고 확인돼 주문서를 다시 여는 중이거나, 사람이 그 뒤에 일을 고쳐 다시 시켰으면 비어 있다.
      */
     Optional<String> handedSheetEnded(AgentExecution caller);
+
+
+    /** 넘긴 주문서가 만료되고 내역에 주문이 없어 다시 여는 중이면 같은 주문으로 이어 갈 방법이다. 아니면 비어 있다. */
+    Optional<String> reopeningSheet(AgentExecution caller);
 
 
     /** 구매 범위 없이 맡은 일에서 이 실행이 시작하기 전에 확인을 마친 결제의 이름이다. 없으면 비어 있다. */
