@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-/** 빈 자리에 카드가 그려지거나 놓인 로그인 카드가 상태를 읽고 자라 높이가 바뀌었다는 메시지 목록 사건이다. `usePageAnchors` 가 맨 아래를 따라가는 중이면 다시 맞춘다 */
+/** 빈 자리에 카드가 그려져 높이가 생겼다는 메시지 목록 사건이다. `usePageAnchors` 가 맨 아래를 따라가는 중이면 다시 맞춘다 */
 export const CARD_PLACED_EVENT = "chat-card-placed";
 /** 옮긴 카드의 초점 있는 칸을 보여 달라는 메시지 목록 사건이다. 대상은 그 칸이다. `usePageAnchors` 가 화면 밖일 때만 옮긴다 */
 export const CARD_FOCUS_EVENT = "chat-card-focus";

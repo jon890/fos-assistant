@@ -48,9 +48,12 @@ function IconTile({
   );
 }
 
+/** 카드 상태를 아직 읽지 못해 도메인을 모른다는 표시다. */
+export const PENDING_DOMAIN = "";
+
 /**
  * 이름 아래의 로그인 대상 도메인이다. 도메인의 끝은 가짜 사이트를 알아보는 근거라 자르지 않고 줄을 바꾼다(스펙 DECISION125). 이름과 같거나
- * 모르면 그리지 않는다.
+ * 서버가 주지 않으면 그리지 않는다. 상태를 읽기 전(`PENDING_DOMAIN`)에는 빈 줄로 자리만 둔다. 읽은 뒤 카드가 자라 목록의 맨 아래가 밀리지 않는다.
  */
 export function LoginDomain({
   domain,
@@ -59,6 +62,12 @@ export function LoginDomain({
   domain?: string | null;
   className?: string;
 }) {
+  if (domain === PENDING_DOMAIN)
+    return (
+      <span aria-hidden="true" className={cn("block text-sm", className)}>
+        &nbsp;
+      </span>
+    );
   if (!domain) return null;
   return (
     <span

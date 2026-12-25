@@ -91,7 +91,7 @@ export async function cardWithLogin(
 export const SETTLED = { ...STATE, step: "HUMAN", fields: [] };
 
 /** 펼친 카드가 상태를 다시 읽는 간격이다. 화면의 `POLL_MS` 와 같다. */
-const POLL_MS = 2_000;
+export const POLL_MS = 2_000;
 
 /**
  * 서버가 답할 카드 상태를 테스트가 바꾸게 한다. `show` 는 상태를 바꾸고 다시 읽기를 앞당긴다. 새 상태를 돌려준 뒤 한 번 더 읽을 때까지

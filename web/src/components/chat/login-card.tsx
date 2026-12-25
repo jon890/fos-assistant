@@ -39,13 +39,13 @@ import {
   serviceMarkVars,
   type ServiceMark,
 } from "@/lib/service-marks";
-import { CARD_PLACED_EVENT } from "./card-dock";
 import {
   BRAND_BUTTON,
   FootLink,
   LoginBand,
   LoginCollapsed,
   LoginLine,
+  PENDING_DOMAIN,
   focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
@@ -158,16 +158,13 @@ export function LoginCard({
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
   const name = siteName || handoff.connectorTitle;
   const mark = state ? serviceMark(face.markSite, name) : NEUTRAL_MARK;
-  const shownSite = { mark, favicon: face.favicon, domain: face.domain };
+  const shownSite = {
+    mark,
+    favicon: face.favicon,
+    domain: state ? face.domain : PENDING_DOMAIN,
+  };
   const shown = error ?? login.failure;
   const step = state?.step;
-  // 카드가 놓인 뒤 상태를 읽으면 이름과 도메인 줄만큼 카드가 자란다. 맨 아래를 따라가던 목록이 늘어난 만큼 다시 맞추게 알린다
-  useLayoutEffect(() => {
-    if (siteName)
-      card.current?.dispatchEvent(
-        new Event(CARD_PLACED_EVENT, { bubbles: true }),
-      );
-  }, [siteName, face.domain]);
   const stopCard = () => onDone(handoff, stop);
   // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
   const markStyle = serviceMarkVars(mark) as CSSProperties;

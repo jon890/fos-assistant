@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { ID, STATE, cardWithLogin, serveState } from "./login-card-fixture.ts";
+import {
+  ID,
+  POLL_MS,
+  STATE,
+  cardWithLogin,
+  serveState,
+} from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
 
