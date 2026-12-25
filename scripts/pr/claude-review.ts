@@ -311,6 +311,7 @@ function publish(): void {
     threads,
     last,
     files: readDiff(".", ancestor, head),
+    repo,
     head,
     scope: env.REVIEW_SCOPE ?? "",
     model: env.REVIEW_MODEL ?? "",
