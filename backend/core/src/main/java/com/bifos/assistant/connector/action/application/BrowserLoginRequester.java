@@ -4,6 +4,7 @@ import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
+import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
@@ -79,6 +80,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private final HandoffOpenings openings;
     private final SiteChangeRequests siteChanges;
     private final CardBrowserKeys keys;
+    private final LoginCardChoices choices;
 
 
     /**
@@ -495,6 +497,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     private ConnectorAction write(CurrentUser user, AgentExecution origin, String dedupeKey, String tabId, String toolName,
         ServiceConnectArgs connect, String guide) {
+        choices.opening(origin);
         Instant now = clock.instant();
         String argsJson = connect == null ? null : connect.json();
         ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,

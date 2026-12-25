@@ -1,5 +1,12 @@
 package com.bifos.assistant.connector.approval.application;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
+import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
@@ -147,6 +154,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     McpWorkTools workTools;
     @Autowired
     LoginCardReopens loginReopens;
+    @Autowired
+    LoginCardExpirySweep expirySweep;
+    @Autowired
+    LoginCardChoices loginChoices;
+    @Autowired
+    PlatformTransactionManager transactionManager;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
 
 
@@ -1381,10 +1394,16 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     private ObjectNode preview(UUID id, long revision) {
         var view = offers.preview(user, id, revision, CUP);
         assertThat(view.lastChoice().loading()).isTrue();
-        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        return readyReport(id);
+    }
+
+
+    /** 지금 열린 조회의 번호와 개정으로 조건을 모두 읽었다는 보고다. */
+    private ObjectNode readyReport(UUID id) {
+        String input = offerWaits.of(subtaskId, null).inputs().getFirst();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
-            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
+            .put("revision", data.path("revision").longValue()).put("shippingKrw", 0).put("discountKrw", 0)
             .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
             .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
         report.putArray("options");
@@ -2030,6 +2049,168 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
         assertThat(reopenedInput(login)).doesNotContain("30분이 지나");
         assertThat(storedStatus(id)).isEqualTo("CHOSEN");
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 열려 있으면 조건을 읽지 못했다는 보고를 받지 않아, 하위 작업이 로그인 카드 한 곳에서만 사람을 기다린다")
+    void openLoginRefusesUnreadReport() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var unread = unreadReport(id);
+        openLogin(caller, "example.com");
+
+        assertThat(candidates.report(caller, unread)).contains("로그인을 기다리는 중").contains("이어서 조건을 읽는다");
+
+        assertThat(onlyCard().lastChoice().loading()).as("조회가 그대로 열려 있다").isTrue();
+        assertWaitsOnlyForLogin();
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 열려 있어도 조건을 모두 읽은 보고는 받는다")
+    void openLoginAcceptsReadyReport() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var ready = preview(id, 1);
+        openLogin(caller, "example.com");
+
+        assertThat(candidates.report(caller, ready)).contains("조건을 카드에 표시했다");
+        assertThat(onlyCard().lastChoice().conditions().ready()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 없으면 조건을 읽지 못했다는 보고를 카드에 표시하고 사람을 기다린다")
+    void unreadReportWithoutLoginIsSaved() {
+        var caller = withChoice("BUY");
+        assertUnreadSaved(caller, unreadReport(openChoice(caller)));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = HandoffOutcome.class, names = {"DONE", "STOPPED", "LOGIN_EXPIRED"})
+    @DisplayName("로그인 카드가 끝났거나 그만뒀거나 만료됐으면 조건을 읽지 못했다는 보고를 카드에 표시한다")
+    void unreadReportAfterClosedLoginIsSaved(HandoffOutcome outcome) {
+        var caller = withChoice("BUY");
+        var unread = unreadReport(openChoice(caller));
+        closeLogin(caller, "example.com", outcome);
+        assertUnreadSaved(caller, unread);
+    }
+
+
+    @Test
+    @DisplayName("다른 하위 작업의 로그인 카드가 열려 있는 것은 이 하위 작업의 조건 보고를 막지 않는다")
+    void loginOfOtherSubtaskAcceptsUnreadReport() {
+        var caller = withChoice("BUY");
+        var unread = unreadReport(openChoice(caller));
+        UUID login = openLogin(caller, "example.com");
+        Long other = newSubtask();
+        String run = sessionIn(other);
+        jdbc.update("update connector_action set origin_execution_id = (select id from agent_execution where hermes_session_id = ?) where public_id = ?",
+            run, bytes(login));
+        assertUnreadSaved(caller, unread);
+    }
+
+
+    @ParameterizedTest(name = "보고가 먼저 저장됨: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("로그인을 제때 마치면 상품 카드를 다시 누르지 않아도 하위 작업이 이어지고, 같은 상품의 조건을 읽어 카드에 표시한다")
+    void loginInTimeReadsConditions(boolean reportedFirst) throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        UUID login = pausedOnLogin(caller, id, reportedFirst);
+
+        clock.set(clock.instant().plusSeconds(30));
+        assertThat(handoffs.close(actions.findByPublicId(login).orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(resumedAt()).as("하위 작업이 다시 줄 섰다").isNotNull();
+        assertReadsAgain(id, reportedFirst);
+    }
+
+
+    @ParameterizedTest(name = "보고가 먼저 저장됨: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("조건을 읽다 뜬 로그인 카드가 만료되면 하위 작업이 만료로 끝나 다시 열 수 있고, 다시 열면 같은 상품의 조건을 이어서 읽는다")
+    void expiredLoginOfReadingReopens(boolean reportedFirst) throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        UUID login = pausedOnLogin(caller, id, reportedFirst);
+
+        clock.set(clock.instant().plus(Duration.ofMinutes(11)));
+        expirySweep.scheduledSweep();
+        assertThat(actions.findByPublicId(login).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.LOGIN_EXPIRED);
+        assertThat(subtaskStatus()).as("상품 카드를 기다리며 멈춘 채 남지 않는다").isEqualTo("LOGIN_EXPIRED");
+
+        clock.set(clock.instant().plusSeconds(5));
+        loginReopens.reopen(user, conversationId(), login);
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(resumedAt()).as("하위 작업이 다시 줄 섰다").isNotNull();
+        assertReadsAgain(id, reportedFirst);
+    }
+
+
+    /** 조건을 읽다 로그인 화면을 만나 로그인 카드를 띄우고 실행을 마친 하위 작업이다. 읽지 못했다는 보고는 카드보다 먼저 저장되거나, 카드가 뜬 뒤에 온다. */
+    private UUID pausedOnLogin(AgentExecution caller, UUID id, boolean reportedFirst) {
+        var unread = unreadReport(id);
+        clock.set(clock.instant().plusSeconds(5));
+        if (reportedFirst) {
+            assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건을 카드에 표시했다");
+        }
+        clock.set(clock.instant().plusSeconds(5));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> loginChoices.opening(caller));
+        UUID login = openLogin(caller, "example.com");
+        if (!reportedFirst) {
+            assertThat(candidates.report(caller, unread)).contains("로그인을 기다리는 중");
+        }
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        assertThat(onlyCard().lastChoice().loading()).as("조회가 열려 있다").isTrue();
+        assertWaitsOnlyForLogin();
+        return login;
+    }
+
+
+    /** 고른 상품을 그대로 둔 채 열린 조회로 조건을 보고할 수 있다. 앞 보고로 조회 번호가 끝났으면 새 번호를 이어 가는 실행에 알린다. */
+    private void assertReadsAgain(UUID id, boolean reportedFirst) {
+        assertThat(offerWaits.of(subtaskId, null).human()).isFalse();
+        if (reportedFirst) {
+            Instant lookup = clock.instant().minus(Duration.ofMinutes(12));
+            assertThat(waits.of(subtaskId, lookup).inputs()).anyMatch(input -> input.contains("lookupId") && input.contains("컵"));
+        }
+        resumeChosenWork();
+        var caller = owners.resolve(profile, session, session);
+        assertThat(candidates.report(caller, readyReport(id))).contains("조건을 카드에 표시했다");
+        assertThat(onlyCard().offerId()).isEqualTo(id);
+        assertThat(onlyCard().lastChoice().conditions().ready()).isTrue();
+    }
+
+
+    private void assertWaitsOnlyForLogin() {
+        assertThat(waits.of(subtaskId, null).human()).as("로그인 카드를 기다린다").isTrue();
+        assertThat(offerWaits.of(subtaskId, null).human()).as("상품 카드는 기다리지 않는다").isFalse();
+    }
+
+
+    private void assertUnreadSaved(AgentExecution caller, ObjectNode unread) {
+        assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건을 카드에 표시했다");
+        assertThat(onlyCard().lastChoice().loading()).isFalse();
+        assertThat(onlyCard().lastChoice().conditions().ready()).isFalse();
+        assertThat(offerWaits.of(subtaskId, null).human()).as("상품 카드에서 사람을 기다린다").isTrue();
+    }
+
+
+    /** 상품을 골라 조회를 연 뒤, 로그인 화면이 떠 조건을 읽지 못했다는 보고다. */
+    private ObjectNode unreadReport(UUID id) {
+        var report = preview(id, 1).put("ready", false).put("failureReason", "로그인 화면으로 바뀌어 읽지 못함");
+        report.remove(List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "combinations"));
+        return report;
+    }
+
+
+    private Timestamp resumedAt() {
+        return jdbc.queryForObject("select resumed_at from delegated_subtask where id = ?", Timestamp.class, subtaskId);
     }
 
 
