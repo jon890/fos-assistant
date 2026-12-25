@@ -72,7 +72,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 오류로 끝�
 | 꼴 | 끝 줄 | 쓰는 때 |
 | --- | --- | --- |
 | 다음 방법 | `다음 방법: <할 일>` | 모델이 해 볼 다른 길이 있다. 다른 길이 없으면 `<할 일>` 에 「다른 방법이 없으니 무엇을 해 봤는지 알리고 사용자에게 묻는다」 를 쓴다(스펙 REQ3) |
-| 바로 알림 | `사용자에게 바로 알린다.` | 스펙 REQ2 의 실패. 지금 글의 안내(예: 「외부 서비스 연결에서 연결을 확인하라고 알린다」)는 앞에 그대로 둔다 |
+| 바로 알림 | `사용자에게 바로 알린다.` | 스펙 REQ2 의 실패. 지금 글의 안내(예: 「사용자에게 관리자의 반영을 기다리라고 알린다」)는 앞에 그대로 둔다 |
 
 Java 의 `ToolFailureText` 는 글 하나를 감싼 값이고 factory 가 둘이다. `alternative(String failure, String next)` 와 `askUser(String failure)` 다. 생성자는 막는다.
 `McpToolService.result(String, boolean)` 을 `success(String)` 와 `failure(ToolFailureText)` 로 나누고, `McpRpc.invalidParams` 와 `McpRpc.error` 도 `ToolFailureText` 를 받게 한다. 그러면 두 길 모두 끝 줄 없는 실패가 컴파일되지 않는다. 결과 모양(`content`, `isError`, JSON-RPC `error`)은 그대로다. JSON-RPC 오류 가운데 모델에게 가지 않는 것(파싱 실패 `-32700`, 인증 실패)은 대상이 아니다.
