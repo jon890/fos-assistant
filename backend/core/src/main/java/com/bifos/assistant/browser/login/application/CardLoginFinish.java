@@ -86,6 +86,40 @@ public class CardLoginFinish {
     }
 
 
+    /**
+     * 사이트가 막은 카드를 사람이 마쳤다고 했고 {@link #confirmApproval} 이 화면을 보지 않고 그 말을 믿었다. 막힘은 서버가 확인한 로그인으로만 풀리므로 지금 화면을 한
+     * 번 판단한다. "판단 전" 카드는 진행 기록이 없어 그 표시를 빼고 기록을 만든다. 로그인되지 않았거나 판단하지 못해도 거절하지 않는다.
+     *
+     * @return 지금 화면이 로그인된 화면이면 참
+     */
+    public boolean confirmBlocked(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        if (stuckTab == null || origin == null) {
+            return false;
+        }
+        // 표시를 뺀 카드는 아래의 읽기가 새로 판단하므로 같은 화면을 두 번 묻지 않는다
+        boolean judgedNow = logins.takeUnjudged(browserKey, key);
+        prepare(browserKey, key, stuckTab, origin);
+        LoginEntry entry = logins.entry(browserKey, key).orElse(null);
+        if (entry == null || !entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
+            return false;
+        }
+        try {
+            if (entry.finished || entry.ended) {
+                return entry.finished;
+            }
+            if (entry.tab != null) {
+                return logins.confirmApproval(entry).filter(JudgeStatus.DONE::equals).isPresent();
+            }
+            if (!judgedNow) {
+                judging.forgetUnfinished(entry, stuckTab);
+            }
+            return judging.statusOn(entry, stuckTab).filter(JudgeStatus.DONE::equals).isPresent();
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
     /** 화면을 판단하지 않고 지나가는 카드다. 값 칸을 보였을 때만 사람의 말을 믿고, 비서가 보던 탭이 닫혔으면 그 말을 받쳐 줄 화면이 없어 믿지 않는다. */
     private static LoginProof withoutScreen(LoginStep shown, String stuckTab, BooleanSupplier stuckGone) {
         return LoginEntry.asksValues(shown) && (stuckTab == null || !stuckGone.getAsBoolean()) ? LoginProof.TRUSTED : LoginProof.UNCONFIRMED;

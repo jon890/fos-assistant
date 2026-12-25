@@ -35,7 +35,7 @@ public final class UsageDtos {
      *
      * @param month {@code 2026-09} 형태의 대상 달
      * @param estimatedCostMicros 환산 금액의 합. 금액이 있는 native 자식을 포함한다
-     * @param unpricedExecutions 가격을 찾지 못해 합계에 들어가지 못한 실행 수
+     * @param unpricedExecutions 가격을 찾지 못해 합계에 들어가지 못한 실행 수. 금액을 확정하기 전인 실행은 세지 않는다
      * @param actualCostMicros 실제 청구액의 합. 구독 경로에서는 종량 경로였다면 낼 금액이 청구되지 않는다.
      * 금액이 있는 native 자식을 포함한다
      * @param subscriptionExecutions 구독 경로로 돈 실행 수
@@ -43,7 +43,7 @@ public final class UsageDtos {
      * @param pendingSubagents 사용량을 아직 확인하는 중인 native 자식 수
      * @param unconfirmedSubagents 사용량을 끝내 확인하지 못한 native 자식 수
      * @param unpricedSubagents 사용량은 적었지만 금액을 내지 못한 native 자식 수
-     * @param totalExecutions 그 달 실행 건수. 가격을 찾은 것과 찾지 못한 것의 합이고 모두에게 싣는다
+     * @param totalExecutions 그 달 실행 건수. 가격을 찾은 것과 찾지 못한 것에 금액을 확정하기 전인 것까지 더하고 모두에게 싣는다
      */
     public record MonthlyCostView(
         String month,
@@ -66,7 +66,7 @@ public final class UsageDtos {
          * <p>{@code internal} 이 거짓이면 통화와 금액과 건수 구분, native 자식 수를 비우고 달과 실행 건수만 싣는다.
          */
         static MonthlyCostView from(String month, MonthlyUsageSummary cost, boolean internal) {
-            long total = cost.pricedExecutions() + cost.unpricedExecutions();
+            long total = cost.totalExecutions();
             if (!internal) {
                 return new MonthlyCostView(
                     month, null, null, null, null, null, null, null, null, null, null, null, total);
