@@ -37,7 +37,6 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -114,7 +113,6 @@ public class McpController {
     private final McpWorkCalls workCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
-    private final McpWorkTreeTools workTree;
     private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
@@ -177,8 +175,6 @@ public class McpController {
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
-            Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
-            Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),

@@ -21,7 +21,6 @@ import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
@@ -78,7 +77,6 @@ public class McpToolCatalog {
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
-    private final McpWorkTreeTools workTree;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
     private volatile Map<String, Set<McpToolRule>> rules;
@@ -142,7 +140,7 @@ public class McpToolCatalog {
                     fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration()))),
             new KeptBlock(280, joined(
                 List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
-                taskTools.declarations(), followUpTools.declarations(), workTree.declarations())),
+                taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(420, joined(
                 List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),

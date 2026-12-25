@@ -54,7 +54,7 @@ public final class TestToolCatalogs {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), registry(), resources);
+            new McpUserProfileTools(null, null), registry(), resources);
     }
 
 
@@ -66,7 +66,16 @@ public final class TestToolCatalogs {
 
     /** @param conversations 부른 것을 확인할 지난 대화 도구 */
     public static McpToolRegistry registry(McpConversationTools conversations) {
-        return registryOf(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null), conversations);
+        return registry(conversations, new McpWorkTreeTools(null));
+    }
+
+
+    /**
+     * @param conversations 부른 것을 확인할 지난 대화 도구
+     * @param workTree 부른 것을 확인할 작업 보드 도구
+     */
+    public static McpToolRegistry registry(McpConversationTools conversations, McpWorkTreeTools workTree) {
+        return registryOf(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null), conversations, workTree);
     }
 
 
