@@ -41,6 +41,7 @@ final class BrowserScreenReplies {
             case "tab_in_use" -> ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
             case "page_changed" -> ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
             case "page_unreachable" -> ScreenRead.failed(PageReadStatus.PAGE_UNREACHABLE);
+            case "page_waiting" -> ScreenRead.failed(PageReadStatus.PAGE_WAITING);
             case "secret_visible" -> ScreenRead.failed(PageReadStatus.SECRET_VISIBLE);
             case "too_large" -> ScreenRead.failed(PageReadStatus.TOO_LARGE);
             case "dialog_open" -> new ScreenRead(refused.tabId(), PageRead.failed(PageReadStatus.DIALOG_OPEN), null);
@@ -127,7 +128,7 @@ final class BrowserScreenReplies {
         return switch (sent.reply()) {
             case BrowserScreenLink.Unreachable<Acted> unreachable -> throw new IllegalStateException("page click failed");
             case BrowserScreenLink.Refused<Acted> refused -> switch (refused.code()) {
-                case "page_changed", "dialog_open" -> PageClick.Status.PAGE_CHANGED;
+                case "page_changed", "dialog_open", "page_waiting" -> PageClick.Status.PAGE_CHANGED;
                 case "tab_in_use" -> PageClick.Status.UNKNOWN_TAB;
                 case "blocked_site" -> PageClick.Status.NON_PUBLIC_ADDRESS;
                 case "owned_site" -> PageClick.Status.OWNED_SITE;

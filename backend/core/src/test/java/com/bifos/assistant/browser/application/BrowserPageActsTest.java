@@ -562,10 +562,12 @@ class BrowserPageActsTest {
         assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         service.actAnswer = new BrowserScreenLink.Refused<>("page_unreachable", "", "", "");
         assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_waiting", "", "", "T1");
+        assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         service.actAnswer = new BrowserScreenLink.Refused<>("tab_crashed", "", "", "T1");
         assertThatThrownBy(() -> act(ELEMENTS, steps, false)).isInstanceOfSatisfying(CrashedTabException.class, ex -> assertThat(ex.tabId()).isEqualTo("T1"));
 
-        for (long id = 101; id <= 112; id++) {
+        for (long id = 101; id <= 114; id++) {
             verify(workLogResults).settle(id, WorkLogResult.FAILED);
         }
         verify(workLogResults, never()).settle(anyLong(), ArgumentMatchers.eq(WorkLogResult.UNKNOWN));
@@ -872,6 +874,8 @@ class BrowserPageActsTest {
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
         service.actAnswer = new BrowserScreenLink.Refused<>("page_unreachable", "", "", "");
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_waiting", "", "", "T1");
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_CHANGED);
         service.actAnswer = new BrowserScreenLink.Unreachable<>();
         int before = service.acts.size();
         assertThatThrownBy(() -> click("e2")).isInstanceOf(IllegalStateException.class);

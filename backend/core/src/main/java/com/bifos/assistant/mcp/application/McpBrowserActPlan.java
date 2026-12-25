@@ -76,7 +76,8 @@ public class McpBrowserActPlan {
         PageReadStatus.PAGE_UNREACHABLE, BrowserToolText.PAGE_UNREACHABLE_MESSAGE,
         PageReadStatus.SECRET_VISIBLE, BrowserToolText.SECRET_VISIBLE_MESSAGE,
         PageReadStatus.TOO_LARGE, BrowserToolText.TOO_LARGE_MESSAGE,
-        PageReadStatus.DIALOG_OPEN, BrowserToolText.DIALOG_OPEN_MESSAGE);
+        PageReadStatus.DIALOG_OPEN, BrowserToolText.DIALOG_OPEN_MESSAGE,
+        PageReadStatus.PAGE_WAITING, BrowserToolText.PAGE_WAITING_MESSAGE);
     /** 아무 주소도 열지 않은 화면의 주소 머리다. 브라우저가 처음 띄우는 빈 화면과 새 탭 화면이다. */
     private static final List<String> BLANK_SCREENS = List.of("about:blank", "chrome://newtab", "chrome://new-tab-page");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
@@ -231,7 +232,8 @@ public class McpBrowserActPlan {
             read == PageReadStatus.NON_PUBLIC_ADDRESS || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, resources.text(BrowserToolText.SHOT_FAILURE_NEXT))
-                    : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
+                    : read == PageReadStatus.PAGE_WAITING ? ToolFailureText.alternative(status, resources.text(BrowserToolText.PAGE_WAITING_NEXT))
+                        : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
     }
 
 
@@ -320,6 +322,10 @@ public class McpBrowserActPlan {
             case DIALOG_OPEN -> {
                 // 주소의 잘못이 아니라 떠나는 화면에 뜬 창 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return dialogOpen(failure.dialogs(), false, false);
+            }
+            case "page_waiting" -> {
+                // 주소의 잘못이 아니라 앞 화면이 응답을 기다리기 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
+                return readFailure(PageReadStatus.PAGE_WAITING, failure.dialogs());
             }
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());

@@ -71,7 +71,7 @@ public class BrowserPageActs {
 
     /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
     private static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
-        "dialog_open");
+        "dialog_open", "page_waiting");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserTabControl tabs;
@@ -405,7 +405,7 @@ public class BrowserPageActs {
                 yield new PageActResult(switch (refused.code()) {
                     case "page_changed" -> steps.size() == 1 && steps.getFirst().target().clickMatch() != null
                         ? PageActStatus.PAGE_CHANGED : PageActStatus.SCREEN_CHANGED;
-                    case "owned_site", "page_unreachable", "dialog_open" -> PageActStatus.SCREEN_CHANGED;
+                    case "owned_site", "page_unreachable", "dialog_open", "page_waiting" -> PageActStatus.SCREEN_CHANGED;
                     case "tab_in_use" -> PageActStatus.UNKNOWN_TAB;
                     case "blocked_site" -> PageActStatus.NON_PUBLIC_ADDRESS;
                     default -> throw BrowserScreenReplies.actFailure(refused);
