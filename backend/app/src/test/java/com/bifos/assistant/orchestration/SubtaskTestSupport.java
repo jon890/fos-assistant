@@ -2,12 +2,18 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Instant;
 import java.sql.Timestamp;
 import java.nio.ByteBuffer;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.LoginScreens;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
@@ -40,6 +46,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -49,6 +56,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -131,6 +139,15 @@ abstract class SubtaskTestSupport {
 
     @Autowired
     HermesConnectorClient catalog;
+
+    @Autowired
+    BrowserLeftTabs leftTabs;
+
+    @Autowired
+    LoginScreens loginScreens;
+
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
 
     /** 표지마다 실행을 붙잡는 문이다. */
     final Map<String, CountDownLatch> gates = new ConcurrentHashMap<>();
@@ -365,6 +382,16 @@ abstract class SubtaskTestSupport {
             UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(600)),
             need, need == null ? null : Timestamp.from(Instant.now()), closedAt == null ? null : Timestamp.from(closedAt), outcome);
         return publicId;
+    }
+
+
+    /** 사람이 그 카드의 로그인을 마쳤다. 비서가 보던 탭이 열려 있고 로그인된 화면이라, 마침 단추가 그 화면을 새로 판단해 끝으로 본다. */
+    void loggedIn(UUID handoff) {
+        jdbc.update("UPDATE connector_action SET handoff_tab = 'TAB1' WHERE public_id = ?", (Object)bytes(handoff));
+        doReturn(false).when(leftTabs).gone(any(), anyString(), any());
+        doReturn(Optional.of(new LoginScreenDigest("https://example.com/my", "내 정보", 1,
+            List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of()))).when(loginScreens).digest(any(), anyString());
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
     }
 
 

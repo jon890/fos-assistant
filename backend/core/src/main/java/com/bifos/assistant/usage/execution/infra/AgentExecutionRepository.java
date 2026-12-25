@@ -28,6 +28,10 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         Long userId, Long conversationId, Long questionMessageId);
 
 
+    /** 그 질문에 이어진 실행이다. 다시 시도한 실행과, 원래 질문을 물려받는 로그인 뒤 이어 간 실행도 든다. 맡긴 일의 결과를 전하는 실행은 질문이 없어 들지 않는다. */
+    List<AgentExecution> findByConversationIdAndQuestionMessageId(Long conversationId, Long questionMessageId);
+
+
     @Modifying
     @Query("update AgentExecution e set e.externalReadAt = :now where e.id = :id and e.lastChoice = true and e.externalReadAt is null")
     int markExternalRead(@Param("id") Long id, @Param("now") Instant now);
@@ -91,6 +95,16 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         @Param("actualCostMicros") Long actualCostMicros,
         @Param("costCurrency") String costCurrency,
         @Param("pricingVersion") String pricingVersion);
+
+
+    /** {@code [from, before)} 에 끝났고 금액을 이 근거로 센 실행이다. 먼저 끝난 것부터 준다. */
+    @Query("""
+            select e.id from AgentExecution e
+            where e.finishedAt >= :from and e.finishedAt < :before and e.costBasis = :basis
+            order by e.finishedAt, e.id
+            """)
+    List<Long> findIdsByCostBasis(
+        @Param("basis") CostBasis basis, @Param("from") Instant from, @Param("before") Instant before, Pageable pageable);
 
 
     @Query("""
@@ -302,13 +316,19 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * <p>구독 경로 실행은 실제 청구액이 비어 있는지가 아니라 {@code costMode} 로 센다. 가격표에 없는
      * 모델로 돈 API 경로 실행은 환산액과 실제 청구액이 모두 비어 있어, 금액으로 세면 구독 경로로
      * 잘못 세어진다. 그런 실행은 {@code unpricedExecutions} 로만 세어진다.
+     *
+     * <p>금액을 확정하기 전인 실행은 1분쯤 뒤 확정되므로 {@code unpricedExecutions} 로 세지 않는다. 받은 왕복이
+     * 없어 금액이 빈 것만 {@code awaitingExecutions} 로 따로 세어, 실행 건수에서 빠지지 않게 한다.
      */
     @Query("""
             select new com.bifos.assistant.usage.execution.domain.MonthlyCostDetail(
                 sum(e.estimatedCostMicros),
                 sum(e.actualCostMicros),
                 sum(case when e.estimatedCostMicros is null then 0L else 1L end),
-                sum(case when e.estimatedCostMicros is null then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and (e.costBasis is null or e.costBasis <> com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS) then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and e.costBasis = com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS then 1L else 0L end),
                 sum(case when e.costMode = com.bifos.assistant.agent.domain.type.CostMode.SUBSCRIPTION then 1L else 0L end))
             from AgentExecution e
             where e.userId = :userId and e.startedAt >= :from and e.startedAt < :to

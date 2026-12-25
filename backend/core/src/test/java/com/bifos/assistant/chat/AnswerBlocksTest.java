@@ -92,6 +92,26 @@ class AnswerBlocksTest {
 
 
     @Test
+    @DisplayName("카드에 답한 내 글의 번호만 알려 준다. 답 꼴인 다음 글과 카드를 가리킨 답장은 들고, 관계없는 다음 글은 들지 않는다")
+    void reportsReplies() {
+        String store = "<ask>\n<question header=\"가게\">어디서?</question>\n<option>마트</option>\n</ask>";
+        List<Line> lines = List.of(
+            new Line(1L, MessageRole.ASSISTANT, () -> store, false, null, List.of()),
+            new Line(2L, MessageRole.USER, () -> "가게: 마트", false, null, List.of()),
+            new Line(3L, MessageRole.ASSISTANT, () -> store, false, null, List.of()),
+            new Line(4L, MessageRole.USER, () -> "다른 말", false, null, List.of()),
+            new Line(5L, MessageRole.USER, () -> "아무 데나", false, 3L, List.of()));
+
+        List<AskState> states = AskAnswers.states(lines, Set.of(1L, 3L));
+
+        assertThat(states).extracting(AskState::messageId, AskState::allAnswered, AskState::replyMessageIds)
+            .containsExactly(
+                tuple(1L, true, List.of(2L)),
+                tuple(3L, false, List.of(5L)));
+    }
+
+
+    @Test
     @DisplayName("결과 블록은 코드 블록 밖에서 닫힌 것만 줄 번호와 함께 읽는다")
     void readsResultBlocksOutsideCode() {
         String answer = String.join("\n",

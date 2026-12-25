@@ -391,6 +391,12 @@ public enum ErrorCode {
     TASK_STALE(HttpStatus.CONFLICT),
     /** 보관하지 않은 예약 작업이 사용자당 상한에 닿았다(ADR-079). */
     TASK_LIMIT_REACHED(HttpStatus.CONFLICT),
+    /** 지켜보기를 만들거나 간격을 바꾸거나 다시 켜면 되풀이 작업의 하루 합계가 발화 상한을 넘는다(condition-watch 설계 「하루 한도」). */
+    TASK_DAILY_LIMIT_REACHED(HttpStatus.CONFLICT),
+    /** 사이트가 막아 멈춘 지켜보기를 사용자가 없는 실행이 다시 켜려 했다. 사용자만 켠다. */
+    TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
+    /** 지켜보기의 지시문은 대화에서만 바꾼다. */
+    TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
@@ -439,6 +445,8 @@ public enum ErrorCode {
      * 로그인 화면이 남았다). 카드와 로그인 탭을 그대로 두고 다시 누르게 한다(docs/features/browser/in-chat-login/design.md 의 「마침 단추의 화면 확인」).
      */
     BROWSER_LOGIN_NOT_DONE(HttpStatus.CONFLICT),
+    /** 카드가 보던 화면을 새로 판단했지만 로그인됐는지 알 수 없다. 카드는 남고 사람이 그대로 이어서 하기를 고를 수 있다. */
+    BROWSER_LOGIN_UNCONFIRMED(HttpStatus.CONFLICT),
     /** 브라우저를 쓰는 승인한 실행이 도는 중이라 사람이 넘겨받지 못한다. 실행이 끝나면 다시 할 수 있다. */
     BROWSER_APPROVAL_RUNNING(HttpStatus.CONFLICT),
     /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/browser/agent-browser/design.md). */

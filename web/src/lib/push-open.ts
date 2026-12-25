@@ -7,8 +7,8 @@ import { notificationHref, type NotificationView } from "./notification.ts";
  * <p>node 테스트가 이 파일을 바로 읽으므로 상대 경로로 import 한다(저장소 root `oxlint.config.ts` 의 `NODE_TEST_READ_FILES`).
  */
 
-/** 갈 곳이 없거나 읽음 표시가 실패했을 때 여는 곳이다. 알림 목록이 없어져 기본 대화를 연다(single-chat-ui spec DECISION18). */
-export const NOTIFICATION_LIST_PATH = "/";
+/** 갈 곳이 없거나 읽음 표시가 실패했을 때 여는 알림 화면이다. */
+export const NOTIFICATION_LIST_PATH = "/notifications";
 
 /** 읽음 표시 결과다. `callContract` 의 결과와 모양이 같다. */
 export type MarkReadResult =

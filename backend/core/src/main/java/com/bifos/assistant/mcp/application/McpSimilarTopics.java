@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.memory.application.MemoryTopicSimilarity;
 import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.application.QueryEmbedder;
@@ -67,7 +68,7 @@ public class McpSimilarTopics {
         fresh.forEach(topic -> contextSources.appendOnce(originId,
             new ContextSourceRef(ExecutionMemoryRefs.SIMILAR_SOURCE, "memory:" + topic.id(), "TITLE_ONLY", "UNKNOWN")));
         log.info("memory similar found userId={} executionId={} count={}", caller.user().id(), originId, fresh.size());
-        return Optional.of(McpToolService.success(textOf(fresh)));
+        return Optional.of(McpToolService.saveResult(MemorySaveStatus.SIMILAR_FOUND, McpToolService.success(textOf(fresh))));
     }
 
 
@@ -95,8 +96,8 @@ public class McpSimilarTopics {
         String labels = fresh.stream()
             .map(key -> UserProfileField.ofKey(key).map(UserProfileField::label).orElse(key))
             .collect(Collectors.joining(", "));
-        return Optional.of(McpToolService.success("status=profile_field. 이 내용은 프로필 칸(" + labels + ")이다. 저장하지 않았다. "
-            + "user_profile_update 로 쓴다. 칸이 아니면(가족의 생일, 보고 싶은 회사, 옛 회사 경력) 같은 호출을 다시 부른다."));
+        return Optional.of(McpToolService.saveResult(MemorySaveStatus.PROFILE_FIELD, McpToolService.success("이 내용은 프로필 칸(" + labels + ")이다. 저장하지 않았다. "
+            + "user_profile_update 로 쓴다. 칸이 아니면(가족의 생일, 보고 싶은 회사, 옛 회사 경력) 같은 호출을 다시 부른다.")));
     }
 
 
@@ -105,7 +106,7 @@ public class McpSimilarTopics {
         String list = topics.stream()
             .map(topic -> "- 번호 " + topic.id() + " (" + kindOf(topic) + "): " + topic.title().replace('\n', ' '))
             .collect(Collectors.joining("\n"));
-        return "status=similar_found. 비슷한 주제의 문서가 이미 있어 새로 만들지 않았다.\n"
+        return "비슷한 주제의 문서가 이미 있어 새로 만들지 않았다.\n"
             + ExternalData.wrap(list) + "\n"
             + "같은 주제면 줄마다 적힌 도구에 그 번호를 memory_id 로 주어 고친다. 기억 여럿을 하나로 합치려면 memory_remember 에 replaces 를 준다. "
             + "다른 주제면 같은 호출을 다시 부른다.";

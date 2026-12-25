@@ -9,6 +9,7 @@ import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.List;
@@ -36,6 +37,22 @@ class EvalUsageReaderTest {
         assertThat(usage.costMicros()).isEqualTo(5L);
         assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
         assertThat(usage.errorCodes()).containsExactly("HERMES_RUN_FAILED");
+    }
+
+
+    @Test
+    @DisplayName("금액이 확정되지 않은 실행이 하나라도 있으면 일부만 더한 금액을 남기지 않고 모르는 것으로 둔다")
+    void leavesCostUnknownWhileAnyExecutionAwaitsCalls() {
+        AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 7L);
+        AgentExecution child = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 50L, 5L, null, 3L);
+        when(child.costBasis()).thenReturn(CostBasis.AWAITING_CALLS);
+
+        ItemUsage usage = EvalUsageReader.count(List.of(root, child), List.of());
+
+        assertThat(usage.costMicros()).isNull();
+        assertThat(usage.currency()).isNull();
+        assertThat(usage.inputTokens()).isEqualTo(150);
+        assertThat(usage.executions()).isEqualTo(2);
     }
 
 

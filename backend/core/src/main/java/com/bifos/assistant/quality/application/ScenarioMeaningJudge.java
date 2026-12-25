@@ -1,8 +1,12 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -43,6 +47,8 @@ class ScenarioMeaningJudge {
     private final AgentRuntimes runtimes;
     private final ModelAskRuns asks;
     private final ModelTierService modelTiers;
+    private final ModelExecutionStart modelExecutionStart;
+    private final PersonalRunFailures personalFailures;
 
 
     /**
@@ -65,27 +71,43 @@ class ScenarioMeaningJudge {
         AgentExecution execution = null;
         String session = null;
         try {
-            ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
-            session = runs.newModelSession(qualityRunId);
-            execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND,
-                QuotaScope.EVALUATION);
-            // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
-            modelTiers.requireRunnable(evaluation, agent, resolved.choice());
+            String opened = runs.newModelSession(qualityRunId);
+            session = opened;
+            // 개인 구독 범주로 돌 수 있어 에이전트 잠금 안에서 모델을 정하고 실행 줄을 만든다. 그 사이 토큰 사본을 지우지 못한다
+            StartedModelExecution<AgentExecution> started;
+            try {
+                started = modelExecutionStart.start(evaluation, agent,
+                    current -> modelTiers.ownerDetachedChoice(evaluation, current),
+                    (current, resolved) -> executions.startDetached(evaluation, current, resolved.choice(), resolved.tier(), opened,
+                        ExecutionAdmission.BACKGROUND, QuotaScope.EVALUATION));
+            } catch (ModelResolutionFailure failure) {
+                // 모델을 정하지 못해도 그 오류 코드로 실패한 줄을 남긴다
+                execution = executions.startDetached(evaluation, agent, ModelChoice.defaults(), null, opened, ExecutionAdmission.BACKGROUND,
+                    QuotaScope.EVALUATION);
+                throw failure.failure();
+            }
+            execution = started.execution();
+            ModelChoice choice = started.model().choice();
+            // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 숨김 대상이 아니다
+            if (started.model().category() == null) {
+                modelTiers.requireRunnable(evaluation, agent, choice);
+            }
             RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
-                resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
+                choice.provider(), choice.model(), choice.reasoningEffort());
             executions.markSubmitted(execution);
             // 결과를 받지 못하면 슬롯을 놓은 뒤에도 돌지 않게 멈춘다
             RunResult result = asks.run(new ModelAsk(execution, command, RunWait.CONVERSATION, UnfinishedRun.STOP));
             if (!result.succeeded()) {
-                executions.fail(execution, agent, result, resolved.choice(), ModelAskRuns.failureCode(result));
+                executions.fail(execution, agent, result, choice, ModelAskRuns.failureCode(result));
+                personalFailures.handle(started, agent.id(), execution.id(), result);
                 throw new JudgeFailed("the judge run did not succeed", null);
             }
             ScenarioJudgement verdict = parse(result.output());
             if (verdict == null) {
-                executions.fail(execution, agent, result, resolved.choice(), INVALID_OUTPUT);
+                executions.fail(execution, agent, result, choice, INVALID_OUTPUT);
                 throw new JudgeFailed("the judge answer is not the expected JSON", null);
             }
-            executions.complete(execution, agent, result, resolved.choice());
+            executions.complete(execution, agent, result, choice);
             return verdict;
         } catch (JudgeFailed ex) {
             throw ex;
