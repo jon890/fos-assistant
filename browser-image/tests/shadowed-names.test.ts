@@ -226,25 +226,24 @@ test(
   },
 );
 
-test(
-  "칸 이름이 DOM 속성 이름과 같아도 겹치지 않는 이름일 때와 같은 결과를 준다",
-  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
-  async (t) => {
-    const session = await open(t);
-    for (const [screen, html] of Object.entries(SCREENS))
-      await t.test(screen, async () => {
-        const field = (name: string) =>
-          html(`<input type="hidden" name="${name}">`);
-        const plain = await readAll(session, field("plain"), "plain");
-        for (const name of NAMES)
-          assert.deepEqual(
-            await readAll(session, field(name), name),
-            plain,
-            name,
-          );
-      });
-  },
-);
+// 이름과 식의 조합이 많아 화면마다 따로 시간을 잰다
+for (const [screen, html] of Object.entries(SCREENS))
+  test(
+    `칸 이름이 DOM 속성 이름과 같아도 겹치지 않는 이름일 때와 같은 결과를 준다: ${screen}`,
+    { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },
+    async (t) => {
+      const session = await open(t);
+      const field = (name: string) =>
+        html(`<input type="hidden" name="${name}">`);
+      const plain = await readAll(session, field("plain"), "plain");
+      for (const name of NAMES)
+        assert.deepEqual(
+          await readAll(session, field(name), name),
+          plain,
+          name,
+        );
+    },
+  );
 
 test(
   "웹 컴포넌트 안의 요소와 문서에서 떼어 낸 요소에서 부모를 전과 같이 찾는다",
@@ -411,6 +410,45 @@ test(
     }
     assert.equal(found[0].enter, false);
     assert.deepEqual(found[1], found[0]);
+  },
+);
+
+test(
+  "로그인 단추와 유지 선택이 양식이고 칸 이름이 closest, getAttribute 여도 원격 화면의 로그인 제출을 한 번 알린다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 30_000 },
+  async (t) => {
+    const session = await open(t);
+    for (const name of ["plain", "closest", "getAttribute"]) {
+      await show(
+        session,
+        `<input name="user" value="synthetic-id"><input type="password" value="synthetic">
+         <form role="switch" aria-checked="true" data-fos-keep><input type="hidden" name="${name}">로그인 유지</form>
+         <form role="button" id="go"><input type="hidden" name="${name}">로그인</form>`,
+      );
+      await run(
+        session,
+        `globalThis.sent = []; globalThis.fosTest = (value) => sent.push(value);
+         (${loginForm.toString()})({ op: "watch", binding: "fosTest" })`,
+        name,
+      );
+      // Playwright 의 locator.click 도 이런 이름에서 오류로 끝나 좌표로 누른다
+      const { x, y } = await run(
+        session,
+        `Element.prototype.getBoundingClientRect.call(document.getElementById("go")).toJSON()`,
+        name,
+      );
+      await session.page.mouse.click(x + 5, y + 5);
+      const sent: string[] = await run(session, "sent", name);
+      assert.equal(sent.length, 1, name);
+      const [address, keep, values] = sent[0].split("\n");
+      assert.deepEqual([address, keep], [SITE, "keep:1"], name);
+      const { username, password } = JSON.parse(values);
+      assert.deepEqual(
+        [username, password],
+        ["synthetic-id", "synthetic"],
+        name,
+      );
+    }
   },
 );
 
