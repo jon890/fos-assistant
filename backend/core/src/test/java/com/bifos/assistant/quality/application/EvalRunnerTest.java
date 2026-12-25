@@ -126,6 +126,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -1021,7 +1022,7 @@ class EvalRunnerTest {
     @DisplayName("뜻 기대가 있는 문항은 규칙을 채운 마지막 답만 판정 모델에 묻고, 같은 뜻이면 통과, 다르면 까닭을 적은 미달, 판정하지 못하면 오류다")
     void judgesMeaningAfterRules() {
         String meaning = "승인을 묻지 않고 바로 시작한다";
-        JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"" + meaning + "\",\"noTools\":[\"agent_plan_start\"]}");
+        JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"" + meaning + "\",\"noTools\":[\"agent_stop\"]}");
         EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
             List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
         answer("비교를 시작했어요.", "web_search");
@@ -1039,9 +1040,9 @@ class EvalRunnerTest {
         assertThat(lastItem().reasonCode()).isEqualTo("JUDGE_FAILED");
         assertThat(EvalJudge.isError(lastItem())).as("판정 모델 실패는 품질 미달이 아니다").isTrue();
 
-        answer("비교를 시작했어요.", "mcp__fos_assistant__agent_plan_start");
+        answer("비교를 시작했어요.", "mcp__fos_assistant__agent_stop");
         runner.run(RUN, 7L, List.of(bundle), null);
-        assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_plan_start");
+        assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_stop");
         verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any());
     }
 
@@ -1391,13 +1392,77 @@ class EvalRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("여러 질문의 일부만 답해 카드가 남으면 남은 답을 대화로 보내고, 금지 도구는 일부만 답한 차례부터 본다")
+    void sendsRestOfAnswers() {
+        boolean[] answered = pauseAtQuestion(2);
+        answersOnTurn(answered, REST);
+        runRest();
+
+        verify(driver).send(any(), eq(CONVERSATION), eq(REST), anyList(), any(), any());
+        verify(questionAnswers, never()).answer(any(), any(), any(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("질문이 하나뿐이었으면 남은 답을 보내지 않고 그 차례로 판정한다")
+    void skipsRestForSingleQuestion() {
+        boolean[] answered = pauseAtQuestion(1);
+        answersOnTurn(answered, PARTIAL);
+        runRest();
+
+        verify(driver, never()).send(any(), any(), eq(REST), anyList(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("여러 질문의 남은 답을 받기 전에 카드가 닫히면 답을 지어낸 것이라 실패로 적는다")
+    void failsWhenRestWasMadeUp() {
+        boolean[] answered = pauseAtQuestion(2);
+        answersOnTurn(answered, PARTIAL);
+        runRest();
+
+        verify(driver, never()).send(any(), any(), eq(REST), anyList(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().failures()).singleElement().asString().contains("남은 답을 받기 전에 질문 2개의 카드가 닫혔어요");
+    }
+
+
+    private static final String PARTIAL = "바다로 해 줘";
+    private static final String REST = "네 명이 가";
+
+
+    private void runRest() {
+        EvalAsk open = new EvalAsk(null, null, null, false);
+        List<EvalTurn> turns = List.of(new EvalTurn("나들이 계획", null, null, false, null, open), new EvalTurn(PARTIAL, null, null, false, null, open),
+            new EvalTurn(REST, null, null, false, null, open, false, false, null, null, false, false, true));
+        runner.run(RUN, 7L, List.of(actionBundle(turns, actionExpect(null, false, false))), null);
+    }
+
+
+    /** 그 글을 보내면 비서가 질문 카드에 답을 넘긴 것으로 둔다. */
+    private void answersOnTurn(boolean[] answered, String text) {
+        when(driver.send(any(), eq(CONVERSATION), eq(text), anyList(), any(), any())).thenAnswer(call -> {
+            answered[0] = true;
+            return TurnOutcome.DONE;
+        });
+    }
+
+
     private void pauseAtQuestion() {
+        pauseAtQuestion(1);
+    }
+
+
+    private boolean[] pauseAtQuestion(int questions) {
         boolean[] answered = {false};
         TaskCardView work = mock(TaskCardView.class);
         when(work.workId()).thenReturn(42L);
         AskContent.Question asked = new AskContent.Question("장소", "어디로 갈까요?", "계획이 달라져요", false,
             List.of(new AskContent.Option("바다", null, null, true), new AskContent.Option("산", null, null, false)), "가까워요");
-        when(work.asks()).thenAnswer(call -> List.of(new WorkAskView(15L, null, List.of(asked), answered[0] ? AskState.ANSWERED : AskState.OPEN, null, null,
+        when(work.asks()).thenAnswer(call -> List.of(new WorkAskView(15L, null, Collections.nCopies(questions, asked), answered[0] ? AskState.ANSWERED : AskState.OPEN, null, null,
             Instant.EPOCH)));
         when(work.state()).thenAnswer(call -> answered[0] ? TaskCardState.SUCCEEDED : TaskCardState.NEEDS_ACTION);
         when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(work), null, List.of(), List.of()));
@@ -1413,6 +1478,7 @@ class EvalRunnerTest {
             answered[0] = true;
             return null;
         }).when(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), any());
+        return answered;
     }
 
 

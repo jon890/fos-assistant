@@ -3,6 +3,7 @@
 > fos-agents 저장소 career-os 의 ADR-146 에서 2026-12-01 에 옮겼다(원본 저장소는 삭제됨). 본문은 옮기기 전 그대로이고, 본문의 ADR 번호는 career-os 의 번호다. 함께 옮긴 ADR 만 링크로 남기고 나머지 링크는 글로 바꿨다.
 
 - **status**: `accepted`
+- 개정 2026-12-24: 공고 추천은 기준 글을 `context/` 에서 읽지 않고 `position collect` 의 인자로 받는다. 확정된 선호의 기준 버전은 지금과 같은 `position-preferences:sha256:<hex>` 이고, 이번 말과 가정을 합친 기준은 `position-run-basis:sha256:<hex>` 로 나눠 두 분석이 섞이지 않는다. 저장 모듈은 버전을 다시 읽지 않고 수집 저장 요청이 넘긴 값을 쓴다. 근거와 받는 규칙은 [커리어 문서의 종류와 종합 추천 설계](../../../../docs/features/memory/career-doc-types/design.md) 의 "실행기의 후보자 맥락" 이 갖는다. 공부 추천의 계산은 그대로다
 - **결정**:
   - **공고, 회사, 공부, 면접처럼 줄이 많은 커리어 데이터는 커리어 에이전트 주인의 작업 폴더에 있는 SQLite 파일 하나(`state/career.sqlite`)가 갖는다.** 커리어 Backend 와 그 MySQL 은 내린다(사용자 결정 2026-11-21, 원본 스펙은 fos-assistant `docs/features/career-migrate/spec.md` 의 DECISION3).
   - **규칙을 지키는 코드는 `scripts/lib/career-store/` 다.** Backend 의 HTTP 경로 하나가 저장 모듈의 함수 하나이고 입력과 출력이 같다. 실행기만 이 모듈을 부른다. 새 서비스를 만들지 않는다.

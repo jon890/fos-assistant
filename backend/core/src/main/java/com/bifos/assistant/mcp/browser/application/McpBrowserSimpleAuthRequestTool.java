@@ -57,6 +57,8 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
 
+    private static final String NO_CARD = "간편인증 카드를 띄우지 않았다";
+
     private final BrowserAgentControl control;
     private final BrowserToolAccess access;
     private final BrowserTabControl tabs;
@@ -155,7 +157,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return humanHeld();
+                return access.humanHeld(caller, NO_CARD);
             }
             if (!McpToolService.temporaryFailure(ex)) {
                 return failure("unavailable", ASK_USER);
@@ -196,16 +198,11 @@ public class McpBrowserSimpleAuthRequestTool {
                 "간편인증 항목을 서버가 대신 눌렀다. browser_page_read 로 지금 화면을 다시 읽는다. 인증 앱 선택지와 본인 정보 칸, 인증 요청 단추가 보이면 "
                     + "apps, fields, submit 을 적어 이 도구를 다시 부른다. 아직 보이지 않으면 여는 항목을 entry 에만 적어 다시 부른다. 그러면 화면에서 직접 "
                     + "하는 카드를 띄운다.")));
-            case TAKEN, TAKEN_AFTER -> humanHeld();
+            case TAKEN -> access.humanHeld(caller, NO_CARD);
+            case TAKEN_AFTER -> access.humanHeld(caller, "간편인증 항목을 누르는 도중이었다. " + BrowserToolAccess.UNSURE + ". " + NO_CARD);
             case LEFT, UNSURE, NOT_PRESSED -> answer(caller, new SimpleAuthResult(requests.openEntry(caller.user(), origin, tabId, call.message()),
                 "entry_" + pressed.name().toLowerCase(Locale.ROOT)));
         };
-    }
-
-
-    private static Map<String, Object> humanHeld() {
-        return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
-            ToolFailureText.askUser("human_held"));
     }
 
 

@@ -162,6 +162,14 @@ public class McpToolService {
     }
 
 
+    /** 사람이 시작한 일의 결과를 전하는 답이 예매와 딸린 기록의 묶음 말고 다른 기억을 쓰려 한 호출의 도구 결과다. 묶음의 보관과 옛 문서 대신하기도 든다. */
+    public Map<String, Object> onlyLinkedRecordInResultAnswer() {
+        return failure(ToolFailureText.alternative(
+            "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
+            "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
+    }
+
+
     public Map<String, Object> readMemory(McpCaller caller, Long id) {
         CurrentUser user = caller.user();
         try {
@@ -441,6 +449,16 @@ public class McpToolService {
         }
         if (!capabilities.detachedConnectors().isEmpty()) {
             summary.put("detached_connectors", capabilities.detachedConnectors());
+        }
+        if (!capabilities.preparingConnectors().isEmpty()) {
+            summary.put("preparing_connectors", capabilities.preparingConnectors().stream().map(preparing -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("name", preparing.name());
+                if (preparing.readyInMinutes() != null) {
+                    item.put("ready_in_minutes", preparing.readyInMinutes());
+                }
+                return item;
+            }).toList());
         }
         return summary;
     }

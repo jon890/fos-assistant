@@ -603,10 +603,11 @@ components:
       - AI_SUBSCRIPTION
       - ADMIN_MODELS
       - EXECUTION
+      - RESULT_MESSAGE
       - null
     NotificationView:
       type: object
-      required: [id, kind, title, body, targetType, targetId, createdAt, readAt]
+      required: [id, kind, title, body, targetType, targetId, createdAt, createdInQuietHours, readAt]
       properties:
         id:
           type: string
@@ -622,10 +623,13 @@ components:
         targetId:
           type: string
           nullable: true
-          description: 대화와 작업은 공개 식별자, 실행 기록은 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
+          description: 대화와 작업은 공개 식별자, 실행 기록과 결과 메시지는 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
         createdAt:
           type: string
           format: date-time
+        createdInQuietHours:
+          type: boolean
+          description: 알림이 생긴 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가. 뒤에 조용한 시간을 바꿔도 달라지지 않는다
         readAt:
           type: string
           format: date-time

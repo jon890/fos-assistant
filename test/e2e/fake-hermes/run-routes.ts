@@ -453,7 +453,11 @@ export function createRunRoutes(
         specialOutputFor(input) ??
         `[${state.who} on profile ${profile}]${instructionsEcho} ${input}`;
       if (!starterRun) state.lastSubmittedOutput = output;
-      const heldByNext = state.holdNextRun && !starterRun;
+      const heldByNext =
+        state.holdNextRun &&
+        !starterRun &&
+        (state.holdNextRunInput === undefined ||
+          input.startsWith(state.holdNextRunInput));
       if (heldByNext) state.holdNextRun = false;
       const held = heldByNext || script?.hold === true;
       const heldByBatch =

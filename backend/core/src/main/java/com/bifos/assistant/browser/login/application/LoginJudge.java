@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.io.IOException;
@@ -51,6 +52,8 @@ public class LoginJudge {
     private static final String INSTRUCTIONS = load();
     /** 지시문에서 구간의 처음과 끝을 알리는 줄이다. 구간 이름은 맥락 칸 이름이다. */
     private static final Pattern SECTION = Pattern.compile("\\{\\{([#/])(\\w+)}}");
+    /** 오류 페이지인지 묻는 지시문 구간의 이름이다. 입력의 맥락 칸은 아니다. */
+    private static final String PAGE_ERROR_ASKED = "pageErrorAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
@@ -165,9 +168,15 @@ public class LoginJudge {
     /**
      * 그 물음에 보낼 지시문이다. 한 맥락 칸에만 맞는 규칙은 그 칸이 입력에 있을 때만 남긴다. 없는 칸의 규칙까지 보내면 모델이 조건을 놓치고 그 규칙을 가져다 쓸 수
      * 있다. 로그인 링크만 있는 공개 화면을 {@code loginRequested} 의 규칙대로 답해 비서의 조작을 막은 일이 있다.
+     *
+     * <p>오류 페이지인지({@code pageError})는 비서의 로그인 알림에서만 묻는다. 카드와 다시 로그인의 판단에 넣으면 끝난 로그인을 오류 페이지로 답하거나, 저장한 로그인으로
+     * 이어 갈 로그인 링크를 고르지 않을 수 있다.
      */
     static String instructions(LoginJudgeAsk ask) {
-        Set<String> given = context(ask).keySet();
+        Set<String> given = new HashSet<>(context(ask).keySet());
+        if (ask.pageErrorAsked()) {
+            given.add(PAGE_ERROR_ASKED);
+        }
         List<String> kept = new ArrayList<>();
         boolean keep = true;
         for (String line : INSTRUCTIONS.split("\n", -1)) {
@@ -274,6 +283,14 @@ public class LoginJudge {
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
         context.put("providerSite", ask.providerSite());
+        if (ask.pressedProvider() != null) {
+            Map<String, Object> pressed = new LinkedHashMap<>();
+            pressed.put("label", ask.pressedProvider().label());
+            pressed.put("site", ask.pressedProvider().site());
+            context.put("pressedProvider", pressed);
+            // 원래 사이트가 함께 쓰는 도메인이다. 로그인 도메인과 서비스 도메인이 다른 사이트로 돌아온 화면을 엉뚱한 주소로 보지 않게 한다
+            context.put("siteDomains", LoginSites.serviceDomains(ask.site()));
+        }
         if (ask.providerReturned()) {
             context.put("providerReturned", true);
         }

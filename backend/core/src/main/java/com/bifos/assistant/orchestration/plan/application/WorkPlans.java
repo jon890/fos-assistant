@@ -100,10 +100,10 @@ public class WorkPlans implements PlanEditTargets {
             // 접힌 까닭(말로 그만두기, 기한, 만든 답 멈추기)은 줄에 남지 않아 단정하지 않는다
             return Optional.of(FOLDED);
         }
-        if (first.status() != SubtaskStatus.PLANNED || first.startRequestedAt() != null) {
+        if (first.status() != SubtaskStatus.PLANNED) {
             return Optional.of(STARTED);
         }
-        if (WorkPlan.expired(first.plannedAt(), null, now)) {
+        if (WorkPlan.expired(first.plannedAt(), now)) {
             return Optional.of(EXPIRED);
         }
         return openPlace(user, first) ? Optional.empty() : Optional.of(NOT_OPEN);
@@ -164,7 +164,7 @@ public class WorkPlans implements PlanEditTargets {
             }
             String conditions = started ? plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null) : null;
             views.add(new WorkPlanView(workId, new WorkPlanView.Plan(started ? State.STARTED : stateOf(first, now), first.plannedAt(),
-                WorkPlan.expiresAt(first.plannedAt(), first.startRequestedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
+                WorkPlan.expiresAt(first.plannedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
                 plan.map(WorkPlan::known).orElse(List.of()), steps), conditions));
         });
         return views;
@@ -175,9 +175,6 @@ public class WorkPlans implements PlanEditTargets {
         if (first.status() == SubtaskStatus.UNSTARTED) {
             return State.UNSTARTED;
         }
-        if (WorkPlan.expired(first.plannedAt(), first.startRequestedAt(), now)) {
-            return State.EXPIRED;
-        }
-        return first.startRequestedAt() == null ? State.PLANNED : State.STARTING;
+        return WorkPlan.expired(first.plannedAt(), now) ? State.EXPIRED : State.PLANNED;
     }
 }

@@ -18,11 +18,9 @@ export type ConnectionStatus = S["ConnectionStatusView"];
  */
 export type BindingStatus = S["BoundAgentView"]["status"];
 
-/** 연결 뒤 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에 있고, 읽기 응답에는 다시 붙이기를 멈춘 연결에만 있다. */
-export type AutoSpecialist = {
-  status: S["AutoSpecialistView"]["status"];
-  agentCode: string | null;
-  agentName: string | null;
+/** 연결 뒤 에이전트에 붙인 결과다. 붙은 에이전트는 `bindings` 에서 읽는다. */
+export type ConnectionAttachment = {
+  status: S["ConnectionAttachmentView"]["status"];
   reason: string | null;
 };
 
@@ -39,6 +37,8 @@ export type BoundAgent = {
   skippedSkills: SkippedSkill[];
   /** 첫 설치 호출이 실패해 멈춰 있다. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. */
   installStalled: boolean;
+  /** 서버가 스스로 이어 가며 준비하는 중이다. 거짓인 `PENDING` 은 기다려도 끝나지 않는다. */
+  preparing: boolean;
 };
 
 /** 연결 완료 안내의 시작 단추가 쓰는 사례다. 누르면 `prompt` 를 기본 대화에 보낸다. */
@@ -95,8 +95,6 @@ export type ConnectorSummary = {
   bindings: BoundAgent[];
   /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 부탁하면 바로 실행한다. */
   standardPlugin: boolean;
-  /** 연결 하나를 에이전트 하나에만 붙이는가. */
-  singleBinding: boolean;
   /** 사용자 브라우저를 쓰는 플러그인인가. 대화의 「에이전트 화면 보기」 단추가 쓴다. */
   ownerBrowser: boolean;
   /** 단추 연결(OAuth)을 선언한 플러그인만 있다. 선언하지 않은 플러그인은 null 이다. */
@@ -128,8 +126,8 @@ export type ConnectorConnection = {
   readOnlyTools: number | null;
   auth: ConnectionAuth;
   oauthRevoke: ConnectionOAuthRevoke | null;
-  /** 등록과 「연결 다시 확인」 응답, 다시 붙이기를 멈춘 연결의 읽기 응답에 있고 그 밖에는 null 이다. */
-  autoSpecialist: AutoSpecialist | null;
+  /** 등록과 「연결 다시 확인」 이 방금 붙였거나 붙이지 못했을 때, 다시 붙이기를 멈춘 연결을 읽을 때 있고 그 밖에는 null 이다. */
+  attachment: ConnectionAttachment | null;
   /** 그 플러그인이 선언한 정기 작업의 상태다. */
   scheduledTasks: ScheduledTaskState[];
   /** 저장한 값의 사본이 에이전트 설정에도 남는다. 참이면 암호화해 저장한다고 안내하지 않는다. */
@@ -303,12 +301,22 @@ export function bindingStateLabel(view: {
   restartRequired: boolean;
   applyFailed: boolean;
   installStalled: boolean;
+  preparing: boolean;
   removed?: boolean;
 }): string {
   if (view.removed) return "쓸 수 없음";
   if (view.status === "READY" && !view.restartRequired) return "붙음";
   if (view.applyFailed) return "반영 실패";
-  return view.installStalled ? "붙이지 못함" : "붙이는 중";
+  if (view.installStalled) return "붙이지 못함";
+  return bindingUnconfirmed(view) ? "확인하지 못함" : "붙이는 중";
+}
+
+/** 붙었지만 쓸 수 있는지 확인하지 못한 채 멈췄는가. 서버가 이어 가지 않으므로 사람이 다시 확인해야 한다. */
+export function bindingUnconfirmed(view: {
+  status: BindingStatus | null;
+  preparing: boolean;
+}): boolean {
+  return view.status === "PENDING" && !view.preparing;
 }
 
 const TOOL_RISK_LABELS: Record<ToolRisk, string> = {

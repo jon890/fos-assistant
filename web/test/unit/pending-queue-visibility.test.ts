@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  cardFields,
   hasUnsettledJudgment,
   heldSteerItems,
   isQueuedBubbleItem,
@@ -54,4 +55,15 @@ test("글을 따로 주지 않은 보내기만 입력창 글로 끼워 넣기를
   assert.equal(queueSourceOf(undefined), "composer");
   assert.equal(queueSourceOf("카드 답"), "other");
   assert.equal(queueSourceOf(""), "other");
+});
+
+test("카드 글에만 그 카드를 띄운 실행 번호를 함께 넘기고, 모양이 틀린 번호는 뺀다", () => {
+  assert.deepEqual(cardFields({ card: true, originExecutionId: 7 }), {
+    card: true,
+    originExecutionId: 7,
+  });
+  assert.deepEqual(cardFields({ card: true, originExecutionId: "7" }), {
+    card: true,
+  });
+  assert.deepEqual(cardFields({ originExecutionId: 7 }), {});
 });

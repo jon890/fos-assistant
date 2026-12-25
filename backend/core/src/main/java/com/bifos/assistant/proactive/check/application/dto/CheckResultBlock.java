@@ -51,7 +51,11 @@ public record CheckResultBlock(
     }
 
 
-    /** 모델이 새로 알리기로 고른 발견 하나다. */
+    /**
+     * 모델이 새로 알리기로 고른 발견 하나다.
+     *
+     * @param factsCut 상한을 넘어 {@code facts} 의 글을 잘랐거나 칸을 버렸으면 참이다
+     */
     public record Finding(
         String area,
         String topicKey,
@@ -61,6 +65,7 @@ public record CheckResultBlock(
         String publishedAt,
         String whyItMatters,
         List<String> facts,
+        boolean factsCut,
         List<String> inferences,
         List<String> unknowns,
         Next next,

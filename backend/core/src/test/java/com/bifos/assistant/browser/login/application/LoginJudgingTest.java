@@ -139,8 +139,10 @@ class LoginJudgingTest {
     private static LoginJudging judging(LoginScreens elements, String answer) {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
         return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
-            mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+            driver, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
 
 
@@ -485,6 +487,45 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("새로 열지 않은 계정 화면의 요약을 읽지 못하면, 판정 식이 찾은 값 칸 대신 화면 열기만 보인다")
+    void unreadKeptAccountScreenHidesFields() {
+        LoginEntry entry = providerEntry();
+        entry.provider.fresh = false;
+        LoginScreens elements = JudgeDoubles.screens();
+        when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.empty());
+
+        LoginCardState state = judging(elements, "{}").card(entry, "ACC1", new LoginCardState("idp-example.com", "accounts.idp-example.com",
+            LoginStep.CREDENTIALS, List.of("username", "password"), null, "ACC1"), true);
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.fields()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("확인된 제공자에서 원래 사이트가 함께 쓰는 다른 도메인의 로그인 화면으로 돌아오면, 주소 확인 없이 돌아온 화면으로 보고 그 도메인에 값을 받는다")
+    void returnToOtherServiceDomainAsksNoConfirm() {
+        LoginEntry entry = providerEntry();
+        entry.site = "wanted.jobs";
+        LoginScreenDigest digest = new LoginScreenDigest("https://www.wanted.co.kr/login", "로그인", 5, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(2, "button", "", "", "로그인")), List.of());
+        LoginScreens elements = JudgeDoubles.screens();
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(digest));
+        LoginJudging judging = judging(elements,
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2, \"service\": \"site\"}");
+
+        judging.card(entry, "T1", form(), true);
+        LoginCardState state = judging.card(entry, "T1", form(), true);
+
+        assertThat(entry.provider.backOnSite()).isTrue();
+        assertThat(entry.workingSite()).isEqualTo("wanted.co.kr");
+        assertThat(entry.takesValues("www.wanted.co.kr")).as("돌아온 도메인에 값을 받는다").isTrue();
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(LoginCards.state(entry, null).provider()).as("원래 사이트의 카드라 제공자와 주소 확인이 없다").isNull();
+    }
+
+
+    @Test
     @DisplayName("제공자 화면의 \"계속\" 은 판단이 골라도 누르지 않고 카드로 묻는다. 판단이 원래 사이트 화면이라고 잘못 답해도 도메인이 다르면 같고, 원래 사이트의 \"계속\" 은 누른다")
     void providerContinueIsAsked() {
         String human = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2, \"service\": ";
@@ -530,7 +571,7 @@ class LoginJudgingTest {
             LoginEntry entry = providerEntry();
             entry.site = "example.com";
             entry.provider.returned = entry.tab;
-            entry.valuesSite = submitted;
+            entry.credentialsSite = submitted;
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());

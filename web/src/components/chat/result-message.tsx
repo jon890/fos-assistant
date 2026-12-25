@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   CircleCheckBig,
   Ellipsis,
+  Eye,
   FileText,
   Globe,
   ListTodo,
@@ -32,6 +33,7 @@ import { AssistantRow } from "./assistant-row";
 import { elsewhereHref } from "./elsewhere-section";
 import { useResultTodos } from "./result-todos";
 import type { Turn } from "./message-types";
+import { WatchActions } from "./watch-actions";
 import { revealedTime } from "./variants";
 
 /** 줄 종류마다 정한 아이콘이다. 출처가 있는 줄은 출처 아이콘을 쓴다 */
@@ -43,6 +45,8 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   APPROVALS: CircleCheckBig,
   SUGGESTIONS: ListTodo,
   SHELL: Terminal,
+  WATCH_TITLE: Eye,
+  WATCH_NOTICE: FileText,
 };
 
 /** 플러그인이 아닌 출처의 아이콘이다. 웹, 출처를 모르는 줄(일반), 플러그인을 모르는 실패(경고) */
@@ -56,7 +60,7 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
  * 기본 대화의 결과 메시지다(check-result-message 설계 「화면」). 회색 가운데 줄이 아니라 저장한 에이전트 이름표를 단 답 줄로 그린다.
  *
  * <p>줄 글은 Control Plane 이 만든 평문이라 텍스트 노드로만 그린다. 링크는 원문, 연결 화면, 승인 자리 세 종류만 그리고 모르는 종류는 글만
- * 그린다. 단추는 답장하기와 자세히 보기만 둔다(스펙 DECISION20). 그 아래에 이 결과의 할 일 제안 카드를 그리고, 자세히 보기는 접어 둔다.
+ * 그린다. 단추는 답장하기와 자세히 보기만 두고(스펙 DECISION20), 지켜보기 결과만 이어서 하기와 그만 지켜보기를 더한다. 그 아래에 이 결과의 할 일 제안 카드를 그리고, 자세히 보기는 접어 둔다.
  *
  * <p>승인 뒤 이어진 답에 결과 블록이 없거나 블록에 요약만 있는 `CHECK_ANSWER` 는 줄 대신 답의 첫 카드 앞까지를 화면 폭으로 접힌 세 줄 높이로 보인다(스펙
  * DECISION29). 카드는 바로 보이는 곳에 그리지 않고, 전문은 자세히 보기에 있다.
@@ -125,6 +129,9 @@ export function ResultMessage({
         >
           <AnswerBody content={excerpt} streaming={false} density="compact" />
         </div>
+      ) : null}
+      {readable?.watch ? (
+        <WatchActions messageId={turn.id} watch={readable.watch} />
       ) : null}
       <div className="mt-2 flex flex-wrap gap-1">
         {onReply ? (

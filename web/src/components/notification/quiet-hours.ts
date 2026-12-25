@@ -1,4 +1,8 @@
 import type { QuietHours } from "@/lib/push";
+import {
+  serviceLocalDateTime,
+  serviceWallTimeToIso,
+} from "../../../packages/shared/src/lib/service-time.ts";
 
 /**
  * 조용한 시간의 안내 문장과 입력 확인이다(docs/features/proactive/attention/spec.md 의 REQ11).
@@ -23,6 +27,16 @@ function covers({ start, end }: QuietHours, time: string): boolean {
   return start < end
     ? start <= time && time < end
     : start <= time || time < end;
+}
+
+/** 지금이 조용한 시간이면 그 시간이 시작된 때다. 아니면 null 이다. */
+export function quietSince(quiet: QuietHours, now: Date): Date | null {
+  const [day, clock] = serviceLocalDateTime(now).split("T");
+  const time = clock.slice(0, 5);
+  if (!quiet.enabled || !covers(quiet, time)) return null;
+  const today = Date.parse(`${day}T${quiet.start}:00Z`);
+  const wall = quiet.start <= time ? today : today - 24 * 60 * 60 * 1000;
+  return new Date(serviceWallTimeToIso(wall));
 }
 
 /**

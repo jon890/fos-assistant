@@ -45,6 +45,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
@@ -96,6 +97,7 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -106,6 +108,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -219,6 +222,9 @@ class ChatServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ExecutionQuestions executionQuestions;
 
     @Autowired
     MemoryTexts memoryTexts;
@@ -510,7 +516,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         String text = "[네이버] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
 
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, true, event -> {
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.CARD, 7L, event -> {
         });
 
         assertThat(stub().received().getFirst().input()).endsWith(text);
@@ -521,6 +527,54 @@ class ChatServiceTest {
         assertThat(question.content()).isEqualTo(text);
         assertThat(question.sentParts().parts()).singleElement()
             .satisfies(part -> assertThat(part.card()).isTrue());
+        assertThat(question.continuedExecutionIds()).as("그 카드를 띄운 실행").containsExactly(7L);
+    }
+
+
+    @Test
+    @DisplayName("질문 없는 답이 띄운 카드에서 이어 간 실행은 앞 실행을 남기고, 질문이 있으면 그 질문을 잇는다")
+    void continuationKeepsOriginWithoutQuestion() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+        Long question = executions.findById(asked.executionId()).orElseThrow().questionMessageId();
+
+        AgentExecution linked = continueFrom(dad, asked);
+        assertThat(linked.questionMessageId()).isNotNull().isEqualTo(question);
+        assertThat(executionQuestions.continuedFrom(linked.id())).isEmpty();
+
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", asked.executionId());
+        AgentExecution unasked = continueFrom(dad, asked);
+        assertThat(unasked.questionMessageId()).isNull();
+        assertThat(executionQuestions.continuedFrom(unasked.id())).contains(asked.executionId());
+    }
+
+
+    private AgentExecution continueFrom(CurrentUser user, ChatTurn turn) {
+        chat.runContinuation(user, turn.conversationId(), null, "로그인을 마쳤어요. 이어 가세요", turn.executionId(), event -> {
+        });
+        return executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("단추가 대신 넣은 글을 바로 보내면 Hermes 입력은 글 그대로이고, 저장한 질문은 단추 표시를 가져 직접 쓴 글로 세지 않는다")
+    void keepsButtonMarkOnDirectSend() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        String text = "살 물건을 찾아 비교해 줘";
+
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, event -> {
+        });
+
+        assertThat(stub().received().getFirst().input()).endsWith(text);
+        ChatMessage question = messages.findAll().stream().filter(message -> message.role() == MessageRole.USER).findFirst().orElseThrow();
+        assertThat(question.content()).isEqualTo(text);
+        assertThat(question.typed()).isEmpty();
+        assertThat(question.sentParts().parts()).singleElement().satisfies(part -> {
+            assertThat(part.button()).isTrue();
+            assertThat(part.card()).isNull();
+        });
     }
 
 

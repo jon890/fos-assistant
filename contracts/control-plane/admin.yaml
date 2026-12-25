@@ -4929,7 +4929,7 @@ components:
             $ref: '#/components/schemas/FailureLineView'
     GroupModelTiers:
       type: object
-      required: [tiers, groupDefaultTier, sharedName, nameSource, providersRead, personal]
+      required: [tiers, groupDefaultTier, groupDefaultCategory, sharedName, nameSource, providersRead, personal]
       properties:
         tiers:
           type: array
@@ -4938,6 +4938,12 @@ components:
             $ref: common.yaml#/components/schemas/Tier
         groupDefaultTier:
           $ref: common.yaml#/components/schemas/NullableModelTier
+        groupDefaultCategory:
+          type: string
+          nullable: true
+          description: >-
+            저장된 그룹 기본 범주다. null 이면 공용 범주다. 저장한 뒤 그 범주를 끄거나 그 단계를 비워도 값은 그대로 오고,
+            실행은 공용 범주로 돈다
         sharedName:
           type: string
           nullable: true
@@ -5089,7 +5095,7 @@ components:
       type: object
       required:
         [connectorId, userId, displayName, agentCode, status, restartRequired, restartRequiredSince,
-         undeclaredTools, applyFailed, waitingSince, recheckable]
+         undeclaredTools, applyFailed, waitingSince, recheckable, installStalled, preparing]
       properties:
         connectorId:
           type: string
@@ -5121,6 +5127,12 @@ components:
           format: date-time
         recheckable:
           type: boolean
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있고 서버가 다시 할 예정이 아닌가
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중이거나 실패한 첫 설치를 다시 할 예정인가. 거짓인 PENDING 은 기다려도 끝나지 않아 관리자가 다시 확인해야 한다
     TokenResponse:
       type: object
       required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]
