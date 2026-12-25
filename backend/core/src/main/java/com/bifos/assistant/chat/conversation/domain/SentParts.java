@@ -25,13 +25,14 @@ import tools.jackson.databind.json.JsonMapper;
  * 칸이 없는 것으로 읽는다. 본문이 따로 있어 오류로 올려 이력을 못 읽게 하지 않는다.
  *
  * <p>제출하지 않고 멈춘 앞 질문을 잇는 후속 요청이면 {@code parts} 옆에 {@code stoppedQuestion} 이 더 있다. 다시 시도의 실행 입력에만 쓰고 화면에는
- * 보내지 않는다. 서버가 사용자 대신 남긴 메시지면 {@code byServer} 가 더 있다.
+ * 보내지 않는다. 서버가 사용자 대신 남긴 메시지면 {@code byServer} 가, 그 가운데 예약 작업의 지시면 {@code scheduled} 가 더 있다.
  *
  * @param parts 대기 줄 순서다. 비지 않는다
  * @param stoppedQuestion 이 메시지가 잇는 멈춘 앞 질문. 없으면 null 이다
  * @param byServer 예약 작업의 지시나 상품 고르기 카드의 글처럼 서버가 사용자 대신 남긴 메시지인가. 화면에는 보내지 않는다
+ * @param scheduled 예약 작업의 지시인가. 사용자가 다시 시도해도 바깥 서비스를 보기만 하게 하는 데 쓴다. 화면에는 보내지 않는다
  */
-public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, boolean byServer) {
+public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, boolean byServer, boolean scheduled) {
 
 
     static final int VERSION = 1;
@@ -47,7 +48,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     public SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
-        this(parts, stoppedQuestion, false);
+        this(parts, stoppedQuestion, false, false);
     }
 
 
@@ -57,7 +58,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     public SentParts withStoppedQuestion(StoppedQuestionRef value) {
-        return new SentParts(parts, value, byServer);
+        return new SentParts(parts, value, byServer, scheduled);
     }
 
 
@@ -115,7 +116,13 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
     /** 서버가 사용자 대신 남긴 메시지의 경계다. 화면은 지금처럼 그 글을 그린다. */
     public static SentParts ofServer(String content, Instant sentAt) {
-        return new SentParts(List.of(new Part(0L, content.length(), sentAt)), null, true);
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt)), null, true, false);
+    }
+
+
+    /** 예약 작업의 지시로 서버가 남긴 메시지의 경계다. */
+    public static SentParts ofSchedule(String content, Instant sentAt) {
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt)), null, true, true);
     }
 
 
@@ -222,7 +229,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
                 part.line() == null ? null : part.line().name(), part.card(), part.button()))
             .toList();
-        return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null));
+        return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null, scheduled ? true : null));
     }
 
 
@@ -240,7 +247,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
                     ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button()))
-                .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()));
+                .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()), Boolean.TRUE.equals(stored.scheduled()));
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
         }
@@ -262,7 +269,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸려면 버전을 올린다. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record Stored(Integer version, List<StoredPart> parts, StoppedQuestionRef stoppedQuestion, Boolean byServer) {
+    private record Stored(Integer version, List<StoredPart> parts, StoppedQuestionRef stoppedQuestion, Boolean byServer, Boolean scheduled) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

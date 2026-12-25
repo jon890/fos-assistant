@@ -412,19 +412,25 @@ public class ChatTurnRunner {
 
 
     /**
-     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 로그인 뒤 이어 가는 답과
-     * 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시는 사용자가 다시 시도해도 참이다. 그 지시에 적힌 쓰기는
+     * 카드로 제안한다. 로그인 뒤 이어 가는 답과 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
      */
     private boolean viewOnly(TurnIntent intent) {
         return switch (intent) {
             case TurnIntent.Fresh ignored -> false;
-            case TurnIntent.RetryQuestion ignored -> false;
+            case TurnIntent.RetryQuestion retry -> ofSchedule(retry.question());
             case TurnIntent.StopReply ignored -> false;
             case TurnIntent.DelegationResults results -> results.viewOnly();
             case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;
             case TurnIntent.ProactiveCheck proactive -> proactive.check().viewOnly();
         };
+    }
+
+
+    /** 예약 작업의 지시로 남긴 메시지인가. 실행을 만들기 전에 실패한 사람의 질문과 구분하려고 실행이 아니라 메시지에 적힌 값을 본다. */
+    private static boolean ofSchedule(ChatMessage question) {
+        return question != null && question.sentParts() != null && question.sentParts().scheduled();
     }
 
 

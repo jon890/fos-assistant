@@ -1,9 +1,18 @@
 package com.bifos.assistant.connector;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import java.util.concurrent.atomic.AtomicReference;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -155,6 +164,12 @@ class ConnectorPolicyEndpointTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    HermesRunsClient hermesRuns;
 
     @Autowired
     HermesConnectorClient connector;
@@ -882,14 +897,49 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("예약 지시를 사용자가 직접 다시 시도한 답은 사람이 보는 실행이라 쓰기를 그대로 한다")
-    void retriedScheduleByUserWrites() throws Exception {
+    @DisplayName("예약 지시를 사용자가 다시 시도한 답도 쓰기를 거절하고 카드로 제안하게 하며, 사람이 보낸 질문을 다시 시도한 답은 쓰기를 그대로 한다")
+    void retriedScheduleOnlyProposesWrites() throws Exception {
         connect(true);
-        String retried = startNormalRun();
-        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, view_only = FALSE WHERE hermes_session_id = ?", retried);
+        CurrentUser me = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+        Conversation conversation = conversations.save(Conversation.startedBy(owner.id(), "예약 작업", agent.id(), Instant.now()));
 
-        assertAllowed(askIn(retried, "mcp__demo__append_note", "append_note", ARGS));
-        assertAllowed(askIn(retried, "mcp__demo__write_note", "write_note", ARGS));
+        runsStub().willAnswer(command -> ran(command.sessionId(), "failed"));
+        assertThatThrownBy(() -> chat.runScheduledTurn(me, conversation.id(), null, "예약 작업", "메모를 정리해 줘", null, event -> {
+        })).isInstanceOf(ApiException.class);
+        assertBlocked(retryAndWrite(me, conversation), PROPOSE_WRITE_MESSAGE);
+
+        runsStub().willAnswer(command -> ran(command.sessionId(), "failed"));
+        Conversation asked = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), Instant.now()));
+        assertThatThrownBy(() -> chat.send(me, asked.id(), "메모를 적어 줘", agent.code())).isInstanceOf(ApiException.class);
+        assertAllowed(retryAndWrite(me, asked));
+    }
+
+
+    /** 답을 받지 못한 마지막 질문을 다시 시도하고, 그 실행이 도는 동안 쓰기 도구를 부른 응답을 준다. */
+    private HttpResponse<String> retryAndWrite(CurrentUser me, Conversation conversation) {
+        AtomicReference<HttpResponse<String>> asked = new AtomicReference<>();
+        runsStub().willAnswer(command -> {
+            try {
+                asked.set(askIn(command.sessionId(), "mcp__demo__append_note", "append_note", ARGS));
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+            return ran(command.sessionId(), "completed");
+        });
+        chat.retryQuestion(me, conversation.id(), event -> {
+        });
+        return asked.get();
+    }
+
+
+    private static HermesRunResult ran(String session, String status) {
+        return HermesRunResult.of("run-" + UUID.randomUUID(), session, status, "completed".equals(status) ? "정리했다" : null,
+            "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L));
+    }
+
+
+    private StubHermesRunsClient runsStub() {
+        return (StubHermesRunsClient)hermesRuns;
     }
 
 

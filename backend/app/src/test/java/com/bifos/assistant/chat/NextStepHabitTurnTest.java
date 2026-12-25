@@ -14,7 +14,9 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
@@ -402,6 +404,35 @@ class NextStepHabitTurnTest {
         assertThat(stub().received()).extracting(command -> command.instructions().contains(UnattendedInstructions.SECTION))
             .as("첫 전달과 다시 전달").containsExactly(true, true);
         assertThat(latest().viewOnly()).as("다시 전한 실행 줄에 적힌 값").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("예약 지시를 사용자가 다시 시도한 답은 바깥 서비스를 보기만 하고, 사람이 보낸 질문을 다시 시도한 답은 기준을 받지 않는다")
+    void retriedScheduleIsViewOnly() {
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(this::scheduledTurn).isInstanceOf(ApiException.class);
+        retry();
+        assertViewOnly(true);
+
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(() -> chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad")).isInstanceOf(ApiException.class);
+        retry();
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("실행을 만들기 전에 끊긴 예약 지시도 다시 시도하면 보기만 하고, 같은 때에 끊긴 사람의 질문은 기준을 받지 않는다")
+    void retryBeforeAnyExecutionTellsScheduleFromPerson() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "메모를 정리해 줘", Instant.now())
+            .withSentParts(SentParts.ofSchedule("메모를 정리해 줘", Instant.now())));
+        retry();
+        assertViewOnly(true);
+
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "메모를 정리해 줘", Instant.now()));
+        retry();
+        assertViewOnly(false);
     }
 
 
