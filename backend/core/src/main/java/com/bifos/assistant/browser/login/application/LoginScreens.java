@@ -156,7 +156,8 @@ public class LoginScreens {
                 return null;
             }
             try {
-                String data = service.call(target, BrowserLoginLink.Action.PICTURE, request(tab, screen, pick.get())).path("picture").asString("");
+                String data = service.call(target, BrowserLoginLink.Action.PICTURE,
+                    request(tab, reads.purpose(browserKey, tab, BrowserScreenLink.LOGIN), screen, pick.get())).path("picture").asString("");
                 return data.startsWith("data:image/png;base64,") && data.length() <= MAX_PICTURE + 22 ? data : null;
             } catch (BrowserLoginLink.Refused refused) {
                 return null;
@@ -221,7 +222,7 @@ public class LoginScreens {
             return false;
         }
         try {
-            return service.call(target, BrowserLoginLink.Action.PRESS, request(tab, screen, pick.get())).path("pressed").asBoolean(false);
+            return service.call(target, BrowserLoginLink.Action.PRESS, request(tab, "login", screen, pick.get())).path("pressed").asBoolean(false);
         } catch (BrowserLoginLink.Refused refused) {
             log.info("login press refused code={}", refused.code());
             return false;
@@ -229,10 +230,14 @@ public class LoginScreens {
     }
 
 
-    /** 그 요소를 가리키는 요청이다. 읽은 문서 목록과 요소가 든 문서를 붙인다. */
-    private static Map<String, Object> request(String tab, LoginServiceScreen screen, LoginElementPick pick) {
+    /**
+     * 그 요소를 가리키는 요청이다. 읽은 문서 목록과 요소가 든 문서를 붙인다.
+     *
+     * @param purpose 그 탭의 용도. 누르기는 로그인 탭({@code login})에서만 하고, 그림은 비서가 보던 탭({@code work})에서도 자른다
+     */
+    private static Map<String, Object> request(String tab, String purpose, LoginServiceScreen screen, LoginElementPick pick) {
         String host = screen.digest().host();
-        return Map.of("tabId", tab, "purpose", "login", "site", LoginReads.site(host), "host", host, "documents", screen.documents(), "frameId",
+        return Map.of("tabId", tab, "purpose", purpose, "site", LoginReads.site(host), "host", host, "documents", screen.documents(), "frameId",
             pick.frameId(), "target", pick.request());
     }
 }

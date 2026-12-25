@@ -68,6 +68,7 @@ class LoginScreensTest {
         when(reads.read(any(), anyString(), any(), any(), anyString())).thenReturn(screen);
         BrowserLoginHold hold = new BrowserLoginHold();
         hold.guard(7L, "T1");
+        when(reads.purpose(any(), anyString(), anyString())).thenAnswer(call -> hold.guarded(7L).contains(call.<String>getArgument(1)) ? "login" : "work");
         return new LoginScreens(driver, reads, service, hold);
     }
 
@@ -81,6 +82,20 @@ class LoginScreensTest {
 
         assertThat(elements.capture(browser(7L), "T1", 1, PICTURE)).contains("data:image/png;base64,iVBORw0KGgo");
         assertThat(service.requests(BrowserLoginLink.Action.PICTURE)).singleElement().satisfies(request -> assertThat(request).containsEntry("tabId", "T1").containsEntry("frameId", "F1").containsKey("target"));
+    }
+
+
+    @Test
+    @DisplayName("비서가 보던 탭의 QR 은 그 탭을 읽는 용도로, 로그인 탭의 그림은 로그인 용도로 요청한다. 용도가 다르면 서비스가 거절해 카드에 QR 이 나오지 않는다")
+    void asksPictureWithPurposeOfTab() {
+        FakeLoginLink service = new FakeLoginLink();
+        service.handler = (action, request) -> Map.of("picture", "data:image/png;base64,iVBORw0KGgo");
+        LoginScreens elements = actions(screen(PICTURE), PICTURE, service);
+
+        elements.capture(browser(7L), "T1", 1, PICTURE);
+        elements.capture(browser(7L), "T2", 1, PICTURE);
+
+        assertThat(service.requests(BrowserLoginLink.Action.PICTURE)).extracting(request -> request.get("purpose")).containsExactly("login", "work");
     }
 
 

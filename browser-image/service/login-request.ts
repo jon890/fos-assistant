@@ -167,8 +167,9 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     }
     return;
   }
+  // 비서가 쓰는 작업 탭에서는 누르거나 넣지 않는다. 로그인 카드에 옮길 QR 그림만 자른다
   requireLogin(
-    r.purpose !== "work" &&
+    (r.purpose !== "work" || op === "login.picture") &&
       tabId(r.frameId) &&
       Array.isArray(r.documents) &&
       r.documents.length > 0 &&

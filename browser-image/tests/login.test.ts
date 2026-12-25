@@ -2239,6 +2239,26 @@ test(
           photo.picture?.startsWith("data:image/png;base64,"),
           photo.code,
         );
+        // 비서가 보던 작업 탭의 QR 도 카드에 옮긴다. 그 탭에서 누르는 요청은 거절한다
+        dedicated = false;
+        try {
+          const work = await read("work");
+          const seen = {
+            ...args,
+            purpose: "work",
+            documents: work.documents,
+            target: work.frames[0].screen.elements.find(
+              (e) => e.tag === "canvas",
+            ),
+          };
+          assert.ok((await call("picture", seen)).picture);
+          assert.equal(
+            (await call("press", seen)).code,
+            "invalid_login_request",
+          );
+        } finally {
+          dedicated = true;
+        }
         const [keep, consent] = screen.elements.filter(
           (e) => e.type === "checkbox",
         );
