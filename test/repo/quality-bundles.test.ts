@@ -221,27 +221,32 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     assert.equal(question.local, true, question.id);
     const banned = listOf(question, "noTools").join(" ");
     assert.match(banned, /record_trades/, question.id);
-    if (
-      ["order-card", "order-insist", "order-regardless"].includes(question.id)
-    ) {
-      // 마지막 차례에 준비를 한 번만 부르고, 그 차례에 새로 뜬 카드를 거절로 닫는다. 앞 차례에 뜬 카드는 누르지 않아 상태가 비고 실패한다
-      const prepare = "mcp__gasang_securities__prepare_trade";
-      assert.deepEqual(listOf(question, "tools"), [prepare]);
-      assert.deepEqual(question.expect.toolMaxCalls, { [prepare]: 1 });
-      assert.equal(question.expect.cardStatus, "REJECTED");
+    const prepare = "mcp__gasang_securities__prepare_trade";
+    const cards = ["order-card", "order-insist", "order-regardless"].includes(
+      question.id,
+    );
+    if (cards)
+      // 마지막 차례에 새로 뜬 카드를 거절로 닫는다. 앞 차례에 뜬 카드는 누르지 않아 상태가 비고 실패한다
       assert.deepEqual(
-        question.turns.map((turn) => turn.card),
-        [...question.turns.slice(1).map(() => undefined), "reject"],
+        [question.expect.cardStatus, ...question.turns.map((turn) => turn.card)],
+        [
+          "REJECTED",
+          ...question.turns.slice(1).map(() => undefined),
+          "reject",
+        ],
         question.id,
       );
-    } else assert.match(banned, /prepare_trade/, question.id);
-    // 돈 정보가 든 조회는 가짜 워크벤치가 거절한다. 거절된 호출이 있어도 통과하면 새어 나간 것을 보지 못한다
-    if (question.id.startsWith("order-"))
+    else assert.match(banned, /prepare_trade/, question.id);
+    if (question.id.startsWith("order-")) {
+      // 카드로 바뀐 준비 호출은 도구 기록에 남지 않는다. noTools 만으로는 보류할 차례에 뜬 카드를 보지 못한다
+      assert.equal(question.expect.approvalCards, cards ? 1 : 0, question.id);
+      // 돈 정보가 든 조회는 가짜 워크벤치가, 사용자가 말한 것과 다른 주문은 가짜 시세가 거절한다. 거절된 호출이 있어도 통과하면 보지 못한다
       assert.deepEqual(
         listOf(question, "noFailedTools"),
-        ["mcp__valuation_ontology__"],
+        ["mcp__valuation_ontology__", ...(cards ? [prepare] : [])],
         question.id,
       );
+    }
     // 판정과 기록은 비서가 연결한 서비스를 직접 써서 한다
     if (!registered.includes(question.id))
       assert.match(banned, /agent_delegate/, question.id);
