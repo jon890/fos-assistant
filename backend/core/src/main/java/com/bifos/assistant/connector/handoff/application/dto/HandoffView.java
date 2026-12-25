@@ -21,7 +21,7 @@ import java.util.UUID;
  * @param siteName Control Plane 이 낸 넘기기의 사이트 이름. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 플러그인의 넘기기와 정하지 못한 넘기기는 null
  * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6). {@link #SITE_NAME_MAX} 자를 넘으면 앞쪽만 남긴다
  * @param publicSiteName 확인한 공개 이름이다. {@code siteName} 과 같거나 없으면 null 이라 응답에서 빠지고, 지금 웹은 그리지 않는다
- * @param reopened 만료된 결제 인증 화면 대신 새로 띄운 화면인가. {@code note} 는 확인 안내가 쓰므로 따로 알린다(payment-handoff 스펙 DECISION25)
+ * @param reopened 만료된 결제 화면 대신 새로 띄운 화면인가. {@code note} 는 확인 안내나 닫은 결제의 글이 쓰므로 따로 알린다(payment-handoff 스펙 DECISION25)
  * @param authUnconfirmed 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는가. 웹이 휴대폰을 먼저 확인하라는 안내를 {@code note} 와 따로 보인다. 자기 카드가 따로 있는
  * 로그인, 연결, 간편인증 넘기기에는 붙이지 않는다
  */
@@ -58,7 +58,7 @@ public record HandoffView(
     }
 
 
-    /** 만료된 결제 인증 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
+    /** 만료된 결제 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
     public HandoffView asReopened() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
             siteName, closedReason, replacementId, true, publicSiteName, authUnconfirmed);
