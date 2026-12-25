@@ -207,7 +207,7 @@ public class McpServiceConnectTool {
             }
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
                 shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
-                    + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고만 알리고 " + NOT_DONE);
+                    + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.RELOGGED -> {
@@ -223,7 +223,7 @@ public class McpServiceConnectTool {
             }
             case ServiceConnectRequests.CONNECTION_REQUESTED -> {
                 shown.put("message", "대화에 「" + body.get("title") + "」 연결 카드를 띄웠다. 사용자가 카드에서 연결을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 "
-                    + "이어 가라는 메시지가 온다. 그 전에는 카드에서 연결해 달라고만 알리고 " + NOT_DONE);
+                    + "이어 가라는 메시지가 온다. 그 전에는 카드에서 연결해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.ALREADY_CONNECTED -> {
